@@ -54,6 +54,7 @@ export type IntegrationRequirementAction =
   | "reconnect"
   | "select_default_team"
   | "select_default_project"
+  | "select_project"
   | "ask_admin"
   | "upgrade"
   | "resolve_conflict"
@@ -73,9 +74,11 @@ export type ArtifactType =
   | "task_preview"
   | "bulk_task_preview"
   | "calendar_event_preview"
+  | "schedule_preview"
   | "email_preview"
   | "notion_page_preview"
   | "company_brain_preview"
+  | "implementation_preview"
   | "connect_prompt"
   | "vercel_project_selection"
   | "vercel_deployment_status"
@@ -156,11 +159,24 @@ export interface ConnectPromptArtifactData {
   scope?: string | string[];
   toolName?: string;
   resume?: IntegrationRequirementResumeContext;
+  availableProjects?: Array<{
+    id: string;
+    name: string;
+    organizationId?: string | null;
+    organizationName?: string | null;
+  }>;
+  skipped?: boolean;
   setup?: {
     providerConflictWith?: IntegrationMentionProvider;
     missingScope?: string;
     requiredTier?: string;
   };
+}
+
+export interface ConnectIntegrationOptions {
+  projectId?: string;
+  provider?: IntegrationType;
+  artifactId?: string;
 }
 
 export interface TaskPreviewArtifactData {
@@ -284,6 +300,38 @@ export interface CalendarEventPreviewArtifactData {
   };
   currentValues?: Record<string, unknown>;
   proposedChanges?: Record<string, unknown>;
+  requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+export interface SchedulePreviewArtifactData {
+  type: "schedule_preview";
+  action?: "create";
+  pendingId: string;
+  schedule?: {
+    kind: "ONE_SHOT" | "RECURRING";
+    name: string;
+    prompt: string;
+    timezone: string;
+    scheduleSpec:
+      | { type: "once"; runAt: string }
+      | { type: "cron"; expression: string }
+      | { type: "rrule"; rrule: string };
+    deadlineSpec?: { type: "absolute" | "offset_hours"; value: string | number } | null;
+    trustMode: "ask_first" | "confirm_preview" | "auto_execute";
+    delivery?: {
+      inbox?: boolean;
+      email?: boolean;
+      slack?: boolean;
+      imessage?: boolean;
+    };
+    context?: Record<string, unknown> | null;
+    source?: "chat" | "meeting" | "manual";
+    sourceMeetingId?: string | null;
+  };
   requiresConfirmation: boolean;
   confirmationState?: ConfirmationState;
   confirmationResult?: Record<string, unknown>;
@@ -449,6 +497,18 @@ export interface VercelBillingSummaryArtifactData {
   error?: string;
 }
 
+export interface ImplementationPreviewArtifactData {
+  type: "implementation_preview";
+  taskId: string;
+  taskKey?: string;
+  title?: string;
+  suggestedRepo?: string | null;
+  suggestedProvider?: "cursor" | "tembo" | null;
+  suggestedBranch?: string | null;
+  requiresConfirmation: boolean;
+  error?: string;
+}
+
 export interface DisambiguationPromptArtifactData {
   type: "disambiguation_prompt";
   pendingId: string;
@@ -482,6 +542,7 @@ export interface Artifact {
     | TaskPreviewArtifactData
     | BulkTaskPreviewArtifactData
     | CalendarEventPreviewArtifactData
+    | SchedulePreviewArtifactData
     | EmailPreviewArtifactData
     | ConnectPromptArtifactData
     | VercelProjectSelectionArtifactData
@@ -489,6 +550,7 @@ export interface Artifact {
     | VercelBuildLogSummaryArtifactData
     | VercelRuntimeIncidentSummaryArtifactData
     | VercelBillingSummaryArtifactData
+    | ImplementationPreviewArtifactData
     | DisambiguationPromptArtifactData
     | unknown;
   error?: string;
@@ -496,8 +558,21 @@ export interface Artifact {
 
 export type AssistantMessagePart =
   | { id: string; type: "text_chunk"; text: string }
-  | { id: string; type: "tool_call"; toolCallId: string; toolName: string }
-  | { id: string; type: "tool_result"; toolCallId: string; toolName: string }
+  | {
+      id: string;
+      type: "tool_call";
+      toolCallId: string;
+      toolName: string;
+      args?: Record<string, unknown>;
+    }
+  | {
+      id: string;
+      type: "tool_result";
+      toolCallId: string;
+      toolName: string;
+      resultPreview?: string;
+      error?: string;
+    }
   | { id: string; type: "retrieval_summary" };
 
 export interface ChatMessage {
@@ -520,6 +595,7 @@ export interface ChatMessage {
   traceSteps?: StreamStepInfo[];
   traces?: MemoryTrace[];
   retrievalSummary?: RetrievalSummaryPayload;
+  followUpSuggestions?: string[];
 }
 
 export interface ChatState {

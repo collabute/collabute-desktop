@@ -1,6 +1,4 @@
 export { ArtifactRenderer } from "./artifact-renderer";
-export { CalendarEventsCard } from "./calendar-events-card";
-export { MeetingsCard } from "./meetings-card";
 export { MeetingSummaryCard } from "./meeting-summary-card";
 export { TaskSuggestionsCard } from "./task-suggestions-card";
 export { TaskSuggestionItem } from "./task-suggestion-item";

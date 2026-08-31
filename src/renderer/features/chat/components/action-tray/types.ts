@@ -2,12 +2,14 @@ import type {
   Artifact,
   BulkTaskPreviewArtifactData,
   CalendarEventPreviewArtifactData,
+  SchedulePreviewArtifactData,
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
   IntegrationType,
   NotionPagePreviewArtifactData,
   TaskPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
+import { getReviewArtifactPresentation } from "./action-tray-display";
 
 export interface ChatActionOption {
   id: string;
@@ -20,6 +22,7 @@ interface ChatActionBase {
   pendingId: string;
   title: string;
   description?: string;
+  badge?: string;
   required?: boolean;
   expiresAt?: string;
   sourceTool?: string;
@@ -135,19 +138,14 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       return null;
     }
 
+    const presentation = getReviewArtifactPresentation(artifact);
+
     return {
       kind: "review_artifact",
       pendingId: taskData.pendingId,
-      title:
-        taskData.action === "update"
-          ? "Review task changes"
-          : taskData.action === "assign"
-            ? "Review task assignment"
-            : "Review task before creating",
-      description:
-        taskData.task?.title ??
-        taskData.taskIdentifier ??
-        "Check the task details before continuing.",
+      title: presentation?.title ?? "Untitled task",
+      description: presentation?.description,
+      badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel:
@@ -171,24 +169,14 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       return null;
     }
 
-    const previewTitles = bulkData.tasks
-      .slice(0, 2)
-      .map((task) => task.title)
-      .filter(Boolean);
-    const previewSuffix =
-      bulkData.tasks.length > 2 ? ` and ${bulkData.tasks.length - 2} more` : "";
+    const presentation = getReviewArtifactPresentation(artifact);
 
     return {
       kind: "review_artifact",
       pendingId: bulkData.pendingId,
-      title:
-        bulkData.action === "update"
-          ? `Review ${bulkData.count} task updates`
-          : `Review ${bulkData.count} tasks before creating`,
-      description:
-        previewTitles.length > 0
-          ? `${previewTitles.join(", ")}${previewSuffix}`
-          : "Check the task list before continuing.",
+      title: presentation?.title ?? `${bulkData.count} tasks`,
+      description: presentation?.description,
+      badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel:
@@ -208,20 +196,40 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       return null;
     }
 
+    const presentation = getReviewArtifactPresentation(artifact);
+
     return {
       kind: "review_artifact",
       pendingId: calendarData.pendingId,
-      title:
-        calendarData.action === "update"
-          ? "Review calendar event changes"
-          : "Review calendar event before creating",
-      description:
-        calendarData.event?.title ??
-        "Check the event details before continuing.",
+      title: presentation?.title ?? "Untitled event",
+      description: presentation?.description,
+      badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel:
         calendarData.action === "update" ? "Approve update" : "Create event",
+      cancelLabel: "Cancel",
+      reviewLabel: "Review details",
+    };
+  }
+
+  if (artifact.type === "schedule_preview") {
+    const scheduleData = artifact.data as SchedulePreviewArtifactData;
+    if (!scheduleData.pendingId) {
+      return null;
+    }
+
+    const presentation = getReviewArtifactPresentation(artifact);
+
+    return {
+      kind: "review_artifact",
+      pendingId: scheduleData.pendingId,
+      title: presentation?.title ?? "Untitled routine",
+      description: presentation?.description,
+      badge: presentation?.badge,
+      sourceTool: artifact.toolName,
+      artifact,
+      approveLabel: "Start routine",
       cancelLabel: "Cancel",
       reviewLabel: "Review details",
     };
@@ -237,19 +245,14 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       return null;
     }
 
-    const recipientCount = emailData.email?.to?.length ?? 0;
-    const recipientLabel =
-      recipientCount > 0
-        ? `${recipientCount} recipient${recipientCount === 1 ? "" : "s"}`
-        : "draft recipients";
+    const presentation = getReviewArtifactPresentation(artifact);
 
     return {
       kind: "review_artifact",
       pendingId: emailData.pendingId,
-      title: "Review email before sending",
-      description:
-        emailData.email?.subject?.trim() ||
-        `Check the draft and ${recipientLabel}.`,
+      title: presentation?.title ?? "Untitled email",
+      description: presentation?.description,
+      badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel: "Send email",
@@ -268,24 +271,16 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       return null;
     }
 
+    const presentation = getReviewArtifactPresentation(artifact);
     const isCreate = notionData.action === "create" || !notionData.action;
     const isRow = notionData.page?.parent?.kind === "data_source";
-    const title = isCreate
-      ? isRow
-        ? "Review Notion row before adding"
-        : "Review Notion page before creating"
-      : notionData.action === "append"
-        ? "Review Notion content before appending"
-        : "Review Notion property changes";
 
     return {
       kind: "review_artifact",
       pendingId: notionData.pendingId,
-      title,
-      description:
-        notionData.page?.title ??
-        notionData.page?.pageTitle ??
-        "Check the Notion changes before continuing.",
+      title: presentation?.title ?? "Untitled page",
+      description: presentation?.description,
+      badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel: isCreate
@@ -346,6 +341,10 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return null;
   }
 
+  if (artifact.type === "implementation_preview") {
+    return null;
+  }
+
   return null;
 }
 
@@ -398,6 +397,7 @@ const REVIEW_ARTIFACT_TYPES = new Set<string>([
   "task_preview",
   "bulk_task_preview",
   "calendar_event_preview",
+  "schedule_preview",
   "email_preview",
   "notion_page_preview",
   "company_brain_preview",

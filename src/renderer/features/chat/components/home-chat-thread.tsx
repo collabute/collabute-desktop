@@ -10,39 +10,22 @@ import { memo, useCallback, useMemo } from "react";
 import type {
   HomeChatPastedTextDisplayPart,
   LinearTeamMember,
-  RetrievalSummaryPayload,
 } from "@shared/types";
-import {
-  shouldHideArtifact,
-  shouldRenderInlineArtifactWithTrace,
-} from "@renderer/features/chat/lib/artifact-filter";
 import {
   isImageType,
   isPDFType,
   getFileTypeDisplayName,
 } from "@renderer/lib/file-utils";
-import { selectChatStatus } from "@renderer/features/chat/lib/chat-status";
 import { serializeBulkRetryPrompt } from "@renderer/features/tasks/lib/linear-task-review";
-import { ArtifactRenderer } from "@renderer/features/chat/components/artifacts";
-import {
-  isResolvedReviewArtifact,
-  shouldSuppressInlineChatActionArtifact,
-} from "@renderer/features/chat/components/action-tray";
-import {
-  getConfirmationReceiptMetadata,
-  getStaleReviewTextChunkIds,
-} from "@renderer/features/chat/lib/chat-confirmation";
-import {
-  buildAssistantTimeline,
-  lastTextItemId,
-} from "@renderer/features/chat/lib/assistant-timeline";
+import { isResolvedReviewArtifact } from "@renderer/features/chat/components/action-tray";
+import { getConfirmationReceiptMetadata } from "@renderer/features/chat/lib/chat-confirmation";
+import { AssistantGeneration } from "./assistant-generation";
 import { LlmFeedback } from "./llm-feedback";
 import { IntegrationMentionChipGroup } from "./integration-mentions";
-import { MessageResponse } from "./message";
 import type {
-  Artifact,
   BulkRetryRequest,
   ChatMessage,
+  ConnectIntegrationOptions,
   ConnectPromptArtifactData,
   MessagePart,
 } from "./types";
@@ -55,11 +38,7 @@ import {
   AttachmentTitle,
 } from "@renderer/components/ui/attachment";
 import { Bubble, BubbleContent } from "@renderer/components/ui/bubble";
-import {
-  Message,
-  MessageContent,
-  MessageHeader,
-} from "@renderer/components/ui/message";
+import { Message, MessageContent } from "@renderer/components/ui/message";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -69,19 +48,23 @@ import {
   MessageScrollerViewport,
 } from "@renderer/components/ui/message-scroller";
 
-const CHAT_MARKDOWN_CLASS = "chat-markdown max-w-none space-y-0";
-
 export interface HomeChatThreadProps {
   messages: ChatMessage[];
   isLoading: boolean;
   currentUserName: string;
   onSuggestionClick: (question: string) => void;
   onViewMeeting?: (meetingId: string) => void;
+  onViewSchedule?: (scheduleId: string) => void;
   teamMembers?: LinearTeamMember[];
   onOpenSettings?: () => void;
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: ConnectIntegrationOptions
+  ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
   ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
@@ -104,9 +87,11 @@ export function HomeChatThread({
   currentUserName,
   onSuggestionClick,
   onViewMeeting,
+  onViewSchedule,
   teamMembers,
   onOpenSettings,
   onConnectIntegration,
+  onSkipConnect,
   onConfirmAction,
   onDisambiguationSelect,
 }: HomeChatThreadProps) {
@@ -147,7 +132,7 @@ export function HomeChatThread({
           <MessageScrollerViewport>
             <MessageScrollerContent
               aria-busy={isLoading}
-              className="mx-auto w-full max-w-3xl gap-4 px-4 py-4"
+              className="mx-auto w-full max-w-[860px] gap-5 px-4 py-4"
             >
               {visibleMessages.map((message) => (
                 <MessageScrollerItem
@@ -159,15 +144,16 @@ export function HomeChatThread({
                     message={message}
                     currentUserName={currentUserName}
                     onViewMeeting={onViewMeeting}
+                    onViewSchedule={onViewSchedule}
                     teamMembers={teamMembers}
                     onConnectIntegration={
                       onConnectIntegration ??
                       (onOpenSettings ? fallbackConnectIntegration : undefined)
                     }
+                    onSkipConnect={onSkipConnect}
                     onConfirmAction={onConfirmAction}
                     onRetryFailed={handleRetryFailed}
                     onDisambiguationSelect={onDisambiguationSelect}
-                    onSuggestionSelect={onSuggestionClick}
                   />
                 </MessageScrollerItem>
               ))}
@@ -351,59 +337,11 @@ function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
   );
 }
 
-function StreamingStatusMarker({ message }: { message: ChatMessage }) {
-  const status = selectChatStatus({
-    traceSteps: message.traceSteps,
-    assistantParts: message.assistantParts,
-    isStreaming: message.isStreaming,
+function formatChatTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
   });
-
-  if (!status) return null;
-
-  return (
-    <Bubble align="start" width="wide">
-      <BubbleContent surface="status">
-        <span className="shimmer font-medium tracking-[0.005em]">
-          {status.label}
-        </span>
-      </BubbleContent>
-    </Bubble>
-  );
-}
-
-type ConnectPromptRendererProps = Pick<
-  Parameters<typeof ArtifactRenderer>[0],
-  | "onViewMeeting"
-  | "teamMembers"
-  | "onConnectIntegration"
-  | "onConfirmAction"
-  | "onRetryFailed"
-  | "onDisambiguationSelect"
->;
-
-function InlineConnectPrompts({
-  artifacts,
-  hasPrecedingText = true,
-  ...rendererProps
-}: ConnectPromptRendererProps & {
-  artifacts: Artifact[];
-  hasPrecedingText?: boolean;
-}) {
-  if (artifacts.length === 0) return null;
-
-  return (
-    <>
-      {artifacts.map((artifact) => (
-        <ArtifactRenderer
-          key={artifact.id}
-          artifact={artifact}
-          layout="inline"
-          hasPrecedingText={hasPrecedingText}
-          {...rendererProps}
-        />
-      ))}
-    </>
-  );
 }
 
 const HomeChatBubble = memo(
@@ -411,20 +349,27 @@ const HomeChatBubble = memo(
     message,
     currentUserName,
     onViewMeeting,
+    onViewSchedule,
     teamMembers,
     onConnectIntegration,
+    onSkipConnect,
     onConfirmAction,
     onRetryFailed,
     onDisambiguationSelect,
-    onSuggestionSelect,
   }: {
     message: ChatMessage;
     currentUserName: string;
     onViewMeeting?: (meetingId: string) => void;
+    onViewSchedule?: (scheduleId: string) => void;
     teamMembers?: LinearTeamMember[];
     onConnectIntegration?: (
       integrationType: string,
-      data?: ConnectPromptArtifactData
+      data?: ConnectPromptArtifactData,
+      options?: ConnectIntegrationOptions
+    ) => Promise<void> | void;
+    onSkipConnect?: (
+      data: ConnectPromptArtifactData,
+      artifactId: string
     ) => Promise<void> | void;
     onConfirmAction?: (
       pendingId: string,
@@ -440,7 +385,6 @@ const HomeChatBubble = memo(
       pendingId: string,
       optionId: string
     ) => Promise<void>;
-    onSuggestionSelect?: (text: string) => void;
   }) {
     const fileParts = useMemo(
       () =>
@@ -468,14 +412,12 @@ const HomeChatBubble = memo(
 
     if (message.role === "user") {
       return (
-        <Message align="end">
+        <Message align="end" data-chat-role="user">
           <MessageContent>
-            <MessageHeader className="justify-end px-0 text-accent/90">
-              {currentUserName}
-            </MessageHeader>
             <Bubble
               align="end"
               width={pastedTextParts.length > 0 ? "wide" : "default"}
+              className="max-w-[min(680px,78%)]"
             >
               {message.integrationMentions &&
               message.integrationMentions.length > 0 ? (
@@ -509,186 +451,43 @@ const HomeChatBubble = memo(
                 </div>
               </BubbleContent>
             </Bubble>
+            <div className="mt-0.5 flex items-center justify-end gap-2 pr-1 text-[11px] leading-4 text-muted-foreground opacity-0 transition-opacity duration-150 ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+              <span className="font-medium">{currentUserName}</span>
+              <span className="font-mono">{formatChatTime(message.timestamp)}</span>
+            </div>
           </MessageContent>
         </Message>
       );
     }
 
-    const visibleArtifacts =
-      message.artifacts?.filter((artifact) => {
-        if (!shouldRenderInlineArtifactWithTrace(artifact)) {
-          return false;
-        }
-
-        if (
-          shouldSuppressInlineChatActionArtifact({
-            type: artifact.type,
-            toolName: artifact.toolName,
-            status: artifact.status,
-            data: artifact.data,
-          })
-        ) {
-          return false;
-        }
-
-        if (artifact.status === "complete" && artifact.data) {
-          const shouldHide = shouldHideArtifact(
-            artifact.toolName,
-            artifact.data as { type: string; [key: string]: unknown }
-          );
-          return !shouldHide;
-        }
-        return true;
-      }) ?? [];
-
-    const connectPromptArtifacts = visibleArtifacts.filter(
-      (artifact) => artifact.type === "connect_prompt"
-    );
-    const timelineArtifacts = visibleArtifacts.filter(
-      (artifact) => artifact.type !== "connect_prompt"
-    );
-
-    // Text chunks the model wrote to preview/ask for confirmation right after a
-    // review-type tool call. Once that artifact resolves (done/cancelled) the
-    // resolved card renders inline for the first time at its original,
-    // pre-confirmation position — ahead of this now-stale question, which
-    // reads as a duplicate confirmation prompt. Hide it once resolved.
-    const staleReviewTextChunkIds = getStaleReviewTextChunkIds(message);
-
-    const timelineItems = buildAssistantTimeline(
-      message.assistantParts ?? [],
-      timelineArtifacts,
-      staleReviewTextChunkIds
-    );
-    const lastTextId = lastTextItemId(timelineItems);
-
     const artifactRendererProps = {
       onViewMeeting,
+      onViewSchedule,
       teamMembers,
       onConnectIntegration,
+      onSkipConnect,
       onConfirmAction,
       onRetryFailed,
       onDisambiguationSelect,
     };
 
     return (
-      <Message align="start">
+      <Message align="start" data-chat-role="assistant">
         <MessageContent>
-          <MessageHeader className="gap-2 px-0">
-            <span>Collabute</span>
-            {message.retrievalSummary?.fallback.used ? (
-              <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                Fallback used
-              </span>
-            ) : null}
-          </MessageHeader>
-
-          {message.assistantParts && message.assistantParts.length > 0 ? (
-            <div className="flex flex-col gap-1.5">
-              {message.isStreaming && !message.content ? (
-                <StreamingStatusMarker message={message} />
-              ) : null}
-              {timelineItems.map((item) => {
-                if (item.kind === "text") {
-                  return (
-                    <Bubble key={item.id} align="start" width="full">
-                      <BubbleContent surface="assistant">
-                        <MessageResponse
-                          className={CHAT_MARKDOWN_CLASS}
-                          isStreaming={message.isStreaming}
-                          onSuggestionSelect={onSuggestionSelect}
-                        >
-                          {item.text}
-                        </MessageResponse>
-                        {item.id === lastTextId ? (
-                          <InlineConnectPrompts
-                            artifacts={connectPromptArtifacts}
-                            {...artifactRendererProps}
-                          />
-                        ) : null}
-                      </BubbleContent>
-                    </Bubble>
-                  );
-                }
-
-                if (item.kind === "retrieval") {
-                  return (
-                    <RetrievalEvidence
-                      key={item.id}
-                      summary={message.retrievalSummary}
-                    />
-                  );
-                }
-
-                return (
-                  <div key={item.id} className="my-2.5">
-                    <ArtifactRenderer
-                      artifact={item.artifact}
-                      {...artifactRendererProps}
-                    />
-                  </div>
-                );
-              })}
-              {connectPromptArtifacts.length > 0 && lastTextId === null ? (
-                <Bubble align="start" width="full">
-                  <BubbleContent surface="assistant">
-                    <InlineConnectPrompts
-                      artifacts={connectPromptArtifacts}
-                      hasPrecedingText={false}
-                      {...artifactRendererProps}
-                    />
-                  </BubbleContent>
-                </Bubble>
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              {message.content ||
-              message.isStreaming ||
-              connectPromptArtifacts.length > 0 ? (
-                <Bubble align="start" width="full">
-                  <BubbleContent surface="assistant">
-                    {message.content ? (
-                      <MessageResponse
-                        className={CHAT_MARKDOWN_CLASS}
-                        isStreaming={message.isStreaming}
-                        onSuggestionSelect={onSuggestionSelect}
-                      >
-                        {message.content}
-                      </MessageResponse>
-                    ) : message.isStreaming ? (
-                      <StreamingStatusMarker message={message} />
-                    ) : null}
-                    <InlineConnectPrompts
-                      artifacts={connectPromptArtifacts}
-                      hasPrecedingText={Boolean(message.content)}
-                      {...artifactRendererProps}
-                    />
-                  </BubbleContent>
-                </Bubble>
-              ) : null}
-              <RetrievalEvidence summary={message.retrievalSummary} />
-              {timelineArtifacts.map((artifact) => (
-                <div key={artifact.id} className="my-2.5">
-                  <ArtifactRenderer
-                    artifact={artifact}
-                    {...artifactRendererProps}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-
-          {message.error ? (
-            <p className="mt-2 text-xs text-red-400">{message.error}</p>
+          {message.retrievalSummary?.fallback.used ? (
+            <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+              Fallback used
+            </span>
           ) : null}
-
-          {!message.isStreaming &&
-          !message.error &&
-          message.content &&
-          !getConfirmationReceiptMetadata(message) ? (
-            <LlmFeedback traceId={message.traceId ?? message.id} />
-          ) : null}
+          <AssistantGeneration
+            message={message}
+            artifactRendererProps={artifactRendererProps}
+            footer={
+              getConfirmationReceiptMetadata(message) ? null : (
+                <LlmFeedback traceId={message.traceId ?? message.id} />
+              )
+            }
+          />
         </MessageContent>
       </Message>
     );
@@ -698,61 +497,12 @@ const HomeChatBubble = memo(
     prev.currentUserName === next.currentUserName &&
     prev.teamMembers === next.teamMembers &&
     prev.onViewMeeting === next.onViewMeeting &&
+    prev.onViewSchedule === next.onViewSchedule &&
     prev.onConnectIntegration === next.onConnectIntegration &&
+    prev.onSkipConnect === next.onSkipConnect &&
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onRetryFailed === next.onRetryFailed &&
-    prev.onDisambiguationSelect === next.onDisambiguationSelect &&
-    prev.onSuggestionSelect === next.onSuggestionSelect
+    prev.onDisambiguationSelect === next.onDisambiguationSelect
 );
 
 HomeChatBubble.displayName = "HomeChatBubble";
-
-function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
-  if (!summary) return null;
-
-  const memoryItems = summary.memory.items.slice(0, 3);
-  const traces = summary.memory.traces.slice(0, 2);
-
-  return (
-    <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-foreground/80">
-          Memory used
-        </span>
-        <span className="text-[10px] text-muted-foreground">
-          max {summary.memory.maxScore.toFixed(2)}
-        </span>
-      </div>
-      {memoryItems.length > 0 ? (
-        <div className="mt-1.5 space-y-1">
-          {memoryItems.map((item) => (
-            <div key={item.id} className="text-[11px] text-muted-foreground">
-              <span className="font-medium text-foreground/80">
-                {item.source}
-              </span>{" "}
-              ({item.score.toFixed(2)}) {item.text}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="mt-1.5 text-[11px] text-muted-foreground">
-          No memory evidence matched.
-        </div>
-      )}
-      {traces.length > 0 ? (
-        <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
-          {traces.map((trace) => (
-            <div
-              key={trace.nodeId}
-              className="text-[10px] text-muted-foreground"
-            >
-              <span className="font-medium text-foreground/80">Trace:</span>{" "}
-              {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
-              {trace.whySelected}
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}

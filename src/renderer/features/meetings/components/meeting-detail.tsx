@@ -23,33 +23,26 @@ import {
 } from "@renderer/features/meetings/lib/transcript-focus";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { Tabs } from "@renderer/components/ui/tabs";
+import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meeting-routine-offer";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { HomeRedirectChatInput } from "@renderer/features/chat/components/home-redirect-chat-input";
+import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
+import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
+import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import {
   IntegrationMentionChipGroup,
   type ChatSendOptions,
 } from "@renderer/features/chat/components/integration-mentions";
 import {
-  ChatActionTray,
-  getLatestPendingChatAction,
-  shouldSuppressInlineChatActionArtifact,
-  type ChatActionSubmission,
-} from "@renderer/features/chat/components/action-tray";
-import {
   CreateFolderModal,
   FolderPicker,
 } from "@renderer/features/folders/components";
-import { getStaleReviewTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
 import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
-import { buildAssistantTimeline } from "@renderer/features/chat/lib/assistant-timeline";
-import {
-  MessageResponse,
-  MessageContent,
-} from "@renderer/features/chat/components/message";
-import { ChatStatusLine } from "@renderer/features/chat/components/chat-status-line";
+import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
+import { MessageContent } from "@renderer/features/chat/components/message";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "@renderer/features/memory/components";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
@@ -89,7 +82,6 @@ import type {
   AuthUser,
   QAStreamEvent,
   MeetingConnection,
-  RetrievalSummaryPayload,
   MeetingParticipantPreview,
   TranscriptSegment,
   RecordingState,
@@ -113,53 +105,47 @@ import {
   MEETING_DETAIL_EVENTS,
 } from "@renderer/lib/analytics/events";
 import {
-  convertFilesToDataURLs,
-  readFileAsText,
-  shouldInlineAsText,
-} from "@renderer/lib/file-utils";
-import {
-  buildAttachmentContext,
-  buildAttachmentMessage,
-} from "@renderer/features/chat/lib/chat-attachments";
-import {
-  buildRetrievalConfig,
-  isRetrievalContractErrorMessage,
-  validateRetrievalConfig,
-} from "@shared/retrieval-contract";
-import {
   LiveTranscriptContent,
   TranscriptContent,
   formatTranscriptTimestamp,
   getTranscriptDisplayStats,
   type TranscriptDisplayStats,
 } from "./meeting-transcript-view";
-import { ArtifactRenderer } from "@renderer/features/chat/components/artifacts";
 import {
-  shouldCreateArtifactForTool,
-  shouldHideArtifact,
-  shouldRenderInlineArtifactWithTrace,
-} from "@renderer/features/chat/lib/artifact-filter";
+  applyChatStreamEvent,
+  toApplyResume,
+} from "@renderer/features/chat/lib/chat-stream-apply";
+import {
+  appendToolResultPart,
+  toToolCallPart,
+} from "@renderer/features/chat/lib/chat-tool-parts";
 import {
   buildFallbackSlackRecipients,
   buildSlackShareParticipantCandidates,
 } from "./slack-share-participants";
 import {
-  confirmChatActionOrThrow,
   patchArtifactsByPendingId,
   runChatConfirmation,
   type ChatConfirmActionResponse,
 } from "@renderer/features/chat/lib/chat-confirmation";
 import { serializeBulkRetryPrompt } from "@renderer/features/tasks/lib/linear-task-review";
-import { normalizeConnectPromptResult } from "@renderer/features/chat/lib/connect-prompt-artifacts";
-import { getArtifactType } from "@renderer/features/chat/components/artifacts/types";
 import type {
   Artifact,
   AssistantMessagePart,
   BulkRetryRequest,
+  ConnectIntegrationOptions,
   ConnectPromptArtifactData,
   IntegrationMention,
 } from "@renderer/features/chat/components/types";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
+import {
+  buildConnectContinueMessage,
+  buildSkipContinueMessage,
+  connectResumeSendOptions,
+  dismissConnectPromptArtifacts,
+  lastUserMessageContent,
+  mergeSkippedIntegrations,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
 import {
   buildMeetingHeaderParticipants,
   shouldShowUpcomingJoinAction,
@@ -258,6 +244,7 @@ interface ChatMessage {
   error?: string;
   artifacts?: Artifact[];
   retrievalSummary?: QAStreamEvent["retrievalSummary"];
+  followUpSuggestions?: string[];
   assistantParts?: AssistantMessagePart[];
   traceSteps?: Array<NonNullable<QAStreamEvent["step"]>>;
 }
@@ -477,6 +464,8 @@ export const MeetingDetail = memo(
     const [activeTranscriptFocus, setActiveTranscriptFocus] =
       useState<TranscriptFocus | null>(null);
     const [splitNotesTranscript, setSplitNotesTranscript] = useState(false);
+    const shouldReduceMotion = useReducedMotion();
+    const sectionKey = splitNotesTranscript ? "split" : activeTab;
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
     const [isRegenerating, setIsRegenerating] = useState(false);
@@ -947,34 +936,22 @@ export const MeetingDetail = memo(
             case "tool_call":
               flushPendingAssistantText(assistantId);
               if (event.toolCall) {
-                if (shouldCreateArtifactForTool(event.toolCall.name)) {
-                  const newArtifact: Artifact = {
-                    id: event.toolCall.id,
-                    type: getArtifactType(event.toolCall.name),
-                    status: "loading",
-                    toolName: event.toolCall.name,
-                  };
-                  flushSync(() => {
-                    setChatMessages((prev) =>
-                      prev.map((msg) =>
-                        msg.id === assistantId
-                          ? {
-                              ...msg,
-                              artifacts: [
-                                ...(msg.artifacts || []),
-                                newArtifact,
-                              ],
-                            }
-                          : msg
-                      )
-                    );
-                  });
-                }
-                appendAssistantPart(assistantId, {
-                  id: `part-tool-call-${event.toolCall.id}`,
-                  type: "tool_call",
-                  toolCallId: event.toolCall.id,
-                  toolName: event.toolCall.name,
+                const toolCall = event.toolCall;
+                flushSync(() => {
+                  setChatMessages((prev) =>
+                    applyChatStreamEvent(prev, assistantId, event, {
+                      resume: toApplyResume(currentResumeContextRef.current),
+                    }).map((msg) => {
+                      if (msg.id !== assistantId) return msg;
+                      return {
+                        ...msg,
+                        assistantParts: [
+                          ...(msg.assistantParts ?? []),
+                          toToolCallPart(toolCall),
+                        ],
+                      };
+                    })
+                  );
                 });
               }
               break;
@@ -983,98 +960,20 @@ export const MeetingDetail = memo(
               if (event.toolResult) {
                 const toolResult = event.toolResult;
                 flushSync(() => {
-                  setChatMessages((prev) => {
-                    const assistantMessage = prev.find(
-                      (m) => m.id === assistantId
-                    );
-                    const existingArtifact = assistantMessage?.artifacts?.find(
-                      (a) => a.id === toolResult.id
-                    );
-                    if (!existingArtifact) return prev;
-                    const result = normalizeConnectPromptResult(
-                      toolResult.result,
-                      {
-                        toolName: existingArtifact.toolName,
-                        resume: currentResumeContextRef.current
-                          ? {
-                              message: currentResumeContextRef.current.message,
-                              providerContext:
-                                currentResumeContextRef.current.options
-                                  ?.providerContext,
-                            }
-                          : undefined,
-                      }
-                    );
-                    const defaultExpanded =
-                      typeof result === "object" &&
-                      result !== null &&
-                      "openByDefault" in result &&
-                      (result as { openByDefault?: boolean }).openByDefault ===
-                        true;
-                    const shouldHide = shouldHideArtifact(
-                      existingArtifact.toolName,
-                      result
-                    );
-                    if (shouldHide) {
-                      return prev.map((msg) =>
-                        msg.id === assistantId
-                          ? {
-                              ...msg,
-                              artifacts: msg.artifacts?.filter(
-                                (a) => a.id !== toolResult.id
-                              ),
-                            }
-                          : msg
-                      );
-                    }
-                    return prev.map((msg) =>
-                      msg.id === assistantId
-                        ? {
-                            ...msg,
-                            artifacts: msg.artifacts?.map((a) =>
-                              a.id === toolResult.id
-                                ? {
-                                    ...a,
-                                    status: "complete" as const,
-                                    data: result,
-                                    defaultExpanded,
-                                    type:
-                                      (result?.type as Artifact["type"]) ||
-                                      a.type,
-                                  }
-                                : a
-                            ),
-                          }
-                        : msg
-                    );
-                  });
-                });
-                appendAssistantPart(assistantId, (existing) => {
-                  const matchingCall = existing.find(
-                    (
-                      part
-                    ): part is Extract<
-                      AssistantMessagePart,
-                      { type: "tool_call" }
-                    > =>
-                      part.type === "tool_call" &&
-                      part.toolCallId === toolResult.id
+                  setChatMessages((prev) =>
+                    applyChatStreamEvent(prev, assistantId, event, {
+                      resume: toApplyResume(currentResumeContextRef.current),
+                    }).map((msg) => {
+                      if (msg.id !== assistantId) return msg;
+                      return {
+                        ...msg,
+                        assistantParts: appendToolResultPart(
+                          msg.assistantParts ?? [],
+                          toolResult
+                        ),
+                      };
+                    })
                   );
-                  const hasToolResult = existing.some(
-                    (part) =>
-                      part.type === "tool_result" &&
-                      part.toolCallId === toolResult.id
-                  );
-                  if (hasToolResult) return existing;
-                  return [
-                    ...existing,
-                    {
-                      id: `part-tool-result-${toolResult.id}`,
-                      type: "tool_result",
-                      toolCallId: toolResult.id,
-                      toolName: matchingCall?.toolName ?? "unknown",
-                    },
-                  ];
                 });
               }
               break;
@@ -1111,6 +1010,21 @@ export const MeetingDetail = memo(
                     },
                   ];
                 });
+              }
+              break;
+            case "follow_up_suggestions":
+              flushPendingAssistantText(assistantId);
+              if (event.suggestions?.length) {
+                setChatMessages((prev) =>
+                  prev.map((message) =>
+                    message.id === assistantId
+                      ? {
+                          ...message,
+                          followUpSuggestions: event.suggestions,
+                        }
+                      : message
+                  )
+                );
               }
               break;
             case "done":
@@ -1178,168 +1092,81 @@ export const MeetingDetail = memo(
     );
 
     const handleConnectIntegrationFromChat = useCallback(
-      async (integrationType: string, data?: ConnectPromptArtifactData) => {
+      async (
+        integrationType: string,
+        data?: ConnectPromptArtifactData,
+        options?: { projectId?: string; artifactId?: string }
+      ) => {
+        const connectData =
+          data ??
+          ({
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType,
+            integrationName: integrationType,
+            message: "",
+          } as ConnectPromptArtifactData);
+        const resumeMessage = buildConnectContinueMessage(
+          connectData,
+          lastUserMessageContent(chatMessages)
+        );
         await runIntegrationConnect({
           provider: integrationType,
-          data,
-          resume: data?.resume?.message
-            ? () =>
-                handleSend(data.resume!.message, undefined, {
-                  providerContext: data.resume!.providerContext,
-                })
-            : undefined,
+          data: connectData,
+          projectId: options?.projectId,
+          resume: () =>
+            handleSend(
+              resumeMessage,
+              undefined,
+              connectResumeSendOptions(connectData, options)
+            ),
         });
       },
-      [handleSend, runIntegrationConnect]
+      [chatMessages, handleSend, runIntegrationConnect]
     );
 
-    const withTimeout = useCallback(
-      async <T,>(
-        promise: Promise<T>,
-        ms: number,
-        errorMessage: string
-      ): Promise<T> => {
-        let timeoutId: ReturnType<typeof setTimeout> | null = null;
-        const timeoutPromise = new Promise<never>((_, reject) => {
-          timeoutId = setTimeout(() => reject(new Error(errorMessage)), ms);
+    const handleSkipConnectFromChat = useCallback(
+      async (data: ConnectPromptArtifactData, artifactId: string) => {
+        setChatMessages((prev) =>
+          dismissConnectPromptArtifacts(prev, artifactId)
+        );
+        await handleSend(buildSkipContinueMessage(data.integrationName, data.integrationType), undefined, {
+          hidden: true,
+          dismissConnectPromptId: artifactId,
+          providerContext: {
+            ...data.resume?.providerContext,
+            skippedIntegrations: mergeSkippedIntegrations(
+              data.resume?.providerContext?.skippedIntegrations,
+              data.integrationType
+            ),
+          },
         });
-        try {
-          return await Promise.race([promise, timeoutPromise]);
-        } finally {
-          if (timeoutId) clearTimeout(timeoutId);
-        }
       },
-      []
+      [handleSend]
     );
-    const activeChatAction = useMemo(
+    const activeMeetingChatAction = useMemo(
       () => getLatestPendingChatAction(chatMessages),
       [chatMessages]
     );
-
-    const handleSubmitSelection = useCallback(
-      async (pendingId: string, optionId: string, optionLabel?: string) => {
-        if (isChatLoading || !meeting) {
-          throw new Error("Chat is currently busy. Please retry in a moment.");
-        }
-
-        openAiTab();
-
-        const userMessage: ChatMessage = {
-          id: `user-selection-${Date.now()}`,
-          role: "user",
-          content: `Selected: ${optionLabel?.trim() || optionId}`,
-        };
-
-        const assistantMessage: ChatMessage = {
-          id: `assistant-selection-${Date.now()}`,
-          traceId: crypto.randomUUID(),
-          role: "assistant",
-          content: "",
-          isStreaming: true,
-          assistantParts: [],
-          traceSteps: [],
-        };
-
-        currentAssistantIdRef.current = assistantMessage.id;
-        currentSessionIdRef.current = crypto.randomUUID();
-        setChatMessages((prev) => [...prev, userMessage, assistantMessage]);
-        setIsChatLoading(true);
-
-        const sessionId = currentSessionIdRef.current;
-        const selectionRequest = {
-          question: `Selected option: ${optionLabel?.trim() || optionId}`,
-          context: meeting.brief || undefined,
-          selection: { pendingId, optionId },
-          retrieval: buildRetrievalConfig(
-            "continue with selection",
-            "meeting",
-            {
-              meetingId,
-            }
-          ),
-        };
-
-        try {
-          const result = await withTimeout(
-            window.collabute.qa.askQuestion(
-              meetingId,
-              selectionRequest,
-              sessionId
-            ),
-            15000,
-            "Selection timed out. Please retry."
-          );
-
-          if (!result.success) {
-            const errorMessage = result.error ?? "Failed to apply selection";
-            setChatMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === assistantMessage.id
-                  ? { ...msg, isStreaming: false, error: errorMessage }
-                  : msg
-              )
-            );
-            setIsChatLoading(false);
-            currentAssistantIdRef.current = null;
-            currentSessionIdRef.current = null;
-            throw new Error(errorMessage);
-          }
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error
-              ? error.message
-              : "Failed to apply selection";
-          setChatMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === assistantMessage.id
-                ? { ...msg, isStreaming: false, error: errorMessage }
-                : msg
-            )
-          );
-          setIsChatLoading(false);
-          currentAssistantIdRef.current = null;
-          currentSessionIdRef.current = null;
-          throw new Error(errorMessage);
-        }
-      },
-      [isChatLoading, meeting, meetingId, openAiTab, withTimeout]
+    const meetingFollowUpSuggestions = useMemo(
+      () =>
+        selectVisibleFollowUpSuggestions({
+          messages: chatMessages,
+          isLoading: isChatLoading,
+          hasPendingAction: Boolean(activeMeetingChatAction),
+        }),
+      [activeMeetingChatAction, chatMessages, isChatLoading]
     );
-
-    const handleActionSubmit = useCallback(
-      async (submission: ChatActionSubmission) => {
-        if (submission.kind === "single_select") {
-          await handleSubmitSelection(
-            submission.pendingId,
-            submission.optionId,
-            submission.optionLabel
-          );
-          return;
-        }
-
-        if (submission.kind === "confirm") {
-          await confirmChatActionOrThrow(
-            handleConfirmAction,
-            submission.pendingId,
-            submission.confirmed
-          );
-          return;
-        }
-
-        if (submission.kind === "connect") {
-          await handleConnectIntegrationFromChat(
-            submission.integrationType,
-            submission.data
-          );
-          return;
-        }
-
-        throw new Error("This interaction is not available.");
+    const handleMeetingFollowUp = useCallback(
+      (text: string) => {
+        void onRedirectToHomeChat(
+          text,
+          undefined,
+          undefined,
+          { meetingId }
+        );
       },
-      [
-        handleConfirmAction,
-        handleConnectIntegrationFromChat,
-        handleSubmitSelection,
-      ]
+      [meetingId, onRedirectToHomeChat]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -1627,23 +1454,8 @@ export const MeetingDetail = memo(
     const handleCopyShareLink = useCallback(
       async (accessMode: "public" | "private") => {
         try {
-          // Fast path: the meeting already carries a cached public link (generated server-side
-          // when it finished processing) — copy it instantly with no API round-trip.
-          const cachedShareUrl = meeting?.shareUrl;
-          if (cachedShareUrl) {
-            await window.collabute.clipboard.writeText(cachedShareUrl);
-            setIsLinkCopied(true);
-            setTimeout(() => setIsLinkCopied(false), 2000);
-            trackEvent("Meeting_Shared", {
-              meetingId,
-              meetingName: meeting?.title,
-              method: "copy_link",
-              accessMode,
-            });
-            return;
-          }
-
-          // Fallback: no cached link yet (e.g. just-processed meeting) — create one on the fly.
+          // Create links only after an authorized user action. Meeting payloads
+          // never provide a cached automatic public URL.
           const result = await createShareLink.mutateAsync({
             meetingId,
             accessMode,
@@ -1667,7 +1479,7 @@ export const MeetingDetail = memo(
             : new Error("Failed to copy share link. Please try again.");
         }
       },
-      [meetingId, meeting?.title, meeting?.shareUrl, createShareLink]
+      [meetingId, meeting?.title, createShareLink]
     );
 
     // Show spinner when: no data and loading, OR we have partial data (no brief) and are fetching full detail
@@ -2030,9 +1842,7 @@ export const MeetingDetail = memo(
                           isInternalShareBusy={
                             isCreatingInternalShares || isRevokingInternalShare
                           }
-                          onCopyShareLink={
-                            meeting.shareUrl ? handleCopyShareLink : undefined
-                          }
+                          onCopyShareLink={handleCopyShareLink}
                           isLinkCopied={isLinkCopied}
                           defaultSlackMessage={prefilledShareMessage}
                           openSlackComposerNonce={openSlackComposerNonce}
@@ -2228,6 +2038,7 @@ export const MeetingDetail = memo(
                       }}
                       ariaLabel="Meeting sections"
                       className="w-max"
+                      showTrack={false}
                     />
                   </div>
 
@@ -2251,7 +2062,16 @@ export const MeetingDetail = memo(
               </div>
 
               {/* Main content - Tab panels */}
-              <main className="space-y-5" role="tabpanel">
+              <AnimatePresence mode="wait" initial={false}>
+              <motion.main
+                key={sectionKey}
+                role="tabpanel"
+                className="space-y-5"
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
                 {splitNotesTranscript ? (
                   <div className={MEETING_DETAIL_SHELL_CLASS}>
                     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
@@ -2356,12 +2176,30 @@ export const MeetingDetail = memo(
                             onViewTranscriptFocus={handleViewActionInTranscript}
                             onAskAI={(prompt) => void handleSend(prompt)}
                           />
+                          {hasTranscriptOrProcessing ? (
+                            <div className="pt-4">
+                              <MeetingRoutineOffer
+                                meetingId={meetingId}
+                                meetingTitle={meeting.title}
+                                kind="follow-up"
+                              />
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     )}
 
                     {activeTab === "notes" && (
                       <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                        {isUpcomingMeeting ? (
+                          <div className="mb-4">
+                            <MeetingRoutineOffer
+                              meetingId={meetingId}
+                              meetingTitle={meeting.title}
+                              kind="prep"
+                            />
+                          </div>
+                        ) : null}
                         <MeetingNotesPanel
                           meetingId={meetingId}
                           className={panelHeightClass}
@@ -2397,6 +2235,7 @@ export const MeetingDetail = memo(
                                 onConnectIntegration={
                                   handleConnectIntegrationFromChat
                                 }
+                                onSkipConnect={handleSkipConnectFromChat}
                                 onRetryFailed={handleRetryFailed}
                               />
                             ) : (
@@ -2434,7 +2273,8 @@ export const MeetingDetail = memo(
                     )}
                   </>
                 )}
-              </main>
+              </motion.main>
+              </AnimatePresence>
             </div>
           </div>
 
@@ -2448,6 +2288,14 @@ export const MeetingDetail = memo(
               onStopRecording={isLiveRecording ? onStopRecording : undefined}
               placeholder="Ask about this meeting..."
               redirectContext={{ meetingId }}
+              topContent={
+                activeTab === "ai" ? (
+                  <FollowUpChips
+                    suggestions={meetingFollowUpSuggestions}
+                    onSelect={handleMeetingFollowUp}
+                  />
+                ) : null
+              }
             />
           </footer>
         </div>
@@ -2875,6 +2723,7 @@ function ChatMessagesList({
   onViewMeeting,
   onConfirmAction,
   onConnectIntegration,
+  onSkipConnect,
   onRetryFailed,
 }: {
   messages: ChatMessage[];
@@ -2904,7 +2753,12 @@ function ChatMessagesList({
   }>;
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: ConnectIntegrationOptions
+  ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }) {
@@ -2927,6 +2781,7 @@ function ChatMessagesList({
           onViewMeeting={onViewMeeting}
           onConfirmAction={onConfirmAction}
           onConnectIntegration={onConnectIntegration}
+          onSkipConnect={onSkipConnect}
           onRetryFailed={onRetryFailed}
         />
       ))}
@@ -2965,7 +2820,12 @@ interface MeetingChatRowProps {
   }>;
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: ConnectIntegrationOptions
+  ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }
@@ -2987,48 +2847,11 @@ const MeetingChatRow = memo(
     onViewMeeting,
     onConfirmAction,
     onConnectIntegration,
+    onSkipConnect,
     onRetryFailed,
   }: MeetingChatRowProps) {
     const isAssistant = msg.role === "assistant";
     const showDivider = isAssistant && !isLastMessage;
-    const visibleArtifacts =
-      msg.artifacts?.filter((artifact) => {
-        if (!shouldRenderInlineArtifactWithTrace(artifact)) {
-          return false;
-        }
-
-        if (
-          shouldSuppressInlineChatActionArtifact({
-            type: artifact.type,
-            toolName: artifact.toolName,
-            status: artifact.status,
-            data: artifact.data,
-          })
-        ) {
-          return false;
-        }
-
-        if (artifact.status === "complete" && artifact.data) {
-          const shouldHide = shouldHideArtifact(
-            artifact.toolName,
-            artifact.data as { type: string; [key: string]: unknown }
-          );
-          return !shouldHide;
-        }
-        return true;
-      }) ?? [];
-    const connectPromptArtifacts = visibleArtifacts.filter(
-      (artifact) => artifact.type === "connect_prompt"
-    );
-    const timelineArtifacts = visibleArtifacts.filter(
-      (artifact) => artifact.type !== "connect_prompt"
-    );
-    const staleReviewTextChunkIds = getStaleReviewTextChunkIds(msg);
-    const timelineItems = buildAssistantTimeline(
-      msg.assistantParts ?? [],
-      timelineArtifacts,
-      staleReviewTextChunkIds
-    );
     return (
       <div key={msg.id}>
         <motion.div
@@ -3076,165 +2899,31 @@ const MeetingChatRow = memo(
                     chipClassName="h-6 max-w-[190px]"
                   />
                 ) : null}
-                <MessageContent
-                  from="user"
-                  className="self-end px-3 py-2 text-[13px] leading-5"
-                >
-                  <span className="text-[13px] leading-5 whitespace-pre-wrap">
-                    {msg.content}
-                  </span>
+                <MessageContent from="user" className="self-end">
+                  <span className="whitespace-pre-wrap">{msg.content}</span>
                 </MessageContent>
               </div>
             ) : (
               <div className="space-y-2">
-                {msg.assistantParts && msg.assistantParts.length > 0 ? (
-                  <>
-                    {msg.isStreaming && !msg.content ? (
-                      <MessageContent
-                        from="assistant"
-                        isStreaming={msg.isStreaming}
-                        className="text-[13px] leading-5"
-                      >
-                        <ChatStatusLine
-                          traceSteps={msg.traceSteps}
-                          assistantParts={msg.assistantParts}
-                          isStreaming={msg.isStreaming}
-                        />
-                      </MessageContent>
-                    ) : null}
-                    {timelineItems.map((item, itemIndex) => {
-                      if (item.kind === "text") {
-                        return (
-                          <MessageContent
-                            key={item.id}
-                            from="assistant"
-                            isStreaming={msg.isStreaming}
-                            className="text-[13px] leading-5"
-                          >
-                            <MessageResponse isStreaming={msg.isStreaming}>
-                              {item.text}
-                            </MessageResponse>
-                          </MessageContent>
-                        );
-                      }
-
-                      if (item.kind === "retrieval") {
-                        return (
-                          <MeetingRetrievalEvidence
-                            key={item.id}
-                            summary={msg.retrievalSummary}
-                          />
-                        );
-                      }
-
-                      return (
-                        <motion.div
-                          key={item.id}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          transition={{
-                            duration: 0.15,
-                            delay: itemIndex * 0.02,
-                          }}
-                          className="my-3"
-                        >
-                          <ArtifactRenderer
-                            artifact={item.artifact}
-                            onViewMeeting={onViewMeeting}
-                            onSuggestionApprove={onSuggestionApprove}
-                            onSuggestionModify={onSuggestionModify}
-                            onSuggestionReject={onSuggestionReject}
-                            teamMembers={teamMembers}
-                            onConfirmAction={onConfirmAction}
-                            onConnectIntegration={onConnectIntegration}
-                            onRetryFailed={onRetryFailed}
-                          />
-                        </motion.div>
-                      );
-                    })}
-                  </>
-                ) : (
-                  <>
-                    <MessageContent
-                      from="assistant"
-                      isStreaming={msg.isStreaming}
-                      className="text-[13px] leading-5"
-                    >
-                      {msg.content ? (
-                        <MessageResponse isStreaming={msg.isStreaming}>
-                          {msg.content}
-                        </MessageResponse>
-                      ) : msg.isStreaming ? (
-                        <ChatStatusLine
-                          traceSteps={msg.traceSteps}
-                          assistantParts={msg.assistantParts}
-                          isStreaming={msg.isStreaming}
-                        />
-                      ) : null}
-                    </MessageContent>
-                    <MeetingRetrievalEvidence summary={msg.retrievalSummary} />
-                    {timelineArtifacts.map((artifact, artifactIndex) => (
-                      <motion.div
-                        key={artifact.id}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{
-                          duration: 0.15,
-                          delay: artifactIndex * 0.02,
-                        }}
-                        className="my-3"
-                      >
-                        <ArtifactRenderer
-                          artifact={artifact}
-                          onViewMeeting={onViewMeeting}
-                          onSuggestionApprove={onSuggestionApprove}
-                          onSuggestionModify={onSuggestionModify}
-                          onSuggestionReject={onSuggestionReject}
-                          teamMembers={teamMembers}
-                          onConfirmAction={onConfirmAction}
-                          onConnectIntegration={onConnectIntegration}
-                          onRetryFailed={onRetryFailed}
-                        />
-                      </motion.div>
-                    ))}
-                  </>
-                )}
-                {connectPromptArtifacts.map((artifact, artifactIndex) => (
-                  <motion.div
-                    key={artifact.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{
-                      duration: 0.15,
-                      delay: artifactIndex * 0.02,
-                    }}
-                    className="my-3"
-                  >
-                    <ArtifactRenderer
-                      artifact={artifact}
-                      onViewMeeting={onViewMeeting}
-                      onSuggestionApprove={onSuggestionApprove}
-                      onSuggestionModify={onSuggestionModify}
-                      onSuggestionReject={onSuggestionReject}
-                      teamMembers={teamMembers}
-                      onConfirmAction={onConfirmAction}
-                      onConnectIntegration={onConnectIntegration}
-                      onRetryFailed={onRetryFailed}
-                    />
-                  </motion.div>
-                ))}
-                {msg.error && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex items-center gap-2 text-red-400 text-xs mt-2"
-                  >
-                    <span>{msg.error}</span>
-                  </motion.div>
-                )}
-                {!msg.isStreaming && !msg.error && msg.content && (
-                  <LlmFeedback traceId={msg.traceId ?? msg.id} />
-                )}
+                <AssistantGeneration
+                  message={msg}
+                  artifactRendererProps={{
+                    onViewMeeting,
+                    onSuggestionApprove,
+                    onSuggestionModify,
+                    onSuggestionReject,
+                    teamMembers,
+                    onConfirmAction,
+                    onConnectIntegration,
+                    onSkipConnect,
+                    onRetryFailed,
+                  }}
+                  footer={
+                    !msg.isStreaming && !msg.error && msg.content ? (
+                      <LlmFeedback traceId={msg.traceId ?? msg.id} />
+                    ) : null
+                  }
+                />
               </div>
             )}
           </div>
@@ -3265,64 +2954,11 @@ const MeetingChatRow = memo(
     prev.onViewMeeting === next.onViewMeeting &&
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onConnectIntegration === next.onConnectIntegration &&
+    prev.onSkipConnect === next.onSkipConnect &&
     prev.onRetryFailed === next.onRetryFailed
 );
 
 MeetingChatRow.displayName = "MeetingChatRow";
-
-function MeetingRetrievalEvidence({
-  summary,
-}: {
-  summary?: RetrievalSummaryPayload;
-}) {
-  if (!summary) return null;
-
-  const memoryItems = summary.memory.items.slice(0, 3);
-  const traces = summary.memory.traces.slice(0, 2);
-
-  return (
-    <div className="mt-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-foreground/80">
-          Memory used
-        </span>
-        <span className="text-[10px] text-muted-foreground">
-          max {summary.memory.maxScore.toFixed(2)}
-        </span>
-      </div>
-      {memoryItems.length > 0 ? (
-        <div className="mt-1.5 space-y-1">
-          {memoryItems.map((item) => (
-            <div key={item.id} className="text-[11px] text-muted-foreground">
-              <span className="font-medium text-foreground/80">
-                {item.source}
-              </span>{" "}
-              ({item.score.toFixed(2)}) {item.text}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="mt-1.5 text-[11px] text-muted-foreground">
-          No memory evidence matched.
-        </div>
-      )}
-      {traces.length > 0 && (
-        <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
-          {traces.map((trace) => (
-            <div
-              key={trace.nodeId}
-              className="text-[10px] text-muted-foreground"
-            >
-              <span className="font-medium text-foreground/80">Trace:</span>{" "}
-              {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
-              {trace.whySelected}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // Icons - filled (in folder) vs outline (not in folder)
 function FolderIcon({ className }: { className?: string }) {

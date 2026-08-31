@@ -392,6 +392,23 @@ class CollabuteApp {
       }
     });
 
+    this.authService.on("accountSwitched", (data) => {
+      void this.userNotificationClient.disconnect().then(() => {
+        const tokens = this.authService.getTokens();
+        if (tokens?.accessToken) {
+          void this.connectUserNotifications(data.user.id, tokens.accessToken);
+        }
+      });
+      this.trayCalendarEvents = [];
+      this.scheduleTrayCalendarRefresh();
+      const tokens = this.authService.getTokens();
+      if (tokens?.accessToken) {
+        this.recordingService.updateAuthToken(tokens.accessToken);
+      }
+      this.syncTrayTitle();
+      this.rebuildTrayMenu();
+    });
+
     this.authService.on("sessionRefreshed", ({ tokens }) => {
       this.userNotificationClient.updateToken(tokens.accessToken);
       this.recordingService.updateAuthToken(tokens.accessToken);
@@ -2628,7 +2645,7 @@ class CollabuteApp {
               `script-src 'self' 'unsafe-eval' blob: https://*.posthog.com https://us.i.posthog.com https://eu.i.posthog.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
               "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* http://127.0.0.1:* https://*.up.railway.app https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai https://ai-gateway.vercel.sh wss://ai-gateway.vercel.sh",
-              "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com",
+              "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com https://*.r2.dev https://*.amazonaws.com https://*.cloudflarestorage.com https://*.collabute.com https://*.collabute.ai",
               "font-src 'self' data: https://*.posthog.com",
               "worker-src 'self' blob:",
             ].join("; "),
@@ -2707,9 +2724,11 @@ class CollabuteApp {
 
     powerMonitor.on("suspend", () => {
       this.meetingDetector.notifySystemSleeping();
+      this.authService.handleSystemSuspend();
     });
     powerMonitor.on("resume", () => {
       this.meetingDetector.notifySystemAwake();
+      void this.authService.handleSystemResume();
     });
   }
 

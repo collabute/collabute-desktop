@@ -1,9 +1,9 @@
 /* ─────────────────────────────────────────────────────────
  * ANIMATION STORYBOARD
  *
- *  Idle    single Share button (icon + text)
- *  Hover   expand to reveal Link + Gmail + Slack + Teams logo buttons
- *          Link slides in (stagger 0ms)
+ *  Idle    Share + copy-link icon (always visible)
+ *  Hover   expand to reveal Public + Gmail + Slack + Teams + team
+ *          Public slides in (stagger 0ms)
  *          Gmail slides in (stagger 40ms)
  *          Slack slides in (stagger 80ms)
  *          Teams slides in (stagger 120ms)
@@ -21,6 +21,14 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@renderer/components/ui/dialog";
 import { getSafeAvatarUrl } from "@renderer/lib/avatar-url";
 import type {
   MeetingInternalShareEntry,
@@ -99,6 +107,7 @@ export function MeetingShareCompact({
   const [emailOpen, setEmailOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [isCreatingLink, setIsCreatingLink] = useState(false);
+  const [publicWarningOpen, setPublicWarningOpen] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [selectedRecipientEmail, setSelectedRecipientEmail] = useState<
     string | null
@@ -296,10 +305,26 @@ export function MeetingShareCompact({
     setLinkError(null);
     setIsCreatingLink(true);
     try {
-      await onCopyShareLink("public");
+      await onCopyShareLink("private");
     } catch (error) {
       setLinkError(
         error instanceof Error ? error.message : "Failed to copy share link"
+      );
+    } finally {
+      setIsCreatingLink(false);
+    }
+  }, [onCopyShareLink, isCreatingLink]);
+
+  const handleConfirmPublicLink = useCallback(async () => {
+    if (!onCopyShareLink || isCreatingLink) return;
+    setLinkError(null);
+    setIsCreatingLink(true);
+    try {
+      await onCopyShareLink("public");
+      setPublicWarningOpen(false);
+    } catch (error) {
+      setLinkError(
+        error instanceof Error ? error.message : "Failed to copy public link"
       );
     } finally {
       setIsCreatingLink(false);
@@ -336,7 +361,12 @@ export function MeetingShareCompact({
     (showTeamShare ? 1 : 0);
   const expandedWidth = 8 + buttonCount * 32 + Math.max(0, buttonCount - 1) * 2;
   const showExpanded =
-    isHovered || slackOpen || teamsOpen || emailOpen || teamOpen;
+    isHovered ||
+    slackOpen ||
+    teamsOpen ||
+    emailOpen ||
+    teamOpen ||
+    publicWarningOpen;
 
   return (
     <div
@@ -354,23 +384,106 @@ export function MeetingShareCompact({
           "transition-colors focus-within:ring-2 focus-within:ring-accent/50 focus-within:ring-offset-2 focus-within:ring-offset-background"
         )}
       >
-        {/* Share label + icon — always visible, fixed height */}
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 h-full px-3 text-sm font-medium shrink-0",
-            "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          <HugeiconsIcon
-            icon={Share01Icon}
-            weight="bold"
-            className="w-4 h-4 shrink-0"
-            aria-hidden
-          />
-          Share
-        </span>
+        {onCopyShareLink ? (
+          <button
+            type="button"
+            onClick={() => void handleCopyLink()}
+            disabled={isCreatingLink}
+            className={cn(
+              "inline-flex items-center gap-1.5 h-full px-3 text-sm font-medium shrink-0",
+              "text-muted-foreground hover:text-foreground",
+              "focus-visible:outline-none"
+            )}
+            aria-label={isLinkCopied ? "Link copied" : "Copy share link"}
+          >
+            <HugeiconsIcon
+              icon={Share01Icon}
+              weight="bold"
+              className="w-4 h-4 shrink-0"
+              aria-hidden
+            />
+            Share
+          </button>
+        ) : (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 h-full px-3 text-sm font-medium shrink-0",
+              "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <HugeiconsIcon
+              icon={Share01Icon}
+              weight="bold"
+              className="w-4 h-4 shrink-0"
+              aria-hidden
+            />
+            Share
+          </span>
+        )}
 
-        {/* Expanded: Link + Gmail + Slack logo buttons */}
+        {onCopyShareLink && (
+          <div className="flex items-center h-full border-l border-border/50 pl-0.5 pr-0.5">
+            <button
+              type="button"
+              onClick={() => void handleCopyLink()}
+              disabled={isCreatingLink}
+              className={cn(
+                "flex items-center justify-center size-7 shrink-0 rounded-lg",
+                "hover:bg-muted/80 transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                "disabled:cursor-not-allowed",
+                isLinkCopied && "text-emerald-400"
+              )}
+              aria-label={
+                isLinkCopied ? "Link copied" : "Copy private share link"
+              }
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {isLinkCopied ? (
+                  <motion.span
+                    key="copied"
+                    initial={{ scale: 0.4, opacity: 0, rotate: -25 }}
+                    animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                    exit={{ scale: 0.4, opacity: 0, rotate: 25 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 22,
+                    }}
+                    className="flex items-center justify-center"
+                  >
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle01Icon}
+                      weight="bold"
+                      className="w-4 h-4"
+                    />
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="link"
+                    initial={{ scale: 0.4, opacity: 0, rotate: 25 }}
+                    animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                    exit={{ scale: 0.4, opacity: 0, rotate: -25 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 22,
+                    }}
+                    className="flex items-center justify-center"
+                  >
+                    <HugeiconsIcon
+                      icon={Link02Icon}
+                      weight="bold"
+                      className="w-4 h-4"
+                    />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </button>
+          </div>
+        )}
+
+        {/* Expanded: Public + Gmail + Slack + Teams + team */}
         <AnimatePresence initial={false}>
           {showExpanded && (
             <motion.div
@@ -380,71 +493,34 @@ export function MeetingShareCompact({
               transition={ANIMATION.expandSpring}
               className="flex items-center h-full overflow-hidden"
             >
-              <div className="flex items-center gap-0.5 h-full pl-1 pr-2 border-l border-border/50">
-                {/* Copy public link — click copies, icon morphs to a green check */}
+              <div
+                className={cn(
+                  "flex items-center gap-0.5 h-full pr-2",
+                  onCopyShareLink
+                    ? "pl-0.5"
+                    : "pl-1 border-l border-border/50"
+                )}
+              >
                 {onCopyShareLink && (
                   <motion.button
                     type="button"
-                    onClick={handleCopyLink}
+                    onClick={() => setPublicWarningOpen(true)}
                     disabled={isCreatingLink}
                     initial={{ scale: 0.8, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{
                       ...ANIMATION.iconSpring,
-                      delay: ANIMATION.iconStagger * 0,
+                      delay: ANIMATION.iconStagger,
                     }}
                     className={cn(
-                      "flex items-center justify-center size-7 shrink-0 rounded-lg",
-                      "hover:bg-muted/80 transition-colors",
+                      "flex h-7 shrink-0 items-center justify-center rounded-lg px-2 text-[10px] font-medium",
+                      "text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
-                      "disabled:cursor-not-allowed",
-                      isLinkCopied && "text-emerald-400"
+                      "disabled:cursor-not-allowed"
                     )}
-                    aria-label={
-                      isLinkCopied ? "Link copied" : "Copy share link"
-                    }
+                    aria-label="Create a public share link"
                   >
-                    <AnimatePresence mode="wait" initial={false}>
-                      {isLinkCopied ? (
-                        <motion.span
-                          key="copied"
-                          initial={{ scale: 0.4, opacity: 0, rotate: -25 }}
-                          animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                          exit={{ scale: 0.4, opacity: 0, rotate: 25 }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 500,
-                            damping: 22,
-                          }}
-                          className="flex items-center justify-center"
-                        >
-                          <HugeiconsIcon
-                            icon={CheckmarkCircle01Icon}
-                            weight="bold"
-                            className="w-4 h-4"
-                          />
-                        </motion.span>
-                      ) : (
-                        <motion.span
-                          key="link"
-                          initial={{ scale: 0.4, opacity: 0, rotate: 25 }}
-                          animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                          exit={{ scale: 0.4, opacity: 0, rotate: -25 }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 500,
-                            damping: 22,
-                          }}
-                          className="flex items-center justify-center"
-                        >
-                          <HugeiconsIcon
-                            icon={Link02Icon}
-                            weight="bold"
-                            className="w-4 h-4"
-                          />
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
+                    Public
                   </motion.button>
                 )}
 
@@ -1031,6 +1107,35 @@ export function MeetingShareCompact({
           <InlineNotice tone="error">{linkError}</InlineNotice>
         </div>
       ) : null}
+      <Dialog open={publicWarningOpen} onOpenChange={setPublicWarningOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create a public meeting link?</DialogTitle>
+            <DialogDescription>
+              Anyone with this link can view the meeting overview without
+              signing in. The link expires in seven days and must not be posted
+              publicly.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4">
+            <button
+              type="button"
+              onClick={() => setPublicWarningOpen(false)}
+              className="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-muted"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmPublicLink()}
+              disabled={isCreatingLink}
+              className="rounded-md bg-destructive px-3 py-2 text-xs font-medium text-destructive-foreground disabled:opacity-50"
+            >
+              {isCreatingLink ? "Creating..." : "Create public link"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

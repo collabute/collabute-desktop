@@ -2,11 +2,26 @@ import { safeStorage, app } from "electron";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-import type { AuthTokens, AuthUser } from "../../shared/types";
+import type { AuthTokens, AuthUser, StoredAccountSnapshot } from "../../shared/types";
+import {
+  activateStoredAccount,
+  emptyAccountVault,
+  getActiveAccount,
+  listAccountSnapshots,
+  migrateLegacySession,
+  parseAccountVault,
+  removeStoredAccount,
+  toAccountSnapshot,
+  updateActiveTokens,
+  updateActiveUser,
+  upsertStoredAccount,
+  type AccountVaultState,
+} from "../../shared/lib/account-vault";
 
 const STORAGE_FILE = "secure-storage.json";
 const TOKEN_KEY = "auth_tokens";
 const USER_KEY = "auth_user";
+const ACCOUNT_VAULT_KEY = "auth_account_vault";
 const API_BASE_URL_KEY = "api_base_url";
 const WS_BASE_URL_KEY = "ws_base_url";
 // This remains local to the desktop installation. Callers must derive a
@@ -96,49 +111,131 @@ export class StorageService {
     this.saveToDisk();
   }
 
+  private readJsonSecure<T>(key: string): T | null {
+    const data = this.getSecure(key);
+    if (!data) {
+      return null;
+    }
+    try {
+      return JSON.parse(data) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  private persistVault(vault: AccountVaultState): void {
+    this.setSecure(ACCOUNT_VAULT_KEY, JSON.stringify(vault));
+    if (this.cache[TOKEN_KEY] || this.cache[USER_KEY]) {
+      delete this.cache[TOKEN_KEY];
+      delete this.cache[USER_KEY];
+      this.saveToDisk();
+    }
+  }
+
+  private getVault(): AccountVaultState {
+    const parsed = parseAccountVault(
+      this.readJsonSecure<unknown>(ACCOUNT_VAULT_KEY)
+    );
+    const migrated = migrateLegacySession({
+      vault: parsed,
+      tokens: this.readJsonSecure<AuthTokens>(TOKEN_KEY),
+      user: this.readJsonSecure<AuthUser>(USER_KEY),
+    });
+    if (
+      !parsed &&
+      (migrated.activeAccountId || Object.keys(migrated.accounts).length > 0)
+    ) {
+      this.persistVault(migrated);
+    }
+    return migrated;
+  }
+
   setTokens(tokens: AuthTokens): void {
-    this.setSecure(TOKEN_KEY, JSON.stringify(tokens));
+    const vault = this.getVault();
+    if (!getActiveAccount(vault)) {
+      return;
+    }
+    this.persistVault(updateActiveTokens(vault, tokens));
   }
 
   getTokens(): AuthTokens | null {
-    const data = this.getSecure(TOKEN_KEY);
-    if (!data) {
-      return null;
-    }
-    try {
-      return JSON.parse(data) as AuthTokens;
-    } catch {
-      return null;
-    }
+    return getActiveAccount(this.getVault())?.tokens ?? null;
   }
 
   clearTokens(): void {
-    this.remove(TOKEN_KEY);
+    const vault = this.getVault();
+    if (!vault.activeAccountId) {
+      this.remove(TOKEN_KEY);
+      return;
+    }
+    this.persistVault(removeStoredAccount(vault, vault.activeAccountId));
   }
 
   setUser(user: AuthUser): void {
-    this.setSecure(USER_KEY, JSON.stringify(user));
+    const vault = this.getVault();
+    if (!getActiveAccount(vault)) {
+      return;
+    }
+    this.persistVault(updateActiveUser(vault, user));
   }
 
   getUser(): AuthUser | null {
-    const data = this.getSecure(USER_KEY);
-    if (!data) {
-      return null;
-    }
-    try {
-      return JSON.parse(data) as AuthUser;
-    } catch {
-      return null;
-    }
+    return getActiveAccount(this.getVault())?.user ?? null;
   }
 
   clearUser(): void {
-    this.remove(USER_KEY);
+    const vault = this.getVault();
+    if (!vault.activeAccountId) {
+      this.remove(USER_KEY);
+      return;
+    }
+    const active = vault.accounts[vault.activeAccountId];
+    if (!active?.tokens.accessToken) {
+      this.persistVault(removeStoredAccount(vault, vault.activeAccountId));
+    }
   }
 
   clearAll(): void {
-    this.clearTokens();
-    this.clearUser();
+    this.persistVault(emptyAccountVault());
+    this.remove(TOKEN_KEY);
+    this.remove(USER_KEY);
+  }
+
+  listAccounts(): StoredAccountSnapshot[] {
+    return listAccountSnapshots(this.getVault());
+  }
+
+  getActiveAccountId(): string | null {
+    return this.getVault().activeAccountId;
+  }
+
+  upsertAccount(
+    user: AuthUser,
+    tokens: AuthTokens,
+    options: { activate: boolean }
+  ): { error?: "account_limit" } {
+    const result = upsertStoredAccount(this.getVault(), user, tokens, options);
+    if (result.error) {
+      return { error: result.error };
+    }
+    this.persistVault(result.vault);
+    return {};
+  }
+
+  switchAccount(userId: string): boolean {
+    const next = activateStoredAccount(this.getVault(), userId);
+    if (!next) {
+      return false;
+    }
+    this.persistVault(next);
+    return true;
+  }
+
+  removeAccount(userId: string): StoredAccountSnapshot | null {
+    const next = removeStoredAccount(this.getVault(), userId);
+    this.persistVault(next);
+    const active = getActiveAccount(next);
+    return active ? toAccountSnapshot(active.user) : null;
   }
 
   /**

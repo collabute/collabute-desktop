@@ -9,37 +9,31 @@ export type AssistantTimelineItem =
   | { kind: "artifact"; id: string; artifact: Artifact };
 
 /**
- * Flattens a streamed assistant turn into renderable timeline items.
- *
- * Consecutive text chunks merge into one item (joined as markdown paragraphs)
- * so a turn whose tool activity produced no visible card reads as a single
- * message instead of stacked bubbles. Tool parts appear once per tool call,
- * only when a visible artifact exists for them, and only after the tool has
- * finished — in-flight progress is carried by the status line, not the
- * timeline.
+ * Cloudflare-style turn order: all visible text, then retrieval, then
+ * finished cards. Tool activity that produced no card is omitted here —
+ * the work log owns it.
  */
 export function buildAssistantTimeline(
   parts: AssistantMessagePart[],
   visibleArtifacts: Artifact[],
   hiddenTextChunkIds: ReadonlySet<string> = new Set()
 ): AssistantTimelineItem[] {
-  const items: AssistantTimelineItem[] = [];
+  const texts: string[] = [];
+  let firstTextId: string | null = null;
+  const retrievals: AssistantTimelineItem[] = [];
+  const artifacts: Artifact[] = [];
   const seenToolCallIds = new Set<string>();
 
   for (const part of parts) {
     if (part.type === "text_chunk") {
       if (!part.text || hiddenTextChunkIds.has(part.id)) continue;
-      const last = items[items.length - 1];
-      if (last?.kind === "text") {
-        last.text = `${last.text}\n\n${part.text}`;
-      } else {
-        items.push({ kind: "text", id: part.id, text: part.text });
-      }
+      if (!firstTextId) firstTextId = part.id;
+      texts.push(part.text);
       continue;
     }
 
     if (part.type === "retrieval_summary") {
-      items.push({ kind: "retrieval", id: part.id });
+      retrievals.push({ kind: "retrieval", id: part.id });
       continue;
     }
 
@@ -50,10 +44,22 @@ export function buildAssistantTimeline(
         (entry) => entry.id === part.toolCallId
       );
       if (!artifact || artifact.status === "loading") continue;
-      items.push({ kind: "artifact", id: part.id, artifact });
+      artifacts.push(artifact);
     }
   }
 
+  const items: AssistantTimelineItem[] = [];
+  if (firstTextId && texts.length > 0) {
+    items.push({
+      kind: "text",
+      id: firstTextId,
+      text: texts.join("\n\n"),
+    });
+  }
+  items.push(...retrievals);
+  for (const artifact of artifacts) {
+    items.push({ kind: "artifact", id: artifact.id, artifact });
+  }
   return items;
 }
 

@@ -2,7 +2,8 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import type { EmailPreviewArtifactData } from "@renderer/features/chat/components/types";
+import type { EmailPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { cn } from "@renderer/lib/utils";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { EmailSuccessCard } from "./email-success-card";
@@ -18,6 +19,7 @@ interface EmailPreviewCardProps {
   data: EmailPreviewArtifactData;
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
+  embeddedInTray?: boolean;
   onStateChange?: (
     state: "pending" | "executing" | "done" | "cancelled" | "failed"
   ) => void;
@@ -30,16 +32,23 @@ interface EmailPreviewCardProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
+  ) => Promise<void> | void;
+  onSkipConnect?: (data: ConnectPromptArtifactData) => Promise<void> | void;
 }
 
 export function EmailPreviewCard({
   data,
   autoSubmitNonce = 0,
   autoCancelNonce = 0,
+  embeddedInTray = false,
   onStateChange,
   onConfirm,
   onConnectIntegration,
+  onSkipConnect,
 }: EmailPreviewCardProps) {
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -128,18 +137,25 @@ export function EmailPreviewCard({
   }
 
   if (data.notConnected) {
+    const connectData = connectPromptFromProvider(
+      "gmail",
+      "Gmail",
+      (data as unknown as { message?: string }).message ??
+        "I can help with that, but Gmail isn't connected yet. Connect it and I'll continue."
+    );
     return (
       <ConnectPromptCard
         integrationType="gmail"
         integrationName="Gmail"
+        toolName="prepareCreateEmail"
         hasPrecedingText={false}
-        message={
-          (data as unknown as { message?: string }).message ??
-          "I can help with that, but Gmail isn't connected yet. Connect it and I'll continue."
-        }
+        message={connectData.message}
         onConnect={
-          onConnectIntegration ? () => onConnectIntegration("gmail") : undefined
+          onConnectIntegration
+            ? (options) => onConnectIntegration("gmail", connectData, options)
+            : undefined
         }
+        onSkip={onSkipConnect ? () => onSkipConnect(connectData) : undefined}
       />
     );
   }
@@ -232,7 +248,8 @@ export function EmailPreviewCard({
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 
-          <div className="flex gap-2 pt-1">
+          {!embeddedInTray ? (
+            <div className="flex gap-2 pt-1">
             <Button
               variant="default"
               size="sm"
@@ -259,6 +276,7 @@ export function EmailPreviewCard({
               Cancel
             </Button>
           </div>
+          ) : null}
         </CardContent>
       </Card>
     </motion.div>

@@ -9,15 +9,27 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import type { ExternalTask, TaskProviderType } from "@shared/types";
+import type { ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
 import { useTaskInsight } from "@renderer/features/tasks/hooks/use-task-insight";
 import { useTaskChat } from "@renderer/features/tasks/hooks/use-task-chat";
 import { cn } from "@renderer/lib/utils";
-import { StreamingIndicator } from "@renderer/features/chat/components/streaming-indicator";
-import { ChatStatusLine } from "@renderer/features/chat/components/chat-status-line";
+import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
+import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
+import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
+import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
+import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
+import {
+  buildConnectContinueMessage,
+  buildSkipContinueMessage,
+  connectResumeSendOptions,
+  lastUserMessageContent,
+  mergeSkippedIntegrations,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
 import {
   IntegrationMentionChipGroup,
   IntegrationMentionInlineOverlay,
@@ -26,9 +38,6 @@ import {
   useIntegrationMentionComposer,
 } from "@renderer/features/chat/components/integration-mentions";
 import { useConnectedIntegrationMentionOptions } from "@renderer/features/integrations/hooks/use-connected-integration-mentions";
-import { Streamdown } from "streamdown";
-import { code } from "@streamdown/code";
-import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
 
 /* ─────────────────────────────────────────────────────────
  * ANIMATION
@@ -44,6 +53,7 @@ interface TaskAIStripProps {
   taskId: string;
   providerType: TaskProviderType;
   task: ExternalTask;
+  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
 }
 
 /**
@@ -53,6 +63,7 @@ interface TaskAIStripProps {
 export const TaskAIStrip = memo(function TaskAIStrip({
   taskId,
   providerType,
+  onConnectIntegration,
 }: TaskAIStripProps) {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const chatScrollRef = useRef<HTMLDivElement>(null);
@@ -69,13 +80,80 @@ export const TaskAIStrip = memo(function TaskAIStrip({
     isLoading: chatLoading,
     sendMessage,
     stopGenerating,
+    confirmAction,
   } = useTaskChat({ taskId, providerType });
+
+  const { connect: runIntegrationConnect } = useIntegrationConnectAction();
+
+  const handleConnectIntegration = useCallback(
+    async (
+      integrationType: string,
+      data?: ConnectPromptArtifactData,
+      options?: { projectId?: string; artifactId?: string }
+    ) => {
+      const connectData =
+        data ??
+        ({
+          type: "connect_prompt",
+          notConnected: true,
+          integrationType,
+          integrationName: integrationType,
+          message: "",
+        } as ConnectPromptArtifactData);
+      const resumeMessage = buildConnectContinueMessage(
+        connectData,
+        lastUserMessageContent(messages)
+      );
+      await runIntegrationConnect({
+        provider: integrationType,
+        data: connectData,
+        projectId: options?.projectId,
+        resume: () =>
+          sendMessage(
+            resumeMessage,
+            connectResumeSendOptions(connectData, options)
+          ),
+      });
+      await onConnectIntegration?.(integrationType);
+    },
+    [messages, onConnectIntegration, runIntegrationConnect, sendMessage]
+  );
+
+  const handleSkipConnect = useCallback(
+    async (data: ConnectPromptArtifactData, artifactId: string) => {
+      await sendMessage(buildSkipContinueMessage(data.integrationName, data.integrationType), {
+        hidden: true,
+        dismissConnectPromptId: artifactId,
+        providerContext: {
+          ...data.resume?.providerContext,
+          skippedIntegrations: mergeSkippedIntegrations(
+            data.resume?.providerContext?.skippedIntegrations,
+            data.integrationType
+          ),
+        },
+      });
+    },
+    [sendMessage]
+  );
 
   const handleSend = useCallback(
     (text: string, options?: ChatSendOptions) => {
       if (text.trim()) void sendMessage(text, options);
     },
     [sendMessage]
+  );
+  const activeChatAction = useMemo(
+    () => getLatestPendingChatAction(messages),
+    [messages]
+  );
+  const followUpSuggestions = useMemo(
+    () =>
+      selectVisibleFollowUpSuggestions({
+        messages,
+        isLoading: chatLoading,
+        hasPendingAction: Boolean(activeChatAction),
+      }),
+    [activeChatAction, chatLoading, messages]
   );
 
   // Auto-scroll on new messages
@@ -150,21 +228,18 @@ export const TaskAIStrip = memo(function TaskAIStrip({
                     transition={MOTION.transition}
                     className="flex justify-end"
                   >
-                    <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary/10 px-3.5 py-2">
+                    <div className="max-w-[85%] rounded-[24px] rounded-br-lg bg-accent px-4 py-2.5 text-[14px] leading-[22px] tracking-[-0.25px] text-accent-foreground">
                       {msg.integrationMentions && (
                         <IntegrationMentionChipGroup
                           mentions={msg.integrationMentions}
                           className="mb-1 justify-end"
                         />
                       )}
-                      <p className="text-sm text-foreground">{msg.content}</p>
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
                     </div>
                   </motion.div>
                 );
               }
-
-              const isStreaming = msg.isStreaming ?? false;
-              const text = buildAssistantText(msg.assistantParts);
 
               return (
                 <motion.div
@@ -174,39 +249,14 @@ export const TaskAIStrip = memo(function TaskAIStrip({
                   transition={MOTION.transition}
                   className="space-y-1"
                 >
-                  {text ? (
-                    <div
-                      className={cn(
-                        "prose prose-sm prose-invert max-w-none text-sm leading-relaxed text-foreground/90",
-                        // Flatten all nested code-block boxes from Streamdown/code plugin
-                        "[&_pre]:bg-transparent [&_pre]:border-0 [&_pre]:shadow-none [&_pre]:p-0 [&_pre]:m-0 [&_pre]:rounded-none",
-                        "[&_[data-code-block-wrapper]]:bg-transparent [&_[data-code-block-wrapper]]:border-0 [&_[data-code-block-wrapper]]:shadow-none [&_[data-code-block-wrapper]]:p-0 [&_[data-code-block-wrapper]]:rounded-none",
-                        "[&_figure]:bg-transparent [&_figure]:border-0 [&_figure]:shadow-none [&_figure]:p-0 [&_figure]:m-0 [&_figure]:rounded-none",
-                        "[&_.code-block]:bg-transparent [&_.code-block]:border-0 [&_.code-block]:shadow-none [&_.code-block]:p-0 [&_.code-block]:rounded-none",
-                      )}
-                    >
-                      <Streamdown
-                        mode={isStreaming ? "streaming" : "static"}
-                        plugins={{ code }}
-                        linkSafety={STREAMDOWN_LINK_SAFETY}
-                      >
-                        {text}
-                      </Streamdown>
-                      {isStreaming && (
-                        <StreamingIndicator className="mt-1.5" />
-                      )}
-                    </div>
-                  ) : isStreaming ? (
-                    <ChatStatusLine
-                      traceSteps={msg.traceSteps}
-                      assistantParts={msg.assistantParts}
-                      isStreaming={isStreaming}
-                      className="py-2"
-                    />
-                  ) : null}
-                  {msg.error && (
-                    <p className="text-xs text-destructive">{msg.error}</p>
-                  )}
+                  <AssistantGeneration
+                    message={msg}
+                    artifactRendererProps={{
+                      onConfirmAction: confirmAction,
+                      onConnectIntegration: handleConnectIntegration,
+                      onSkipConnect: handleSkipConnect,
+                    }}
+                  />
                 </motion.div>
               );
             })}
@@ -229,8 +279,12 @@ export const TaskAIStrip = memo(function TaskAIStrip({
 
       {/* ── Floating input island ──────────────────────────── */}
       <div className="shrink-0 p-3">
-        {/* Suggestion chips — directly above the input */}
-        {hasSuggestions && !hasChat && (
+        {hasChat ? (
+          <FollowUpChips
+            suggestions={followUpSuggestions}
+            onSelect={handleSend}
+          />
+        ) : hasSuggestions ? (
           <div className="flex flex-wrap gap-1.5 pb-2">
             {insight.suggestions.map((suggestion, i) => (
               <motion.button
@@ -256,7 +310,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
               </motion.button>
             ))}
           </div>
-        )}
+        ) : null}
 
         <TaskChatInput
           onSubmit={handleSend}
@@ -510,14 +564,3 @@ function TaskChatInput({
   );
 }
 
-/* ─── Helpers ────────────────────────────────────────────── */
-
-function buildAssistantText(
-  parts?: Array<{ type: string; text?: string }>
-): string {
-  if (!parts) return "";
-  return parts
-    .filter((p) => p.type === "text_chunk" && p.text)
-    .map((p) => p.text)
-    .join("");
-}

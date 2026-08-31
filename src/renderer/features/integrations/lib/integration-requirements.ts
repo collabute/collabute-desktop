@@ -100,6 +100,7 @@ export function getConnectPromptActionLabel(
   const integrationName =
     data.integrationName ||
     getIntegrationProviderLabel(data.integrationType);
+  const normalizedProvider = normalizeIntegrationProvider(data.integrationType);
   const action = data.requiredAction ?? inferRequiredAction(data);
 
   switch (action) {
@@ -108,7 +109,15 @@ export function getConnectPromptActionLabel(
     case "select_default_team":
       return "Select Linear team";
     case "select_default_project":
-      return "Select Jira project";
+      return normalizedProvider === "posthog" ||
+        /posthog/i.test(integrationName)
+        ? "Select PostHog project"
+        : "Select Jira project";
+    case "select_project":
+      return normalizedProvider === "posthog" ||
+        /posthog/i.test(integrationName)
+        ? "Select PostHog project"
+        : `Select ${integrationName} project`;
     case "ask_admin":
       return "Ask admin";
     case "upgrade":
@@ -140,6 +149,9 @@ export function inferRequiredAction(
   ) {
     return "connect";
   }
+  if (data.requiredAction === "select_project") {
+    return "select_project";
+  }
   if (data.requiredAction) return data.requiredAction;
 
   switch (data.reason) {
@@ -149,7 +161,9 @@ export function inferRequiredAction(
     case "default_team_required":
       return "select_default_team";
     case "default_project_required":
-      return "select_default_project";
+      return normalizedProvider === "posthog"
+        ? "select_project"
+        : "select_default_project";
     case "permission_denied":
       return "ask_admin";
     case "billing_required":
@@ -157,6 +171,9 @@ export function inferRequiredAction(
     case "provider_conflict":
       return "resolve_conflict";
     case "setup_required":
+      if (normalizedProvider === "posthog") {
+        return "select_project";
+      }
       if (normalizedProvider === "linear" || normalizedProvider === "jira") {
         return "connect";
       }

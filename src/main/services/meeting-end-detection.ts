@@ -195,8 +195,23 @@ export function isRelatedToWatched(
     return true;
   }
 
-  if (watchedUrl && watched.id === watchedUrl) {
-    return Boolean(contextUrl && contextUrl === watchedUrl);
+  // When we are watching a URL, a *different* resolved URL is not this call.
+  // A missing context URL still falls through — AppleScript often drops it.
+  if (watchedUrl && watched.id === watchedUrl && contextUrl) {
+    return contextUrl === watchedUrl;
+  }
+
+  // Browser watch: AppleScript often drops the tab URL. A live Meet/Zoom title
+  // in the same app is still the watched call unless a different code is shown.
+  if (
+    watchedUrl &&
+    !contextCode &&
+    (isLiveMeetingTitle(context.windowTitle) ||
+      isLikelyMeetingCode(context.windowTitle) ||
+      isLiveMeetingUrl(context.meetingUrl) ||
+      isMeetingLeaveTitle(context.windowTitle))
+  ) {
+    return true;
   }
 
   // Browser watch: AppleScript often drops the tab URL. A live Meet/Zoom title

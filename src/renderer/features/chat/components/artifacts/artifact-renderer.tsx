@@ -1,22 +1,23 @@
 import type {
   Artifact,
-  CalendarEventArtifactData,
-  MeetingArtifactData,
   MeetingSummaryArtifactData,
   TaskSuggestionArtifactData,
   TaskPreviewArtifactData,
   BulkTaskPreviewArtifactData,
   BulkRetryRequest,
   CalendarEventPreviewArtifactData,
+  SchedulePreviewArtifactData,
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
   ConnectPromptArtifactData,
+  ConnectIntegrationOptions,
   VercelProjectSelectionArtifactData,
   VercelDeploymentStatusArtifactData,
   VercelBuildLogSummaryArtifactData,
   VercelRuntimeIncidentSummaryArtifactData,
   VercelBillingSummaryArtifactData,
   DisambiguationPromptArtifactData,
+  ImplementationPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
 import type {
   SuggestionModifications,
@@ -24,8 +25,6 @@ import type {
   SuggestionModifyResponse,
   LinearTeamMember,
 } from "@shared/types";
-import { CalendarEventsCard } from "./calendar-events-card";
-import { MeetingsCard } from "./meetings-card";
 import { MeetingSummaryCard } from "./meeting-summary-card";
 import { TaskSuggestionsCard } from "./task-suggestions-card";
 import { TaskPreviewCard } from "./task-preview-card";
@@ -33,6 +32,7 @@ import { BulkTaskPreviewCard } from "./bulk-task-preview-card";
 import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
+import { SchedulePreviewCard } from "./schedule-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
 import { NotionPagePreviewCard } from "./notion-page-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
@@ -44,9 +44,12 @@ import {
   VercelRuntimeIncidentSummaryCard,
 } from "./vercel-artifact-cards";
 import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
+import { ImplementationPreview } from "./implementation-preview";
 import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { getToolLabel } from "./types";
+import { shouldHideArtifact } from "@renderer/features/chat/lib/artifact-filter";
 import { normalizeConnectPromptData } from "@renderer/features/integrations/lib/integration-requirements";
+import { withChosenConnectProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
 import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
 
@@ -56,6 +59,7 @@ interface ArtifactRendererProps {
     meetingId: string,
     transcriptFocus?: TranscriptFocus | null
   ) => void;
+  onViewSchedule?: (scheduleId: string) => void;
   onSuggestionApprove?: (
     id: string,
     modifications?: SuggestionModifications
@@ -68,7 +72,12 @@ interface ArtifactRendererProps {
   teamMembers?: LinearTeamMember[];
   onConnectIntegration?: (
     integrationType: string,
-    data?: ConnectPromptArtifactData
+    data?: ConnectPromptArtifactData,
+    options?: ConnectIntegrationOptions
+  ) => Promise<void> | void;
+  onSkipConnect?: (
+    data: ConnectPromptArtifactData,
+    artifactId: string
   ) => Promise<void> | void;
   onConfirmAction?: (
     pendingId: string,
@@ -142,7 +151,15 @@ function renderTaskExecutionError(
       userEmail={parsed.userEmail}
       onConnectLinear={
         parsed.kind === "not_connected" && onConnectIntegration
-          ? () => onConnectIntegration("linear")
+          ? () =>
+              onConnectIntegration("linear", {
+                type: "connect_prompt",
+                notConnected: true,
+                integrationType: "linear",
+                integrationName: "Linear",
+                message:
+                  "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+              })
           : undefined
       }
     />
@@ -203,20 +220,52 @@ function getExecutedBulkCount(value: unknown, fallback: number): number {
 export function ArtifactRenderer({
   artifact,
   onViewMeeting,
+  onViewSchedule,
   onSuggestionApprove,
   onSuggestionReject,
   onSuggestionModify,
   teamMembers,
   onConnectIntegration,
+  onSkipConnect,
   onConfirmAction,
   onRetryFailed,
   onDisambiguationSelect,
   layout = "standalone",
   hasPrecedingText = true,
 }: ArtifactRendererProps) {
-  // Loading renders no chrome — the inline chat status line carries that state.
+  // Loading renders no chrome — the collapsed tool work row owns in-flight state.
   if (artifact.status === "loading") {
     return null;
+  }
+
+  // Implement HITL is a quiet strip, not the tinted tool-error card.
+  if (artifact.type === "implementation_preview") {
+    const record =
+      artifact.data &&
+      typeof artifact.data === "object" &&
+      !Array.isArray(artifact.data)
+        ? (artifact.data as Record<string, unknown>)
+        : undefined;
+    const confirmationError =
+      record?.confirmationState === "cancelled" &&
+      typeof record.confirmationError === "string" &&
+      record.confirmationError.trim().length > 0
+        ? record.confirmationError.trim()
+        : undefined;
+
+    return (
+      <ImplementationPreview
+        data={record as ImplementationPreviewArtifactData | undefined}
+        artifactError={
+          artifact.status === "error" ? artifact.error : confirmationError
+        }
+        onOpenSettings={
+          onConnectIntegration
+            ? (target) => onConnectIntegration(target)
+            : undefined
+        }
+      />
+    );
   }
 
   // Errors must stay visible after the turn completes, otherwise a failed
@@ -265,46 +314,9 @@ export function ArtifactRenderer({
     }
 
     switch (artifact.type) {
-      case "calendar_events": {
-        // Extract events from the result data
-        const resultData = artifact.data as
-          | {
-              type?: string;
-              events?: CalendarEventArtifactData[];
-              error?: string;
-              message?: string;
-            }
-          | CalendarEventArtifactData[];
-        const events = Array.isArray(resultData)
-          ? resultData
-          : resultData?.events || [];
-        return (
-          <CalendarEventsCard
-            events={events}
-            error={Array.isArray(resultData) ? undefined : resultData?.error}
-            message={
-              Array.isArray(resultData) ? undefined : resultData?.message
-            }
-          />
-        );
-      }
-
-      case "meetings": {
-        // Extract meetings from the result data
-        const resultData = artifact.data as
-          | { type?: string; meetings?: MeetingArtifactData[] }
-          | MeetingArtifactData[];
-        const meetings = Array.isArray(resultData)
-          ? resultData
-          : resultData?.meetings || [];
-        return (
-          <MeetingsCard
-            meetings={meetings}
-            toolName={artifact.toolName}
-            onViewMeeting={onViewMeeting}
-          />
-        );
-      }
+      case "calendar_events":
+      case "meetings":
+        return null;
 
       case "meeting_summary": {
         // Extract meeting data from the result
@@ -454,6 +466,24 @@ export function ArtifactRenderer({
             data={calendarData}
             onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
             onConnectIntegration={onConnectIntegration}
+            onSkipConnect={
+              onSkipConnect
+                ? (data) => onSkipConnect(data, artifact.id)
+                : undefined
+            }
+          />
+        );
+      }
+
+      case "schedule_preview": {
+        const scheduleData = artifact.data as SchedulePreviewArtifactData;
+        if (!scheduleData) return null;
+        if (scheduleData.pendingId && !onConfirmAction) return null;
+        return (
+          <SchedulePreviewCard
+            data={scheduleData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
+            onViewSchedule={onViewSchedule}
           />
         );
       }
@@ -467,6 +497,11 @@ export function ArtifactRenderer({
             data={emailData}
             onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
             onConnectIntegration={onConnectIntegration}
+            onSkipConnect={
+              onSkipConnect
+                ? (data) => onSkipConnect(data, artifact.id)
+                : undefined
+            }
           />
         );
       }
@@ -480,6 +515,11 @@ export function ArtifactRenderer({
             data={notionData}
             onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
             onConnectIntegration={onConnectIntegration}
+            onSkipConnect={
+              onSkipConnect
+                ? (data) => onSkipConnect(data, artifact.id)
+                : undefined
+            }
           />
         );
       }
@@ -507,7 +547,6 @@ export function ArtifactRenderer({
       }
 
       case "connect_prompt": {
-        // Check if artifact.data has the connect prompt structure
         const resultData = artifact.data as
           | ConnectPromptArtifactData
           | {
@@ -526,7 +565,15 @@ export function ArtifactRenderer({
           return null;
         }
 
-        // Handle both old and new formats
+        if (
+          shouldHideArtifact(
+            artifact.toolName,
+            resultData as { type: string; [key: string]: unknown }
+          )
+        ) {
+          return null;
+        }
+
         const connectData = normalizeConnectPromptData(
           resultData as ConnectPromptArtifactData
         );
@@ -539,15 +586,27 @@ export function ArtifactRenderer({
             reason={connectData.reason}
             requiredAction={connectData.requiredAction}
             resume={connectData.resume}
+            availableProjects={connectData.availableProjects}
+            scope={connectData.scope}
+            toolName={artifact.toolName}
             layout={layout}
             hasPrecedingText={hasPrecedingText}
             onConnect={
               onConnectIntegration
-                ? () =>
+                ? (options) =>
                     onConnectIntegration(
-                      connectData.integrationType,
-                      connectData
+                      options?.provider ?? connectData.integrationType,
+                      withChosenConnectProvider(
+                        connectData,
+                        options?.provider
+                      ),
+                      { ...options, artifactId: artifact.id }
                     )
+                : undefined
+            }
+            onSkip={
+              onSkipConnect
+                ? () => onSkipConnect(connectData, artifact.id)
                 : undefined
             }
           />

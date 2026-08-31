@@ -1,149 +1,139 @@
 import type { ToolResultInfo } from "@shared/types";
-import type { Artifact } from "@renderer/features/chat/components/types";
+import type {
+  Artifact,
+  ArtifactType,
+} from "@renderer/features/chat/components/types";
 import { getArtifactType } from "@renderer/features/chat/components/artifacts/types";
+import { shouldSuppressInlineChatActionArtifact } from "@renderer/features/chat/components/action-tray";
 import {
   ALWAYS_VISIBLE_TOOLS,
-  ALWAYS_VISIBLE_RESULT_TYPES,
+  ARTIFACT_TYPE_REGISTRY,
   INLINE_ARTIFACT_TYPES_WITH_TRACE,
-  isHiddenAsProviderResult,
+  isEvidenceArtifactType,
 } from "@renderer/features/chat/lib/artifact-registry";
+import {
+  askedForCalendarInResume,
+  isSkippedConnectResult,
+  mentionedProviderForConnect,
+  skippedProviderInContext,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
 
-const TRACE_ONLY_TOOLS = new Set<string>(["fetchWorkspaceContext"]);
+const INCIDENTAL_CONNECT_TOOLS = new Set([
+  "getUpcomingCalendarEvents",
+  "getRecentMeetings",
+  "getCalendarEventsForDate",
+  "getUpcomingEvents",
+]);
+
+export function isConnectOrAccessResult(result: ToolResultInfo["result"]): boolean {
+  const resultType = result?.type;
+  return (
+    resultType === "connect_prompt" ||
+    resultType === "access_prompt" ||
+    (result &&
+      typeof result === "object" &&
+      (result as { notConnected?: unknown }).notConnected === true)
+  );
+}
 
 /**
- * Determines if an artifact should be hidden from the user based on its result.
- * Hides artifacts that return empty results, errors, or irrelevant connection status.
- *
- * @param toolName - The name of the tool that was called
- * @param result - The tool result data
- * @returns true if the artifact should be hidden, false otherwise
+ * Result-override hide only. Evidence is never created; this catches
+ * connect chips from non-hitl tools and persisted evidence result types.
  */
 export function shouldHideArtifact(
   toolName: string,
   result: ToolResultInfo["result"]
 ): boolean {
-  const resultType = result?.type;
-  const isAlwaysVisible =
-    ALWAYS_VISIBLE_TOOLS.has(toolName) ||
-    (typeof resultType === "string" &&
-      ALWAYS_VISIBLE_RESULT_TYPES.has(resultType));
-
-  // Always show artifacts with errors if they're user-facing actions
-  // But hide background tool calls that failed
-
-  // Check for error states
-  if (result.error) {
-    // Keep errors for user-facing actions so users can still confirm/cancel or connect integrations.
-    if (isAlwaysVisible) {
+  if (isConnectOrAccessResult(result)) {
+    if (isSkippedConnectResult(result) || skippedProviderInContext(result)) {
+      return true;
+    }
+    if (ALWAYS_VISIBLE_TOOLS.has(toolName)) return false;
+    if (
+      mentionedProviderForConnect(result) ||
+      askedForCalendarInResume(result)
+    ) {
       return false;
     }
+    return INCIDENTAL_CONNECT_TOOLS.has(toolName);
+  }
 
-    // Hide errors from background tool calls.
+  const resultType = result?.type;
+  if (
+    typeof resultType === "string" &&
+    resultType in ARTIFACT_TYPE_REGISTRY &&
+    isEvidenceArtifactType(resultType as ArtifactType)
+  ) {
     return true;
   }
 
-  // Check result type and content
-  switch (resultType) {
-    case "meetings": {
-      // Hide if meetings array is empty
-      const meetings = result.meetings;
-      if (Array.isArray(meetings) && meetings.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "product_insights": {
-      // Hide if insights array is empty
-      const insights = result.insights;
-      if (Array.isArray(insights) && insights.length === 0) {
-        return true;
-      }
-      // Also check if it's an array directly
-      if (Array.isArray(result) && result.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "build_recommendations": {
-      // Hide if recommendations array is empty
-      const recommendations = result.recommendations;
-      if (Array.isArray(recommendations) && recommendations.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "feedback_search": {
-      // Hide if results array is empty
-      const results = result.results;
-      if (Array.isArray(results) && results.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "project_status": {
-      // Hide if not connected (unless user explicitly asked about connection)
-      // For now, hide all notConnected statuses as they're usually background checks
-      if (result.notConnected === true) {
-        return true;
-      }
-      return false;
-    }
-
-    case "calendar_events": {
-      // Hide if events array is empty
-      const events = result.events;
-      if (Array.isArray(events) && events.length === 0) {
-        return true;
-      }
-      return false;
-    }
-
-    case "task_suggestions": {
-      // Always show task suggestions - they're user-facing actions
-      return false;
-    }
-
-    default:
-      // Always-visible preview/prompt types (task_preview, bulk_task_preview,
-      // calendar_event_preview, email_preview, notion_page_preview,
-      // disambiguation_prompt, connect_prompt, …) — user must confirm,
-      // cancel, or connect, so always show. Driven by the artifact-type
-      // registry rather than a hardcoded case list here.
-      if (typeof resultType === "string" && ALWAYS_VISIBLE_RESULT_TYPES.has(resultType)) {
-        return false;
-      }
-
-      // Tools with the generic provider_result treatment (Slack/Teams reads,
-      // email search, Linear reads, web search, …) have no dedicated card —
-      // the assistant's text carries their content, so a raw result card
-      // would only leak tool internals into the conversation.
-      if (isHiddenAsProviderResult(getArtifactType(toolName))) {
-        return true;
-      }
-      // For other unknown types, be conservative and show them
-      // Unless there's an explicit error
-      return false;
-  }
+  return isEvidenceArtifactType(getArtifactType(toolName));
 }
 
 export function shouldCreateArtifactForTool(toolName: string): boolean {
-  return !TRACE_ONLY_TOOLS.has(toolName);
+  return !isEvidenceArtifactType(getArtifactType(toolName));
 }
 
-export function shouldShowToolInTrace(toolName: string): boolean {
-  return !TRACE_ONLY_TOOLS.has(toolName);
+export function shouldShowToolInTrace(_toolName: string): boolean {
+  return true;
 }
 
-/**
- * Determines if an artifact should render inline when trace rows are shown.
- * Keeps rich, user-facing cards and suppresses low-signal progress-only rows.
- */
 export function shouldRenderInlineArtifactWithTrace(
   artifact: Pick<Artifact, "type">
 ): boolean {
   return INLINE_ARTIFACT_TYPES_WITH_TRACE.has(artifact.type);
+}
+
+function connectPromptProvider(artifact: Artifact): string | null {
+  const data = artifact.data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const integrationType = (data as { integrationType?: unknown })
+    .integrationType;
+  return typeof integrationType === "string" ? integrationType : null;
+}
+
+/** Defense for persisted/replayed messages. Apply already drops evidence. */
+export function filterVisibleArtifacts(
+  artifacts: Artifact[] | undefined
+): Artifact[] {
+  const seenConnectProviders = new Set<string>();
+  return (
+    artifacts?.filter((artifact) => {
+      if (!shouldRenderInlineArtifactWithTrace(artifact)) {
+        return false;
+      }
+
+      if (
+        shouldSuppressInlineChatActionArtifact({
+          type: artifact.type,
+          toolName: artifact.toolName,
+          status: artifact.status,
+          data: artifact.data,
+        })
+      ) {
+        return false;
+      }
+
+      if (artifact.status === "complete" && artifact.data) {
+        if (
+          shouldHideArtifact(
+            artifact.toolName,
+            artifact.data as { type: string; [key: string]: unknown }
+          )
+        ) {
+          return false;
+        }
+      }
+
+      if (artifact.type === "connect_prompt") {
+        const provider = connectPromptProvider(artifact);
+        if (provider) {
+          if (seenConnectProviders.has(provider)) return false;
+          seenConnectProviders.add(provider);
+        }
+      }
+
+      return true;
+    }) ?? []
+  );
 }

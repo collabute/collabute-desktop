@@ -4,6 +4,8 @@ import type {
   PermissionStatus,
   AuthTokens,
   AuthUser,
+  StoredAccountSnapshot,
+  AccountSwitchError,
   RecordingState,
   RecordingStartOptions,
   RecordingStartResponse,
@@ -59,6 +61,12 @@ import type {
   FolderItemType,
   GetFolderItemsResponse,
   InboxNotification,
+  Schedule,
+  CreateScheduleInput,
+  UpdateScheduleInput,
+  SchedulesListResponse,
+  ScheduleRunsListResponse,
+  ScheduleRunNowResponse,
   SuggestionCreatedEvent,
   SuggestionStatus,
   PendingSuggestionCountsByMeeting,
@@ -91,8 +99,14 @@ import type {
   JiraProject,
   JiraTeamMember,
   VercelIntegrationStatus,
-  McpProviderConnectInput,
   McpProviderIntegrationStatus,
+  CodingAgentProvider,
+  CodingAgentConnectInput,
+  CodingAgentConnectionStatus,
+  CreateImplementationInput,
+  GithubRepoSummary,
+  ImplementationListResult,
+  ImplementationProposal,
   PosthogMcpStatus,
   PosthogProjectOption,
   NotionIntegrationStatus,
@@ -181,6 +195,11 @@ export interface CollabuteAPI {
   auth: {
     login: () => Promise<{ success: boolean }>;
     logout: () => Promise<{ success: boolean }>;
+    addAccount: () => Promise<{ success: boolean; error?: AccountSwitchError }>;
+    listAccounts: () => Promise<StoredAccountSnapshot[]>;
+    switchAccount: (
+      userId: string
+    ) => Promise<{ success: boolean; error?: AccountSwitchError }>;
     getToken: () => Promise<AuthTokens | null>;
     getUser: () => Promise<AuthUser | null>;
     isAuthenticated: () => Promise<boolean>;
@@ -190,6 +209,9 @@ export interface CollabuteAPI {
       callback: (data: { user: AuthUser; tokens: AuthTokens }) => void
     ) => UnsubscribeFn;
     onUserUpdated: (
+      callback: (data: { user: AuthUser }) => void
+    ) => UnsubscribeFn;
+    onAccountSwitched: (
       callback: (data: { user: AuthUser }) => void
     ) => UnsubscribeFn;
     onLogout: (callback: () => void) => UnsubscribeFn;
@@ -691,6 +713,16 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
   };
 
+  schedules: {
+    list: () => Promise<SchedulesListResponse>;
+    get: (scheduleId: string) => Promise<Schedule>;
+    create: (input: CreateScheduleInput) => Promise<Schedule>;
+    update: (scheduleId: string, input: UpdateScheduleInput) => Promise<Schedule>;
+    delete: (scheduleId: string) => Promise<void>;
+    listRuns: (scheduleId: string) => Promise<ScheduleRunsListResponse>;
+    runNow: (scheduleId: string) => Promise<ScheduleRunNowResponse>;
+  };
+
   suggestions: {
     list: (options?: {
       status?: SuggestionStatus;
@@ -794,10 +826,24 @@ export interface CollabuteAPI {
 
   githubMcp: {
     getStatus: () => Promise<McpProviderIntegrationStatus>;
-    connect: (
-      input: McpProviderConnectInput
-    ) => Promise<McpProviderIntegrationStatus>;
+    connect: () => Promise<{ success: boolean; error?: string }>;
     disconnect: () => Promise<{ success: boolean }>;
+    listRepos: () => Promise<GithubRepoSummary[]>;
+  };
+
+  implementations: {
+    list: (taskId: string) => Promise<ImplementationListResult>;
+    create: (input: CreateImplementationInput) => Promise<ImplementationProposal>;
+    approve: (proposalId: string) => Promise<{ id: string; status: string }>;
+  };
+
+  codingAgents: {
+    getStatus: (provider: CodingAgentProvider) => Promise<CodingAgentConnectionStatus>;
+    connect: (
+      provider: CodingAgentProvider,
+      input: CodingAgentConnectInput
+    ) => Promise<CodingAgentConnectionStatus>;
+    disconnect: (provider: CodingAgentProvider) => Promise<{ success: boolean }>;
   };
 
   posthogMcp: {

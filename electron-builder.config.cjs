@@ -23,8 +23,6 @@ const appId = process.env.COLLABUTE_APP_BUNDLE_ID || "com.collabute.desktop";
 const protocolScheme = process.env.COLLABUTE_PROTOCOL_SCHEME || "collabute";
 const protocolLabel =
   protocolScheme === "collabute" ? "Collabute" : productName;
-const updaterCacheDirName =
-  process.env.COLLABUTE_UPDATER_CACHE_DIR || "Collabute-updater";
 
 function resolveAzureArtifactSigningConfig() {
   const endpoint = process.env.AZURE_ARTIFACT_SIGNING_ENDPOINT?.trim();

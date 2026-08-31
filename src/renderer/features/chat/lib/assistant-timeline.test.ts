@@ -57,7 +57,7 @@ describe("buildAssistantTimeline", () => {
     });
   });
 
-  it("keeps text separated when a visible artifact sits between chunks", () => {
+  it("emits merged text first, then the finished card", () => {
     const visible = artifact("call-1", "complete");
     const items = buildAssistantTimeline(
       [
@@ -69,11 +69,11 @@ describe("buildAssistantTimeline", () => {
       [visible]
     );
 
-    expect(items.map((item) => item.kind)).toEqual([
-      "text",
-      "artifact",
-      "text",
-    ]);
+    expect(items.map((item) => item.kind)).toEqual(["text", "artifact"]);
+    expect(items[0]).toMatchObject({
+      kind: "text",
+      text: "Checking your meetings.\n\nYou had three meetings today.",
+    });
     expect((items[1] as Extract<AssistantTimelineItem, { kind: "artifact" }>).artifact).toBe(visible);
   });
 
@@ -92,7 +92,7 @@ describe("buildAssistantTimeline", () => {
     expect(items[0]?.kind).toBe("artifact");
   });
 
-  it("skips loading artifacts (status line owns in-flight progress)", () => {
+  it("skips loading artifacts (work log owns in-flight progress)", () => {
     const items = buildAssistantTimeline(
       [
         textPart("t1", "One moment."),
@@ -123,7 +123,7 @@ describe("buildAssistantTimeline", () => {
     expect(items).toEqual([{ kind: "text", id: "t3", text: "Done." }]);
   });
 
-  it("keeps retrieval summaries as their own item", () => {
+  it("keeps retrieval summaries after text", () => {
     const items = buildAssistantTimeline(
       [
         textPart("t1", "Answer."),
@@ -137,7 +137,7 @@ describe("buildAssistantTimeline", () => {
 });
 
 describe("lastTextItemId", () => {
-  it("returns the id of the final text item", () => {
+  it("returns the id of the merged text item", () => {
     const items = buildAssistantTimeline(
       [
         textPart("t1", "First."),
@@ -148,7 +148,7 @@ describe("lastTextItemId", () => {
       [artifact("call-1", "complete")]
     );
 
-    expect(lastTextItemId(items)).toBe("t2");
+    expect(lastTextItemId(items)).toBe("t1");
   });
 
   it("returns null when the turn produced no text", () => {

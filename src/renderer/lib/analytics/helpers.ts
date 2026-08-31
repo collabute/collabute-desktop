@@ -115,7 +115,14 @@ export function trackAIProcessingAction(
 export function trackShortcutUsage(
   action: keyof typeof SHORTCUT_EVENTS,
   properties?: Partial<BaseEventProperties> & {
-    feature?: "search" | "recording" | "settings" | "meeting" | "ticket" | "inbox";
+    feature?:
+      | "search"
+      | "recording"
+      | "settings"
+      | "meeting"
+      | "ticket"
+      | "inbox"
+      | "schedule";
   }
 ): void {
   trackEvent(SHORTCUT_EVENTS.USED, properties);
@@ -145,7 +152,8 @@ export function trackMouseInteraction(
       | "meeting"
       | "ticket"
       | "inbox"
-      | "support";
+      | "support"
+      | "schedule";
   }
 ): void {
   trackEvent(MOUSE_EVENTS[action], properties);

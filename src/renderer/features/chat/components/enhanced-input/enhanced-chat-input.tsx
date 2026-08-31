@@ -678,6 +678,17 @@ export function EnhancedChatInput({
                     setInput("");
                   }
                 }}
+                onKeepGoing={async (command) => {
+                  try {
+                    await executeCommand(command, ["keep"]);
+                  } catch (error) {
+                    console.error(
+                      "[EnhancedChatInput] Error starting routine:",
+                      error
+                    );
+                    setInput("");
+                  }
+                }}
                 onClose={() => setInput("")}
                 onHover={setSelectedIndex}
               />

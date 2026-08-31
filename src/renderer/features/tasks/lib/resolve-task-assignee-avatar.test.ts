@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { ExternalTask, TeamMember } from "@shared/types";
+import type { ExternalTask } from "@shared/types";
 import {
   enrichTaskAssigneeAvatar,
   resolveTaskAssigneeAvatarUrl,
@@ -25,19 +25,6 @@ const baseTask: ExternalTask = {
   lastSyncedAt: "2026-08-05T00:00:00.000Z",
   createdAt: "2026-08-05T00:00:00.000Z",
 };
-
-const members: TeamMember[] = [
-  {
-    id: "member-1",
-    userId: "user-1",
-    name: "Behrooz Evans",
-    email: "behrooz@example.com",
-    role: "owner",
-    jobTitle: null,
-    image: "https://example.com/avatar.png",
-    joinedAt: "2026-01-01T00:00:00.000Z",
-  },
-];
 
 describe("resolveTaskAssigneeAvatarUrl", () => {
   it("falls back to org member image for native tasks with missing cached avatar", () => {

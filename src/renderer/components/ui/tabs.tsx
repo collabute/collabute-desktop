@@ -16,6 +16,8 @@ interface TabsProps<T extends string> {
   ariaLabel: string;
   className?: string;
   variant?: TabsVariant;
+  /** Underline track under the tab row. Default true. */
+  showTrack?: boolean;
 }
 
 export function Tabs<T extends string>({
@@ -25,6 +27,7 @@ export function Tabs<T extends string>({
   ariaLabel,
   className,
   variant = "underline",
+  showTrack = true,
 }: TabsProps<T>) {
   const activeIndex = tabs.findIndex((t) => t.id === activeTab);
 
@@ -54,7 +57,7 @@ export function Tabs<T extends string>({
       className={cn(
         isSegmented
           ? "inline-flex rounded-lg bg-muted p-1"
-          : "border-b border-border",
+          : showTrack && "border-b border-border",
         className
       )}
     >

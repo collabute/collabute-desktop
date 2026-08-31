@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { McpProviderConnectInput } from "@shared/types";
 import { integrationsStatusKeys } from "./use-integrations-status";
 
 export const mcpProviderKeys = {
@@ -32,11 +31,12 @@ export function usePosthogMcpStatus() {
 export function useConnectGithubMcp() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: McpProviderConnectInput) =>
-      window.collabute.githubMcp.connect(input),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: mcpProviderKeys.status("github") });
-      queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
+    mutationFn: () => window.collabute.githubMcp.connect(),
+    onSuccess: (result) => {
+      if (result.success) {
+        queryClient.invalidateQueries({ queryKey: mcpProviderKeys.status("github") });
+        queryClient.invalidateQueries({ queryKey: integrationsStatusKeys.snapshot() });
+      }
     },
   });
 }

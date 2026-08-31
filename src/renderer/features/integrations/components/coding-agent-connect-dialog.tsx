@@ -1,0 +1,274 @@
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { Button } from "@renderer/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@renderer/components/ui/dialog";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
+import { Input } from "@renderer/components/ui/input";
+import { Switch } from "@renderer/components/ui/switch";
+import { IntegrationProviderLogo } from "./integration-provider-logo";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
+import type { CodingAgentProvider } from "@shared/types";
+
+const PROVIDER_COPY = {
+  cursor: {
+    label: "Cursor",
+    description: "Paste an API key.",
+    placeholder: "key_…",
+    keyUrl: "https://cursor.com/dashboard/api",
+    keyLink: "Get a key in Cursor",
+    trust: "Cursor writes to GitHub; Collabute only starts runs.",
+    nextStep: "Link GitHub in Cursor first.",
+    logoSrc: "/mcp-agents/cursor.png",
+    inputName: "cursor-api-key",
+  },
+  tembo: {
+    label: "Tembo",
+    description: "Paste an API key.",
+    placeholder: "tembo_…",
+    keyUrl: "https://app.tembo.io",
+    keyLink: "Get a key in Tembo",
+    trust: "Tembo writes to GitHub; Collabute only starts runs.",
+    nextStep: "Install Tembo's GitHub App first.",
+    logoSrc: "/tembo-logo.svg",
+    inputName: "tembo-api-key",
+  },
+} as const;
+
+type ConnectInput = {
+  apiKey: string;
+  displayName?: string;
+  isDefault?: boolean;
+};
+
+export function CodingAgentConnectDialog({
+  open,
+  provider,
+  hasAnyCodingAgent,
+  onOpenChange,
+  onSubmit,
+  isPending,
+}: {
+  open: boolean;
+  provider: CodingAgentProvider | null;
+  hasAnyCodingAgent: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSubmit: (input: ConnectInput) => void | Promise<void>;
+  isPending: boolean;
+}) {
+  const copy = PROVIDER_COPY[provider ?? "cursor"];
+  const apiKeyId = useId();
+  const displayNameId = useId();
+  const apiKeyErrorId = useId();
+  const [apiKey, setApiKey] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [isDefault, setIsDefault] = useState(!hasAnyCodingAgent);
+  const [showKey, setShowKey] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setApiKey("");
+    setDisplayName("");
+    setIsDefault(!hasAnyCodingAgent);
+    setShowKey(false);
+    setOptionsOpen(false);
+    setFieldError(null);
+    setSubmitError(null);
+  }, [open, provider, hasAnyCodingAgent]);
+
+  const handleOpenChange = (next: boolean) => {
+    if (isPending && !next) return;
+    onOpenChange(next);
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmedKey = apiKey.trim();
+    if (!trimmedKey) {
+      setSubmitError(null);
+      setFieldError("Paste an API key to connect.");
+      document.getElementById(apiKeyId)?.focus();
+      return;
+    }
+
+    setFieldError(null);
+    setSubmitError(null);
+    void Promise.resolve(
+      onSubmit({
+        apiKey: trimmedKey,
+        displayName: displayName.trim() || undefined,
+        isDefault,
+      })
+    ).catch((error: unknown) => {
+      setSubmitError(cleanIpcErrorMessage(error));
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-w-md gap-0 overflow-hidden p-0">
+        <DialogHeader className="px-5 pb-2 pt-4">
+          <div className="flex items-start gap-3 pr-8">
+            <IntegrationProviderLogo
+              src={copy.logoSrc}
+              alt={copy.label}
+              className="mb-0 mt-0.5 h-8 w-8"
+            />
+            <div className="min-w-0">
+              <DialogTitle className="text-sm font-semibold tracking-tight">
+                Connect {copy.label}
+              </DialogTitle>
+              <DialogDescription>{copy.description}</DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-4 px-5 py-5">
+            {submitError ? (
+              <InlineNotice tone="error">{submitError}</InlineNotice>
+            ) : null}
+
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor={apiKeyId}
+                className="text-xs font-medium text-muted-foreground"
+              >
+                API key
+              </label>
+              <div className="relative">
+                <Input
+                  id={apiKeyId}
+                  name={copy.inputName}
+                  type={showKey ? "text" : "password"}
+                  value={apiKey}
+                  onChange={(event) => {
+                    setApiKey(event.target.value);
+                    if (fieldError) setFieldError(null);
+                  }}
+                  placeholder={copy.placeholder}
+                  autoFocus
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={fieldError ? true : undefined}
+                  aria-describedby={fieldError ? apiKeyErrorId : undefined}
+                  className="pr-14"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+                  onClick={() => setShowKey((current) => !current)}
+                >
+                  {showKey ? "Hide" : "Show"}
+                </Button>
+              </div>
+              {fieldError ? (
+                <p
+                  id={apiKeyErrorId}
+                  className="text-xs text-destructive"
+                  role="alert"
+                >
+                  {fieldError}
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className="w-fit text-xs text-muted-foreground underline-offset-4 hover:underline"
+                onClick={() =>
+                  void window.collabute.shell.openExternal(copy.keyUrl)
+                }
+              >
+                {copy.keyLink}
+              </button>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                aria-expanded={optionsOpen}
+                onClick={() => setOptionsOpen((current) => !current)}
+              >
+                <HugeiconsIcon
+                  icon={optionsOpen ? ArrowDown01Icon : ArrowRight01Icon}
+                  className="h-3.5 w-3.5"
+                  aria-hidden="true"
+                />
+                Options
+              </button>
+              {optionsOpen ? (
+                <div className="mt-3 space-y-3">
+                  <div className="flex flex-col gap-2">
+                    <label
+                      htmlFor={displayNameId}
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      Display name
+                    </label>
+                    <Input
+                      id={displayNameId}
+                      name="coding-agent-display-name"
+                      value={displayName}
+                      onChange={(event) => setDisplayName(event.target.value)}
+                      placeholder={copy.label}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </div>
+                  <label className="flex items-start gap-2 text-xs">
+                    <Switch
+                      checked={isDefault}
+                      onCheckedChange={setIsDefault}
+                      className="mt-0.5"
+                    />
+                    <span>Use as the default agent when launching from a task</span>
+                  </label>
+                </div>
+              ) : null}
+            </div>
+
+            <p className="text-xs text-muted-foreground text-pretty">
+              {copy.trust} {copy.nextStep}
+            </p>
+          </div>
+          <DialogFooter className="px-5 pb-5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleOpenChange(false)}
+              disabled={isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={isPending}
+              aria-busy={isPending}
+            >
+              {isPending ? (
+                <span
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
+                />
+              ) : null}
+              {isPending ? "Connecting…" : `Connect ${copy.label}`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

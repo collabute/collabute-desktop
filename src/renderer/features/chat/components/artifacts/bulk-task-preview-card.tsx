@@ -14,6 +14,7 @@ import type {
   BulkTaskExecutionResult,
   BulkTaskPreviewArtifactData,
   BulkTaskPreviewRow,
+  ConnectPromptArtifactData,
 } from "@renderer/features/chat/components/types";
 import { cn } from "@renderer/lib/utils";
 import {
@@ -355,6 +356,7 @@ interface BulkTaskPreviewCardProps {
   teamMembers?: LinearTeamMember[];
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
+  embeddedInTray?: boolean;
   onStateChange?: (
     state: "pending" | "executing" | "done" | "cancelled" | "failed"
   ) => void;
@@ -367,7 +369,11 @@ interface BulkTaskPreviewCardProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
+  ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
 }
 
@@ -376,6 +382,7 @@ export function BulkTaskPreviewCard({
   teamMembers = EMPTY_TEAM_MEMBERS,
   autoSubmitNonce = 0,
   autoCancelNonce = 0,
+  embeddedInTray = false,
   onStateChange,
   onConfirm,
   onConnectIntegration,
@@ -678,7 +685,15 @@ export function BulkTaskPreviewCard({
         kind="not_connected"
         onConnectLinear={
           onConnectIntegration
-            ? () => onConnectIntegration("linear")
+            ? () =>
+                onConnectIntegration("linear", {
+                  type: "connect_prompt",
+                  notConnected: true,
+                  integrationType: "linear",
+                  integrationName: "Linear",
+                  message:
+                    "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+                })
             : undefined
         }
       />
@@ -701,7 +716,15 @@ export function BulkTaskPreviewCard({
               userEmail={parsedError.userEmail}
               onConnectLinear={
                 onConnectIntegration
-                  ? () => onConnectIntegration("linear")
+                  ? () =>
+                      onConnectIntegration("linear", {
+                        type: "connect_prompt",
+                        notConnected: true,
+                        integrationType: "linear",
+                        integrationName: "Linear",
+                        message:
+                          "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+                      })
                   : undefined
               }
             />
@@ -1177,7 +1200,7 @@ export function BulkTaskPreviewCard({
           </div>
         </div>
 
-        {state === "done" && failedCount === 0 ? null : (
+        {!embeddedInTray && (state === "done" && failedCount === 0 ? null : (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-background/55 px-3.5 py-2.5">
             <div className="text-[11px] text-muted-foreground">
               {state === "done" && failedCount > 0
@@ -1226,7 +1249,21 @@ export function BulkTaskPreviewCard({
               ) : null}
             </div>
           </div>
-        )}
+        ))}
+
+        {embeddedInTray && state === "done" && failedCount > 0 && retryPayload && onRetryFailed ? (
+          <div className="flex justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => onRetryFailed(retryPayload)}
+            >
+              <HugeiconsIcon icon={Refresh01Icon} />
+              Retry failed
+            </Button>
+          </div>
+        ) : null}
       </div>
     </motion.div>
   );

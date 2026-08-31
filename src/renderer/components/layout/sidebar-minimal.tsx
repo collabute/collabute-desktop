@@ -27,7 +27,6 @@ import {
   PlusSignIcon,
   RotateClockwiseIcon,
   Chat01Icon,
-  Setting07Icon,
   SparklesIcon,
   SquareArrowUp01Icon,
   StopIcon,
@@ -66,14 +65,10 @@ import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
 import { OrgLogo } from "./org-logo";
 import { UserAvatar } from "@renderer/components/user-avatar";
 import { SearchCommandDialog } from "./search-command-dialog";
+import { AccountSwitcher } from "./account-switcher";
+import { isLiveRecordingSession } from "@renderer/features/recording/lib/is-live-recording-session";
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
-import {
-  OrgPermission,
-  type AuthUser,
-  type Folder,
-  type RecordingState,
-  type PermissionState,
-} from "@shared/types";
+import { OrgPermission, type AuthUser, type Folder, type RecordingState, type PermissionState, type StoredAccountSnapshot } from "@shared/types";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
 import {
   shouldShowAppEnvironmentBadge,
@@ -85,6 +80,7 @@ type ActiveView =
   | "home"
   | "meetings"
   | "tasks"
+  | "schedules"
   | "inbox"
   | "insights"
   | "settings";
@@ -105,6 +101,10 @@ type SettingsTab =
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
+  accounts?: StoredAccountSnapshot[];
+  onSwitchAccount?: (userId: string) => void;
+  onAddAccount?: () => void;
+  onLogout?: () => void;
   activeView: ActiveView;
   activeSettingsTab?: SettingsTab;
   onViewChange: (view: ActiveView) => void;
@@ -171,6 +171,10 @@ const SIDEBAR_SURFACE_CARD_CLASS = "rounded-2xl bg-card";
 
 export function SidebarMinimal({
   user,
+  accounts = [],
+  onSwitchAccount,
+  onAddAccount,
+  onLogout,
   activeView,
   activeSettingsTab = "profile",
   onViewChange,
@@ -200,6 +204,8 @@ export function SidebarMinimal({
     useState(false);
   const [recentChatsOpen, setRecentChatsOpen] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
   const [calendarStatus, setCalendarStatus] = useState<{
     connected: boolean;
   }>({ connected: false });
@@ -317,9 +323,11 @@ export function SidebarMinimal({
           ? "meeting"
           : view === "tasks"
             ? "ticket"
-            : view === "inbox"
-              ? "inbox"
-              : undefined,
+            : view === "schedules"
+              ? "schedule"
+              : view === "inbox"
+                ? "inbox"
+                : undefined,
       target: `sidebar-nav-${view}`,
     });
     onViewChange(view);
@@ -383,6 +391,7 @@ export function SidebarMinimal({
     { id: "home", icon: Home01Icon, label: "Home" },
     { id: "meetings", icon: Video02Icon, label: "Meetings" },
     { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
+    { id: "schedules", icon: RotateClockwiseIcon, label: "Routines" },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
   const settingsNavItems: Array<{
@@ -1589,64 +1598,81 @@ export function SidebarMinimal({
         )}
 
         {!isSettingsView && (
-          <div className="shrink-0 px-2 py-2">
+          <div className="relative z-20 shrink-0 px-2 py-2">
             <div
               className={cn(
                 "flex items-center",
                 isCompact ? "flex-col gap-1 py-1" : "gap-1 px-0.5"
               )}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  trackMouseInteraction("CLICKED", {
-                    feature: "billing",
-                    target: "sidebar-profile-billing-button",
-                  });
-                  onSettingsClick("billing");
-                }}
-                className={cn(
-                  "sidebar-row-hover flex min-w-0 items-center rounded-md text-left",
-                  isCompact ? "p-1" : "min-w-0 flex-1 gap-2 py-1"
-                )}
-                title={isCompact ? planLabel : undefined}
-                aria-label={`${user?.name || "User"} · ${planLabel}. Open billing`}
-              >
-                <UserAvatar
-                  name={user?.name}
-                  email={user?.email ?? ""}
-                  image={profileImage}
-                  className={cn("shrink-0", isCompact ? "h-7 w-7" : "h-8 w-8")}
-                  fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-xs"
+              <div className="relative min-w-0 flex-1" ref={accountMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackMouseInteraction("CLICKED", {
+                      feature: "settings",
+                      target: "sidebar-profile-account-switcher",
+                    });
+                    setAccountMenuOpen((open) => !open);
+                  }}
+                  className={cn(
+                    "sidebar-row-hover flex min-w-0 items-center rounded-md text-left",
+                    isCompact ? "p-1" : "w-full min-w-0 flex-1 gap-2 py-1"
+                  )}
+                  title={isCompact ? planLabel : undefined}
+                  aria-haspopup="menu"
+                  aria-expanded={accountMenuOpen}
+                  aria-label={`${user?.name || "User"} · ${planLabel}. Switch account`}
+                >
+                  <UserAvatar
+                    name={user?.name}
+                    email={user?.email ?? ""}
+                    image={profileImage}
+                    className={cn("shrink-0", isCompact ? "h-7 w-7" : "h-8 w-8")}
+                    fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-xs"
+                  />
+                  {!isCompact && (
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-foreground">
+                        {user?.name || "User"}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {user?.organizationName || planLabel}
+                      </p>
+                    </div>
+                  )}
+                </button>
+                <AccountSwitcher
+                  user={user}
+                  accounts={accounts}
+                  isOpen={accountMenuOpen}
+                  onClose={() => setAccountMenuOpen(false)}
+                  onSwitchAccount={(userId) => onSwitchAccount?.(userId)}
+                  onAddAccount={() => onAddAccount?.()}
+                  onSettingsClick={() => onSettingsClick("profile")}
+                  onLogout={() => onLogout?.()}
+                  switchDisabled={isLiveRecordingSession(recording?.status)}
+                  switchDisabledReason="Finish recording before switching accounts."
+                  closeRootRef={accountMenuRef}
                 />
-                {!isCompact && (
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium text-foreground">
-                      {user?.name || "User"}
-                    </p>
-                    <p className="truncate text-[11px] text-muted-foreground">
-                      {planLabel}
-                    </p>
-                  </div>
-                )}
-              </button>
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   trackMouseInteraction("CLICKED", {
                     feature: "settings",
-                    target: "sidebar-settings-button",
+                    target: "sidebar-support-button",
                   });
-                  onSettingsClick();
+                  onSettingsClick("support");
                 }}
                 className={cn(
                   "shrink-0 rounded-md p-1.5 text-muted-foreground sidebar-row-hover hover:text-foreground",
                   isCompact && "p-1"
                 )}
-                title="Settings"
-                aria-label="Settings"
+                title="Support"
+                aria-label="Support"
               >
-                <HugeiconsIcon icon={Setting07Icon} size={16} />
+                <HugeiconsIcon icon={CustomerSupportIcon} size={16} />
               </button>
             </div>
           </div>

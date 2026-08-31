@@ -115,6 +115,7 @@ export class ChatClient {
       parts,
       conversationId: request.conversationId,
       meetingId: request.meetingId,
+      scheduleId: request.scheduleId,
       providerType: request.providerType,
       providerContext: request.providerContext,
       history: request.history,
@@ -178,11 +179,9 @@ export class ChatClient {
     };
 
     try {
-      let done = false;
-      while (!done) {
+      while (true) {
         const result = await reader.read();
-        done = result.done;
-        if (done) {
+        if (result.done) {
           break;
         }
         const value = result.value;

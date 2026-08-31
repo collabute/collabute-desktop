@@ -40,12 +40,21 @@ import {
 } from "@renderer/features/home/lib/briefing-meeting";
 import { useMeeting } from "@renderer/features/meetings/hooks/use-meeting-queries";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
+import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
+import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
   buildUpcomingParticipantPreviews,
   type UpcomingMeetingContext,
 } from "@renderer/features/meetings/lib/upcoming-meeting";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
+import {
+  buildConnectContinueMessage,
+  buildSkipContinueMessage,
+  connectResumeSendOptions,
+  lastUserMessageContent,
+  mergeSkippedIntegrations,
+} from "@renderer/features/chat/lib/connect-prompt-continue";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
@@ -84,6 +93,7 @@ interface HomeViewMinimalProps {
   onStopRecording: () => void;
   lastCompletedMeeting?: RecentMeetingData | null;
   onViewMeeting?: (meetingId: string) => void;
+  onViewSchedule?: (scheduleId: string) => void;
   onViewTask?: (taskId: string) => void;
   onViewProjectTasks?: (projectId: string) => void;
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
@@ -238,6 +248,7 @@ export const HomeViewMinimal = memo(
     onSubmitSelection,
     lastCompletedMeeting,
     onViewMeeting,
+    onViewSchedule,
     onViewTask,
     onViewProjectTasks,
     onViewUpcomingMeeting,
@@ -369,24 +380,68 @@ export const HomeViewMinimal = memo(
     });
 
     const handleConnectIntegrationFromChat = useCallback(
-      async (integrationType: string, data?: ConnectPromptArtifactData) => {
+      async (
+        integrationType: string,
+        data?: ConnectPromptArtifactData,
+        options?: { projectId?: string; artifactId?: string }
+      ) => {
+        const connectData =
+          data ??
+          ({
+            type: "connect_prompt",
+            notConnected: true,
+            integrationType,
+            integrationName: integrationType,
+            message: "",
+          } as ConnectPromptArtifactData);
+        const resumeMessage = buildConnectContinueMessage(
+          connectData,
+          lastUserMessageContent(messages)
+        );
         await runIntegrationConnect({
           provider: integrationType,
-          data,
-          resume: data?.resume?.message
-            ? () =>
-                onSendMessage(data.resume!.message, undefined, {
-                  providerContext: data.resume!.providerContext,
-                })
-            : undefined,
+          data: connectData,
+          projectId: options?.projectId,
+          resume: () =>
+            onSendMessage(
+              resumeMessage,
+              undefined,
+              connectResumeSendOptions(connectData, options)
+            ),
         });
       },
-      [onSendMessage, runIntegrationConnect]
+      [messages, onSendMessage, runIntegrationConnect]
+    );
+
+    const handleSkipConnectFromChat = useCallback(
+      async (data: ConnectPromptArtifactData, artifactId: string) => {
+        await onSendMessage(buildSkipContinueMessage(data.integrationName, data.integrationType), undefined, {
+          hidden: true,
+          dismissConnectPromptId: artifactId,
+          providerContext: {
+            ...data.resume?.providerContext,
+            skippedIntegrations: mergeSkippedIntegrations(
+              data.resume?.providerContext?.skippedIntegrations,
+              data.integrationType
+            ),
+          },
+        });
+      },
+      [onSendMessage]
     );
 
     const activeChatAction = useMemo(
       () => getLatestPendingChatAction(messages),
       [messages]
+    );
+    const followUpSuggestions = useMemo(
+      () =>
+        selectVisibleFollowUpSuggestions({
+          messages,
+          isLoading,
+          hasPendingAction: Boolean(activeChatAction),
+        }),
+      [activeChatAction, isLoading, messages]
     );
 
     const handleStartRecording = useCallback(
@@ -690,9 +745,11 @@ export const HomeViewMinimal = memo(
             onSuggestionClick={onSendMessage}
             onConfirmAction={onConfirmAction}
             onViewMeeting={onViewMeeting}
+            onViewSchedule={onViewSchedule}
             teamMembers={teamMembers}
             onOpenSettings={onOpenSettings}
             onConnectIntegration={handleConnectIntegrationFromChat}
+            onSkipConnect={handleSkipConnectFromChat}
           />
           <EnhancedChatInput
             recording={recording}
@@ -719,9 +776,15 @@ export const HomeViewMinimal = memo(
                   onSubmit={handleActionSubmit}
                   onConfirmAction={handleConfirmChatAction}
                   onConnectIntegration={handleConnectIntegrationFromChat}
+                  onSkipConnect={handleSkipConnectFromChat}
                   onRetryFailed={handleRetryFailed}
                 />
-              ) : null
+              ) : (
+                <FollowUpChips
+                  suggestions={followUpSuggestions}
+                  onSelect={(text) => onSendMessage(text)}
+                />
+              )
             }
             suppressCommandPalette={Boolean(activeChatAction)}
             onNavigate={(path, params) => {
@@ -792,6 +855,7 @@ export const HomeViewMinimal = memo(
                 onSubmit={handleActionSubmit}
                 onConfirmAction={handleConfirmChatAction}
                 onConnectIntegration={handleConnectIntegrationFromChat}
+                onSkipConnect={handleSkipConnectFromChat}
                 onRetryFailed={handleRetryFailed}
               />
             ) : null

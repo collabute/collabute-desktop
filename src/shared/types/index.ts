@@ -747,6 +747,25 @@ export interface AuthUser {
   permissions?: string[];
 }
 
+/** Public account row for the device account switcher. Tokens stay in main. */
+export interface StoredAccountSnapshot {
+  id: string;
+  email: string;
+  name: string | null;
+  image?: string | null;
+  organizationId: string | null;
+  organizationName: string | null;
+}
+
+export type LoginMode = "replace" | "add";
+
+export type AccountSwitchError =
+  | "recording_active"
+  | "unknown_account"
+  | "not_authenticated"
+  | "account_limit"
+  | "login_in_progress";
+
 // Organization permissions (mirrored from gateway)
 export const OrgPermission = {
   // Organization profile management
@@ -1003,7 +1022,8 @@ export type QAStreamEventType =
   | "tool_call"
   | "tool_result"
   | "step"
-  | "retrieval_summary";
+  | "retrieval_summary"
+  | "follow_up_suggestions";
 
 export type StreamStepStatus = "started" | "complete" | "error";
 
@@ -1028,6 +1048,7 @@ export interface QAStreamEvent {
   toolResult?: ToolResultInfo;
   step?: StreamStepInfo;
   retrievalSummary?: RetrievalSummaryPayload;
+  suggestions?: string[];
 }
 
 // General chat types (context-aware AI chat without meeting)
@@ -1039,7 +1060,8 @@ export type ChatStreamEventType =
   | "tool_result"
   | "step"
   | "retrieval_summary"
-  | "conversation_id";
+  | "conversation_id"
+  | "follow_up_suggestions";
 
 export interface ToolCallInfo {
   id: string;
@@ -1068,6 +1090,7 @@ export interface ChatStreamEvent {
   toolResult?: ToolResultInfo;
   step?: StreamStepInfo;
   retrievalSummary?: RetrievalSummaryPayload;
+  suggestions?: string[];
 }
 
 export type IntegrationMentionProvider =
@@ -1084,6 +1107,7 @@ export type IntegrationMentionProvider =
 
 export interface ChatProviderContext {
   mentionedIntegrations?: IntegrationMentionProvider[];
+  skippedIntegrations?: string[];
   posthog?: {
     projectId?: string;
   };
@@ -1098,6 +1122,7 @@ export interface ChatRequest {
   message?: string;
   conversationId?: string;
   meetingId?: string;
+  scheduleId?: string;
   providerType?: TaskProviderType;
   providerContext?: ChatProviderContext;
   history?: ChatHistoryMessage[];
@@ -1127,6 +1152,7 @@ export type HomeChatAssistantConfirmationArtifactType =
   | "task_preview"
   | "bulk_task_preview"
   | "calendar_event_preview"
+  | "schedule_preview"
   | "email_preview"
   | "notion_page_preview";
 
@@ -1161,6 +1187,11 @@ export interface HomeChatAssistantConfirmationReceiptDisplayPart {
   retryable: boolean;
 }
 
+export interface HomeChatFollowUpSuggestionsDisplayPart {
+  type: "follow_up_suggestions";
+  suggestions: string[];
+}
+
 /**
  * Presentation-only message metadata. These parts are deliberately separate
  * from `content` so large pasted context is not replayed into model history.
@@ -1168,7 +1199,8 @@ export interface HomeChatAssistantConfirmationReceiptDisplayPart {
 export type HomeChatDisplayPart =
   | HomeChatPastedTextDisplayPart
   | HomeChatAssistantConfirmationDisplayPart
-  | HomeChatAssistantConfirmationReceiptDisplayPart;
+  | HomeChatAssistantConfirmationReceiptDisplayPart
+  | HomeChatFollowUpSuggestionsDisplayPart;
 
 export interface HomeChatMessage {
   id: string;
@@ -1372,6 +1404,10 @@ export const IPC_CHANNELS = {
   AUTH_VALIDATE_SESSION: "auth:validate-session",
   AUTH_REFRESH_SESSION: "auth:refresh-session",
   AUTH_ERROR: "auth:error",
+  AUTH_LIST_ACCOUNTS: "auth:list-accounts",
+  AUTH_ADD_ACCOUNT: "auth:add-account",
+  AUTH_SWITCH_ACCOUNT: "auth:switch-account",
+  AUTH_ACCOUNT_SWITCHED: "auth:account-switched",
 
   // Window
   WINDOW_SHOW: "window:show",
@@ -1465,6 +1501,15 @@ export const IPC_CHANNELS = {
   INBOX_DELETE: "inbox:delete",
   INBOX_ON_NEW: "inbox:on-new",
 
+  // Schedules / Automations
+  SCHEDULES_LIST: "schedules:list",
+  SCHEDULES_GET: "schedules:get",
+  SCHEDULES_CREATE: "schedules:create",
+  SCHEDULES_UPDATE: "schedules:update",
+  SCHEDULES_DELETE: "schedules:delete",
+  SCHEDULES_LIST_RUNS: "schedules:list-runs",
+  SCHEDULES_RUN_NOW: "schedules:run-now",
+
   // Task AI Chat (per-task)
   TASK_CHAT_INSIGHT: "task-chat:insight",
   TASK_CHAT_SEND: "task-chat:send",
@@ -1513,6 +1558,13 @@ export const IPC_CHANNELS = {
   GITHUB_MCP_STATUS: "github-mcp:status",
   GITHUB_MCP_CONNECT: "github-mcp:connect",
   GITHUB_MCP_DISCONNECT: "github-mcp:disconnect",
+  GITHUB_MCP_REPOS: "github-mcp:repos",
+  CODING_AGENT_STATUS: "coding-agent:status",
+  CODING_AGENT_CONNECT: "coding-agent:connect",
+  CODING_AGENT_DISCONNECT: "coding-agent:disconnect",
+  IMPLEMENTATIONS_LIST: "implementations:list",
+  IMPLEMENTATIONS_CREATE: "implementations:create",
+  AGENT_PROPOSALS_APPROVE: "agent-proposals:approve",
   POSTHOG_MCP_STATUS: "posthog-mcp:status",
   POSTHOG_MCP_CONNECT: "posthog-mcp:connect",
   POSTHOG_MCP_PROJECTS: "posthog-mcp:projects",
@@ -1949,6 +2001,11 @@ export type TrayNavigationEvent =
       meetingUrl: string | null;
       startTime: string;
       endTime: string;
+    }
+  | {
+      type: "open-schedule";
+      scheduleId: string;
+      runId?: string;
     };
 
 // Notification settings
@@ -2242,7 +2299,8 @@ export type DetectedActionIntent =
   | "DECISION" // a firm call -> log decision
   | "OPEN_QUESTION" // unresolved / blocker -> ask AI or flag
   | "FOLLOW_UP" // loop someone in -> message
-  | "REFERENCE"; // fact worth keeping -> note
+  | "REFERENCE" // fact worth keeping -> note
+  | "SCHEDULE"; // timed calendar or recurring automation
 
 /**
  * DIRECT  = high-confidence common intent, dispatched straight to an
@@ -2258,7 +2316,9 @@ export type DetectedActionKind =
   | "LOG_DECISION"
   | "SAVE_NOTE"
   | "SEND_MESSAGE"
-  | "ASK_AI";
+  | "ASK_AI"
+  | "CREATE_CALENDAR_EVENT"
+  | "CREATE_SCHEDULE";
 
 export type DetectedActionStatus =
   | "PENDING"
@@ -2288,6 +2348,12 @@ export interface DetectedActionProposal {
   // Message prefill (Slack/Teams)
   channel?: string | null;
   recipientName?: string | null;
+  // Schedule / calendar prefill
+  runAt?: string | null;
+  endTime?: string | null;
+  rrule?: string | null;
+  scheduleKind?: "ONE_SHOT" | "RECURRING" | null;
+  attendees?: string[] | null;
 }
 
 export interface DetectedAction {
@@ -2338,6 +2404,10 @@ export interface DetectedActionDispatchResponse {
   noteId?: string;
   /** For CHAT-routed actions: a pre-seeded chat prompt the UI should open. */
   chatPrompt?: string;
+  /** Set when a schedule was created (CREATE_SCHEDULE). */
+  scheduleId?: string;
+  /** Set when a calendar event was created (CREATE_CALENDAR_EVENT). */
+  calendarEventId?: string;
   error?: string;
 }
 
@@ -2566,7 +2636,7 @@ export interface McpProviderIntegrationStatus {
 }
 
 export interface McpProviderConnectInput {
-  accessToken: string;
+  accessToken?: string;
   host?: string;
   projectId?: string;
   organizationId?: string;
@@ -2574,6 +2644,85 @@ export interface McpProviderConnectInput {
   allowedRepositories?: string[];
   allowedOwners?: string[];
   allowedProjects?: string[];
+}
+
+export type CodingAgentProvider = "cursor" | "tembo";
+
+export interface CodingAgentConnectionStatus {
+  connected: boolean;
+  provider: CodingAgentProvider;
+  displayName: string | null;
+  validatedAt: string | null;
+  lastError: string | null;
+  isDefault: boolean;
+}
+
+export interface CodingAgentConnectInput {
+  apiKey: string;
+  displayName?: string;
+  isDefault?: boolean;
+}
+
+export interface GithubRepoSummary {
+  id: string;
+  name: string;
+  fullName: string;
+  private: boolean;
+  htmlUrl: string;
+  defaultBranch: string | null;
+  updatedAt: string | null;
+}
+
+export const IMPLEMENTATION_RUN_STATUSES = [
+  "queued",
+  "running",
+  "awaiting_pr",
+  "pr_ready",
+  "failed",
+  "cancelled",
+] as const;
+
+export type ImplementationRunStatus =
+  (typeof IMPLEMENTATION_RUN_STATUSES)[number];
+
+export interface ImplementationRun {
+  id: string;
+  taskId: string;
+  proposalId: string;
+  provider: CodingAgentProvider;
+  status: ImplementationRunStatus;
+  repoFullName: string;
+  branch: string | null;
+  prUrl: string | null;
+  externalRunId: string | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ImplementationProposal {
+  proposalId: string;
+  status: string;
+  autoApproved: boolean;
+  actionType: "launch_implementation";
+  provider: CodingAgentProvider;
+  repoFullName: string;
+  branch: string;
+  taskId: string;
+}
+
+export interface ImplementationListResult {
+  items: ImplementationRun[];
+  pendingProposal: ImplementationProposal | null;
+}
+
+export interface CreateImplementationInput {
+  taskId: string;
+  provider?: CodingAgentProvider;
+  repo?: string;
+  branch?: string;
+  followUp?: boolean;
+  runId?: string;
 }
 
 export interface PosthogProjectOption {
@@ -3411,4 +3560,133 @@ export interface CreditTransaction {
 export interface CreditTransactionsResponse {
   transactions: CreditTransaction[];
   total: number;
+}
+
+// ─── Schedules / Routines ────────────────────────────────────────────
+
+export type ScheduleKind = "ONE_SHOT" | "RECURRING";
+export type ScheduleStatus = "active" | "paused" | "completed" | "failed";
+export type ScheduleSource = "chat" | "meeting" | "manual";
+export type ScheduleTrustMode = "ask_first" | "confirm_preview" | "auto_execute";
+
+export type ScheduleSpec =
+  | { type: "once"; runAt: string }
+  | { type: "cron"; expression: string }
+  | { type: "rrule"; rrule: string };
+
+export interface ScheduleDeadlineSpec {
+  type: "absolute" | "offset_hours";
+  value: string | number;
+}
+
+export interface ScheduleDelivery {
+  inbox?: boolean;
+  email?: boolean;
+  slack?: boolean;
+  imessage?: boolean;
+}
+
+export interface ScheduleContext {
+  teamId?: string | null;
+  projectId?: string | null;
+  meetingId?: string | null;
+  taskIds?: string[];
+  integrationFilters?: string[];
+  routineId?: string | null;
+}
+
+export type ScheduleRunStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "partial";
+
+export interface Schedule {
+  id: string;
+  organizationId: string;
+  userId: string;
+  kind: ScheduleKind;
+  name: string;
+  prompt: string;
+  iconUrl?: string | null;
+  status: ScheduleStatus;
+  timezone: string;
+  scheduleSpec: ScheduleSpec;
+  deadlineSpec: ScheduleDeadlineSpec | null;
+  trustMode: ScheduleTrustMode;
+  delivery: ScheduleDelivery;
+  context: ScheduleContext | null;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastRun?: ScheduleRun | null;
+  source: ScheduleSource;
+  sourceMeetingId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduleRunOutput {
+  report?: string;
+  conversationId?: string;
+}
+
+export interface ScheduleRun {
+  id: string;
+  scheduleId: string;
+  organizationId: string;
+  userId: string;
+  scheduledFor: string;
+  status: ScheduleRunStatus | string;
+  startedAt: string | null;
+  completedAt: string | null;
+  deadlineAt: string | null;
+  output: ScheduleRunOutput | null;
+  steps: unknown[];
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateScheduleInput {
+  kind: ScheduleKind;
+  name: string;
+  prompt: string;
+  timezone?: string;
+  scheduleSpec: ScheduleSpec;
+  deadlineSpec?: ScheduleDeadlineSpec | null;
+  trustMode?: ScheduleTrustMode;
+  delivery?: ScheduleDelivery;
+  context?: ScheduleContext | null;
+  source?: ScheduleSource;
+  sourceMeetingId?: string | null;
+  status?: ScheduleStatus;
+}
+
+export type CreateScheduleRequest = CreateScheduleInput;
+
+export interface UpdateScheduleInput {
+  name?: string;
+  prompt?: string;
+  timezone?: string;
+  scheduleSpec?: ScheduleSpec;
+  deadlineSpec?: ScheduleDeadlineSpec | null;
+  trustMode?: ScheduleTrustMode;
+  delivery?: ScheduleDelivery;
+  context?: ScheduleContext | null;
+  status?: ScheduleStatus;
+}
+
+export type UpdateScheduleRequest = UpdateScheduleInput;
+
+export interface SchedulesListResponse {
+  schedules: Schedule[];
+}
+
+export interface ScheduleRunsListResponse {
+  runs: ScheduleRun[];
+}
+
+export interface ScheduleRunNowResponse {
+  run: ScheduleRun;
 }

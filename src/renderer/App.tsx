@@ -6,6 +6,7 @@ import {
   InboxIcon,
   TaskDaily02Icon,
   Video02Icon,
+  RotateClockwiseIcon,
 } from "@hugeicons/core-free-icons";
 import {
   useEffect,
@@ -24,6 +25,7 @@ import type {
   RecordingStartResponse,
   RecordingStartOptions,
   AuthUser,
+  StoredAccountSnapshot,
   Folder,
   MeetingShareReadyPayload,
   BillingEntitlement,
@@ -35,6 +37,7 @@ import type {
   TaskSuggestion,
 } from "@shared/types";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
+import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import type {
   PendingHomeChatSend,
@@ -181,6 +184,21 @@ const InboxView = lazy(() =>
     default: module.InboxView,
   }))
 );
+const SchedulesView = lazy(() =>
+  import("@renderer/features/schedules/components").then((module) => ({
+    default: module.SchedulesView,
+  }))
+);
+const ScheduleDetail = lazy(() =>
+  import("@renderer/features/schedules/components").then((module) => ({
+    default: module.ScheduleDetail,
+  }))
+);
+const ScheduleCreateView = lazy(() =>
+  import("@renderer/features/schedules/components").then((module) => ({
+    default: module.ScheduleCreateView,
+  }))
+);
 const InviteModal = lazy(() =>
   import("@renderer/features/settings/components/invite-modal").then(
     (module) => ({
@@ -201,6 +219,7 @@ type ActiveView =
   | "home"
   | "meetings"
   | "tasks"
+  | "schedules"
   | "inbox"
   | "insights"
   | "settings";
@@ -249,6 +268,7 @@ export function App() {
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [accounts, setAccounts] = useState<StoredAccountSnapshot[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [needsPermissions, setNeedsPermissions] = useState(false);
@@ -267,6 +287,13 @@ export function App() {
   const [upcomingMeetingContext, setUpcomingMeetingContext] =
     useState<UpcomingMeetingContext | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(
+    null
+  );
+  const [highlightScheduleRunId, setHighlightScheduleRunId] = useState<
+    string | null
+  >(null);
+  const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
   const [tasksProjectFilterId, setTasksProjectFilterId] = useState<
     string | null
   >(null);
@@ -282,6 +309,7 @@ export function App() {
   const [lastCompletedMeeting, setLastCompletedMeeting] =
     useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
+  const [chatScheduleId, setChatScheduleId] = useState<string | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(globalSearchQuery); // Defer search query for non-critical updates
   // Latest meeting share-ready payload for prefilled Slack share UX.
@@ -389,8 +417,12 @@ export function App() {
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
+    setSelectedScheduleId(null);
+    setHighlightScheduleRunId(null);
+    setIsCreatingSchedule(false);
     setSelectedFolder(null);
     setChatMeetingId(null);
+    setChatScheduleId(null);
   }, []);
 
   const persistProductTourState = useCallback(
@@ -483,6 +515,27 @@ export function App() {
       }
 
       startTransition(apply);
+    },
+    []
+  );
+
+  const selectSchedule = useCallback(
+    (
+      scheduleId: string,
+      options?: {
+        runId?: string | null;
+        activateSchedules?: boolean;
+        openCreate?: boolean;
+      }
+    ) => {
+      startTransition(() => {
+        setIsCreatingSchedule(Boolean(options?.openCreate));
+        setSelectedScheduleId(scheduleId);
+        setHighlightScheduleRunId(options?.runId ?? null);
+        if (options?.activateSchedules !== false) {
+          setActiveView("schedules");
+        }
+      });
     },
     []
   );
@@ -591,6 +644,7 @@ export function App() {
     finalizeHomeChatSession,
   } = useChat({
     meetingId: meetingIdForChat,
+    scheduleId: chatScheduleId,
     providerType: activeProviderType ?? null,
   });
   const resetSessionStateRef = useRef(resetSessionState);
@@ -606,7 +660,9 @@ export function App() {
     retry: retryConnectivity,
   } = useConnectivity();
 
-  const resetRendererSessionState = useCallback(async () => {
+  const resetRendererSessionState = useCallback(async (options?: {
+    preserveAuth?: boolean;
+  }) => {
     try {
       await queryClient.cancelQueries();
     } catch (error) {
@@ -623,8 +679,12 @@ export function App() {
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
+    setSelectedScheduleId(null);
+    setHighlightScheduleRunId(null);
+    setIsCreatingSchedule(false);
     setSelectedFolder(null);
     setChatMeetingId(null);
+    setChatScheduleId(null);
     setLastCompletedMeeting(null);
     setSharePayload(null);
     setGlobalSearchQuery("");
@@ -633,16 +693,57 @@ export function App() {
     setRecordingConflictNotice(null);
     setRecordingError(null);
 
-    setUser(null);
-    setIsAuthenticated(false);
-    setEntitlement(null);
-    setShowOnboardingChecklist(false);
-    setProductOnboardingTourState(null);
-    setProductOnboardingTourStepIndex(0);
-    setNeedsOnboarding(false);
-    setNeedsPersonalOnboarding(false);
-    setNeedsPermissions(false);
+    if (!options?.preserveAuth) {
+      setUser(null);
+      setIsAuthenticated(false);
+      setEntitlement(null);
+      setShowOnboardingChecklist(false);
+      setProductOnboardingTourState(null);
+      setProductOnboardingTourStepIndex(0);
+      setNeedsOnboarding(false);
+      setNeedsPersonalOnboarding(false);
+      setNeedsPermissions(false);
+    }
   }, [queryClient]);
+
+  const refreshAccounts = useCallback(async () => {
+    try {
+      const next = await window.collabute.auth.listAccounts();
+      setAccounts(next);
+    } catch (error) {
+      console.warn("[App] Failed to list saved accounts:", error);
+    }
+  }, []);
+
+  const applyAuthenticatedUser = useCallback(
+    async (authUser: AuthUser) => {
+      setUser(authUser);
+      setIsAuthenticated(true);
+      setNeedsOnboarding(authUser?.needsOnboarding ?? false);
+      setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
+      if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
+        markOnboardingChecklistEligible(authUser.id);
+      }
+      setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
+      const persistedProductTourState = readProductOnboardingTourState(
+        localStorage,
+        authUser.id
+      );
+      setProductOnboardingTourState(persistedProductTourState);
+      setProductOnboardingTourStepIndex(
+        getFirstIncompleteProductTourStepIndex(persistedProductTourState)
+      );
+      setAuthError(null);
+
+      if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
+        setNeedsPermissions(false);
+        await checkSubscriptionRequired();
+      }
+
+      await refreshAccounts();
+    },
+    [checkSubscriptionRequired, markOnboardingChecklistEligible, refreshAccounts]
+  );
 
   // Keep meeting cache in sync with recording/transcript events
   useMeetingInvalidation();
@@ -662,6 +763,11 @@ export function App() {
     }
     if (activeView === "tasks" && selectedTaskId) {
       return `task_detail`;
+    }
+    if (activeView === "schedules") {
+      if (isCreatingSchedule) return `schedule_create`;
+      if (selectedScheduleId) return `schedule_detail`;
+      return `schedules`;
     }
     if (activeView === "settings") {
       return `settings_${settingsTab}`;
@@ -889,6 +995,7 @@ export function App() {
               organizationId: freshUser.organizationId ?? undefined,
               timestamp: Date.now(),
             });
+            void refreshAccounts();
           } else {
             // Session validated but no user data - clear auth state
             setIsAuthenticated(false);
@@ -923,6 +1030,7 @@ export function App() {
               getFirstIncompleteProductTourStepIndex(persistedProductTourState)
             );
             setNeedsPermissions(false);
+            void refreshAccounts();
           } else {
             // No stored session remains - clear auth state
             setIsAuthenticated(false);
@@ -1355,28 +1463,7 @@ export function App() {
 
     const unsubLogin = window.collabute.auth.onLogin(
       async ({ user: authUser }) => {
-        setUser(authUser);
-        setIsAuthenticated(true);
-        setNeedsOnboarding(authUser?.needsOnboarding ?? false);
-        setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
-        if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
-          markOnboardingChecklistEligible(authUser.id);
-        }
-        setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
-        const persistedProductTourState = readProductOnboardingTourState(
-          localStorage,
-          authUser.id
-        );
-        setProductOnboardingTourState(persistedProductTourState);
-        setProductOnboardingTourStepIndex(
-          getFirstIncompleteProductTourStepIndex(persistedProductTourState)
-        );
-        setAuthError(null);
-
-        if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
-          setNeedsPermissions(false);
-          await checkSubscriptionRequired();
-        }
+        await applyAuthenticatedUser(authUser);
 
         // Track login event
         trackEvent(AUTH_EVENTS.LOGGED_IN, {
@@ -1404,12 +1491,24 @@ export function App() {
       // Use ref to get current user ID (avoids stale closure and dependency issues)
       const userId = userRef.current?.id;
       void resetRendererSessionState();
+      setAccounts([]);
       // Track logout event
       trackEvent(AUTH_EVENTS.LOGGED_OUT, {
         userId,
         timestamp: Date.now(),
       });
     });
+
+    const unsubAccountSwitched = window.collabute.auth.onAccountSwitched(
+      ({ user: authUser }) => {
+        void (async () => {
+          resetUser();
+          hasRecordedHeuristicSessionRef.current = false;
+          await resetRendererSessionState({ preserveAuth: true });
+          await applyAuthenticatedUser(authUser);
+        })();
+      }
+    );
 
     const unsubAuthError = window.collabute.auth.onError((error) => {
       setAuthError(error.message);
@@ -1438,6 +1537,7 @@ export function App() {
       unsubLogin();
       unsubUserUpdated();
       unsubLogout();
+      unsubAccountSwitched();
       unsubAuthError();
       unsubPermissions();
       window.collabute.permissions.stopMonitoring();
@@ -1450,6 +1550,8 @@ export function App() {
     markOnboardingChecklistEligible,
     queryClient,
     resetRendererSessionState,
+    applyAuthenticatedUser,
+    refreshAccounts,
   ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
@@ -1814,6 +1916,14 @@ export function App() {
             activateMeetings: true,
             upcomingContext: event.upcomingContext ?? null,
           });
+          return;
+        }
+
+        if (event.type === "open-schedule") {
+          selectSchedule(event.scheduleId, {
+            runId: event.runId,
+            activateSchedules: true,
+          });
         }
       }
     );
@@ -1821,7 +1931,7 @@ export function App() {
     return () => {
       unsubNavigate();
     };
-  }, [selectMeeting]);
+  }, [selectMeeting, selectSchedule]);
 
   useEffect(() => {
     if (!selectedMeetingId) {
@@ -1942,11 +2052,31 @@ export function App() {
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
+    setSelectedScheduleId(null);
     setChatMeetingId(null);
+    setChatScheduleId(null);
     clearMessages();
     invalidateHomeChatSessions();
     setPendingHomeChatSend(null);
   }, [clearMessages, finalizeHomeChatSession, invalidateHomeChatSessions]);
+
+  const handleSwitchAccount = useCallback(async (userId: string) => {
+    const result = await window.collabute.auth.switchAccount(userId);
+    if (!result.success && result.error === "recording_active") {
+      setRecordingError("Finish recording before switching accounts.");
+    }
+  }, []);
+
+  const handleAddAccount = useCallback(async () => {
+    const result = await window.collabute.auth.addAccount();
+    if (!result.success && result.error === "recording_active") {
+      setRecordingError("Finish recording before adding another account.");
+    }
+  }, []);
+
+  const handleSignOutAccount = useCallback(async () => {
+    await window.collabute.auth.logout();
+  }, []);
 
   const handleRedirectToHomeChat = useCallback(
     async (
@@ -1967,7 +2097,9 @@ export function App() {
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
       setSelectedTaskId(null);
+      setSelectedScheduleId(null);
       setChatMeetingId(context?.meetingId ?? null);
+      setChatScheduleId(context?.scheduleId ?? null);
       setHomeInputPrefill(null);
       invalidateHomeChatSessions();
       setPendingHomeChatSend({ message, attachments, options });
@@ -1983,7 +2115,9 @@ export function App() {
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
       setSelectedTaskId(null);
+      setSelectedScheduleId(null);
       setChatMeetingId(null);
+      setChatScheduleId(null);
       await loadHomeSession(sessionId);
     },
     [finalizeHomeChatSession, loadHomeSession]
@@ -2018,6 +2152,9 @@ export function App() {
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
       setSelectedTaskId(null);
+      setSelectedScheduleId(null);
+      setHighlightScheduleRunId(null);
+      setIsCreatingSchedule(false);
       if (view !== "home") {
         setHomeInputPrefill(null);
       }
@@ -2124,8 +2261,10 @@ export function App() {
         setSelectedMeetingId(null);
         setUpcomingMeetingContext(null);
         setSelectedTaskId(null);
+        setSelectedScheduleId(null);
         setSelectedFolder(null);
         setChatMeetingId(null);
+        setChatScheduleId(null);
       });
 
       void refreshPostOnboardingState();
@@ -2144,7 +2283,9 @@ export function App() {
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
     setSelectedTaskId(null);
+    setSelectedScheduleId(null);
     setChatMeetingId(null);
+    setChatScheduleId(null);
     setHomeInputPrefill(
       "Create my first task in Linear from my most recent meeting and assign it to me."
     );
@@ -2213,6 +2354,7 @@ export function App() {
     setTasksProjectFilterId(null);
     setSelectedTaskId(taskId);
     setSelectedMeetingId(null);
+    setSelectedScheduleId(null);
     setUpcomingMeetingContext(null);
     setSelectedFolder(null);
     setActiveView("tasks");
@@ -2222,6 +2364,7 @@ export function App() {
     setTasksProjectFilterId(projectId);
     setSelectedTaskId(null);
     setSelectedMeetingId(null);
+    setSelectedScheduleId(null);
     setUpcomingMeetingContext(null);
     setSelectedFolder(null);
     setActiveView("tasks");
@@ -2240,6 +2383,11 @@ export function App() {
   const handleGlobalBack = useCallback(() => {
     if (selectedTaskId) {
       setSelectedTaskId(null);
+    } else if (isCreatingSchedule) {
+      setIsCreatingSchedule(false);
+    } else if (selectedScheduleId) {
+      setSelectedScheduleId(null);
+      setHighlightScheduleRunId(null);
     } else if (selectedMeetingId) {
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
@@ -2248,24 +2396,41 @@ export function App() {
     } else if (activeView === "settings") {
       setActiveView("home");
     }
-  }, [selectedTaskId, selectedMeetingId, selectedFolder, activeView]);
+  }, [
+    selectedTaskId,
+    isCreatingSchedule,
+    selectedScheduleId,
+    selectedMeetingId,
+    selectedFolder,
+    activeView,
+  ]);
 
   const handleHeaderBack = useCallback(() => {
     trackMouseInteraction("CLICKED", {
       feature:
         selectedTaskId !== null
           ? "ticket"
-          : selectedMeetingId !== null
-            ? "meeting"
-            : undefined,
+          : selectedScheduleId !== null || isCreatingSchedule
+            ? "schedule"
+            : selectedMeetingId !== null
+              ? "meeting"
+              : undefined,
       target: "header-back-button",
     });
     handleGlobalBack();
-  }, [handleGlobalBack, selectedMeetingId, selectedTaskId]);
+  }, [
+    handleGlobalBack,
+    selectedMeetingId,
+    selectedTaskId,
+    selectedScheduleId,
+    isCreatingSchedule,
+  ]);
 
   // Determine if we can go back
   const canGoBack =
     selectedTaskId !== null ||
+    selectedScheduleId !== null ||
+    isCreatingSchedule ||
     selectedMeetingId !== null ||
     selectedFolder !== null ||
     activeView === "settings";
@@ -2286,6 +2451,32 @@ export function App() {
         onBack: handleHeaderBack,
       };
     }
+    if (isCreatingSchedule) {
+      return {
+        title: "New routine",
+        icon: (
+          <HugeiconsIcon
+            icon={RotateClockwiseIcon}
+            size={iconSize}
+            weight="regular"
+          />
+        ),
+        onBack: handleHeaderBack,
+      };
+    }
+    if (selectedScheduleId) {
+      return {
+        title: "Routine",
+        icon: (
+          <HugeiconsIcon
+            icon={RotateClockwiseIcon}
+            size={iconSize}
+            weight="regular"
+          />
+        ),
+        onBack: handleHeaderBack,
+      };
+    }
     if (selectedMeetingId) {
       return {
         title: "Meeting",
@@ -2295,7 +2486,7 @@ export function App() {
         onBack: handleHeaderBack,
       };
     }
-    if (selectedFolder && !selectedMeetingId) {
+    if (selectedFolder) {
       return {
         title: selectedFolder.name,
         icon: (
@@ -2342,6 +2533,18 @@ export function App() {
           ),
           onBack: undefined,
         };
+      case "schedules":
+        return {
+          title: "Routines",
+          icon: (
+            <HugeiconsIcon
+              icon={RotateClockwiseIcon}
+              size={iconSize}
+              weight="regular"
+            />
+          ),
+          onBack: undefined,
+        };
       case "inbox":
         return {
           title: "Inbox",
@@ -2370,6 +2573,8 @@ export function App() {
     activeView,
     selectedFolder,
     selectedTaskId,
+    selectedScheduleId,
+    isCreatingSchedule,
     selectedMeetingId,
     handleHeaderBack,
   ]);
@@ -2598,6 +2803,10 @@ export function App() {
         <div className="flex flex-1 overflow-hidden">
           <SidebarComponent
             user={user}
+            accounts={accounts}
+            onSwitchAccount={handleSwitchAccount}
+            onAddAccount={handleAddAccount}
+            onLogout={handleSignOutAccount}
             activeView={activeView}
             activeSettingsTab={settingsTab}
             onViewChange={handleViewChange}
@@ -2741,6 +2950,11 @@ export function App() {
                         onStopRecording={stopRecordingIntent}
                         lastCompletedMeeting={lastCompletedMeeting}
                         onViewMeeting={handleViewMeeting}
+                        onViewSchedule={(scheduleId) =>
+                          selectSchedule(scheduleId, {
+                            activateSchedules: true,
+                          })
+                        }
                         onViewTask={handleViewTask}
                         onViewProjectTasks={handleViewProjectTasks}
                         onViewUpcomingMeeting={handleViewUpcomingMeeting}
@@ -2859,6 +3073,66 @@ export function App() {
                         )}
                       </Suspense>
                     )}
+                    {activeView === "schedules" && (
+                      <Suspense
+                        fallback={
+                          <LoadingFallback message="Loading routines..." />
+                        }
+                      >
+                        {isCreatingSchedule ? (
+                          <ScheduleCreateView
+                            onCreated={(scheduleId) => {
+                              setIsCreatingSchedule(false);
+                              selectSchedule(scheduleId, {
+                                activateSchedules: true,
+                              });
+                            }}
+                            onCancel={() => setIsCreatingSchedule(false)}
+                          />
+                        ) : selectedScheduleId ? (
+                          <ScheduleDetail
+                            scheduleId={selectedScheduleId}
+                            highlightRunId={highlightScheduleRunId}
+                            onBack={() => {
+                              setSelectedScheduleId(null);
+                              setHighlightScheduleRunId(null);
+                            }}
+                            onDeleted={() => {
+                              setSelectedScheduleId(null);
+                              setHighlightScheduleRunId(null);
+                            }}
+                            onOpenMeeting={(meetingId) =>
+                              selectMeeting(meetingId, {
+                                activateMeetings: true,
+                              })
+                            }
+                            onRedirectToHomeChat={handleRedirectToHomeChat}
+                            recording={recording}
+                            onStartRecording={startRecordingIntent}
+                            onStopRecording={stopRecordingIntent}
+                          />
+                        ) : (
+                          <SchedulesView
+                            onSelectSchedule={(scheduleId) =>
+                              selectSchedule(scheduleId)
+                            }
+                            onCreateSchedule={() => {
+                              setSelectedScheduleId(null);
+                              setHighlightScheduleRunId(null);
+                              setIsCreatingSchedule(true);
+                            }}
+                            onAskInChat={(prompt) => {
+                              void handleRedirectToHomeChat(prompt);
+                            }}
+                            onRedirectToHomeChat={handleRedirectToHomeChat}
+                            recording={recording}
+                            onStartRecording={startRecordingIntent}
+                            onStopRecording={stopRecordingIntent}
+                            searchQuery={deferredSearchQuery}
+                          />
+                        )}
+                      </Suspense>
+                    )}
                     {activeView === "inbox" && (
                       <Suspense
                         fallback={
@@ -2867,7 +3141,17 @@ export function App() {
                       >
                         <InboxView
                           onNotificationAction={(notification) => {
-                            // Navigate to meeting when notification has meeting source
+                            const scheduleLink = resolveScheduleDeepLink(
+                              notification
+                            );
+                            if (scheduleLink) {
+                              selectSchedule(scheduleLink.scheduleId, {
+                                runId: scheduleLink.runId,
+                                activateSchedules: true,
+                              });
+                              return;
+                            }
+
                             if (
                               notification.sourceType === "MEETING" &&
                               notification.sourceId

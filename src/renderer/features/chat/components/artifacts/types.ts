@@ -10,6 +10,7 @@ import {
 } from "@renderer/lib/hugeicons";
 import { createElement, type ComponentType } from "react";
 import type { ArtifactType } from "@renderer/features/chat/components/types";
+import { ARTIFACT_TYPE_REGISTRY } from "@renderer/features/chat/lib/artifact-registry";
 
 // Tool name to human-readable label mapping
 export const TOOL_LABELS: Record<string, string> = {
@@ -23,6 +24,7 @@ export const TOOL_LABELS: Record<string, string> = {
   // Calendar
   getCalendarEventsForDate: "Checking your calendar",
   prepareCreateCalendarEvent: "Setting up a calendar event",
+  prepareCreateSchedule: "Setting up a routine",
   // Gmail
   searchEmails: "Searching your emails",
   prepareCreateEmail: "Drafting an email",
@@ -38,6 +40,7 @@ export const TOOL_LABELS: Record<string, string> = {
   prepareBulkUpdateTasks: "Updating your tasks",
   prepareUpdateTask: "Updating the task",
   prepareAssignTask: "Assigning the task",
+  prepareImplementTask: "Preparing implementation",
   confirmAction: "Waiting for your confirmation",
   // Slack
   getSlackConversations: "Fetching Slack messages",
@@ -162,6 +165,10 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
     icon: CalendarIcon,
     className: "text-blue-400",
   },
+  prepareCreateSchedule: {
+    icon: CalendarIcon,
+    className: "text-cyan-400",
+  },
   getRecentMeetings: { icon: VideoIcon, className: "text-sky-400" },
   searchMeetings: { icon: VideoIcon, className: "text-sky-400" },
   getMeetingSummary: { icon: VideoIcon, className: "text-sky-400" },
@@ -179,6 +186,7 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   prepareBulkUpdateTasks: { icon: ListChecksIcon, className: "text-accent" },
   prepareUpdateTask: { icon: ListChecksIcon, className: "text-accent" },
   prepareAssignTask: { icon: ListChecksIcon, className: "text-accent" },
+  prepareImplementTask: { icon: ListChecksIcon, className: "text-accent" },
   confirmAction: { icon: ListChecksIcon, className: "text-accent" },
   getSlackConversations: { icon: ChatIcon, className: "text-green-400" },
   searchSlackMessages: { icon: ChatIcon, className: "text-green-400" },
@@ -260,107 +268,17 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   fetchWebPage: { icon: LinkIcon, className: "text-cyan-400" },
 };
 
-// Tool name to artifact type mapping
-export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> = {
-  getUpcomingEvents: "calendar_events",
-  getUpcomingCalendarEvents: "calendar_events",
-  getRecentMeetings: "meetings",
-  getMeetingSummary: "meeting_summary",
-  searchMeetings: "meetings",
-  getTaskSuggestions: "task_suggestions",
-  getMeetingTaskSuggestions: "task_suggestions",
-  // Calendar
-  getCalendarEventsForDate: "calendar_events",
-  prepareCreateCalendarEvent: "calendar_event_preview",
-  prepareUpdateCalendarEvent: "calendar_event_preview",
-  // Gmail
-  searchEmails: "provider_result",
-  prepareCreateEmail: "email_preview",
-  // Linear
-  getProjectStatus: "provider_result",
-  getMyTasks: "provider_result",
-  getRecentActivity: "provider_result",
-  getOverdueTasks: "provider_result",
-  searchTasks: "provider_result",
-  prepareCreateTask: "task_preview",
-  prepareBulkCreateTasks: "bulk_task_preview",
-  prepareBulkUpdateTasks: "bulk_task_preview",
-  prepareUpdateTask: "task_preview",
-  prepareAssignTask: "task_preview",
-  confirmAction: "provider_result",
-  // Slack
-  getSlackConversations: "provider_result",
-  searchSlackMessages: "provider_result",
-  listSlackChannels: "provider_result",
-  getSlackChannelInfo: "provider_result",
-  listSlackUsers: "provider_result",
-  getSlackUserInfo: "provider_result",
-  getSlackThreadReplies: "provider_result",
-  sendSlackMessage: "provider_result",
-  // Microsoft Teams
-  getTeamsConversations: "provider_result",
-  searchTeamsMessages: "provider_result",
-  listTeamsChannels: "provider_result",
-  getTeamsChannelInfo: "provider_result",
-  listTeamsUsers: "provider_result",
-  getTeamsUserInfo: "provider_result",
-  getTeamsThreadReplies: "provider_result",
-  prepareSendTeamsMessage: "provider_result",
-  // Vercel
-  listVercelTeams: "vercel_project_selection",
-  listVercelProjects: "vercel_project_selection",
-  getVercelProject: "vercel_project_selection",
-  listVercelDeployments: "vercel_deployment_status",
-  getVercelDeployment: "vercel_deployment_status",
-  getVercelDeploymentBuildLogs: "vercel_build_log_summary",
-  getVercelRuntimeLogs: "vercel_runtime_incident_summary",
-  getVercelBillingCharges: "vercel_billing_summary",
-  summarizeVercelBilling: "vercel_billing_summary",
-  findVercelBillingOptimizationGaps: "vercel_billing_summary",
-  getVercelAccessLink: "provider_result",
-  fetchVercelUrl: "provider_result",
-  githubSearchIssues: "provider_result",
-  githubGetIssue: "provider_result",
-  githubSearchPullRequests: "provider_result",
-  githubGetPullRequest: "provider_result",
-  githubGetFile: "provider_result",
-  githubListWorkflowRuns: "provider_result",
-  githubProposeAction: "provider_result",
-  posthogListProjects: "provider_result",
-  posthogProjectStatus: "provider_result",
-  posthogListDashboards: "provider_result",
-  posthogGetDashboard: "provider_result",
-  posthogListInsights: "provider_result",
-  posthogGetInsight: "provider_result",
-  posthogAskAnalytics: "provider_result",
-  posthogValidateQuery: "provider_result",
-  posthogRunQuery: "provider_result",
-  posthogListErrors: "provider_result",
-  posthogGetError: "provider_result",
-  posthogWebAnalyticsDigest: "provider_result",
-  posthogLlmCostSummary: "provider_result",
-  posthogSearchDocs: "provider_result",
-  // Notion
-  searchNotion: "provider_result",
-  getNotionPage: "provider_result",
-  getNotionDataSource: "provider_result",
-  queryNotionDataSource: "provider_result",
-  prepareCreateNotionPage: "notion_page_preview",
-  prepareUpdateNotionPage: "notion_page_preview",
-  searchCompanyBrain: "provider_result",
-  getCompanyBrainSource: "provider_result",
-  listCompanyBrainImports: "provider_result",
-  getCompanyBrainIngestionStatus: "provider_result",
-  prepareCompanyBrainIngestion: "company_brain_preview",
-  prepareCompanyBrainCorrection: "company_brain_preview",
-  prepareCompanyBrainRemoval: "company_brain_preview",
-  requestDisambiguation: "disambiguation_prompt",
-  resolveDisambiguationSelection: "disambiguation_prompt",
-  fetchWorkspaceContext: "provider_result",
-  // Web
-  webSearch: "provider_result",
-  fetchWebPage: "provider_result",
-};
+/** Answer + hitl tools only. Unknown tools default to evidence (`provider_result`). */
+export const TOOL_TO_ARTIFACT_TYPE: Record<string, ArtifactType> =
+  Object.fromEntries(
+    (
+      Object.entries(ARTIFACT_TYPE_REGISTRY) as Array<
+        [ArtifactType, { tools?: readonly string[] }]
+      >
+    ).flatMap(([type, meta]) =>
+      (meta.tools ?? []).map((tool) => [tool, type] as const)
+    )
+  );
 
 // Check if a tool has a client-side label mapping
 export function hasToolLabel(toolName: string): boolean {

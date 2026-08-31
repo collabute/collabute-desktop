@@ -8,6 +8,7 @@ import {
   GearsIcon,
   Home01Icon,
   Plug01Icon,
+  RotateClockwiseIcon,
   TramIcon,
   Video01Icon,
 } from "@hugeicons/core-free-icons";
@@ -19,10 +20,7 @@ import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-qu
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateCard } from "./sidebar-update-card";
-import {
-  trackMouseInteraction,
-  trackSearchAction,
-} from "@renderer/lib/analytics/helpers";
+import { trackSearchAction } from "@renderer/lib/analytics/helpers";
 import type {
   AuthUser,
   Folder,
@@ -34,12 +32,17 @@ type ActiveView =
   | "home"
   | "meetings"
   | "tasks"
+  | "schedules"
   | "inbox"
   | "insights"
   | "settings";
 
 interface SidebarProps {
   user: AuthUser | null;
+  accounts?: unknown;
+  onSwitchAccount?: (userId: string) => void;
+  onAddAccount?: () => void;
+  onLogout?: () => void;
   activeView: ActiveView;
   activeSettingsTab?:
     | "profile"
@@ -312,6 +315,21 @@ export function Sidebar({
             <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4" />
             Tasks
             {activeView === "tasks" && (
+              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+            )}
+          </button>
+          <button
+            onClick={() => onViewChange("schedules")}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-base transition-colors",
+              activeView === "schedules"
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <HugeiconsIcon icon={RotateClockwiseIcon} className="w-4 h-4" />
+            Routines
+            {activeView === "schedules" && (
               <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}
           </button>

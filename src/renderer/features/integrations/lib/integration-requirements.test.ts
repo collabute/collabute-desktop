@@ -55,7 +55,7 @@ describe("integration requirement artifacts", () => {
     expect(getConnectPromptActionLabel(prompt)).toBe("Open task settings");
   });
 
-  it("keeps connect prompt artifacts visible", () => {
+  it("hides connect prompts from background calendar reads", () => {
     expect(
       shouldHideArtifact("getUpcomingCalendarEvents", {
         type: "connect_prompt",
@@ -63,6 +63,18 @@ describe("integration requirement artifacts", () => {
         integrationType: "google_calendar",
         integrationName: "Google Calendar",
         message: "I can help with that, but Google Calendar isn't connected yet. Connect it and I'll continue.",
+      })
+    ).toBe(true);
+  });
+
+  it("keeps connect prompts when creating a calendar event", () => {
+    expect(
+      shouldHideArtifact("prepareCreateCalendarEvent", {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "google_calendar",
+        integrationName: "Google Calendar",
+        message: "Connect Google Calendar to create this event.",
       })
     ).toBe(false);
   });
@@ -96,5 +108,93 @@ describe("integration requirement artifacts", () => {
       },
     });
     expect(getConnectPromptActionLabel(result)).toBe("Connect Google Calendar");
+  });
+
+  it("does not assume Outlook when a calendar tool has no provider", () => {
+    const result = normalizeConnectPromptResult(
+      {
+        type: "calendar_events",
+        events: [],
+        notConnected: true,
+        error: "Calendar is not connected.",
+      },
+      { toolName: "getUpcomingCalendarEvents" }
+    );
+
+    expect(result).toMatchObject({
+      type: "connect_prompt",
+      integrationType: "google_calendar",
+    });
+  });
+
+  it("normalizes access_prompt into ask_admin connect prompts", () => {
+    const result = normalizeConnectPromptResult(
+      {
+        type: "access_prompt",
+        notConnected: false,
+        integrationType: "posthog",
+        integrationName: "PostHog",
+        reason: "permission_denied",
+        requiredAction: "ask_admin",
+        message: "Ask an admin to enable PostHog.",
+      },
+      { toolName: "posthogAskAnalytics" }
+    );
+
+    expect(result).toMatchObject({
+      type: "connect_prompt",
+      notConnected: true,
+      integrationType: "posthog",
+      reason: "permission_denied",
+      requiredAction: "ask_admin",
+    });
+    expect(getConnectPromptActionLabel(result as never)).toBe("Ask admin");
+  });
+
+  it("normalizes reconnect tool_error into reconnect connect prompts", () => {
+    const result = normalizeConnectPromptResult(
+      {
+        type: "tool_error",
+        integrationType: "posthog",
+        integrationName: "PostHog",
+        message: "Reconnect PostHog to finish setup",
+      },
+      { toolName: "posthogRunQuery" }
+    );
+
+    expect(result).toMatchObject({
+      type: "connect_prompt",
+      reason: "reconnect_required",
+      requiredAction: "reconnect",
+      integrationType: "posthog",
+    });
+    expect(getConnectPromptActionLabel(result as never)).toBe("Reconnect PostHog");
+  });
+
+  it("shows PostHog connect prompts from analytics reads", () => {
+    expect(
+      shouldHideArtifact("posthogAskAnalytics", {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "posthog",
+        integrationName: "PostHog",
+        message: "Connect PostHog to continue.",
+      })
+    ).toBe(false);
+  });
+
+  it("labels PostHog select_project actions correctly", () => {
+    const prompt = normalizeConnectPromptData({
+      type: "connect_prompt",
+      notConnected: true,
+      integrationType: "posthog",
+      integrationName: "PostHog",
+      reason: "setup_required",
+      requiredAction: "select_project",
+      message: "Pick a PostHog project.",
+    });
+
+    expect(prompt.requiredAction).toBe("select_project");
+    expect(getConnectPromptActionLabel(prompt)).toBe("Select PostHog project");
   });
 });

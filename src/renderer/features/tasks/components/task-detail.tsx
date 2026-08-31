@@ -58,6 +58,11 @@ import {
   resolveTaskAssigneeAvatarUrl,
 } from "@renderer/features/tasks/lib/resolve-task-assignee-avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@renderer/components/ui/select";
+import {
+  TaskDetailImplementSlot,
+  TaskDetailImplementToolbarButton,
+  useTaskDetailImplementation,
+} from "@renderer/features/implementations/components/task-detail-implement";
 import { TaskDetailAiBar } from "./task-detail-ai-bar";
 import {
   TaskDetailChecklistCard,
@@ -224,6 +229,7 @@ export function TaskDetail({
   const isLinear = task?.providerType?.toUpperCase() === "LINEAR";
   const isJira = task?.providerType?.toUpperCase() === "JIRA";
   const isNativeTask = task?.providerType?.toUpperCase() === "COLLABUTE";
+  const implementPanel = useTaskDetailImplementation(task);
   const { data: linearMembers = [], error: linearMembersError } =
     useLinearTeamMembers(isLinear);
   const { data: jiraMembers = [] } = useJiraTeamMembers(isJira);
@@ -712,6 +718,10 @@ export function TaskDetail({
                       title={isLinearTask ? "Open in Linear" : "Open task"}
                     />
                   ) : null}
+                  <TaskDetailImplementToolbarButton
+                    panel={implementPanel}
+                    visible={isLinear || isJira}
+                  />
                 </TaskDetailToolbar>
               </div>
 
@@ -753,7 +763,8 @@ export function TaskDetail({
                 />
               </motion.div>
 
-              <TaskDetailPropertiesList>
+              <div className="space-y-3">
+                <TaskDetailPropertiesList>
                 <TaskDetailPropertyRow label="Status">
                   <Select
                     value={draft.status}
@@ -875,6 +886,13 @@ export function TaskDetail({
                   </Select>
                 </TaskDetailPropertyRow>
               </TaskDetailPropertiesList>
+
+                <TaskDetailImplementSlot
+                  panel={implementPanel}
+                  visible={isLinear || isJira}
+                  onOpenSettings={onOpenSettings}
+                />
+              </div>
 
               {autosave.error && autosave.error !== "Title is required" ? (
                 <InlineNotice tone="error" className="max-w-xl">
@@ -1564,53 +1582,5 @@ function ActionStatusButton({
         </span>
       </Button>
     </motion.div>
-  );
-}
-
-const LINEAR_UPLOADS_PREFIX = "https://uploads.linear.app/";
-
-function ProxiedImage({ src, alt }: { src?: string; alt: string }) {
-  const [resolvedSrc, setResolvedSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const needsProxy = src?.startsWith(LINEAR_UPLOADS_PREFIX) ?? false;
-
-  useEffect(() => {
-    if (!src) return;
-    if (!needsProxy) {
-      setResolvedSrc(src);
-      return;
-    }
-
-    let cancelled = false;
-    window.collabute.linear
-      .proxyImage(src)
-      .then((dataUrl) => {
-        if (cancelled) return;
-        if (dataUrl) setResolvedSrc(dataUrl);
-        else setFailed(true);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [src, needsProxy]);
-
-  if (failed || !resolvedSrc) return null;
-
-  return (
-    <img
-      src={resolvedSrc}
-      alt={alt}
-      loading="lazy"
-      className="max-w-full rounded-md"
-      onError={() => setFailed(true)}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (src) window.open(src, "_blank");
-      }}
-    />
   );
 }

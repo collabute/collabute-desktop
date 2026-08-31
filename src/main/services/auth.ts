@@ -1,7 +1,12 @@
 import { BrowserWindow } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import type { AuthUser, AuthTokens } from "../../shared/types";
+import type {
+  AuthUser,
+  AuthTokens,
+  LoginMode,
+  StoredAccountSnapshot,
+} from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import type { StorageService } from "./storage";
 import { shouldSyncDeviceTimezone } from "../lib/should-sync-device-timezone";
@@ -42,6 +47,7 @@ function isTokenExpired(expiresAt: number | undefined): boolean {
 
 type AuthEvents = {
   authenticated: [{ user: AuthUser; googleConnected?: boolean }];
+  accountSwitched: [{ user: AuthUser }];
   logout: [];
   authError: [{ error: string; message: string }];
   sessionRefreshed: [{ tokens: AuthTokens; user?: AuthUser }];
@@ -95,6 +101,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private readonly MAX_CONSECUTIVE_AUTH_FAILURES = 3;
   private pendingAuthState: string | null = null;
   private pendingCodeVerifier: string | null = null;
+  private pendingLoginMode: LoginMode = "replace";
   private captureAuthReadiness: CaptureAuthReadiness = { status: "unknown" };
 
   constructor(storageService: StorageService) {
@@ -113,7 +120,17 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
-  async login(): Promise<void> {
+  async login(options: { mode?: LoginMode } = {}): Promise<void> {
+    if (this.pendingAuthState) {
+      this.handleAuthError(
+        "login_in_progress",
+        "Finish the current sign-in before adding another account."
+      );
+      return;
+    }
+
+    const mode = options.mode ?? "replace";
+    this.pendingLoginMode = mode;
     this.pendingAuthState = randomBytes(32).toString("base64url");
     this.pendingCodeVerifier = randomBytes(32).toString("base64url");
     const codeChallenge = createHash("sha256")
@@ -129,7 +146,14 @@ export class AuthService extends EventEmitter<AuthEvents> {
     loginUrl.searchParams.set("state", this.pendingAuthState);
     loginUrl.searchParams.set("code_challenge", codeChallenge);
     loginUrl.searchParams.set("code_challenge_method", "S256");
+    if (mode === "add") {
+      loginUrl.searchParams.set("prompt", "login");
+    }
     await safeOpenExternal(loginUrl.toString());
+  }
+
+  async addAccount(): Promise<void> {
+    await this.login({ mode: "add" });
   }
 
   async handleAuthCallback(url: string): Promise<void> {
@@ -170,6 +194,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       const codeVerifier = this.pendingCodeVerifier;
       this.pendingAuthState = null;
       this.pendingCodeVerifier = null;
+      this.pendingLoginMode = "replace";
 
       if (!exchangeCode) {
         this.handleAuthError(
@@ -204,7 +229,19 @@ export class AuthService extends EventEmitter<AuthEvents> {
           : 7 * 24 * 60 * 60,
         expiresAt: expiresAt ?? undefined,
       };
-      this.storageService.setTokens(tokens);
+      const previousUserId = this.storageService.getActiveAccountId();
+      const wasAuthenticated = this.storageService.isAuthenticated();
+      const stored = this.storageService.upsertAccount(user, tokens, {
+        activate: true,
+      });
+      if (stored.error === "account_limit") {
+        await this.revokeAccessToken(token);
+        this.handleAuthError(
+          "account_limit",
+          "You can add up to 5 accounts on this device."
+        );
+        return;
+      }
       this.updateCaptureReadinessFromExchange({
         captureTrusted,
         captureSetupUnavailable,
@@ -217,13 +254,21 @@ export class AuthService extends EventEmitter<AuthEvents> {
         );
       }
 
-      this.storageService.setUser(user);
       void this.syncUserTimezone(token);
       this.persistBaseUrls();
-      this.emit("authenticated", { user, googleConnected });
-      this.broadcastAuthSuccess(user, googleConnected);
       this.startRefreshTimer();
       this.markAuthSuccess();
+      const switched =
+        wasAuthenticated &&
+        previousUserId !== null &&
+        previousUserId !== user.id;
+      if (switched) {
+        this.emit("accountSwitched", { user });
+        this.broadcastAccountSwitched(user);
+      } else {
+        this.emit("authenticated", { user, googleConnected });
+        this.broadcastAuthSuccess(user, googleConnected);
+      }
       console.log(
         "[Auth] Logged in:",
         user.email,
@@ -532,6 +577,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
   ): Promise<boolean> {
     this.isRefreshing = true;
     const apiUrl = this.storageService.getResolvedApiUrl();
+    // Always send the token currently on disk. A caller may have captured a
+    // pre-rotation value; replaying that after WorkOS's 30s grace revokes the
+    // whole session family and forces sign-in.
+    const latestRefreshToken =
+      this.storageService.getTokens()?.refreshToken ?? refreshToken;
 
     try {
       const response = await fetch(`${apiUrl}/api/auth/token/refresh`, {
@@ -542,7 +592,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
           // before it extends trusted capture provenance.
           Authorization: `Bearer ${this.storageService.getTokens()?.accessToken ?? ""}`,
         },
-        body: JSON.stringify({ refreshToken }),
+        body: JSON.stringify({ refreshToken: latestRefreshToken }),
       });
 
       if (!response.ok) {
@@ -573,7 +623,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       const expiresAt = parseJwtExpiry(data.token);
       const newTokens: AuthTokens = {
         accessToken: data.token,
-        refreshToken: data.refreshToken ?? refreshToken,
+        refreshToken: data.refreshToken ?? latestRefreshToken,
         expiresIn: expiresAt
           ? Math.floor((expiresAt - Date.now()) / 1000)
           : 7 * 24 * 60 * 60,
@@ -625,28 +675,23 @@ export class AuthService extends EventEmitter<AuthEvents> {
     this.stopRefreshTimer();
 
     if (tokens?.accessToken) {
-      try {
-        const response = await fetch(`${this.config.apiUrl}/api/auth/logout`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        if (!response.ok) {
-          console.warn(
-            `[Auth] Logout endpoint returned HTTP ${response.status}`
-          );
-        }
-      } catch (error) {
-        console.warn(
-          "[Auth] Logout endpoint failed; clearing local session",
-          error
-        );
-      }
+      await this.revokeAccessToken(tokens.accessToken);
     }
 
-    this.storageService.clearAll();
+    const currentUserId = this.storageService.getActiveAccountId();
+    if (currentUserId) {
+      this.storageService.removeAccount(currentUserId);
+    } else {
+      this.storageService.clearAll();
+    }
     this.setCaptureAuthReadiness({ status: "unknown" });
+    const nextUser = this.storageService.getUser();
+    if (nextUser) {
+      this.activateSwitchedAccount(nextUser);
+      console.log("[Auth] Signed out account; switched to", nextUser.email);
+      return;
+    }
+
     this.emit("logout");
     this.broadcastLogout();
     console.log("[Auth] Logged out");
@@ -658,6 +703,28 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
   getCurrentUser(): AuthUser | null {
     return this.storageService.getUser();
+  }
+
+  listAccounts(): StoredAccountSnapshot[] {
+    return this.storageService.listAccounts();
+  }
+
+  switchAccount(userId: string): { success: boolean; error?: "unknown_account" } {
+    if (this.storageService.getActiveAccountId() === userId) {
+      return { success: true };
+    }
+
+    if (!this.storageService.switchAccount(userId)) {
+      return { success: false, error: "unknown_account" };
+    }
+
+    const user = this.storageService.getUser();
+    if (!user) {
+      return { success: false, error: "unknown_account" };
+    }
+
+    this.activateSwitchedAccount(user);
+    return { success: true };
   }
 
   /**
@@ -756,8 +823,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
     const expiresSoon =
       tokens.expiresAt != null && tokens.expiresAt - Date.now() < 2 * 60 * 1000;
-    if (tokens.refreshToken && (options.forceRefresh || expiresSoon)) {
-      await this.refreshWithToken(tokens.refreshToken);
+    const refreshToken = this.storageService.getTokens()?.refreshToken;
+    if (refreshToken && (options.forceRefresh || expiresSoon)) {
+      await this.refreshWithToken(refreshToken);
     }
 
     const freshTokens = this.storageService.getTokens();
@@ -771,10 +839,36 @@ export class AuthService extends EventEmitter<AuthEvents> {
   async initialize(): Promise<void> {
     console.log("[Auth] initialize: entered");
     if (this.isAuthenticated()) {
+      const tokens = this.storageService.getTokens();
+      if (tokens?.refreshToken && isTokenExpired(tokens.expiresAt)) {
+        console.log("[Auth] initialize: access token expired, refreshing first");
+        const refreshed = await this.refreshWithToken(tokens.refreshToken);
+        if (refreshed) {
+          this.startRefreshTimer();
+        }
+      }
       console.log("[Auth] initialize: validating existing session");
       await this.validateSession();
     }
     console.log("[Auth] initialize: completed");
+  }
+
+  handleSystemSuspend(): void {
+    console.log("[Auth] System suspend — pausing refresh timer");
+    this.stopRefreshTimer();
+  }
+
+  async handleSystemResume(): Promise<void> {
+    const tokens = this.storageService.getTokens();
+    if (!tokens?.refreshToken) {
+      return;
+    }
+
+    console.log("[Auth] System resume — refreshing from stored refresh token");
+    const refreshed = await this.refreshWithToken(tokens.refreshToken);
+    if (refreshed || !isTokenExpired(this.storageService.getTokens()?.expiresAt)) {
+      this.startRefreshTimer();
+    }
   }
 
   private handleSessionExpired(reason: string, definitive = false): void {
@@ -815,9 +909,24 @@ export class AuthService extends EventEmitter<AuthEvents> {
     this.consecutiveAuthFailures = 0;
     this.lastValidationTime = 0;
     this.lastValidationResult = null;
-    this.storageService.clearAll();
+    const expiredUserId = this.storageService.getActiveAccountId();
+    if (expiredUserId) {
+      this.storageService.removeAccount(expiredUserId);
+    } else {
+      this.storageService.clearAll();
+    }
     this.setCaptureAuthReadiness({ status: "unknown" });
     this.stopRefreshTimer();
+    const nextUser = this.storageService.getUser();
+    if (nextUser) {
+      this.handleAuthError(
+        "session_expired",
+        "That account session expired. Switched to another saved account."
+      );
+      this.activateSwitchedAccount(nextUser);
+      return;
+    }
+
     this.handleAuthError(
       "session_expired",
       "Your session has expired. Please log in again."
@@ -955,6 +1064,37 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
+  private async revokeAccessToken(accessToken: string): Promise<void> {
+    try {
+      const response = await fetch(`${this.config.apiUrl}/api/auth/logout`, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+
+      if (!response.ok) {
+        console.warn(
+          `[Auth] Logout endpoint returned HTTP ${response.status}`
+        );
+      }
+    } catch (error) {
+      console.warn(
+        "[Auth] Logout endpoint failed; clearing local session",
+        error
+      );
+    }
+  }
+
+  private activateSwitchedAccount(user: AuthUser): void {
+    this.lastValidationTime = 0;
+    this.lastValidationResult = null;
+    this.consecutiveAuthFailures = 0;
+    this.setCaptureAuthReadiness({ status: "unknown" });
+    this.startRefreshTimer();
+    this.emit("accountSwitched", { user });
+    this.broadcastAccountSwitched(user);
+  }
+
   private broadcastAuthSuccess(
     user: AuthUser,
     googleConnected?: boolean
@@ -972,6 +1112,13 @@ export class AuthService extends EventEmitter<AuthEvents> {
     const windows = BrowserWindow.getAllWindows();
     windows.forEach((win) => {
       win.webContents.send(IPC_CHANNELS.AUTH_USER_UPDATED, { user });
+    });
+  }
+
+  private broadcastAccountSwitched(user: AuthUser): void {
+    const windows = BrowserWindow.getAllWindows();
+    windows.forEach((win) => {
+      win.webContents.send(IPC_CHANNELS.AUTH_ACCOUNT_SWITCHED, { user });
     });
   }
 

@@ -321,6 +321,7 @@ describe("home chat display-part persistence", () => {
       "task_preview",
       "bulk_task_preview",
       "calendar_event_preview",
+      "schedule_preview",
       "email_preview",
       "notion_page_preview",
     ] as const;
@@ -356,5 +357,48 @@ describe("home chat display-part persistence", () => {
         `Review this preview.\n\n${RESTORED_APPROVAL_REGENERATION_MESSAGE}`
       );
     }
+  });
+
+  it("persists and reloads structured follow-up suggestions", () => {
+    const persisted = buildPersistableHomeChatMessages(
+      [
+        {
+          id: "assistant-1",
+          role: "assistant",
+          content: "Here is the recap.",
+          timestamp: 1,
+          followUpSuggestions: ["Draft a ticket", "Check Vercel"],
+        },
+      ],
+      {}
+    );
+
+    expect(persisted).toEqual([
+      {
+        role: "assistant",
+        content: "Here is the recap.",
+        displayParts: [
+          {
+            type: "follow_up_suggestions",
+            suggestions: ["Draft a ticket", "Check Vercel"],
+          },
+        ],
+      },
+    ]);
+
+    const loaded = buildLoadedHomeChatMessages([
+      {
+        id: "msg-1",
+        role: "assistant",
+        content: "Here is the recap.",
+        displayParts: persisted[0]?.displayParts,
+        createdAt: "2026-08-22T20:00:00.000Z",
+      },
+    ]);
+
+    expect(loaded[0]?.followUpSuggestions).toEqual([
+      "Draft a ticket",
+      "Check Vercel",
+    ]);
   });
 });

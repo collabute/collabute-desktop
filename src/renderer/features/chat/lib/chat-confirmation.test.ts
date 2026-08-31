@@ -8,6 +8,7 @@ import {
   appendConfirmationContinuationMessage,
   assertConfirmActionSucceeded,
   getNextConfirmationState,
+  getImplementationFollowUpTextChunkIds,
   getStaleReviewTextChunkIds,
   normalizeChatConfirmationContinuation,
   patchArtifactsByPendingId,
@@ -705,5 +706,74 @@ describe("getStaleReviewTextChunkIds", () => {
     });
 
     expect(staleIds.size).toBe(0);
+  });
+});
+
+describe("getImplementationFollowUpTextChunkIds", () => {
+  function buildImplementArtifact(): Artifact {
+    return {
+      id: "tool-impl",
+      type: "implementation_preview",
+      status: "complete",
+      toolName: "prepareImplementTask",
+      data: {
+        type: "implementation_preview",
+        taskId: "task-1",
+        taskKey: "COL-2",
+        requiresConfirmation: true,
+      },
+    };
+  }
+
+  it("hides the Implementation ready follow-up while the strip is still open", () => {
+    const hidden = getImplementationFollowUpTextChunkIds({
+      assistantParts: [
+        {
+          id: "tool-result-impl",
+          type: "tool_result",
+          toolCallId: "tool-impl",
+          toolName: "prepareImplementTask",
+        },
+        {
+          id: "text-ready",
+          type: "text_chunk",
+          text: "Implementation ready",
+        },
+        {
+          id: "text-review",
+          type: "text_chunk",
+          text: "Review the implementation preview above.",
+        },
+      ],
+      artifacts: [buildImplementArtifact()],
+    });
+
+    expect(hidden.has("text-ready")).toBe(true);
+    expect(hidden.has("text-review")).toBe(true);
+  });
+
+  it("does not hide later text after a new tool call", () => {
+    const hidden = getImplementationFollowUpTextChunkIds({
+      assistantParts: [
+        {
+          id: "tool-result-impl",
+          type: "tool_result",
+          toolCallId: "tool-impl",
+          toolName: "prepareImplementTask",
+        },
+        { id: "text-ready", type: "text_chunk", text: "Implementation ready" },
+        {
+          id: "tool-call-2",
+          type: "tool_call",
+          toolCallId: "tool-2",
+          toolName: "search",
+        },
+        { id: "text-later", type: "text_chunk", text: "Here is more." },
+      ],
+      artifacts: [buildImplementArtifact()],
+    });
+
+    expect(hidden.has("text-ready")).toBe(true);
+    expect(hidden.has("text-later")).toBe(false);
   });
 });

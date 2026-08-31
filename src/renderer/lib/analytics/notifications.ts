@@ -40,7 +40,7 @@ export function mapNotificationEventToAnalytics(
 export function mapInboxNotificationToEvent(
   notification: InboxNotification,
 ): NativeNotificationEvent {
-  let notificationType: NativeNotificationEvent["notificationType"] = "generic";
+  let notificationType: NativeNotificationEvent["notificationType"];
 
   switch (notification.type) {
     case "TRANSCRIPT_READY":

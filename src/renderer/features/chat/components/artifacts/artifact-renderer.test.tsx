@@ -82,6 +82,7 @@ describe("ArtifactRenderer task execution results", () => {
       "task_preview",
       "bulk_task_preview",
       "calendar_event_preview",
+      "schedule_preview",
       "email_preview",
       "notion_page_preview",
     ] as const;
@@ -213,5 +214,95 @@ describe("ArtifactRenderer company-brain confirmation results", () => {
     expect(html).toContain("Company brain change failed");
     expect(html).toContain("The transcript could not be saved.");
     expect(html).toContain("border-destructive");
+  });
+});
+
+describe("ArtifactRenderer incidental connect prompts", () => {
+  it("does not render a calendar connect chip from a background read", () => {
+    const artifact: Artifact = {
+      id: "tool-cal",
+      type: "connect_prompt",
+      status: "complete",
+      toolName: "getUpcomingCalendarEvents",
+      data: {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "outlook_calendar",
+        integrationName: "Outlook Calendar",
+        message: "Outlook Calendar is not connected.",
+      },
+    };
+
+    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+
+    expect(html).toBe("");
+    expect(html).not.toContain("Connect Outlook Calendar");
+  });
+
+  it("still renders a connect chip when the user is creating a calendar event", () => {
+    const artifact: Artifact = {
+      id: "tool-prepare-cal",
+      type: "connect_prompt",
+      status: "complete",
+      toolName: "prepareCreateCalendarEvent",
+      data: {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "outlook_calendar",
+        integrationName: "Outlook Calendar",
+        message: "Connect Outlook Calendar to create this event.",
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer
+        artifact={artifact}
+        onConnectIntegration={() => {}}
+        onSkipConnect={() => {}}
+      />
+    );
+
+    expect(html).toContain('data-slot="connect-prompt-card"');
+    expect(html).toContain("Connect a calendar");
+    expect(html).toContain("Google Calendar");
+    expect(html).toContain("Outlook Calendar");
+    expect(html).toContain("Connect");
+    expect(html).toContain("Skip");
+    expect(html).toContain('aria-label="Connect Google Calendar"');
+    expect(html).toContain('aria-label="Connect Outlook Calendar"');
+    expect(html).not.toContain("Connect Outlook Calendar</button>");
+    expect(html).not.toContain("go connect");
+  });
+});
+
+describe("ArtifactRenderer meeting list dumps", () => {
+  it("does not render recent-meetings search results as a chat card", () => {
+    const artifact: Artifact = {
+      id: "tool-meetings",
+      type: "meetings",
+      status: "complete",
+      toolName: "getRecentMeetings",
+      data: {
+        type: "meetings",
+        meetings: [
+          {
+            id: "m1",
+            title: "Google Meet",
+            status: "SCHEDULED",
+            actualStart: null,
+            scheduledStart: "2026-08-21T16:00:00.000Z",
+            createdAt: "2026-08-21T16:00:00.000Z",
+            participantCount: 2,
+            hasTranscription: false,
+          },
+        ],
+      },
+    };
+
+    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+
+    expect(html).toBe("");
+    expect(html).not.toContain("Recent meetings");
+    expect(html).not.toContain("Google Meet");
   });
 });

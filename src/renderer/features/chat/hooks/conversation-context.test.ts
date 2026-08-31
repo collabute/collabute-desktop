@@ -8,9 +8,11 @@ import {
 } from "./conversation-context";
 
 describe("conversation context helpers", () => {
-  it("builds context keys for home and meetings", () => {
+  it("builds context keys for home, meetings, and schedules", () => {
     expect(getConversationContextKey(null)).toBe("home");
     expect(getConversationContextKey("m_123")).toBe("meeting:m_123");
+    expect(getConversationContextKey(null, "sch_1")).toBe("schedule:sch_1");
+    expect(getConversationContextKey("m_123", "sch_1")).toBe("meeting:m_123");
   });
 
   it("updates conversationId from done event content", () => {

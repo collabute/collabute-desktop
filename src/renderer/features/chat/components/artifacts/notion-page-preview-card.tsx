@@ -7,7 +7,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import type { NotionPagePreviewArtifactData } from "@renderer/features/chat/components/types";
+import type { NotionPagePreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
@@ -18,6 +19,7 @@ interface NotionPagePreviewCardProps {
   data: NotionPagePreviewArtifactData;
   autoSubmitNonce?: number;
   autoCancelNonce?: number;
+  embeddedInTray?: boolean;
   onStateChange?: (
     state: "pending" | "executing" | "done" | "cancelled" | "failed"
   ) => void;
@@ -30,7 +32,12 @@ interface NotionPagePreviewCardProps {
     result?: Record<string, unknown>;
     error?: string;
   }>;
-  onConnectIntegration?: (integrationType: string) => Promise<void> | void;
+  onConnectIntegration?: (
+    integrationType: string,
+    data?: ConnectPromptArtifactData,
+    options?: { projectId?: string }
+  ) => Promise<void> | void;
+  onSkipConnect?: (data: ConnectPromptArtifactData) => Promise<void> | void;
 }
 
 const MARKDOWN_SNIPPET_LIMIT = 800;
@@ -65,9 +72,11 @@ export function NotionPagePreviewCard({
   data,
   autoSubmitNonce = 0,
   autoCancelNonce = 0,
+  embeddedInTray = false,
   onStateChange,
   onConfirm,
   onConnectIntegration,
+  onSkipConnect,
 }: NotionPagePreviewCardProps) {
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -136,20 +145,25 @@ export function NotionPagePreviewCard({
   }
 
   if (data.notConnected) {
+    const connectData = connectPromptFromProvider(
+      "notion",
+      "Notion",
+      (data as unknown as { message?: string }).message ??
+        "I can help with that, but Notion isn't connected yet. Connect it and I'll continue."
+    );
     return (
       <ConnectPromptCard
         integrationType="notion"
         integrationName="Notion"
+        toolName="prepareCreateNotionPage"
         hasPrecedingText={false}
-        message={
-          (data as unknown as { message?: string }).message ??
-          "I can help with that, but Notion isn't connected yet. Connect it and I'll continue."
-        }
+        message={connectData.message}
         onConnect={
           onConnectIntegration
-            ? () => onConnectIntegration("notion")
+            ? (options) => onConnectIntegration("notion", connectData, options)
             : undefined
         }
+        onSkip={onSkipConnect ? () => onSkipConnect(connectData) : undefined}
       />
     );
   }
@@ -235,14 +249,16 @@ export function NotionPagePreviewCard({
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <Card className="border-border py-0 overflow-hidden">
         <CardContent className="p-4 space-y-3">
-          <div>
-            <p className="text-xs font-semibold">{actionHeading(data)}</p>
-            {target ? (
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                {target}
-              </p>
-            ) : null}
-          </div>
+          {!embeddedInTray ? (
+            <div>
+              <p className="text-xs font-semibold">{actionHeading(data)}</p>
+              {target ? (
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {target}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           {page?.title && data.action === "create" ? (
             <div>
@@ -292,7 +308,8 @@ export function NotionPagePreviewCard({
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 
-          <div className="flex gap-2 pt-1">
+          {!embeddedInTray ? (
+            <div className="flex gap-2 pt-1">
             <Button
               variant="default"
               size="sm"
@@ -314,6 +331,7 @@ export function NotionPagePreviewCard({
               Cancel
             </Button>
           </div>
+          ) : null}
         </CardContent>
       </Card>
     </motion.div>

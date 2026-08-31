@@ -5,23 +5,21 @@ import {
   ARTIFACT_TYPE_REGISTRY,
   INLINE_ARTIFACT_TYPES_WITH_TRACE,
   RENDERABLE_ARTIFACT_TYPES,
-  isHiddenAsProviderResult,
+  getArtifactRole,
+  isEvidenceArtifactType,
 } from "./artifact-registry";
 import {
   TOOL_TO_ARTIFACT_TYPE,
   getArtifactType,
 } from "@renderer/features/chat/components/artifacts/types";
 import type { ArtifactType } from "@renderer/features/chat/components/types";
+import { shouldCreateArtifactForTool } from "./artifact-filter";
 
 const sorted = (values: Iterable<string>) => [...values].sort();
 
-// Frozen snapshots of the membership these sets had before the registry
-// existed (artifact-filter.ts / artifact-type-resolver.ts, pre-refactor).
-// If one of these fails, either the refactor introduced a behavior change,
-// or the registry was intentionally updated and this snapshot needs a
-// matching, deliberate edit — never the other way around.
+const ARTIFACT_TYPES = Object.keys(ARTIFACT_TYPE_REGISTRY) as ArtifactType[];
 
-const EXPECTED_ALWAYS_VISIBLE_TOOLS = [
+const EXPECTED_HITL_TOOLS = [
   "prepareCreateTask",
   "prepareBulkCreateTasks",
   "prepareBulkUpdateTasks",
@@ -29,101 +27,91 @@ const EXPECTED_ALWAYS_VISIBLE_TOOLS = [
   "prepareAssignTask",
   "prepareCreateCalendarEvent",
   "prepareUpdateCalendarEvent",
+  "prepareCreateSchedule",
   "prepareCreateEmail",
   "prepareCreateNotionPage",
   "prepareUpdateNotionPage",
   "prepareCompanyBrainIngestion",
   "prepareCompanyBrainCorrection",
   "prepareCompanyBrainRemoval",
+  "prepareImplementTask",
   "requestDisambiguation",
   "resolveDisambiguationSelection",
+  "getTaskSuggestions",
+  "getMeetingTaskSuggestions",
+  "listVercelTeams",
+  "listVercelProjects",
+  "getVercelProject",
 ];
 
-const EXPECTED_ALWAYS_VISIBLE_RESULT_TYPES = [
-  "task_preview",
-  "bulk_task_preview",
-  "calendar_event_preview",
-  "email_preview",
-  "notion_page_preview",
-  "company_brain_preview",
-  "disambiguation_prompt",
-  "connect_prompt",
+const EXPECTED_ANSWER_TOOLS = [
+  "getMeetingSummary",
+  "listVercelDeployments",
+  "getVercelDeployment",
+  "getVercelDeploymentBuildLogs",
+  "getVercelRuntimeLogs",
+  "getVercelBillingCharges",
+  "summarizeVercelBilling",
+  "findVercelBillingOptimizationGaps",
 ];
 
-const EXPECTED_INLINE_ARTIFACT_TYPES_WITH_TRACE = [
-  "calendar_events",
-  "meetings",
-  "meeting_summary",
-  "task_suggestions",
-  "task_preview",
-  "bulk_task_preview",
-  "calendar_event_preview",
-  "email_preview",
-  "notion_page_preview",
-  "company_brain_preview",
-  "connect_prompt",
-  "disambiguation_prompt",
-  "vercel_deployment_status",
-  "vercel_build_log_summary",
-  "vercel_runtime_incident_summary",
-  "vercel_billing_summary",
-];
-
-const EXPECTED_RENDERABLE_ARTIFACT_TYPES = [
-  "calendar_events",
-  "meetings",
-  "meeting_summary",
-  "task_suggestions",
-  "task_preview",
-  "bulk_task_preview",
-  "calendar_event_preview",
-  "email_preview",
-  "notion_page_preview",
-  "company_brain_preview",
-  "connect_prompt",
-  "vercel_project_selection",
-  "vercel_deployment_status",
-  "vercel_build_log_summary",
-  "vercel_runtime_incident_summary",
-  "vercel_billing_summary",
-  "provider_result",
-  "disambiguation_prompt",
-];
-
-describe("artifact-registry derived sets match pre-refactor membership", () => {
-  it("ALWAYS_VISIBLE_TOOLS", () => {
-    expect(sorted(ALWAYS_VISIBLE_TOOLS)).toEqual(
-      sorted(EXPECTED_ALWAYS_VISIBLE_TOOLS)
-    );
-  });
-
-  it("ALWAYS_VISIBLE_RESULT_TYPES", () => {
-    expect(sorted(ALWAYS_VISIBLE_RESULT_TYPES)).toEqual(
-      sorted(EXPECTED_ALWAYS_VISIBLE_RESULT_TYPES)
-    );
-  });
-
-  it("INLINE_ARTIFACT_TYPES_WITH_TRACE", () => {
-    expect(sorted(INLINE_ARTIFACT_TYPES_WITH_TRACE)).toEqual(
-      sorted(EXPECTED_INLINE_ARTIFACT_TYPES_WITH_TRACE)
-    );
-  });
-
-  it("RENDERABLE_ARTIFACT_TYPES", () => {
-    expect(sorted(RENDERABLE_ARTIFACT_TYPES)).toEqual(
-      sorted(EXPECTED_RENDERABLE_ARTIFACT_TYPES)
-    );
-  });
-
-  it("provider_result is the only type hidden as generic background noise", () => {
-    for (const type of Object.keys(ARTIFACT_TYPE_REGISTRY) as ArtifactType[]) {
-      expect(isHiddenAsProviderResult(type)).toBe(type === "provider_result");
+describe("artifact-registry roles", () => {
+  it("assigns every ArtifactType a role", () => {
+    for (const type of ARTIFACT_TYPES) {
+      expect(["evidence", "answer", "hitl"]).toContain(getArtifactRole(type));
     }
+  });
+
+  it("snapshots hitl tools", () => {
+    expect(sorted(ALWAYS_VISIBLE_TOOLS)).toEqual(sorted(EXPECTED_HITL_TOOLS));
+  });
+
+  it("snapshots answer + hitl tools", () => {
+    const mappedTools = Object.keys(TOOL_TO_ARTIFACT_TYPE);
+    expect(sorted(mappedTools)).toEqual(
+      sorted([...EXPECTED_HITL_TOOLS, ...EXPECTED_ANSWER_TOOLS])
+    );
+  });
+
+  it("treats unknown tools as evidence and does not create", () => {
+    expect(getArtifactType("someBrandNewTool")).toBe("provider_result");
+    expect(isEvidenceArtifactType(getArtifactType("someBrandNewTool"))).toBe(
+      true
+    );
+    expect(shouldCreateArtifactForTool("someBrandNewTool")).toBe(false);
+    expect(shouldCreateArtifactForTool("confirmAction")).toBe(false);
+    expect(shouldCreateArtifactForTool("prepareSendTeamsMessage")).toBe(false);
+  });
+
+  it("derives always-visible result types from hitl roles", () => {
+    expect(ALWAYS_VISIBLE_RESULT_TYPES.has("connect_prompt")).toBe(true);
+    expect(ALWAYS_VISIBLE_RESULT_TYPES.has("task_suggestions")).toBe(true);
+    expect(ALWAYS_VISIBLE_RESULT_TYPES.has("vercel_project_selection")).toBe(
+      true
+    );
+    expect(ALWAYS_VISIBLE_RESULT_TYPES.has("meetings")).toBe(false);
+    expect(ALWAYS_VISIBLE_RESULT_TYPES.has("provider_result")).toBe(false);
+  });
+
+  it("inlines only answer and hitl types", () => {
+    expect(INLINE_ARTIFACT_TYPES_WITH_TRACE.has("meeting_summary")).toBe(true);
+    expect(INLINE_ARTIFACT_TYPES_WITH_TRACE.has("task_preview")).toBe(true);
+    expect(INLINE_ARTIFACT_TYPES_WITH_TRACE.has("meetings")).toBe(false);
+    expect(INLINE_ARTIFACT_TYPES_WITH_TRACE.has("calendar_events")).toBe(false);
+    expect(INLINE_ARTIFACT_TYPES_WITH_TRACE.has("provider_result")).toBe(false);
+  });
+
+  it("marks only answer and hitl as renderable", () => {
+    expect(RENDERABLE_ARTIFACT_TYPES.has("meeting_summary")).toBe(true);
+    expect(RENDERABLE_ARTIFACT_TYPES.has("connect_prompt")).toBe(true);
+    expect(RENDERABLE_ARTIFACT_TYPES.has("meetings")).toBe(false);
+    expect(RENDERABLE_ARTIFACT_TYPES.has("calendar_events")).toBe(false);
+    expect(RENDERABLE_ARTIFACT_TYPES.has("provider_result")).toBe(false);
   });
 });
 
-describe("registry `tools` fields stay in sync with TOOL_TO_ARTIFACT_TYPE", () => {
-  it("every registry tool maps to its declared artifact type in TOOL_TO_ARTIFACT_TYPE", () => {
+describe("registry tools stay in sync with TOOL_TO_ARTIFACT_TYPE", () => {
+  it("every registry tool maps to its declared artifact type", () => {
     for (const [type, meta] of Object.entries(ARTIFACT_TYPE_REGISTRY) as Array<
       [ArtifactType, (typeof ARTIFACT_TYPE_REGISTRY)[ArtifactType]]
     >) {
@@ -133,10 +121,10 @@ describe("registry `tools` fields stay in sync with TOOL_TO_ARTIFACT_TYPE", () =
     }
   });
 
-  it("every tool mapped to an always-visible type in TOOL_TO_ARTIFACT_TYPE is listed in that type's registry entry", () => {
+  it("every mapped tool is listed on an answer or hitl registry entry", () => {
     for (const [tool, type] of Object.entries(TOOL_TO_ARTIFACT_TYPE)) {
       const meta = ARTIFACT_TYPE_REGISTRY[type];
-      if (!meta?.alwaysVisible) continue;
+      expect(meta.role === "answer" || meta.role === "hitl").toBe(true);
       expect(meta.tools ?? []).toContain(tool);
     }
   });

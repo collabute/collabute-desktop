@@ -6,6 +6,8 @@ import type {
   PermissionStatus,
   AuthTokens,
   AuthUser,
+  StoredAccountSnapshot,
+  AccountSwitchError,
   RecordingState,
   RecordingStartOptions,
   RecordingStartResponse,
@@ -74,6 +76,12 @@ import type {
   OutlookCalendarConnectResult,
   OutlookCalendarCallbackResult,
   InboxNotification,
+  Schedule,
+  CreateScheduleInput,
+  UpdateScheduleInput,
+  SchedulesListResponse,
+  ScheduleRunsListResponse,
+  ScheduleRunNowResponse,
   SuggestionCreatedEvent,
   SuggestionStatus,
   PendingSuggestionCountsByMeeting,
@@ -100,8 +108,14 @@ import type {
   JiraProject,
   JiraTeamMember,
   VercelIntegrationStatus,
-  McpProviderConnectInput,
   McpProviderIntegrationStatus,
+  CodingAgentProvider,
+  CodingAgentConnectInput,
+  CodingAgentConnectionStatus,
+  CreateImplementationInput,
+  GithubRepoSummary,
+  ImplementationListResult,
+  ImplementationProposal,
   PosthogMcpStatus,
   PosthogProjectOption,
   NotionIntegrationStatus,
@@ -202,6 +216,17 @@ const collabuteAPI = {
     logout: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT),
 
+    addAccount: (): Promise<{ success: boolean; error?: AccountSwitchError }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_ADD_ACCOUNT),
+
+    listAccounts: (): Promise<StoredAccountSnapshot[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_LIST_ACCOUNTS),
+
+    switchAccount: (
+      userId: string
+    ): Promise<{ success: boolean; error?: AccountSwitchError }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AUTH_SWITCH_ACCOUNT, userId),
+
     getToken: (): Promise<AuthTokens | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_TOKEN),
 
@@ -236,6 +261,18 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.AUTH_USER_UPDATED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.AUTH_USER_UPDATED, handler);
+    },
+
+    onAccountSwitched: (
+      callback: (data: { user: AuthUser }) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        data: { user: AuthUser }
+      ) => callback(data);
+      ipcRenderer.on(IPC_CHANNELS.AUTH_ACCOUNT_SWITCHED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.AUTH_ACCOUNT_SWITCHED, handler);
     },
 
     onLogout: (callback: () => void): UnsubscribeFn => {
@@ -1269,6 +1306,32 @@ const collabuteAPI = {
     },
   },
 
+  schedules: {
+    list: (): Promise<SchedulesListResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_LIST),
+
+    get: (scheduleId: string): Promise<Schedule> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_GET, scheduleId),
+
+    create: (input: CreateScheduleInput): Promise<Schedule> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_CREATE, input),
+
+    update: (
+      scheduleId: string,
+      input: UpdateScheduleInput
+    ): Promise<Schedule> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_UPDATE, scheduleId, input),
+
+    delete: (scheduleId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_DELETE, scheduleId),
+
+    listRuns: (scheduleId: string): Promise<ScheduleRunsListResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_LIST_RUNS, scheduleId),
+
+    runNow: (scheduleId: string): Promise<ScheduleRunNowResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_RUN_NOW, scheduleId),
+  },
+
   suggestions: {
     list: (options?: {
       status?: SuggestionStatus;
@@ -1470,13 +1533,47 @@ const collabuteAPI = {
     getStatus: (): Promise<McpProviderIntegrationStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_STATUS),
 
-    connect: (
-      input: McpProviderConnectInput
-    ): Promise<McpProviderIntegrationStatus> =>
-      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_CONNECT, input),
+    connect: (): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_CONNECT),
 
     disconnect: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_DISCONNECT),
+
+    listRepos: (): Promise<GithubRepoSummary[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_REPOS),
+  },
+
+  implementations: {
+    list: (taskId: string): Promise<ImplementationListResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_LIST, taskId),
+
+    create: (
+      input: CreateImplementationInput
+    ): Promise<ImplementationProposal> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_CREATE, input),
+
+    approve: (
+      proposalId: string
+    ): Promise<{ id: string; status: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_PROPOSALS_APPROVE, proposalId),
+  },
+
+  codingAgents: {
+    getStatus: (
+      provider: CodingAgentProvider
+    ): Promise<CodingAgentConnectionStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CODING_AGENT_STATUS, provider),
+
+    connect: (
+      provider: CodingAgentProvider,
+      input: CodingAgentConnectInput
+    ): Promise<CodingAgentConnectionStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CODING_AGENT_CONNECT, provider, input),
+
+    disconnect: (
+      provider: CodingAgentProvider
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CODING_AGENT_DISCONNECT, provider),
   },
 
   posthogMcp: {
@@ -2085,7 +2182,7 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_GET_SHARE_LINK, meetingId),
     createShareLink: (
       meetingId: string,
-      accessMode: "public" | "private" = "public"
+      accessMode: "public" | "private" = "private"
     ): Promise<ShareLinkInfo | null> =>
       ipcRenderer.invoke(
         IPC_CHANNELS.MEETING_CREATE_SHARE_LINK,

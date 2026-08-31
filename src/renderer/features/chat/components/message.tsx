@@ -20,8 +20,6 @@ import { ChatStatusLine } from "./chat-status-line";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { AI_CHAT_EVENTS } from "@renderer/lib/analytics/events";
 import { IntegrationMentionChipGroup } from "./integration-mentions";
-import { parseSuggestedActions } from "./parse-suggested-actions";
-import { SuggestedActions } from "./suggested-actions";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
 import {
   OPENMOJI_REHYPE_PLUGINS,
@@ -99,7 +97,7 @@ export function MessageContent({
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
-          ? "rounded-2xl rounded-br-md bg-accent px-4 py-3 text-white shadow-sm"
+          ? "rounded-[24px] rounded-br-lg bg-accent px-4 py-2.5 text-[14px] leading-[22px] tracking-[-0.25px] text-white shadow-sm"
           : "text-foreground",
         className
       )}
@@ -115,11 +113,8 @@ interface MessageResponseProps {
   children: string;
   className?: string;
   isStreaming?: boolean;
-  /**
-   * When provided and the message is not streaming, a trailing suggestion list
-   * is rendered as clickable chips that call this with the chosen action text.
-   */
-  onSuggestionSelect?: (text: string) => void;
+  /** Cloudflare-style answers have no caret. Default keeps other surfaces. */
+  showCaret?: boolean;
 }
 
 export const MessageResponse = memo(
@@ -127,16 +122,9 @@ export const MessageResponse = memo(
     children,
     className,
     isStreaming,
-    onSuggestionSelect,
+    showCaret = true,
   }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
-
-    // Only convert completed messages — never parse a partial stream.
-    const suggestions =
-      !isStreaming && onSuggestionSelect
-        ? parseSuggestedActions(children)
-        : null;
-    const markdown = suggestions ? suggestions.preText : children;
 
     return (
       <div
@@ -145,7 +133,7 @@ export const MessageResponse = memo(
           className
         )}
       >
-        {markdown ? (
+        {children ? (
           <Streamdown
             animated={
               shouldReduceMotion || isStreaming
@@ -156,20 +144,13 @@ export const MessageResponse = memo(
             plugins={STREAMDOWN_PLUGINS}
             components={OPENMOJI_STREAMDOWN_COMPONENTS}
             rehypePlugins={OPENMOJI_REHYPE_PLUGINS}
-            caret="block"
-            isAnimating={isStreaming}
+            caret={showCaret ? "block" : undefined}
+            isAnimating={isStreaming && showCaret}
             controls={STREAMDOWN_CONTROLS}
             linkSafety={STREAMDOWN_LINK_SAFETY}
           >
-            {markdown}
+            {children}
           </Streamdown>
-        ) : null}
-        {suggestions && onSuggestionSelect ? (
-          <SuggestedActions
-            leadIn={suggestions.leadIn}
-            actions={suggestions.actions}
-            onSelect={onSuggestionSelect}
-          />
         ) : null}
       </div>
     );
@@ -178,7 +159,7 @@ export const MessageResponse = memo(
     prevProps.children === nextProps.children &&
     prevProps.className === nextProps.className &&
     prevProps.isStreaming === nextProps.isStreaming &&
-    prevProps.onSuggestionSelect === nextProps.onSuggestionSelect
+    prevProps.showCaret === nextProps.showCaret
 );
 
 MessageResponse.displayName = "MessageResponse";
