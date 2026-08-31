@@ -214,6 +214,19 @@ export function isRelatedToWatched(
     return true;
   }
 
+  // Browser watch: AppleScript often drops the tab URL. A live Meet/Zoom title
+  // in the same app is still the watched call unless a different code is shown.
+  if (
+    watchedUrl &&
+    !contextCode &&
+    (isLiveMeetingTitle(context.windowTitle) ||
+      isLikelyMeetingCode(context.windowTitle) ||
+      isLiveMeetingUrl(context.meetingUrl) ||
+      isMeetingLeaveTitle(context.windowTitle))
+  ) {
+    return true;
+  }
+
   // Title/fingerprint watch: any meeting-like or leave-like window in that app.
   if (!watchedUrl) {
     return (
