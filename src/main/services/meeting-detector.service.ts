@@ -5,7 +5,6 @@ import { timerRegistry } from "../utils/timer-registry";
 import {
   evaluateWatchedPresence,
   extractMeetingCode,
-  isLikelyMeetingCode,
   isLiveMeetingUrl,
   ABSENCE_MISS_THRESHOLD,
   END_REPROMPT_COOLDOWN_MS,
@@ -15,6 +14,10 @@ import {
   type SourceMeetingContext,
   type WatchedMeeting,
 } from "./meeting-end-detection";
+import {
+  isJoinMeetingContext,
+  stripMeetingTitleDecorations,
+} from "./meeting-join-detection";
 import {
   evaluateGranolaEnd,
   type GranolaPowerState,
@@ -261,6 +264,12 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
 
   getWatchedMeeting(): WatchedMeeting | null {
     return this.watchedMeeting ? { ...this.watchedMeeting } : null;
+  }
+
+  /** Re-probe the frontmost app so a stale join prompt cannot fire after leaving. */
+  async peekJoinDetection(): Promise<MeetingDetectedEvent | null> {
+    const context = await this.getFrontmostContext();
+    return context ? this.toMeetingDetection(context) : null;
   }
 
   private async poll(): Promise<void> {
@@ -590,19 +599,14 @@ end tell
   ): MeetingDetectedEvent | null {
     const title = this.normalizeTitle(context.windowTitle, context.appName);
     const fingerprint = this.buildFingerprint(context, title);
-
     const hasMeetingUrl =
       typeof context.meetingUrl === "string" &&
       isLiveMeetingUrl(context.meetingUrl);
-    const hasMeetingTitle = this.isMeetingTitle(context.windowTitle);
-    const hasMeetingCode = isLikelyMeetingCode(context.windowTitle);
-    const isMeetingApp = NATIVE_MEETING_APPS.has(context.appName);
     const isSupportedBrowser = this.isSupportedBrowser(context.appName);
-
-    const isMeetingContext =
-      hasMeetingUrl ||
-      (isMeetingApp && (hasMeetingTitle || hasMeetingCode)) ||
-      (isSupportedBrowser && (hasMeetingTitle || hasMeetingCode));
+    const isMeetingContext = isJoinMeetingContext(context, {
+      nativeMeetingApps: NATIVE_MEETING_APPS,
+      isSupportedBrowser,
+    });
 
     if (DEBUG_MEETING_DETECTOR) {
       console.log("[MeetingDetector] Detection evaluation:", {
@@ -612,9 +616,6 @@ end tell
         normalizedTitle: title,
         fingerprint,
         hasMeetingUrl,
-        hasMeetingTitle,
-        hasMeetingCode,
-        isMeetingApp,
         isSupportedBrowser,
         isMeetingContext,
       });
@@ -644,7 +645,7 @@ end tell
   }
 
   private normalizeTitle(rawTitle: string, appName: string): string {
-    const title = rawTitle.trim();
+    const title = stripMeetingTitleDecorations(rawTitle);
     if (!title) {
       return appName === "zoom.us" ? "Zoom meeting" : "Meeting";
     }
@@ -671,24 +672,6 @@ end tell
     }
 
     return cleaned || title;
-  }
-
-  private isMeetingTitle(title: string): boolean {
-    const value = title.toLowerCase();
-    const patterns = [
-      /google meet/,
-      /\bzoom\b/,
-      /microsoft teams/,
-      /\bwebex\b/,
-      /\bhuddle\b/,
-      /\bmeet\b/,
-      /\bcall with\b/,
-      /\bin a call\b/,
-      /\bvoice call\b/,
-      /\bmeeting controls\b/,
-    ];
-
-    return patterns.some((pattern) => pattern.test(value));
   }
 
   private async getChromiumActiveTabUrl(
