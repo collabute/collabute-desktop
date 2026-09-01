@@ -924,7 +924,9 @@ export interface CollabuteAPI {
     listMembers: () => Promise<TeamMember[]>;
     listInvitations: () => Promise<TeamInvitation[]>;
     sendInvitation: (email: string) => Promise<TeamInvitationMutationResult>;
-    revokeInvitation: (invitationId: string) => Promise<{ success: boolean }>;
+    revokeInvitation: (
+      invitationId: string
+    ) => Promise<{ success: boolean; error?: string }>;
     approveInvitation: (
       invitationId: string
     ) => Promise<TeamInvitationMutationResult>;

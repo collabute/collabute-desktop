@@ -786,7 +786,23 @@ export function TeamSettings() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => revokeInvitation.mutate(inv.id)}
+                      onClick={() =>
+                        revokeInvitation.mutate(inv.id, {
+                          onSuccess: () =>
+                            setTeamFeedback({
+                              tone: "success",
+                              message: `Removed invitation for ${inv.email}`,
+                            }),
+                          onError: (error) =>
+                            setTeamFeedback({
+                              tone: "error",
+                              message:
+                                error instanceof Error
+                                  ? error.message
+                                  : "Failed to remove invitation",
+                            }),
+                        })
+                      }
                       disabled={revokeInvitation.isPending}
                       aria-label={`Remove invitation for ${inv.email}`}
                       title="Remove invitation"
