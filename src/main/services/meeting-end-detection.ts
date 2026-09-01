@@ -77,12 +77,11 @@ const LIVE_TITLE_PATTERNS = [
 ];
 
 const MEETING_URL_PATTERNS = [
-  /https?:\/\/meet\.google\.com\//,
+  /https?:\/\/meet\.google\.com\/(?:_meet\/)?[a-z]{3}-[a-z]{4}-[a-z]{3}(?:[/?#]|$)/,
   /https?:\/\/([a-z0-9-]+\.)?zoom\.us\/(j|w|wc)\//,
   /https?:\/\/teams\.microsoft\.com\/.*meetup-join/,
   /https?:\/\/([a-z0-9-]+\.)?webex\.com\/(meet|join)\//,
   /https?:\/\/([a-z0-9-]+\.)?slack\.com\/huddle/,
-  /https?:\/\/discord\.com\/channels\//,
 ];
 
 export function normalizeMeetingUrl(url: string | null | undefined): string | null {
@@ -249,13 +248,20 @@ export function isLiveMeetingContext(
     return false;
   }
 
-  const hasMeetingUrl = isLiveMeetingUrl(context.meetingUrl);
+  if (isLiveMeetingUrl(context.meetingUrl)) {
+    return true;
+  }
+
+  // A resolved non-meeting URL (home, landing, chat) is not a live call.
+  if (context.meetingUrl) {
+    return false;
+  }
+
   const hasMeetingTitle = isLiveMeetingTitle(context.windowTitle);
   const hasMeetingCode = isLikelyMeetingCode(context.windowTitle);
   const isMeetingApp = nativeMeetingApps.has(appName);
 
   return (
-    hasMeetingUrl ||
     (isMeetingApp && (hasMeetingTitle || hasMeetingCode)) ||
     hasMeetingTitle ||
     hasMeetingCode

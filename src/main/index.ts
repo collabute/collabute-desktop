@@ -1228,21 +1228,43 @@ class CollabuteApp {
     this.markMeetingPromptShown(key);
 
     timerRegistry.setTimeout(() => {
-      if (this.recordingService.getState().status !== "idle") {
+      void this.confirmDetectedMeetingAndPrompt(input, key);
+    }, 7000);
+  }
+
+  private async confirmDetectedMeetingAndPrompt(
+    input: {
+      eventId?: string;
+      title?: string;
+      meetingUrl?: string | null;
+      sourceApp?: string;
+      detectionId?: string;
+    },
+    key: string
+  ): Promise<void> {
+    if (this.recordingService.getState().status !== "idle") {
+      return;
+    }
+
+    if (input.detectionId) {
+      const current = await this.meetingDetector.peekJoinDetection();
+      if (!current || current.id !== input.detectionId) {
+        this.promptedMeetingEventIds.delete(key);
         return;
       }
-      const payload = this.buildMeetingPromptPayload(
-        {
-          eventId: input.eventId ?? key,
-          title: input.title ?? "Current meeting",
-          meetingUrl: input.meetingUrl ?? null,
-          sourceApp: input.sourceApp,
-          detectionId: input.detectionId,
-        },
-        key
-      );
-      this.showMeetingPromptOverlay(payload);
-    }, 7000);
+    }
+
+    const payload = this.buildMeetingPromptPayload(
+      {
+        eventId: input.eventId ?? key,
+        title: input.title ?? "Current meeting",
+        meetingUrl: input.meetingUrl ?? null,
+        sourceApp: input.sourceApp,
+        detectionId: input.detectionId,
+      },
+      key
+    );
+    this.showMeetingPromptOverlay(payload);
   }
 
   private buildMeetingPromptPayload(
