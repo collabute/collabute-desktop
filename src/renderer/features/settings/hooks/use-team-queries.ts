@@ -46,8 +46,13 @@ export function useRevokeInvitation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (invitationId: string) =>
-      window.collabute.team.revokeInvitation(invitationId),
+    mutationFn: async (invitationId: string) => {
+      const result = await window.collabute.team.revokeInvitation(invitationId);
+      if (!result.success) {
+        throw new Error(result.error ?? "Failed to remove invitation");
+      }
+      return result;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: teamKeys.invitations() });
       queryClient.invalidateQueries({ queryKey: billingKeys.status() });

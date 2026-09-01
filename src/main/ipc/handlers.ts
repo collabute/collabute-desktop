@@ -9481,12 +9481,12 @@ export function registerIpcHandlers(
       const tokens = authService.getTokens();
 
       if (!tokens?.accessToken) {
-        return { success: false };
+        return { success: false, error: "Not authenticated" };
       }
 
       if (isOffline()) {
         warnOffline("TEAM_REVOKE_INVITATION");
-        return { success: false };
+        return { success: false, error: "Offline" };
       }
 
       try {
@@ -9500,10 +9500,25 @@ export function registerIpcHandlers(
           }
         );
 
-        return { success: response.ok };
+        if (!response.ok) {
+          const errorData = (await response.json().catch(() => ({}))) as Record<
+            string,
+            unknown
+          >;
+          const message =
+            typeof errorData.message === "string"
+              ? errorData.message
+              : "Failed to remove invitation";
+          return { success: false, error: message };
+        }
+
+        return { success: true };
       } catch (error) {
         console.error("[Team] Error revoking invitation:", error);
-        return { success: false };
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
       }
     }
   );
