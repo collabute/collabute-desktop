@@ -24,6 +24,7 @@
     "analyze:bundle": "vite-bundle-visualizer",
     "upload-release": "bun run scripts/upload-release.ts",
     "verify-release": "bun run scripts/verify-release.ts",
+    "generate:feature-intro-image": "bun run scripts/generate-feature-intro-image.ts",
     "release:dev:mac": "bash scripts/release-dev-mac.sh skip",
     "release:dev:mac:patch": "bash scripts/release-dev-mac.sh patch",
     "release:dev:mac:minor": "bash scripts/release-dev-mac.sh minor",

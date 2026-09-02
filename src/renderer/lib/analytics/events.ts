@@ -492,8 +492,7 @@ export const BEHAVIORAL_EVENTS = {
   ENGAGEMENT_INCREASED: "Engagement_Increased",
   ENGAGEMENT_DECREASED: "Engagement_Decreased",
   ENGAGEMENT_RETURNING_AFTER_ABSENCE: "Engagement_Returning_AfterAbsence",
-  ENGAGEMENT_CHURNING_SIGNALS_DETECTED:
-    "Engagement_Churning_SignalsDetected",
+  ENGAGEMENT_CHURNING_SIGNALS_DETECTED: "Engagement_Churning_SignalsDetected",
   ENGAGEMENT_REACTIVATED: "Engagement_Reactivated",
 } as const;
 
@@ -629,6 +628,13 @@ export const PAYWALL_EVENTS = {
   UPGRADE_REQUESTED: "Paywall_Upgrade_Requested",
 } as const;
 
+export const FEATURE_INTRO_EVENTS = {
+  SHOWN: "FeatureIntro_Shown",
+  SLIDE_CHANGED: "FeatureIntro_Slide_Changed",
+  DISMISSED: "FeatureIntro_Dismissed",
+  COMPLETED: "FeatureIntro_Completed",
+} as const;
+
 // Referral
 export const REFERRAL_EVENTS = {
   TAB_VIEWED: "Referral_Tab_Viewed",
@@ -718,6 +724,8 @@ export type AnalyticsEventName =
   | (typeof PERSONALIZATION_EVENTS)[keyof typeof PERSONALIZATION_EVENTS]
   | (typeof ADVANCED_FEATURE_EVENTS)[keyof typeof ADVANCED_FEATURE_EVENTS]
   | (typeof SETTINGS_EVENTS)[keyof typeof SETTINGS_EVENTS]
+  | (typeof PAYWALL_EVENTS)[keyof typeof PAYWALL_EVENTS]
+  | (typeof FEATURE_INTRO_EVENTS)[keyof typeof FEATURE_INTRO_EVENTS]
   | (typeof REFERRAL_EVENTS)[keyof typeof REFERRAL_EVENTS]
   | (typeof ERROR_EVENTS)[keyof typeof ERROR_EVENTS]
   | (typeof CONNECTIVITY_EVENTS)[keyof typeof CONNECTIVITY_EVENTS]

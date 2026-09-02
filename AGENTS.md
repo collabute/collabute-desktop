@@ -13,6 +13,8 @@ This app does not own PostgreSQL schema. Migrations are generated and applied au
 
 Canonical rules: [`../collabute-gateway/AGENTS.md`](../collabute-gateway/AGENTS.md)
 
+Release PRs (`develop` → `master`): follow [`.cursor/skills/create-pr/SKILL.md`](.cursor/skills/create-pr/SKILL.md). If the release needs an in-app feature intro, that skill points at the feature-intro skill.
+
 ## Commands
 
 ```bash

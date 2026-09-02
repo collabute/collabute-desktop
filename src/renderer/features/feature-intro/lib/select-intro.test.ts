@@ -1,0 +1,41 @@
+import { describe, expect, it } from "bun:test";
+import type { FeatureIntro } from "../catalog/schema";
+import { seedSeenIntroIds, selectPendingFeatureIntro } from "./select-intro";
+
+function intro(id: string): FeatureIntro {
+  return {
+    id,
+    version: "2026.34.0",
+    title: id,
+    description: id,
+    railStyle: "title-description",
+    image: `${id}.png`,
+  };
+}
+
+const catalog = [intro("a"), intro("b"), intro("c")];
+
+describe("selectPendingFeatureIntro", () => {
+  it("stays silent when seen state is unset", () => {
+    expect(selectPendingFeatureIntro(catalog, null)).toBeNull();
+  });
+
+  it("seeds older intros and leaves the latest unseen", () => {
+    expect(seedSeenIntroIds(catalog)).toEqual(["a", "b"]);
+    expect(selectPendingFeatureIntro(catalog, seedSeenIntroIds(catalog))?.id).toBe(
+      "c"
+    );
+  });
+
+  it("seeds nothing when the catalog is empty", () => {
+    expect(seedSeenIntroIds([])).toEqual([]);
+  });
+
+  it("returns the latest unseen intro", () => {
+    expect(selectPendingFeatureIntro(catalog, ["a"])?.id).toBe("c");
+  });
+
+  it("returns null when every intro is seen", () => {
+    expect(selectPendingFeatureIntro(catalog, ["a", "b", "c"])).toBeNull();
+  });
+});

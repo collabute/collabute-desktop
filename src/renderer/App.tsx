@@ -132,6 +132,7 @@ import {
 } from "@shared/lib/billing";
 import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 import { openPaywall, PaywallHost } from "@renderer/features/paywall";
+import { FeatureIntroHost } from "@renderer/features/feature-intro";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
@@ -2784,6 +2785,10 @@ export function App() {
     <div className="flex flex-col h-screen min-h-0 bg-transparent text-foreground">
       <ConnectionStatusBanner isOnline={isConnected} />
       <PaywallHost />
+      <FeatureIntroHost
+        userId={user?.id}
+        enabled={!shouldRunProductOnboardingTour}
+      />
       <ExternalTaskSyncManager
         enabled={integrationsStatus?.linear?.connected ?? false}
         providerType="LINEAR"
