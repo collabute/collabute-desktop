@@ -26,11 +26,10 @@ export function FeatureIntroHost({ userId, enabled }: FeatureIntroHostProps) {
       return;
     }
 
-    const seen = readSeenIntroIds(localStorage, userId);
-    if (seen === null) {
-      writeSeenIntroIds(localStorage, userId, seedSeenIntroIds(FEATURE_INTROS));
-      setIntro(null);
-      return;
+    const stored = readSeenIntroIds(localStorage, userId);
+    const seen = stored ?? seedSeenIntroIds(FEATURE_INTROS);
+    if (stored === null) {
+      writeSeenIntroIds(localStorage, userId, seen);
     }
 
     setIntro(selectPendingFeatureIntro(FEATURE_INTROS, seen));

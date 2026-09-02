@@ -16,12 +16,19 @@ function intro(id: string): FeatureIntro {
 const catalog = [intro("a"), intro("b"), intro("c")];
 
 describe("selectPendingFeatureIntro", () => {
-  it("stays silent on first install", () => {
+  it("stays silent when seen state is unset", () => {
     expect(selectPendingFeatureIntro(catalog, null)).toBeNull();
   });
 
-  it("seeds every current catalog id", () => {
-    expect(seedSeenIntroIds(catalog)).toEqual(["a", "b", "c"]);
+  it("seeds older intros and leaves the latest unseen", () => {
+    expect(seedSeenIntroIds(catalog)).toEqual(["a", "b"]);
+    expect(selectPendingFeatureIntro(catalog, seedSeenIntroIds(catalog))?.id).toBe(
+      "c"
+    );
+  });
+
+  it("seeds nothing when the catalog is empty", () => {
+    expect(seedSeenIntroIds([])).toEqual([]);
   });
 
   it("returns the latest unseen intro", () => {

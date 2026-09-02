@@ -1,7 +1,8 @@
 import type { FeatureIntro } from "../catalog/schema";
 
 export function seedSeenIntroIds(catalog: FeatureIntro[]): string[] {
-  return catalog.map((intro) => intro.id);
+  if (catalog.length === 0) return [];
+  return catalog.slice(0, -1).map((intro) => intro.id);
 }
 
 export function selectPendingFeatureIntro(
