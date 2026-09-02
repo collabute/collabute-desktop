@@ -116,6 +116,7 @@
     "types": "^0.1.1"
   },
   "overrides": {
+    "browserslist": "4.28.8",
     "@xmldom/xmldom": "0.8.13",
     "app-builder-lib": "26.15.3",
     "builder-util-runtime": "9.7.0",
