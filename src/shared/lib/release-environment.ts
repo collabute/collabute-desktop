@@ -78,6 +78,36 @@ function apiMatchesEnvironment(
   }
 }
 
+/**
+ * Suffix appended to the Electron `userData` directory so that builds pointed
+ * at different backends keep separate token vaults. Returns null for the
+ * packaged production app so existing installs keep their current data.
+ */
+export function resolveUserDataSuffix({
+  isPackaged,
+  releaseEnvironment,
+  apiUrl,
+}: {
+  isPackaged: boolean;
+  releaseEnvironment: string | undefined;
+  apiUrl: string | undefined;
+}): string | null {
+  const environment = normalizeEnvironment(releaseEnvironment);
+  if (isPackaged && environment === "production") {
+    return null;
+  }
+  const hostname = (() => {
+    if (!apiUrl) return "localhost";
+    try {
+      return new URL(apiUrl).hostname.toLowerCase();
+    } catch {
+      return apiUrl.trim().toLowerCase();
+    }
+  })();
+  const host = hostname.replace(/[^a-z0-9.-]+/g, "-") || "localhost";
+  return isPackaged ? `${environment}-${host}` : `local-${host}`;
+}
+
 export function resolveAppEnvironmentInfo({
   releaseEnvironment,
   productName,

@@ -443,6 +443,143 @@ describe("AuthService session persistence", () => {
   });
 });
 
+describe("AuthService refresh resilience", () => {
+  const originalFetch = globalThis.fetch;
+  const user = { id: "user-1", email: "user@example.com", name: "User One" };
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  function validTokens(): AuthTokens {
+    return {
+      accessToken: createJwt(Date.now() + 30 * 60 * 1000),
+      refreshToken: "stored-refresh-token",
+      expiresIn: 30 * 60,
+      expiresAt: Date.now() + 30 * 60 * 1000,
+    };
+  }
+
+  function successResponse(): Response {
+    return new Response(
+      JSON.stringify({
+        token: createJwt(Date.now() + 10 * 60 * 1000),
+        refreshToken: "rotated-refresh-token",
+        user,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  function createAuth(storage: FakeStorageService) {
+    return new AuthService(
+      storage as unknown as ConstructorParameters<typeof AuthService>[0],
+      { refreshRetryDelaysMs: [1, 1], refreshFetchTimeoutMs: 1000 }
+    );
+  }
+
+  it("retries a gateway 5xx with the same refresh token instead of deferring past the grace window", async () => {
+    const storage = new FakeStorageService(validTokens(), "d".repeat(43), user);
+    const auth = createAuth(storage);
+    const logout = mock(() => undefined);
+    auth.on("logout", logout);
+    const bodies: string[] = [];
+    globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).endsWith("/api/auth/token/refresh")) {
+        return new Response(null, { status: 404 });
+      }
+      bodies.push(String(init?.body));
+      return bodies.length === 1
+        ? new Response("upstream", { status: 502 })
+        : successResponse();
+    }) as typeof fetch;
+
+    const token = await auth.getFreshAccessToken({ forceRefresh: true });
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toBe(bodies[1]);
+    expect(token).toBe(storage.tokens?.accessToken);
+    expect(storage.tokens?.refreshToken).toBe("rotated-refresh-token");
+    expect(logout).not.toHaveBeenCalled();
+    auth.destroy();
+  });
+
+  it("retries a network error and keeps the stored tokens when every attempt fails", async () => {
+    const storage = new FakeStorageService(validTokens(), "d".repeat(43), user);
+    const auth = createAuth(storage);
+    const logout = mock(() => undefined);
+    auth.on("logout", logout);
+    let calls = 0;
+    globalThis.fetch = mock(async () => {
+      calls += 1;
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+
+    const token = await auth.getFreshAccessToken({ forceRefresh: true });
+
+    expect(calls).toBe(3);
+    expect(token).toBe(storage.tokens?.accessToken);
+    expect(storage.tokens?.refreshToken).toBe("stored-refresh-token");
+    expect(logout).not.toHaveBeenCalled();
+    auth.destroy();
+  });
+
+  it("does not retry a 401 — the refresh token is terminally invalid", async () => {
+    const storage = new FakeStorageService(validTokens(), "d".repeat(43), user);
+    const auth = createAuth(storage);
+    const logout = mock(() => undefined);
+    auth.on("logout", logout);
+    let calls = 0;
+    globalThis.fetch = mock(async () => {
+      calls += 1;
+      return new Response("nope", { status: 401 });
+    }) as typeof fetch;
+
+    await auth.getFreshAccessToken({ forceRefresh: true });
+
+    expect(calls).toBe(1);
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(storage.tokens).toBeNull();
+  });
+
+  it("does not start a new refresh once the service is being torn down", async () => {
+    const storage = new FakeStorageService(validTokens(), "d".repeat(43), user);
+    const auth = createAuth(storage);
+    globalThis.fetch = mock(async () => successResponse()) as typeof fetch;
+
+    auth.destroy();
+    const token = await auth.getFreshAccessToken({ forceRefresh: true });
+
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(token).toBe(storage.tokens?.accessToken);
+    expect(storage.tokens?.refreshToken).toBe("stored-refresh-token");
+  });
+
+  it("lets shutdown wait for an in-flight refresh to be persisted", async () => {
+    const storage = new FakeStorageService(validTokens(), "d".repeat(43), user);
+    const auth = createAuth(storage);
+    let release: (() => void) | null = null;
+    globalThis.fetch = mock(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = () => resolve(successResponse());
+        })
+    ) as typeof fetch;
+
+    const pending = auth.getFreshAccessToken({ forceRefresh: true });
+    expect(auth.hasPendingRefresh()).toBe(true);
+
+    const waited = auth.waitForPendingRefresh(5000);
+    release!();
+    await waited;
+    await pending;
+
+    expect(auth.hasPendingRefresh()).toBe(false);
+    expect(storage.tokens?.refreshToken).toBe("rotated-refresh-token");
+    auth.destroy();
+  });
+});
+
 describe("AuthService multi-account", () => {
   const originalFetch = globalThis.fetch;
 
