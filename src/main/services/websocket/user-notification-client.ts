@@ -21,7 +21,9 @@ import { WS_EVENTS } from "../../../shared/types";
 import {
   createBearerExtraHeaders,
   createSocketIoAuthCallback,
+  isAuthConnectError,
   type SocketAuthReason,
+  type SocketConnectError,
   type SocketGetToken,
 } from "./socket-auth";
 
@@ -139,13 +141,7 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
 
       this.socket.on(
         "connect_error",
-        async (
-          error: Error & {
-            type?: string;
-            description?: string;
-            context?: unknown;
-          }
-        ) => {
+        async (error: SocketConnectError) => {
           clearTimeout(timeout);
           this.reconnectAttempts++;
 
@@ -158,9 +154,13 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
             maxAttempts: this.maxReconnectAttempts,
           });
 
-          this.forceRefreshNextConnect = true;
+          // Only rotate the refresh token when the server actually rejected
+          // our credentials; transport errors just retry with a fresh-enough
+          // access token.
+          const authRejected = isAuthConnectError(error);
+          this.forceRefreshNextConnect = authRejected;
           await this.refreshSocketAuth("connect_error", {
-            forceRefresh: !this.forcedAuthRefreshAttempted,
+            forceRefresh: authRejected && !this.forcedAuthRefreshAttempted,
           });
 
           if (this.reconnectAttempts >= this.maxReconnectAttempts) {
@@ -175,9 +175,6 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       );
 
       this.socket.io.on("reconnect_attempt", (attemptNumber) => {
-        if (attemptNumber > 1) {
-          this.forceRefreshNextConnect = true;
-        }
         void this.refreshSocketAuth("reconnect_attempt");
         this.emit("reconnecting", attemptNumber);
         console.log(

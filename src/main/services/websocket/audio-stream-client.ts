@@ -13,6 +13,8 @@ import { timerRegistry } from "../../utils/timer-registry";
 import {
   createBearerExtraHeaders,
   createSocketIoAuthCallback,
+  isAuthConnectError,
+  type SocketConnectError,
   type SocketGetToken,
 } from "./socket-auth";
 
@@ -136,13 +138,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
       this.socket.on(
         "connect_error",
-        (
-          error: Error & {
-            type?: string;
-            description?: string;
-            context?: unknown;
-          }
-        ) => {
+        (error: SocketConnectError) => {
           clearTimeout(timeout);
           this.reconnectAttempts++;
 
@@ -155,9 +151,13 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
             maxAttempts: this.maxReconnectAttempts,
           });
 
-          this.forceRefreshNextConnect = true;
+          // Only rotate the refresh token when the server actually rejected
+          // our credentials; transport errors just retry with a fresh-enough
+          // access token.
+          const authRejected = isAuthConnectError(error);
+          this.forceRefreshNextConnect = authRejected;
           void this.refreshSocketAuth("connect_error", {
-            forceRefresh: !this.forcedAuthRefreshAttempted,
+            forceRefresh: authRejected && !this.forcedAuthRefreshAttempted,
           });
 
           if (this.reconnectAttempts >= this.maxReconnectAttempts) {
@@ -173,9 +173,6 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
       // Handle reconnection events
       this.socket.io.on("reconnect_attempt", (attemptNumber) => {
-        if (attemptNumber > 1) {
-          this.forceRefreshNextConnect = true;
-        }
         void this.refreshSocketAuth("reconnect_attempt");
         this.emit("reconnecting", attemptNumber);
         console.log(

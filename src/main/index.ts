@@ -62,6 +62,7 @@ import {
   safeOpenExternal,
 } from "./utils/safe-open-external";
 import { parseIntegrationOAuthCompletion } from "./lib/integration-oauth-completion";
+import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -71,6 +72,7 @@ const debugCalendarMatching =
 
 const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
+const AUTH_REFRESH_QUIT_GRACE_MS = 5000;
 
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
 app.commandLine.appendSwitch("disable-software-rasterizer");
@@ -89,6 +91,23 @@ if (process.platform === "win32") {
 }
 
 app.setName(PRODUCT_NAME);
+
+// Non-production builds (local dev, develop gateway, packaged dev/uat) must
+// never share `userData` with the production app. WorkOS refresh tokens are
+// single-use and bound to one WorkOS environment; two builds reading and
+// rotating the same secure-storage.json guarantee that the other build's next
+// refresh replays a spent token and gets signed out.
+const userDataSuffix = resolveUserDataSuffix({
+  isPackaged: app.isPackaged,
+  releaseEnvironment: process.env.COLLABUTE_RELEASE_ENV,
+  apiUrl: process.env.COLLABUTE_API_URL,
+});
+if (userDataSuffix) {
+  app.setPath(
+    "userData",
+    path.join(app.getPath("appData"), `${PRODUCT_NAME}-${userDataSuffix}`)
+  );
+}
 
 // Register custom protocol BEFORE app.ready so the renderer can load via a proper
 // origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
@@ -148,6 +167,7 @@ class CollabuteApp {
   private trayCalendarRefreshTimer: NodeJS.Timeout | null = null;
   private trayCalendarRefreshing = false;
   private isQuitting = false;
+  private quitWaitedForRefresh = false;
   private logStream: fs.WriteStream | null = null;
 
   constructor() {
@@ -2217,7 +2237,7 @@ class CollabuteApp {
     app.on("ready", () => this.onReady());
     app.on("window-all-closed", () => this.onWindowAllClosed());
     app.on("activate", () => this.onActivate());
-    app.on("before-quit", () => this.onBeforeQuit());
+    app.on("before-quit", (event) => this.onBeforeQuit(event));
 
     const launchUrl = process.argv
       .map((arg) => this.normalizeProtocolArg(arg))
@@ -3265,7 +3285,25 @@ class CollabuteApp {
     }
   }
 
-  private onBeforeQuit(): void {
+  private onBeforeQuit(event?: Electron.Event): void {
+    // A token refresh that is in flight has already rotated the refresh token
+    // at WorkOS. Exiting before the response is written to disk leaves a spent
+    // token behind and the next launch is forced to sign in again. Hold the
+    // quit briefly so the rotated tokens land in storage first.
+    if (
+      event &&
+      !this.quitWaitedForRefresh &&
+      this.authService.hasPendingRefresh()
+    ) {
+      event.preventDefault();
+      this.quitWaitedForRefresh = true;
+      console.log("[Collabute] before-quit: waiting for in-flight token refresh");
+      void this.authService
+        .waitForPendingRefresh(AUTH_REFRESH_QUIT_GRACE_MS)
+        .finally(() => app.quit());
+      return;
+    }
+
     // Mark that we're quitting - this allows window close to proceed on macOS
     this.isQuitting = true;
     this.hideMeetingPromptOverlay();
