@@ -67,6 +67,24 @@ type FreshAccessTokenOptions = {
   forceRefresh?: boolean;
 };
 
+type AuthServiceOptions = {
+  /**
+   * Delays between refresh retries after a transient failure. WorkOS retires
+   * a refresh token on first use but replays the same rotated tokens for 30s,
+   * so every retry must start inside that window or the replay becomes a
+   * terminal `invalid_grant` and the user is signed out.
+   */
+  refreshRetryDelaysMs?: number[];
+  refreshFetchTimeoutMs?: number;
+};
+
+const DEFAULT_REFRESH_RETRY_DELAYS_MS = [1000, 2000];
+const DEFAULT_REFRESH_FETCH_TIMEOUT_MS = 8000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export type CaptureAuthReadiness =
   | { status: "unknown" }
   | { status: "trusted" }
@@ -103,13 +121,23 @@ export class AuthService extends EventEmitter<AuthEvents> {
   private pendingCodeVerifier: string | null = null;
   private pendingLoginMode: LoginMode = "replace";
   private captureAuthReadiness: CaptureAuthReadiness = { status: "unknown" };
+  private readonly refreshRetryDelaysMs: number[];
+  private readonly refreshFetchTimeoutMs: number;
+  // Set on destroy(). A refresh started while the app is quitting rotates the
+  // refresh token server-side but the process may exit before the response is
+  // persisted, leaving a spent token on disk that fails on next launch.
+  private destroyed = false;
 
-  constructor(storageService: StorageService) {
+  constructor(storageService: StorageService, options: AuthServiceOptions = {}) {
     super();
     this.storageService = storageService;
     this.config = {
       apiUrl: storageService.getResolvedApiUrl(),
     };
+    this.refreshRetryDelaysMs =
+      options.refreshRetryDelaysMs ?? DEFAULT_REFRESH_RETRY_DELAYS_MS;
+    this.refreshFetchTimeoutMs =
+      options.refreshFetchTimeoutMs ?? DEFAULT_REFRESH_FETCH_TIMEOUT_MS;
   }
 
   /** Persist API/WS base URLs so next launch (e.g. from Dock) uses them when env is not set. */
@@ -582,18 +610,53 @@ export class AuthService extends EventEmitter<AuthEvents> {
     // whole session family and forces sign-in.
     const latestRefreshToken =
       this.storageService.getTokens()?.refreshToken ?? refreshToken;
+    const currentAccessToken =
+      this.storageService.getTokens()?.accessToken ?? "";
 
     try {
-      const response = await fetch(`${apiUrl}/api/auth/token/refresh`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          // Gateway needs the current verified session to prove continuity
-          // before it extends trusted capture provenance.
-          Authorization: `Bearer ${this.storageService.getTokens()?.accessToken ?? ""}`,
-        },
-        body: JSON.stringify({ refreshToken: latestRefreshToken }),
-      });
+      // Retry transient failures with the SAME refresh token, quickly. If the
+      // first attempt actually reached WorkOS (response lost, gateway 5xx after
+      // the exchange, request timeout), the token is already spent; replaying
+      // it inside the grace window returns the rotated tokens, replaying it
+      // later is terminal. Deferring the retry by 90s guaranteed a sign-out.
+      let response: Response | null = null;
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          response = await fetch(`${apiUrl}/api/auth/token/refresh`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              // Gateway needs the current verified session to prove continuity
+              // before it extends trusted capture provenance.
+              Authorization: `Bearer ${currentAccessToken}`,
+            },
+            body: JSON.stringify({ refreshToken: latestRefreshToken }),
+            signal: AbortSignal.timeout(this.refreshFetchTimeoutMs),
+          });
+        } catch (error) {
+          response = null;
+          console.error(
+            `[Auth] Token refresh failed (network, attempt ${attempt + 1}):`,
+            error
+          );
+        }
+
+        if (response?.ok || response?.status === 401) break;
+        if (response) {
+          console.warn(
+            `[Auth] /api/auth/token/refresh transient failure HTTP ${response.status} (attempt ${attempt + 1})`
+          );
+        }
+
+        const delay = this.refreshRetryDelaysMs[attempt];
+        if (delay === undefined || this.destroyed) break;
+        await sleep(delay);
+      }
+
+      if (!response) {
+        // Network error on every attempt - keep tokens, caller can retry
+        return false;
+      }
 
       if (!response.ok) {
         // 401 = refresh token invalid/expired (WorkOS says no)
@@ -605,7 +668,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
           this.handleSessionExpired("refresh_with_token_401", true);
         } else {
           console.warn(
-            `[Auth] /api/auth/token/refresh transient failure HTTP ${response.status}; keeping tokens for retry`
+            `[Auth] /api/auth/token/refresh still failing after retries (HTTP ${response.status}); keeping tokens for retry`
           );
         }
         return false;
@@ -824,7 +887,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
     const expiresSoon =
       tokens.expiresAt != null && tokens.expiresAt - Date.now() < 2 * 60 * 1000;
     const refreshToken = this.storageService.getTokens()?.refreshToken;
-    if (refreshToken && (options.forceRefresh || expiresSoon)) {
+    if (
+      refreshToken &&
+      (options.forceRefresh || expiresSoon) &&
+      !this.destroyed
+    ) {
       await this.refreshWithToken(refreshToken);
     }
 
@@ -865,8 +932,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
 
     console.log("[Auth] System resume — refreshing from stored refresh token");
-    const refreshed = await this.refreshWithToken(tokens.refreshToken);
-    if (refreshed || !isTokenExpired(this.storageService.getTokens()?.expiresAt)) {
+    await this.refreshWithToken(tokens.refreshToken);
+    // Wi-Fi is often still down right after wake. Re-arm the timer even when
+    // the refresh failed so the 90s retry path keeps the session alive
+    // instead of leaving it to the next API call to notice.
+    if (this.storageService.getTokens()?.accessToken) {
       this.startRefreshTimer();
     }
   }
@@ -931,6 +1001,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       "session_expired",
       "Your session has expired. Please log in again."
     );
+    this.emit("logout");
     this.broadcastLogout();
   }
 
@@ -1006,6 +1077,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
   private startRefreshTimer(): void {
     this.stopRefreshTimer();
+    if (this.destroyed) return;
 
     const tokens = this.storageService.getTokens();
     if (!tokens?.expiresAt) {
@@ -1136,7 +1208,26 @@ export class AuthService extends EventEmitter<AuthEvents> {
     });
   }
 
+  hasPendingRefresh(): boolean {
+    return this.refreshPromise !== null;
+  }
+
+  /**
+   * Resolve once any in-flight token refresh has persisted (or the timeout
+   * elapses). Quitting mid-refresh leaves an already-rotated refresh token on
+   * disk, which is rejected on the next launch.
+   */
+  async waitForPendingRefresh(timeoutMs: number): Promise<void> {
+    const pending = this.refreshPromise;
+    if (!pending) return;
+    await Promise.race([
+      pending.catch(() => undefined),
+      sleep(timeoutMs),
+    ]);
+  }
+
   destroy(): void {
+    this.destroyed = true;
     this.stopRefreshTimer();
     this.removeAllListeners();
   }

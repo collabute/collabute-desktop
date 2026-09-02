@@ -1,8 +1,48 @@
 import { describe, expect, test } from "bun:test";
 import {
   resolveAppEnvironmentInfo,
+  resolveUserDataSuffix,
   shouldShowAppEnvironmentBadge,
 } from "./release-environment";
+
+describe("resolveUserDataSuffix", () => {
+  test("leaves the packaged production app on its existing userData", () => {
+    expect(
+      resolveUserDataSuffix({
+        isPackaged: true,
+        releaseEnvironment: undefined,
+        apiUrl: undefined,
+      })
+    ).toBeNull();
+  });
+
+  test("separates unpackaged runs by the gateway they talk to", () => {
+    expect(
+      resolveUserDataSuffix({
+        isPackaged: false,
+        releaseEnvironment: undefined,
+        apiUrl: undefined,
+      })
+    ).toBe("local-localhost");
+    expect(
+      resolveUserDataSuffix({
+        isPackaged: false,
+        releaseEnvironment: "dev",
+        apiUrl: "https://collabute-gateway-dev.up.railway.app",
+      })
+    ).toBe("local-collabute-gateway-dev.up.railway.app");
+  });
+
+  test("separates packaged non-production builds", () => {
+    expect(
+      resolveUserDataSuffix({
+        isPackaged: true,
+        releaseEnvironment: "dev",
+        apiUrl: "https://collabute-gateway-dev.up.railway.app",
+      })
+    ).toBe("dev-collabute-gateway-dev.up.railway.app");
+  });
+});
 
 describe("resolveAppEnvironmentInfo", () => {
   test("identifies a correctly configured DEV build", () => {
