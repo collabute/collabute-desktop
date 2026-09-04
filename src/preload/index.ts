@@ -544,6 +544,22 @@ const collabuteAPI = {
     },
   },
 
+  documents: {
+    capabilities: () => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_CAPABILITIES),
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LIST),
+    get: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_GET, id),
+    getContext: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_CONTEXT, id),
+    upload: (input: import("../shared/types/documents").DocumentUpload) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_UPLOAD, input),
+    retry: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_RETRY, id),
+    update: (id: string, patch: import("../shared/types/documents").DocumentUpdate) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_UPDATE, id, patch),
+    delete: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_DELETE, id),
+    download: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_DOWNLOAD, id),
+    onUploadProgress: (callback: (progress: import("../shared/types/documents").DocumentUploadProgress) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, progress: import("../shared/types/documents").DocumentUploadProgress) => callback(progress);
+      ipcRenderer.on(IPC_CHANNELS.DOCUMENTS_PROGRESS, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.DOCUMENTS_PROGRESS, handler);
+    },
+  },
   chat: {
     sendMessage: (
       request: ChatRequest,

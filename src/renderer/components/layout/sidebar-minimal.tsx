@@ -1,3 +1,5 @@
+import { SidebarChats } from "./sidebar-chats";
+import { resolveAppShortcut, hasOpenShortcutOverlay, usesMacShortcuts } from "@renderer/lib/ui/shortcuts";
 import {
   HugeiconsIcon,
   MagnifyingGlassIcon,
@@ -5,6 +7,7 @@ import {
 } from "@renderer/lib/hugeicons";
 import {
   Add01Icon,
+  Chat01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
   ArrowUp01Icon,
@@ -12,11 +15,11 @@ import {
   BubbleChatQuestionIcon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
-  ChevronDown,
   CreditCardIcon,
   CustomerSupportIcon,
   DashedLineCircleIcon,
   Folder01Icon,
+  File01Icon,
   GiftIcon,
   Home01Icon,
   InboxIcon,
@@ -24,9 +27,7 @@ import {
   PauseIcon,
   PlayIcon,
   Plug01Icon,
-  PlusSignIcon,
   RotateClockwiseIcon,
-  Chat01Icon,
   SparklesIcon,
   SquareArrowUp01Icon,
   StopIcon,
@@ -78,6 +79,7 @@ import { useHomeChatSessions } from "@renderer/features/chat/hooks/use-home-chat
 
 type ActiveView =
   | "home"
+  | "documents"
   | "meetings"
   | "tasks"
   | "schedules"
@@ -125,6 +127,7 @@ interface SidebarMinimalProps {
       | "support-requests"
   ) => void;
   onInviteClick?: () => void;
+  activeHomeSessionId?: string | null;
   onNewChat?: () => void;
   onOpenHomeChatSession?: (sessionId: string) => void;
   onCreateFolder?: () => void;
@@ -180,6 +183,7 @@ export function SidebarMinimal({
   onViewChange,
   onSettingsClick,
   onNewChat,
+  activeHomeSessionId,
   onOpenHomeChatSession,
   onCreateFolder,
   onSelectFolder,
@@ -188,7 +192,6 @@ export function SidebarMinimal({
   onViewAllResults,
   isCompact = false,
   recording,
-  onStartRecording,
   onStopRecording,
   onPauseRecording,
   onResumeRecording,
@@ -212,7 +215,6 @@ export function SidebarMinimal({
   const [appEnvironment, setAppEnvironment] =
     useState<AppEnvironmentInfo | null>(null);
   const integrationsPanelId = useId();
-  const recentChatsPanelId = useId();
   const billingCardTrackedRef = useRef(false);
   const { data: folders = [] } = useFolders();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
@@ -344,7 +346,7 @@ export function SidebarMinimal({
   useEffect(() => {
     if (!onSelectMeeting || !onViewAllResults) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      if (resolveAppShortcut(e, usesMacShortcuts()) === "search" && !hasOpenShortcutOverlay()) {
         e.preventDefault();
         trackShortcutUsage("USED_OPEN_SEARCH", {
           feature: "search",
@@ -389,6 +391,7 @@ export function SidebarMinimal({
     badge?: number;
   }[] = [
     { id: "home", icon: Home01Icon, label: "Home" },
+    { id: "documents", icon: File01Icon, label: "Documents" },
     { id: "meetings", icon: Video02Icon, label: "Meetings" },
     { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
     { id: "schedules", icon: RotateClockwiseIcon, label: "Routines" },
@@ -675,7 +678,7 @@ export function SidebarMinimal({
 
   const sidebarRowClass = cn(
     "group sidebar-row-hover flex items-center rounded-md font-medium",
-    isCompact ? "justify-center p-2" : "w-full gap-2.5 px-2.5 py-1.5"
+    isCompact ? "justify-center p-2" : "w-full gap-2.5 px-3 py-2"
   );
 
   const sidebarHoverTextClass =
@@ -707,7 +710,7 @@ export function SidebarMinimal({
         animate={{
           width: isCompact ? SIDEBAR_WIDTH.compact : SIDEBAR_WIDTH.expanded,
         }}
-        transition={SIDEBAR_TRANSITION}
+        transition={reduceMotion ? { duration: 0 } : SIDEBAR_TRANSITION}
       >
         {/* Traffic lights spacer - drag region for macOS window controls */}
         <div className="h-8 drag-region shrink-0" />
@@ -840,157 +843,15 @@ export function SidebarMinimal({
         {/* Main Navigation */}
         <nav className={cn("pt-1 space-y-0.5", isCompact ? "px-2" : "px-2")}>
           {!isSettingsView && showUtilityActions && (
-            <>
-              {onNewChat && (
-                <button
-                  type="button"
-                  onClick={onNewChat}
-                  className={sidebarRowClass}
-                  title={isCompact ? "New chat" : undefined}
-                  aria-label="Start a new chat"
-                >
-                  <HugeiconsIcon
-                    icon={PlusSignIcon}
-                    size={16}
-                    className={sidebarHoverTextClass}
-                  />
-                  {!isCompact && (
-                    <span
-                      className={cn("flex-1 text-left", sidebarHoverTextClass)}
-                    >
-                      New chat
-                    </span>
-                  )}
-                </button>
-              )}
-              {onOpenHomeChatSession && (
-                <div className="w-full">
-                  <button
-                    type="button"
-                    onClick={() => setRecentChatsOpen((open) => !open)}
-                    aria-expanded={recentChatsOpen}
-                    aria-controls={recentChatsPanelId}
-                    aria-label="Recent chats"
-                    title={isCompact ? "Recent chats" : undefined}
-                    className={sidebarRowClass}
-                  >
-                    <HugeiconsIcon
-                      icon={Chat01Icon}
-                      size={16}
-                      className={sidebarHoverTextClass}
-                    />
-                    {!isCompact && (
-                      <span
-                        className={cn(
-                          "flex-1 text-left",
-                          sidebarHoverTextClass
-                        )}
-                      >
-                        Recent chats
-                      </span>
-                    )}
-                    <motion.span
-                      animate={{ rotate: recentChatsOpen ? 180 : 0 }}
-                      transition={
-                        reduceMotion
-                          ? { duration: 0 }
-                          : INTEGRATIONS_DROPDOWN_MOTION.caret
-                      }
-                      className={cn("flex shrink-0", sidebarHoverTextClass)}
-                    >
-                      <HugeiconsIcon icon={ChevronDown} size={12} />
-                    </motion.span>
-                  </button>
-                  <motion.div
-                    id={recentChatsPanelId}
-                    initial={false}
-                    aria-hidden={!recentChatsOpen}
-                    animate={
-                      recentChatsOpen
-                        ? {
-                            height: "auto",
-                            opacity: 1,
-                            marginTop: 0,
-                            visibility: "visible",
-                          }
-                        : {
-                            height: 0,
-                            opacity: 0,
-                            marginTop: 0,
-                            transitionEnd: {
-                              visibility: "hidden",
-                            },
-                          }
-                    }
-                    transition={
-                      reduceMotion
-                        ? { duration: 0 }
-                        : INTEGRATIONS_DROPDOWN_MOTION.panel
-                    }
-                    className="overflow-hidden"
-                  >
-                    <motion.div
-                      initial={false}
-                      animate={{
-                        y: recentChatsOpen ? 0 : -6,
-                        scale: recentChatsOpen ? 1 : 0.985,
-                      }}
-                      transition={
-                        reduceMotion
-                          ? { duration: 0 }
-                          : INTEGRATIONS_DROPDOWN_MOTION.content
-                      }
-                      className="space-y-0.5 pt-0.5"
-                    >
-                      {homeChatSessions.length === 0 ? (
-                        <p
-                          className={cn(
-                            "text-[13px] text-muted-foreground",
-                            isCompact
-                              ? "px-2 py-1 text-center"
-                              : "py-1 pl-9 pr-2.5"
-                          )}
-                        >
-                          No recent chats
-                        </p>
-                      ) : (
-                        homeChatSessions.map((session) => (
-                          <button
-                            key={session.id}
-                            type="button"
-                            tabIndex={recentChatsOpen ? 0 : -1}
-                            onClick={() => {
-                              onOpenHomeChatSession(session.id);
-                              setRecentChatsOpen(false);
-                            }}
-                            className={cn(
-                              "group sidebar-row-hover flex w-full items-center gap-2 rounded-md text-left",
-                              isCompact ? "justify-center px-2 py-1.5" : "py-1.5 pl-9 pr-2.5"
-                            )}
-                            title={session.title.trim() || "Untitled chat"}
-                          >
-                            <span
-                              className={cn(
-                                "min-w-0 flex-1 truncate transition-colors",
-                                sidebarHoverTextClass,
-                                isCompact && "text-[11px]"
-                              )}
-                            >
-                              {session.title.trim() || "Untitled chat"}
-                            </span>
-                            {!isCompact && (
-                              <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
-                                {formatRelativeTime(session.updatedAt)}
-                              </span>
-                            )}
-                          </button>
-                        ))
-                      )}
-                    </motion.div>
-                  </motion.div>
-                </div>
-              )}
-            </>
+            <SidebarChats
+              compact={isCompact}
+              open={recentChatsOpen}
+              onOpenChange={setRecentChatsOpen}
+              sessions={homeChatSessions}
+              activeSessionId={activeView === "home" && !selectedFolderId ? activeHomeSessionId : null}
+              onNewChat={onNewChat}
+              onOpenSession={onOpenHomeChatSession}
+            />
           )}
           {isSettingsView
             ? settingsNavItems.map(({ id, icon, label }) => {
@@ -1480,7 +1341,7 @@ export function SidebarMinimal({
                     </span>
                     <span className="text-[11px] text-muted-foreground">
                       {entitlement.currentTier === "starter"
-                        ? "Starter plan"
+                        ? "Free plan"
                         : `${getBillingTierLabel(targetBillingTier)} required for current team size`}
                     </span>
                   </div>
@@ -1689,21 +1550,4 @@ export function SidebarMinimal({
       )}
     </>
   );
-}
-
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }

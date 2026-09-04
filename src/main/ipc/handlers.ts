@@ -1,3 +1,4 @@
+import { registerDocumentHandlers } from "./documents";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -230,6 +231,7 @@ export function registerIpcHandlers(
     onWindowToggle?: () => void;
   }
 ): void {
+  registerDocumentHandlers(ipcHandlerRegistry, authService, () => storageService.getResolvedApiUrl());
   const activeChatRequests = new ChatRequestRegistry();
   const UI_PREFERENCES_KEY = "ui_preferences";
   const DEFAULT_UI_PREFERENCES: UiPreferences = {

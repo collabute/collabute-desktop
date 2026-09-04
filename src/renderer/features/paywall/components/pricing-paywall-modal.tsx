@@ -27,6 +27,7 @@ import {
   compareBillingTiers,
   getPaidBillingTier,
   isBillingTierSufficient,
+  TRIAL_DAYS,
 } from "@shared/lib/billing";
 import { OrgPermission, type BillingTier } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -278,7 +279,7 @@ export function PricingPaywallModal({
                   if (canManageBilling) {
                     const label =
                       currentTier === "starter"
-                        ? `Start 30-day ${plan.name} trial`
+                        ? `Start ${TRIAL_DAYS}-day ${plan.name} trial`
                         : `Upgrade to ${plan.name}`;
                     cta = (
                       <Button

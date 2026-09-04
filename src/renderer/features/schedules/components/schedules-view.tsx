@@ -1,5 +1,6 @@
+import { LoadingState } from "@renderer/components/ui/loading-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Add01Icon, LinerIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon } from "@hugeicons/core-free-icons";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
@@ -68,19 +69,12 @@ export function SchedulesView({
   if (isLoading) {
     return (
       <PageScrollLayout contentClassName="py-6 space-y-4">
-        <div className="flex flex-col items-center justify-center py-20">
-          <HugeiconsIcon
-            icon={LinerIcon}
-            size={24}
-            className="animate-spin text-muted-foreground"
-          />
-          <p className="mt-2 text-[13px] text-muted-foreground">Loading…</p>
-        </div>
+        <LoadingState label="Loading your routines…" rows={3} />
       </PageScrollLayout>
     );
   }
 
-  if (isError) {
+  if (isError && schedules.length === 0) {
     return (
       <PageScrollLayout contentClassName="py-6 space-y-4">
         <InlineNotice tone="error">
@@ -103,9 +97,9 @@ export function SchedulesView({
       <PageScrollLayout contentClassName="py-6 space-y-6 pb-24">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <h1 className="text-base font-medium text-foreground">Routines</h1>
+            <h1 className="ui-page-title">Routines</h1>
             <p className="max-w-md text-[13px] leading-relaxed text-muted-foreground">
-              Run a brief on your week, then keep the ones you want again.
+              Keep up with your work with briefs that run on your schedule.
             </p>
           </div>
           {onCreateSchedule ? (
@@ -116,7 +110,7 @@ export function SchedulesView({
               onClick={onCreateSchedule}
             >
               <HugeiconsIcon icon={Add01Icon} size={14} className="mr-1.5" />
-              New
+              New routine
             </Button>
           ) : null}
         </div>
@@ -140,13 +134,13 @@ export function SchedulesView({
             description={
               searchQuery
                 ? "No routines match this search."
-                : "Nothing running yet. Run one from Discover, then keep it."
+                : "Choose a routine from Discover to create your first brief."
             }
             action={
               searchQuery
                 ? undefined
                 : {
-                    label: "Browse Discover",
+                    label: "Explore routines",
                     onClick: () => setTabOverride("discover"),
                   }
             }

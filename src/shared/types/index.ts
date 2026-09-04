@@ -1119,6 +1119,7 @@ export interface ChatHistoryMessage {
 }
 
 export interface ChatRequest {
+  documentContext?: import("./documents").DocumentContext;
   message?: string;
   conversationId?: string;
   meetingId?: string;
@@ -1296,6 +1297,16 @@ export type TaskListChatStreamEvent = ChatStreamEvent;
 export type TaskListChatMessage = TaskChatMessage;
 
 export const IPC_CHANNELS = {
+  DOCUMENTS_CAPABILITIES: "documents:capabilities",
+  DOCUMENTS_LIST: "documents:list",
+  DOCUMENTS_GET: "documents:get",
+  DOCUMENTS_CONTEXT: "documents:context",
+  DOCUMENTS_UPLOAD: "documents:upload",
+  DOCUMENTS_PROGRESS: "documents:progress",
+  DOCUMENTS_RETRY: "documents:retry",
+  DOCUMENTS_UPDATE: "documents:update",
+  DOCUMENTS_DELETE: "documents:delete",
+  DOCUMENTS_DOWNLOAD: "documents:download",
   // Meeting lifecycle
   MEETING_CREATE: "meeting:create",
   MEETING_START: "meeting:start",

@@ -1,10 +1,10 @@
+import { LoadingState } from "@renderer/components/ui/loading-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   CalendarClockIcon,
   Delete02Icon,
   CheckmarkCircle01Icon,
   File01Icon,
-  LinerIcon,
   NineCircleIcon,
   RotateClockwiseIcon,
   TramIcon,
@@ -357,7 +357,12 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
     id: string;
     message: string;
   } | null>(null);
-  const { data: notifications = [], isLoading } = useInboxNotifications({
+  const {
+    data: notifications = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useInboxNotifications({
     unreadOnly: filter === "unread",
   });
   const { data: unreadCount = 0 } = useInboxUnreadCount();
@@ -453,7 +458,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
 
   return (
     <PageScrollLayout>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
           tabs={tabs}
           activeTab={filter}
@@ -475,15 +480,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
       <div>
         {filter === "slack" ? (
           isSlackLoading ? (
-            <div className="flex flex-col items-center justify-center py-16">
-              <HugeiconsIcon
-                icon={LinerIcon}
-                className="w-8 h-8 animate-spin text-muted-foreground"
-              />
-              <p className="mt-3 text-sm text-muted-foreground">
-                Loading Slack suggestions...
-              </p>
-            </div>
+            <LoadingState label="Loading Slack suggestions…" />
           ) : slackSuggestions.length === 0 ? (
             <EmptyState
               icon={TramIcon}
@@ -701,15 +698,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
           )
         ) : filter === "teams" ? (
           isTeamsLoading ? (
-            <div className="flex flex-col items-center justify-center py-16">
-              <HugeiconsIcon
-                icon={LinerIcon}
-                className="w-8 h-8 animate-spin text-muted-foreground"
-              />
-              <p className="mt-3 text-sm text-muted-foreground">
-                Loading Teams suggestions...
-              </p>
-            </div>
+            <LoadingState label="Loading Teams suggestions…" />
           ) : teamsSuggestions.length === 0 ? (
             <EmptyState
               icon={TramIcon}
@@ -825,15 +814,18 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
             </section>
           )
         ) : isLoading ? (
-          <div className="flex flex-col items-center justify-center py-16">
-            <HugeiconsIcon
-              icon={LinerIcon}
-              className="w-8 h-8 animate-spin text-muted-foreground"
-            />
-            <p className="mt-3 text-sm text-muted-foreground">
-              Loading notifications...
-            </p>
-          </div>
+          <LoadingState label="Loading notifications…" />
+        ) : isError && notifications.length === 0 ? (
+          <InlineNotice tone="error">
+            <p>Updates could not be loaded.</p>
+            <button
+              type="button"
+              className="mt-2 font-medium underline underline-offset-4"
+              onClick={() => void refetch()}
+            >
+              Try again
+            </button>
+          </InlineNotice>
         ) : notifications.length === 0 ? (
           <EmptyState
             icon={TramIcon}

@@ -187,6 +187,7 @@ import type { AppEnvironmentInfo } from "../lib/release-environment";
 type UnsubscribeFn = () => void;
 
 export interface CollabuteAPI {
+  documents: import("./documents").DocumentsBridge;
   permissions: {
     check: () => Promise<PermissionState>;
     request: (type: PermissionType) => Promise<PermissionStatus>;

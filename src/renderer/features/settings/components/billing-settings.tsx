@@ -23,10 +23,13 @@ import {
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
 import {
+  getBillableSeats,
   getBillingIntervalLabel,
+  getBillingTierLabel,
   getDefaultPaidTier,
   getPaidBillingTier,
   getPaidTierPrice,
+  TRIAL_DAYS,
 } from "@shared/lib/billing";
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
 
@@ -38,24 +41,14 @@ function formatDate(dateStr: string): string {
   });
 }
 
-function getBillingPageTierLabel(
-  tier: "starter" | "teams" | "businesses"
-): string {
-  switch (tier) {
-    case "teams":
-      return "Teams";
-    case "businesses":
-      return "Businesses";
-    default:
-      return "Starter";
-  }
-}
+const getBillingPageTierLabel = getBillingTierLabel;
 
 function getBillingPagePriceLabel(
   tier: "teams" | "businesses",
   interval: BillingInterval
 ): string {
-  return `$${getPaidTierPrice(tier, interval)}`;
+  const price = getPaidTierPrice(tier, interval);
+  return interval === "annual" ? `$${price}/seat/yr` : `$${price}/seat/mo`;
 }
 
 export function BillingSettings() {
@@ -107,19 +100,23 @@ export function BillingSettings() {
     100,
     Math.round((aiUsed / Math.max(aiLimit, 1)) * 100)
   );
+  const billableSeats = getBillableSeats(pricingTier, billingTeamSize);
+  const billedSeats = status?.seatQuantity ?? entitlement?.seats?.purchased;
   const ctaLabel = isPastDue
     ? "Update billing"
     : currentTier === "starter"
-      ? `Subscribe to ${targetTierLabel}`
+      ? `Start ${targetTierLabel} trial`
       : requiresPlanUpgrade && currentTier !== targetTier
         ? `Upgrade to ${targetTierLabel}`
         : "Manage plan";
   const ctaDescription =
     currentTier === "starter"
-      ? "Starter plan with usage limits"
-      : currentTier === "teams"
-        ? "Flat pricing for 2-4 reserved members"
-        : "Flat pricing for 5+ reserved members";
+      ? `Free plan · 1 seat · ${TRIAL_DAYS}-day ${targetTierLabel} trial, no card needed`
+      : status?.legacyPricing
+        ? "Legacy flat-rate plan · seats are not billed individually"
+        : billedSeats
+          ? `Per seat · ${billedSeats} ${billedSeats === 1 ? "seat" : "seats"} billed · new members are added automatically`
+          : "Per seat · new members are added automatically";
   const currentPlanIntervalLabel =
     currentTier === "starter"
       ? "Choose monthly or yearly billing for your next plan."
@@ -320,7 +317,7 @@ export function BillingSettings() {
                         ].join(" ")}
                         onClick={() => setBillingInterval(interval)}
                       >
-                        {`${interval === "annual" ? "Yearly" : "Monthly"} ${getBillingPagePriceLabel(pricingTier, interval)}`}
+                        {`${interval === "annual" ? "Yearly" : "Monthly"} ${getBillingPagePriceLabel(pricingTier, interval)} × ${billableSeats}`}
                       </button>
                     );
                   })}

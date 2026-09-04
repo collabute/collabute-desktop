@@ -167,26 +167,182 @@ export function formatRelativeTime(iso: string | null | undefined): string {
   return formatShortDateTime(iso);
 }
 
-const PENDING_RUN_STALE_MS = 20 * 60 * 1000;
+/** "Run now" should start within seconds; scheduled runs get slack for worker lag. */
+const MANUAL_PENDING_STALE_MS = 2 * 60 * 1000;
+const SCHEDULED_PENDING_STALE_MS = 20 * 60 * 1000;
 const RUNNING_RUN_STALE_MS = 2 * 60 * 60 * 1000;
+const MANUAL_RUN_TOLERANCE_MS = 60 * 1000;
+
+export type RunLifecycle = Pick<
+  ScheduleRun,
+  "status" | "startedAt" | "completedAt" | "updatedAt" | "createdAt" | "scheduledFor"
+>;
+
+export function isFailedRunStatus(status: string): boolean {
+  return status === "failed" || status === "error";
+}
+
+export function isCompletedRunStatus(status: string): boolean {
+  return status === "completed" || status === "success";
+}
+
+export function isActiveRunStatus(status: string): boolean {
+  return status === "pending" || status === "running" || status === "in_progress";
+}
+
+/** A "Run now" run is scheduled for the moment it was created. */
+export function isManualRun(
+  run: Pick<ScheduleRun, "scheduledFor" | "createdAt">
+): boolean {
+  const gap = Math.abs(Date.parse(run.scheduledFor) - Date.parse(run.createdAt));
+  return !Number.isNaN(gap) && gap < MANUAL_RUN_TOLERANCE_MS;
+}
 
 export function isScheduleRunInFlight(
-  run: Pick<
-    ScheduleRun,
-    "status" | "startedAt" | "completedAt" | "updatedAt" | "createdAt"
-  > | null | undefined,
+  run: RunLifecycle | null | undefined,
   now = Date.now()
 ): boolean {
   if (!run || run.completedAt) return false;
-  if (run.status !== "pending" && run.status !== "running") return false;
+  if (!isActiveRunStatus(run.status)) return false;
 
   const stamp = run.startedAt ?? run.updatedAt ?? run.createdAt;
   const ts = Date.parse(stamp);
   if (Number.isNaN(ts)) return false;
 
   const maxAgeMs =
-    run.status === "running" ? RUNNING_RUN_STALE_MS : PENDING_RUN_STALE_MS;
+    run.status === "pending"
+      ? isManualRun(run)
+        ? MANUAL_PENDING_STALE_MS
+        : SCHEDULED_PENDING_STALE_MS
+      : RUNNING_RUN_STALE_MS;
   return now - ts < maxAgeMs;
+}
+
+/** Active run that exceeded the in-flight window without finishing. */
+export function isScheduleRunStale(
+  run: RunLifecycle | null | undefined,
+  now = Date.now()
+): boolean {
+  if (!run || run.completedAt) return false;
+  if (!isActiveRunStatus(run.status)) return false;
+  return !isScheduleRunInFlight(run, now);
+}
+
+/**
+ * "Completed" (not "Delivered"): the run only tells us the brief was produced.
+ * Delivery receipts are not part of the run record.
+ */
+export function getRunStatusLabel(status: string, stale = false): string {
+  if (isCompletedRunStatus(status)) return "Completed";
+  if (isFailedRunStatus(status)) return "Failed";
+  switch (status) {
+    case "pending":
+      return stale ? "Not started" : "Queued";
+    case "running":
+    case "in_progress":
+      return stale ? "Taking longer than usual" : "Running";
+    case "partial":
+      return "Partially completed";
+    default:
+      return status;
+  }
+}
+
+/** The moment a run's row should be dated by. */
+export function getRunTimestampIso(run: RunLifecycle): string {
+  return run.completedAt ?? run.startedAt ?? run.createdAt;
+}
+
+export function getDeliveryChannels(delivery: unknown): string[] {
+  const flags =
+    delivery && typeof delivery === "object"
+      ? (delivery as {
+          inbox?: boolean;
+          email?: boolean;
+          slack?: boolean;
+          imessage?: boolean;
+        })
+      : { inbox: true };
+
+  const channels: string[] = [];
+  if (flags.inbox !== false) channels.push("Inbox");
+  if (flags.imessage === true) channels.push("iMessage");
+  if (flags.email === true) channels.push("Email");
+  if (flags.slack === true) channels.push("Slack");
+  return channels.length > 0 ? channels : ["Inbox"];
+}
+
+/** Header timing line. Pause state is carried by the badge, never repeated here. */
+export function formatScheduleTiming(
+  schedule: Pick<
+    Schedule,
+    "scheduleSpec" | "timezone" | "nextRunAt" | "lastRunAt" | "status"
+  >
+): string {
+  const spec = schedule.scheduleSpec;
+  if (spec.type === "once") {
+    const finished = schedule.status === "completed" || !schedule.nextRunAt;
+    if (finished && schedule.lastRunAt) {
+      return `Ran ${formatShortDateTime(schedule.lastRunAt, schedule.timezone)}`;
+    }
+    return `Runs once · ${formatShortDateTime(spec.runAt, schedule.timezone)}`;
+  }
+  const cadence = formatScheduleSpec(spec, schedule.timezone);
+  if (!schedule.nextRunAt || schedule.status !== "active") return cadence;
+  return `${cadence} · Next ${formatShortDateTime(schedule.nextRunAt, schedule.timezone)}`;
+}
+
+/** Schedule status folded together with last-run health for the header badge. */
+export type ScheduleHealth = ScheduleStatus | "attention";
+
+export function getScheduleHealth(
+  schedule: Pick<Schedule, "status">,
+  latestRun: RunLifecycle | null | undefined,
+  now = Date.now()
+): ScheduleHealth {
+  if (schedule.status !== "active" || !latestRun) return schedule.status;
+  if (isFailedRunStatus(latestRun.status)) return "attention";
+  if (isScheduleRunStale(latestRun, now)) return "attention";
+  return "active";
+}
+
+/** What the status card should say; null when the latest run completed and the brief speaks for itself. */
+export type RoutineStatusKind =
+  | "queuing"
+  | "preparing"
+  | "stuck"
+  | "failed"
+  | "empty";
+
+export function getRoutineStatus(
+  latestRun: RunLifecycle | null | undefined,
+  runNowPending: boolean,
+  now = Date.now()
+): RoutineStatusKind | null {
+  if (runNowPending) return "queuing";
+  if (!latestRun) return "empty";
+  if (isActiveRunStatus(latestRun.status)) {
+    return isScheduleRunInFlight(latestRun, now) ? "preparing" : "stuck";
+  }
+  if (isFailedRunStatus(latestRun.status)) return "failed";
+  return null;
+}
+
+export function formatHistoryGroupLabel(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+  if (sameDay(date, now)) return "Today";
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(date, yesterday)) return "Yesterday";
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(date);
 }
 
 export function formatNextRunLabel(
@@ -205,7 +361,7 @@ export function formatNextRunLabel(
   return `Next run ${formatShortDateTime(schedule.nextRunAt, schedule.timezone)}`;
 }
 
-export function getScheduleStatusLabel(status: ScheduleStatus | string): string {
+export function getScheduleStatusLabel(status: ScheduleHealth | string): string {
   switch (status) {
     case "active":
       return "Active";
@@ -215,25 +371,24 @@ export function getScheduleStatusLabel(status: ScheduleStatus | string): string 
       return "Completed";
     case "failed":
       return "Failed";
+    case "attention":
+      return "Needs attention";
     default:
       return status;
   }
 }
 
-export function getScheduleStatusToneClass(
-  status: ScheduleStatus | string
-): string {
+/** Being on is the default state, so "active" stays neutral; colour is reserved for problems. */
+export function getScheduleStatusToneClass(status: ScheduleHealth | string): string {
   switch (status) {
-    case "active":
-      return "bg-emerald-500/10 text-emerald-400 border-emerald-500/30";
-    case "paused":
-      return "bg-amber-500/10 text-amber-400 border-amber-500/30";
-    case "completed":
-      return "bg-sky-500/10 text-sky-400 border-sky-500/30";
+    case "attention":
+      return "border-warning/30 bg-warning/10 text-warning";
     case "failed":
-      return "bg-red-500/10 text-red-400 border-red-500/30";
+      return "border-destructive/25 bg-destructive/10 text-destructive";
+    case "paused":
+      return "border-border bg-muted/40 text-muted-foreground";
     default:
-      return "bg-muted text-muted-foreground border-border";
+      return "border-border text-muted-foreground";
   }
 }
 
@@ -241,20 +396,11 @@ export function getScheduleKindLabel(kind: ScheduleKind | string): string {
   return kind === "RECURRING" ? "Recurring" : "One-shot";
 }
 
-export function getRunStatusToneClass(status: string): string {
-  switch (status) {
-    case "completed":
-    case "success":
-      return "text-emerald-400";
-    case "failed":
-    case "error":
-      return "text-red-400";
-    case "running":
-    case "in_progress":
-      return "text-sky-400";
-    default:
-      return "text-muted-foreground";
-  }
+export function getRunStatusToneClass(status: string, stale = false): string {
+  if (stale) return "text-warning";
+  if (isCompletedRunStatus(status)) return "text-success";
+  if (isFailedRunStatus(status)) return "text-destructive";
+  return "text-muted-foreground";
 }
 
 export function extractRunReport(output: unknown): string | null {
@@ -300,21 +446,5 @@ export function formatScheduleSource(
 }
 
 export function formatScheduleDelivery(delivery: unknown): string {
-  const flags =
-    delivery && typeof delivery === "object"
-      ? (delivery as {
-          inbox?: boolean;
-          email?: boolean;
-          slack?: boolean;
-          imessage?: boolean;
-        })
-      : { inbox: true };
-
-  const channels: string[] = [];
-  if (flags.inbox !== false) channels.push("Inbox");
-  if (flags.imessage === true) channels.push("iMessage");
-  if (flags.email === true) channels.push("Email");
-  if (flags.slack === true) channels.push("Slack");
-
-  return channels.length > 0 ? channels.join(" · ") : "Inbox";
+  return getDeliveryChannels(delivery).join(" · ");
 }

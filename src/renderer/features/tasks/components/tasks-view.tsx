@@ -1,4 +1,5 @@
-import { HugeiconsIcon, SpinnerIcon } from "@renderer/lib/hugeicons";
+import { LoadingState as ContentLoadingState } from "@renderer/components/ui/loading-state";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   CheckmarkCircle01Icon,
   NineCircleIcon,
@@ -179,8 +180,7 @@ export function TasksView({
   );
   const syncErrorMessage = syncStatus?.lastSyncError ?? null;
   const { data: pendingSuggestionCount = 0 } = usePendingSuggestionCount();
-  const taskProviderLabel =
-    getTaskProviderDisplay(activeProviderType).name;
+  const taskProviderLabel = getTaskProviderDisplay(activeProviderType).name;
 
   const taskTabs = useMemo<TabItem<TasksPageTab>[]>(
     () => [
@@ -348,10 +348,11 @@ export function TasksView({
 
   // ── Determine what to show ───────────────────────────────────
   const showLoadingState = tasksLoading && tasks.length === 0;
-  const showProviderLoading = isProviderStatusLoading && !isTaskProviderConnected;
+  const showProviderLoading =
+    isProviderStatusLoading && !isTaskProviderConnected;
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-background">
+    <div className="ui-page-enter relative flex h-full min-h-0 min-w-0 flex-col bg-background">
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className={cn(PAGE_CONTENT_CLASS, "pb-20")}>
           <div className="mb-4 flex justify-center">
@@ -374,9 +375,9 @@ export function TasksView({
               {needsExternalIntegration ? (
                 <InlineNotice tone="warning">
                   Your organization prefers{" "}
-                  {getTaskProviderDisplay(taskDestination).name} for tasks. Connect
-                  it in Settings to send approved action items there instead of
-                  Collabute.
+                  {getTaskProviderDisplay(taskDestination).name} for tasks.
+                  Connect it in Settings to send approved action items there
+                  instead of Collabute.
                 </InlineNotice>
               ) : null}
               {!isNativeTasks ? (
@@ -428,10 +429,7 @@ export function TasksView({
                 pills={activePills}
                 onClearAll={clearAllFilters}
               />
-              <p
-                className="text-xs text-muted-foreground"
-                aria-live="polite"
-              >
+              <p className="text-xs text-muted-foreground" aria-live="polite">
                 {countSummary}
               </p>
             </div>
@@ -454,75 +452,78 @@ export function TasksView({
           ) : null}
 
           {activeTab === "tasks" ? (
-          <div className="w-full space-y-2">
-          {showLoadingState ? (
-            <LoadingState message="Loading tasks..." />
-          ) : showProviderLoading ? (
-            <LoadingState message="Checking task provider connection..." />
-          ) : tasksGate && tasks.length === 0 ? (
-            <TasksGatedState
-              onViewPlans={() =>
-                openPaywall({ ...tasksGate, source: "tasks-view" })
-              }
-            />
-          ) : tasksError && tasks.length === 0 ? (
-            <TasksErrorState
-              message={
-                tasksErrorDetail instanceof Error
-                  ? tasksErrorDetail.message
-                  : "Failed to load tasks"
-              }
-              onRetry={() => refetchTasks()}
-            />
-          ) : tasks.length === 0 ? (
-            isNativeTasks ? (
-              <TasksEmptyState
-                icon={CheckmarkCircle01Icon}
-                title="No tasks yet"
-                description="Approved action items will appear here."
-              />
-            ) : isSyncing || (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
-              <TasksSyncingSkeleton />
-            ) : (
-              <TasksEmptyState
-                icon={CheckmarkCircle01Icon}
-                title="No tasks found"
-                description={
-                  syncErrorMessage ??
-                  `Tasks from ${taskProviderLabel} will appear here after syncing`
-                }
-              />
-            )
-          ) : visibleTasks.length === 0 ? (
-            <TasksEmptyState
-              icon={CheckmarkCircle01Icon}
-              title="No matching tasks"
-              description="Try changing filters or search keywords"
-            />
-          ) : (
-            <>
-              <UnifiedTaskList
-                groupedTasks={groupedTasks}
-                collapsedGroups={collapsedGroups}
-                onToggleGroup={toggleGroup}
-                onSelectTask={onSelectTask}
-                onSettingsClick={onSettingsClick}
-              />
-              {hasMoreTasksToLoad ? (
-                <div className="flex justify-center pt-4">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fetchNextPage()}
-                    disabled={isFetchingNextPage}
-                  >
-                    {isFetchingNextPage ? "Loading..." : "Load more tasks"}
-                  </Button>
-                </div>
-              ) : null}
-            </>
-          )}
-          </div>
+            <div className="w-full space-y-2">
+              {showLoadingState ? (
+                <LoadingState message="Loading your tasks…" />
+              ) : showProviderLoading ? (
+                <LoadingState message="Checking your task connection…" />
+              ) : tasksGate && tasks.length === 0 ? (
+                <TasksGatedState
+                  onViewPlans={() =>
+                    openPaywall({ ...tasksGate, source: "tasks-view" })
+                  }
+                />
+              ) : tasksError && tasks.length === 0 ? (
+                <TasksErrorState
+                  message={
+                    tasksErrorDetail instanceof Error
+                      ? tasksErrorDetail.message
+                      : "Failed to load tasks"
+                  }
+                  onRetry={() => refetchTasks()}
+                />
+              ) : tasks.length === 0 ? (
+                isNativeTasks ? (
+                  <TasksEmptyState
+                    icon={CheckmarkCircle01Icon}
+                    title="No tasks yet"
+                    description="Approved action items will appear here."
+                  />
+                ) : isSyncing ||
+                  (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
+                  <TasksSyncingSkeleton />
+                ) : (
+                  <TasksEmptyState
+                    icon={CheckmarkCircle01Icon}
+                    title="No tasks found"
+                    description={
+                      syncErrorMessage ??
+                      `Tasks from ${taskProviderLabel} will appear here after syncing`
+                    }
+                  />
+                )
+              ) : visibleTasks.length === 0 ? (
+                <TasksEmptyState
+                  icon={CheckmarkCircle01Icon}
+                  title="No matching tasks"
+                  description="Try changing filters or search keywords"
+                />
+              ) : (
+                <>
+                  <UnifiedTaskList
+                    groupedTasks={groupedTasks}
+                    collapsedGroups={collapsedGroups}
+                    onToggleGroup={toggleGroup}
+                    onSelectTask={onSelectTask}
+                    onSettingsClick={onSettingsClick}
+                  />
+                  {hasMoreTasksToLoad ? (
+                    <div className="flex justify-center pt-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fetchNextPage()}
+                        disabled={isFetchingNextPage}
+                      >
+                        {isFetchingNextPage
+                          ? "Loading more tasks…"
+                          : "Load more tasks"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
           ) : null}
         </div>
       </div>
@@ -541,12 +542,7 @@ export function TasksView({
 /* ─── State Components ──────────────────────────────────── */
 
 function LoadingState({ message }: { message: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <SpinnerIcon size={24} className="animate-spin text-muted-foreground" />
-      <p className="mt-3 text-base text-muted-foreground">{message}</p>
-    </div>
-  );
+  return <ContentLoadingState label={message} />;
 }
 
 function TasksEmptyState({

@@ -44,7 +44,7 @@ export function SearchCommandDialog({
   onViewAll,
 }: SearchCommandDialogProps) {
   const [query, setQuery] = useState("");
-  const { data, isLoading } = useMeetings();
+  const { data, isLoading, isError, refetch } = useMeetings();
   const meetings = data?.meetings ?? [];
 
   useEffect(() => {
@@ -69,14 +69,14 @@ export function SearchCommandDialog({
         );
       })
       .sort((a, b) => {
-      const dateA = new Date(
-        a.actualEnd || a.actualStart || a.createdAt
-      ).getTime();
-      const dateB = new Date(
-        b.actualEnd || b.actualStart || b.createdAt
-      ).getTime();
-      return dateB - dateA;
-    });
+        const dateA = new Date(
+          a.actualEnd || a.actualStart || a.createdAt
+        ).getTime();
+        const dateB = new Date(
+          b.actualEnd || b.actualStart || b.createdAt
+        ).getTime();
+        return dateB - dateA;
+      });
   }, [meetings, query]);
 
   useEffect(() => {
@@ -114,16 +114,34 @@ export function SearchCommandDialog({
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput
-        placeholder="Search meetings... ⌘K"
+        aria-label="Search meetings"
+        placeholder="Search meetings…"
         value={query}
         onValueChange={setQuery}
       />
       <CommandList>
-        <CommandEmpty>No meetings found.</CommandEmpty>
+        {!isLoading && !isError && (
+          <CommandEmpty>No matching meetings. Try another title.</CommandEmpty>
+        )}
+        {isError && !data && (
+          <div role="alert" className="p-4 text-sm text-muted-foreground">
+            Meetings could not be loaded.{" "}
+            <button
+              type="button"
+              className="font-medium underline underline-offset-4"
+              onClick={() => void refetch()}
+            >
+              Try again
+            </button>
+          </div>
+        )}
         <CommandGroup heading="Meetings">
           {isLoading ? (
-            <div className="py-6 text-center text-sm text-muted-foreground">
-              Loading...
+            <div
+              role="status"
+              className="py-6 text-center text-sm text-muted-foreground"
+            >
+              Loading your meetings…
             </div>
           ) : (
             sortedMeetings.slice(0, 10).map((meeting) => {

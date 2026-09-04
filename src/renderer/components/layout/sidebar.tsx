@@ -5,6 +5,7 @@ import {
   CheckmarkCircle01Icon,
   CustomerSupportIcon,
   Folder01Icon,
+  File01Icon,
   GearsIcon,
   Home01Icon,
   Plug01Icon,
@@ -30,6 +31,7 @@ import type {
 
 type ActiveView =
   | "home"
+  | "documents"
   | "meetings"
   | "tasks"
   | "schedules"
@@ -287,6 +289,14 @@ export function Sidebar({
             {activeView === "home" && (
               <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewChange("documents")}
+            className={cn("w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-base transition-colors", activeView === "documents" ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}
+          >
+            <HugeiconsIcon icon={File01Icon} className="w-4 h-4" />
+            Documents
           </button>
           <button
             onClick={() => onViewChange("meetings")}

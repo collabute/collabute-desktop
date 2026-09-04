@@ -71,7 +71,7 @@ export function SettingsView({
   }, [activeTab]);
 
   return (
-    <div className="flex flex-col h-full bg-background">
+    <div className="ui-page-enter flex min-w-0 flex-col h-full bg-background">
       {/* Content */}
       <div
         className="flex-1 overflow-y-auto"
@@ -79,7 +79,7 @@ export function SettingsView({
         id={`settings-panel-${activeTab}`}
         aria-labelledby={`settings-tab-${activeTab}`}
       >
-        <div className="mx-auto w-full max-w-2xl p-6">
+        <div className="mx-auto w-full max-w-2xl px-4 py-5 sm:p-6 lg:py-8">
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
           {activeTab === "notifications" && <NotificationsSettings />}

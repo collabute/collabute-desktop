@@ -31,7 +31,7 @@ export function EmptyState({
   }
 
   const iconClassName = isCompact
-    ? "text-muted-foreground/60"
+    ? "text-muted-foreground"
     : "text-muted-foreground";
 
   return (
@@ -39,7 +39,7 @@ export function EmptyState({
       className={
         isCompact
           ? "flex flex-col items-center py-4 text-center px-2"
-          : "flex flex-col items-center justify-center py-16"
+          : "flex flex-col items-center justify-center px-4 py-12 sm:py-16"
       }
     >
       {icon && (
@@ -47,7 +47,7 @@ export function EmptyState({
           className={
             isCompact
               ? "mb-2"
-              : "w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4"
+              : "w-12 h-12 rounded-2xl bg-muted flex items-center justify-center mb-4"
           }
         >
           {isSvgIcon ? (
@@ -70,8 +70,8 @@ export function EmptyState({
         <h3
           className={
             isCompact
-              ? "text-[11px] text-muted-foreground mb-3 leading-relaxed"
-              : "text-lg font-medium text-foreground mb-1"
+              ? "text-[13px] text-muted-foreground mb-3 leading-relaxed"
+              : "text-base font-medium text-foreground mb-1"
           }
         >
           {title}
@@ -81,7 +81,7 @@ export function EmptyState({
         <p
           className={
             isCompact
-              ? "text-[11px] text-muted-foreground mb-3"
+              ? "text-[13px] text-muted-foreground mb-3"
               : "text-sm text-muted-foreground text-center max-w-sm"
           }
         >
@@ -92,7 +92,7 @@ export function EmptyState({
         <button
           type="button"
           onClick={action.onClick}
-          className="px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-[12px] font-medium rounded-md transition-colors"
+          className="px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-[13px] font-medium rounded-[var(--radius-control)] transition-colors"
         >
           {action.label}
         </button>

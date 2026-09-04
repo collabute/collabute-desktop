@@ -4,16 +4,18 @@ import {
   ArrowUp01Icon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
+  Clock01Icon,
   Delete02Icon,
+  InboxIcon,
   LinerIcon,
   PauseIcon,
   PlayIcon,
-  RotateClockwiseIcon,
 } from "@hugeicons/core-free-icons";
 import { useMemo, useState } from "react";
 import type { RecordingState, ScheduleRun } from "@shared/types";
 import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import {
+  useCancelScheduleRun,
   useRunScheduleNow,
   useSchedule,
   useScheduleRuns,
@@ -24,16 +26,24 @@ import { getRoutineThumbSrc } from "@renderer/features/schedules/lib/routine-cov
 import {
   extractRunReport,
   extractRunReportPreview,
+  formatHistoryGroupLabel,
   formatRelativeTime,
-  formatScheduleDelivery,
   formatScheduleSource,
-  formatScheduleSpec,
+  formatScheduleTiming,
   formatShortDateTime,
   formatTrustMode,
+  getDeliveryChannels,
+  getRoutineStatus,
+  getRunStatusLabel,
   getRunStatusToneClass,
+  getRunTimestampIso,
+  getScheduleHealth,
   getScheduleKindLabel,
   getScheduleStatusLabel,
   getScheduleStatusToneClass,
+  isCompletedRunStatus,
+  isFailedRunStatus,
+  isScheduleRunStale,
 } from "@renderer/features/schedules/lib/schedule-display";
 import { cn } from "@renderer/lib/utils";
 import { Badge } from "@renderer/components/ui/badge";
@@ -49,6 +59,7 @@ import {
 } from "@renderer/features/tasks/components/task-detail-layout";
 import { DeleteScheduleDialog } from "./delete-schedule-dialog";
 import { RoutineBrief } from "./routine-brief";
+import { RoutineStatusCard } from "./routine-status-card";
 import { ScheduleDetailAiBar } from "./schedule-detail-ai-bar";
 
 interface ScheduleDetailProps {
@@ -57,24 +68,51 @@ interface ScheduleDetailProps {
   onBack: () => void;
   onDeleted?: () => void;
   onOpenMeeting?: (meetingId: string) => void;
+  onOpenInbox?: () => void;
   onRedirectToHomeChat: RedirectToHomeChatHandler;
   recording?: RecordingState | null;
   onStartRecording?: () => void;
   onStopRecording?: () => void;
 }
 
-function groupRunsByDate(runs: ScheduleRun[]): Array<{ label: string; runs: ScheduleRun[] }> {
+function sortNewestFirst(runs: ScheduleRun[]): ScheduleRun[] {
+  return [...runs].sort(
+    (a, b) =>
+      Date.parse(getRunTimestampIso(b)) - Date.parse(getRunTimestampIso(a))
+  );
+}
+
+function groupRunsByDay(runs: ScheduleRun[]): Array<{ label: string; runs: ScheduleRun[] }> {
   const groups = new Map<string, ScheduleRun[]>();
   for (const run of runs) {
-    const key = formatShortDateTime(run.scheduledFor).split(",")[0] ?? "Unknown";
-    const bucket = groups.get(key) ?? [];
-    bucket.push(run);
-    groups.set(key, bucket);
+    const label = formatHistoryGroupLabel(getRunTimestampIso(run));
+    groups.set(label, [...(groups.get(label) ?? []), run]);
   }
   return Array.from(groups.entries()).map(([label, bucket]) => ({
     label,
     runs: bucket,
   }));
+}
+
+function RunStatusIcon({ run, stale }: { run: ScheduleRun; stale: boolean }) {
+  if (isCompletedRunStatus(run.status)) {
+    return (
+      <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} className="text-success" />
+    );
+  }
+  if (isFailedRunStatus(run.status)) {
+    return <HugeiconsIcon icon={Cancel01Icon} size={16} className="text-destructive" />;
+  }
+  if (stale) {
+    return <HugeiconsIcon icon={Clock01Icon} size={16} className="text-warning" />;
+  }
+  return (
+    <HugeiconsIcon
+      icon={LinerIcon}
+      size={16}
+      className="animate-spin text-muted-foreground"
+    />
+  );
 }
 
 function RunHistoryRow({
@@ -85,63 +123,45 @@ function RunHistoryRow({
   highlighted?: boolean;
 }) {
   const preview = extractRunReportPreview(run.output);
-  const isFailed = run.status === "failed" || run.status === "error";
-  const isCompleted = run.status === "completed" || run.status === "success";
+  const stale = isScheduleRunStale(run);
+  const timestampIso = getRunTimestampIso(run);
 
   return (
     <div
       className={cn(
-        "rounded-lg border px-3 py-3",
-        highlighted && "ring-2 ring-primary/40",
-        isFailed ? "border-red-500/20 bg-red-500/5" : "border-border/60 bg-muted/10"
+        "flex items-start gap-3 rounded-lg border border-border/60 bg-muted/10 px-3 py-3",
+        highlighted && "ring-2 ring-primary/40"
       )}
     >
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 shrink-0">
-          {isCompleted ? (
-            <HugeiconsIcon
-              icon={CheckmarkCircle01Icon}
-              size={16}
-              className="text-emerald-400"
-            />
-          ) : isFailed ? (
-            <HugeiconsIcon
-              icon={Cancel01Icon}
-              size={16}
-              className="text-red-400"
-            />
-          ) : (
-            <HugeiconsIcon
-              icon={RotateClockwiseIcon}
-              size={16}
-              className="text-sky-400"
-            />
-          )}
+      <div className="mt-0.5 shrink-0" aria-hidden="true">
+        <RunStatusIcon run={run} stale={stale} />
+      </div>
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <p
+            className={cn(
+              "text-[13px] font-medium",
+              getRunStatusToneClass(run.status, stale)
+            )}
+          >
+            {getRunStatusLabel(run.status, stale)}
+          </p>
+          <time
+            dateTime={timestampIso}
+            title={formatShortDateTime(timestampIso)}
+            className="text-[11px] tabular-nums text-muted-foreground"
+          >
+            {formatRelativeTime(timestampIso)}
+          </time>
         </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p
-              className={cn(
-                "text-[12px] font-medium capitalize",
-                getRunStatusToneClass(run.status)
-              )}
-            >
-              {run.status}
-            </p>
-            <span className="text-[10px] text-muted-foreground">
-              {formatShortDateTime(run.completedAt ?? run.scheduledFor)}
-              {run.completedAt ? ` · ${formatRelativeTime(run.completedAt)}` : ""}
-            </span>
-          </div>
-          {preview ? (
-            <p className="line-clamp-3 whitespace-pre-wrap text-[11px] leading-relaxed text-muted-foreground">
-              {preview}
-            </p>
-          ) : null}
-          {run.error ? (
-            <p className="text-[11px] text-red-400">{run.error}</p>
-          ) : null}
-        </div>
+        {preview ? (
+          <p className="line-clamp-2 whitespace-pre-wrap text-[12px] leading-relaxed text-muted-foreground">
+            {preview}
+          </p>
+        ) : null}
+        {run.error ? (
+          <p className="text-[12px] text-destructive">{run.error}</p>
+        ) : null}
       </div>
     </div>
   );
@@ -153,6 +173,7 @@ export function ScheduleDetail({
   onBack,
   onDeleted,
   onOpenMeeting,
+  onOpenInbox,
   onRedirectToHomeChat,
   recording,
   onStartRecording,
@@ -162,23 +183,20 @@ export function ScheduleDetail({
   const { data: runs = [], isLoading: runsLoading } = useScheduleRuns(scheduleId);
   const updateSchedule = useUpdateSchedule();
   const runNow = useRunScheduleNow();
+  const cancelRun = useCancelScheduleRun();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
 
-  const groupedRuns = useMemo(() => groupRunsByDate(runs), [runs]);
+  const sortedRuns = useMemo(() => sortNewestFirst(runs), [runs]);
+  const groupedRuns = useMemo(() => groupRunsByDay(sortedRuns), [sortedRuns]);
+  const latestRun = sortedRuns[0] ?? null;
   const latestBrief = useMemo(() => {
-    const completed = runs.filter(
-      (run) => run.status === "completed" || run.status === "success"
-    );
-    const newest = [...completed].sort((a, b) => {
-      const aTime = new Date(a.completedAt ?? a.scheduledFor).getTime();
-      const bTime = new Date(b.completedAt ?? b.scheduledFor).getTime();
-      return bTime - aTime;
-    })[0];
+    const newest = sortedRuns.find((run) => isCompletedRunStatus(run.status));
     if (!newest) return null;
-    const report = extractRunReport(newest.output);
-    return { run: newest, report };
-  }, [runs]);
+    return { run: newest, report: extractRunReport(newest.output) };
+  }, [sortedRuns]);
+  const routineStatus = getRoutineStatus(latestRun, runNow.isPending);
+  const actionError = runNow.error ?? cancelRun.error;
 
   const handleTogglePause = () => {
     if (!schedule) return;
@@ -223,8 +241,10 @@ export function ScheduleDetail({
 
   const isPaused = schedule.status === "paused";
   const cover = getRoutineThumbSrc(resolveScheduleCoverId(schedule));
-  const showConfigByDefault = runs.length === 0;
-  const configExpanded = showConfigByDefault || configOpen;
+  const health = getScheduleHealth(schedule, latestRun);
+  const timing = formatScheduleTiming(schedule);
+  const channels = getDeliveryChannels(schedule.delivery);
+  const configExpanded = runs.length === 0 || configOpen;
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-background">
@@ -255,14 +275,32 @@ export function ScheduleDetail({
                   </h1>
                   <Badge
                     variant="outline"
-                    className={getScheduleStatusToneClass(schedule.status)}
+                    className={getScheduleStatusToneClass(health)}
                   >
-                    {getScheduleStatusLabel(schedule.status)}
+                    {getScheduleStatusLabel(health)}
                   </Badge>
                 </div>
-                <p className="text-sm text-muted-foreground">
-                  {formatScheduleSpec(schedule.scheduleSpec, schedule.timezone)}
-                </p>
+                <p className="text-sm text-muted-foreground">{timing}</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-muted-foreground">Delivers to</span>
+                  {channels.map((channel) =>
+                    channel === "Inbox" && onOpenInbox ? (
+                      <button
+                        key={channel}
+                        type="button"
+                        onClick={onOpenInbox}
+                        className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                      >
+                        <HugeiconsIcon icon={InboxIcon} size={12} aria-hidden="true" />
+                        {channel}
+                      </button>
+                    ) : (
+                      <Badge key={channel} variant="outline">
+                        {channel}
+                      </Badge>
+                    )
+                  )}
+                </div>
               </div>
             </div>
 
@@ -270,7 +308,9 @@ export function ScheduleDetail({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={runNow.isPending}
+                disabled={
+                  routineStatus === "queuing" || routineStatus === "preparing"
+                }
                 onClick={() => runNow.mutate(schedule.id)}
               >
                 Run now
@@ -302,45 +342,66 @@ export function ScheduleDetail({
         </div>
 
         <div className="space-y-10 pt-8">
-          <TaskDetailSection title="Latest brief">
-            {runNow.isError ? (
-              <InlineNotice tone="error" className="mb-3">
-                {runNow.error instanceof Error
-                  ? runNow.error.message
-                  : "Couldn't run this routine"}
-              </InlineNotice>
-            ) : null}
-            {runsLoading ? (
+          {actionError ? (
+            <InlineNotice tone="error">
+              {actionError instanceof Error
+                ? actionError.message
+                : "Couldn't update this routine"}
+            </InlineNotice>
+          ) : null}
+
+          {runsLoading ? (
+            <TaskDetailSection title="Status">
               <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                 <HugeiconsIcon icon={LinerIcon} size={16} className="animate-spin" />
-                Loading briefs…
+                Loading…
               </div>
-            ) : latestBrief?.report ? (
+            </TaskDetailSection>
+          ) : routineStatus ? (
+            <TaskDetailSection title="Status">
+              <RoutineStatusCard
+                kind={routineStatus}
+                run={latestRun}
+                timing={timing}
+                runNowPending={runNow.isPending}
+                onRunNow={() => runNow.mutate(schedule.id)}
+                dismissPending={cancelRun.isPending}
+                onDismiss={
+                  latestRun
+                    ? () =>
+                        cancelRun.mutate({
+                          scheduleId: schedule.id,
+                          runId: latestRun.id,
+                        })
+                    : undefined
+                }
+              />
+            </TaskDetailSection>
+          ) : null}
+
+          {!runsLoading && latestBrief?.report ? (
+            <TaskDetailSection
+              title={
+                latestBrief.run.id === latestRun?.id
+                  ? "Latest brief"
+                  : "Previous brief"
+              }
+            >
               <TaskDetailAccentBlock>
-                <p className="mb-2 text-[11px] text-muted-foreground">
-                  {formatShortDateTime(
-                    latestBrief.run.completedAt ?? latestBrief.run.scheduledFor,
+                <time
+                  dateTime={getRunTimestampIso(latestBrief.run)}
+                  title={formatShortDateTime(
+                    getRunTimestampIso(latestBrief.run),
                     schedule.timezone
                   )}
-                  {latestBrief.run.completedAt
-                    ? ` · ${formatRelativeTime(latestBrief.run.completedAt)}`
-                    : ""}
-                </p>
+                  className="mb-2 block text-[11px] text-muted-foreground"
+                >
+                  {formatRelativeTime(getRunTimestampIso(latestBrief.run))}
+                </time>
                 <RoutineBrief text={latestBrief.report} />
               </TaskDetailAccentBlock>
-            ) : runNow.isPending ||
-              runs.some(
-                (run) => run.status === "pending" || run.status === "running"
-              ) ? (
-              <p className="text-sm text-muted-foreground">
-                Running this brief…
-              </p>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                No briefs yet. Run now to generate one from your week.
-              </p>
-            )}
-          </TaskDetailSection>
+            </TaskDetailSection>
+          ) : null}
 
           <TaskDetailSection title="History">
             {runsLoading ? (
@@ -350,7 +411,7 @@ export function ScheduleDetail({
               </div>
             ) : runs.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Run history will show here.
+                Every run will be listed here.
               </p>
             ) : (
               <div className="space-y-4">
@@ -395,20 +456,6 @@ export function ScheduleDetail({
                       {getScheduleKindLabel(schedule.kind)}
                     </span>
                   </TaskDetailPropertyRow>
-                  <TaskDetailPropertyRow label="Next run">
-                    <span className="text-sm text-foreground">
-                      {schedule.nextRunAt
-                        ? formatShortDateTime(schedule.nextRunAt, schedule.timezone)
-                        : "—"}
-                    </span>
-                  </TaskDetailPropertyRow>
-                  <TaskDetailPropertyRow label="Last run">
-                    <span className="text-sm text-foreground">
-                      {schedule.lastRunAt
-                        ? `${formatShortDateTime(schedule.lastRunAt, schedule.timezone)} (${formatRelativeTime(schedule.lastRunAt)})`
-                        : "—"}
-                    </span>
-                  </TaskDetailPropertyRow>
                   <TaskDetailPropertyRow label="Timezone">
                     <span className="text-sm text-foreground">
                       {schedule.timezone}
@@ -417,11 +464,6 @@ export function ScheduleDetail({
                   <TaskDetailPropertyRow label="Trust">
                     <span className="text-sm text-foreground">
                       {formatTrustMode(String(schedule.trustMode))}
-                    </span>
-                  </TaskDetailPropertyRow>
-                  <TaskDetailPropertyRow label="Delivery">
-                    <span className="text-sm text-foreground">
-                      {formatScheduleDelivery(schedule.delivery)}
                     </span>
                   </TaskDetailPropertyRow>
                   <TaskDetailPropertyRow label="Source">

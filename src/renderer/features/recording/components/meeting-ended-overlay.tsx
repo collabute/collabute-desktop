@@ -77,21 +77,21 @@ export function MeetingEndedOverlay() {
   return (
     <div className="h-full w-full">
       <section
-        className="no-drag relative flex h-full w-full items-center gap-2 overflow-hidden rounded-[14px] border border-[#d7d7d9] bg-[#f4f4f6] px-2.5 text-[#202124] shadow-[0_10px_22px_rgba(0,0,0,0.22)]"
+        className="ui-page-enter no-drag relative flex h-full w-full items-center gap-2 overflow-hidden rounded-[14px] border border-border bg-popover px-2.5 text-foreground shadow-[var(--shadow-floating)]"
         role="status"
         aria-live="polite"
         aria-label="Meeting ended"
       >
         <div
-          className="h-7 w-px rounded-full border-l border-dashed border-[#c7c7cb]"
+          className="h-7 w-px rounded-full border-l border-dashed border-border"
           aria-hidden="true"
         />
 
         <div className="min-w-0 flex-1">
           <p className="text-[12px] font-semibold leading-tight">
-            Meeting ended — stopping notes
+            Meeting ended — stopping recording
           </p>
-          <p className="mt-0.5 truncate text-[11px] leading-tight text-[#66666f]">
+          <p className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground">
             {endReasonLabel(prompt.reason)}
             {prompt.sourceApp || prompt.title
               ? ` · ${prompt.sourceApp || prompt.title}`
@@ -102,12 +102,12 @@ export function MeetingEndedOverlay() {
 
         <button
           type="button"
-          className="no-drag inline-flex h-[34px] items-center rounded-lg border border-[#d8d8dc] bg-[#efefef] px-2.5 text-[11px] font-medium text-[#4a4a52] transition hover:bg-[#e7e7ea]"
+          className="no-drag inline-flex h-[34px] items-center rounded-lg border border-border bg-muted/60 px-2.5 text-[11px] font-medium text-foreground transition hover:bg-muted"
           onClick={() => {
             void handleCancel();
           }}
         >
-          Cancel
+          Keep recording
         </button>
       </section>
     </div>

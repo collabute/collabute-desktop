@@ -1,4 +1,5 @@
 import { Component, StrictMode, type ReactNode } from "react";
+import { MotionConfig } from "framer-motion";
 import { createRoot } from "react-dom/client";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
@@ -7,7 +8,11 @@ import { App } from "./App";
 import { RecordingPillOverlay } from "@renderer/features/recording/components/recording-pill-overlay";
 import { MeetingDetectedOverlay } from "@renderer/features/recording/components/meeting-detected-overlay";
 import { MeetingEndedOverlay } from "@renderer/features/recording/components/meeting-ended-overlay";
-import { initPostHog, isAbortError, shutdownPostHog } from "@renderer/lib/posthog";
+import {
+  initPostHog,
+  isAbortError,
+  shutdownPostHog,
+} from "@renderer/lib/posthog";
 import { trackEvent, trackFatalError } from "@renderer/lib/analytics/tracker";
 import { APP_EVENTS } from "@renderer/lib/analytics/events";
 import {
@@ -63,8 +68,8 @@ class RootErrorBoundary extends Component<
             justifyContent: "center",
             gap: "1rem",
             padding: "2rem",
-            background: "#1a1a1a",
-            color: "#e7e7e7",
+            background: "var(--background, #1c1b19)",
+            color: "var(--foreground, #eeeae3)",
             fontFamily: "system-ui, sans-serif",
           }}
         >
@@ -76,7 +81,7 @@ class RootErrorBoundary extends Component<
               maxWidth: "28rem",
               textAlign: "center",
               fontSize: "0.875rem",
-              color: "#a8a8a8",
+              color: "var(--muted-foreground, #b3aba0)",
               margin: 0,
             }}
           >
@@ -89,9 +94,9 @@ class RootErrorBoundary extends Component<
               padding: "0.5rem 1rem",
               fontSize: "0.875rem",
               fontWeight: 500,
-              background: "#262626",
-              color: "#e7e7e7",
-              border: "1px solid #333333",
+              background: "var(--muted, #322e29)",
+              color: "var(--foreground, #eeeae3)",
+              border: "1px solid var(--border, #403b34)",
               borderRadius: "0.5rem",
               cursor: "pointer",
             }}
@@ -197,9 +202,11 @@ if (isRecordingPillOverlay) {
   root.render(
     <StrictMode>
       <RootErrorBoundary>
-        <ThemeProvider>
-          <RecordingPillOverlay />
-        </ThemeProvider>
+        <MotionConfig reducedMotion="user">
+          <ThemeProvider>
+            <RecordingPillOverlay />
+          </ThemeProvider>
+        </MotionConfig>
       </RootErrorBoundary>
     </StrictMode>
   );
@@ -207,9 +214,11 @@ if (isRecordingPillOverlay) {
   root.render(
     <StrictMode>
       <RootErrorBoundary>
-        <ThemeProvider>
-          <MeetingDetectedOverlay />
-        </ThemeProvider>
+        <MotionConfig reducedMotion="user">
+          <ThemeProvider>
+            <MeetingDetectedOverlay />
+          </ThemeProvider>
+        </MotionConfig>
       </RootErrorBoundary>
     </StrictMode>
   );
@@ -217,9 +226,11 @@ if (isRecordingPillOverlay) {
   root.render(
     <StrictMode>
       <RootErrorBoundary>
-        <ThemeProvider>
-          <MeetingEndedOverlay />
-        </ThemeProvider>
+        <MotionConfig reducedMotion="user">
+          <ThemeProvider>
+            <MeetingEndedOverlay />
+          </ThemeProvider>
+        </MotionConfig>
       </RootErrorBoundary>
     </StrictMode>
   );
@@ -239,9 +250,11 @@ if (isRecordingPillOverlay) {
             },
           }}
         >
-          <ThemeProvider>
-            <App />
-          </ThemeProvider>
+          <MotionConfig reducedMotion="user">
+            <ThemeProvider>
+              <App />
+            </ThemeProvider>
+          </MotionConfig>
         </PersistQueryClientProvider>
       </RootErrorBoundary>
     </StrictMode>

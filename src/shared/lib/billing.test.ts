@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   compareBillingTiers,
   createDefaultBillingEntitlement,
+  getBillableSeats,
   getBillingTierForTeamSize,
   isBillingEntitlementUnavailable,
   normalizeBillingEntitlement,
@@ -10,11 +11,18 @@ import {
 } from "./billing";
 
 describe("billing helpers", () => {
-  it("maps reserved team size into the correct tier", () => {
+  it("only requires a paid tier at two or more seats; never forces Business", () => {
     expect(getBillingTierForTeamSize(1)).toBe("starter");
     expect(getBillingTierForTeamSize(2)).toBe("teams");
     expect(getBillingTierForTeamSize(4)).toBe("teams");
-    expect(getBillingTierForTeamSize(5)).toBe("businesses");
+    expect(getBillingTierForTeamSize(50)).toBe("teams");
+  });
+
+  it("bills the larger of reserved seats and the tier minimum", () => {
+    expect(getBillableSeats("teams", 0)).toBe(1);
+    expect(getBillableSeats("teams", 3)).toBe(3);
+    expect(getBillableSeats("businesses", 2)).toBe(5);
+    expect(getBillableSeats("businesses", 9)).toBe(9);
   });
 
   it("compares billing tiers in ascending order", () => {
@@ -45,8 +53,9 @@ describe("billing helpers", () => {
       },
     });
 
-    expect(entitlement.currentTier).toBe("businesses");
-    expect(entitlement.requiredTier).toBe("businesses");
+    // Per-seat: a paid workspace of any size is Pro unless the API says otherwise.
+    expect(entitlement.currentTier).toBe("teams");
+    expect(entitlement.requiredTier).toBe("teams");
     expect(entitlement.acceptedMemberCount).toBe(3);
     expect(entitlement.pendingInviteCount).toBe(2);
     expect(entitlement.requiresPlanUpgrade).toBe(false);
@@ -105,7 +114,7 @@ describe("billing helpers", () => {
     const billingError = normalizeTeamBillingError({
       error: {
         code: "PLAN_UPGRADE_REQUIRED",
-        message: "Teams billing is required for 2 reserved members.",
+        message: "Free workspaces have one seat. Upgrade to Pro to add 1 more.",
         details: {
           requiredTier: "teams",
           billingTeamSize: 2,
@@ -115,7 +124,7 @@ describe("billing helpers", () => {
 
     expect(billingError).toEqual({
       code: "PLAN_UPGRADE_REQUIRED",
-      message: "Teams billing is required for 2 reserved members.",
+      message: "Free workspaces have one seat. Upgrade to Pro to add 1 more.",
       requiredTier: "teams",
       billingTeamSize: 2,
     });
@@ -124,14 +133,14 @@ describe("billing helpers", () => {
   it("normalizes legacy gateway billing errors", () => {
     const billingError = normalizeTeamBillingError({
       code: "PLAN_UPGRADE_REQUIRED",
-      message: "Teams billing is required for 2 reserved members.",
+      message: "Free workspaces have one seat. Upgrade to Pro to add 1 more.",
       requiredTier: "small_teams",
       billingTeamSize: 2,
     });
 
     expect(billingError).toEqual({
       code: "PLAN_UPGRADE_REQUIRED",
-      message: "Teams billing is required for 2 reserved members.",
+      message: "Free workspaces have one seat. Upgrade to Pro to add 1 more.",
       requiredTier: "teams",
       billingTeamSize: 2,
     });

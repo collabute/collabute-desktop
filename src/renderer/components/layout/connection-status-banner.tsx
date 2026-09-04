@@ -30,7 +30,7 @@ export function ConnectionStatusBanner({
   const isVisible = !isOnline || showReconnected;
   const message = isOnline
     ? "Back online"
-    : "You're offline - some features may be unavailable";
+    : "Connection interrupted. Reconnecting…";
 
   if (!isVisible) {
     return null;
@@ -43,8 +43,10 @@ export function ConnectionStatusBanner({
     >
       <div
         className={cn(
-          "mt-2 rounded-full px-3 py-1 text-xs font-medium shadow-md",
-          isOnline ? "bg-emerald-500 text-white" : "bg-amber-500 text-black"
+          "ui-page-enter mt-2 max-w-full rounded-xl border px-3 py-2 text-center text-xs font-medium shadow-sm",
+          isOnline
+            ? "border-success/30 bg-background text-success"
+            : "border-warning/30 bg-background text-foreground"
         )}
       >
         {message}

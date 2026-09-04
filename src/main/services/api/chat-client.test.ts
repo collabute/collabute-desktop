@@ -105,3 +105,25 @@ describe("ChatClient SSE completion", () => {
     }
   });
 });
+
+
+describe("ChatClient document references", () => {
+  it("preserves source exclusions and automatic search settings when sending other attachments", async () => {
+    const originalFetch = globalThis.fetch;
+    let body: any;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return createStreamResponse(['data: {"type":"done"}\n\n']);
+    }) as typeof fetch;
+    try {
+      const documentContext = { selectedIds: ["doc-1"], excludedIds: ["doc-2"], automatic: false };
+      await new ChatClient({ baseUrl: "https://example.test", token: "token" }).sendMessageWithFiles(
+        { message: "Read these", documentContext, retrieval: {} as never },
+        [{ type: "file", filename: "image.png", mediaType: "image/png", url: "data:image/png;base64,AA==" }],
+        () => {}, new AbortController().signal,
+      );
+      expect(body.documentContext).toEqual(documentContext);
+      expect(body.parts).toHaveLength(2);
+    } finally { globalThis.fetch = originalFetch; }
+  });
+});

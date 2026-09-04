@@ -35,27 +35,27 @@ describe("getPaywallHeadline", () => {
       variant: "upgrade",
     });
 
-    expect(headline.title).toBe("This feature needs the Teams plan");
+    expect(headline.title).toBe("This feature needs the Pro plan");
   });
 });
 
 describe("plan pricing", () => {
   it("shows the effective monthly price for annual billing", () => {
     expect(getPlanPriceParts("teams", "annual")).toEqual({
-      amount: "$29",
-      cadence: "/month",
-      note: "$348 billed yearly",
+      amount: "$19",
+      cadence: "/seat/month",
+      note: "$228 per seat, billed yearly",
     });
     expect(getPlanPriceParts("businesses", "monthly")).toEqual({
-      amount: "$129",
-      cadence: "/month",
-      note: "billed monthly",
+      amount: "$36",
+      cadence: "/seat/month",
+      note: "per seat, billed monthly",
     });
   });
 
   it("computes annual savings from the price table", () => {
-    expect(getAnnualSavingsLabel("teams")).toBe("Save 26%");
-    expect(getAnnualSavingsLabel("businesses")).toBe("Save 23%");
+    expect(getAnnualSavingsLabel("teams")).toBe("Save 21%");
+    expect(getAnnualSavingsLabel("businesses")).toBe("Save 19%");
   });
 });
 
