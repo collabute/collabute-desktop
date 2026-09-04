@@ -55,7 +55,7 @@ export function Tabs<T extends string>({
       className={cn(
         isSegmented
           ? "inline-flex max-w-full rounded-xl bg-muted/70 p-1"
-          : "min-w-0 max-w-full overflow-x-auto",
+          : "min-w-0 max-w-full overflow-x-auto overflow-y-hidden",
         !isSegmented && showTrack && "border-b border-border",
         className
       )}
@@ -65,7 +65,7 @@ export function Tabs<T extends string>({
         aria-label={ariaLabel}
         className={cn(
           "flex",
-          isSegmented ? "gap-0.5 overflow-x-auto" : "-mb-px gap-4 sm:gap-6"
+          isSegmented ? "gap-0.5 overflow-x-auto overflow-y-hidden" : "gap-4 sm:gap-6"
         )}
         onKeyDown={handleKeyDown}
       >

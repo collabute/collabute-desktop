@@ -9,6 +9,7 @@ import { selectDocuments } from "@renderer/features/documents/lib/document-state
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Folder01Icon,
+  File01Icon,
   Home01Icon,
   InboxIcon,
   TaskDaily02Icon,
@@ -2502,6 +2503,12 @@ export function App() {
           icon: (
             <HugeiconsIcon icon={Home01Icon} size={iconSize} weight="regular" />
           ),
+          onBack: undefined,
+        };
+      case "documents":
+        return {
+          title: "Documents",
+          icon: <HugeiconsIcon icon={File01Icon} size={iconSize} weight="regular" />,
           onBack: undefined,
         };
       case "meetings":

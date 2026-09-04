@@ -246,7 +246,6 @@ export function DocumentDetailPanel({
               <label className="mt-3 flex items-center justify-between gap-3">
                 <span>Available to AI</span>
                 <Switch
-                  aria-label="Available to AI"
                   checked={doc.availableToAi}
                   disabled={!doc.canManage || busy || doc.status === "deleting"}
                   onCheckedChange={(checked) =>

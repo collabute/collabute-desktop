@@ -94,7 +94,12 @@ export function useTaskDetailAutosave({
   debounceMs = 650,
 }: UseTaskDetailAutosaveOptions) {
   const taskRef = useRef(task);
+  const draftRef = useRef(draft);
   const onDraftSyncedRef = useRef(onDraftSynced);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   useEffect(() => {
     taskRef.current = task;
@@ -136,7 +141,13 @@ export function useTaskDetailAutosave({
 
       taskRef.current = mergedTask;
       const syncedDraft = createTaskDetailDraft(mergedTask);
-      onDraftSyncedRef.current(syncedDraft);
+      // A response to an earlier edit must not replace text typed while saving.
+      if (
+        !draftRef.current ||
+        !taskDetailDraftHasChanges(draftToSave, draftRef.current)
+      ) {
+        onDraftSyncedRef.current(syncedDraft);
+      }
     },
     [updateTask]
   );
@@ -145,12 +156,13 @@ export function useTaskDetailAutosave({
     debounceMs,
     fallbackError: "Failed to save task",
   });
+  const { saveSoon } = autosave;
 
   useEffect(() => {
     if (!task || !draft) return;
     if (!taskDetailDraftHasChanges(createTaskDetailDraft(task), draft)) return;
-    autosave.saveSoon(draft);
-  }, [autosave, draft, task]);
+    saveSoon(draft);
+  }, [saveSoon, draft, task]);
 
   return {
     autosave,

@@ -4,10 +4,6 @@ import type {
   NormalizedTaskPriority,
   NormalizedTaskStatus,
 } from "@shared/types";
-import {
-  getTaskPriorityBadgeClassName,
-  getTaskStatusBadgeClassName,
-} from "./suggestion-card-design";
 
 export const TASK_DETAIL_LAYOUT = {
   page: "mx-auto w-full max-w-3xl px-6 pt-8",
@@ -16,7 +12,8 @@ export const TASK_DETAIL_LAYOUT = {
   headerBlock: "space-y-6 border-b border-border/60 pb-8",
   bodyBlock: "space-y-10 pt-8",
   propertyList: "space-y-4",
-  propertyLabelColumn: "grid-cols-[84px_minmax(0,1fr)] sm:grid-cols-[96px_minmax(0,1fr)]",
+  propertyLabelColumn:
+    "grid-cols-[84px_minmax(0,1fr)] sm:grid-cols-[96px_minmax(0,1fr)]",
   sectionGap: "space-y-3",
 } as const;
 
@@ -48,7 +45,9 @@ export function TaskDetailPropertyRow({
   label,
   children,
   className,
+  compact = false,
 }: {
+  compact?: boolean;
   label: string;
   children: ReactNode;
   className?: string;
@@ -56,13 +55,21 @@ export function TaskDetailPropertyRow({
   return (
     <div
       className={cn(
-        "grid items-center gap-x-6 gap-y-2",
-        TASK_DETAIL_LAYOUT.propertyLabelColumn,
+        "grid items-center",
+        compact
+          ? "min-h-9 grid-cols-[64px_minmax(0,1fr)] gap-x-2 gap-y-1"
+          : cn("gap-x-6 gap-y-2", TASK_DETAIL_LAYOUT.propertyLabelColumn),
         className
       )}
     >
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>
+      <span
+        className={cn("text-muted-foreground", compact ? "text-xs" : "text-sm")}
+      >
+        {label}
+      </span>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {children}
+      </div>
     </div>
   );
 }
@@ -138,51 +145,40 @@ export function TaskDetailToolbar({
   );
 }
 
-const STATUS_TONE_CLASSNAMES: Record<NormalizedTaskStatus, string> = {
-  BACKLOG: getTaskStatusBadgeClassName("BACKLOG"),
-  TODO: getTaskStatusBadgeClassName("TODO"),
-  IN_PROGRESS: getTaskStatusBadgeClassName("IN_PROGRESS"),
-  IN_REVIEW: getTaskStatusBadgeClassName("IN_REVIEW"),
-  DONE: getTaskStatusBadgeClassName("DONE"),
-  CANCELLED: getTaskStatusBadgeClassName("CANCELLED"),
-};
-
-const PRIORITY_TONE_CLASSNAMES: Record<NormalizedTaskPriority, string> = {
-  NONE: getTaskPriorityBadgeClassName("NONE"),
-  LOW: getTaskPriorityBadgeClassName("LOW"),
-  MEDIUM: getTaskPriorityBadgeClassName("MEDIUM"),
-  HIGH: getTaskPriorityBadgeClassName("HIGH"),
-  URGENT: getTaskPriorityBadgeClassName("URGENT"),
+const STATUS_ICON_TONES: Record<NormalizedTaskStatus, string> = {
+  BACKLOG: "[&>svg:first-child]:text-muted-foreground",
+  TODO: "[&>svg:first-child]:text-accent",
+  IN_PROGRESS: "[&>svg:first-child]:text-warning",
+  IN_REVIEW: "[&>svg:first-child]:text-accent",
+  DONE: "[&>svg:first-child]:text-success",
+  CANCELLED: "[&>svg:first-child]:text-muted-foreground",
 };
 
 export function getTaskStatusToneClassName(
   status: NormalizedTaskStatus
 ): string {
-  return STATUS_TONE_CLASSNAMES[status];
+  return cn("text-foreground", STATUS_ICON_TONES[status]);
 }
 
 export function getTaskPriorityToneClassName(
   priority: NormalizedTaskPriority
 ): string {
-  return PRIORITY_TONE_CLASSNAMES[priority];
+  return priority === "URGENT"
+    ? "text-destructive"
+    : priority === "HIGH"
+      ? "text-warning"
+      : "text-foreground";
 }
 
-/** Soft pill aligned with SuggestionBadge tokens */
+/** Quiet controls gain a surface on hover, focus, and open. */
 export const taskDetailTonePillTriggerClassName =
-  "inline-flex h-8 w-auto items-center gap-1.5 rounded-full border px-3 text-xs font-medium shadow-none transition-colors hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring/40 data-[state=open]:opacity-90 [&>svg:last-child]:ml-0.5 [&>svg:last-child]:h-3.5 [&>svg:last-child]:w-3.5 [&>svg:last-child]:opacity-40";
-
-/** Bordered chip for assignee / date — matches reference mock */
-export const taskDetailOutlineBadgeTriggerClassName =
-  "inline-flex h-9 w-auto max-w-full items-center gap-2 rounded-lg border border-border/80 bg-background px-2.5 text-sm font-normal text-foreground shadow-none transition-colors hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
+  "!h-8 !min-w-0 !w-full justify-start gap-1.5 !rounded-lg !border-transparent !bg-transparent px-2 text-[13px] font-normal shadow-none transition-colors hover:!bg-muted/60 focus-visible:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:!bg-muted/60 [&>svg:last-child]:ml-auto [&>svg:last-child]:h-3 [&>svg:last-child]:w-3 [&>svg:last-child]:opacity-40";
 
 export const taskDetailAssigneeTriggerClassName =
-  "inline-flex h-9 w-auto max-w-[240px] items-center gap-2 rounded-lg border border-border/80 bg-background px-2.5 text-left text-sm font-normal text-foreground shadow-none transition-colors hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-8 min-w-0 w-full items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-left text-[13px] font-normal text-foreground shadow-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
 
-export const taskDetailDateTriggerClassName = cn(
-  taskDetailOutlineBadgeTriggerClassName,
-  "!h-9 !w-auto max-w-[280px] justify-start !px-2.5 !py-0",
-  "[&>svg]:h-4 [&>svg]:w-4 [&>svg]:text-blue-500/80"
-);
+export const taskDetailDateTriggerClassName =
+  "!h-8 !min-w-0 !w-full justify-start !rounded-lg !border-transparent !bg-transparent !px-2 !py-0 !text-[13px] !font-normal shadow-none hover:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-muted-foreground";
 
 export type TaskChecklistItem = {
   text: string;
@@ -267,32 +263,30 @@ export function TaskDetailChecklistCard({
 
   return (
     <TaskDetailSection title="Checklist">
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card ring-1 ring-border/40">
-        <div className="flex items-center justify-between gap-4 border-b border-border/70 px-4 py-3.5">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-foreground">Tasks</p>
-            <p className="text-xs text-muted-foreground">
-              {completedCount} of {items.length} complete
-            </p>
-          </div>
-          <div className="flex w-[132px] shrink-0 flex-col items-end gap-2">
-            <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
-              {progressPercent}%
-            </span>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-accent transition-[width] duration-300 ease-out"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
+      <div>
+        <div className="mb-3 flex items-center gap-3">
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {completedCount} of {items.length} complete
+          </span>
+          <div
+            role="progressbar"
+            aria-label="Checklist completion"
+            aria-valuenow={progressPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="h-1 w-24 overflow-hidden rounded-full bg-muted"
+          >
+            <div
+              className="h-full rounded-full bg-success transition-[width] duration-180"
+              style={{ width: `${progressPercent}%` }}
+            />
           </div>
         </div>
-
-        <ul className="divide-y divide-border/60">
+        <ul className="space-y-1">
           {items.map((item, index) => (
             <li
               key={`${item.text}-${index}`}
-              className="flex items-start gap-3 px-4 py-3.5"
+              className="flex items-start gap-3 rounded-lg px-1 py-2 hover:bg-muted/30"
             >
               <input
                 type="checkbox"

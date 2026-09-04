@@ -24,7 +24,7 @@ export function resolveTaskAssigneeAvatarUrl(
   const userId = task.assigneeUserId ?? task.assigneeExternalId;
   if (!userId) return null;
 
-  return memberImageByUserId.get(userId) ?? null;
+  return getSafeAvatarUrl(memberImageByUserId.get(userId));
 }
 
 export function enrichTaskAssigneeAvatar(
