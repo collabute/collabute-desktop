@@ -1509,6 +1509,7 @@ export const IPC_CHANNELS = {
   SCHEDULES_DELETE: "schedules:delete",
   SCHEDULES_LIST_RUNS: "schedules:list-runs",
   SCHEDULES_RUN_NOW: "schedules:run-now",
+  SCHEDULES_CANCEL_RUN: "schedules:cancel-run",
 
   // Task AI Chat (per-task)
   TASK_CHAT_INSIGHT: "task-chat:insight",
@@ -1562,6 +1563,13 @@ export const IPC_CHANNELS = {
   CODING_AGENT_STATUS: "coding-agent:status",
   CODING_AGENT_CONNECT: "coding-agent:connect",
   CODING_AGENT_DISCONNECT: "coding-agent:disconnect",
+  GRANOLA_STATUS: "granola:status",
+  GRANOLA_CONNECT: "granola:connect",
+  GRANOLA_DISCONNECT: "granola:disconnect",
+  GRANOLA_IMPORT_PREVIEW: "granola:import-preview",
+  GRANOLA_IMPORT_PREVIEW_CSV: "granola:import-preview-csv",
+  GRANOLA_IMPORT_START: "granola:import-start",
+  GRANOLA_IMPORT_STATUS: "granola:import-status",
   IMPLEMENTATIONS_LIST: "implementations:list",
   IMPLEMENTATIONS_CREATE: "implementations:create",
   AGENT_PROPOSALS_APPROVE: "agent-proposals:approve",
@@ -1908,7 +1916,8 @@ export type IntegrationProvider =
   | "vercel"
   | "zoom"
   | "outlook"
-  | "notion";
+  | "notion"
+  | "granola";
 
 export interface IntegrationCodeResponse {
   code: string;
@@ -2663,6 +2672,55 @@ export interface CodingAgentConnectInput {
   isDefault?: boolean;
 }
 
+// Granola → company brain import (mirrors gateway /api/granola)
+export type GranolaImportSource = "api" | "csv";
+
+export type GranolaImportJobStatus =
+  | "draft"
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed";
+
+export interface GranolaImportFailure {
+  externalId: string;
+  title: string;
+  error: string;
+}
+
+export interface GranolaImportJob {
+  id: string;
+  source: GranolaImportSource;
+  status: GranolaImportJobStatus;
+  total: number;
+  imported: number;
+  skipped: number;
+  failed: number;
+  error: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  failures: GranolaImportFailure[];
+}
+
+export interface GranolaConnectionStatus {
+  connected: boolean;
+  keyLastFour: string | null;
+  validatedAt: string | null;
+  lastError: string | null;
+  latestJob: GranolaImportJob | null;
+}
+
+export interface GranolaImportPreview {
+  jobId: string;
+  source: GranolaImportSource;
+  noteCount: number;
+  /** True when the API list had more notes than the preview sampled. */
+  noteCountIsPartial: boolean;
+  earliestNoteAt: string | null;
+  latestNoteAt: string | null;
+  folders: string[];
+}
+
 export interface GithubRepoSummary {
   id: string;
   name: string;
@@ -2837,7 +2895,17 @@ export interface BillingStatus {
   currentTier: BillingTier;
   billingInterval?: BillingInterval;
   currentPeriodEnd?: string;
+  /** Seats billed on the subscription (paid tiers only). */
+  seatQuantity?: number;
+  /** Subscription is still on a pre-per-seat flat price. */
+  legacyPricing?: boolean;
   pendingTierChange?: BillingTierChange | null;
+}
+
+export interface BillingSeats {
+  purchased: number;
+  reserved: number;
+  minimum: number;
 }
 
 export interface BillingEntitlement {
@@ -2860,6 +2928,7 @@ export interface BillingEntitlement {
     meetingsUsed: number;
     aiActionsUsed: number;
   };
+  seats?: BillingSeats;
   gates: {
     canRecord: boolean;
     canUseAI: boolean;

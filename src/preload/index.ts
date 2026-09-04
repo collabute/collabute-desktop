@@ -112,6 +112,9 @@ import type {
   CodingAgentProvider,
   CodingAgentConnectInput,
   CodingAgentConnectionStatus,
+  GranolaConnectionStatus,
+  GranolaImportJob,
+  GranolaImportPreview,
   CreateImplementationInput,
   GithubRepoSummary,
   ImplementationListResult,
@@ -1330,6 +1333,9 @@ const collabuteAPI = {
 
     runNow: (scheduleId: string): Promise<ScheduleRunNowResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_RUN_NOW, scheduleId),
+
+    cancelRun: (scheduleId: string, runId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_CANCEL_RUN, scheduleId, runId),
   },
 
   suggestions: {
@@ -1574,6 +1580,29 @@ const collabuteAPI = {
       provider: CodingAgentProvider
     ): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.CODING_AGENT_DISCONNECT, provider),
+  },
+
+  granola: {
+    getStatus: (): Promise<GranolaConnectionStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_STATUS),
+
+    connect: (apiKey: string): Promise<GranolaConnectionStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_CONNECT, apiKey),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_DISCONNECT),
+
+    previewImport: (): Promise<GranolaImportPreview> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_IMPORT_PREVIEW),
+
+    previewCsvImport: (csv: string): Promise<GranolaImportPreview> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_IMPORT_PREVIEW_CSV, csv),
+
+    startImport: (jobId: string): Promise<GranolaImportJob> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_IMPORT_START, jobId),
+
+    getImportStatus: (jobId: string): Promise<GranolaImportJob> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_IMPORT_STATUS, jobId),
   },
 
   posthogMcp: {

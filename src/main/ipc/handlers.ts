@@ -89,6 +89,9 @@ import type {
   CodingAgentProvider,
   CodingAgentConnectInput,
   CodingAgentConnectionStatus,
+  GranolaConnectionStatus,
+  GranolaImportJob,
+  GranolaImportPreview,
   CreateImplementationInput,
   GithubRepoSummary,
   ImplementationListResult,
@@ -4165,6 +4168,34 @@ export function registerIpcHandlers(
     }
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.SCHEDULES_CANCEL_RUN,
+    async (_, scheduleId: string, runId: string): Promise<void> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("SCHEDULES_CANCEL_RUN");
+        throw new Error("Offline");
+      }
+
+      const response = await fetchWithAuthRetry(
+        `${serverUrl}/api/schedules/${encodeURIComponent(scheduleId)}/runs/${encodeURIComponent(runId)}`,
+        { method: "DELETE" }
+      );
+      if (!response.ok && response.status !== 204) {
+        const body = await response.text().catch(() => "");
+        throw new Error(
+          body || `Failed to cancel schedule run (${response.status})`
+        );
+      }
+    }
+  );
+
   // ============================================
   // Suggestions handlers (AI task suggestions)
   // ============================================
@@ -6402,6 +6433,89 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.CODING_AGENT_DISCONNECT,
     (_event, provider: CodingAgentProvider) => disconnectCodingAgent(provider)
+  );
+
+  // Granola → company brain import. Gateway owns the key, the job, and ingestion.
+  const granolaRequest = async <T>(
+    path: string,
+    label: string,
+    init?: RequestInit
+  ): Promise<T> => {
+    if (isOffline()) {
+      warnOffline(`GRANOLA_${label}`);
+      throw new Error("Offline");
+    }
+    const serverUrl = storageService.getResolvedApiUrl();
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/granola${path}`,
+      init
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return (await response.json()) as T;
+  };
+
+  const granolaJson = (body: unknown): RequestInit => ({
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GRANOLA_STATUS, () =>
+    granolaRequest<GranolaConnectionStatus>("/status", "STATUS")
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.GRANOLA_CONNECT,
+    (_event, apiKey: string) => {
+      const trimmed = typeof apiKey === "string" ? apiKey.trim() : "";
+      if (!trimmed) throw new Error("API key is required");
+      return granolaRequest<GranolaConnectionStatus>(
+        "/connect",
+        "CONNECT",
+        granolaJson({ apiKey: trimmed })
+      );
+    }
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GRANOLA_DISCONNECT, () =>
+    granolaRequest<{ success: boolean }>("/connect", "DISCONNECT", {
+      method: "DELETE",
+    })
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GRANOLA_IMPORT_PREVIEW, () =>
+    granolaRequest<GranolaImportPreview>("/import/preview", "PREVIEW", {
+      method: "POST",
+    })
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.GRANOLA_IMPORT_PREVIEW_CSV,
+    (_event, csv: string) => {
+      if (typeof csv !== "string" || !csv.trim()) {
+        throw new Error("CSV file is empty");
+      }
+      return granolaRequest<GranolaImportPreview>(
+        "/import/preview-csv",
+        "PREVIEW_CSV",
+        granolaJson({ csv })
+      );
+    }
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.GRANOLA_IMPORT_START,
+    (_event, jobId: string) =>
+      granolaRequest<GranolaImportJob>(
+        `/import/${encodeURIComponent(jobId)}/start`,
+        "IMPORT_START",
+        { method: "POST" }
+      )
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.GRANOLA_IMPORT_STATUS,
+    (_event, jobId: string) =>
+      granolaRequest<GranolaImportJob>(
+        `/import/${encodeURIComponent(jobId)}`,
+        "IMPORT_STATUS"
+      )
   );
 
   const listGithubRepos = async (): Promise<GithubRepoSummary[]> => {
