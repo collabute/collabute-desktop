@@ -76,6 +76,13 @@ export function resetDocumentContext() {
   state = { context: empty(), selected: [], loading: false, error: null };
   publish();
 }
+export function hasExplicitDocumentContext(context: DocumentContext) {
+  return (
+    context.selectedIds.length > 0 ||
+    context.excludedIds.length > 0 ||
+    context.automatic === false
+  );
+}
 export async function loadDocumentContext(conversationId: string) {
   const current = ++generation;
   state = { context: empty(), selected: [], loading: true, error: null };

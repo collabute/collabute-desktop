@@ -3,6 +3,7 @@ import type { SavedDocument } from "@shared/types/documents";
 import {
   excludeDocument,
   getDocumentState,
+  hasExplicitDocumentContext,
   loadDocumentContext,
   resetDocumentContext,
   resolveSelectedDocuments,
@@ -47,6 +48,11 @@ describe("chat document selection", () => {
     resetDocumentContext();
     expect(getDocumentState().context.selectedIds).toEqual([]);
     expect(getDocumentState().context.automatic).toBe(true);
+  });
+  it("treats empty default sources as implicit so follow-ups can keep saved chat context", () => {
+    expect(hasExplicitDocumentContext(getDocumentState().context)).toBe(false);
+    selectDocuments([document("one")]);
+    expect(hasExplicitDocumentContext(getDocumentState().context)).toBe(true);
   });
   it("only opens valid internal citation targets", () => {
     const path = "doc_" + "a".repeat(32);

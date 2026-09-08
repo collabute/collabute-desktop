@@ -8,6 +8,7 @@ import {
   selectDocuments,
   documentContextGeneration,
   getDocumentState,
+  resetDocumentContext,
 } from "./document-state";
 
 export const documentKeys = {
@@ -113,6 +114,10 @@ export function detachChatUploads() {
     item.origin === "chat" ? { ...item, origin: "hub" } : item
   );
   publish();
+}
+export function clearChatComposerDocuments() {
+  resetDocumentContext();
+  detachChatUploads();
 }
 export function resetDocumentUploads() {
   generation++;

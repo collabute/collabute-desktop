@@ -91,4 +91,17 @@ describe("buildChatRequestHistory", () => {
     ]);
     expect(JSON.stringify(history)).not.toContain("pending-brain-1");
   });
+
+  it("keeps truncated history within the chat schema limit", () => {
+    const history = buildChatRequestHistory([
+      message({
+        role: "assistant",
+        content: "A".repeat(5000),
+      }),
+    ]);
+
+    expect(history).toHaveLength(1);
+    expect(history[0]?.content).toHaveLength(4000);
+    expect(history[0]?.content.endsWith("...")).toBe(true);
+  });
 });

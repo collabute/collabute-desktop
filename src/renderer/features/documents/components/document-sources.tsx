@@ -36,7 +36,7 @@ export function DocumentSources({
   return (
     <>
       {hasVisibleContent && (
-        <div className="space-y-2 px-3 pt-2">
+        <div className="mb-2 space-y-2">
           {selected.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               {selected.map((doc) => (

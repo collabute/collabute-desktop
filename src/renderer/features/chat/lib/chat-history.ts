@@ -3,12 +3,12 @@ import type { ChatHistoryMessage } from "@shared/types";
 
 const DEFAULT_HISTORY_LIMIT = 20;
 const MAX_HISTORY_MESSAGE_LENGTH = 4000;
+const HISTORY_TRUNCATION_SUFFIX = "...";
 
 const trimHistoryContent = (content: string): string => {
   const trimmed = content.trim();
-  return trimmed.length > MAX_HISTORY_MESSAGE_LENGTH
-    ? `${trimmed.slice(0, MAX_HISTORY_MESSAGE_LENGTH)}...`
-    : trimmed;
+  if (trimmed.length <= MAX_HISTORY_MESSAGE_LENGTH) return trimmed;
+  return `${trimmed.slice(0, MAX_HISTORY_MESSAGE_LENGTH - HISTORY_TRUNCATION_SUFFIX.length)}${HISTORY_TRUNCATION_SUFFIX}`;
 };
 
 export function buildChatRequestHistory(
