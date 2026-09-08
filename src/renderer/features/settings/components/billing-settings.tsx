@@ -111,7 +111,7 @@ export function BillingSettings() {
         : "Manage plan";
   const ctaDescription =
     currentTier === "starter"
-      ? `Free plan · 1 seat · ${TRIAL_DAYS}-day ${targetTierLabel} trial, no card needed`
+      ? `Free plan · 1 seat · ${TRIAL_DAYS}-day ${targetTierLabel} trial · payment method required`
       : status?.legacyPricing
         ? "Legacy flat-rate plan · seats are not billed individually"
         : billedSeats
