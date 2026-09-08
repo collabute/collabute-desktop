@@ -21,6 +21,7 @@ import {
   isBillingEntitlementUnavailable,
   getBillingTierLabel,
   getDefaultPaidTier,
+  TRIAL_DAYS,
 } from "@shared/lib/billing";
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
 import { deepLinkUrl } from "@shared/deep-link";
@@ -244,16 +245,16 @@ export function SubscriptionSetupStep({
       return "Your team billing is past due. Update your payment method to restore access.";
     }
     if (currentTier === "starter") {
-      return `Collabute Starter is for one reserved member. Start a 30-day ${targetTierLabel} trial to invite teammates.`;
+      return `The Free plan is one seat. Start a ${TRIAL_DAYS}-day ${targetTierLabel} trial — no card needed — to invite teammates.`;
     }
-    return `Your current workspace size requires ${targetTierLabel}. Billing is based on reserved team size, not per-seat charges.`;
+    return `Your current workspace size requires ${targetTierLabel}. Seats are billed for active members and pending invites.`;
   }, [currentTier, isPastDue, targetTierLabel]);
 
   const trialMeta =
     status?.currentPeriodEnd && !isPastDue
       ? `Trial ends ${formatDate(status.currentPeriodEnd)}`
       : currentTier === "starter"
-        ? "30 days free. Billing is based on active members plus pending invites."
+        ? `${TRIAL_DAYS} days free, no card needed. Seats are billed per active member plus pending invites.`
         : "Billing changes will apply through your Stripe customer portal.";
 
   return (
@@ -271,7 +272,7 @@ export function SubscriptionSetupStep({
           <div className="space-y-3">
             <Badge className="bg-primary/15 text-primary border-0 gap-1.5">
               <HugeiconsIcon icon={SparklesIcon} className="h-3 w-3" />
-              30 days free
+              {TRIAL_DAYS} days free
             </Badge>
             <h1 className="text-2xl font-semibold text-foreground">
               {cardTitle}

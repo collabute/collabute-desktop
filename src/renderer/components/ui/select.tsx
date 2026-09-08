@@ -14,7 +14,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "group flex h-8 w-full items-center justify-between rounded-[var(--radius)] border border-input bg-input/30 px-2.5 py-1 text-xs text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 data-[placeholder]:text-muted-foreground disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50",
+      "group flex h-8 w-full items-center justify-between rounded-[var(--radius-control)] border border-input bg-card px-3 py-1 text-[13px] text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 data-[placeholder]:text-muted-foreground disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -38,8 +38,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        "relative z-50 max-h-64 min-w-[8rem] overflow-hidden rounded-[18px] border border-border/80 bg-popover/95 text-foreground shadow-[0_18px_48px_-24px_rgba(0,0,0,0.55)] outline-none backdrop-blur-xl",
-        "animate-popover-in",
+        "ui-popover relative z-50 max-h-64 min-w-[8rem] overflow-hidden rounded-[var(--radius-panel)] border border-border/80 bg-popover text-foreground shadow-[var(--shadow-floating)] outline-none backdrop-blur-xl",
         className
       )}
       position={position}
@@ -62,9 +61,9 @@ const SelectItem = React.forwardRef<
     className={cn(
       "flex min-h-[38px] w-full cursor-default select-none items-center overflow-hidden rounded-[12px] border border-transparent px-3 py-2 text-[13px] text-foreground outline-none",
       "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
-      "hover:border-border/60 hover:bg-white/[0.035] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
-      "focus:border-border/60 focus:bg-white/[0.04] focus:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
-      "data-[highlighted]:border-border/60 data-[highlighted]:bg-white/[0.04] data-[highlighted]:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
+      "hover:border-border/60 hover:bg-muted/60 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
+      "focus:border-border/60 focus:bg-muted focus:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
+      "data-[highlighted]:border-border/60 data-[highlighted]:bg-muted data-[highlighted]:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
       "data-[state=checked]:border-border/50 data-[state=checked]:bg-muted/50 data-[state=checked]:font-medium",
       "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className

@@ -1,7 +1,15 @@
+import { useAppShortcuts } from "@renderer/hooks/use-app-shortcuts";
+import { KeyboardShortcutsDialog } from "@renderer/components/layout/keyboard-shortcuts-dialog";
+import { hasOpenShortcutOverlay, usesMacShortcuts } from "@renderer/lib/ui/shortcuts";
+import { useMediaQuery } from "@renderer/hooks/use-media-query";
+import { LoadingState } from "@renderer/components/ui/loading-state";
+import { DocumentCitationPreview } from "@renderer/features/documents/components/document-citation-preview";
+import { DocumentsView } from "@renderer/features/documents/components/documents-view";
+import { selectDocuments } from "@renderer/features/documents/lib/document-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { LoadingCubes } from "@renderer/components/loading";
 import {
   Folder01Icon,
+  File01Icon,
   Home01Icon,
   InboxIcon,
   TaskDaily02Icon,
@@ -217,6 +225,7 @@ const InviteModal = lazy(() =>
 const USE_MINIMAL_UI = true;
 
 type ActiveView =
+  | "documents"
   | "home"
   | "meetings"
   | "tasks"
@@ -281,6 +290,8 @@ export function App() {
     "recording" | "initial"
   >("initial");
   const [authError, setAuthError] = useState<string | null>(null);
+  const compactSidebar = useMediaQuery("(max-width: 1023px)");
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>("home");
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null
@@ -634,6 +645,7 @@ export function App() {
 
   const {
     messages,
+    activeHomeSessionId,
     isLoading: isChatLoading,
     sendMessage,
     confirmAction,
@@ -1997,23 +2009,6 @@ export function App() {
     });
   }, [activeView, selectedMeetingId, selectedTaskId]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
-        event.preventDefault();
-        trackShortcutUsage("USED_OPEN_SETTINGS", {
-          feature: "settings",
-          shortcut: event.metaKey ? "meta+," : "ctrl+,",
-        });
-        setActiveView("settings");
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
 
   const handleContinueCurrentRecording = useCallback(() => {
     if (recordingConflict?.meetingId) {
@@ -2510,6 +2505,12 @@ export function App() {
           ),
           onBack: undefined,
         };
+      case "documents":
+        return {
+          title: "Documents",
+          icon: <HugeiconsIcon icon={File01Icon} size={iconSize} weight="regular" />,
+          onBack: undefined,
+        };
       case "meetings":
         return {
           title: "Meetings",
@@ -2580,28 +2581,21 @@ export function App() {
     handleHeaderBack,
   ]);
 
-  // OS back button support (Cmd+[ and mouse back button)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Cmd+[ (Mac) or Ctrl+[ for back navigation
-      if ((e.metaKey || e.ctrlKey) && e.key === "[" && canGoBack) {
-        e.preventDefault();
-        trackShortcutUsage("USED", {
-          feature:
-            selectedTaskId !== null
-              ? "ticket"
-              : selectedMeetingId !== null
-                ? "meeting"
-                : undefined,
-          shortcut: e.metaKey ? "meta+[" : "ctrl+[",
-        });
-        handleGlobalBack();
-      }
-    };
+  useAppShortcuts({
+    enabled: isAuthenticated && !needsOnboarding && !needsPersonalOnboarding,
+    canGoBack,
+    onBack: handleGlobalBack,
+    onNewChat: handleNewChat,
+    onOpenSettings: () => setActiveView("settings"),
+    onOpenHelp: () => setShortcutsOpen(true),
+    onUsed: (command, key) => trackShortcutUsage("USED", { target: command, shortcut: `${usesMacShortcuts() ? "meta" : "ctrl"}+${key.toLowerCase()}` }),
+  });
 
+  // Native mouse back navigation shares the same overlay boundary as shortcuts.
+  useEffect(() => {
     const handleMouseBack = (e: MouseEvent) => {
-      // Mouse back button (button 3 or 4 depending on browser)
-      if ((e.button === 3 || e.button === 4) && canGoBack) {
+      // Browser button 3 is Back; button 4 is Forward.
+      if (e.button === 3 && canGoBack && !hasOpenShortcutOverlay()) {
         e.preventDefault();
         trackMouseInteraction("CLICKED", {
           feature:
@@ -2616,21 +2610,19 @@ export function App() {
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("mouseup", handleMouseBack);
 
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("mouseup", handleMouseBack);
     };
   }, [canGoBack, handleGlobalBack, selectedMeetingId, selectedTaskId]);
 
   // Loading fallback component for Suspense
   const LoadingFallback = ({
-    message = "Loading...",
+    message = "Opening…",
   }: {
     message?: string;
-  }) => <LoadingCubes message={message} />;
+  }) => <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6"><LoadingState label={message} /></div>;
 
   const LiveMeetingSuspenseFallback = ({
     title,
@@ -2640,7 +2632,7 @@ export function App() {
     isLive: boolean;
   }) => {
     if (!isLive) {
-      return <LoadingFallback message="Loading meeting..." />;
+      return <LoadingFallback message="Opening meeting…" />;
     }
 
     return (
@@ -2673,7 +2665,7 @@ export function App() {
                   />
                 </div>
               </div>
-              <p className="text-sm text-muted-foreground/80">Getting ready…</p>
+              <p className="text-sm text-muted-foreground/80">Getting your meeting ready…</p>
             </div>
           </div>
         </div>
@@ -2703,7 +2695,7 @@ export function App() {
   );
 
   if (loading) {
-    return withOfflineOverlay(<LoadingFallback message="Initializing..." />);
+    return withOfflineOverlay(<LoadingFallback message="Opening your workspace…" />);
   }
 
   if (!isAuthenticated) {
@@ -2782,8 +2774,9 @@ export function App() {
   const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
 
   return (
-    <div className="flex flex-col h-screen min-h-0 bg-transparent text-foreground">
+    <div className="flex flex-col h-screen min-h-0 bg-sidebar text-foreground">
       <ConnectionStatusBanner isOnline={isConnected} />
+      <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <PaywallHost />
       <FeatureIntroHost
         userId={user?.id}
@@ -2807,6 +2800,7 @@ export function App() {
         {/* Main content area with sidebar */}
         <div className="flex flex-1 overflow-hidden">
           <SidebarComponent
+            isCompact={compactSidebar}
             user={user}
             accounts={accounts}
             onSwitchAccount={handleSwitchAccount}
@@ -2822,6 +2816,7 @@ export function App() {
               setActiveView("settings");
             }}
             onInviteClick={() => setIsInviteModalOpen(true)}
+            activeHomeSessionId={activeHomeSessionId}
             onNewChat={handleNewChat}
             onOpenHomeChatSession={handleOpenHomeChatSession}
             onCreateFolder={() => setIsCreateFolderOpen(true)}
@@ -2848,13 +2843,14 @@ export function App() {
             onOnboardingChecklistComplete={handleOnboardingChecklistComplete}
           />
 
-          <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+          <div className="flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden">
             <MainContentHeader
               recording={recording}
               onStopRecording={stopRecordingIntent}
               pageTitle={pageHeader.title}
               pageIcon={pageHeader.icon}
               onBack={pageHeader.onBack}
+              onOpenShortcuts={() => setShortcutsOpen(true)}
             />
             {recordingError ? (
               <div className="border-b border-border bg-background px-3 py-2">
@@ -2872,11 +2868,10 @@ export function App() {
                 </InlineNotice>
               </div>
             ) : null}
-            <main className="flex-1 min-h-0 overflow-hidden">
-              <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-tl-[var(--radius)] bg-background p-2">
+            <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-tl-[var(--radius)] bg-background p-2">
                 {activeView === "settings" ? (
                   <Suspense
-                    fallback={<LoadingFallback message="Loading settings..." />}
+                    fallback={<LoadingFallback message="Opening settings…" />}
                   >
                     <SettingsView
                       user={user}
@@ -2941,6 +2936,11 @@ export function App() {
                   )
                 ) : (
                   <>
+                    <DocumentCitationPreview />
+                    {activeView === "documents" && user && <DocumentsView userId={user.id} onAsk={async documents => {
+                      await handleNewChat();
+                      selectDocuments(documents);
+                    }} />}
                     {activeView === "home" && (
                       <HomeComponent
                         user={user}
@@ -3029,7 +3029,7 @@ export function App() {
                       ) : (
                         <Suspense
                           fallback={
-                            <LoadingFallback message="Loading meetings..." />
+                            <LoadingFallback message="Loading your meetings…" />
                           }
                         >
                           <MeetingsComponent
@@ -3041,7 +3041,7 @@ export function App() {
                     {activeView === "tasks" && (
                       <Suspense
                         fallback={
-                          <LoadingFallback message="Loading tasks..." />
+                          <LoadingFallback message="Loading your tasks…" />
                         }
                       >
                         {selectedTaskId ? (
@@ -3081,7 +3081,7 @@ export function App() {
                     {activeView === "schedules" && (
                       <Suspense
                         fallback={
-                          <LoadingFallback message="Loading routines..." />
+                          <LoadingFallback message="Loading your routines…" />
                         }
                       >
                         {isCreatingSchedule ? (
@@ -3111,6 +3111,7 @@ export function App() {
                                 activateMeetings: true,
                               })
                             }
+                            onOpenInbox={() => setActiveView("inbox")}
                             onRedirectToHomeChat={handleRedirectToHomeChat}
                             recording={recording}
                             onStartRecording={startRecordingIntent}
@@ -3180,7 +3181,6 @@ export function App() {
                 */}
                   </>
                 )}
-              </div>
             </main>
           </div>
         </div>

@@ -28,7 +28,7 @@ import { MeetingSharedByBadge } from "./meeting-shared-by-badge";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 
 export const MEETING_LIBRARY_GRID_CLASS =
-  "grid grid-cols-[40px_minmax(0,1fr)_minmax(92px,120px)_32px] items-center gap-3 md:grid-cols-[40px_minmax(0,1fr)_minmax(110px,160px)_minmax(100px,140px)_32px] lg:grid-cols-[40px_minmax(220px,520px)_minmax(150px,1fr)_minmax(110px,160px)_72px_minmax(160px,1fr)_32px] lg:gap-4";
+  "grid grid-cols-[40px_minmax(0,1fr)_96px_32px] items-center gap-3 @[600px]/page:grid-cols-[40px_minmax(0,1fr)_112px_112px_32px] @[800px]/page:grid-cols-[40px_minmax(140px,1fr)_112px_96px_72px_112px_32px]";
 
 interface MeetingLibraryRowProps {
   meeting: MeetingListItem;
@@ -43,15 +43,15 @@ export function MeetingLibraryGridHeader() {
       aria-hidden="true"
       className={cn(
         MEETING_LIBRARY_GRID_CLASS,
-        "mb-2 px-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/60"
+        "mb-2 px-2 text-[12px] font-medium uppercase tracking-wide text-muted-foreground"
       )}
     >
       <span />
       <span>Meeting</span>
       <span>People</span>
-      <span className="hidden lg:block">Source</span>
-      <span className="hidden lg:block">Duration</span>
-      <span className="hidden md:block">Outcomes</span>
+      <span className="hidden @[800px]/page:block">Source</span>
+      <span className="hidden @[800px]/page:block">Duration</span>
+      <span className="hidden @[600px]/page:block">Outcomes</span>
       <span />
     </div>
   );
@@ -114,6 +114,7 @@ export function MeetingLibraryRow({
       aria-label={`Open ${meeting.title?.trim() || "Untitled Meeting"}`}
       onClick={onClick}
       onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
         if (event.currentTarget !== event.target) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -128,18 +129,18 @@ export function MeetingLibraryRow({
       <DateBadge date={meetingDate} className="rounded-[4px]" />
 
       <div className="min-w-0">
-        <h3 className="truncate text-[12px] font-medium text-foreground">
+        <h3 className="truncate text-[13px] font-medium text-foreground">
           {meeting.title ?? "Untitled Meeting"}
         </h3>
-        <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[10px] text-muted-foreground">
+        <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[12px] text-muted-foreground">
           {startTimeLabel ? <span>{startTimeLabel}</span> : null}
           {relativeTimeLabel ? <span>· {relativeTimeLabel}</span> : null}
-          <span className="hidden lg:inline"> </span>
-          <span className="truncate lg:hidden">· {sourceLabel}</span>
+          <span className="hidden @[800px]/page:inline"> </span>
+          <span className="truncate @[800px]/page:hidden">· {sourceLabel}</span>
           {duration ? (
-            <span className="shrink-0 lg:hidden">· {duration}</span>
+            <span className="shrink-0 @[800px]/page:hidden">· {duration}</span>
           ) : null}
-          <span className="shrink-0 md:hidden">
+          <span className="shrink-0 @[600px]/page:hidden">
             · {formatCompactOutcome(meeting)}
           </span>
         </div>
@@ -157,26 +158,26 @@ export function MeetingLibraryRow({
         ) : null}
         <span
           className={cn(
-            "truncate text-[10px] text-muted-foreground",
-            meeting.participantCount === 0 && "italic text-muted-foreground/60"
+            "truncate text-[12px] text-muted-foreground",
+            meeting.participantCount === 0 && "italic text-muted-foreground"
           )}
         >
           {meeting.participantCount === 0
             ? "None"
-            : pluralize(meeting.participantCount, "person")}
+            : `${meeting.participantCount} ${meeting.participantCount === 1 ? "person" : "people"}`}
         </span>
       </div>
 
-      <div className="hidden min-w-0 items-center gap-2 text-[10px] text-muted-foreground lg:flex">
+      <div className="hidden min-w-0 items-center gap-2 text-[12px] text-muted-foreground @[800px]/page:flex">
         <MeetingSourceIcon source={meeting.source} />
         <span className="truncate">{sourceLabel}</span>
       </div>
 
-      <span className="hidden text-[10px] text-muted-foreground lg:block">
+      <span className="hidden text-[12px] text-muted-foreground @[800px]/page:block">
         {duration || "—"}
       </span>
 
-      <div className="hidden min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:flex">
+      <div className="hidden min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @[600px]/page:flex">
         <MeetingOutcome meeting={meeting} />
         <TaskOutcome
           taskCount={meeting.taskCount}
@@ -266,7 +267,7 @@ export function MeetingLibraryRow({
 function MeetingOutcome({ meeting }: { meeting: MeetingListItem }) {
   if (meeting.mode === "MEETING_ROOM") {
     return (
-      <span className="inline-flex max-w-full items-center truncate rounded border border-border/60 bg-muted/30 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
+      <span className="inline-flex max-w-full items-center truncate rounded border border-border/60 bg-muted/30 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
         Meeting Room
       </span>
     );
@@ -281,7 +282,7 @@ function MeetingOutcome({ meeting }: { meeting: MeetingListItem }) {
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-center gap-1 text-[10px] font-medium",
+        "inline-flex min-w-0 items-center gap-1 text-[12px] font-medium",
         status.className
       )}
     >
@@ -302,15 +303,15 @@ function TaskOutcome({
   isTaskCountKnown: boolean;
 }) {
   if (!isTaskCountKnown) {
-    return <span className="text-[10px] text-muted-foreground">— tasks</span>;
+    return <span className="text-[12px] text-muted-foreground">— tasks</span>;
   }
 
   if (taskCount === 0) {
-    return <span className="text-[10px] text-muted-foreground">0 tasks</span>;
+    return <span className="text-[12px] text-muted-foreground">0 tasks</span>;
   }
 
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-foreground">
+    <span className="inline-flex items-center gap-1 text-[12px] font-medium text-foreground">
       <HugeiconsIcon icon={TaskDaily02Icon} className="h-3 w-3 shrink-0" />
       {pluralize(taskCount, "task")}
     </span>

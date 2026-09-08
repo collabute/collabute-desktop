@@ -150,7 +150,7 @@ export function OnboardingForm({
               )}
           </div>
           {organizationName ? (
-            <div className="px-3 py-2 bg-neutral-800/50 border border-neutral-700 rounded-md text-sm text-neutral-300">
+            <div className="px-3 py-2 bg-muted/50 border border-border rounded-[var(--radius-control)] text-sm text-muted-foreground">
               {organizationName}
             </div>
           ) : (

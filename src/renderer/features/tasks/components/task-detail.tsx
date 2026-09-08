@@ -51,13 +51,18 @@ import {
 } from "@renderer/components/ui/breadcrumb";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { DatePicker } from "@renderer/components/ui/date-picker";
-import { Input } from "@renderer/components/ui/input";
+import { TaskDetailLoading, TaskTitleEditor } from "./task-detail-workspace";
 import { LinearAssigneePicker } from "./linear-assignee-picker";
 import {
   buildMemberImageByUserId,
   resolveTaskAssigneeAvatarUrl,
 } from "@renderer/features/tasks/lib/resolve-task-assignee-avatar";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@renderer/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@renderer/components/ui/select";
 import {
   TaskDetailImplementSlot,
   TaskDetailImplementToolbarButton,
@@ -71,7 +76,6 @@ import {
   TaskDetailPropertyRow,
   TaskDetailSection,
   TaskDetailToolbar,
-  TASK_DETAIL_LAYOUT,
   getTaskPriorityToneClassName,
   getTaskStatusToneClassName,
   mergeProseWithChecklistLines,
@@ -222,14 +226,13 @@ export function TaskDetail({
   const {
     data: task,
     isLoading,
-    isError,
     error,
     refetch,
   } = useExternalTask(taskId, { pollWhileOpen: true });
   const isLinear = task?.providerType?.toUpperCase() === "LINEAR";
   const isJira = task?.providerType?.toUpperCase() === "JIRA";
   const isNativeTask = task?.providerType?.toUpperCase() === "COLLABUTE";
-  const implementPanel = useTaskDetailImplementation(task);
+  const implementPanel = useTaskDetailImplementation(task ?? undefined);
   const { data: linearMembers = [], error: linearMembersError } =
     useLinearTeamMembers(isLinear);
   const { data: jiraMembers = [] } = useJiraTeamMembers(isJira);
@@ -249,9 +252,7 @@ export function TaskDetail({
           externalId: m.accountId,
         }))
       : linearMembers;
-  const teamMembersError = isNativeTask
-    ? orgMembersError
-    : linearMembersError;
+  const teamMembersError = isNativeTask ? orgMembersError : linearMembersError;
   const resolvedTaskAssigneeAvatar = useMemo(() => {
     if (!task) return null;
     return resolveTaskAssigneeAvatarUrl(
@@ -265,10 +266,7 @@ export function TaskDetail({
   const [actionFeedback, setActionFeedback] = useState<
     Record<ActionKey, ActionFeedback>
   >(createActionFeedbackState);
-  const [titleHasError, setTitleHasError] = useState(false);
-  const [titleErrorVersion, setTitleErrorVersion] = useState(0);
   const actionResetTimersRef = useRef<Partial<Record<ActionKey, number>>>({});
-  const titleResetTimerRef = useRef<number | null>(null);
   const previousTaskRef = useRef<ExternalTask | null>(null);
 
   const { autosave, isSaving } = useTaskDetailAutosave({
@@ -313,7 +311,6 @@ export function TaskDetail({
         }
       }
       actionResetTimersRef.current = {};
-      clearTitleError();
       setActionFeedback(createActionFeedbackState());
     }
 
@@ -329,10 +326,6 @@ export function TaskDetail({
         if (timer) {
           window.clearTimeout(timer);
         }
-      }
-
-      if (titleResetTimerRef.current) {
-        window.clearTimeout(titleResetTimerRef.current);
       }
     },
     []
@@ -410,32 +403,6 @@ export function TaskDetail({
       },
     }));
   };
-
-  const clearTitleError = () => {
-    if (titleResetTimerRef.current) {
-      window.clearTimeout(titleResetTimerRef.current);
-      titleResetTimerRef.current = null;
-    }
-    setTitleHasError(false);
-  };
-
-  const triggerTitleError = () => {
-    if (titleResetTimerRef.current) {
-      window.clearTimeout(titleResetTimerRef.current);
-    }
-    setTitleHasError(true);
-    setTitleErrorVersion((current) => current + 1);
-    titleResetTimerRef.current = window.setTimeout(() => {
-      setTitleHasError(false);
-      titleResetTimerRef.current = null;
-    }, TIMING.actionHoldError);
-  };
-
-  useEffect(() => {
-    if (autosave.error === "Title is required") {
-      triggerTitleError();
-    }
-  }, [autosave.error]);
 
   const handleOpenExternal = async () => {
     if (!task?.externalUrl) return;
@@ -515,7 +482,9 @@ export function TaskDetail({
     }
   };
 
-  if (isError || !task) {
+  if (isLoading) return <TaskDetailLoading />;
+
+  if (!task) {
     return (
       <div className="flex h-full items-center justify-center px-4">
         <div className="max-w-md rounded-xl border border-border bg-card/60 p-4 text-center">
@@ -539,25 +508,15 @@ export function TaskDetail({
     );
   }
 
-  if (isLoading || !draft) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <HugeiconsIcon
-            icon={RotateClockwiseIcon}
-            size={16}
-            className="animate-spin"
-          />
-          Loading task details...
-        </div>
-      </div>
-    );
-  }
+  if (!draft || draftTaskId !== task.id) return <TaskDetailLoading />;
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-background">
+    <div className="@container/task relative flex h-full min-h-0 min-w-0 flex-col bg-background">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <TaskDetailPageContent withAiBar={isLinear || isJira}>
+        <TaskDetailPageContent
+          withAiBar={isLinear || isJira}
+          className="max-w-[1040px] px-5 pt-6 @[860px]/task:px-8 @[860px]/task:pt-8"
+        >
           <motion.div
             initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -566,12 +525,14 @@ export function TaskDetail({
               delay: shouldReduceMotion ? 0 : TIMING.headerEnter / 1000,
             }}
           >
-            <div className={TASK_DETAIL_LAYOUT.headerBlock}>
-              <div className="flex items-start justify-between gap-6">
+            <div className="space-y-5 pb-7">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
                 <Breadcrumb className="min-w-0">
                   <BreadcrumbList>
                     <BreadcrumbItem>
-                      <BreadcrumbLink onClick={onBackToTasks}>Tasks</BreadcrumbLink>
+                      <BreadcrumbLink onClick={onBackToTasks}>
+                        Tasks
+                      </BreadcrumbLink>
                     </BreadcrumbItem>
                     {task.projectId && task.projectName ? (
                       <>
@@ -602,17 +563,7 @@ export function TaskDetail({
                   </BreadcrumbList>
                 </Breadcrumb>
 
-                <TaskDetailToolbar>
-                  {isSaving ? (
-                    <span className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                      <SpinnerGapIcon
-                        size={14}
-                        weight="bold"
-                        className="animate-spin"
-                      />
-                      Saving…
-                    </span>
-                  ) : null}
+                <TaskDetailToolbar className="flex-1 justify-start">
                   {task.externalKey ? (
                     <ActionStatusButton
                       feedback={actionFeedback.copyKey}
@@ -654,8 +605,7 @@ export function TaskDetail({
                       }}
                       shouldReduceMotion={shouldReduceMotion}
                       variant="ghost"
-                      size="icon-xs"
-                      iconOnly
+                      size="xs"
                       onClick={() => void handleCopyKey()}
                       disabled={actionFeedback.copyKey.phase === "pending"}
                       aria-label="Copy task key"
@@ -667,7 +617,9 @@ export function TaskDetail({
                       feedback={actionFeedback.open}
                       states={{
                         idle: {
-                          label: "Open",
+                          label: isLinearTask
+                            ? "Open in Linear"
+                            : "Open in Jira",
                           icon: isLinearTask ? (
                             <LinearLogoMark />
                           ) : (
@@ -707,8 +659,7 @@ export function TaskDetail({
                       }}
                       shouldReduceMotion={shouldReduceMotion}
                       variant="ghost"
-                      size="icon-xs"
-                      iconOnly
+                      size="xs"
                       onClick={() => void handleOpenExternal()}
                       disabled={
                         !task.externalUrl ||
@@ -718,6 +669,21 @@ export function TaskDetail({
                       title={isLinearTask ? "Open in Linear" : "Open task"}
                     />
                   ) : null}
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className="ml-auto min-w-16 text-right text-xs text-muted-foreground"
+                  >
+                    {autosave.error
+                      ? "Not saved"
+                      : isSaving ||
+                          taskDetailDraftHasChanges(
+                            createTaskDetailDraft(task),
+                            draft
+                          )
+                        ? "Saving…"
+                        : "Saved"}
+                  </span>
                   <TaskDetailImplementToolbarButton
                     panel={implementPanel}
                     visible={isLinear || isJira}
@@ -725,233 +691,222 @@ export function TaskDetail({
                 </TaskDetailToolbar>
               </div>
 
-              <motion.div
-                key={titleErrorVersion}
-                className={cn(
-                  "rounded-[calc(var(--radius)+2px)] transition-[background-color,box-shadow] duration-200",
-                  titleHasError && "bg-destructive/5 ring-1 ring-destructive/35"
-                )}
-                animate={
-                  titleHasError && !shouldReduceMotion
-                    ? { x: MOTION.shake }
-                    : { x: 0 }
+              <TaskTitleEditor
+                value={draft.title}
+                onChange={(title) =>
+                  setDraft((current) =>
+                    current ? { ...current, title } : current
+                  )
                 }
-                transition={
-                  titleHasError && !shouldReduceMotion
-                    ? MOTION.shakeTransition
-                    : MOTION.feedbackTransition
-                }
-              >
-                <Input
-                  value={draft.title}
-                  onChange={(event) => {
-                    if (titleHasError) {
-                      clearTitleError();
+                invalid={autosave.error === "Title is required"}
+              />
+              {autosave.error && (
+                <InlineNotice tone="error" className="max-w-xl">
+                  <span
+                    id={
+                      autosave.error === "Title is required"
+                        ? "task-title-error"
+                        : undefined
                     }
-                    setDraft((current) =>
-                      current
-                        ? { ...current, title: event.target.value }
-                        : current
-                    );
-                  }}
-                  placeholder="Untitled task"
-                  className={cn(
-                    "h-auto border-transparent bg-transparent px-0 py-0 text-[1.625rem] font-semibold leading-tight tracking-[-0.03em] shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-[1.875rem]",
-                    titleHasError &&
-                      "text-destructive placeholder:text-destructive/70"
+                  >
+                    {autosave.error}
+                  </span>
+                  {autosave.error !== "Title is required" && (
+                    <button
+                      type="button"
+                      className="ml-2 underline underline-offset-2"
+                      onClick={() => autosave.retry()}
+                    >
+                      Retry
+                    </button>
                   )}
-                />
-              </motion.div>
-
-              <div className="space-y-3">
-                <TaskDetailPropertiesList>
-                <TaskDetailPropertyRow label="Status">
-                  <Select
-                    value={draft.status}
-                    onValueChange={(value) =>
-                      setDraft((current) =>
-                        current
-                          ? {
-                              ...current,
-                              status: value as NormalizedTaskStatus,
-                            }
-                          : current
-                      )
-                    }
-                  >
-                    <SelectTrigger
-                      className={cn(
-                        taskDetailTonePillTriggerClassName,
-                        getTaskStatusToneClassName(draft.status)
-                      )}
+                </InlineNotice>
+              )}
+            </div>
+            <div className="grid gap-7 @[860px]/task:grid-cols-[minmax(0,1fr)_224px] @[860px]/task:gap-8">
+              <aside
+                aria-label="Task properties"
+                className="min-w-0 border-b border-border/60 pb-6 @[860px]/task:col-start-2 @[860px]/task:row-start-1 @[860px]/task:border-b-0 @[860px]/task:border-l @[860px]/task:pl-6 @[860px]/task:pb-0"
+              >
+                <h2 className="mb-3 text-xs font-medium text-muted-foreground">
+                  Properties
+                </h2>
+                <TaskDetailPropertiesList className="grid grid-cols-1 gap-x-6 gap-y-1 space-y-0 @[480px]/task:grid-cols-2 @[860px]/task:grid-cols-1">
+                  <TaskDetailPropertyRow compact label="Status">
+                    <Select
+                      value={draft.status}
+                      onValueChange={(value) =>
+                        setDraft((current) =>
+                          current
+                            ? {
+                                ...current,
+                                status: value as NormalizedTaskStatus,
+                              }
+                            : current
+                        )
+                      }
                     >
-                      <HugeiconsIcon icon={CircleIcon} size={12} />
-                      {statusStyle?.label ?? "Backlog"}
-                    </SelectTrigger>
-                    <SelectContent>
-                      {STATUS_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </TaskDetailPropertyRow>
+                      <SelectTrigger
+                        aria-label="Task status"
+                        className={cn(
+                          taskDetailTonePillTriggerClassName,
+                          getTaskStatusToneClassName(draft.status)
+                        )}
+                      >
+                        <HugeiconsIcon icon={CircleIcon} size={12} />
+                        {statusStyle?.label ?? "Backlog"}
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STATUS_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </TaskDetailPropertyRow>
 
-                <TaskDetailPropertyRow label="Assignee">
-                  <LinearAssigneePicker
-                    members={teamMembers}
-                    value={draft.assigneeExternalId}
-                    onValueChange={(value) =>
-                      setDraft((current) =>
-                        current
-                          ? {
-                              ...current,
-                              assigneeExternalId: value,
-                            }
-                          : current
-                      )
-                    }
-                    fallbackLabel={
-                      task?.assigneeExternalId === draft.assigneeExternalId
-                        ? (task.assigneeName ?? undefined)
-                        : undefined
-                    }
-                    fallbackAvatarUrl={
-                      task?.assigneeExternalId === draft.assigneeExternalId
-                        ? resolvedTaskAssigneeAvatar
-                        : null
-                    }
-                    errorMessage={
-                      teamMembersError ? teamMembersErrorMessage : undefined
-                    }
-                    emptyMembersMessage={
-                      isNativeTask
-                        ? "No organization members found."
-                        : undefined
-                    }
-                    size="chip"
-                    triggerClassName={taskDetailAssigneeTriggerClassName}
-                  />
-                </TaskDetailPropertyRow>
+                  <TaskDetailPropertyRow compact label="Assignee">
+                    <LinearAssigneePicker
+                      members={teamMembers}
+                      value={draft.assigneeExternalId}
+                      onValueChange={(value) =>
+                        setDraft((current) =>
+                          current
+                            ? {
+                                ...current,
+                                assigneeExternalId: value,
+                              }
+                            : current
+                        )
+                      }
+                      fallbackLabel={
+                        task?.assigneeExternalId === draft.assigneeExternalId
+                          ? (task.assigneeName ?? undefined)
+                          : undefined
+                      }
+                      fallbackAvatarUrl={
+                        task?.assigneeExternalId === draft.assigneeExternalId
+                          ? resolvedTaskAssigneeAvatar
+                          : null
+                      }
+                      errorMessage={
+                        teamMembersError ? teamMembersErrorMessage : undefined
+                      }
+                      emptyMembersMessage={
+                        isNativeTask
+                          ? "No organization members found."
+                          : undefined
+                      }
+                      size="chip"
+                      triggerClassName={taskDetailAssigneeTriggerClassName}
+                    />
+                  </TaskDetailPropertyRow>
 
-                <TaskDetailPropertyRow label="Date">
-                  <DatePicker
-                    value={draft.dueDate || undefined}
-                    onChange={(value) =>
-                      setDraft((current) =>
-                        current ? { ...current, dueDate: value } : current
-                      )
-                    }
-                    onClear={() =>
-                      setDraft((current) =>
-                        current ? { ...current, dueDate: "" } : current
-                      )
-                    }
-                    displayFormat="MMM d, yyyy"
-                    placeholder="No date"
-                    className={taskDetailDateTriggerClassName}
-                  />
-                </TaskDetailPropertyRow>
+                  <TaskDetailPropertyRow compact label="Due date">
+                    <DatePicker
+                      value={draft.dueDate || undefined}
+                      onChange={(value) =>
+                        setDraft((current) =>
+                          current ? { ...current, dueDate: value } : current
+                        )
+                      }
+                      onClear={() =>
+                        setDraft((current) =>
+                          current ? { ...current, dueDate: "" } : current
+                        )
+                      }
+                      displayFormat="MMM d, yyyy"
+                      placeholder="No date"
+                      className={taskDetailDateTriggerClassName}
+                    />
+                  </TaskDetailPropertyRow>
 
-                <TaskDetailPropertyRow label="Priority">
-                  <Select
-                    value={draft.priority}
-                    onValueChange={(value) =>
-                      setDraft((current) =>
-                        current
-                          ? {
-                              ...current,
-                              priority: value as NormalizedTaskPriority,
-                            }
-                          : current
-                      )
-                    }
-                  >
-                    <SelectTrigger
-                      className={cn(
-                        taskDetailTonePillTriggerClassName,
-                        getTaskPriorityToneClassName(draft.priority)
-                      )}
+                  <TaskDetailPropertyRow compact label="Priority">
+                    <Select
+                      value={draft.priority}
+                      onValueChange={(value) =>
+                        setDraft((current) =>
+                          current
+                            ? {
+                                ...current,
+                                priority: value as NormalizedTaskPriority,
+                              }
+                            : current
+                        )
+                      }
                     >
-                      {priorityStyle?.label ?? "No priority"}
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PRIORITY_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </TaskDetailPropertyRow>
-              </TaskDetailPropertiesList>
+                      <SelectTrigger
+                        aria-label="Task priority"
+                        className={cn(
+                          taskDetailTonePillTriggerClassName,
+                          getTaskPriorityToneClassName(draft.priority)
+                        )}
+                      >
+                        {priorityStyle?.label ?? "No priority"}
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PRIORITY_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </TaskDetailPropertyRow>
+                </TaskDetailPropertiesList>
+              </aside>
 
+              <motion.div
+                initial={
+                  shouldReduceMotion
+                    ? { opacity: 1 }
+                    : { opacity: 0, y: MOTION.offsetY }
+                }
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  ...MOTION.transition,
+                  delay: shouldReduceMotion ? 0 : TIMING.contentEnter / 1000,
+                }}
+                className="min-w-0 max-w-[640px] space-y-7 @[860px]/task:col-start-1 @[860px]/task:row-start-1"
+              >
+                <TaskDetailSection title="Description">
+                  <LinearDescriptionEditor
+                    value={draft.description}
+                    onChange={(description) =>
+                      setDraft((current) =>
+                        current ? { ...current, description } : current
+                      )
+                    }
+                    hideChecklistsInEditor={checklistItems.length > 0}
+                  />
+                </TaskDetailSection>
+
+                {checklistItems.length > 0 ? (
+                  <TaskDetailChecklistCard
+                    items={checklistItems}
+                    onToggleItem={(index) =>
+                      setDraft((current) =>
+                        current
+                          ? {
+                              ...current,
+                              description: toggleTaskChecklistItem(
+                                current.description,
+                                index
+                              ),
+                            }
+                          : current
+                      )
+                    }
+                  />
+                ) : null}
                 <TaskDetailImplementSlot
                   panel={implementPanel}
                   visible={isLinear || isJira}
                   onOpenSettings={onOpenSettings}
                 />
-              </div>
-
-              {autosave.error && autosave.error !== "Title is required" ? (
-                <InlineNotice tone="error" className="max-w-xl">
-                  {autosave.error}
-                  <button
-                    type="button"
-                    className="ml-2 underline underline-offset-2"
-                    onClick={() => autosave.retry()}
-                  >
-                    Retry
-                  </button>
-                </InlineNotice>
-              ) : null}
+              </motion.div>
             </div>
-
-            <motion.div
-              initial={
-                shouldReduceMotion
-                  ? { opacity: 1 }
-                  : { opacity: 0, y: MOTION.offsetY }
-              }
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                ...MOTION.transition,
-                delay: shouldReduceMotion ? 0 : TIMING.contentEnter / 1000,
-              }}
-              className={TASK_DETAIL_LAYOUT.bodyBlock}
-            >
-              <TaskDetailSection title="Description">
-                <LinearDescriptionEditor
-                  value={draft.description}
-                  onChange={(description) =>
-                    setDraft((current) =>
-                      current ? { ...current, description } : current
-                    )
-                  }
-                  hideChecklistsInEditor={checklistItems.length > 0}
-                />
-              </TaskDetailSection>
-
-              {checklistItems.length > 0 ? (
-                <TaskDetailChecklistCard
-                  items={checklistItems}
-                  onToggleItem={(index) =>
-                    setDraft((current) =>
-                      current
-                        ? {
-                            ...current,
-                            description: toggleTaskChecklistItem(
-                              current.description,
-                              index
-                            ),
-                          }
-                        : current
-                    )
-                  }
-                />
-              ) : null}
-            </motion.div>
           </motion.div>
         </TaskDetailPageContent>
       </div>
@@ -1036,16 +991,17 @@ function LinearDescriptionEditor({
       setShowSelectionToolbar(
         Boolean(
           isFocused &&
-            selection &&
-            !selection.isCollapsed &&
-            selectedNode &&
-            editorRef.current?.contains(selectedNode)
+          selection &&
+          !selection.isCollapsed &&
+          selectedNode &&
+          editorRef.current?.contains(selectedNode)
         )
       );
     };
 
     document.addEventListener("selectionchange", updateSelectionToolbar);
-    return () => document.removeEventListener("selectionchange", updateSelectionToolbar);
+    return () =>
+      document.removeEventListener("selectionchange", updateSelectionToolbar);
   }, [isFocused]);
 
   const emitChange = useCallback(() => {
@@ -1151,7 +1107,10 @@ function LinearDescriptionEditor({
     if (selection?.rangeCount) {
       const range = selection.getRangeAt(0);
       if (range.collapsed && range.startContainer.textContent?.endsWith("/")) {
-        range.setStart(range.startContainer, Math.max(0, range.startOffset - 1));
+        range.setStart(
+          range.startContainer,
+          Math.max(0, range.startOffset - 1)
+        );
         range.deleteContents();
       }
     }
@@ -1197,7 +1156,9 @@ function LinearDescriptionEditor({
               className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-muted"
             >
               <span>{command.label}</span>
-              <span className="text-xs text-muted-foreground">{command.hint}</span>
+              <span className="text-xs text-muted-foreground">
+                {command.hint}
+              </span>
             </button>
           ))}
         </div>
@@ -1229,8 +1190,8 @@ function LinearDescriptionEditor({
           );
           if (checkbox) emitChange();
         }}
-        data-placeholder="Add description..."
-        className="task-description-editor min-h-[120px] flex-1 cursor-text rounded-md px-0 py-0 text-sm leading-7 text-foreground outline-none"
+        data-placeholder="Add a description…"
+        className="task-description-editor min-h-[120px] min-w-0 flex-1 cursor-text rounded-lg px-0 py-0 text-[15px] leading-[1.7] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background [overflow-wrap:anywhere]"
       />
     </div>
   );
@@ -1253,7 +1214,9 @@ function markdownToEditorHtml(markdown: string): string {
         code.push(lines[index]);
         index += 1;
       }
-      blocks.push(`<pre data-language="${escapeHtml(language)}"><code>${escapeHtml(code.join("\n"))}</code></pre>`);
+      blocks.push(
+        `<pre data-language="${escapeHtml(language)}"><code>${escapeHtml(code.join("\n"))}</code></pre>`
+      );
       index += 1;
       continue;
     }
@@ -1268,7 +1231,9 @@ function markdownToEditorHtml(markdown: string): string {
 
     const quote = /^>\s?(.*)$/.exec(line);
     if (quote) {
-      blocks.push(`<blockquote><p>${markdownInlineToHtml(quote[1])}</p></blockquote>`);
+      blocks.push(
+        `<blockquote><p>${markdownInlineToHtml(quote[1])}</p></blockquote>`
+      );
       index += 1;
       continue;
     }
@@ -1294,11 +1259,15 @@ function markdownToEditorHtml(markdown: string): string {
         );
         index += 1;
       }
-      blocks.push(`<${ordered ? "ol" : "ul"}>${items.join("")}</${ordered ? "ol" : "ul"}>`);
+      blocks.push(
+        `<${ordered ? "ol" : "ul"}>${items.join("")}</${ordered ? "ol" : "ul"}>`
+      );
       continue;
     }
 
-    blocks.push(line ? `<p>${markdownInlineToHtml(line)}</p>` : "<p><br /></p>");
+    // Paragraph margins provide the separation; blank Markdown lines are not
+    // additional empty paragraphs in the rendered document.
+    if (line.trim()) blocks.push(`<p>${markdownInlineToHtml(line)}</p>`);
     index += 1;
   }
 
@@ -1307,7 +1276,10 @@ function markdownToEditorHtml(markdown: string): string {
 
 function markdownInlineToHtml(value: string): string {
   return escapeHtml(value)
-    .replace(/!\[([^\]]*)\]\(([^\s)]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, '<img src="$2" alt="$1" />')
+    .replace(
+      /!\[([^\]]*)\]\(([^\s)]+)(?:\s+&quot;([^&]*)&quot;)?\)/g,
+      '<img src="$2" alt="$1" />'
+    )
     .replace(/\[([^\]]+)\]\(([^\s)]+)\)/g, '<a href="$2">$1</a>')
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
@@ -1347,15 +1319,24 @@ function editorBlockToMarkdown(node: ChildNode): string {
       return Array.from(node.children)
         .filter((child) => child.tagName === "LI")
         .map((item) => {
-          const checkbox = item.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
-          const content = editorInlineToMarkdown(item).replace(/^\s+/, "").trim();
-          return checkbox ? `- [${checkbox.checked ? "x" : " "}] ${content}` : `- ${content}`;
+          const checkbox = item.querySelector(
+            'input[type="checkbox"]'
+          ) as HTMLInputElement | null;
+          const content = editorInlineToMarkdown(item)
+            .replace(/^\s+/, "")
+            .trim();
+          return checkbox
+            ? `- [${checkbox.checked ? "x" : " "}] ${content}`
+            : `- ${content}`;
         })
         .join("\n");
     case "OL":
       return Array.from(node.children)
         .filter((child) => child.tagName === "LI")
-        .map((item, index) => `${index + 1}. ${editorInlineToMarkdown(item).trim()}`)
+        .map(
+          (item, index) =>
+            `${index + 1}. ${editorInlineToMarkdown(item).trim()}`
+        )
         .join("\n");
     default:
       return text;
@@ -1371,7 +1352,9 @@ function editorInlineToMarkdown(node: ChildNode): string {
     return `![${node.getAttribute("alt") ?? ""}](${node.getAttribute("src") ?? ""})`;
   }
 
-  const content = Array.from(node.childNodes).map(editorInlineToMarkdown).join("");
+  const content = Array.from(node.childNodes)
+    .map(editorInlineToMarkdown)
+    .join("");
   switch (node.tagName) {
     case "STRONG":
     case "B":

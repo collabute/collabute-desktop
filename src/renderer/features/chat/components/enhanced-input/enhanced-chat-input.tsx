@@ -1,3 +1,6 @@
+import { DocumentSources } from "@renderer/features/documents/components/document-sources";
+import { useDocumentCapabilities, useDocumentUploads, useDocuments } from "@renderer/features/documents/lib/use-documents";
+import { resolveSelectedDocuments, useDocumentContext } from "@renderer/features/documents/lib/document-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowUp02Icon,
@@ -131,6 +134,16 @@ export function EnhancedChatInput({
   ...props
 }: EnhancedChatInputProps) {
   const [input, setInput] = useState("");
+  const [documentPickerOpen, setDocumentPickerOpen] = useState(false);
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const documentState = useDocumentContext();
+  const documentCapabilities = useDocumentCapabilities();
+  const documentUploads = useDocumentUploads();
+  const savedDocuments = useDocuments(documentState.context.selectedIds.length > 0);
+  const documentsEnabled = contextType === "home" && showAttachments;
+  const documentBlocked = documentsEnabled && (documentState.loading || Boolean(documentState.error) ||
+    documentUploads.items.some(item => item.origin === "chat" && item.status !== "ready") ||
+    resolveSelectedDocuments(documentState.selected, savedDocuments.data).some(doc => doc.status !== "ready"));
   const [attachments, setAttachments] = useState<File[]>([]);
   const [pastedTexts, setPastedTexts] = useState<PastedTextAttachment[]>([]);
   const [pastedTextError, setPastedTextError] = useState<string | null>(null);
@@ -267,7 +280,7 @@ export function EnhancedChatInput({
     (e?: FormEvent) => {
       e?.preventDefault();
       const serializedMessage = mentionComposer.serializeValue(displayValue);
-      if ((!serializedMessage && pastedTexts.length === 0) || inputBlocked) {
+      if ((!serializedMessage && pastedTexts.length === 0) || inputBlocked || documentBlocked) {
         return;
       }
 
@@ -287,7 +300,7 @@ export function EnhancedChatInput({
         onSend(
           message,
           attachments.length > 0 ? attachments : undefined,
-          sendOptions
+          documentsEnabled ? { ...sendOptions, documentContext: documentState.context } : sendOptions
         );
         setInput("");
         setAttachments([]);
@@ -301,6 +314,9 @@ export function EnhancedChatInput({
     },
     [
       attachments,
+      documentBlocked,
+      documentsEnabled,
+      documentState.context,
       displayValue,
       inputBlocked,
       mentionComposer,
@@ -382,6 +398,7 @@ export function EnhancedChatInput({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.nativeEvent.isComposing) return;
       // Command palette navigation
       if (mentionComposer.handleMentionKeyDown(e)) {
         return;
@@ -552,23 +569,39 @@ export function EnhancedChatInput({
       const files = Array.from(e.target.files || []);
       if (files.length === 0) return;
 
+      if (documentsEnabled) {
+        const docs = files.filter(file => !file.type.startsWith("image/") && !file.type.startsWith("audio/"));
+        const other = files.filter(file => file.type.startsWith("image/") || file.type.startsWith("audio/"));
+        if (docs.length && documentCapabilities.data) void documentUploads.upload(docs, "chat", documentCapabilities.data);
+        if (docs.length && !documentCapabilities.data) setPastedTextError("Document uploads are unavailable. Please retry shortly.");
+        setAttachments(prev => [...prev, ...validateFiles(other)].slice(0, 5));
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
       const validFiles = validateFiles(files);
       setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
     },
-    [validateFiles]
+    [validateFiles, documentsEnabled, documentCapabilities.data, documentUploads]
   );
 
   // Drag-and-drop handler
   const onDrop = useCallback(
     (acceptedFiles: File[]) => {
       if (!showAttachments) return;
+      if (documentsEnabled) {
+        const docs = acceptedFiles.filter(file => !file.type.startsWith("image/") && !file.type.startsWith("audio/"));
+        if (docs.length && documentCapabilities.data) void documentUploads.upload(docs, "chat", documentCapabilities.data);
+        if (docs.length && !documentCapabilities.data) setPastedTextError("Document uploads are unavailable. Please retry shortly.");
+        setAttachments(prev => [...prev, ...validateFiles(acceptedFiles.filter(file => file.type.startsWith("image/") || file.type.startsWith("audio/")))].slice(0, 5));
+        return;
+      }
       const validFiles = validateFiles(acceptedFiles);
       setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
     },
-    [showAttachments, validateFiles]
+    [showAttachments, validateFiles, documentsEnabled, documentCapabilities.data, documentUploads]
   );
 
   const {
@@ -584,10 +617,11 @@ export function EnhancedChatInput({
       "application/msword": [".doc"],
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
         [".docx"],
-      "text/*": [".txt", ".md"],
+      "text/*": [".txt", ".md", ".csv"],
       "audio/*": [".mp3", ".wav", ".m4a", ".ogg"],
     },
-    maxSize: 10 * 1024 * 1024, // 10MB
+    onDropRejected: rejected => setPastedTextError(rejected.map(item => `${item.file.name}: ${item.errors.map(error => error.message).join(", ")}`).join("; ")),
+    maxSize: documentCapabilities.data?.maxBytes ?? 10 * 1024 * 1024,
   });
 
   const handleRemoveAttachment = useCallback((index: number) => {
@@ -703,7 +737,7 @@ export function EnhancedChatInput({
             )}
             <motion.div
               className={cn(
-                "relative flex min-w-0 flex-col overflow-hidden rounded-full border border-border bg-card shadow-sm",
+                "relative flex min-w-0 flex-col overflow-hidden rounded-[24px] border border-border bg-card shadow-sm",
                 "transition-[border-color,box-shadow] duration-150",
                 "focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15",
                 isDragActive && showAttachments && "border-accent/60"
@@ -733,20 +767,22 @@ export function EnhancedChatInput({
               {pastedTextError}
             </p>
           )}
+          {documentsEnabled && <DocumentSources pickerOpen={documentPickerOpen} onPickerOpenChange={setDocumentPickerOpen} />}
+          {documentsEnabled && attachmentMenuOpen && <div className="mx-3 mb-1 flex gap-2 rounded-lg border border-border bg-popover p-2"><button type="button" className="rounded-md px-3 py-2 text-xs hover:bg-muted" onClick={() => { setAttachmentMenuOpen(false); handleAttachmentClick(); }}>Upload files</button><button type="button" className="rounded-md px-3 py-2 text-xs hover:bg-muted" onClick={() => { setAttachmentMenuOpen(false); setDocumentPickerOpen(true); }}>Choose from Documents</button></div>}
           {/* Main input row */}
           <div className="flex items-center gap-1.5 px-2 py-2">
             {/* Attachment button */}
             {showAttachments && (
               <button
                 type="button"
-                onClick={handleAttachmentClick}
+                onClick={() => documentsEnabled ? setAttachmentMenuOpen(!attachmentMenuOpen) : handleAttachmentClick()}
                 disabled={inputBlocked || attachments.length >= 5}
                 className={cn(
                   "p-1 rounded-full transition-colors shrink-0",
                   "text-muted-foreground hover:text-foreground hover:bg-muted/50",
                   "disabled:opacity-40 disabled:cursor-not-allowed"
                 )}
-                aria-label="Attach file"
+                aria-label="Add files or documents"
                 title="Attach file"
               >
                 <HugeiconsIcon
@@ -762,7 +798,7 @@ export function EnhancedChatInput({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,application/pdf,.doc,.docx,.txt,.md,audio/*"
+              accept={documentsEnabled ? ["image/*", "audio/*", ...(documentCapabilities.data?.extensions ?? [])].join(",") : "image/*,application/pdf,.doc,.docx,.txt,.md,audio/*"}
               onChange={handleFileSelect}
               className="hidden"
             />
@@ -780,6 +816,8 @@ export function EnhancedChatInput({
                 className="px-0 py-1 text-sm leading-relaxed"
               />
               <textarea
+                data-chat-composer
+                aria-label="Message"
                 ref={textareaRef}
                 value={displayValue}
                 onChange={(e) => {
@@ -830,7 +868,7 @@ export function EnhancedChatInput({
               showSpeech={showSpeechInput && isSpeechSupported}
               submitDisabled={
                 (!sendableValue && pastedTexts.length === 0) ||
-                inputBlocked ||
+                inputBlocked || documentBlocked ||
                 speechReadOnly
               }
               status={status}

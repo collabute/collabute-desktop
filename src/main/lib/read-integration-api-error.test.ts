@@ -7,7 +7,7 @@ describe("readIntegrationApiError", () => {
       JSON.stringify({
         code: "PREMIUM_FEATURE_REQUIRES_PAID_PLAN",
         message:
-          "This feature requires a paid plan. Upgrade to Teams to continue.",
+          "This feature requires a paid plan. Upgrade to Pro to continue.",
       }),
       {
         status: 403,
@@ -18,7 +18,7 @@ describe("readIntegrationApiError", () => {
     await expect(
       readIntegrationApiError(response, "Slack connection failed")
     ).resolves.toBe(
-      "This feature requires a paid plan. Upgrade to Teams to continue."
+      "This feature requires a paid plan. Upgrade to Pro to continue."
     );
   });
 

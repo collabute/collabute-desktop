@@ -103,6 +103,9 @@ import type {
   CodingAgentProvider,
   CodingAgentConnectInput,
   CodingAgentConnectionStatus,
+  GranolaConnectionStatus,
+  GranolaImportJob,
+  GranolaImportPreview,
   CreateImplementationInput,
   GithubRepoSummary,
   ImplementationListResult,
@@ -184,6 +187,7 @@ import type { AppEnvironmentInfo } from "../lib/release-environment";
 type UnsubscribeFn = () => void;
 
 export interface CollabuteAPI {
+  documents: import("./documents").DocumentsBridge;
   permissions: {
     check: () => Promise<PermissionState>;
     request: (type: PermissionType) => Promise<PermissionStatus>;
@@ -721,6 +725,8 @@ export interface CollabuteAPI {
     delete: (scheduleId: string) => Promise<void>;
     listRuns: (scheduleId: string) => Promise<ScheduleRunsListResponse>;
     runNow: (scheduleId: string) => Promise<ScheduleRunNowResponse>;
+    /** Removes a run that is still pending/running; finished runs are refused by the gateway. */
+    cancelRun: (scheduleId: string, runId: string) => Promise<void>;
   };
 
   suggestions: {
@@ -844,6 +850,16 @@ export interface CollabuteAPI {
       input: CodingAgentConnectInput
     ) => Promise<CodingAgentConnectionStatus>;
     disconnect: (provider: CodingAgentProvider) => Promise<{ success: boolean }>;
+  };
+
+  granola: {
+    getStatus: () => Promise<GranolaConnectionStatus>;
+    connect: (apiKey: string) => Promise<GranolaConnectionStatus>;
+    disconnect: () => Promise<{ success: boolean }>;
+    previewImport: () => Promise<GranolaImportPreview>;
+    previewCsvImport: (csv: string) => Promise<GranolaImportPreview>;
+    startImport: (jobId: string) => Promise<GranolaImportJob>;
+    getImportStatus: (jobId: string) => Promise<GranolaImportJob>;
   };
 
   posthogMcp: {

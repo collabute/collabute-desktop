@@ -32,22 +32,20 @@ export function Tabs<T extends string>({
   const activeIndex = tabs.findIndex((t) => t.id === activeTab);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const next = tabs[Math.max(0, activeIndex - 1)];
-      if (next) onChange(next.id);
-    } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-      e.preventDefault();
-      const next = tabs[Math.min(tabs.length - 1, activeIndex + 1)];
-      if (next) onChange(next.id);
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      if (tabs[0]) onChange(tabs[0].id);
-    } else if (e.key === "End") {
-      e.preventDefault();
-      const last = tabs[tabs.length - 1];
-      if (last) onChange(last.id);
-    }
+    if (e.altKey || e.ctrlKey || e.metaKey || !tabs.length) return;
+    let nextIndex: number;
+    if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+      nextIndex = (activeIndex - 1 + tabs.length) % tabs.length;
+    else if (e.key === "ArrowRight" || e.key === "ArrowDown")
+      nextIndex = (activeIndex + 1) % tabs.length;
+    else if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = tabs.length - 1;
+    else return;
+    e.preventDefault();
+    onChange(tabs[nextIndex].id);
+    const tabButtons =
+      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabButtons[nextIndex]?.focus();
   };
 
   const isSegmented = variant === "segmented";
@@ -56,8 +54,9 @@ export function Tabs<T extends string>({
     <div
       className={cn(
         isSegmented
-          ? "inline-flex rounded-lg bg-muted p-1"
-          : showTrack && "border-b border-border",
+          ? "inline-flex max-w-full rounded-xl bg-muted/70 p-1"
+          : "min-w-0 max-w-full overflow-x-auto overflow-y-hidden",
+        !isSegmented && showTrack && "border-b border-border",
         className
       )}
     >
@@ -66,7 +65,7 @@ export function Tabs<T extends string>({
         aria-label={ariaLabel}
         className={cn(
           "flex",
-          isSegmented ? "gap-0.5" : "-mb-px gap-6"
+          isSegmented ? "gap-0.5 overflow-x-auto overflow-y-hidden" : "gap-4 sm:gap-6"
         )}
         onKeyDown={handleKeyDown}
       >
@@ -82,7 +81,7 @@ export function Tabs<T extends string>({
               tabIndex={isActive ? 0 : -1}
               onClick={() => onChange(tab.id)}
               className={cn(
-                "relative flex items-center gap-1.5 text-sm font-medium transition-colors",
+                "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                 isSegmented
                   ? cn(

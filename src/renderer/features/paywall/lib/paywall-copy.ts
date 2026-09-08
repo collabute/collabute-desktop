@@ -1,6 +1,7 @@
 import {
   getBillingTierLabel,
   getPaidTierPrice,
+  TIER_MIN_SEATS,
   type PaidBillingTier,
 } from "@shared/lib/billing";
 import type { BillingInterval, BillingTier } from "@shared/types";
@@ -30,20 +31,19 @@ export function getPaywallHeadline(request: PaywallRequest): PaywallHeadline {
       };
     case "FREE_QUOTA_EXCEEDED":
       return {
-        title: "You've reached the Starter limit",
+        title: "You've reached the Free plan limit",
         description:
           "Your workspace used up this month's free meetings or AI actions. Upgrade to keep going without limits.",
       };
     case "TEAM_SIZE_REQUIRES_SUBSCRIPTION":
       return {
-        title: "Your team has outgrown Starter",
-        description: `Starter covers one reserved member. Move to ${tierLabel} to work with your whole team.`,
+        title: "Your team has outgrown Free",
+        description: `Free covers one seat. Move to ${tierLabel} and pay per seat to work with your whole team.`,
       };
     case "BUSINESSES_PLAN_REQUIRED":
       return {
-        title: "This needs the Businesses plan",
-        description:
-          "Businesses covers workspaces with 5 or more reserved members.",
+        title: "This needs the Business plan",
+        description: `Your current plan has reached its member limit. Business bills per seat with a ${TIER_MIN_SEATS.businesses}-seat minimum.`,
       };
     default:
       return {
@@ -65,37 +65,38 @@ export interface PaywallPlan {
 export const PAYWALL_PLANS: PaywallPlan[] = [
   {
     tier: "starter",
-    name: "Starter",
-    tagline: "For getting started solo",
+    name: "Free",
+    tagline: "For one person",
     features: [
-      "1 reserved member",
+      "1 seat",
       "30 meetings per month",
       "100 AI actions per month",
-      "Core integrations",
+      "Google Calendar & Notion",
     ],
   },
   {
     tier: "teams",
-    name: "Teams",
-    tagline: "Flat pricing for 2–4 reserved members",
+    name: "Pro",
+    tagline: "Per seat, any team size",
     features: [
-      "2–4 reserved members",
+      "Seats added automatically as you invite people",
       "Unlimited meetings & recording",
       "Unlimited AI actions",
-      "Premium integrations — Slack, Microsoft Teams, Notion, Jira & more",
+      "Tasks and follow-ups from every meeting",
+      "Slack, Linear, Jira, Microsoft Teams & Vercel",
       "Sidekick on iMessage",
     ],
   },
   {
     tier: "businesses",
-    name: "Businesses",
-    tagline: "Flat pricing for 5+ reserved members",
+    name: "Business",
+    tagline: `Per seat, ${TIER_MIN_SEATS.businesses}-seat minimum`,
     features: [
-      "5+ reserved members",
-      "Everything in Teams",
-      "Unlimited meetings & recording",
-      "Unlimited AI actions",
-      "Premium integrations & Sidekick",
+      "Everything in Pro",
+      "Priority support",
+      "SSO (SAML) set up for your workspace",
+      "Security review & DPA",
+      "Invoice billing on annual plans",
     ],
   },
 ];
@@ -107,15 +108,15 @@ export function getPlanPriceParts(
   const price = getPaidTierPrice(tier, interval);
 
   if (interval === "annual") {
-    const perMonth = Math.round(price / 12);
+    const monthlyEquivalent = (price / 12).toFixed(2);
     return {
-      amount: `$${perMonth}`,
-      cadence: "/month",
-      note: `$${price} billed yearly`,
+      amount: `$${monthlyEquivalent}`,
+      cadence: "/seat/month",
+      note: `$${price} per seat, billed yearly`,
     };
   }
 
-  return { amount: `$${price}`, cadence: "/month", note: "billed monthly" };
+  return { amount: `$${price}`, cadence: "/seat/month", note: "per seat, billed monthly" };
 }
 
 export function getAnnualSavingsLabel(tier: PaidBillingTier): string {

@@ -275,6 +275,13 @@ export class PermissionsService {
       return "granted";
     }
 
+    if (currentStatus === "denied" || currentStatus === "restricted") {
+      void shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+      );
+      return this.checkPermission("screen");
+    }
+
     const { response } = await dialog.showMessageBox({
       type: "info",
       title: "Allow Meeting Audio on Your Mac",

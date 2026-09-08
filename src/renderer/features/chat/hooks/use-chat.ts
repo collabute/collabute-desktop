@@ -1,3 +1,5 @@
+import { loadDocumentContext, resetDocumentContext } from "@renderer/features/documents/lib/document-state";
+import { resetDocumentUploads, detachChatUploads } from "@renderer/features/documents/lib/use-documents";
 import { useState, useCallback, useEffect, useRef } from "react";
 import type {
   ChatMessage,
@@ -99,6 +101,7 @@ interface UseChatOptions {
 }
 
 interface UseChatReturn {
+  activeHomeSessionId: string | null;
   messages: ChatMessage[];
   isLoading: boolean;
   error: string | null;
@@ -1144,6 +1147,7 @@ export function useChat({
           scheduleId: meetingId ? undefined : (scheduleId ?? undefined),
           providerType: providerType ?? undefined,
           providerContext: options?.providerContext,
+          documentContext: options?.documentContext,
           history: buildChatRequestHistory(visibleMessages),
           retrieval,
         };
@@ -1233,6 +1237,8 @@ export function useChat({
   }, [clearStreamWatchdog]);
 
   const clearMessages = useCallback(() => {
+    resetDocumentContext();
+    detachChatUploads();
     sendGenerationRef.current += 1;
     cancelActiveStream();
     const contextKey = getConversationContextKey(meetingId, scheduleId);
@@ -1260,6 +1266,8 @@ export function useChat({
   }, []);
 
   const resetSessionState = useCallback(() => {
+    resetDocumentContext();
+    resetDocumentUploads();
     sendGenerationRef.current += 1;
     cancelActiveStream();
     messagesRef.current = [];
@@ -1291,6 +1299,8 @@ export function useChat({
         );
         return;
       }
+      detachChatUploads();
+      await loadDocumentContext(sessionId);
       const result = await chat.getHomeSessionMessages(sessionId);
       const loadedMessages = buildLoadedHomeChatMessages(result.messages);
 
@@ -1431,6 +1441,9 @@ export function useChat({
   );
 
   return {
+    activeHomeSessionId: !meetingId && !scheduleId
+      ? conversationIdByContextRef.current[getConversationContextKey(null)] ?? null
+      : null,
     messages,
     isLoading,
     error,

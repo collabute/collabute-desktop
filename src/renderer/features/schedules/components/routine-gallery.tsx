@@ -19,7 +19,7 @@ export function RoutineGallery({ onSelectRoutine }: RoutineGalleryProps) {
       {featured.length > 0 ? (
         <section className="space-y-3">
           <h2 className="text-label px-1">Start here</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 @[480px]/page:grid-cols-2 @[720px]/page:grid-cols-3">
             {featured.map((routine) => (
               <RoutineCard
                 key={routine.id}

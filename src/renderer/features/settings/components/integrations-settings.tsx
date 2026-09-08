@@ -42,6 +42,7 @@ import {
 } from "@renderer/features/integrations/hooks/use-vercel-queries";
 import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-task-sync-utils";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
+import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 import { openPaywall, showPaywallForError } from "@renderer/features/paywall";
 import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
 import { getPremiumIntegrationAccess } from "@renderer/features/integrations/lib/premium-integration-access";
@@ -71,6 +72,12 @@ import {
   useUpdateIntegrationSettings,
 } from "@renderer/features/settings/hooks/use-org-settings";
 import { useCodingAgentConnections } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
+import { useGranolaStatus } from "@renderer/features/integrations/hooks/use-granola-queries";
+import { GranolaImportDialog } from "@renderer/features/integrations/components/granola-import-dialog";
+import {
+  formatGranolaTileSubtitle,
+  isGranolaJobActive,
+} from "@renderer/features/integrations/lib/granola-import-state";
 import {
   useIntegrationsStatus,
   integrationsStatusKeys,
@@ -234,6 +241,8 @@ export function IntegrationsSettings({
   const [manageDialog, setManageDialog] = useState<IntegrationType | null>(
     null
   );
+  const [granolaDialogOpen, setGranolaDialogOpen] = useState(false);
+  const granolaStatusQuery = useGranolaStatus();
 
   const handleIntegrationError = useCallback(
     (
@@ -1472,6 +1481,38 @@ export function IntegrationsSettings({
     return { kind: "disconnected" };
   };
 
+  const granolaTileStatus = (): IntegrationTileStatus => {
+    const status = granolaStatusQuery.data;
+    if (status?.connected && isGranolaJobActive(status.latestJob)) {
+      return { kind: "pending", action: "connect" };
+    }
+    if (status?.connected) return { kind: "connected" };
+    if (entitlementLoading) {
+      return { kind: "pending", action: "connect" };
+    }
+    if (entitlementError) {
+      return { kind: "disabled", reason: premiumUnavailableReason };
+    }
+    if (!entitlement?.gates.canUseAI) {
+      const gate = getSubscriptionGateFromCode(
+        entitlement?.gates.reason,
+        entitlement?.requiredTier
+      );
+      return {
+        kind: "disabled",
+        reason: "Upgrade to import notes into the company brain",
+        onUpgrade: () =>
+          openPaywall({
+            reason: gate?.reason ?? "FREE_QUOTA_EXCEEDED",
+            requiredTier: gate?.requiredTier ?? requiredIntegrationTier,
+            variant: gate?.variant ?? "upgrade",
+            source: "granola-import",
+          }),
+      };
+    }
+    return { kind: "disconnected" };
+  };
+
   const integrationCategories: IntegrationCategoryConfig[] = [
     {
       id: "calendars",
@@ -1672,6 +1713,16 @@ export function IntegrationsSettings({
           status: notionTileStatus(),
           onConnect: handleConnectNotion,
           onManage: () => setManageDialog("notion"),
+        },
+        {
+          id: "granola",
+          name: "Granola",
+          description: "Import your Granola meeting notes into the company brain",
+          subtitle: formatGranolaTileSubtitle(granolaStatusQuery.data),
+          logo: <IntegrationProviderLogo src="/granola-logo.png" alt="Granola" />,
+          status: granolaTileStatus(),
+          onConnect: () => setGranolaDialogOpen(true),
+          onManage: () => setGranolaDialogOpen(true),
         },
       ],
     },
@@ -2461,19 +2512,25 @@ export function IntegrationsSettings({
       categories={integrationCategories}
       manageDialog={renderManageDialog()}
       providerDialog={
-        <CodingAgentConnectDialog
-          open={providerDialog !== null}
-          provider={providerDialog}
-          hasAnyCodingAgent={cursorStatus.connected || temboStatus.connected}
-          onOpenChange={(open) => {
-            if (!open) setProviderDialog(null);
-          }}
-          onSubmit={(input) => {
-            if (!providerDialog) return;
-            return handleConnectCodingAgent(providerDialog, input);
-          }}
-          isPending={connectCursor.isPending || connectTembo.isPending}
-        />
+        <>
+          <CodingAgentConnectDialog
+            open={providerDialog !== null}
+            provider={providerDialog}
+            hasAnyCodingAgent={cursorStatus.connected || temboStatus.connected}
+            onOpenChange={(open) => {
+              if (!open) setProviderDialog(null);
+            }}
+            onSubmit={(input) => {
+              if (!providerDialog) return;
+              return handleConnectCodingAgent(providerDialog, input);
+            }}
+            isPending={connectCursor.isPending || connectTembo.isPending}
+          />
+          <GranolaImportDialog
+            open={granolaDialogOpen}
+            onOpenChange={setGranolaDialogOpen}
+          />
+        </>
       }
     />
   );

@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { StopIcon } from "@hugeicons/core-free-icons";
+import { KeyboardIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { BackButton } from "@renderer/components/ui/back-button";
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
 import type { RecordingState } from "@shared/types";
@@ -11,6 +11,7 @@ interface MainContentHeaderProps {
   pageTitle?: string;
   pageIcon?: React.ReactNode;
   onBack?: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 function LiveWaveform() {
@@ -36,6 +37,7 @@ export function MainContentHeader({
   pageTitle,
   pageIcon,
   onBack,
+  onOpenShortcuts,
 }: MainContentHeaderProps) {
   const isRecording = recording?.status === "recording";
   const recordingDuration = formatRecordingDuration(
@@ -71,6 +73,17 @@ export function MainContentHeader({
         className="flex items-center gap-2 pr-3 no-drag relative"
         style={{ overflow: "visible" }}
       >
+        {onOpenShortcuts && (
+          <button
+            type="button"
+            onClick={onOpenShortcuts}
+            title="Keyboard shortcuts"
+            aria-label="Keyboard shortcuts"
+            className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <HugeiconsIcon icon={KeyboardIcon} size={16} />
+          </button>
+        )}
         {isRecording && onStopRecording && (
           <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-muted/70 text-xs text-muted-foreground relative">
             <LiveWaveform />

@@ -112,6 +112,9 @@ import type {
   CodingAgentProvider,
   CodingAgentConnectInput,
   CodingAgentConnectionStatus,
+  GranolaConnectionStatus,
+  GranolaImportJob,
+  GranolaImportPreview,
   CreateImplementationInput,
   GithubRepoSummary,
   ImplementationListResult,
@@ -541,6 +544,22 @@ const collabuteAPI = {
     },
   },
 
+  documents: {
+    capabilities: () => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_CAPABILITIES),
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LIST),
+    get: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_GET, id),
+    getContext: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_CONTEXT, id),
+    upload: (input: import("../shared/types/documents").DocumentUpload) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_UPLOAD, input),
+    retry: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_RETRY, id),
+    update: (id: string, patch: import("../shared/types/documents").DocumentUpdate) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_UPDATE, id, patch),
+    delete: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_DELETE, id),
+    download: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_DOWNLOAD, id),
+    onUploadProgress: (callback: (progress: import("../shared/types/documents").DocumentUploadProgress) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, progress: import("../shared/types/documents").DocumentUploadProgress) => callback(progress);
+      ipcRenderer.on(IPC_CHANNELS.DOCUMENTS_PROGRESS, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.DOCUMENTS_PROGRESS, handler);
+    },
+  },
   chat: {
     sendMessage: (
       request: ChatRequest,
@@ -1330,6 +1349,9 @@ const collabuteAPI = {
 
     runNow: (scheduleId: string): Promise<ScheduleRunNowResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_RUN_NOW, scheduleId),
+
+    cancelRun: (scheduleId: string, runId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_CANCEL_RUN, scheduleId, runId),
   },
 
   suggestions: {
@@ -1574,6 +1596,29 @@ const collabuteAPI = {
       provider: CodingAgentProvider
     ): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.CODING_AGENT_DISCONNECT, provider),
+  },
+
+  granola: {
+    getStatus: (): Promise<GranolaConnectionStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_STATUS),
+
+    connect: (apiKey: string): Promise<GranolaConnectionStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_CONNECT, apiKey),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_DISCONNECT),
+
+    previewImport: (): Promise<GranolaImportPreview> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_IMPORT_PREVIEW),
+
+    previewCsvImport: (csv: string): Promise<GranolaImportPreview> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_IMPORT_PREVIEW_CSV, csv),
+
+    startImport: (jobId: string): Promise<GranolaImportJob> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_IMPORT_START, jobId),
+
+    getImportStatus: (jobId: string): Promise<GranolaImportJob> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GRANOLA_IMPORT_STATUS, jobId),
   },
 
   posthogMcp: {

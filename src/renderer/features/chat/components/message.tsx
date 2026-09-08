@@ -1,3 +1,4 @@
+import { DOCUMENT_CITATION_EVENT, parseDocumentCitation } from "@renderer/features/documents/lib/document-citations";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { CircleIcon, CodeSimpleIcon, File01Icon, RotateClockwiseIcon } from "@hugeicons/core-free-icons";
 import { memo, useState, type ReactNode } from "react";
@@ -128,6 +129,14 @@ export const MessageResponse = memo(
 
     return (
       <div
+        onClickCapture={event => {
+          const anchor = (event.target as Element).closest("a[href]");
+          const href = anchor?.getAttribute("href");
+          if (!href || !parseDocumentCitation(href)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          window.dispatchEvent(new CustomEvent(DOCUMENT_CITATION_EVENT, { detail: href }));
+        }}
         className={cn(
           "relative max-w-none text-sm leading-relaxed",
           className

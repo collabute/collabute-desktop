@@ -120,6 +120,7 @@ export class ChatClient {
       providerContext: request.providerContext,
       history: request.history,
       retrieval: request.retrieval,
+      documentContext: request.documentContext,
     };
 
     const response = await fetch(url, {

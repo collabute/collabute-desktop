@@ -1927,7 +1927,7 @@ export const MeetingDetail = memo(
 
                 {/* Section navigation occupies its own row below the meeting header. */}
                 <div className="mb-10 mt-10">
-                  <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <div className="min-w-0">
                     <Tabs
                       tabs={[
                         ...(!isUpcomingMeeting
@@ -2037,7 +2037,7 @@ export const MeetingDetail = memo(
                         setActiveTab(nextState.activeTab);
                       }}
                       ariaLabel="Meeting sections"
-                      className="w-max"
+                      className="w-max [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                       showTrack={false}
                     />
                   </div>

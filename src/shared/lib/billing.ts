@@ -78,16 +78,13 @@ function getUtcMonthBoundaries() {
   };
 }
 
+/**
+ * Per-seat billing: any paid tier covers any head-count. The only hard rule
+ * is that Free is a single seat. (Legacy flat-price workspaces are capped by
+ * the gateway, which reports the required tier in the entitlement.)
+ */
 export function getBillingTierForTeamSize(teamSize: number): BillingTier {
-  if (teamSize >= 5) {
-    return "businesses";
-  }
-
-  if (teamSize >= 2) {
-    return "teams";
-  }
-
-  return "starter";
+  return teamSize >= 2 ? "teams" : "starter";
 }
 
 export function compareBillingTiers(
@@ -107,11 +104,11 @@ export function isBillingTierSufficient(
 export function getBillingTierLabel(tier: BillingTier): string {
   switch (tier) {
     case "teams":
-      return "Teams";
+      return "Pro";
     case "businesses":
-      return "Businesses";
+      return "Business";
     default:
-      return "Starter";
+      return "Free";
   }
 }
 
@@ -125,14 +122,30 @@ export function getDefaultPaidTier(requiredTier?: BillingTier): BillingTier {
 
 export type PaidBillingTier = "teams" | "businesses";
 
-// Stripe list prices in USD. Keep in sync with the gateway's Stripe products.
+// Stripe list prices in USD, per seat. `monthly` is per seat per month;
+// `annual` is per seat per year. Keep in sync with the gateway's Stripe products.
 export const PAID_TIER_PRICING: Record<
   PaidBillingTier,
   Record<BillingInterval, number>
 > = {
-  teams: { monthly: 39, annual: 348 },
-  businesses: { monthly: 129, annual: 1188 },
+  teams: { monthly: 24, annual: 199 },
+  businesses: { monthly: 36, annual: 299 },
 };
+
+export const TIER_MIN_SEATS: Record<PaidBillingTier, number> = {
+  teams: 1,
+  businesses: 5,
+};
+
+export const TRIAL_DAYS = 14;
+
+/** Seats a checkout or upgrade will bill for: reserved people, never below the tier minimum. */
+export function getBillableSeats(
+  tier: PaidBillingTier,
+  reservedTeamSize: number
+): number {
+  return Math.max(TIER_MIN_SEATS[tier], reservedTeamSize, 1);
+}
 
 export function getPaidBillingTier(tier: BillingTier): PaidBillingTier {
   return tier === "businesses" ? "businesses" : "teams";
@@ -154,16 +167,9 @@ export function isBillingEntitlementUnavailable(
 export function normalizeBillingStatus(
   raw: Partial<BillingStatus> & Record<string, unknown>
 ): BillingStatus {
-  const inferredTeamSize = clampCount(
-    raw.billingTeamSize ?? raw.memberCount ?? raw.seats
-  );
   const inferredTier =
     normalizeBillingTier(raw.currentTier) ??
-    (raw.subscribed
-      ? inferredTeamSize >= 5
-        ? "businesses"
-        : "teams"
-      : "starter");
+    (raw.subscribed ? "teams" : "starter");
   const pendingTierValue =
     raw.pendingTierChange &&
     typeof raw.pendingTierChange === "object" &&
@@ -184,6 +190,9 @@ export function normalizeBillingStatus(
       typeof raw.currentPeriodEnd === "string"
         ? raw.currentPeriodEnd
         : undefined,
+    seatQuantity:
+      typeof raw.seatQuantity === "number" ? raw.seatQuantity : undefined,
+    legacyPricing: raw.legacyPricing === true ? true : undefined,
     pendingTierChange: pendingTier
       ? {
           tier: pendingTier,
@@ -246,6 +255,7 @@ export function createDefaultBillingEntitlement(
     usagePeriod: overrides.usagePeriod ?? usagePeriod,
     freeQuota: overrides.freeQuota ?? DEFAULT_FREE_QUOTA,
     usage: overrides.usage ?? { meetingsUsed: 0, aiActionsUsed: 0 },
+    seats: overrides.seats,
     gates: overrides.gates ?? {
       canRecord: false,
       canUseAI: false,
@@ -275,11 +285,7 @@ export function normalizeBillingEntitlement(
   );
   const currentTier =
     normalizeBillingTier(raw.currentTier) ??
-    (raw.subscribed === true
-      ? billingTeamSize >= 5
-        ? "businesses"
-        : "teams"
-      : "starter");
+    (raw.subscribed === true ? "teams" : "starter");
   const requiredTier =
     normalizeBillingTier(raw.requiredTier) ??
     getBillingTierForTeamSize(billingTeamSize);
@@ -310,6 +316,13 @@ export function normalizeBillingEntitlement(
       typeof raw.usage.meetingsUsed === "number" &&
       typeof raw.usage.aiActionsUsed === "number"
         ? raw.usage
+        : undefined,
+    seats:
+      raw.seats &&
+      typeof raw.seats.purchased === "number" &&
+      typeof raw.seats.reserved === "number" &&
+      typeof raw.seats.minimum === "number"
+        ? raw.seats
         : undefined,
     gates:
       raw.gates &&

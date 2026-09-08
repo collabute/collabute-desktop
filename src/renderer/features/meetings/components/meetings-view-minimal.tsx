@@ -1,5 +1,5 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Calendar01Icon, LinerIcon } from "@hugeicons/core-free-icons";
+import { LoadingState } from "@renderer/components/ui/loading-state";
+import { Calendar01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { PageScrollLayout } from "@renderer/components/layout/page-container";
@@ -253,19 +253,11 @@ export function MeetingsViewMinimal({
 
       <div>
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-16">
-            <HugeiconsIcon
-              icon={LinerIcon}
-              className="h-8 w-8 animate-spin text-muted-foreground"
-            />
-            <p className="mt-3 text-sm text-muted-foreground">
-              Loading meetings...
-            </p>
-          </div>
+          <LoadingState label="Loading your meetings…" />
         ) : isError && allMeetings.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16">
             <p className="text-sm text-muted-foreground">
-              Couldn&apos;t load meetings.
+              Your meetings could not be loaded. Try again.
             </p>
             <Button
               variant="outline"

@@ -12,7 +12,7 @@ describe("detectSubscriptionGateFromMessage", () => {
   it("detects the premium-integration paid plan gate", () => {
     expect(
       detectSubscriptionGateFromMessage(
-        "This feature requires a paid plan. Upgrade to Teams to continue."
+        "This feature requires a paid plan. Upgrade to Pro to continue."
       )
     ).toEqual({
       reason: "PREMIUM_FEATURE_REQUIRES_PAID_PLAN",
@@ -38,7 +38,7 @@ describe("detectSubscriptionGateFromMessage", () => {
   it("detects tier-specific recording and AI locks", () => {
     expect(
       detectSubscriptionGateFromMessage(
-        "Recording is locked until your workspace upgrades to Businesses."
+        "Recording is locked until your workspace upgrades to Business."
       )
     ).toEqual({
       reason: "BUSINESSES_PLAN_REQUIRED",
@@ -48,7 +48,7 @@ describe("detectSubscriptionGateFromMessage", () => {
 
     expect(
       detectSubscriptionGateFromMessage(
-        "AI actions are locked until your workspace upgrades to Teams."
+        "AI actions are locked until your workspace upgrades to Pro."
       )
     ).toEqual({
       reason: "TEAMS_PLAN_REQUIRED",
@@ -79,7 +79,7 @@ describe("detectSubscriptionGateFromMessage", () => {
 describe("getSubscriptionGateFromError", () => {
   it("detects gates through Electron's IPC error wrapping", () => {
     const err = new Error(
-      "Error invoking remote method 'slack:connect': Error: This feature requires a paid plan. Upgrade to Teams to continue."
+      "Error invoking remote method 'slack:connect': Error: This feature requires a paid plan. Upgrade to Pro to continue."
     );
 
     expect(getSubscriptionGateFromError(err)?.reason).toBe(

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   CreateScheduleInput,
   Schedule,
+  ScheduleRun,
   ScheduleStatus,
   UpdateScheduleInput,
 } from "@shared/types";
@@ -176,6 +177,23 @@ export function useRunScheduleNow() {
       void queryClient.invalidateQueries({
         queryKey: scheduleKeys.detail(scheduleId),
       });
+      void queryClient.invalidateQueries({ queryKey: scheduleKeys.lists() });
+    },
+  });
+}
+
+export function useCancelScheduleRun() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ scheduleId, runId }: { scheduleId: string; runId: string }) =>
+      window.collabute.schedules.cancelRun(scheduleId, runId),
+    onSuccess: (_void, { scheduleId, runId }) => {
+      queryClient.setQueryData<ScheduleRun[]>(scheduleKeys.runs(scheduleId), (old) =>
+        old?.filter((run) => run.id !== runId)
+      );
+      void queryClient.invalidateQueries({ queryKey: scheduleKeys.runs(scheduleId) });
+      void queryClient.invalidateQueries({ queryKey: scheduleKeys.detail(scheduleId) });
       void queryClient.invalidateQueries({ queryKey: scheduleKeys.lists() });
     },
   });

@@ -73,12 +73,14 @@ const MESSAGE_RULES: Array<{ pattern: RegExp; reason: string }> = [
     pattern: /requires a paid plan/i,
     reason: "PREMIUM_FEATURE_REQUIRES_PAID_PLAN",
   },
+  // Accept both the current gateway copy ("Business" / "Pro") and the
+  // pre-per-seat copy ("Businesses" / "Teams") while versions overlap.
   {
-    pattern: /upgrades? to businesses/i,
+    pattern: /upgrades? to business(es)?\b/i,
     reason: "BUSINESSES_PLAN_REQUIRED",
   },
   {
-    pattern: /upgrades? to teams/i,
+    pattern: /upgrades? to (pro|teams)\b/i,
     reason: "TEAMS_PLAN_REQUIRED",
   },
   {

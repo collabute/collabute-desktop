@@ -25,7 +25,7 @@ describe("getPaywallHeadline", () => {
     });
 
     expect(headline.title).toBe("Premium integrations are a paid feature");
-    expect(headline.description).toContain("Teams");
+    expect(headline.description).toContain("with the Pro plan");
   });
 
   it("falls back to a tier-labelled generic headline", () => {
@@ -35,27 +35,32 @@ describe("getPaywallHeadline", () => {
       variant: "upgrade",
     });
 
-    expect(headline.title).toBe("This feature needs the Teams plan");
+    expect(headline.title).toBe("This feature needs the Pro plan");
   });
 });
 
 describe("plan pricing", () => {
   it("shows the effective monthly price for annual billing", () => {
     expect(getPlanPriceParts("teams", "annual")).toEqual({
-      amount: "$29",
-      cadence: "/month",
-      note: "$348 billed yearly",
+      amount: "$16.58",
+      cadence: "/seat/month",
+      note: "$199 per seat, billed yearly",
+    });
+    expect(getPlanPriceParts("businesses", "annual")).toEqual({
+      amount: "$24.92",
+      cadence: "/seat/month",
+      note: "$299 per seat, billed yearly",
     });
     expect(getPlanPriceParts("businesses", "monthly")).toEqual({
-      amount: "$129",
-      cadence: "/month",
-      note: "billed monthly",
+      amount: "$36",
+      cadence: "/seat/month",
+      note: "per seat, billed monthly",
     });
   });
 
   it("computes annual savings from the price table", () => {
-    expect(getAnnualSavingsLabel("teams")).toBe("Save 26%");
-    expect(getAnnualSavingsLabel("businesses")).toBe("Save 23%");
+    expect(getAnnualSavingsLabel("teams")).toBe("Save 31%");
+    expect(getAnnualSavingsLabel("businesses")).toBe("Save 31%");
   });
 });
 

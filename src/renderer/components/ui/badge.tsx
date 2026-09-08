@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@renderer/lib/utils";
 
 const badgeVariants = cva(
-  "h-5 gap-1 rounded-[calc(var(--radius)*0.75)] border border-transparent px-2 py-0.5 text-xs font-medium transition-all [&>svg]:size-3 inline-flex items-center justify-center w-fit whitespace-nowrap shrink-0 [&>svg]:pointer-events-none focus-visible:border-ring focus-visible:ring-ring/50 transition-colors overflow-hidden",
+  "h-5 gap-1 rounded-[var(--radius-small)] border border-transparent px-2 py-0.5 text-xs font-medium [&>svg]:size-3 inline-flex items-center justify-center w-fit whitespace-nowrap shrink-0 [&>svg]:pointer-events-none focus-visible:border-ring focus-visible:ring-ring/50 transition-colors overflow-hidden",
   {
     variants: {
       variant: {

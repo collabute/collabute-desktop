@@ -71,6 +71,7 @@ module.exports = {
     "!node_modules/@anthropic-ai/**",
     "!node_modules/opencode-ai/**",
     "!src{,/**/*}",
+    "!test-results{,/**/*}",
     "!**/*.md",
     "!**/*.map",
     "!app-update.yml",

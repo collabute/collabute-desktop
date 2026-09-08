@@ -30,6 +30,7 @@ import type { IntegrationMention } from "./types";
 import type { PastedTextContext } from "@renderer/features/chat/lib/pasted-text";
 
 export interface ChatSendOptions {
+  documentContext?: import("@shared/types/documents").DocumentContext;
   integrationMentions?: IntegrationMention[];
   providerContext?: ChatProviderContext;
   assistantHint?: string;

@@ -202,7 +202,7 @@ export function AssistantGeneration({
       }));
       const timelineItems =
         connectPromptData.length > 0
-          ? rawItems.flatMap((item) => {
+          ? rawItems.flatMap<AssistantTimelineItem>((item) => {
               if (item.kind !== "text") return [item];
               const text = stripConnectNudgeCopy(item.text, connectCopyPrompts);
               return text ? [{ ...item, text }] : [];

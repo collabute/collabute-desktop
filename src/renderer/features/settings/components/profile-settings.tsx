@@ -53,7 +53,6 @@ function PermissionItem({
   opensSystemPrefs,
 }: PermissionItemProps) {
   const isGranted = status === "granted";
-  const isDenied = status === "denied";
 
   return (
     <div className="flex items-center justify-between py-3">
@@ -69,13 +68,6 @@ function PermissionItem({
           <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3 w-3" />
           Granted
         </Badge>
-      ) : isDenied ? (
-        <Badge
-          variant="secondary"
-          className="bg-destructive/15 text-destructive border-0 gap-1"
-        >
-          Denied
-        </Badge>
       ) : (
         <Button
           variant="outline"
@@ -90,7 +82,7 @@ function PermissionItem({
               className="h-3 w-3"
             />
           )}
-          {opensSystemPrefs ? "Open Preferences" : "Enable"}
+          {opensSystemPrefs ? "Open Settings" : "Enable"}
         </Button>
       )}
     </div>
@@ -643,8 +635,8 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
         </Card>
         {isMac && permissions?.screen !== "granted" && (
           <p className="text-xs text-muted-foreground">
-            Screen Recording requires manual toggle in System Settings. Click
-            refresh after enabling.
+            Open Settings to enable Collabute in Screen Recording, then click
+            Refresh.
           </p>
         )}
       </div>
