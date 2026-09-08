@@ -25,7 +25,7 @@ describe("getPaywallHeadline", () => {
     });
 
     expect(headline.title).toBe("Premium integrations are a paid feature");
-    expect(headline.description).toContain("Teams");
+    expect(headline.description).toContain("with the Pro plan");
   });
 
   it("falls back to a tier-labelled generic headline", () => {
