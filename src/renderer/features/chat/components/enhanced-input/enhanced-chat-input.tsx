@@ -1,6 +1,15 @@
 import { DocumentSources } from "@renderer/features/documents/components/document-sources";
-import { useDocumentCapabilities, useDocumentUploads, useDocuments } from "@renderer/features/documents/lib/use-documents";
-import { resolveSelectedDocuments, useDocumentContext } from "@renderer/features/documents/lib/document-state";
+import {
+  clearChatComposerDocuments,
+  useDocumentCapabilities,
+  useDocumentUploads,
+  useDocuments,
+} from "@renderer/features/documents/lib/use-documents";
+import {
+  hasExplicitDocumentContext,
+  resolveSelectedDocuments,
+  useDocumentContext,
+} from "@renderer/features/documents/lib/document-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowUp02Icon,
@@ -295,18 +304,25 @@ export function EnhancedChatInput({
               })),
             }
           : mentionComposer.sendOptions;
+      const documentContext =
+        documentsEnabled && hasExplicitDocumentContext(documentState.context)
+          ? documentState.context
+          : undefined;
 
       try {
         onSend(
           message,
           attachments.length > 0 ? attachments : undefined,
-          documentsEnabled ? { ...sendOptions, documentContext: documentState.context } : sendOptions
+          documentContext
+            ? { ...sendOptions, documentContext }
+            : sendOptions
         );
         setInput("");
         setAttachments([]);
         setPastedTexts([]);
         setPastedTextError(null);
         mentionComposer.clearMentions();
+        if (documentsEnabled) clearChatComposerDocuments();
       } catch (error) {
         console.error("[EnhancedChatInput] Error submitting message:", error);
         // Don't clear input on error so user can retry
@@ -679,7 +695,7 @@ export function EnhancedChatInput({
         {...props}
       >
         {topContent}
-        {/* Attachment previews */}
+        {/* Attachments sit above the composer so the input and Record stay compact */}
         {attachments.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {attachments.map((file, index) => (
@@ -691,7 +707,36 @@ export function EnhancedChatInput({
             ))}
           </div>
         )}
-        <div className="flex items-stretch gap-1.5">
+        {documentsEnabled && (
+          <DocumentSources
+            pickerOpen={documentPickerOpen}
+            onPickerOpenChange={setDocumentPickerOpen}
+          />
+        )}
+        {pastedTexts.length > 0 && (
+          <div
+            className="mb-2 flex flex-wrap gap-2"
+            aria-label="Pasted text attachments"
+          >
+            {pastedTexts.map((pastedText) => (
+              <PastedTextPreview
+                key={pastedText.id}
+                pastedText={pastedText}
+                onRemove={() => handleRemovePastedText(pastedText.id)}
+                onRestore={() => handleRestorePastedText(pastedText.id)}
+              />
+            ))}
+          </div>
+        )}
+        {pastedTextError && (
+          <p
+            role="alert"
+            className="mb-2 px-1.5 text-xs text-destructive"
+          >
+            {pastedTextError}
+          </p>
+        )}
+        <div className="flex items-center gap-1.5">
           <div className="relative min-w-0 flex-1">
             {showCommands && isCommandMode && !suppressCommandPalette && (
               <CommandPalette
@@ -735,6 +780,30 @@ export function EnhancedChatInput({
                 onHover={mentionComposer.setSelectedIndex}
               />
             )}
+            {documentsEnabled && attachmentMenuOpen && (
+              <div className="absolute bottom-full left-0 z-20 mb-1.5 flex gap-2 rounded-lg border border-border bg-popover p-2 shadow-sm">
+                <button
+                  type="button"
+                  className="rounded-md px-3 py-2 text-xs hover:bg-muted"
+                  onClick={() => {
+                    setAttachmentMenuOpen(false);
+                    handleAttachmentClick();
+                  }}
+                >
+                  Upload files
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md px-3 py-2 text-xs hover:bg-muted"
+                  onClick={() => {
+                    setAttachmentMenuOpen(false);
+                    setDocumentPickerOpen(true);
+                  }}
+                >
+                  Choose from Documents
+                </button>
+              </div>
+            )}
             <motion.div
               className={cn(
                 "relative flex min-w-0 flex-col overflow-hidden rounded-[24px] border border-border bg-card shadow-sm",
@@ -744,31 +813,6 @@ export function EnhancedChatInput({
               )}
               transition={{ duration: 0.15 }}
             >
-          {pastedTexts.length > 0 && (
-            <div
-              className="flex flex-wrap gap-2 border-b border-border/70 px-3 py-3"
-              aria-label="Pasted text attachments"
-            >
-              {pastedTexts.map((pastedText) => (
-                <PastedTextPreview
-                  key={pastedText.id}
-                  pastedText={pastedText}
-                  onRemove={() => handleRemovePastedText(pastedText.id)}
-                  onRestore={() => handleRestorePastedText(pastedText.id)}
-                />
-              ))}
-            </div>
-          )}
-          {pastedTextError && (
-            <p
-              role="alert"
-              className="border-b border-border/70 px-3 py-2 text-xs text-destructive"
-            >
-              {pastedTextError}
-            </p>
-          )}
-          {documentsEnabled && <DocumentSources pickerOpen={documentPickerOpen} onPickerOpenChange={setDocumentPickerOpen} />}
-          {documentsEnabled && attachmentMenuOpen && <div className="mx-3 mb-1 flex gap-2 rounded-lg border border-border bg-popover p-2"><button type="button" className="rounded-md px-3 py-2 text-xs hover:bg-muted" onClick={() => { setAttachmentMenuOpen(false); handleAttachmentClick(); }}>Upload files</button><button type="button" className="rounded-md px-3 py-2 text-xs hover:bg-muted" onClick={() => { setAttachmentMenuOpen(false); setDocumentPickerOpen(true); }}>Choose from Documents</button></div>}
           {/* Main input row */}
           <div className="flex items-center gap-1.5 px-2 py-2">
             {/* Attachment button */}
@@ -1031,7 +1075,7 @@ function ExternalRecordButton({
 }: ExternalRecordButtonProps) {
   if (isProcessing) {
     return (
-      <div className="flex shrink-0 items-center justify-center rounded-full border border-border bg-card px-2.5 py-2 shadow-sm">
+      <div className="flex h-12 shrink-0 self-center items-center justify-center rounded-full border border-border bg-card px-2.5 shadow-sm">
         <LoadingSpinner />
       </div>
     );
@@ -1044,7 +1088,7 @@ function ExternalRecordButton({
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       className={cn(
-        "flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-2 shadow-sm transition-colors",
+        "flex h-12 shrink-0 self-center items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-2 shadow-sm transition-colors",
         isRecording
           ? "text-destructive hover:bg-destructive/10"
           : "text-muted-foreground hover:bg-muted/30 hover:text-foreground"
