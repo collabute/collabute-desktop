@@ -247,7 +247,7 @@ export function SubscriptionSetupStep({
     if (currentTier === "starter") {
       return `The Free plan is one seat. Start a ${TRIAL_DAYS}-day ${targetTierLabel} trial — no card needed — to invite teammates.`;
     }
-    return `Your current workspace size requires ${targetTierLabel}. Billing is based on reserved team size, not per-seat charges.`;
+    return `Your current workspace size requires ${targetTierLabel}. Seats are billed for active members and pending invites.`;
   }, [currentTier, isPastDue, targetTierLabel]);
 
   const trialMeta =

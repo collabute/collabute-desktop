@@ -128,8 +128,8 @@ export const PAID_TIER_PRICING: Record<
   PaidBillingTier,
   Record<BillingInterval, number>
 > = {
-  teams: { monthly: 24, annual: 228 },
-  businesses: { monthly: 36, annual: 348 },
+  teams: { monthly: 24, annual: 199 },
+  businesses: { monthly: 36, annual: 299 },
 };
 
 export const TIER_MIN_SEATS: Record<PaidBillingTier, number> = {

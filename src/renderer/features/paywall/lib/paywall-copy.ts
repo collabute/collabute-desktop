@@ -108,9 +108,9 @@ export function getPlanPriceParts(
   const price = getPaidTierPrice(tier, interval);
 
   if (interval === "annual") {
-    const perMonth = Math.round(price / 12);
+    const monthlyEquivalent = (price / 12).toFixed(2);
     return {
-      amount: `$${perMonth}`,
+      amount: `$${monthlyEquivalent}`,
       cadence: "/seat/month",
       note: `$${price} per seat, billed yearly`,
     };

@@ -42,9 +42,14 @@ describe("getPaywallHeadline", () => {
 describe("plan pricing", () => {
   it("shows the effective monthly price for annual billing", () => {
     expect(getPlanPriceParts("teams", "annual")).toEqual({
-      amount: "$19",
+      amount: "$16.58",
       cadence: "/seat/month",
-      note: "$228 per seat, billed yearly",
+      note: "$199 per seat, billed yearly",
+    });
+    expect(getPlanPriceParts("businesses", "annual")).toEqual({
+      amount: "$24.92",
+      cadence: "/seat/month",
+      note: "$299 per seat, billed yearly",
     });
     expect(getPlanPriceParts("businesses", "monthly")).toEqual({
       amount: "$36",
@@ -54,8 +59,8 @@ describe("plan pricing", () => {
   });
 
   it("computes annual savings from the price table", () => {
-    expect(getAnnualSavingsLabel("teams")).toBe("Save 21%");
-    expect(getAnnualSavingsLabel("businesses")).toBe("Save 19%");
+    expect(getAnnualSavingsLabel("teams")).toBe("Save 31%");
+    expect(getAnnualSavingsLabel("businesses")).toBe("Save 31%");
   });
 });
 
