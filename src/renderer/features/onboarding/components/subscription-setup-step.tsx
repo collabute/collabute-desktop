@@ -245,7 +245,7 @@ export function SubscriptionSetupStep({
       return "Your team billing is past due. Update your payment method to restore access.";
     }
     if (currentTier === "starter") {
-      return `The Free plan is one seat. Start a ${TRIAL_DAYS}-day ${targetTierLabel} trial — no card needed — to invite teammates.`;
+      return `The Free plan is one seat. Add a payment method to start a ${TRIAL_DAYS}-day ${targetTierLabel} trial and invite teammates.`;
     }
     return `Your current workspace size requires ${targetTierLabel}. Seats are billed for active members and pending invites.`;
   }, [currentTier, isPastDue, targetTierLabel]);
@@ -254,7 +254,7 @@ export function SubscriptionSetupStep({
     status?.currentPeriodEnd && !isPastDue
       ? `Trial ends ${formatDate(status.currentPeriodEnd)}`
       : currentTier === "starter"
-        ? `${TRIAL_DAYS} days free, no card needed. Seats are billed per active member plus pending invites.`
+        ? `${TRIAL_DAYS} days free before billing starts. Seats are billed per active member plus pending invites.`
         : "Billing changes will apply through your Stripe customer portal.";
 
   return (
