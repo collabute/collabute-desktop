@@ -11,7 +11,11 @@ reason = "Dev-only appdmg dependency; no fixed image-size release on npm yet."
 
 # extract-zip is pulled only by electron / @electron/packager to unpack official
 # Electron artifacts at install/package time. No patched npm release exists
-# through 2.0.1 (GHSA-jmr9-qjv8-65gv).
+# through 2.0.1 (GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3).
 [[IgnoredVulns]]
 id = "GHSA-jmr9-qjv8-65gv"
+reason = "Dev-only Electron unpacker; no fixed extract-zip release on npm yet."
+
+[[IgnoredVulns]]
+id = "GHSA-7pqw-9j4j-h8q3"
 reason = "Dev-only Electron unpacker; no fixed extract-zip release on npm yet."
