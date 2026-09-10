@@ -2760,7 +2760,7 @@ export function App() {
         <div className="w-[60%] overflow-hidden">
           <img
             src="/onboarding/permissions-splash.png"
-            alt="Collabute integrations"
+            alt="Collabute connectors"
             className="h-full w-full object-cover"
           />
         </div>

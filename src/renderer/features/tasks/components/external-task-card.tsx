@@ -367,7 +367,7 @@ export function ExternalTaskCard({
               className="ml-2 font-medium underline underline-offset-2 hover:no-underline"
               onClick={() => onSettingsClick?.("integrations")}
             >
-              Open integrations
+              Open connectors
             </button>
           ) : null}
         </InlineNotice>

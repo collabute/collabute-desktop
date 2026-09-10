@@ -29,7 +29,7 @@ export const NOTIFICATION_CATEGORY_OPTIONS: Array<{
   },
   {
     id: "INTEGRATIONS",
-    label: "Integrations",
+    label: "Connectors",
     description: "Connections and disconnections for Slack, Teams, Google, Microsoft, and Notion.",
   },
 ];

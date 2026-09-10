@@ -405,7 +405,7 @@ export function SidebarMinimal({
     { id: "profile", icon: User02Icon, label: "Profile" },
     { id: "ai-behavior", icon: SparklesIcon, label: "AI Behavior" },
     { id: "notifications", icon: Notification01Icon, label: "Notifications" },
-    { id: "integrations", icon: Plug01Icon, label: "Integrations" },
+    { id: "integrations", icon: Plug01Icon, label: "Connectors" },
     {
       id: "communication-agent",
       icon: Chat01Icon,
@@ -531,7 +531,7 @@ export function SidebarMinimal({
       },
       {
         id: "integrations",
-        label: "Connect integrations",
+        label: "Set up connectors",
         complete: hasConnectedIntegrations,
         icon: Plug01Icon,
         onClick: () => handleSettingsNavClick("integrations"),

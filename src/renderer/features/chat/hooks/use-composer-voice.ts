@@ -117,6 +117,12 @@ function getVoiceErrorMessage(error: unknown): string {
       return "AI voice transcription is temporarily unavailable.";
     }
     if (
+      error.message.includes("transcription stream closed") ||
+      error.message.includes("WebSocket is already in CLOSING or CLOSED state")
+    ) {
+      return "Voice transcription dropped before it finished. Please try again.";
+    }
+    if (
       error.message.includes("Failed to fetch") ||
       error.message.includes("NetworkError") ||
       error.message.includes("LOAD_FAILED")
@@ -273,6 +279,7 @@ export function useComposerVoice() {
       try {
         await context.audioWorklet.addModule(moduleUrl);
       } catch (workletError) {
+        if (context.state !== "closed") void context.close();
         throw new Error(
           workletError instanceof Error &&
             /Content Security Policy|CSP|violates/i.test(workletError.message)
@@ -378,6 +385,15 @@ export function useComposerVoice() {
           audioControllerRef.current = null;
         },
       });
+      await startAudioCapture(stream);
+      if (
+        abortController.signal.aborted ||
+        abortControllerRef.current !== abortController
+      ) {
+        abortActiveSession();
+        return false;
+      }
+
       const clientGateway = createGateway({ apiKey: setup.token });
       const result = experimental_streamTranscribe({
         model: clientGateway.transcription(VOICE_TRANSCRIPTION_MODEL),
@@ -388,15 +404,6 @@ export function useComposerVoice() {
         },
         abortSignal: abortController.signal,
       });
-
-      await startAudioCapture(stream);
-      if (
-        abortController.signal.aborted ||
-        abortControllerRef.current !== abortController
-      ) {
-        abortActiveSession();
-        return false;
-      }
 
       setIsListening(true);
       const transcriptionTask = (async () => {

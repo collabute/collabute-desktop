@@ -195,14 +195,14 @@ export function BlockerEscalationPanel({
         const linearStatus = await window.collabute.linear.getStatus();
         if (!linearStatus.connected) {
           setActionError(
-            "Linear is not connected. Reconnect Linear in Settings > Integrations."
+            "Linear is not connected. Reconnect Linear in Settings > Connectors."
           );
           onConnectIntegration?.();
           return;
         }
         if (!linearStatus.teamId) {
           setActionError(
-            "No default Linear team is selected. Choose a default team in Settings > Integrations."
+            "No default Linear team is selected. Choose a default team in Settings > Connectors."
           );
           onConnectIntegration?.();
           return;

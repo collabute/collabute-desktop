@@ -65,7 +65,7 @@ const STATUS_LABELS: Record<MeetingStatus, string> = {
 };
 
 const SOURCE_LABELS: Record<MeetingSource, string> = {
-  MANUAL: "Manual",
+  MANUAL: "Conference Room",
   GOOGLE_MEET: "Google Meet",
   ZOOM: "Zoom",
 };

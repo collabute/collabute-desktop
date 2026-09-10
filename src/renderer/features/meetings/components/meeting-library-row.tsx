@@ -1,11 +1,8 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  CheckmarkCircle01Icon,
   Delete02Icon,
   EllipsisIcon,
   Folder01Icon,
-  LinerIcon,
-  NineCircleIcon,
   TaskDaily02Icon,
   Video02Icon,
 } from "@hugeicons/core-free-icons";
@@ -28,7 +25,7 @@ import { MeetingSharedByBadge } from "./meeting-shared-by-badge";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 
 export const MEETING_LIBRARY_GRID_CLASS =
-  "grid grid-cols-[40px_minmax(0,1fr)_96px_32px] items-center gap-3 @[600px]/page:grid-cols-[40px_minmax(0,1fr)_112px_112px_32px] @[800px]/page:grid-cols-[40px_minmax(140px,1fr)_112px_96px_72px_112px_32px]";
+  "grid grid-cols-[40px_minmax(0,1fr)_112px_32px] items-center gap-x-8 gap-y-1 @[720px]/page:grid-cols-[40px_minmax(0,1fr)_128px_88px_minmax(120px,160px)_32px] @[980px]/page:grid-cols-[40px_minmax(180px,1.4fr)_140px_120px_88px_minmax(132px,168px)_32px]";
 
 interface MeetingLibraryRowProps {
   meeting: MeetingListItem;
@@ -49,9 +46,9 @@ export function MeetingLibraryGridHeader() {
       <span />
       <span>Meeting</span>
       <span>People</span>
-      <span className="hidden @[800px]/page:block">Source</span>
-      <span className="hidden @[800px]/page:block">Duration</span>
-      <span className="hidden @[600px]/page:block">Outcomes</span>
+      <span className="hidden @[980px]/page:block">Source</span>
+      <span className="hidden @[720px]/page:block">Tasks</span>
+      <span className="hidden @[720px]/page:block">Shared</span>
       <span />
     </div>
   );
@@ -79,11 +76,6 @@ export function MeetingLibraryRow({
   const startTimeLabel = formatMeetingTime(
     meeting.actualStart || meeting.scheduledStart
   );
-  const relativeTimeLabel = meeting.actualEnd
-    ? formatRelativeTime(meeting.actualEnd)
-    : meeting.createdAt
-      ? formatRelativeTime(meeting.createdAt)
-      : "";
   const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
   const participantPreview = meeting.participantsPreview ?? [];
   const sourceLabel = formatMeetingSource(meeting.source);
@@ -134,14 +126,17 @@ export function MeetingLibraryRow({
         </h3>
         <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[12px] text-muted-foreground">
           {startTimeLabel ? <span>{startTimeLabel}</span> : null}
-          {relativeTimeLabel ? <span>· {relativeTimeLabel}</span> : null}
-          <span className="hidden @[800px]/page:inline"> </span>
-          <span className="truncate @[800px]/page:hidden">· {sourceLabel}</span>
           {duration ? (
-            <span className="shrink-0 @[800px]/page:hidden">· {duration}</span>
+            <span className="shrink-0">
+              {startTimeLabel ? `· ${duration}` : duration}
+            </span>
           ) : null}
-          <span className="shrink-0 @[600px]/page:hidden">
-            · {formatCompactOutcome(meeting)}
+          <span className="truncate @[980px]/page:hidden">
+            {(startTimeLabel || duration) && "· "}
+            {sourceLabel}
+          </span>
+          <span className="shrink-0 @[720px]/page:hidden">
+            · {formatCompactMeta(meeting, isTaskCountKnown)}
           </span>
         </div>
       </div>
@@ -168,21 +163,20 @@ export function MeetingLibraryRow({
         </span>
       </div>
 
-      <div className="hidden min-w-0 items-center gap-2 text-[12px] text-muted-foreground @[800px]/page:flex">
+      <div className="hidden min-w-0 items-center gap-2 text-[12px] text-muted-foreground @[980px]/page:flex">
         <MeetingSourceIcon source={meeting.source} />
         <span className="truncate">{sourceLabel}</span>
       </div>
 
-      <span className="hidden text-[12px] text-muted-foreground @[800px]/page:block">
-        {duration || "—"}
-      </span>
-
-      <div className="hidden min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @[600px]/page:flex">
-        <MeetingOutcome meeting={meeting} />
+      <div className="hidden min-w-0 items-center @[720px]/page:flex">
         <TaskOutcome
           taskCount={meeting.taskCount}
           isTaskCountKnown={isTaskCountKnown}
         />
+      </div>
+
+      <div className="hidden min-w-0 items-center @[720px]/page:flex">
+        <MeetingSharedByBadge meeting={meeting} className="max-w-full" />
       </div>
 
       <div className="flex justify-end">
@@ -264,37 +258,6 @@ export function MeetingLibraryRow({
   );
 }
 
-function MeetingOutcome({ meeting }: { meeting: MeetingListItem }) {
-  if (meeting.mode === "MEETING_ROOM") {
-    return (
-      <span className="inline-flex max-w-full items-center truncate rounded border border-border/60 bg-muted/30 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-        Meeting Room
-      </span>
-    );
-  }
-
-  if (meeting.viewerAccess.kind !== "participant") {
-    return <MeetingSharedByBadge meeting={meeting} className="max-w-full" />;
-  }
-
-  const status = getStatusPresentation(meeting);
-
-  return (
-    <span
-      className={cn(
-        "inline-flex min-w-0 items-center gap-1 text-[12px] font-medium",
-        status.className
-      )}
-    >
-      <HugeiconsIcon
-        icon={status.icon}
-        className={cn("h-3 w-3 shrink-0", status.spin && "animate-spin")}
-      />
-      <span className="truncate">{status.label}</span>
-    </span>
-  );
-}
-
 function TaskOutcome({
   taskCount,
   isTaskCountKnown,
@@ -318,66 +281,24 @@ function TaskOutcome({
   );
 }
 
-function getStatusPresentation(meeting: MeetingListItem): {
-  label: string;
-  className: string;
-  icon: typeof CheckmarkCircle01Icon;
-  spin?: boolean;
-} {
-  if (meeting.status === "PROCESSING") {
-    return {
-      label: "Processing",
-      className: "text-muted-foreground",
-      icon: LinerIcon,
-      spin: true,
-    };
+function formatCompactMeta(
+  meeting: MeetingListItem,
+  isTaskCountKnown: boolean
+): string {
+  const parts: string[] = [];
+  if (meeting.viewerAccess.kind !== "participant") parts.push("Shared");
+  if (!isTaskCountKnown) {
+    parts.push("— tasks");
+  } else {
+    parts.push(pluralize(meeting.taskCount, "task"));
   }
-  if (meeting.status === "FAILED") {
-    return {
-      label: "Failed",
-      className: "text-destructive",
-      icon: NineCircleIcon,
-    };
-  }
-  if (meeting.status === "IN_PROGRESS") {
-    return {
-      label: "In progress",
-      className: "text-accent",
-      icon: LinerIcon,
-      spin: true,
-    };
-  }
-  if (meeting.status === "SCHEDULED") {
-    return {
-      label: "Scheduled",
-      className: "text-muted-foreground",
-      icon: CheckmarkCircle01Icon,
-    };
-  }
-  if (meeting.status === "TRANSCRIPT_READY" || meeting.hasTranscription) {
-    return {
-      label: "Ready",
-      className: "text-foreground",
-      icon: CheckmarkCircle01Icon,
-    };
-  }
-  return {
-    label: "Completed",
-    className: "text-muted-foreground",
-    icon: CheckmarkCircle01Icon,
-  };
-}
-
-function formatCompactOutcome(meeting: MeetingListItem): string {
-  if (meeting.mode === "MEETING_ROOM") return "Meeting Room";
-  if (meeting.viewerAccess.kind !== "participant") return "Shared";
-  return getStatusPresentation(meeting).label;
+  return parts.join(" · ");
 }
 
 function formatMeetingSource(source: MeetingListItem["source"]): string {
   if (source === "GOOGLE_MEET") return "Google Meet";
   if (source === "ZOOM") return "Zoom";
-  return "Manual";
+  return "Conference Room";
 }
 
 function MeetingSourceIcon({ source }: { source: MeetingListItem["source"] }) {
@@ -403,23 +324,6 @@ function MeetingSourceIcon({ source }: { source: MeetingListItem["source"] }) {
       className="h-3.5 w-3.5 shrink-0 opacity-60"
     />
   );
-}
-
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function formatDuration(

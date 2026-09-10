@@ -135,10 +135,10 @@ export async function verifyLinearTaskWriteReady(): Promise<string | null> {
   try {
     const linearStatus = await window.collabute.linear.getStatus();
     if (!linearStatus.connected) {
-      return "Linear is not connected. Reconnect Linear in Settings > Integrations.";
+      return "Linear is not connected. Reconnect Linear in Settings > Connectors.";
     }
     if (!linearStatus.teamId) {
-      return "No default Linear team is selected. Choose a default team in Settings > Integrations, then try again.";
+      return "No default Linear team is selected. Choose a default team in Settings > Connectors, then try again.";
     }
   } catch (error) {
     console.warn("[LinearTaskReview] Failed to verify Linear status:", error);

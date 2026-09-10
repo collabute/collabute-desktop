@@ -48,7 +48,7 @@ const tabs: Tab[] = [
   },
   {
     id: "integrations",
-    label: "Integrations",
+    label: "Connectors",
     icon: <HugeiconsIcon icon={Plug01Icon} className="h-4 w-4" />,
   },
   {

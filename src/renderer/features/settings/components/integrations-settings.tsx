@@ -591,7 +591,7 @@ export function IntegrationsSettings({
   const requiredIntegrationTierLabel = getBillingTierLabel(
     requiredIntegrationTier
   );
-  const premiumDisabledReason = `Upgrade to ${requiredIntegrationTierLabel} to unlock premium integrations`;
+  const premiumDisabledReason = `Upgrade to ${requiredIntegrationTierLabel} to unlock premium connectors`;
   const premiumUnavailableReason =
     "Your plan could not be verified. Check your connection and try again.";
   const openIntegrationPaywall = () =>
