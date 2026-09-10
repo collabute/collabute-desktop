@@ -28,7 +28,7 @@ type IntegrationsBentoViewProps = {
 };
 
 export function IntegrationsBentoView({
-  title = "Integrations",
+  title = "Connectors",
   errorMessage,
   categories,
   manageDialog,

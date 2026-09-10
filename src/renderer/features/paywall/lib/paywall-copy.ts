@@ -19,14 +19,14 @@ export function getPaywallHeadline(request: PaywallRequest): PaywallHeadline {
     return {
       title: "Your workspace billing is past due",
       description:
-        "Update your payment method to restore recording, AI actions, and premium integrations for everyone in your workspace.",
+        "Update your payment method to restore recording, AI actions, and premium connectors for everyone in your workspace.",
     };
   }
 
   switch (request.reason) {
     case "PREMIUM_FEATURE_REQUIRES_PAID_PLAN":
       return {
-        title: "Premium integrations are a paid feature",
+        title: "Premium connectors are a paid feature",
         description: `Connect Slack, Microsoft Teams, Notion, Jira and more with the ${tierLabel} plan.`,
       };
     case "FREE_QUOTA_EXCEEDED":
@@ -61,7 +61,7 @@ export interface PaywallPlan {
 }
 
 // Feature lists mirror the entitlement gates enforced by the gateway:
-// meetings/AI quotas, recording, premium integrations, reserved team size.
+// meetings/AI quotas, recording, premium connectors, reserved team size.
 export const PAYWALL_PLANS: PaywallPlan[] = [
   {
     tier: "starter",

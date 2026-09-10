@@ -230,7 +230,7 @@ export function MeetingsViewMinimal({
   };
 
   return (
-    <PageScrollLayout>
+    <PageScrollLayout contentClassName="max-w-7xl">
       <div className="space-y-3">
         <MeetingsListControls
           sort={sort}

@@ -24,7 +24,7 @@ describe("getPaywallHeadline", () => {
       variant: "upgrade",
     });
 
-    expect(headline.title).toBe("Premium integrations are a paid feature");
+    expect(headline.title).toBe("Premium connectors are a paid feature");
     expect(headline.description).toContain("with the Pro plan");
   });
 

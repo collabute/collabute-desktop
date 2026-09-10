@@ -42,7 +42,7 @@ export function TaskErrorCard({
       case "not_connected":
         return "Linear workspace not connected.";
       case "default_team_missing":
-        return "Choose a default Linear team in Settings > Integrations before retrying.";
+        return "Choose a default Linear team in Settings > Connectors before retrying.";
       case "task_not_found":
         return taskIdentifier
           ? `Could not find task "${taskIdentifier}" in Linear.`

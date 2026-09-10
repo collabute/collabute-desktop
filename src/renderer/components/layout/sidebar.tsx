@@ -175,7 +175,7 @@ export function Sidebar({
       { id: "profile", label: "Profile" },
       { id: "ai-behavior", label: "AI Behavior" },
       { id: "notifications", label: "Notifications" },
-      { id: "integrations", label: "Integrations" },
+      { id: "integrations", label: "Connectors" },
       { id: "communication-agent", label: "Sidekick" },
       { id: "mcp", label: "MCP" },
       { id: "team", label: "Team" },

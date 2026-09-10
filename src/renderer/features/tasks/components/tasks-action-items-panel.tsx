@@ -51,7 +51,7 @@ function TasksIntegrationBanner({
         type="button"
         onClick={onDismiss}
         className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-        aria-label="Dismiss integration reminder"
+        aria-label="Dismiss connector reminder"
       >
         <HugeiconsIcon icon={Cancel01Icon} size={14} />
       </button>
@@ -63,7 +63,7 @@ function TasksIntegrationBanner({
           onClick={onSettingsClick}
           className="ml-1 font-medium text-foreground underline underline-offset-2 hover:no-underline"
         >
-          Open integrations
+          Open connectors
         </button>
       ) : null}
     </div>

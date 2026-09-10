@@ -2245,7 +2245,7 @@ export function registerIpcHandlers(
                 taskError =
                   `${statusNote} ` +
                   `Team-members check failed (${teamMembersResponse.status}). ` +
-                  "Reconnect Linear in Settings > Integrations and try again.";
+                  "Reconnect Linear in Settings > Connectors and try again.";
                 console.error(
                   "[Chat] Linear diagnostics failed:",
                   teamMembersResponse.status,
@@ -2840,7 +2840,7 @@ export function registerIpcHandlers(
         return {
           success: false,
           error:
-            "Google Calendar integration is now managed via Settings > Integrations",
+            "Google Calendar is now managed via Settings > Connectors",
         };
       }
       return { success: false, error: `Unknown provider: ${provider}` };
@@ -2854,7 +2854,7 @@ export function registerIpcHandlers(
         return {
           success: false,
           error:
-            "Google Calendar integration is now managed via Settings > Integrations",
+            "Google Calendar is now managed via Settings > Connectors",
         };
       }
       return { success: false, error: `Unknown provider: ${provider}` };
