@@ -3,6 +3,7 @@ import {
   assertCreateImplementationInput,
   disconnectedCodingAgentStatus,
   parseCodingAgentConnectionStatus,
+  parseGithubBranchSummaries,
   parseImplementationListResult,
   parseImplementationProposal,
   resolveImplementationBranch,
@@ -47,6 +48,29 @@ describe("resolveImplementationBranch", () => {
         repoDefault: null,
       })
     ).toBeNull();
+  });
+});
+
+describe("parseGithubBranchSummaries", () => {
+  it("reads names from a gateway items payload", () => {
+    expect(
+      parseGithubBranchSummaries({
+        items: [
+          { name: "main", protected: true },
+          { name: "feature/search" },
+          { name: "main" },
+        ],
+      })
+    ).toEqual([
+      { name: "main", protected: true },
+      { name: "feature/search", protected: false },
+    ]);
+  });
+
+  it("accepts a bare array of names", () => {
+    expect(parseGithubBranchSummaries(["develop", "  "])).toEqual([
+      { name: "develop", protected: false },
+    ]);
   });
 });
 

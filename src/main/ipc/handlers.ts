@@ -94,6 +94,7 @@ import type {
   GranolaImportJob,
   GranolaImportPreview,
   CreateImplementationInput,
+  GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
   ImplementationProposal,
@@ -156,7 +157,9 @@ import {
 import {
   assertCreateImplementationInput,
   isCodingAgentProvider,
+  isRepoFullName,
   parseCodingAgentConnectionStatus,
+  parseGithubBranchSummaries,
   parseGithubRepoSummaries,
   parseImplementationListResult,
   parseImplementationProposal,
@@ -6534,6 +6537,29 @@ export function registerIpcHandlers(
     return parseGithubRepoSummaries(await response.json());
   };
 
+  const listGithubBranches = async (
+    repoFullName: string
+  ): Promise<GithubBranchSummary[]> => {
+    const repo = typeof repoFullName === "string" ? repoFullName.trim() : "";
+    if (!isRepoFullName(repo)) {
+      throw new Error("Use owner/name.");
+    }
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("GITHUB_BRANCHES");
+      throw new Error("Offline");
+    }
+
+    const params = new URLSearchParams({ repo });
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/github/branches?${params.toString()}`
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseGithubBranchSummaries(await response.json());
+  };
+
   const listImplementations = async (
     taskId: string
   ): Promise<ImplementationListResult> => {
@@ -6611,6 +6637,10 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GITHUB_MCP_REPOS, () =>
     listGithubRepos()
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.GITHUB_MCP_BRANCHES,
+    (_event, repoFullName: string) => listGithubBranches(repoFullName)
   );
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.IMPLEMENTATIONS_LIST,

@@ -1,5 +1,18 @@
-import type { ReactNode } from "react";
+import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
+import { CaretDownIcon } from "@renderer/lib/hugeicons";
 import { Input } from "@renderer/components/ui/input";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@renderer/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@renderer/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -67,6 +80,172 @@ export function QuietSelect({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+export type QuietSearchOption = {
+  value: string;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+};
+
+export function QuietSearchSelect({
+  value,
+  options,
+  onChange,
+  disabled,
+  placeholder,
+  searchPlaceholder,
+  emptyMessage,
+  loading = false,
+  loadingMessage = "Loading…",
+  errorMessage,
+  onRetry,
+  "aria-label": ariaLabel,
+  className,
+}: {
+  value: string;
+  options: QuietSearchOption[];
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  emptyMessage?: string;
+  loading?: boolean;
+  loadingMessage?: string;
+  errorMessage?: string;
+  onRetry?: () => void;
+  "aria-label": string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const deferredQuery = useDeferredValue(searchQuery.trim().toLowerCase());
+  const selected = options.find((option) => option.value === value);
+
+  const filtered = deferredQuery
+    ? options.filter((option) => {
+        const haystack = `${option.label} ${option.value} ${option.hint ?? ""}`.toLowerCase();
+        return haystack.includes(deferredQuery);
+      })
+    : options;
+
+  useEffect(() => {
+    if (disabled && open) setOpen(false);
+  }, [disabled, open]);
+
+  useEffect(() => {
+    if (!open) {
+      setSearchQuery("");
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
+  const emptyCopy = errorMessage
+    ? errorMessage
+    : loading
+      ? loadingMessage
+      : deferredQuery
+        ? "No matches."
+        : (emptyMessage ?? "Nothing to choose.");
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={ariaLabel}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          disabled={disabled}
+          className={cn(
+            quietControlClassName,
+            "inline-flex w-44 items-center justify-between gap-1 text-left disabled:cursor-not-allowed disabled:opacity-50",
+            className
+          )}
+        >
+          <span
+            className={cn(
+              "min-w-0 truncate",
+              selected ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {selected?.label ?? (loading ? loadingMessage : (placeholder ?? "Choose"))}
+          </span>
+          <CaretDownIcon
+            className="h-3 w-3 shrink-0 text-muted-foreground"
+            weight="bold"
+          />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        sideOffset={6}
+        collisionPadding={12}
+        className="w-64 max-w-[calc(100vw-2rem)] overflow-hidden p-0 backdrop-blur-none"
+      >
+        <Command shouldFilter={false} className="rounded-md bg-popover">
+          <CommandInput
+            ref={inputRef}
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            placeholder={searchPlaceholder ?? "Search…"}
+            className="h-9 py-2 text-[12px]"
+          />
+          <CommandList className="min-h-0 max-h-56 p-1">
+            {loading && options.length === 0 ? (
+              <div className="px-2 py-3 text-[12px] text-muted-foreground">
+                {loadingMessage}
+              </div>
+            ) : filtered.length === 0 ? (
+              <CommandEmpty className="py-4 text-[12px]">
+                <span>{emptyCopy}</span>
+                {errorMessage && onRetry ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onRetry();
+                    }}
+                    className="mt-1 block w-full text-[12px] font-medium text-foreground underline-offset-2 hover:underline"
+                  >
+                    Retry
+                  </button>
+                ) : null}
+              </CommandEmpty>
+            ) : (
+              filtered.map((option) => (
+                <CommandItem
+                  key={option.value}
+                  value={option.value}
+                  disabled={option.disabled}
+                  onSelect={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    quietItemClassName,
+                    "min-h-8 justify-between gap-2 py-1.5"
+                  )}
+                >
+                  <span className="min-w-0 truncate">{option.label}</span>
+                  {option.hint ? (
+                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                      {option.hint}
+                    </span>
+                  ) : null}
+                </CommandItem>
+              ))
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 

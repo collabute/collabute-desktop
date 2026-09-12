@@ -1571,6 +1571,7 @@ export const IPC_CHANNELS = {
   GITHUB_MCP_CONNECT: "github-mcp:connect",
   GITHUB_MCP_DISCONNECT: "github-mcp:disconnect",
   GITHUB_MCP_REPOS: "github-mcp:repos",
+  GITHUB_MCP_BRANCHES: "github-mcp:branches",
   CODING_AGENT_STATUS: "coding-agent:status",
   CODING_AGENT_CONNECT: "coding-agent:connect",
   CODING_AGENT_DISCONNECT: "coding-agent:disconnect",
@@ -2740,6 +2741,11 @@ export interface GithubRepoSummary {
   htmlUrl: string;
   defaultBranch: string | null;
   updatedAt: string | null;
+}
+
+export interface GithubBranchSummary {
+  name: string;
+  protected: boolean;
 }
 
 export const IMPLEMENTATION_RUN_STATUSES = [

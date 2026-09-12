@@ -107,6 +107,7 @@ import type {
   GranolaImportJob,
   GranolaImportPreview,
   CreateImplementationInput,
+  GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
   ImplementationProposal,
@@ -835,6 +836,7 @@ export interface CollabuteAPI {
     connect: () => Promise<{ success: boolean; error?: string }>;
     disconnect: () => Promise<{ success: boolean }>;
     listRepos: () => Promise<GithubRepoSummary[]>;
+    listBranches: (repoFullName: string) => Promise<GithubBranchSummary[]>;
   };
 
   implementations: {

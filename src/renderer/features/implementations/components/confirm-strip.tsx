@@ -6,7 +6,12 @@ import {
 } from "@shared/lib/implementation";
 import { Button } from "@renderer/components/ui/button";
 import { useConfirmationHotkeys } from "@renderer/features/chat/components/artifacts/use-confirmation-hotkeys";
-import { QuietFieldRow, QuietInput, QuietSelect } from "./quiet-field";
+import {
+  QuietFieldRow,
+  QuietInput,
+  QuietSearchSelect,
+  QuietSelect,
+} from "./quiet-field";
 
 export type ConfirmStripMissing = "github" | "coding_agent" | "repos" | null;
 
@@ -24,6 +29,9 @@ export type ConfirmStripProps = {
     connected: boolean;
   }>;
   branch?: string | null;
+  branchOptions?: { value: string; label: string; hint?: string }[];
+  branchesLoading?: boolean;
+  branchesError?: string | null;
   primaryLabel: string;
   secondaryLabel?: string;
   busy?: boolean;
@@ -33,6 +41,7 @@ export type ConfirmStripProps = {
   onChangeRepo: (repo: string) => void;
   onChangeProvider: (provider: CodingAgentProvider) => void;
   onChangeBranch?: (branch: string) => void;
+  onRetryBranches?: () => void;
   onConfirm: () => void;
   onCancel?: () => void;
   onOpenSettings?: (target: "github" | "cursor" | "tembo") => void;
@@ -84,6 +93,9 @@ export function ConfirmStrip({
   provider,
   providerOptions,
   branch,
+  branchOptions = [],
+  branchesLoading = false,
+  branchesError = null,
   primaryLabel,
   secondaryLabel = "Cancel",
   busy = false,
@@ -93,6 +105,7 @@ export function ConfirmStrip({
   onChangeRepo,
   onChangeProvider,
   onChangeBranch,
+  onRetryBranches,
   onConfirm,
   onCancel,
   onOpenSettings,
@@ -112,12 +125,20 @@ export function ConfirmStrip({
         ? missingCopy("coding_agent")
         : null;
 
+  const branchReady =
+    !onChangeBranch ||
+    (isValidRepo(repo) &&
+      !branchesLoading &&
+      !branchesError &&
+      Boolean(branch?.trim()) &&
+      branchOptions.some((option) => option.value === branch));
+
   const canConfirm =
     !busy &&
     !blocked &&
     Boolean(provider) &&
     (!repoRequired || isValidRepo(repo)) &&
-    (!onChangeBranch || Boolean(branch?.trim()));
+    branchReady;
 
   useConfirmationHotkeys(
     !busy && !blocked,
@@ -142,7 +163,7 @@ export function ConfirmStrip({
   );
 
   const lockedProvider = providerLabel(provider, providerOptions);
-  const showBranch = Boolean(onChangeBranch) && branch !== undefined;
+  const showBranch = Boolean(onChangeBranch) && isValidRepo(repo);
   const fieldsDisabled = busy || fieldsLocked;
 
   const submit = () => {
@@ -202,20 +223,42 @@ export function ConfirmStrip({
                 placeholder="owner/name"
                 invalid={repoLooksWrong}
                 describedBy={
-                  repoLooksWrong || error ? errorId : undefined
+                  repoLooksWrong || error || branchesError
+                    ? errorId
+                    : undefined
                 }
                 className="w-44"
               />
             ) : (
-              <QuietSelect
+              <QuietSearchSelect
                 aria-label="Repository"
                 value={repo ?? ""}
                 options={repoOptions}
                 placeholder="Choose a repo"
+                searchPlaceholder="Search repositories…"
+                emptyMessage="No repositories found."
                 onChange={onChangeRepo}
                 disabled={fieldsDisabled}
               />
             )}
+            {showBranch ? (
+              <div className="motion-safe:animate-fade-in">
+                <QuietSearchSelect
+                  aria-label="Branch"
+                  value={branch ?? ""}
+                  options={branchOptions}
+                  placeholder="Choose a branch"
+                  searchPlaceholder="Search branches…"
+                  emptyMessage="No branches found."
+                  loading={branchesLoading}
+                  loadingMessage="Loading branches…"
+                  errorMessage={branchesError}
+                  onRetry={onRetryBranches}
+                  onChange={(value) => onChangeBranch?.(value)}
+                  disabled={fieldsDisabled}
+                />
+              </div>
+            ) : null}
             {showProviderSelect ? (
               <QuietSelect
                 aria-label="Coding agent"
@@ -234,17 +277,6 @@ export function ConfirmStrip({
               <span className="text-[12px] leading-4 text-muted-foreground">
                 {lockedProvider}
               </span>
-            ) : null}
-            {showBranch ? (
-              <QuietInput
-                aria-label="Branch"
-                value={branch ?? ""}
-                onChange={(value) => onChangeBranch?.(value)}
-                onEnter={submit}
-                disabled={fieldsDisabled}
-                placeholder="branch"
-                className="w-32"
-              />
             ) : null}
           </QuietFieldRow>
           <div className="ml-auto flex items-center gap-1">
@@ -271,13 +303,13 @@ export function ConfirmStrip({
         </div>
       )}
 
-      {error || repoLooksWrong ? (
+      {error || repoLooksWrong || branchesError ? (
         <p
           id={errorId}
           role="alert"
           className="mt-2 text-[11px] leading-4 text-destructive"
         >
-          {error ?? "Enter owner/name."}
+          {error ?? (repoLooksWrong ? "Enter owner/name." : branchesError)}
         </p>
       ) : null}
     </section>
