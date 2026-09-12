@@ -3,6 +3,7 @@ import {
   type CodingAgentConnectionStatus,
   type CodingAgentProvider,
   type CreateImplementationInput,
+  type GithubBranchSummary,
   type GithubRepoSummary,
   type ImplementationListResult,
   type ImplementationProposal,
@@ -116,6 +117,32 @@ export function parseGithubRepoSummaries(data: unknown): GithubRepoSummary[] {
     });
   }
   return repos;
+}
+
+export function parseGithubBranchSummaries(data: unknown): GithubBranchSummary[] {
+  const items =
+    isRecord(data) && Array.isArray(data.items)
+      ? data.items
+      : Array.isArray(data)
+        ? data
+        : [];
+
+  const branches: GithubBranchSummary[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const name = isRecord(item)
+      ? asTrimmedString(item.name)
+      : typeof item === "string"
+        ? asTrimmedString(item)
+        : null;
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    branches.push({
+      name,
+      protected: isRecord(item) && item.protected === true,
+    });
+  }
+  return branches;
 }
 
 function parseImplementationRun(value: unknown): ImplementationRun | null {

@@ -16,10 +16,12 @@ import {
   isRepoFullName,
   isTerminalImplementationStatus,
   latestImplementationRun,
+  branchOptionsFromList,
   repoOptionsFromList,
   resolveLatestImplementationRun,
   useApproveImplementationProposal,
   useCreateImplementation,
+  useGithubBranches,
   useGithubRepos,
   useImplementationList,
   useOptimisticImplementation,
@@ -140,6 +142,10 @@ export function useImplementationPanel(options: {
   );
   const [error, setError] = useState<string | null>(null);
   const branchRepoRef = useRef<string | null>(defaultRepo);
+  const branchesQuery = useGithubBranches(
+    repo,
+    options.enabled && githubConnected && access.canUse
+  );
 
   useEffect(() => {
     dismissedProposalIdRef.current = null;
@@ -186,6 +192,11 @@ export function useImplementationPanel(options: {
   const repoDefaultBranch = repo
     ? (repoDefaultBranches.get(repo) ?? null)
     : null;
+  const listedBranches = branchesQuery.data;
+  const branchOptions = useMemo(
+    () => branchOptionsFromList(listedBranches, repoDefaultBranch),
+    [listedBranches, repoDefaultBranch]
+  );
 
   useEffect(() => {
     if (!repo) return;
@@ -205,6 +216,30 @@ export function useImplementationPanel(options: {
     defaultRepo,
     latestRun?.branch,
     latestRun?.repoFullName,
+    repo,
+    repoDefaultBranch,
+    suggestedBranch,
+  ]);
+
+  useEffect(() => {
+    if (!repo || !listedBranches) return;
+    const names = new Set(listedBranches.map((item) => item.name));
+    setBranch((current) => {
+      const trimmed = current.trim();
+      if (trimmed && names.has(trimmed)) return current;
+      const preferred = resolveImplementationBranch({
+        suggested: repo === defaultRepo ? suggestedBranch : null,
+        repoDefault: repoDefaultBranch,
+        lastRun: latestRun?.repoFullName === repo ? latestRun.branch : null,
+      });
+      if (preferred && names.has(preferred)) return preferred;
+      return listedBranches[0]?.name ?? "";
+    });
+  }, [
+    defaultRepo,
+    latestRun?.branch,
+    latestRun?.repoFullName,
+    listedBranches,
     repo,
     repoDefaultBranch,
     suggestedBranch,
@@ -507,6 +542,14 @@ export function useImplementationPanel(options: {
     repoOptions,
     branch,
     setBranch,
+    branchOptions,
+    branchesLoading: Boolean(repo && isRepoFullName(repo)) && branchesQuery.isLoading,
+    branchesError: branchesQuery.error
+      ? cleanIpcErrorMessage(branchesQuery.error)
+      : null,
+    retryBranches: () => {
+      void branchesQuery.refetch();
+    },
     provider,
     setProvider,
     providerOptions,

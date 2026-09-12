@@ -116,6 +116,7 @@ import type {
   GranolaImportJob,
   GranolaImportPreview,
   CreateImplementationInput,
+  GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
   ImplementationProposal,
@@ -1563,6 +1564,9 @@ const collabuteAPI = {
 
     listRepos: (): Promise<GithubRepoSummary[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_REPOS),
+
+    listBranches: (repoFullName: string): Promise<GithubBranchSummary[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_BRANCHES, repoFullName),
   },
 
   implementations: {

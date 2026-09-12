@@ -92,7 +92,11 @@ export function TaskDetailImplementSlot({
           repoOptions={panel.repoOptions}
           repoRequired
           branch={panel.branch}
+          branchOptions={panel.branchOptions}
+          branchesLoading={panel.branchesLoading}
+          branchesError={panel.branchesError}
           onChangeBranch={panel.setBranch}
+          onRetryBranches={panel.retryBranches}
           provider={panel.provider}
           providerOptions={panel.providerOptions}
           primaryLabel={panel.primaryLabel}

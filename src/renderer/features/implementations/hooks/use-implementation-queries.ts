@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   CreateImplementationInput,
+  GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
   ImplementationRun,
@@ -17,6 +18,8 @@ export const implementationKeys = {
   optimistic: (taskId: string) =>
     [...implementationKeys.all, "optimistic", taskId] as const,
   repos: () => [...implementationKeys.all, "github-repos"] as const,
+  branches: (repoFullName: string) =>
+    [...implementationKeys.all, "github-branches", repoFullName] as const,
 };
 
 function emptyListResult(): ImplementationListResult {
@@ -95,6 +98,22 @@ export function useGithubRepos(enabled = true) {
     queryKey: implementationKeys.repos(),
     queryFn: () => window.collabute.githubMcp.listRepos(),
     enabled,
+    staleTime: 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+  });
+}
+
+export function useGithubBranches(
+  repoFullName: string | null,
+  enabled = true
+) {
+  const repo = repoFullName?.trim() ?? "";
+  const valid = isRepoFullName(repo);
+
+  return useQuery({
+    queryKey: implementationKeys.branches(repo),
+    queryFn: () => window.collabute.githubMcp.listBranches(repo),
+    enabled: enabled && valid,
     staleTime: 60 * 1000,
     gcTime: 15 * 60 * 1000,
   });
@@ -202,4 +221,22 @@ export function repoOptionsFromList(
       value: repo.fullName,
       label: repo.fullName,
     }));
+}
+
+export function branchOptionsFromList(
+  branches: GithubBranchSummary[] | undefined,
+  defaultBranch?: string | null
+): { value: string; label: string; hint?: string }[] {
+  const fallback = defaultBranch?.trim() || null;
+  return (branches ?? [])
+    .map((branch) => ({
+      value: branch.name,
+      label: branch.name,
+      hint: fallback && branch.name === fallback ? "Default" : undefined,
+    }))
+    .sort((left, right) => {
+      if (left.hint && !right.hint) return -1;
+      if (!left.hint && right.hint) return 1;
+      return left.label.localeCompare(right.label);
+    });
 }
