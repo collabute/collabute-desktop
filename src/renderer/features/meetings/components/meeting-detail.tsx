@@ -55,6 +55,10 @@ import {
   type MeetingDetailTab,
 } from "./meeting-detail-notes-mode";
 import {
+  hasImmediateMeetingResult,
+  resolveMeetingOverviewPresentation,
+} from "../lib/meeting-overview-state";
+import {
   useFolders,
   useItemFolderIds,
   useToggleItemFolder,
@@ -473,6 +477,7 @@ export const MeetingDetail = memo(
     const [streamedBrief, setStreamedBrief] = useState<string | null>(null);
     const [isOverviewStreaming, setIsOverviewStreaming] = useState(false);
     const [overviewError, setOverviewError] = useState<string | null>(null);
+    const [nowMs, setNowMs] = useState(() => Date.now());
     const [internalShareFeedback, setInternalShareFeedback] = useState<{
       tone: "success" | "error";
       message: string;
@@ -505,6 +510,16 @@ export const MeetingDetail = memo(
     useEffect(() => {
       splitNotesTranscriptRef.current = splitNotesTranscript;
     }, [splitNotesTranscript]);
+
+    useEffect(() => {
+      const waitingForResult =
+        (meeting?.status === "PROCESSING" ||
+          meeting?.status === "TRANSCRIPT_READY") &&
+        !(streamedBrief ?? localBrief ?? meeting?.brief);
+      if (!waitingForResult) return;
+      const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
+      return () => window.clearInterval(id);
+    }, [meeting?.brief, meeting?.status, localBrief, streamedBrief]);
 
     const persistSplitPreference = useCallback(async (enabled: boolean) => {
       try {
@@ -1527,7 +1542,23 @@ export const MeetingDetail = memo(
     const activeUpcomingContext =
       upcomingContext?.meetingId === meetingId ? upcomingContext : null;
 
-    const hasTranscript = transcript && transcript.fullText;
+    const hasTranscript = Boolean(transcript && transcript.fullText);
+    const hasImmediateResult = hasImmediateMeetingResult({
+      hasPersistedTranscript: hasTranscript,
+      liveSegmentCount: liveSegments.length,
+    });
+    const hasReadyBrief = Boolean(
+      displayBrief && displayBrief !== "Summary generation failed."
+    );
+    const overviewPresentation = resolveMeetingOverviewPresentation({
+      status: meeting.status,
+      hasBrief: hasReadyBrief,
+      isOverviewStreaming,
+      isRegenerating,
+      hasImmediateResult,
+      processingStartedAt: meeting.actualEnd,
+      now: nowMs,
+    });
     const meetingStartAt =
       meeting.actualStart ??
       meeting.scheduledStart ??
@@ -1647,7 +1678,10 @@ export const MeetingDetail = memo(
     const transcriptDisplayStats = hasTranscriptOrProcessing
       ? getTranscriptDisplayStats({
           transcript,
-          liveSegments: isLiveRecording ? liveSegments : undefined,
+          liveSegments:
+            isLiveRecording || liveSegments.length > 0
+              ? liveSegments
+              : undefined,
           selfName: userName?.split(" ")[0] ?? undefined,
           meetingStartAt,
           participantLabelsById,
@@ -1683,6 +1717,13 @@ export const MeetingDetail = memo(
                 meetingStartAt={meetingStartAt}
                 transcriptFocus={activeTranscriptFocus}
                 onAskAI={(prompt) => void handleSend(prompt)}
+              />
+            ) : liveSegments.length > 0 ? (
+              <LiveTranscriptContent
+                segments={liveSegments}
+                selfName={userName?.split(" ")[0] ?? undefined}
+                mode={meeting.mode}
+                meetingStartAt={meetingStartAt}
               />
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
@@ -2090,7 +2131,8 @@ export const MeetingDetail = memo(
                     {activeTab === "overview" && (
                       <div className="space-y-5">
                         <div className={MEETING_DETAIL_READING_CLASS}>
-                          {isOverviewStreaming && displayBrief ? (
+                          {overviewPresentation === "streaming-brief" &&
+                          displayBrief ? (
                             <>
                               <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
                                 <Streamdown
@@ -2102,12 +2144,54 @@ export const MeetingDetail = memo(
                                 </Streamdown>
                               </article>
                             </>
-                          ) : meeting.status === "PROCESSING" ||
-                            (isOverviewStreaming && !displayBrief) ? (
+                          ) : overviewPresentation === "brief-spinner" ? (
                             <ProcessingSkeleton
                               message="Generating meeting brief…"
                               variant="centered"
                             />
+                          ) : overviewPresentation ===
+                            "transcript-while-brief-pending" ? (
+                            <div className="space-y-4">
+                              <p
+                                className="text-sm text-muted-foreground"
+                                aria-live="polite"
+                              >
+                                Generating meeting brief…
+                              </p>
+                              {transcript ? (
+                                <TranscriptContent
+                                  transcript={transcript}
+                                  meetingId={meetingId}
+                                  mode={meeting.mode}
+                                  participantLabelsById={participantLabelsById}
+                                  selfName={userName?.split(" ")[0] ?? undefined}
+                                  externalCounterpartLabel={
+                                    externalCounterpartLabel
+                                  }
+                                  meetingStartAt={meetingStartAt}
+                                  transcriptFocus={activeTranscriptFocus}
+                                  onAskAI={(prompt) => void handleSend(prompt)}
+                                />
+                              ) : (
+                                <LiveTranscriptContent
+                                  segments={liveSegments}
+                                  selfName={
+                                    userName?.split(" ")[0] ?? undefined
+                                  }
+                                  mode={meeting.mode}
+                                  meetingStartAt={meetingStartAt}
+                                />
+                              )}
+                            </div>
+                          ) : overviewPresentation === "brief-retry" ? (
+                            viewerAccess.canRegenerateSummary ? (
+                              <FailedState onRetry={handleRegenerateSummary} />
+                            ) : (
+                              <EmptyState
+                                description="Summary is taking longer than expected."
+                                variant="minimal"
+                              />
+                            )
                           ) : isRegenerating ? (
                             <ProcessingSkeleton
                               message="Regenerating summary…"

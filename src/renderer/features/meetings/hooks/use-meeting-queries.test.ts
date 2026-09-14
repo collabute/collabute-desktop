@@ -4,6 +4,7 @@ import { meetingKeys } from "@renderer/hooks/query-keys";
 import type { MeetingListResponse } from "@shared/types";
 import {
   MISSING_OVERVIEW_REFETCH_INTERVAL_MS,
+  MISSING_TRANSCRIPT_FAST_REFETCH_MS,
   getMissingOverviewRefetchInterval,
   getMissingTranscriptRefetchInterval,
 } from "./use-meeting-queries";
@@ -65,7 +66,7 @@ describe("getMissingTranscriptRefetchInterval", () => {
         status: "PROCESSING",
         hasTranscription: false,
       })
-    ).toBe(MISSING_OVERVIEW_REFETCH_INTERVAL_MS);
+    ).toBe(MISSING_TRANSCRIPT_FAST_REFETCH_MS);
   });
 
   it("stops after a transcript arrives or while a meeting is only scheduled", () => {
