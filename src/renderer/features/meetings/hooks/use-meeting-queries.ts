@@ -22,7 +22,8 @@ import type {
   TranscriptSegment,
 } from "@shared/types";
 
-export const MISSING_OVERVIEW_REFETCH_INTERVAL_MS = 5_000;
+export const MISSING_OVERVIEW_REFETCH_INTERVAL_MS = 1_000;
+export const MISSING_TRANSCRIPT_FAST_REFETCH_MS = 1_000;
 
 export function getMissingOverviewRefetchInterval(
   meeting:
@@ -53,7 +54,7 @@ export function getMissingTranscriptRefetchInterval(
     meeting.status === "TRANSCRIPT_READY" ||
     (meeting.status === "COMPLETED" && meeting.hasTranscription)
   ) {
-    return MISSING_OVERVIEW_REFETCH_INTERVAL_MS;
+    return MISSING_TRANSCRIPT_FAST_REFETCH_MS;
   }
   return false;
 }
