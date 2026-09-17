@@ -9,7 +9,7 @@ import type {
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
 import { WindowsAudioBridge } from "./audio/windows-audio-bridge";
-import type { AudioChunkWithData, CaptureConfig } from "./audio/types";
+import type { AudioChunkWithData, AudioSource, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
 import type { SocketGetToken } from "./websocket/socket-auth";
@@ -23,6 +23,7 @@ import { AudioActivityTracker } from "./audio-activity-tracker";
 import { AUDIO_END_VETO_MS } from "./meeting-end-detection";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
+import { analyzePcmFloat32, scaledRmsLevel } from "../../shared/lib/pcm-level";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
 
@@ -105,6 +106,14 @@ export class RecordingService {
     displayName?: string | null;
   }> = [];
   private transcriptionHandlers = new Set<(segment: TranscriptSegment) => void>();
+  private sourceAudioLevel: Record<AudioSource, number> = {
+    microphone: 0,
+    system: 0,
+  };
+  private loggedFirstChunk: Record<AudioSource, boolean> = {
+    microphone: false,
+    system: false,
+  };
 
   getState(): RecordingState {
     return {
@@ -649,8 +658,9 @@ export class RecordingService {
   // --- Audio processing ---
 
   private handleAudioChunk(chunkWithData: AudioChunkWithData): void {
-    const rmsLevel = this.calculateRmsLevel(chunkWithData.data);
-    this.updateAudioLevel(rmsLevel);
+    const { rms, peak } = analyzePcmFloat32(chunkWithData.data);
+    const rmsLevel = scaledRmsLevel(rms);
+    this.updateAudioLevel(peak, chunkWithData.chunk.source);
     this.audioActivity.ingest(
       rmsLevel,
       Date.now(),
@@ -659,12 +669,18 @@ export class RecordingService {
     this.feedModeDetector(chunkWithData, rmsLevel);
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
+    const source = chunkWithData.chunk.source;
+    const shouldLog =
+      !this.loggedFirstChunk[source] || sequenceNum % 10 === 0;
+    this.loggedFirstChunk[source] = true;
 
-    if (sequenceNum % 10 === 0) {
+    if (shouldLog) {
       console.log("[RecordingService] Audio chunk:", {
-        source: chunkWithData.chunk.source,
+        source,
         samples: chunkWithData.chunk.samples,
-        rmsLevel: rmsLevel.toFixed(4),
+        rms: rms.toFixed(4),
+        peak: peak.toFixed(4),
+        meter: this.state.audioLevel.toFixed(4),
         dataLength: chunkWithData.data.length,
         isStreaming: this.streamClient?.getIsConnected() ?? false,
       });
@@ -684,20 +700,6 @@ export class RecordingService {
     });
 
     this.broadcastAudioChunk(chunkWithData);
-  }
-
-  private calculateRmsLevel(buffer: Buffer): number {
-    const floatArray = new Float32Array(
-      buffer.buffer,
-      buffer.byteOffset,
-      buffer.length / 4
-    );
-    let sum = 0;
-    for (let i = 0; i < floatArray.length; i++) {
-      sum += floatArray[i] * floatArray[i];
-    }
-    const rms = Math.sqrt(sum / floatArray.length);
-    return Math.min(1, rms * 3);
   }
 
   private feedModeDetector(
@@ -750,7 +752,7 @@ export class RecordingService {
   // --- Broadcasting ---
 
   private broadcastAudioLevel(level: number): void {
-    ipcBroadcaster.broadcastDebounced(IPC_CHANNELS.AUDIO_LEVEL, 100, level);
+    ipcBroadcaster.broadcast(IPC_CHANNELS.AUDIO_LEVEL, level);
   }
 
   private broadcastState(): void {
@@ -830,9 +832,21 @@ export class RecordingService {
     }
   }
 
-  private updateAudioLevel(level: number): void {
+  private updateAudioLevel(peak: number, source: AudioSource): void {
+    this.sourceAudioLevel[source] = peak;
+    const level = Math.max(
+      this.sourceAudioLevel.microphone,
+      this.sourceAudioLevel.system
+    );
     this.state.audioLevel = level;
     this.broadcastAudioLevel(level);
+  }
+
+  private resetSourceAudioLevel(): void {
+    this.sourceAudioLevel.microphone = 0;
+    this.sourceAudioLevel.system = 0;
+    this.loggedFirstChunk.microphone = false;
+    this.loggedFirstChunk.system = false;
   }
 
   private async withTimeout<T>(
@@ -999,6 +1013,7 @@ export class RecordingService {
     this.tokenProvider = null;
     this.modeDetector = null;
     this.audioActivity.reset();
+    this.resetSourceAudioLevel();
     this.scheduledStart = null;
     this.scheduledEnd = null;
     this.twoAttendeeSpeakerAttribution = false;

@@ -21,10 +21,10 @@ import { StorageService } from "./services/storage";
 import { RecordingService } from "./services/recording";
 import { LiveCueEngine } from "./services/live-cues/live-cue-engine";
 import {
-  collapsedOriginFromBounds,
-  growDownLeft,
+  boundsOnRecordingPillEdge,
+  clampRecordingPillBounds,
   isQuestionText,
-  recordingPillBoundsForCue,
+  nearestRecordingPillEdge,
   RECORDING_PILL_COLLAPSED,
   shouldProtectRecordingPill,
 } from "../shared/lib/live-cues";
@@ -147,7 +147,7 @@ class CollabuteApp {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
     meetingBotAutoCaptureEnabled: false,
-    recordingPillPosition: null,
+    recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
   };
@@ -171,6 +171,8 @@ class CollabuteApp {
   private networkMonitor: NetworkMonitor;
   private uiPreferences: UiPreferences;
   private recordingPillDismissed = false;
+  private recordingPillDragging = false;
+  private recordingPillSize = RECORDING_PILL_COLLAPSED;
   private previousRecordingStatus: RecordingState["status"] = "idle";
   private promptedMeetingEventIds = new Set<string>();
   private meetingSoonResetTimer: NodeJS.Timeout | null = null;
@@ -1967,9 +1969,12 @@ class CollabuteApp {
         meetingBotAutoCaptureEnabled:
           parsed.meetingBotAutoCaptureEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
-        recordingPillPosition:
-          parsed.recordingPillPosition ??
-          CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillPosition,
+        recordingPillEdge:
+          parsed.recordingPillEdge === "top" ||
+          parsed.recordingPillEdge === "left" ||
+          parsed.recordingPillEdge === "right"
+            ? parsed.recordingPillEdge
+            : "bottom",
         meetingDetailSplitNotesTranscript:
           parsed.meetingDetailSplitNotesTranscript ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
@@ -2013,34 +2018,93 @@ class CollabuteApp {
     });
   }
 
+  private decorateLiveCueView(view: LiveCueViewState): LiveCueViewState {
+    return { ...view, edge: this.uiPreferences.recordingPillEdge };
+  }
+
   private syncRecordingPillCue(view: LiveCueViewState): void {
     if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
       return;
     }
-    this.setRecordingPillBounds(
-      recordingPillBoundsForCue(view.cue),
-      Boolean(view.cue)
+    const decorated = this.decorateLiveCueView(view);
+    this.recordingPillWindow.setContentProtection(
+      shouldProtectRecordingPill(Boolean(decorated.cue))
     );
     this.recordingPillWindow.webContents.send(
       IPC_CHANNELS.LIVE_CUE_CHANGED,
-      view
+      decorated
     );
   }
 
-  private setRecordingPillBounds(
-    next: { width: number; height: number },
-    expanded = Boolean(this.liveCueEngine.getViewState().cue)
-  ): void {
+  /** Renderer measures its content; main pins that size to the docked edge. */
+  private setRecordingPillBounds(next: { width: number; height: number }): void {
+    this.recordingPillSize = clampRecordingPillBounds(next);
+    if (this.recordingPillDragging) return;
+    this.applyRecordingPillBounds();
+  }
+
+  private applyRecordingPillBounds(): void {
     if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
       return;
     }
+    const size = this.recordingPillSize;
     const current = this.recordingPillWindow.getBounds();
-    if (current.width !== next.width || current.height !== next.height) {
-      this.recordingPillWindow.setBounds(growDownLeft(current, next), false);
-    }
-    this.recordingPillWindow.setContentProtection(
-      shouldProtectRecordingPill(expanded)
+    const workArea = screen.getDisplayMatching(current).workArea;
+    const next = boundsOnRecordingPillEdge(
+      this.uiPreferences.recordingPillEdge,
+      size,
+      workArea
     );
+    if (
+      current.x === next.x &&
+      current.y === next.y &&
+      current.width === next.width &&
+      current.height === next.height
+    ) {
+      return;
+    }
+    this.recordingPillWindow.setBounds(next, false);
+  }
+
+  private dragRecordingPillTo(position: { x: number; y: number }): void {
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+    this.recordingPillDragging = true;
+    this.recordingPillWindow.setBounds(
+      {
+        x: Math.round(position.x),
+        y: Math.round(position.y),
+        width: this.recordingPillSize.width,
+        height: this.recordingPillSize.height,
+      },
+      false
+    );
+  }
+
+  private snapRecordingPillToNearestEdge(): void {
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+    this.recordingPillDragging = false;
+    const current = this.recordingPillWindow.getBounds();
+    const workArea = screen.getDisplayMatching(current).workArea;
+    const edge = nearestRecordingPillEdge(
+      {
+        x: current.x + current.width / 2,
+        y: current.y + current.height / 2,
+      },
+      workArea
+    );
+    if (edge !== this.uiPreferences.recordingPillEdge) {
+      this.uiPreferences = {
+        ...this.uiPreferences,
+        recordingPillEdge: edge,
+      };
+      this.persistUiPreferences();
+    }
+    this.applyRecordingPillBounds();
+    this.syncRecordingPillCue(this.liveCueEngine.getViewState());
   }
 
   private async judgeLiveCoach(
@@ -2197,15 +2261,13 @@ class CollabuteApp {
       return;
     }
 
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const workArea = primaryDisplay.workArea;
-    const width = RECORDING_PILL_COLLAPSED.width;
-    const height = RECORDING_PILL_COLLAPSED.height;
-
-    const defaultX = Math.floor(workArea.x + workArea.width - width - 24);
-    const defaultY = Math.floor(workArea.y + 28);
-    const x = this.uiPreferences.recordingPillPosition?.x ?? defaultX;
-    const y = this.uiPreferences.recordingPillPosition?.y ?? defaultY;
+    const workArea = screen.getPrimaryDisplay().workArea;
+    this.recordingPillSize = RECORDING_PILL_COLLAPSED;
+    const { x, y, width, height } = boundsOnRecordingPillEdge(
+      this.uiPreferences.recordingPillEdge,
+      RECORDING_PILL_COLLAPSED,
+      workArea
+    );
 
     const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
     const preloadPath = isProd
@@ -2226,9 +2288,10 @@ class CollabuteApp {
       minHeight: RECORDING_PILL_COLLAPSED.height,
       frame: false,
       transparent: true,
-      hasShadow: true,
+      // macOS draws the native shadow for the whole window rect; the capsule paints its own.
+      hasShadow: false,
       resizable: false,
-      movable: true,
+      movable: false,
       fullscreenable: false,
       minimizable: false,
       maximizable: false,
@@ -2248,18 +2311,6 @@ class CollabuteApp {
     this.recordingPillWindow.setAlwaysOnTop(true, "floating");
     this.recordingPillWindow.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
-    });
-
-    this.recordingPillWindow.on("moved", () => {
-      if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
-        return;
-      }
-      const bounds = this.recordingPillWindow.getBounds();
-      this.uiPreferences = {
-        ...this.uiPreferences,
-        recordingPillPosition: collapsedOriginFromBounds(bounds),
-      };
-      this.persistUiPreferences();
     });
 
     this.recordingPillWindow.on("closed", () => {
@@ -2797,9 +2848,18 @@ class CollabuteApp {
         onRecordingPillSetBounds: (bounds) => {
           this.setRecordingPillBounds(bounds);
         },
-        onLiveCueGet: () => this.liveCueEngine.getViewState(),
-        onLiveCueDismiss: (persist) => this.dismissCurrentLiveCue(persist),
-        onLiveCueRequestCatchUp: () => this.liveCueEngine.requestCatchUp(),
+        onRecordingPillDragMove: (position) => {
+          this.dragRecordingPillTo(position);
+        },
+        onRecordingPillSnapEdge: () => {
+          this.snapRecordingPillToNearestEdge();
+        },
+        onLiveCueGet: () =>
+          this.decorateLiveCueView(this.liveCueEngine.getViewState()),
+        onLiveCueDismiss: (persist) =>
+          this.decorateLiveCueView(this.dismissCurrentLiveCue(persist)),
+        onLiveCueRequestCatchUp: () =>
+          this.decorateLiveCueView(this.liveCueEngine.requestCatchUp()),
         onLiveCueSetCollapseHeld: (held) => {
           this.liveCueEngine.setCollapseHeld(held);
         },

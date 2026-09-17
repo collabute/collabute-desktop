@@ -89,6 +89,7 @@ export class LiveCueEngine {
       cue: this.current,
       canRequestCatchUp: canRequestLateJoin(this.elapsedSeconds),
       feedback: this.feedback,
+      edge: "bottom",
     };
   }
 

@@ -5,23 +5,23 @@ import type {
   TranscriptSegment,
 } from "../types";
 import {
+  boundsOnRecordingPillEdge,
   buildLateJoinLines,
   captureCueFromAction,
-  collapsedOriginFromBounds,
+  clampRecordingPillBounds,
   deriveLiveHealthCodes,
   enqueueLiveCue,
   enrichLiveCueFootnote,
-  growDownLeft,
   healthCueFromCode,
   isQuestionText,
+  isVerticalRecordingPillEdge,
   LIVE_CUE_QUEUE_CAP,
   passesCoachEligibility,
   liveCueSuccessLabel,
+  nearestRecordingPillEdge,
   RECORDING_PILL_COLLAPSED,
-  RECORDING_PILL_EXPANDED,
-  RECORDING_PILL_EXPANDED_CATCH_UP,
-  RECORDING_PILL_EXPANDED_HEALTH,
-  recordingPillBoundsForCue,
+  RECORDING_PILL_EDGE_GAP,
+  RECORDING_PILL_MAX,
   selectLiveCaptureActions,
   shouldAutoLateJoin,
   shouldOfferCoach,
@@ -241,35 +241,35 @@ describe("late join and memory", () => {
 });
 
 describe("pill bounds and capture filter", () => {
-  it("grows down-left and protects only the expanded pill", () => {
-    const expanded = growDownLeft(
-      {
-        x: 100,
-        y: 20,
-        width: RECORDING_PILL_COLLAPSED.width,
-        height: RECORDING_PILL_COLLAPSED.height,
-      },
-      RECORDING_PILL_EXPANDED
+  it("snaps to the four edge midpoints and grows inward", () => {
+    const workArea = { x: 0, y: 25, width: 1440, height: 875 };
+    expect(nearestRecordingPillEdge({ x: 720, y: 890 }, workArea)).toBe("bottom");
+    expect(nearestRecordingPillEdge({ x: 720, y: 40 }, workArea)).toBe("top");
+    expect(nearestRecordingPillEdge({ x: 20, y: 400 }, workArea)).toBe("left");
+    expect(nearestRecordingPillEdge({ x: 1420, y: 400 }, workArea)).toBe("right");
+    expect(isVerticalRecordingPillEdge("left")).toBe(true);
+    expect(isVerticalRecordingPillEdge("bottom")).toBe(false);
+
+    const size = { width: 80, height: 28 };
+    const bottom = boundsOnRecordingPillEdge("bottom", size, workArea);
+    expect(bottom.x + bottom.width / 2).toBe(720);
+    expect(bottom.y + bottom.height).toBe(900 - RECORDING_PILL_EDGE_GAP);
+
+    const left = boundsOnRecordingPillEdge("left", { width: 28, height: 80 }, workArea);
+    expect(left.x).toBe(RECORDING_PILL_EDGE_GAP);
+    expect(left.y).toBe(Math.round(workArea.y + (workArea.height - 80) / 2));
+
+    expect(clampRecordingPillBounds({ width: 10, height: 10 })).toEqual(
+      RECORDING_PILL_COLLAPSED
     );
-    expect(expanded).toEqual({
-      x: 100 + RECORDING_PILL_COLLAPSED.width - RECORDING_PILL_EXPANDED.width,
-      y: 20,
-      width: RECORDING_PILL_EXPANDED.width,
-      height: RECORDING_PILL_EXPANDED.height,
+    expect(clampRecordingPillBounds({ width: 9_999, height: 9_999 })).toEqual(
+      RECORDING_PILL_MAX
+    );
+    expect(clampRecordingPillBounds({ width: 200.2, height: 80.6 })).toEqual({
+      width: 201,
+      height: 81,
     });
-    expect(collapsedOriginFromBounds(expanded)).toEqual({ x: 100, y: 20 });
-    expect(recordingPillBoundsForCue(null)).toEqual(RECORDING_PILL_COLLAPSED);
-    expect(
-      recordingPillBoundsForCue(healthCueFromCode("mic_only"))
-    ).toEqual(RECORDING_PILL_EXPANDED_HEALTH);
-    expect(
-      recordingPillBoundsForCue({
-        id: "late_join:auto",
-        kind: "late_join",
-        title: "What you missed",
-        holdsUntilAction: false,
-      })
-    ).toEqual(RECORDING_PILL_EXPANDED_CATCH_UP);
+    expect(healthCueFromCode("mic_only").kind).toBe("health");
     expect(visibleCueQuote({
       id: "coach:1",
       kind: "coach",

@@ -211,6 +211,8 @@ export function registerIpcHandlers(
     onThemeModeChanged?: (mode: ThemeMode) => void;
     onRecordingPillDismiss?: () => void;
     onRecordingPillSetBounds?: (bounds: { width: number; height: number }) => void;
+    onRecordingPillDragMove?: (position: { x: number; y: number }) => void;
+    onRecordingPillSnapEdge?: () => void;
     onLiveCueGet?: () => LiveCueViewState;
     onLiveCueDismiss?: (persist?: boolean) => LiveCueViewState;
     onLiveCueRequestCatchUp?: () => LiveCueViewState;
@@ -250,7 +252,7 @@ export function registerIpcHandlers(
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
     meetingBotAutoCaptureEnabled: false,
-    recordingPillPosition: null,
+    recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
   };
@@ -303,9 +305,12 @@ export function registerIpcHandlers(
         meetingBotAutoCaptureEnabled:
           parsed.meetingBotAutoCaptureEnabled ??
           DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
-        recordingPillPosition:
-          parsed.recordingPillPosition ??
-          DEFAULT_UI_PREFERENCES.recordingPillPosition,
+        recordingPillEdge:
+          parsed.recordingPillEdge === "top" ||
+          parsed.recordingPillEdge === "left" ||
+          parsed.recordingPillEdge === "right"
+            ? parsed.recordingPillEdge
+            : "bottom",
         meetingDetailSplitNotesTranscript:
           parsed.meetingDetailSplitNotesTranscript ??
           DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
@@ -800,10 +805,10 @@ export function registerIpcHandlers(
       const next: UiPreferences = {
         ...current,
         ...updates,
-        recordingPillPosition:
-          updates.recordingPillPosition === undefined
-            ? current.recordingPillPosition
-            : updates.recordingPillPosition,
+        recordingPillEdge:
+          updates.recordingPillEdge === undefined
+            ? current.recordingPillEdge
+            : updates.recordingPillEdge,
       };
       storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
       options?.onUiPreferencesChanged?.(next);
@@ -960,12 +965,26 @@ export function registerIpcHandlers(
     }
   );
 
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_PILL_DRAG_MOVE,
+    (_, position: { x: number; y: number }) => {
+      options?.onRecordingPillDragMove?.(position);
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_PILL_SNAP_EDGE, () => {
+    options?.onRecordingPillSnapEdge?.();
+    return { success: true };
+  });
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_GET, () => {
     return (
       options?.onLiveCueGet?.() ?? {
         cue: null,
         canRequestCatchUp: false,
         feedback: null,
+        edge: "bottom" as const,
       }
     );
   });
@@ -978,6 +997,7 @@ export function registerIpcHandlers(
           cue: null,
           canRequestCatchUp: false,
           feedback: null,
+          edge: "bottom" as const,
         }
       );
     }
@@ -991,6 +1011,7 @@ export function registerIpcHandlers(
           cue: null,
           canRequestCatchUp: false,
           feedback: null,
+          edge: "bottom" as const,
         }
       );
     }

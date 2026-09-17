@@ -2916,7 +2916,6 @@ export function App() {
                         recording={recording}
                         onStartRecording={startRecordingIntent}
                         onStopRecording={stopRecordingIntent}
-                        onRedirectToHomeChat={handleRedirectToHomeChat}
                         onConnectIntegration={() => {
                           setSettingsTab("integrations");
                           setActiveView("settings");
@@ -3014,7 +3013,6 @@ export function App() {
                             recording={recording}
                             onStartRecording={startRecordingIntent}
                             onStopRecording={stopRecordingIntent}
-                            onRedirectToHomeChat={handleRedirectToHomeChat}
                             onConnectIntegration={() => {
                               setSettingsTab("integrations");
                               setActiveView("settings");

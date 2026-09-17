@@ -5,29 +5,71 @@ import {
   PauseIcon,
   PlayIcon,
   StopIcon,
-  VerticalResizeIcon,
 } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion } from "framer-motion";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { LiveCue, LiveCueViewState, RecordingState } from "@shared/types";
-import { useThrottledAudioLevel } from "@renderer/features/recording/hooks/use-throttled-audio-level";
-import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import type {
+  LiveCue,
+  LiveCueViewState,
+  RecordingPillEdge,
+  RecordingState,
+} from "@shared/types";
 import {
   INTENT_TONE,
   KIND_DISPLAY,
 } from "@renderer/features/meetings/lib/meeting-action-display";
-import { liveCueSuccessLabel, visibleCueQuote } from "@shared/lib/live-cues";
+import {
+  isVerticalRecordingPillEdge,
+  liveCueSuccessLabel,
+  visibleCueQuote,
+} from "@shared/lib/live-cues";
 import { cn } from "@renderer/lib/utils";
 
-const BAR_WEIGHTS = [0.75, 1, 0.9, 0.82, 0.95, 0.72];
+const WAVE_BARS = 9;
+const WAVE_BAR = 3;
+const WAVE_GAP = 3;
+const WAVE_MIN = 3;
+const WAVE_MAX = 20;
+const WAVE_SPAN = WAVE_BARS * WAVE_BAR + (WAVE_BARS - 1) * WAVE_GAP;
+const DRAG_THRESHOLD_PX = 5;
+const HOVER_LEAVE_MS = 160;
+const PILL_COLLAPSE_MS = 420;
 const EMPTY_CUE_STATE: LiveCueViewState = {
   cue: null,
   canRequestCatchUp: false,
   feedback: null,
+  edge: "bottom",
 };
 
-const CHROME_BUTTON =
-  "ui-button ui-focus-target no-drag flex h-5 w-5 items-center justify-center rounded-[calc(var(--radius)-2px)] text-foreground/85 hover:bg-muted hover:text-foreground disabled:opacity-50";
+const PILL_ROOM = {
+  horizontal: { width: 180, height: 48 },
+  vertical: { width: 48, height: 180 },
+} as const;
+
+const PILL_SPRING = {
+  type: "spring" as const,
+  stiffness: 520,
+  damping: 40,
+  mass: 0.72,
+};
+
+const WAVE_SPRING = {
+  type: "spring" as const,
+  stiffness: 380,
+  damping: 32,
+  mass: 0.55,
+};
+
+const PILL_BUTTON =
+  "ui-button ui-focus-target flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-40";
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -51,24 +93,310 @@ function cueStatusLabel(cue: LiveCue): string {
   return "What you missed";
 }
 
+function shellAlign(edge: RecordingPillEdge): string {
+  if (edge === "top") return "items-start justify-center";
+  if (edge === "left") return "items-center justify-start";
+  if (edge === "right") return "items-center justify-end";
+  return "items-end justify-center";
+}
+
+function stackAlign(edge: RecordingPillEdge): string {
+  if (edge === "top") return "flex-col items-center";
+  if (edge === "left") return "flex-row items-center";
+  if (edge === "right") return "flex-row-reverse items-center";
+  return "flex-col-reverse items-center";
+}
+
+/**
+ * Reports the surface's rendered size so main can fit the window around it.
+ * Callback ref: the surface mounts after recording state arrives.
+ */
+function useReportedSurfaceSize(
+  lock: { width: number; height: number } | null
+): (element: HTMLDivElement | null) => void {
+  const cleanup = useRef<(() => void) | null>(null);
+  const lastKey = useRef<string>("");
+  const elementRef = useRef<HTMLDivElement | null>(null);
+  const lockRef = useRef(lock);
+  lockRef.current = lock;
+
+  const report = useCallback(() => {
+    const element = elementRef.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    const reserved = lockRef.current;
+    const width = Math.max(1, Math.ceil(Math.max(rect.width, reserved?.width ?? 0)));
+    const height = Math.max(1, Math.ceil(Math.max(rect.height, reserved?.height ?? 0)));
+    const key = `${width}x${height}`;
+    if (key === lastKey.current) return;
+    lastKey.current = key;
+    void window.collabute.ui.setRecordingPillBounds({ width, height });
+  }, []);
+
+  useLayoutEffect(() => {
+    report();
+  }, [lock, report]);
+
+  return useCallback((element: HTMLDivElement | null) => {
+    cleanup.current?.();
+    cleanup.current = null;
+    elementRef.current = element;
+    if (!element) return;
+
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        report();
+      });
+    };
+
+    const observer = new ResizeObserver(schedule);
+    observer.observe(element);
+    schedule();
+
+    cleanup.current = () => {
+      observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [report]);
+}
+
+function useMeasuredAxis(axis: "x" | "y"): {
+  ref: (element: HTMLDivElement | null) => void;
+  size: number;
+} {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const [size, setSize] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!node) return;
+    const measure = () => {
+      const next = axis === "y" ? node.scrollHeight : node.scrollWidth;
+      setSize((current) => (current === next ? current : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [axis, node]);
+
+  return { ref: setNode, size };
+}
+
+function clampUnit(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+/** Neighbor blend so real levels read as a wave, not a barcode. */
+function smoothWave(samples: number[]): number[] {
+  return samples.map((sample, index) => {
+    const prev = samples[index - 1] ?? sample;
+    const next = samples[index + 1] ?? sample;
+    return (prev + sample * 2.4 + next) / 4.4;
+  });
+}
+
+function waveLength(sample: number, live: boolean): number {
+  if (!live) return WAVE_MIN;
+  return WAVE_MIN + Math.sqrt(clampUnit(sample)) * (WAVE_MAX - WAVE_MIN);
+}
+
+/** Each bar is a real recent audio sample. Oldest on the left / top. Silence is dots. */
+function useVoiceSamples(live: boolean): number[] {
+  const [samples, setSamples] = useState<number[]>(() =>
+    Array.from({ length: WAVE_BARS }, () => 0)
+  );
+
+  useEffect(() => {
+    if (!live) {
+      setSamples(Array.from({ length: WAVE_BARS }, () => 0));
+      return;
+    }
+
+    const unsub = window.collabute.recording.onAudioLevel((level) => {
+      const next = clampUnit(level);
+      setSamples((prev) => [...prev.slice(1), next]);
+    });
+
+    return unsub;
+  }, [live]);
+
+  return smoothWave(samples);
+}
+
+function VoiceWave({
+  live,
+  vertical,
+  reduceMotion,
+}: {
+  live: boolean;
+  vertical: boolean;
+  reduceMotion: boolean;
+}) {
+  const samples = useVoiceSamples(live);
+  const [bloom, setBloom] = useState(false);
+  const spring = reduceMotion ? { duration: 0 } : WAVE_SPRING;
+
+  useEffect(() => {
+    if (!live || reduceMotion) {
+      setBloom(false);
+      return;
+    }
+    setBloom(true);
+    const timer = window.setTimeout(() => setBloom(false), 280);
+    return () => window.clearTimeout(timer);
+  }, [live, reduceMotion]);
+
+  return (
+    <motion.span
+      className="relative flex items-center justify-center overflow-hidden"
+      initial={false}
+      animate={
+        live
+          ? vertical
+            ? { width: WAVE_MAX, height: WAVE_SPAN }
+            : { width: WAVE_SPAN, height: WAVE_MAX }
+          : vertical
+            ? { width: 2, height: 36 }
+            : { width: 36, height: 2 }
+      }
+      transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
+      aria-hidden="true"
+    >
+      <motion.span
+        className="absolute rounded-full bg-white"
+        initial={false}
+        animate={{
+          opacity: live ? 0 : 1,
+          width: vertical ? 2 : 36,
+          height: vertical ? 36 : 2,
+        }}
+        transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
+      />
+      <motion.span
+        className={cn(
+          "absolute inset-0 flex items-center justify-center",
+          vertical ? "flex-col" : "flex-row"
+        )}
+        initial={false}
+        animate={{ opacity: live ? 1 : 0, gap: live ? WAVE_GAP : 0 }}
+        transition={spring}
+      >
+        {samples.map((sample, index) => {
+          const length = waveLength(sample, live);
+          const center = (WAVE_BARS - 1) / 2;
+          return (
+            <motion.span
+              key={index}
+              className="block shrink-0 rounded-full bg-white"
+              initial={false}
+              animate={
+                vertical
+                  ? { width: length, height: WAVE_BAR }
+                  : { height: length, width: WAVE_BAR }
+              }
+              transition={
+                reduceMotion
+                  ? { duration: 0 }
+                  : {
+                      ...WAVE_SPRING,
+                      delay: bloom ? Math.abs(index - center) * 0.02 : 0,
+                    }
+              }
+            />
+          );
+        })}
+      </motion.span>
+    </motion.span>
+  );
+}
+
+function PillControl({
+  index,
+  open,
+  reduceMotion,
+  vertical,
+  children,
+  className,
+  title,
+  ariaLabel,
+  onClick,
+  disabled,
+}: {
+  index: number;
+  open: boolean;
+  reduceMotion: boolean;
+  vertical: boolean;
+  children: ReactNode;
+  className?: string;
+  title: string;
+  ariaLabel?: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <motion.button
+      type="button"
+      className={cn(PILL_BUTTON, className)}
+      title={title}
+      aria-label={ariaLabel}
+      onClick={onClick}
+      disabled={disabled}
+      initial={false}
+      animate={{
+        opacity: open ? 1 : 0,
+        scale: open ? 1 : 0.7,
+        x: vertical ? 0 : open ? 0 : -6,
+        y: vertical ? (open ? 0 : -6) : 0,
+      }}
+      transition={
+        reduceMotion
+          ? { duration: 0 }
+          : { ...PILL_SPRING, delay: open ? 0.045 + index * 0.03 : 0 }
+      }
+    >
+      {children}
+    </motion.button>
+  );
+}
+
 export function RecordingPillOverlay() {
   const [recording, setRecording] = useState<RecordingState | null>(null);
-  const [rawAudioLevel, setRawAudioLevel] = useState(0);
   const [chromeBusy, setChromeBusy] = useState(false);
   const [cueBusy, setCueBusy] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [room, setRoom] = useState(false);
   const [cueState, setCueState] = useState<LiveCueViewState>(EMPTY_CUE_STATE);
   const [localFeedback, setLocalFeedback] = useState<
     LiveCueViewState["feedback"]
   >(null);
+  const hoverTimer = useRef<number | null>(null);
+  const roomTimer = useRef<number | null>(null);
+  const hoverGeneration = useRef(0);
+  const drag = useRef<{
+    offsetX: number;
+    offsetY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
 
-  const audioLevel = useThrottledAudioLevel(rawAudioLevel, 30);
   const isVisible =
     recording?.status === "recording" ||
     recording?.status === "paused" ||
     recording?.status === "starting";
   const isPaused = recording?.status === "paused";
   const cue = cueState.cue;
-  const isExpanded = Boolean(cue);
+  const edge = cueState.edge;
+  const vertical = isVerticalRecordingPillEdge(edge);
+  const showWave = hovered && !isPaused;
+  const reduceMotion = prefersReducedMotion();
+  const surfaceRef = useReportedSurfaceSize(
+    room ? (vertical ? PILL_ROOM.vertical : PILL_ROOM.horizontal) : null
+  );
+  const controls = useMeasuredAxis(vertical ? "y" : "x");
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -87,9 +415,6 @@ export function RecordingPillOverlay() {
     const unsubState = window.collabute.recording.onStateChanged((state) => {
       setRecording(state);
     });
-    const unsubAudio = window.collabute.recording.onAudioLevel((level) => {
-      setRawAudioLevel(level);
-    });
     const unsubCues = window.collabute.liveCues.onChanged((state) => {
       setCueState(state);
       setLocalFeedback(null);
@@ -97,20 +422,59 @@ export function RecordingPillOverlay() {
 
     return () => {
       unsubState();
-      unsubAudio();
       unsubCues();
     };
   }, []);
 
-  const bars = useMemo(() => {
-    const intensity = Math.max(0.05, Math.min(1, audioLevel));
-    return BAR_WEIGHTS.map((weight, index) => {
-      const seed = (Date.now() / 180 + index * 23) % Math.PI;
-      const pulse = 0.55 + Math.sin(seed) * 0.25;
-      const height = 5 + intensity * 18 * weight * pulse;
-      return Math.max(4, Math.min(22, height));
+  const openHover = useCallback(() => {
+    if (hoverTimer.current !== null) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+    if (roomTimer.current !== null) {
+      window.clearTimeout(roomTimer.current);
+      roomTimer.current = null;
+    }
+    hoverGeneration.current += 1;
+    const generation = hoverGeneration.current;
+    setRoom(true);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (hoverGeneration.current === generation) {
+          setHovered(true);
+        }
+      });
     });
-  }, [audioLevel]);
+  }, []);
+
+  const closeHoverSoon = useCallback(() => {
+    if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => {
+      hoverTimer.current = null;
+      hoverGeneration.current += 1;
+      setHovered(false);
+      if (roomTimer.current !== null) window.clearTimeout(roomTimer.current);
+      roomTimer.current = window.setTimeout(() => {
+        roomTimer.current = null;
+        setRoom(false);
+      }, reduceMotion ? 0 : PILL_COLLAPSE_MS);
+    }, HOVER_LEAVE_MS);
+  }, [reduceMotion]);
+
+  useEffect(() => {
+    if (isVisible) return;
+    hoverGeneration.current += 1;
+    setHovered(false);
+    setRoom(false);
+  }, [isVisible]);
+
+  useEffect(
+    () => () => {
+      if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
+      if (roomTimer.current !== null) window.clearTimeout(roomTimer.current);
+    },
+    []
+  );
 
   const handlePauseResume = async () => {
     if (!recording || chromeBusy) return;
@@ -198,138 +562,226 @@ export function RecordingPillOverlay() {
     void window.collabute.liveCues.setCollapseHeld(false);
   }, [cue]);
 
+  const onCapsulePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    drag.current = {
+      offsetX: event.clientX,
+      offsetY: event.clientY,
+      originX: event.screenX,
+      originY: event.screenY,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onCapsulePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const session = drag.current;
+    if (!session) return;
+    const delta = Math.hypot(
+      event.screenX - session.originX,
+      event.screenY - session.originY
+    );
+    if (!session.moved && delta < DRAG_THRESHOLD_PX) return;
+    session.moved = true;
+    void window.collabute.ui.dragRecordingPill({
+      x: event.screenX - session.offsetX,
+      y: event.screenY - session.offsetY,
+    });
+  };
+
+  const onCapsulePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const session = drag.current;
+    drag.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (session?.moved) {
+      void window.collabute.ui.snapRecordingPill();
+    }
+  };
+
   if (!isVisible) {
     return null;
   }
 
-  const reduceMotion = prefersReducedMotion();
   const feedback = localFeedback ?? cueState.feedback;
-  const elapsed = formatRecordingDuration(recording?.elapsedSeconds ?? 0);
+  const showCatchUp = cueState.canRequestCatchUp && !cue;
 
   return (
     <div
       className={cn(
-        "flex h-full w-full flex-col overflow-hidden rounded-[14px] border border-border bg-popover text-foreground shadow-[var(--shadow-floating)]"
+        "flex h-full w-full overflow-visible",
+        shellAlign(edge)
       )}
-      onPointerEnter={() => {
-        if (isExpanded) setCollapseHeld(true);
-      }}
-      onPointerLeave={() => setCollapseHeld(false)}
     >
-      <div className="drag-region flex h-[28px] shrink-0 items-center gap-0.5 px-1">
-        <div
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[calc(var(--radius)-2px)] text-foreground/85"
-          title="Drag"
-        >
-          <HugeiconsIcon icon={VerticalResizeIcon} className="h-3 w-3" weight="bold" />
-        </div>
-
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <div
-            className="no-drag flex h-5 shrink-0 items-end gap-0.5 rounded-[calc(var(--radius)-2px)] border border-border bg-muted px-1.5"
-            aria-hidden="true"
-          >
-            {bars.map((height, index) => (
-              <span
-                key={index}
-                className={cn(
-                  "block w-0.5 rounded-full transition-all duration-75",
-                  isPaused ? "bg-accent/65" : "bg-accent"
-                )}
-                style={{ height: Math.max(2, Math.min(8, Math.floor(height / 2))) }}
-              />
-            ))}
-          </div>
-          <span
-            className="shrink-0 tabular-nums text-[10px] font-medium leading-none text-muted-foreground"
-            aria-label={`Recording ${elapsed}`}
-          >
-            {elapsed}
-          </span>
-        </div>
-
-        {cueState.canRequestCatchUp && !isExpanded ? (
-          <button
-            type="button"
-            className={CHROME_BUTTON}
-            title="What you missed"
-            aria-label="What you missed"
-            onClick={() => {
-              void handleCatchUp();
-            }}
-          >
-            <HugeiconsIcon icon={BubbleChatQuestionIcon} className="h-3 w-3" />
-          </button>
-        ) : null}
-
-        <button
-          type="button"
-          className={CHROME_BUTTON}
-          title={isPaused ? "Resume recording" : "Pause recording"}
-          onClick={handlePauseResume}
-          disabled={chromeBusy || recording?.status === "starting"}
-        >
-          {isPaused ? (
-            <HugeiconsIcon icon={PlayIcon} className="h-3 w-3" weight="fill" />
-          ) : (
-            <HugeiconsIcon icon={PauseIcon} className="h-3 w-3" weight="fill" />
-          )}
-        </button>
-
-        <button
-          type="button"
+      <div
+        ref={surfaceRef}
+        className={cn("inline-flex w-max shrink-0 gap-2", stackAlign(edge))}
+        onPointerEnter={() => {
+          if (cue) setCollapseHeld(true);
+          openHover();
+        }}
+        onPointerLeave={() => {
+          setCollapseHeld(false);
+          closeHoverSoon();
+        }}
+      >
+        <motion.div
           className={cn(
-            CHROME_BUTTON,
-            "bg-destructive text-destructive-foreground hover:bg-destructive hover:brightness-110 hover:text-destructive-foreground"
+            "flex items-center overflow-hidden rounded-full bg-[#111] text-white",
+            vertical ? "flex-col" : "flex-row"
           )}
-          title="Stop recording"
-          onClick={handleStop}
-          disabled={chromeBusy}
+          initial={false}
+          animate={
+            vertical
+              ? {
+                  paddingLeft: hovered ? 8 : 6,
+                  paddingRight: hovered ? 8 : 6,
+                  paddingTop: hovered ? 12 : 10,
+                  paddingBottom: hovered ? 12 : 10,
+                }
+              : {
+                  paddingLeft: hovered ? 12 : 10,
+                  paddingRight: hovered ? 12 : 10,
+                  paddingTop: hovered ? 8 : 6,
+                  paddingBottom: hovered ? 8 : 6,
+                }
+          }
+          transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
+          onPointerDown={onCapsulePointerDown}
+          onPointerMove={onCapsulePointerMove}
+          onPointerUp={onCapsulePointerUp}
+          onPointerCancel={onCapsulePointerUp}
         >
-          <HugeiconsIcon icon={StopIcon} className="h-3 w-3" weight="fill" />
-        </button>
+          <VoiceWave
+            live={showWave}
+            vertical={vertical}
+            reduceMotion={reduceMotion}
+          />
 
-        <button
-          type="button"
-          className={CHROME_BUTTON}
-          title="Hide pill for this recording"
-          aria-label="Hide pill for this recording"
-          onClick={handleDismissPill}
-        >
-          <HugeiconsIcon icon={Cancel01Icon} className="h-2.5 w-2.5" weight="bold" />
-        </button>
-      </div>
-
-      <AnimatePresence>
-        {cue ? (
           <motion.div
-            key={cue.id}
-            className="no-drag flex min-h-0 flex-1 flex-col px-2.5 pb-2"
-            role="status"
-            aria-live="polite"
-            aria-label={cueStatusLabel(cue)}
-            initial={
-              reduceMotion ? false : { opacity: 0, filter: "blur(10px)", y: -6 }
+            className="overflow-hidden"
+            initial={false}
+            animate={
+              vertical
+                ? { height: hovered ? controls.size : 0 }
+                : { width: hovered ? controls.size : 0 }
             }
-            animate={{ opacity: 1, filter: "blur(0px)", y: 0 }}
-            exit={reduceMotion ? undefined : { opacity: 0, filter: "blur(8px)" }}
-            transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-            onFocusCapture={() => setCollapseHeld(true)}
+            transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
           >
-            <LiveCueBody
-              cue={cue}
-              feedback={feedback}
-              isSubmitting={cueBusy}
-              onDispatch={() => {
-                void handleDispatch();
-              }}
-              onDismiss={() => {
-                void handleDismissCue();
-              }}
-            />
+            <div
+              ref={controls.ref}
+              className={cn(
+                "flex w-max items-center",
+                vertical ? "flex-col pt-1.5" : "flex-row pl-1.5",
+                hovered ? "pointer-events-auto" : "pointer-events-none"
+              )}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {showCatchUp ? (
+                <PillControl
+                  index={0}
+                  open={hovered}
+                  reduceMotion={reduceMotion}
+                  vertical={vertical}
+                  title="What you missed"
+                  ariaLabel="What you missed"
+                  onClick={() => {
+                    void handleCatchUp();
+                  }}
+                >
+                  <HugeiconsIcon icon={BubbleChatQuestionIcon} className="h-3 w-3" />
+                </PillControl>
+              ) : null}
+              <PillControl
+                index={showCatchUp ? 1 : 0}
+                open={hovered}
+                reduceMotion={reduceMotion}
+                vertical={vertical}
+                title={isPaused ? "Resume recording" : "Pause recording"}
+                onClick={handlePauseResume}
+                disabled={chromeBusy || recording?.status === "starting"}
+              >
+                {isPaused ? (
+                  <HugeiconsIcon icon={PlayIcon} className="h-3 w-3" weight="fill" />
+                ) : (
+                  <HugeiconsIcon icon={PauseIcon} className="h-3 w-3" weight="fill" />
+                )}
+              </PillControl>
+              <PillControl
+                index={showCatchUp ? 2 : 1}
+                open={hovered}
+                reduceMotion={reduceMotion}
+                vertical={vertical}
+                className="text-red-400 hover:text-red-300"
+                title="Stop recording"
+                onClick={handleStop}
+                disabled={chromeBusy}
+              >
+                <HugeiconsIcon icon={StopIcon} className="h-3 w-3" weight="fill" />
+              </PillControl>
+              <PillControl
+                index={showCatchUp ? 3 : 2}
+                open={hovered}
+                reduceMotion={reduceMotion}
+                vertical={vertical}
+                title="Hide pill for this recording"
+                ariaLabel="Hide pill for this recording"
+                onClick={handleDismissPill}
+              >
+                <HugeiconsIcon icon={Cancel01Icon} className="h-2.5 w-2.5" weight="bold" />
+              </PillControl>
+            </div>
           </motion.div>
-        ) : null}
-      </AnimatePresence>
+        </motion.div>
+
+        <AnimatePresence>
+          {cue ? (
+            <motion.div
+              key={cue.id}
+              className="max-w-[280px] whitespace-normal rounded-[22px] bg-[#111] px-4 py-2.5 text-white"
+              role="status"
+              aria-live="polite"
+              aria-label={cueStatusLabel(cue)}
+              initial={
+                reduceMotion
+                  ? false
+                  : {
+                      opacity: 0,
+                      filter: "blur(6px)",
+                      scale: 0.94,
+                      ...(edge === "left"
+                        ? { x: -8 }
+                        : edge === "right"
+                          ? { x: 8 }
+                          : edge === "top"
+                            ? { y: -8 }
+                            : { y: 8 }),
+                    }
+              }
+              animate={{ opacity: 1, filter: "blur(0px)", scale: 1, x: 0, y: 0 }}
+              exit={
+                reduceMotion
+                  ? undefined
+                  : { opacity: 0, filter: "blur(4px)", scale: 0.97 }
+              }
+              transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
+            >
+              <LiveCueBody
+                cue={cue}
+                feedback={feedback}
+                isSubmitting={cueBusy}
+                onDispatch={() => {
+                  void handleDispatch();
+                }}
+                onDismiss={() => {
+                  void handleDismissCue();
+                }}
+              />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -350,88 +802,44 @@ function LiveCueBody({
   const quote = visibleCueQuote(cue);
   const showActions = feedback?.tone !== "success";
   const showVerb = showActions && Boolean(cue.verb);
-  const eyebrow = cueEyebrow(cue);
   const kindDisplay = cue.action
     ? KIND_DISPLAY[cue.action.proposal.kind]
     : null;
   const tone = cue.action ? INTENT_TONE[cue.action.intent] : null;
+  const lines = (cue.lines ?? []).filter(Boolean);
+  const extra = [quote, ...lines, cue.footnote].filter(Boolean);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-0 flex-1 gap-2">
-        {tone ? (
-          <span
-            className={cn(
-              "mt-1 w-0.5 shrink-0 self-stretch rounded-full",
-              tone.dot
-            )}
-            aria-hidden="true"
-          />
-        ) : (
-          <div
-            className="mt-1 h-7 w-px shrink-0 rounded-full border-l border-dashed border-border"
-            aria-hidden="true"
-          />
-        )}
-        <div className="min-w-0 flex-1">
-          {eyebrow ? (
-            <p
-              className={cn(
-                "text-[10px] font-semibold uppercase tracking-widest",
-                tone?.text ?? "text-muted-foreground"
-              )}
-            >
-              {eyebrow}
-            </p>
-          ) : null}
-          <p
-            className={cn(
-              "line-clamp-2 text-[12px] font-semibold leading-tight text-foreground",
-              eyebrow && "mt-0.5"
-            )}
-          >
-            {cue.title}
-          </p>
-          {quote ? (
-            <p className="mt-0.5 line-clamp-2 text-[11px] italic leading-tight text-muted-foreground">
-              “{quote}”
-            </p>
-          ) : null}
-          {cue.lines?.map((line) => (
-            <p
-              key={line}
-              className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground"
-            >
-              {line}
-            </p>
-          ))}
-          {cue.footnote ? (
-            <p className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground">
-              {cue.footnote}
-            </p>
-          ) : null}
-          {feedback ? (
-            <p
-              className={cn(
-                "mt-0.5 text-[10px] leading-tight",
-                feedback.tone === "error" ? "text-destructive" : "text-emerald-400"
-              )}
-            >
-              {feedback.message}
-            </p>
-          ) : null}
-        </div>
-      </div>
-
+    <div className="flex flex-col items-center gap-1.5 text-center">
+      <p className="line-clamp-2 text-[13px] font-medium leading-snug text-white">
+        {cue.title}
+      </p>
+      {extra.length > 0 ? (
+        <p className="line-clamp-2 text-[11px] leading-snug text-white/55">
+          {extra[0]}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p
+          className={cn(
+            "text-[10px]",
+            feedback.tone === "error" ? "text-red-400" : "text-emerald-400"
+          )}
+        >
+          {feedback.message}
+        </p>
+      ) : null}
       {showActions ? (
-        <div className="mt-2 flex items-center justify-end gap-1.5">
+        <div className="flex items-center justify-center gap-1.5 pt-0.5">
           {showVerb ? (
             <button
               type="button"
               className={cn(
-                "ui-button ui-focus-target inline-flex h-6 items-center rounded-lg border px-2.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-70",
-                kindDisplay?.buttonClass ??
-                  "border-border bg-muted/60 text-foreground hover:bg-muted"
+                "ui-button ui-focus-target inline-flex h-6 items-center rounded-full border px-2.5 text-[11px] font-semibold text-white disabled:opacity-70",
+                tone
+                  ? "border-white/20 bg-white/10 hover:bg-white/15"
+                  : "border-white/20 bg-white/10 hover:bg-white/15",
+                kindDisplay?.buttonClass
               )}
               onClick={onDispatch}
               disabled={isSubmitting}
@@ -441,7 +849,7 @@ function LiveCueBody({
           ) : null}
           <button
             type="button"
-            className="ui-button ui-focus-target inline-flex h-6 items-center rounded-lg border border-border bg-muted/60 px-2.5 text-[11px] font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-70"
+            className="ui-button ui-focus-target inline-flex h-6 items-center rounded-full border border-white/15 bg-transparent px-2.5 text-[11px] font-medium text-white/80 hover:bg-white/10"
             onClick={onDismiss}
             disabled={isSubmitting}
           >

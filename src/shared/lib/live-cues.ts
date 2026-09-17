@@ -7,6 +7,7 @@ import type {
   LiveHealthCode,
   MeetingMode,
   RecordingPillBounds,
+  RecordingPillEdge,
   TranscriptSegment,
 } from "../types";
 
@@ -26,25 +27,43 @@ export const LIVE_CUE_CHANNEL_STALE_MS = 20_000;
 export const LIVE_CUE_CALENDAR_WARN_MS = 2 * 60_000;
 export const LIVE_CUE_LATE_JOIN_MS = 5 * 60_000;
 
+/** Floor only; the renderer reports the real capsule size after mount. */
 export const RECORDING_PILL_COLLAPSED: RecordingPillBounds = {
-  width: 188,
-  height: 30,
+  width: 20,
+  height: 20,
 };
 
-export const RECORDING_PILL_EXPANDED: RecordingPillBounds = {
-  width: 336,
-  height: 164,
+/** Hard ceiling for renderer-reported bounds so a layout bug cannot cover the screen. */
+export const RECORDING_PILL_MAX: RecordingPillBounds = {
+  width: 400,
+  height: 320,
 };
 
-export const RECORDING_PILL_EXPANDED_HEALTH: RecordingPillBounds = {
-  width: 336,
-  height: 112,
-};
+/** Inset from the work-area edge — close enough to feel docked, clear of the Dock. */
+export const RECORDING_PILL_EDGE_GAP = 10;
 
-export const RECORDING_PILL_EXPANDED_CATCH_UP: RecordingPillBounds = {
-  width: 336,
-  height: 176,
-};
+export const RECORDING_PILL_EDGES: readonly RecordingPillEdge[] = [
+  "bottom",
+  "top",
+  "left",
+  "right",
+];
+
+export interface ScreenRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function isVerticalRecordingPillEdge(edge: RecordingPillEdge): boolean {
+  return edge === "left" || edge === "right";
+}
+
+export function parseRecordingPillEdge(value: unknown): RecordingPillEdge {
+  if (value === "top" || value === "left" || value === "right") return value;
+  return "bottom";
+}
 
 export const LIVE_CUE_SUCCESS_LABEL: Record<
   Exclude<DetectedActionKind, "ASK_AI">,
@@ -263,18 +282,14 @@ export function buildLateJoinLines(input: {
   return lines.length > 0 ? lines.slice(0, 3) : ["Listening — nothing to recap yet"];
 }
 
+/** Only named speakers; "Heard them, you" tells the user nothing. */
 function uniqueSpeakers(segments: TranscriptSegment[]): string[] {
   const names: string[] = [];
   for (const segment of segments) {
     if (!segment.isFinal || !segment.text.trim()) continue;
-    const name =
-      segment.speakerDisplayName?.trim() ||
-      (segment.speaker === "me"
-        ? "you"
-        : segment.speaker === "room"
-          ? "the room"
-          : "them");
-    if (!names.includes(name)) names.push(name);
+    const name = segment.speakerDisplayName?.trim();
+    if (!name || names.includes(name)) continue;
+    names.push(name);
     if (names.length >= 3) break;
   }
   return names;
@@ -345,15 +360,6 @@ export function shouldPreempt(current: LiveCue, incoming: LiveCue): boolean {
   return LIVE_CUE_PRIORITY[incoming.kind] < LIVE_CUE_PRIORITY[current.kind];
 }
 
-export function recordingPillBoundsForCue(
-  cue: LiveCue | null
-): RecordingPillBounds {
-  if (!cue) return RECORDING_PILL_COLLAPSED;
-  if (cue.kind === "late_join") return RECORDING_PILL_EXPANDED_CATCH_UP;
-  if (cue.kind === "health") return RECORDING_PILL_EXPANDED_HEALTH;
-  return RECORDING_PILL_EXPANDED;
-}
-
 export function liveCueViewKey(state: LiveCueViewState): string {
   const cue = state.cue;
   return [
@@ -370,27 +376,64 @@ export function liveCueViewKey(state: LiveCueViewState): string {
   ].join("::");
 }
 
-export function growDownLeft(
-  current: { x: number; y: number; width: number; height: number },
+export function clampRecordingPillBounds(
   next: RecordingPillBounds
-): { x: number; y: number; width: number; height: number } {
+): RecordingPillBounds {
   return {
-    x: current.x + current.width - next.width,
-    y: current.y,
-    width: next.width,
-    height: next.height,
+    width: Math.min(
+      RECORDING_PILL_MAX.width,
+      Math.max(RECORDING_PILL_COLLAPSED.width, Math.ceil(next.width))
+    ),
+    height: Math.min(
+      RECORDING_PILL_MAX.height,
+      Math.max(RECORDING_PILL_COLLAPSED.height, Math.ceil(next.height))
+    ),
   };
 }
 
-export function collapsedOriginFromBounds(input: {
-  x: number;
-  y: number;
-  width: number;
-}): { x: number; y: number } {
-  return {
-    x: input.x + input.width - RECORDING_PILL_COLLAPSED.width,
-    y: input.y,
+export function nearestRecordingPillEdge(
+  point: { x: number; y: number },
+  workArea: ScreenRect
+): RecordingPillEdge {
+  const left = workArea.x;
+  const top = workArea.y;
+  const right = workArea.x + workArea.width;
+  const bottom = workArea.y + workArea.height;
+  const distances: Record<RecordingPillEdge, number> = {
+    left: Math.abs(point.x - left),
+    right: Math.abs(point.x - right),
+    top: Math.abs(point.y - top),
+    bottom: Math.abs(point.y - bottom),
   };
+  return RECORDING_PILL_EDGES.reduce((closest, edge) =>
+    distances[edge] < distances[closest] ? edge : closest
+  );
+}
+
+/** Pins the window to the midpoint of an edge and grows inward. */
+export function boundsOnRecordingPillEdge(
+  edge: RecordingPillEdge,
+  size: RecordingPillBounds,
+  workArea: ScreenRect
+): ScreenRect {
+  const midX = Math.round(workArea.x + (workArea.width - size.width) / 2);
+  const midY = Math.round(workArea.y + (workArea.height - size.height) / 2);
+  const left = workArea.x + RECORDING_PILL_EDGE_GAP;
+  const top = workArea.y + RECORDING_PILL_EDGE_GAP;
+  const right = workArea.x + workArea.width - size.width - RECORDING_PILL_EDGE_GAP;
+  const bottom =
+    workArea.y + workArea.height - size.height - RECORDING_PILL_EDGE_GAP;
+
+  switch (edge) {
+    case "top":
+      return { x: midX, y: top, width: size.width, height: size.height };
+    case "left":
+      return { x: left, y: midY, width: size.width, height: size.height };
+    case "right":
+      return { x: right, y: midY, width: size.width, height: size.height };
+    default:
+      return { x: midX, y: bottom, width: size.width, height: size.height };
+  }
 }
 
 export function shouldProtectRecordingPill(expanded: boolean): boolean {

@@ -922,6 +922,15 @@ const collabuteAPI = {
       height: number;
     }): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_SET_BOUNDS, bounds),
+
+    dragRecordingPill: (position: {
+      x: number;
+      y: number;
+    }): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DRAG_MOVE, position),
+
+    snapRecordingPill: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_SNAP_EDGE),
   },
 
   liveCues: {

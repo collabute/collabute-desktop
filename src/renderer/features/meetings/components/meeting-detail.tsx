@@ -26,7 +26,7 @@ import { Tabs } from "@renderer/components/ui/tabs";
 import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meeting-routine-offer";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
-import { HomeRedirectChatInput } from "@renderer/features/chat/components/home-redirect-chat-input";
+import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
 import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
@@ -38,7 +38,6 @@ import {
   CreateFolderModal,
   FolderPicker,
 } from "@renderer/features/folders/components";
-import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
 import { MessageContent } from "@renderer/features/chat/components/message";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
@@ -143,6 +142,7 @@ import type {
 } from "@renderer/features/chat/components/types";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import {
+  appendOutgoingTurn,
   buildConnectContinueMessage,
   buildSkipContinueMessage,
   connectResumeSendOptions,
@@ -150,6 +150,21 @@ import {
   lastUserMessageContent,
   mergeSkippedIntegrations,
 } from "@renderer/features/chat/lib/connect-prompt-continue";
+import {
+  convertFilesToDataURLs,
+  readFileAsText,
+  shouldInlineAsText,
+} from "@renderer/lib/file-utils";
+import {
+  buildAttachmentContext,
+  buildAttachmentMessage,
+} from "@renderer/features/chat/lib/chat-attachments";
+import { buildRequestWithPastedText } from "@renderer/features/chat/lib/pasted-text";
+import {
+  buildRetrievalConfig,
+  isRetrievalContractErrorMessage,
+  validateRetrievalConfig,
+} from "@shared/retrieval-contract";
 import {
   buildMeetingHeaderParticipants,
   shouldShowUpcomingJoinAction,
@@ -233,7 +248,6 @@ interface MeetingDetailProps {
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
-  onRedirectToHomeChat: RedirectToHomeChatHandler;
   onDeleted?: () => void;
   shareReadyPayload?: MeetingShareReadyPayload | null;
 }
@@ -269,7 +283,6 @@ export const MeetingDetail = memo(
     onSuggestionModify,
     onSuggestionReject,
     onConnectIntegration,
-    onRedirectToHomeChat,
     onDeleted,
     shareReadyPayload,
   }: MeetingDetailProps) {
@@ -1083,18 +1096,177 @@ export const MeetingDetail = memo(
         attachments?: File[],
         options?: ChatSendOptions
       ) => {
-        if (!onRedirectToHomeChat) return;
+        if (isChatLoading) return;
+
+        openAiTab();
 
         const trimmedMessage = message.trim();
-        if (!trimmedMessage && (!attachments || attachments.length === 0)) {
+        const pastedTexts = options?.pastedTexts ?? [];
+        if (
+          !trimmedMessage &&
+          (!attachments || attachments.length === 0) &&
+          pastedTexts.length === 0
+        ) {
           return;
         }
 
-        await onRedirectToHomeChat(message, attachments, options, {
-          meetingId,
-        });
+        const textFiles: File[] = [];
+        const binaryFiles: File[] = [];
+
+        if (attachments && attachments.length > 0) {
+          for (const file of attachments) {
+            if (shouldInlineAsText(file)) {
+              textFiles.push(file);
+            } else {
+              binaryFiles.push(file);
+            }
+          }
+        }
+
+        const textFileContents: Array<{ name: string; content: string }> = [];
+        if (textFiles.length > 0) {
+          const readResults = await Promise.allSettled(
+            textFiles.map(async (file) => {
+              const content = await readFileAsText(file);
+              return { name: file.name, content };
+            })
+          );
+
+          for (const result of readResults) {
+            if (result.status === "fulfilled") {
+              textFileContents.push(result.value);
+            } else {
+              console.error(
+                "[MeetingDetail] Failed to read text file:",
+                result.reason
+              );
+            }
+          }
+        }
+
+        const attachmentContext = buildAttachmentContext(textFileContents);
+        const messageForApi = buildAttachmentMessage(
+          trimmedMessage,
+          attachmentContext,
+          2000
+        );
+
+        if (!messageForApi.trim() && pastedTexts.length === 0) {
+          return;
+        }
+
+        const userMessage: ChatMessage = {
+          id: `user-${Date.now()}`,
+          role: "user",
+          content: trimmedMessage,
+          integrationMentions: options?.integrationMentions,
+        };
+
+        const assistantMessage: ChatMessage = {
+          id: `assistant-${Date.now()}`,
+          traceId: crypto.randomUUID(),
+          role: "assistant",
+          content: "",
+          isStreaming: true,
+          assistantParts: [],
+          traceSteps: [],
+        };
+
+        currentAssistantIdRef.current = assistantMessage.id;
+        currentSessionIdRef.current = crypto.randomUUID();
+        currentResumeContextRef.current = {
+          message: trimmedMessage,
+          options,
+        };
+        setChatMessages((prev) =>
+          appendOutgoingTurn(prev, userMessage, assistantMessage, options)
+        );
+        setIsChatLoading(true);
+
+        const sessionId = currentSessionIdRef.current;
+        autoScrollEnabledRef.current = true;
+
+        setTimeout(() => {
+          const scrollEl = aiChatScrollRef.current ?? contentRef.current;
+          if (scrollEl) {
+            scrollEl.scrollTo({
+              top: scrollEl.scrollHeight,
+              behavior: "smooth",
+            });
+          }
+        }, 150);
+
+        try {
+          const fileParts =
+            binaryFiles.length > 0
+              ? await convertFilesToDataURLs(binaryFiles)
+              : [];
+          const retrievalQuery = trimmedMessage || messageForApi;
+          const structuredRequest = buildRequestWithPastedText({
+            message: messageForApi,
+            parts: [],
+            pastedTexts,
+          });
+          const request = {
+            question: structuredRequest.message ?? messageForApi,
+            parts: structuredRequest.parts,
+            context: meeting?.brief || undefined,
+            providerContext: options?.providerContext,
+            retrieval: buildRetrievalConfig(retrievalQuery, "meeting", {
+              meetingId,
+            }),
+          };
+          const retrievalError = validateRetrievalConfig(request.retrieval);
+          if (retrievalError) {
+            throw new Error(retrievalError);
+          }
+
+          const result =
+            fileParts.length > 0
+              ? await window.collabute.qa.askQuestionWithFiles(
+                  meetingId,
+                  request,
+                  fileParts,
+                  sessionId
+                )
+              : await window.collabute.qa.askQuestion(
+                  meetingId,
+                  request,
+                  sessionId
+                );
+
+          if (!result.success) {
+            const errorMessage = result.error ?? "Failed to get response";
+            setChatMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantMessage.id
+                  ? { ...msg, isStreaming: false, error: errorMessage }
+                  : msg
+              )
+            );
+            setIsChatLoading(false);
+            currentAssistantIdRef.current = null;
+            currentSessionIdRef.current = null;
+          }
+        } catch (err) {
+          const rawErrorMessage =
+            err instanceof Error ? err.message : "Unknown error";
+          const errorMessage = isRetrievalContractErrorMessage(rawErrorMessage)
+            ? `Retrieval contract validation failed: ${rawErrorMessage}`
+            : rawErrorMessage;
+          setChatMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantMessage.id
+                ? { ...msg, isStreaming: false, error: errorMessage }
+                : msg
+            )
+          );
+          setIsChatLoading(false);
+          currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
+        }
       },
-      [meetingId, onRedirectToHomeChat]
+      [isChatLoading, meeting, meetingId, openAiTab]
     );
 
     // Stable ref so the MeetingChatRow memo comparator keeps skipping
@@ -1174,14 +1346,9 @@ export const MeetingDetail = memo(
     );
     const handleMeetingFollowUp = useCallback(
       (text: string) => {
-        void onRedirectToHomeChat(
-          text,
-          undefined,
-          undefined,
-          { meetingId }
-        );
+        void handleSend(text);
       },
-      [meetingId, onRedirectToHomeChat]
+      [handleSend]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -2364,14 +2531,22 @@ export const MeetingDetail = memo(
 
           {/* Universal input - sticky at bottom */}
           <footer className="shrink-0 min-h-[72px]">
-            <HomeRedirectChatInput
+            <EnhancedChatInput
               className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
-              onRedirectToHomeChat={onRedirectToHomeChat}
+              isLoading={isChatLoading}
+              onSend={handleSend}
               recording={isLiveRecording ? recording : undefined}
               onStartRecording={isLiveRecording ? onStartRecording : undefined}
               onStopRecording={isLiveRecording ? onStopRecording : undefined}
+              contextType="meeting"
+              meetingId={meetingId}
+              showRecording={isLiveRecording}
+              showAttachments
+              showCommands
+              showSuggestions={false}
+              showSpeechInput
+              showFooterHints={false}
               placeholder="Ask about this meeting..."
-              redirectContext={{ meetingId }}
               topContent={
                 activeTab === "ai" ? (
                   <FollowUpChips
@@ -2395,7 +2570,6 @@ export const MeetingDetail = memo(
       prevProps.recording === nextProps.recording &&
       prevProps.onStartRecording === nextProps.onStartRecording &&
       prevProps.onStopRecording === nextProps.onStopRecording &&
-      prevProps.onRedirectToHomeChat === nextProps.onRedirectToHomeChat &&
       prevProps.onConnectIntegration === nextProps.onConnectIntegration
     );
   }

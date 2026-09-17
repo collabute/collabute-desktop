@@ -175,7 +175,9 @@ describe("LiveCueEngine", () => {
     expect(engine.getViewState().canRequestCatchUp).toBe(true);
     engine.requestCatchUp();
     expect(engine.getViewState().cue?.kind).toBe("late_join");
-    expect(engine.getViewState().cue?.lines).toEqual(["Heard them"]);
+    expect(engine.getViewState().cue?.lines).toEqual([
+      "Listening — nothing to recap yet",
+    ]);
   });
 
   it("lets judgeCoach suppress a regex-looking question", async () => {

@@ -521,6 +521,11 @@ export interface CollabuteAPI {
       width: number;
       height: number;
     }) => Promise<{ success: boolean }>;
+    dragRecordingPill: (position: {
+      x: number;
+      y: number;
+    }) => Promise<{ success: boolean }>;
+    snapRecordingPill: () => Promise<{ success: boolean }>;
   };
 
   liveCues: {

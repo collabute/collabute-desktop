@@ -1443,6 +1443,8 @@ export const IPC_CHANNELS = {
   UI_THEME_SET: "ui:theme:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
   RECORDING_PILL_SET_BOUNDS: "recording-pill:set-bounds",
+  RECORDING_PILL_DRAG_MOVE: "recording-pill:drag-move",
+  RECORDING_PILL_SNAP_EDGE: "recording-pill:snap-edge",
   LIVE_CUE_CHANGED: "live-cue:changed",
   LIVE_CUE_GET: "live-cue:get",
   LIVE_CUE_DISMISS: "live-cue:dismiss",
@@ -2051,11 +2053,13 @@ export interface NotificationSettings {
 
 export type ThemeMode = "system" | "light" | "dark";
 
+export type RecordingPillEdge = "bottom" | "top" | "left" | "right";
+
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   autoStartRecordingEnabled: boolean;
   meetingBotAutoCaptureEnabled: boolean;
-  recordingPillPosition: { x: number; y: number } | null;
+  recordingPillEdge: RecordingPillEdge;
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
 }
@@ -2448,6 +2452,7 @@ export interface LiveCueViewState {
   cue: LiveCue | null;
   canRequestCatchUp: boolean;
   feedback: { tone: "success" | "error"; message: string } | null;
+  edge: RecordingPillEdge;
 }
 
 export interface RecordingPillBounds {
