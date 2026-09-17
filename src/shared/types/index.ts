@@ -270,6 +270,11 @@ export interface RecordingState {
   audioLevel: number;
   mode: MeetingMode | null;
   modeConfidence: number;
+  lastMicSpeechAt: number | null;
+  lastSystemSpeechAt: number | null;
+  scheduledStart: string | null;
+  scheduledEnd: string | null;
+  twoAttendeeSpeakerAttribution: boolean;
 }
 
 export interface UpdateStatus {
@@ -1437,6 +1442,13 @@ export const IPC_CHANNELS = {
   MEETING_CAPTURE_RETRY: "meeting-capture:retry",
   UI_THEME_SET: "ui:theme:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
+  RECORDING_PILL_SET_BOUNDS: "recording-pill:set-bounds",
+  LIVE_CUE_CHANGED: "live-cue:changed",
+  LIVE_CUE_GET: "live-cue:get",
+  LIVE_CUE_DISMISS: "live-cue:dismiss",
+  LIVE_CUE_DISPATCH: "live-cue:dispatch",
+  LIVE_CUE_REQUEST_CATCH_UP: "live-cue:request-catch-up",
+  LIVE_CUE_SET_COLLAPSE_HELD: "live-cue:set-collapse-held",
   MEETING_PROMPT_SHOW: "meeting-prompt:show",
   MEETING_PROMPT_HIDE: "meeting-prompt:hide",
   MEETING_PROMPT_START_RECORDING: "meeting-prompt:start-recording",
@@ -2409,6 +2421,38 @@ export interface DetectActionSelectionInput {
   text: string;
   segmentId?: string | null;
   startTime?: number | null;
+}
+
+export type LiveCueKind = "capture" | "health" | "coach" | "late_join";
+
+export type LiveHealthCode =
+  | "mic_only"
+  | "system_only"
+  | "meeting_room"
+  | "calendar_ending";
+
+export interface LiveCue {
+  id: string;
+  kind: LiveCueKind;
+  title: string;
+  quote?: string | null;
+  footnote?: string | null;
+  lines?: string[];
+  verb?: string | null;
+  healthCode?: LiveHealthCode;
+  action?: DetectedAction | null;
+  holdsUntilAction: boolean;
+}
+
+export interface LiveCueViewState {
+  cue: LiveCue | null;
+  canRequestCatchUp: boolean;
+  feedback: { tone: "success" | "error"; message: string } | null;
+}
+
+export interface RecordingPillBounds {
+  width: number;
+  height: number;
 }
 
 /** Result of dispatching an approved action to its destination pipeline. */

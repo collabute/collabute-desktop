@@ -63,6 +63,7 @@ import type {
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
   DetectedActionStatus,
+  LiveCueViewState,
   SuggestionStatus,
   SuggestionsListResponse,
   SuggestionsPendingCountResponse,
@@ -209,6 +210,14 @@ export function registerIpcHandlers(
     onUiPreferencesChanged?: (preferences: UiPreferences) => void;
     onThemeModeChanged?: (mode: ThemeMode) => void;
     onRecordingPillDismiss?: () => void;
+    onRecordingPillSetBounds?: (bounds: { width: number; height: number }) => void;
+    onLiveCueGet?: () => LiveCueViewState;
+    onLiveCueDismiss?: (persist?: boolean) => LiveCueViewState;
+    onLiveCueRequestCatchUp?: () => LiveCueViewState;
+    onLiveCueSetCollapseHeld?: (held: boolean) => void;
+    onLiveCueDispatch?: () =>
+      | Promise<DetectedActionDispatchResponse>
+      | DetectedActionDispatchResponse;
     onMeetingPromptStartRecording?: (input?: {
       eventId?: string;
       title?: string;
@@ -939,6 +948,68 @@ export function registerIpcHandlers(
     IPC_CHANNELS.RECORDING_PILL_DISMISS,
     () => {
       options?.onRecordingPillDismiss?.();
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_PILL_SET_BOUNDS,
+    (_, bounds: { width: number; height: number }) => {
+      options?.onRecordingPillSetBounds?.(bounds);
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_GET, () => {
+    return (
+      options?.onLiveCueGet?.() ?? {
+        cue: null,
+        canRequestCatchUp: false,
+        feedback: null,
+      }
+    );
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LIVE_CUE_DISMISS,
+    (_, persist?: boolean) => {
+      return (
+        options?.onLiveCueDismiss?.(persist) ?? {
+          cue: null,
+          canRequestCatchUp: false,
+          feedback: null,
+        }
+      );
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LIVE_CUE_REQUEST_CATCH_UP,
+    () => {
+      return (
+        options?.onLiveCueRequestCatchUp?.() ?? {
+          cue: null,
+          canRequestCatchUp: false,
+          feedback: null,
+        }
+      );
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_DISPATCH, () => {
+    return (
+      options?.onLiveCueDispatch?.() ?? {
+        success: false,
+        status: "PENDING" as const,
+        error: "Live cues are unavailable",
+      }
+    );
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LIVE_CUE_SET_COLLAPSE_HELD,
+    (_, held: boolean) => {
+      options?.onLiveCueSetCollapseHeld?.(held);
       return { success: true };
     }
   );

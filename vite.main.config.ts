@@ -52,6 +52,13 @@ export default defineConfig(({ mode }) => {
     "process.env.POSTHOG_HOST": JSON.stringify(
       env.POSTHOG_HOST ?? process.env.POSTHOG_HOST
     ),
+    // TypeSafe live-coach trial (local only; never ship the key)
+    "process.env.TYPESAFE_API_KEY": JSON.stringify(
+      env.TYPESAFE_API_KEY ?? process.env.TYPESAFE_API_KEY
+    ),
+    "process.env.TYPESAFE_LIVE_COACH": JSON.stringify(
+      env.TYPESAFE_LIVE_COACH ?? process.env.TYPESAFE_LIVE_COACH
+    ),
   };
 
   if (mainWindowViteDevServerUrl !== undefined) {

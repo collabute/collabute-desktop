@@ -75,6 +75,7 @@ import type {
   DetectedAction,
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
+  LiveCueViewState,
   DetectedActionStatus,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
@@ -516,6 +517,19 @@ export interface CollabuteAPI {
     setPreferences: (updates: Partial<UiPreferences>) => Promise<UiPreferences>;
     setThemeMode: (mode: ThemeMode) => Promise<{ success: boolean }>;
     dismissRecordingPill: () => Promise<{ success: boolean }>;
+    setRecordingPillBounds: (bounds: {
+      width: number;
+      height: number;
+    }) => Promise<{ success: boolean }>;
+  };
+
+  liveCues: {
+    getState: () => Promise<LiveCueViewState>;
+    dismiss: (persist?: boolean) => Promise<LiveCueViewState>;
+    dispatch: () => Promise<DetectedActionDispatchResponse>;
+    requestCatchUp: () => Promise<LiveCueViewState>;
+    setCollapseHeld: (held: boolean) => Promise<{ success: boolean }>;
+    onChanged: (callback: (state: LiveCueViewState) => void) => UnsubscribeFn;
   };
 
   meetingPrompt: {

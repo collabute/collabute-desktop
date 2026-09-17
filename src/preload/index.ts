@@ -91,6 +91,7 @@ import type {
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
   DetectedActionStatus,
+  LiveCueViewState,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
@@ -915,6 +916,39 @@ const collabuteAPI = {
 
     dismissRecordingPill: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DISMISS),
+
+    setRecordingPillBounds: (bounds: {
+      width: number;
+      height: number;
+    }): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_SET_BOUNDS, bounds),
+  },
+
+  liveCues: {
+    getState: (): Promise<LiveCueViewState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_GET),
+
+    dismiss: (persist?: boolean): Promise<LiveCueViewState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_DISMISS, persist),
+
+    dispatch: (): Promise<DetectedActionDispatchResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_DISPATCH),
+
+    requestCatchUp: (): Promise<LiveCueViewState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_REQUEST_CATCH_UP),
+
+    setCollapseHeld: (held: boolean): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_SET_COLLAPSE_HELD, held),
+
+    onChanged: (callback: (state: LiveCueViewState) => void): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        state: LiveCueViewState
+      ) => callback(state);
+      ipcRenderer.on(IPC_CHANNELS.LIVE_CUE_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.LIVE_CUE_CHANGED, handler);
+    },
   },
 
   meetingCapture: {

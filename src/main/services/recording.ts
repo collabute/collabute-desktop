@@ -37,6 +37,8 @@ export interface RecordingOptions {
   getToken?: TokenProvider;
   enableStreaming?: boolean;
   calendarEventId?: string;
+  /** Calendar event scheduled start (ISO), used for late-join cues. */
+  scheduledStart?: string | null;
   /** Calendar event scheduled end (ISO), used for Granola-like auto-end. */
   scheduledEnd?: string | null;
   meetingUrl?: string | null;
@@ -77,6 +79,11 @@ export class RecordingService {
     audioLevel: 0,
     mode: null,
     modeConfidence: 0,
+    lastMicSpeechAt: null,
+    lastSystemSpeechAt: null,
+    scheduledStart: null,
+    scheduledEnd: null,
+    twoAttendeeSpeakerAttribution: false,
   };
 
   private timerInterval: NodeJS.Timeout | null = null;
@@ -90,10 +97,31 @@ export class RecordingService {
   private stateChangeHandlers: Set<(state: RecordingState) => void> = new Set();
   private modeDetector: MeetingRoomDetector | null = null;
   private audioActivity = new AudioActivityTracker();
+  private scheduledStart: string | null = null;
   private scheduledEnd: string | null = null;
+  private twoAttendeeSpeakerAttribution = false;
+  private calendarAttendeeDetails: Array<{
+    email: string;
+    displayName?: string | null;
+  }> = [];
+  private transcriptionHandlers = new Set<(segment: TranscriptSegment) => void>();
 
   getState(): RecordingState {
-    return { ...this.state };
+    return {
+      ...this.state,
+      lastMicSpeechAt: this.audioActivity.getLastMicSpeechAt(),
+      lastSystemSpeechAt: this.audioActivity.getLastSystemSpeechAt(),
+      scheduledStart: this.scheduledStart,
+      scheduledEnd: this.scheduledEnd,
+      twoAttendeeSpeakerAttribution: this.twoAttendeeSpeakerAttribution,
+    };
+  }
+
+  getCalendarAttendeeDetails(): Array<{
+    email: string;
+    displayName?: string | null;
+  }> {
+    return [...this.calendarAttendeeDetails];
   }
 
   /**
@@ -124,6 +152,10 @@ export class RecordingService {
     return this.scheduledEnd;
   }
 
+  getScheduledStart(): string | null {
+    return this.scheduledStart;
+  }
+
   getCurrentMeeting(): Meeting | null {
     return this.currentMeeting;
   }
@@ -141,6 +173,11 @@ export class RecordingService {
   onStateChanged(handler: (state: RecordingState) => void): () => void {
     this.stateChangeHandlers.add(handler);
     return () => this.stateChangeHandlers.delete(handler);
+  }
+
+  onTranscription(handler: (segment: TranscriptSegment) => void): () => void {
+    this.transcriptionHandlers.add(handler);
+    return () => this.transcriptionHandlers.delete(handler);
   }
 
   /**
@@ -175,6 +212,7 @@ export class RecordingService {
       wsUrl,
       enableStreaming = true,
       calendarEventId,
+      scheduledStart,
       scheduledEnd,
       meetingUrl,
       calendarAttendees,
@@ -184,7 +222,10 @@ export class RecordingService {
       idempotencyKey,
     } = options;
     this.tokenProvider = options.getToken ?? null;
+    this.scheduledStart = scheduledStart?.trim() || null;
     this.scheduledEnd = scheduledEnd?.trim() || null;
+    this.twoAttendeeSpeakerAttribution = Boolean(twoAttendeeSpeakerAttribution);
+    this.calendarAttendeeDetails = calendarAttendeeDetails ?? [];
     this.audioActivity.reset();
     const token = await this.resolveAccessToken(options.token);
     if (enableStreaming && (!serverUrl || !token)) {
@@ -713,7 +754,7 @@ export class RecordingService {
   }
 
   private broadcastState(): void {
-    ipcBroadcaster.broadcast(IPC_CHANNELS.RECORDING_STATE_CHANGED, this.state);
+    ipcBroadcaster.broadcast(IPC_CHANNELS.RECORDING_STATE_CHANGED, this.getState());
   }
 
   private broadcastAudioChunk(chunkWithData: AudioChunkWithData): void {
@@ -735,6 +776,13 @@ export class RecordingService {
       isFinal: segment.isFinal,
     });
     ipcBroadcaster.broadcast(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
+    this.transcriptionHandlers.forEach((handler) => {
+      try {
+        handler(segment);
+      } catch (error) {
+        console.error("[RecordingService] Transcription handler error:", error);
+      }
+    });
   }
 
   // --- Timer ---
@@ -951,7 +999,10 @@ export class RecordingService {
     this.tokenProvider = null;
     this.modeDetector = null;
     this.audioActivity.reset();
+    this.scheduledStart = null;
     this.scheduledEnd = null;
+    this.twoAttendeeSpeakerAttribution = false;
+    this.calendarAttendeeDetails = [];
   }
 
   private async resolveAccessToken(

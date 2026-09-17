@@ -19,6 +19,15 @@ import { registerIpcHandlers } from "./ipc/handlers";
 import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
 import { RecordingService } from "./services/recording";
+import { LiveCueEngine } from "./services/live-cues/live-cue-engine";
+import { createTypesafeCoachJudge } from "./services/live-cues/typesafe-coach";
+import {
+  collapsedOriginFromBounds,
+  growDownLeft,
+  recordingPillBoundsForCue,
+  RECORDING_PILL_COLLAPSED,
+  shouldProtectRecordingPill,
+} from "../shared/lib/live-cues";
 import { SpeechInputService } from "./services/speech-input";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
@@ -42,6 +51,10 @@ import {
   type DesktopCaptureOrigin,
   type MeetingDetectedPromptPayload,
   type MeetingEndedPromptPayload,
+  type DetectedAction,
+  type DetectedActionDispatchResponse,
+  type LiveCueViewState,
+  type MeetingActionsResponse,
   type RecordingStartResponse,
   type RecordingState,
   type SettingsTabId,
@@ -147,6 +160,7 @@ class CollabuteApp {
   private permissionsService: PermissionsService;
   private storageService: StorageService;
   private recordingService: RecordingService;
+  private liveCueEngine: LiveCueEngine;
   private desktopCaptureOrchestrator: DesktopCaptureOrchestrator;
   private speechInputService: SpeechInputService;
   private authService: AuthService;
@@ -174,6 +188,16 @@ class CollabuteApp {
     this.permissionsService = new PermissionsService();
     this.storageService = new StorageService();
     this.recordingService = new RecordingService();
+    this.liveCueEngine = new LiveCueEngine({
+      listActions: (meetingId) => this.listMeetingActions(meetingId),
+      judgeCoach: createTypesafeCoachJudge() ?? undefined,
+    });
+    this.liveCueEngine.onChange((state) => {
+      this.syncRecordingPillCue(state);
+    });
+    this.recordingService.onTranscription((segment) => {
+      this.liveCueEngine.ingestTranscript(segment);
+    });
     this.authService = new AuthService(this.storageService);
     this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator(
       this.authService
@@ -471,8 +495,15 @@ class CollabuteApp {
       if (!isActive) {
         this.recordingPillDismissed = false;
         this.clearDetectedMeetingWatch();
+        this.liveCueEngine.stop();
       }
       this.previousRecordingStatus = state.status;
+      if (isActive && state.meetingId) {
+        if (!this.liveCueEngine.isActive()) {
+          this.startLiveCueSession(state);
+        }
+        this.liveCueEngine.ingestRecordingState(state);
+      }
       this.syncRecordingPillVisibility(state);
       this.syncTrayState(state);
     });
@@ -1000,6 +1031,7 @@ class CollabuteApp {
     calendarAttendees?: string[];
   }): Promise<{
     calendarEventId?: string;
+    scheduledStart?: string | null;
     scheduledEnd?: string | null;
     meetingUrl?: string | null;
     calendarAttendees?: string[];
@@ -1029,6 +1061,7 @@ class CollabuteApp {
     const fallbackCalendarEventId = input.eventId;
     const fallbackContext = {
       calendarEventId: fallbackCalendarEventId,
+      scheduledStart: null as string | null,
       scheduledEnd: null as string | null,
       meetingUrl: input.meetingUrl ?? null,
       calendarAttendees: fallbackAttendees,
@@ -1076,6 +1109,7 @@ class CollabuteApp {
 
     return {
       calendarEventId: matchedEvent.id,
+      scheduledStart: matchedEvent.startTime ?? null,
       scheduledEnd: matchedEvent.endTime ?? null,
       meetingUrl: matchedEvent.meetingUrl ?? input.meetingUrl ?? null,
       calendarAttendees: attendees,
@@ -1530,6 +1564,7 @@ class CollabuteApp {
             : undefined);
         let calendarContext: {
           calendarEventId?: string;
+          scheduledStart?: string | null;
           scheduledEnd?: string | null;
           meetingUrl?: string | null;
           calendarAttendees?: string[];
@@ -1552,6 +1587,7 @@ class CollabuteApp {
             attendees.length === 2 && nonSelf.length === 1 ? nonSelf[0] : null;
           return {
             calendarEventId: fallbackCalendarEventId,
+            scheduledStart: null as string | null,
             scheduledEnd: null as string | null,
             meetingUrl: input?.meetingUrl ?? null,
             calendarAttendees: attendees,
@@ -1606,6 +1642,7 @@ class CollabuteApp {
             this.authService.getFreshAccessToken({ forceRefresh }),
           enableStreaming: true,
           calendarEventId: calendarContext.calendarEventId,
+          scheduledStart: calendarContext.scheduledStart ?? null,
           scheduledEnd: calendarContext.scheduledEnd ?? null,
           meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
           calendarAttendees: calendarContext.calendarAttendees ?? [],
@@ -1964,6 +2001,146 @@ class CollabuteApp {
     );
   }
 
+  private startLiveCueSession(state: RecordingState): void {
+    if (!state.meetingId) return;
+    this.liveCueEngine.start({
+      meetingId: state.meetingId,
+      attendees: this.recordingService.getCalendarAttendeeDetails(),
+      isOneOnOne: state.twoAttendeeSpeakerAttribution,
+      scheduledStart: state.scheduledStart,
+      scheduledEnd: state.scheduledEnd,
+      recordingStartedAt: state.startTime ?? Date.now(),
+    });
+  }
+
+  private syncRecordingPillCue(view: LiveCueViewState): void {
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+    this.setRecordingPillBounds(
+      recordingPillBoundsForCue(view.cue),
+      Boolean(view.cue)
+    );
+    this.recordingPillWindow.webContents.send(
+      IPC_CHANNELS.LIVE_CUE_CHANGED,
+      view
+    );
+  }
+
+  private setRecordingPillBounds(
+    next: { width: number; height: number },
+    expanded = Boolean(this.liveCueEngine.getViewState().cue)
+  ): void {
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+    const current = this.recordingPillWindow.getBounds();
+    if (current.width !== next.width || current.height !== next.height) {
+      this.recordingPillWindow.setBounds(growDownLeft(current, next), false);
+    }
+    this.recordingPillWindow.setContentProtection(
+      shouldProtectRecordingPill(expanded)
+    );
+  }
+
+  private async listMeetingActions(
+    meetingId: string
+  ): Promise<DetectedAction[]> {
+    const empty: DetectedAction[] = [];
+    const serverUrl = this.storageService.getResolvedApiUrl();
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) return empty;
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/actions`,
+        { headers: { Authorization: `Bearer ${tokens.accessToken}` } }
+      );
+      if (!response.ok) return empty;
+      const payload = (await response.json()) as MeetingActionsResponse;
+      return payload.actions ?? empty;
+    } catch {
+      return empty;
+    }
+  }
+
+  private dismissCurrentLiveCue(persist = true): LiveCueViewState {
+    const action = persist ? this.liveCueEngine.getCurrentAction() : null;
+    const view = this.liveCueEngine.dismissCurrent();
+    if (action) {
+      void this.setMeetingActionStatus(action.meetingId, action.id, "DISMISSED");
+    }
+    return view;
+  }
+
+  private async setMeetingActionStatus(
+    meetingId: string,
+    actionId: string,
+    status: "DISMISSED"
+  ): Promise<void> {
+    const serverUrl = this.storageService.getResolvedApiUrl();
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) return;
+    try {
+      await fetch(`${serverUrl}/api/meetings/${meetingId}/actions/${actionId}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status }),
+      });
+    } catch (error) {
+      console.warn("[LiveCue] Failed to persist dismiss:", error);
+    }
+  }
+
+  private async dispatchCurrentLiveCue(): Promise<DetectedActionDispatchResponse> {
+    const action = this.liveCueEngine.getCurrentAction();
+    if (!action) {
+      return {
+        success: false,
+        status: "PENDING",
+        error: "No action to create",
+      };
+    }
+    const serverUrl = this.storageService.getResolvedApiUrl();
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) {
+      return {
+        success: false,
+        status: "PENDING",
+        error: "Not authenticated",
+      };
+    }
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${action.meetingId}/actions/${action.id}/dispatch`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ action }),
+        }
+      );
+      if (!response.ok) {
+        return {
+          success: false,
+          status: "PENDING",
+          error: await response.text(),
+        };
+      }
+      return (await response.json()) as DetectedActionDispatchResponse;
+    } catch (error) {
+      return {
+        success: false,
+        status: "PENDING",
+        error: error instanceof Error ? error.message : "Dispatch failed",
+      };
+    }
+  }
+
   private shouldShowRecordingPill(state: RecordingState): boolean {
     if (!this.uiPreferences.recordingPillEnabled) return false;
     if (this.recordingPillDismissed) return false;
@@ -1991,6 +2168,7 @@ class CollabuteApp {
 
     if (!this.recordingPillWindow.isVisible()) {
       this.recordingPillWindow.showInactive();
+      this.syncRecordingPillCue(this.liveCueEngine.getViewState());
     }
   }
 
@@ -2001,8 +2179,8 @@ class CollabuteApp {
 
     const primaryDisplay = screen.getPrimaryDisplay();
     const workArea = primaryDisplay.workArea;
-    const width = 156;
-    const height = 30;
+    const width = RECORDING_PILL_COLLAPSED.width;
+    const height = RECORDING_PILL_COLLAPSED.height;
 
     const defaultX = Math.floor(workArea.x + workArea.width - width - 24);
     const defaultY = Math.floor(workArea.y + 28);
@@ -2024,10 +2202,8 @@ class CollabuteApp {
       height,
       x,
       y,
-      minWidth: width,
-      minHeight: height,
-      maxWidth: width,
-      maxHeight: height,
+      minWidth: RECORDING_PILL_COLLAPSED.width,
+      minHeight: RECORDING_PILL_COLLAPSED.height,
       frame: false,
       transparent: true,
       hasShadow: true,
@@ -2058,10 +2234,10 @@ class CollabuteApp {
       if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
         return;
       }
-      const [nextX, nextY] = this.recordingPillWindow.getPosition();
+      const bounds = this.recordingPillWindow.getBounds();
       this.uiPreferences = {
         ...this.uiPreferences,
-        recordingPillPosition: { x: nextX, y: nextY },
+        recordingPillPosition: collapsedOriginFromBounds(bounds),
       };
       this.persistUiPreferences();
     });
@@ -2082,6 +2258,7 @@ class CollabuteApp {
 
     this.recordingPillWindow.once("ready-to-show", () => {
       this.recordingPillWindow?.showInactive();
+      this.syncRecordingPillCue(this.liveCueEngine.getViewState());
     });
   }
 
@@ -2594,8 +2771,19 @@ class CollabuteApp {
         },
         onRecordingPillDismiss: () => {
           this.recordingPillDismissed = true;
+          this.liveCueEngine.stop();
           this.syncRecordingPillVisibility();
         },
+        onRecordingPillSetBounds: (bounds) => {
+          this.setRecordingPillBounds(bounds);
+        },
+        onLiveCueGet: () => this.liveCueEngine.getViewState(),
+        onLiveCueDismiss: (persist) => this.dismissCurrentLiveCue(persist),
+        onLiveCueRequestCatchUp: () => this.liveCueEngine.requestCatchUp(),
+        onLiveCueSetCollapseHeld: (held) => {
+          this.liveCueEngine.setCollapseHeld(held);
+        },
+        onLiveCueDispatch: () => this.dispatchCurrentLiveCue(),
         onMeetingPromptStartRecording: (input) =>
           this.startRecordingFromMeetingPrompt(input),
         onMeetingPromptDismiss: () => {
