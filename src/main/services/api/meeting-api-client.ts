@@ -347,6 +347,20 @@ export class MeetingApiClient {
     );
   }
 
+  async judgeLiveCoach(input: {
+    meetingId: string;
+    utterance: string;
+  }): Promise<{
+    offer: boolean;
+    noul: number | null;
+    source: "typesafe" | "fallback";
+  }> {
+    return this.request("/api/ai/live-coach/judge", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
   updateToken(token: string): void {
     this.config.token = token;
   }

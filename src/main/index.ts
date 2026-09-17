@@ -20,10 +20,10 @@ import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
 import { RecordingService } from "./services/recording";
 import { LiveCueEngine } from "./services/live-cues/live-cue-engine";
-import { createTypesafeCoachJudge } from "./services/live-cues/typesafe-coach";
 import {
   collapsedOriginFromBounds,
   growDownLeft,
+  isQuestionText,
   recordingPillBoundsForCue,
   RECORDING_PILL_COLLAPSED,
   shouldProtectRecordingPill,
@@ -190,7 +190,7 @@ class CollabuteApp {
     this.recordingService = new RecordingService();
     this.liveCueEngine = new LiveCueEngine({
       listActions: (meetingId) => this.listMeetingActions(meetingId),
-      judgeCoach: createTypesafeCoachJudge() ?? undefined,
+      judgeCoach: (text, meetingId) => this.judgeLiveCoach(text, meetingId),
     });
     this.liveCueEngine.onChange((state) => {
       this.syncRecordingPillCue(state);
@@ -2041,6 +2041,26 @@ class CollabuteApp {
     this.recordingPillWindow.setContentProtection(
       shouldProtectRecordingPill(expanded)
     );
+  }
+
+  private async judgeLiveCoach(
+    utterance: string,
+    meetingId: string
+  ): Promise<boolean> {
+    const serverUrl = this.storageService.getResolvedApiUrl();
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) return isQuestionText(utterance);
+    try {
+      const client = new MeetingApiClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+      const result = await client.judgeLiveCoach({ meetingId, utterance });
+      return result.offer;
+    } catch (error) {
+      console.warn("[LiveCueEngine] Coach judge failed:", error);
+      return isQuestionText(utterance);
+    }
   }
 
   private async listMeetingActions(

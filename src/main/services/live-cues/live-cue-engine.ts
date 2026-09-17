@@ -24,7 +24,7 @@ import {
   shouldAutoLateJoin,
   shouldPreempt,
 } from "../../../shared/lib/live-cues";
-import type { CoachJudge } from "./typesafe-coach";
+export type CoachJudge = (text: string, meetingId: string) => Promise<boolean>;
 
 export interface LiveCueMemoryAttendee {
   email: string;
@@ -188,8 +188,11 @@ export class LiveCueEngine {
     if (this.coachJudgments.has(segment.id)) return;
     this.coachJudgments.add(segment.id);
 
+    const meetingId = this.session?.meetingId;
+    if (!meetingId) return;
+
     const offer = this.deps.judgeCoach
-      ? await this.deps.judgeCoach(segment.text)
+      ? await this.deps.judgeCoach(segment.text, meetingId)
       : isQuestionText(segment.text);
     if (!offer || !this.session) return;
 

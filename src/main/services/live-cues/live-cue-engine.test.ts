@@ -51,7 +51,7 @@ function taskAction(id = "task-1"): DetectedAction {
 
 function createEngine(
   listActions: () => Promise<DetectedAction[]> = async () => [],
-  extras: { judgeCoach?: (text: string) => Promise<boolean> } = {}
+  extras: { judgeCoach?: (text: string, meetingId: string) => Promise<boolean> } = {}
 ) {
   const timers: Array<{ id: number; callback: () => void; delay: number }> = [];
   let nextId = 1;
