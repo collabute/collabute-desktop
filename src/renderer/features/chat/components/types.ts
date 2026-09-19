@@ -499,6 +499,8 @@ export interface VercelBillingSummaryArtifactData {
 
 export interface ImplementationPreviewArtifactData {
   type: "implementation_preview";
+  pendingId?: string;
+  confirmationState?: ConfirmationState;
   taskId: string;
   taskKey?: string;
   title?: string;
