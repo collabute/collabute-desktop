@@ -40,6 +40,7 @@ import type {
   CalendarEventReminder,
   CalendarWatchSyncCompletedEvent,
   CalendarWatchSyncStartedEvent,
+  UpdateActionResult,
   UpdateStatus,
   NotificationSettings,
   NotificationPreferencesResponse,
@@ -111,7 +112,15 @@ import type {
   GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
+  ImplementationPreflightInput,
+  ImplementationPreflightResult,
   ImplementationProposal,
+  ImplementationReview,
+  ImplementationReviewInput,
+  ImplementationReviewResult,
+  ImplementationSuggestResult,
+  RepoBinding,
+  UpsertRepoBindingInput,
   PosthogMcpStatus,
   PosthogProjectOption,
   NotionIntegrationStatus,
@@ -579,8 +588,8 @@ export interface CollabuteAPI {
 
   updates: {
     check: () => Promise<UpdateStatus>;
-    download: () => Promise<{ success: boolean }>;
-    install: () => Promise<{ success: boolean }>;
+    download: () => Promise<UpdateActionResult>;
+    install: () => Promise<UpdateActionResult>;
     getStatus: () => Promise<UpdateStatus>;
     onStatusChanged: (
       callback: (status: UpdateStatus) => void
@@ -858,10 +867,30 @@ export interface CollabuteAPI {
     listBranches: (repoFullName: string) => Promise<GithubBranchSummary[]>;
   };
 
+  repoBindings: {
+    list: () => Promise<RepoBinding[]>;
+    create: (input: UpsertRepoBindingInput) => Promise<RepoBinding>;
+    update: (id: string, input: UpsertRepoBindingInput) => Promise<RepoBinding>;
+    delete: (id: string) => Promise<{ success: boolean }>;
+  };
+
   implementations: {
     list: (taskId: string) => Promise<ImplementationListResult>;
     create: (input: CreateImplementationInput) => Promise<ImplementationProposal>;
     approve: (proposalId: string) => Promise<{ id: string; status: string }>;
+    cancel: (runId: string) => Promise<{ id: string; status: string }>;
+    suggest: (
+      taskId: string,
+      repo?: string
+    ) => Promise<ImplementationSuggestResult>;
+    preflight: (
+      input: ImplementationPreflightInput
+    ) => Promise<ImplementationPreflightResult>;
+    getReview: (runId: string) => Promise<ImplementationReview>;
+    review: (
+      runId: string,
+      input: ImplementationReviewInput
+    ) => Promise<ImplementationReviewResult>;
   };
 
   codingAgents: {

@@ -1,11 +1,25 @@
 import { describe, expect, it } from "bun:test";
 import {
   assertCreateImplementationInput,
+  assertImplementationPreflightInput,
+  assertImplementationReviewInput,
+  canFollowUpImplementation,
+  canReviewImplementationStatus,
   disconnectedCodingAgentStatus,
+  formatImplementationReviewMeta,
+  isActiveImplementationStatus,
+  isTerminalImplementationStatus,
+  joinPreflightErrors,
+  parseCancelImplementationResult,
   parseCodingAgentConnectionStatus,
   parseGithubBranchSummaries,
   parseImplementationListResult,
+  parseImplementationPreflightResult,
   parseImplementationProposal,
+  parseImplementationReview,
+  parseImplementationReviewResult,
+  parseImplementationRun,
+  parseImplementationSuggestResult,
   resolveImplementationBranch,
 } from "./implementation";
 
@@ -103,6 +117,67 @@ describe("implementation parsers", () => {
         provider: "cursor",
       })
     ).toThrow("Use owner/name.");
+    expect(
+      assertCreateImplementationInput({
+        taskId: "task_1",
+        repo: "acme/api",
+        provider: "cursor",
+        followUp: true,
+        runId: "run_1",
+      })
+    ).toEqual({
+      taskId: "task_1",
+      repo: "acme/api",
+      provider: "cursor",
+      followUp: true,
+      runId: "run_1",
+    });
+  });
+
+  it("reads agentUrl from an implementation run", () => {
+    const run = {
+      id: "run_1",
+      taskId: "task_1",
+      proposalId: "prop_1",
+      provider: "cursor",
+      status: "running",
+      repoFullName: "acme/api",
+      branch: "main",
+      prUrl: null,
+      agentUrl: "https://cursor.com/agents/abc",
+      externalRunId: "ext_1",
+      error: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    expect(parseImplementationRun(run)?.agentUrl).toBe(
+      "https://cursor.com/agents/abc"
+    );
+    expect(
+      parseImplementationListResult({ items: [run] }, "task_1").items[0]
+        ?.agentUrl
+    ).toBe("https://cursor.com/agents/abc");
+    expect(
+      parseImplementationRun({ ...run, agentUrl: undefined })?.agentUrl
+    ).toBeNull();
+  });
+
+  it("parses cancel payloads as a full run or id/status", () => {
+    expect(
+      parseCancelImplementationResult(
+        {
+          id: "run_1",
+          taskId: "task_1",
+          provider: "cursor",
+          status: "cancelled",
+          repoFullName: "acme/api",
+        },
+        "run_1"
+      )
+    ).toEqual({ id: "run_1", status: "cancelled" });
+    expect(
+      parseCancelImplementationResult({ id: "run_1", status: "cancelled" }, "fallback")
+    ).toEqual({ id: "run_1", status: "cancelled" });
   });
 
   it("treats autoApproved as true only when the field is strictly true", () => {
@@ -170,6 +245,229 @@ describe("implementation parsers", () => {
       lastError: null,
       isDefault: false,
     });
+  });
+
+  it("reads suggest nulls when the task is unbound", () => {
+    expect(parseImplementationSuggestResult({})).toEqual({
+      repoFullName: null,
+      baseBranch: null,
+      preferredProvider: null,
+    });
+    expect(
+      parseImplementationSuggestResult({
+        repoFullName: "acme/api",
+        baseBranch: "develop",
+        preferredProvider: "tembo",
+      })
+    ).toEqual({
+      repoFullName: "acme/api",
+      baseBranch: "develop",
+      preferredProvider: "tembo",
+    });
+    expect(
+      parseImplementationSuggestResult({
+        repoFullName: "api",
+        baseBranch: "main",
+        preferredProvider: "other",
+      })
+    ).toEqual({
+      repoFullName: null,
+      baseBranch: "main",
+      preferredProvider: null,
+    });
+  });
+
+  it("requires owner/name and a branch on preflight", () => {
+    expect(
+      assertImplementationPreflightInput({
+        provider: "cursor",
+        repo: "acme/api",
+        branch: "develop",
+      })
+    ).toEqual({
+      provider: "cursor",
+      repo: "acme/api",
+      branch: "develop",
+    });
+    expect(() =>
+      assertImplementationPreflightInput({
+        repo: "api",
+        branch: "main",
+      })
+    ).toThrow("Use owner/name.");
+  });
+
+  it("treats preflight as failed unless ok is strictly true", () => {
+    expect(
+      parseImplementationPreflightResult({
+        ok: true,
+        provider: "cursor",
+        repoFullName: "acme/api",
+        branch: "main",
+        errors: ["  Repo missing  ", 12],
+      })
+    ).toEqual({
+      ok: true,
+      provider: "cursor",
+      repoFullName: "acme/api",
+      branch: "main",
+      errors: ["Repo missing"],
+    });
+    expect(parseImplementationPreflightResult({ ok: "true" }).ok).toBe(false);
+    expect(joinPreflightErrors(["Repo is private.", "Branch missing."])).toBe(
+      "Repo is private. Branch missing."
+    );
+    expect(joinPreflightErrors([])).toBe("Can't implement with these settings.");
+  });
+
+  it("accepts the review lifecycle statuses on a run", () => {
+    const run = {
+      id: "run_1",
+      taskId: "task_1",
+      provider: "cursor",
+      repoFullName: "acme/api",
+    };
+    expect(parseImplementationRun({ ...run, status: "in_review" })?.status).toBe(
+      "in_review"
+    );
+    expect(
+      parseImplementationRun({ ...run, status: "changes_requested" })?.status
+    ).toBe("changes_requested");
+    expect(parseImplementationRun({ ...run, status: "delivered" })?.status).toBe(
+      "delivered"
+    );
+    expect(canReviewImplementationStatus("pr_ready")).toBe(true);
+    expect(canReviewImplementationStatus("in_review")).toBe(true);
+    expect(canReviewImplementationStatus("changes_requested")).toBe(false);
+    expect(
+      canFollowUpImplementation({
+        prUrl: "https://github.com/acme/api/pull/12",
+        status: "changes_requested",
+      })
+    ).toBe(true);
+    expect(
+      canFollowUpImplementation({
+        prUrl: "https://github.com/acme/api/pull/12",
+        status: "delivered",
+      })
+    ).toBe(false);
+    expect(isActiveImplementationStatus("in_review")).toBe(false);
+    expect(isTerminalImplementationStatus("delivered")).toBe(true);
+    expect(isTerminalImplementationStatus("pr_ready")).toBe(false);
+  });
+
+  it("reads review meta and omits empty CI", () => {
+    expect(
+      parseImplementationReview({
+        runId: "run_1",
+        status: "in_review",
+        prUrl: "https://github.com/acme/api/pull/12",
+        agentUrl: "https://cursor.com/agents/abc",
+        repoFullName: "acme/api",
+        branch: "feat/review",
+        available: true,
+        unavailableReason: null,
+        title: "Fix search",
+        summary: "Tighten ranking",
+        filesChanged: 3,
+        additions: 12,
+        deletions: 4,
+        ci: [
+          { name: "test", conclusion: "success" },
+          { name: "skip" },
+        ],
+      })
+    ).toEqual({
+      runId: "run_1",
+      status: "in_review",
+      prUrl: "https://github.com/acme/api/pull/12",
+      agentUrl: "https://cursor.com/agents/abc",
+      repoFullName: "acme/api",
+      branch: "feat/review",
+      available: true,
+      unavailableReason: null,
+      title: "Fix search",
+      summary: "Tighten ranking",
+      filesChanged: 3,
+      additions: 12,
+      deletions: 4,
+      ci: [
+        { name: "test", conclusion: "success" },
+        { name: "skip", conclusion: null },
+      ],
+    });
+    expect(parseImplementationReview({ status: "in_review" })).toBeNull();
+    expect(
+      formatImplementationReviewMeta({
+        filesChanged: 3,
+        additions: 12,
+        deletions: 4,
+        ci: [{ conclusion: "success" }],
+      })
+    ).toBe("3 files +12/−4 · CI passing");
+    expect(
+      formatImplementationReviewMeta({
+        filesChanged: 1,
+        additions: null,
+        deletions: null,
+        ci: [{ conclusion: "failure" }],
+      })
+    ).toBe("1 file · CI failing");
+    expect(
+      formatImplementationReviewMeta({
+        filesChanged: null,
+        additions: null,
+        deletions: null,
+        ci: [{ conclusion: null }],
+      })
+    ).toBeNull();
+  });
+
+  it("requires accept or request_changes and allows an empty note", () => {
+    expect(
+      assertImplementationReviewInput({
+        action: "request_changes",
+        note: "  please add tests  ",
+      })
+    ).toEqual({
+      action: "request_changes",
+      note: "please add tests",
+    });
+    expect(assertImplementationReviewInput({ action: "accept", note: "  " })).toEqual({
+      action: "accept",
+    });
+    expect(() =>
+      assertImplementationReviewInput({ action: "merge" })
+    ).toThrow("Choose accept or request changes.");
+  });
+
+  it("preserves the run and pending proposal returned by review", () => {
+    expect(
+      parseImplementationReviewResult(
+        {
+          run: {
+            id: "run_1",
+            taskId: "task_1",
+            provider: "cursor",
+            status: "delivered",
+            repoFullName: "acme/api",
+          },
+          proposal: pendingProposal,
+        }
+      )
+    ).toEqual({
+      run: expect.objectContaining({
+        id: "run_1",
+        status: "delivered",
+      }),
+      proposal: pendingProposal,
+    });
+    expect(() =>
+      parseImplementationReviewResult({
+        runId: "run_1",
+        status: "changes_requested",
+      })
+    ).toThrow("Unexpected review response");
   });
 
   it("does not map a validated coding-agent connection to disconnected", () => {

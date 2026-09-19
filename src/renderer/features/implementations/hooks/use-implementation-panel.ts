@@ -7,24 +7,33 @@ import type {
 } from "@shared/types";
 import { useCodingAgentStatus } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import { useGithubMcpStatus } from "@renderer/features/integrations/hooks/use-mcp-provider-queries";
-import { resolveImplementationBranch } from "@shared/lib/implementation";
+import {
+  joinPreflightErrors,
+  resolveImplementationBranch,
+} from "@shared/lib/implementation";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import type { ConfirmStripMissing } from "../components/confirm-strip";
 import { useCanUseCodingAgent } from "./use-coding-agent-access";
 import {
+  canFollowUpImplementation,
+  canReviewImplementationStatus,
   implementationKeys,
+  isActiveImplementationStatus,
   isRepoFullName,
-  isTerminalImplementationStatus,
   latestImplementationRun,
   branchOptionsFromList,
   repoOptionsFromList,
   resolveLatestImplementationRun,
   useApproveImplementationProposal,
+  useCancelImplementation,
   useCreateImplementation,
   useGithubBranches,
   useGithubRepos,
   useImplementationList,
+  useImplementationReview,
+  useImplementationSuggest,
   useOptimisticImplementation,
+  useSubmitImplementationReview,
 } from "./use-implementation-queries";
 
 export type ImplementationPanelPhase =
@@ -50,6 +59,7 @@ function createOptimisticRun(input: {
     repoFullName: input.repo,
     branch: input.branch ?? null,
     prUrl: null,
+    agentUrl: null,
     externalRunId: null,
     error: null,
     createdAt: now,
@@ -70,6 +80,7 @@ export function useImplementationPanel(options: {
   const taskIdRef = useRef(options.taskId);
   const inFlightRef = useRef(false);
   const dismissedProposalIdRef = useRef<string | null>(null);
+  const autoOpenedSessionRef = useRef(false);
   taskIdRef.current = options.taskId;
 
   const access = useCanUseCodingAgent();
@@ -86,11 +97,41 @@ export function useImplementationPanel(options: {
     options.enabled && githubConnected && access.canUse
   );
   const listQuery = useImplementationList(options.taskId, options.enabled);
+  const suggestQuery = useImplementationSuggest(
+    options.taskId,
+    options.suggestedRepo,
+    options.enabled && Boolean(options.taskId)
+  );
   const optimisticQuery = useOptimisticImplementation(options.taskId);
   const createMutation = useCreateImplementation();
   const approveMutation = useApproveImplementationProposal();
+  const cancelMutation = useCancelImplementation();
+  const reviewMutation = useSubmitImplementationReview();
 
   const serverRun = latestImplementationRun(listQuery.data?.items);
+  const latestRun = resolveLatestImplementationRun(
+    serverRun,
+    optimisticQuery.data ?? null
+  );
+  const reviewCandidate = Boolean(
+    access.canUse &&
+      latestRun &&
+      !latestRun.id.startsWith("pending:") &&
+      canReviewImplementationStatus(latestRun.status)
+  );
+  const reviewQuery = useImplementationReview(
+    reviewCandidate && latestRun ? latestRun.id : null,
+    options.enabled && reviewCandidate
+  );
+  const canReview = Boolean(reviewCandidate && reviewQuery.data?.available);
+  const reviewError = reviewCandidate
+    ? reviewQuery.error
+      ? cleanIpcErrorMessage(reviewQuery.error)
+      : reviewQuery.data?.available === false
+        ? reviewQuery.data.unavailableReason ??
+          "GitHub review data is unavailable."
+        : null
+    : null;
   const proposal = listQuery.data?.pendingProposal ?? null;
   const listedRepos = useMemo(
     () => repoOptionsFromList(reposQuery.data),
@@ -107,10 +148,19 @@ export function useImplementationPanel(options: {
     return branches;
   }, [reposQuery.data]);
 
-  const suggestedRepo = options.suggestedRepo?.trim() ?? "";
+  const suggestedRepo =
+    options.suggestedRepo?.trim() ||
+    suggestQuery.data?.repoFullName?.trim() ||
+    "";
   const defaultRepo = isRepoFullName(suggestedRepo) ? suggestedRepo : null;
-  const suggestedBranch = options.suggestedBranch ?? undefined;
-  const suggestedProvider = options.suggestedProvider ?? null;
+  const suggestedBranch =
+    options.suggestedBranch?.trim() ||
+    suggestQuery.data?.baseBranch?.trim() ||
+    undefined;
+  const suggestedProvider =
+    options.suggestedProvider ??
+    suggestQuery.data?.preferredProvider ??
+    null;
 
   const defaultProvider = useMemo<CodingAgentProvider | null>(() => {
     if (suggestedProvider === "cursor" && cursorReady) {
@@ -141,6 +191,8 @@ export function useImplementationPanel(options: {
     defaultProvider
   );
   const [error, setError] = useState<string | null>(null);
+  const [followUpRunId, setFollowUpRunId] = useState<string | null>(null);
+  const [preflightBusy, setPreflightBusy] = useState(false);
   const branchRepoRef = useRef<string | null>(defaultRepo);
   const branchesQuery = useGithubBranches(
     repo,
@@ -149,8 +201,10 @@ export function useImplementationPanel(options: {
 
   useEffect(() => {
     dismissedProposalIdRef.current = null;
+    autoOpenedSessionRef.current = false;
     setPhase(options.initiallyOpen ? "confirming" : "idle");
     setError(null);
+    setFollowUpRunId(null);
     setRepo(defaultRepo);
     setBranch(suggestedBranch ?? "");
     setProvider(defaultProvider);
@@ -175,20 +229,24 @@ export function useImplementationPanel(options: {
   }, [options.initiallyOpen]);
 
   useEffect(() => {
+    if (autoOpenedSessionRef.current) return;
+    if (!options.initiallyOpen || !latestRun || followUpRunId) return;
+    autoOpenedSessionRef.current = true;
+    setPhase("run");
+  }, [followUpRunId, latestRun, options.initiallyOpen]);
+
+  useEffect(() => {
     if (!proposal || proposal.taskId !== options.taskId) return;
     if (proposal.autoApproved === true) return;
+    if (latestRun && isActiveImplementationStatus(latestRun.status)) return;
     if (dismissedProposalIdRef.current === proposal.proposalId) return;
     setRepo(proposal.repoFullName);
     setProvider(proposal.provider);
     setBranch(proposal.branch);
     branchRepoRef.current = proposal.repoFullName;
     setPhase("approving");
-  }, [options.taskId, proposal]);
+  }, [latestRun, options.taskId, proposal]);
 
-  const latestRun = resolveLatestImplementationRun(
-    serverRun,
-    optimisticQuery.data ?? null
-  );
   const repoDefaultBranch = repo
     ? (repoDefaultBranches.get(repo) ?? null)
     : null;
@@ -323,12 +381,18 @@ export function useImplementationPanel(options: {
     ]
   );
 
-  const title = options.taskKey
-    ? `Implement ${options.taskKey}`
-    : "Implement this task";
+  const isFollowUp = Boolean(followUpRunId);
+  const title = isFollowUp
+    ? options.taskKey
+      ? `Follow up on ${options.taskKey}`
+      : "Follow up on this task"
+    : options.taskKey
+      ? `Implement ${options.taskKey}`
+      : "Implement this task";
 
-  const consequence =
-    phase === "approving" && repo && provider
+  const consequence = isFollowUp
+    ? "This will update the existing pull request."
+    : phase === "approving" && repo && provider
       ? `${title} on ${repo} with ${provider === "tembo" ? "Tembo" : "Cursor"}.`
       : undefined;
 
@@ -336,7 +400,9 @@ export function useImplementationPanel(options: {
     Boolean(latestRun) && phase !== "confirming" && phase !== "approving";
 
   const canOfferImplementAgain =
-    !latestRun || isTerminalImplementationStatus(latestRun.status);
+    !latestRun ||
+    latestRun.status === "failed" ||
+    latestRun.status === "cancelled";
 
   const toolbarHidden = phase === "confirming" || phase === "approving";
 
@@ -363,8 +429,18 @@ export function useImplementationPanel(options: {
     proposal?.taskId === options.taskId &&
     proposal.autoApproved !== true;
 
+  const prefillFromRun = useCallback((run: ImplementationRun) => {
+    setRepo(run.repoFullName);
+    setProvider(run.provider);
+    if (run.branch) {
+      setBranch(run.branch);
+      branchRepoRef.current = run.repoFullName;
+    }
+  }, []);
+
   const openStrip = useCallback(() => {
     dismissedProposalIdRef.current = null;
+    setFollowUpRunId(null);
     setError(null);
     if (hasPendingApproval && proposal) {
       setRepo(proposal.repoFullName);
@@ -375,20 +451,25 @@ export function useImplementationPanel(options: {
       return;
     }
     if (latestRun) {
-      setRepo(latestRun.repoFullName);
-      setProvider(latestRun.provider);
-      if (latestRun.branch) {
-        setBranch(latestRun.branch);
-        branchRepoRef.current = latestRun.repoFullName;
-      }
+      prefillFromRun(latestRun);
     }
     setPhase("confirming");
-  }, [hasPendingApproval, latestRun, proposal]);
+  }, [hasPendingApproval, latestRun, prefillFromRun, proposal]);
+
+  const followUpOnPr = useCallback(() => {
+    if (!latestRun?.prUrl) return;
+    dismissedProposalIdRef.current = null;
+    setFollowUpRunId(latestRun.id);
+    prefillFromRun(latestRun);
+    setError(null);
+    setPhase("confirming");
+  }, [latestRun, prefillFromRun]);
 
   const cancelStrip = useCallback(() => {
     if (proposal?.proposalId) {
       dismissedProposalIdRef.current = proposal.proposalId;
     }
+    setFollowUpRunId(null);
     setError(null);
     setPhase(latestRun ? "run" : "idle");
   }, [latestRun, proposal?.proposalId]);
@@ -423,14 +504,36 @@ export function useImplementationPanel(options: {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setError(null);
+    setPreflightBusy(true);
     try {
+      let preflightOk = true;
+      try {
+        const preflight = await window.collabute.implementations.preflight({
+          provider,
+          repo,
+          branch: resolvedBranch,
+        });
+        if (!preflight.ok) {
+          preflightOk = false;
+          setError(joinPreflightErrors(preflight.errors));
+        }
+      } catch (cause) {
+        preflightOk = false;
+        setError(cleanIpcErrorMessage(cause));
+      }
+      if (!preflightOk) return;
+
       const created = await createMutation.mutateAsync({
         taskId: launchedFor,
         provider,
         repo,
         branch: resolvedBranch,
+        ...(followUpRunId
+          ? { followUp: true, runId: followUpRunId }
+          : {}),
       });
       if (taskIdRef.current !== launchedFor) return;
+      setFollowUpRunId(null);
       if (created.autoApproved === true) {
         beginLaunch(created, previousRunId);
         return;
@@ -446,6 +549,7 @@ export function useImplementationPanel(options: {
       );
     } finally {
       inFlightRef.current = false;
+      setPreflightBusy(false);
     }
   }, [
     access.canUse,
@@ -453,6 +557,7 @@ export function useImplementationPanel(options: {
     beginLaunch,
     branch,
     createMutation,
+    followUpRunId,
     hasPendingApproval,
     latestRun?.branch,
     options.taskId,
@@ -502,15 +607,93 @@ export function useImplementationPanel(options: {
     serverRun?.id,
   ]);
 
+  const cancelRun = useCallback(async () => {
+    if (!access.canUse || access.isLoading) return;
+    if (!latestRun || latestRun.id.startsWith("pending:")) return;
+    if (!isActiveImplementationStatus(latestRun.status)) return;
+    const launchedFor = options.taskId;
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setError(null);
+    try {
+      await cancelMutation.mutateAsync({
+        runId: latestRun.id,
+        taskId: launchedFor,
+      });
+    } catch (cause) {
+      if (taskIdRef.current !== launchedFor) return;
+      setError(cleanIpcErrorMessage(cause));
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [
+    access.canUse,
+    access.isLoading,
+    cancelMutation,
+    latestRun,
+    options.taskId,
+  ]);
+
+  const acceptReview = useCallback(async () => {
+    if (!access.canUse || access.isLoading) return;
+    if (!latestRun || latestRun.id.startsWith("pending:")) return;
+    if (!canReviewImplementationStatus(latestRun.status)) return;
+    const launchedFor = options.taskId;
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setError(null);
+    try {
+      await reviewMutation.mutateAsync({
+        runId: latestRun.id,
+        taskId: launchedFor,
+        action: "accept",
+      });
+    } catch (cause) {
+      if (taskIdRef.current !== launchedFor) return;
+      setError(cleanIpcErrorMessage(cause));
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [
+    access.canUse,
+    access.isLoading,
+    latestRun,
+    options.taskId,
+    reviewMutation,
+  ]);
+
+  const requestChanges = useCallback(
+    async (note?: string) => {
+      if (!access.canUse || access.isLoading) return;
+      if (!latestRun || latestRun.id.startsWith("pending:")) return;
+      if (!canReviewImplementationStatus(latestRun.status)) return;
+      const launchedFor = options.taskId;
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      setError(null);
+      try {
+        const trimmedNote = note?.trim();
+        await reviewMutation.mutateAsync({
+          runId: latestRun.id,
+          taskId: launchedFor,
+          action: "request_changes",
+          ...(trimmedNote ? { note: trimmedNote } : {}),
+        });
+      } catch (cause) {
+        if (taskIdRef.current !== launchedFor) return;
+        setError(cleanIpcErrorMessage(cause));
+      } finally {
+        inFlightRef.current = false;
+      }
+    },
+    [access.canUse, access.isLoading, latestRun, options.taskId, reviewMutation]
+  );
+
   const retryFailed = useCallback(() => {
     if (!access.canUse || access.isLoading) return;
+    setFollowUpRunId(null);
     if (latestRun) {
-      setRepo(latestRun.repoFullName);
-      setProvider(latestRun.provider);
-      if (latestRun.branch) {
-        setBranch(latestRun.branch);
-        branchRepoRef.current = latestRun.repoFullName;
-      }
+      prefillFromRun(latestRun);
     }
     if (options.taskId) {
       queryClient.setQueryData(
@@ -527,7 +710,14 @@ export function useImplementationPanel(options: {
     }
     setError(null);
     setPhase("confirming");
-  }, [access.canUse, access.isLoading, latestRun, options.taskId, queryClient]);
+  }, [
+    access.canUse,
+    access.isLoading,
+    latestRun,
+    options.taskId,
+    prefillFromRun,
+    queryClient,
+  ]);
 
   return {
     canUse: access.canUse,
@@ -556,14 +746,36 @@ export function useImplementationPanel(options: {
     missing,
     error,
     latestRun,
+    agentUrl: latestRun?.agentUrl ?? null,
+    review: reviewQuery.data ?? null,
+    reviewError,
     showRunRow,
     canOfferImplementAgain,
+    canCancel:
+      access.canUse &&
+      latestRun != null &&
+      !latestRun.id.startsWith("pending:") &&
+      isActiveImplementationStatus(latestRun.status),
+    canFollowUp: Boolean(
+      latestRun && canFollowUpImplementation(latestRun) && access.canUse
+    ),
+    canReview,
     toolbarHidden,
     fieldsLocked: phase === "approving",
-    busy: createMutation.isPending || approveMutation.isPending,
-    primaryLabel: phase === "approving" ? "Approve" : "Implement",
+    busy:
+      createMutation.isPending ||
+      approveMutation.isPending ||
+      preflightBusy,
+    busyCancel: cancelMutation.isPending,
+    busyReview: reviewMutation.isPending,
+    primaryLabel:
+      phase === "approving" ? "Approve" : isFollowUp ? "Follow up" : "Implement",
     openStrip,
+    followUpOnPr,
     cancelStrip,
+    cancelRun,
+    acceptReview,
+    requestChanges,
     confirm: phase === "approving" ? approve : implement,
     retryFailed,
   };

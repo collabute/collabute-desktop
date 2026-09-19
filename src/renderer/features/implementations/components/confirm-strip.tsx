@@ -296,7 +296,9 @@ export function ConfirmStrip({
               {busy
                 ? primaryLabel === "Approve"
                   ? "Approving…"
-                  : "Implementing…"
+                  : primaryLabel === "Follow up"
+                    ? "Following up…"
+                    : "Implementing…"
                 : primaryLabel}
             </Button>
           </div>

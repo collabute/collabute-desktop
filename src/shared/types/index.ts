@@ -277,19 +277,30 @@ export interface RecordingState {
   twoAttendeeSpeakerAttribution: boolean;
 }
 
-export interface UpdateStatus {
-  status:
-    | "idle"
-    | "checking"
-    | "available"
-    | "not-available"
-    | "downloading"
-    | "downloaded"
-    | "error";
-  version?: string;
-  progress?: number;
-  error?: string;
+export type UpdateErrorCode =
+  | "configuration"
+  | "integrity"
+  | "network"
+  | "timeout"
+  | "unknown";
+
+export interface UpdateError {
+  code: UpdateErrorCode;
+  message: string;
 }
+
+export type UpdateStatus =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "available"; version: string }
+  | { status: "not-available"; version?: string }
+  | { status: "downloading"; progress: number; version?: string }
+  | { status: "downloaded"; version: string }
+  | { status: "error"; error: UpdateError };
+
+export type UpdateActionResult =
+  | { success: true }
+  | { success: false; error: UpdateError };
 
 export interface RecordingConfig {
   sampleRate: number;
@@ -1598,6 +1609,15 @@ export const IPC_CHANNELS = {
   GRANOLA_IMPORT_STATUS: "granola:import-status",
   IMPLEMENTATIONS_LIST: "implementations:list",
   IMPLEMENTATIONS_CREATE: "implementations:create",
+  IMPLEMENTATIONS_CANCEL: "implementations:cancel",
+  IMPLEMENTATIONS_SUGGEST: "implementations:suggest",
+  IMPLEMENTATIONS_PREFLIGHT: "implementations:preflight",
+  IMPLEMENTATIONS_REVIEW_GET: "implementations:review-get",
+  IMPLEMENTATIONS_REVIEW: "implementations:review",
+  REPO_BINDINGS_LIST: "repo-bindings:list",
+  REPO_BINDINGS_CREATE: "repo-bindings:create",
+  REPO_BINDINGS_UPDATE: "repo-bindings:update",
+  REPO_BINDINGS_DELETE: "repo-bindings:delete",
   AGENT_PROPOSALS_APPROVE: "agent-proposals:approve",
   POSTHOG_MCP_STATUS: "posthog-mcp:status",
   POSTHOG_MCP_CONNECT: "posthog-mcp:connect",
@@ -2802,12 +2822,50 @@ export const IMPLEMENTATION_RUN_STATUSES = [
   "running",
   "awaiting_pr",
   "pr_ready",
+  "in_review",
+  "changes_requested",
+  "delivered",
   "failed",
   "cancelled",
 ] as const;
 
 export type ImplementationRunStatus =
   (typeof IMPLEMENTATION_RUN_STATUSES)[number];
+
+export const IMPLEMENTATION_REVIEW_ACTIONS = [
+  "accept",
+  "request_changes",
+] as const;
+
+export type ImplementationReviewAction =
+  (typeof IMPLEMENTATION_REVIEW_ACTIONS)[number];
+
+export interface ImplementationReviewInput {
+  action: ImplementationReviewAction;
+  note?: string;
+}
+
+export interface ImplementationReviewCi {
+  name: string;
+  conclusion: string | null;
+}
+
+export interface ImplementationReview {
+  runId: string;
+  status: ImplementationRunStatus;
+  prUrl: string | null;
+  agentUrl: string | null;
+  repoFullName: string | null;
+  branch: string | null;
+  available: boolean;
+  unavailableReason: string | null;
+  title: string | null;
+  summary: string | null;
+  filesChanged: number | null;
+  additions: number | null;
+  deletions: number | null;
+  ci: ImplementationReviewCi[];
+}
 
 export interface ImplementationRun {
   id: string;
@@ -2818,6 +2876,7 @@ export interface ImplementationRun {
   repoFullName: string;
   branch: string | null;
   prUrl: string | null;
+  agentUrl: string | null;
   externalRunId: string | null;
   error: string | null;
   createdAt: string;
@@ -2835,6 +2894,11 @@ export interface ImplementationProposal {
   taskId: string;
 }
 
+export interface ImplementationReviewResult {
+  run: ImplementationRun;
+  proposal: ImplementationProposal | null;
+}
+
 export interface ImplementationListResult {
   items: ImplementationRun[];
   pendingProposal: ImplementationProposal | null;
@@ -2847,6 +2911,46 @@ export interface CreateImplementationInput {
   branch?: string;
   followUp?: boolean;
   runId?: string;
+}
+
+export interface RepoBinding {
+  id: string;
+  organizationId?: string;
+  repoFullName: string;
+  baseBranch: string;
+  preferredProvider: CodingAgentProvider | null;
+  linearTeamId: string | null;
+  jiraProjectId: string | null;
+  folderId: string | null;
+}
+
+export interface UpsertRepoBindingInput {
+  repoFullName: string;
+  baseBranch: string;
+  preferredProvider: CodingAgentProvider | null;
+  linearTeamId: string | null;
+  jiraProjectId: string | null;
+  folderId: string | null;
+}
+
+export interface ImplementationSuggestResult {
+  repoFullName: string | null;
+  baseBranch: string | null;
+  preferredProvider: CodingAgentProvider | null;
+}
+
+export interface ImplementationPreflightInput {
+  provider?: CodingAgentProvider;
+  repo: string;
+  branch: string;
+}
+
+export interface ImplementationPreflightResult {
+  ok: boolean;
+  provider: CodingAgentProvider | null;
+  repoFullName: string | null;
+  branch: string | null;
+  errors: string[];
 }
 
 export interface PosthogProjectOption {

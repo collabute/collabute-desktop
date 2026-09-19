@@ -49,6 +49,7 @@ import type {
   CalendarEventReminder,
   CalendarWatchSyncCompletedEvent,
   CalendarWatchSyncStartedEvent,
+  UpdateActionResult,
   UpdateStatus,
   NotificationSettings,
   NotificationPreferencesResponse,
@@ -120,7 +121,15 @@ import type {
   GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
+  ImplementationPreflightInput,
+  ImplementationPreflightResult,
   ImplementationProposal,
+  ImplementationReview,
+  ImplementationReviewInput,
+  ImplementationReviewResult,
+  ImplementationSuggestResult,
+  RepoBinding,
+  UpsertRepoBindingInput,
   PosthogMcpStatus,
   PosthogProjectOption,
   NotionIntegrationStatus,
@@ -1058,10 +1067,10 @@ const collabuteAPI = {
     check: (): Promise<UpdateStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
 
-    download: (): Promise<{ success: boolean }> =>
+    download: (): Promise<UpdateActionResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DOWNLOAD),
 
-    install: (): Promise<{ success: boolean }> =>
+    install: (): Promise<UpdateActionResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL),
 
     getStatus: (): Promise<UpdateStatus> =>
@@ -1612,6 +1621,23 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_BRANCHES, repoFullName),
   },
 
+  repoBindings: {
+    list: (): Promise<RepoBinding[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_LIST),
+
+    create: (input: UpsertRepoBindingInput): Promise<RepoBinding> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_CREATE, input),
+
+    update: (
+      id: string,
+      input: UpsertRepoBindingInput
+    ): Promise<RepoBinding> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_UPDATE, id, input),
+
+    delete: (id: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_DELETE, id),
+  },
+
   implementations: {
     list: (taskId: string): Promise<ImplementationListResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_LIST, taskId),
@@ -1625,6 +1651,29 @@ const collabuteAPI = {
       proposalId: string
     ): Promise<{ id: string; status: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_PROPOSALS_APPROVE, proposalId),
+
+    cancel: (runId: string): Promise<{ id: string; status: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_CANCEL, runId),
+
+    suggest: (
+      taskId: string,
+      repo?: string
+    ): Promise<ImplementationSuggestResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_SUGGEST, taskId, repo),
+
+    preflight: (
+      input: ImplementationPreflightInput
+    ): Promise<ImplementationPreflightResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_PREFLIGHT, input),
+
+    getReview: (runId: string): Promise<ImplementationReview> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_REVIEW_GET, runId),
+
+    review: (
+      runId: string,
+      input: ImplementationReviewInput
+    ): Promise<ImplementationReviewResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_REVIEW, runId, input),
   },
 
   codingAgents: {

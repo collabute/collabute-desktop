@@ -1,4 +1,5 @@
 import {
+  IMPLEMENTATION_REVIEW_ACTIONS,
   IMPLEMENTATION_RUN_STATUSES,
   type CodingAgentConnectionStatus,
   type CodingAgentProvider,
@@ -6,10 +7,48 @@ import {
   type GithubBranchSummary,
   type GithubRepoSummary,
   type ImplementationListResult,
+  type ImplementationPreflightInput,
+  type ImplementationPreflightResult,
   type ImplementationProposal,
+  type ImplementationReview,
+  type ImplementationReviewCi,
+  type ImplementationReviewInput,
+  type ImplementationReviewResult,
   type ImplementationRun,
   type ImplementationRunStatus,
+  type ImplementationSuggestResult,
 } from "../types";
+
+export const ACTIVE_IMPLEMENTATION_STATUSES = [
+  "queued",
+  "running",
+  "awaiting_pr",
+] as const;
+
+export const TERMINAL_IMPLEMENTATION_STATUSES = [
+  "delivered",
+  "failed",
+  "cancelled",
+] as const;
+
+export const REVIEWABLE_IMPLEMENTATION_STATUSES = [
+  "pr_ready",
+  "in_review",
+] as const;
+
+export const FOLLOW_UP_IMPLEMENTATION_STATUSES = [
+  "pr_ready",
+  "in_review",
+  "changes_requested",
+] as const;
+
+const FAILING_CI_CONCLUSIONS = new Set([
+  "failure",
+  "cancelled",
+  "timed_out",
+  "action_required",
+  "startup_failure",
+]);
 
 export const REPO_FULL_NAME_PATTERN = /^[^/\s]+\/[^/\s]+$/;
 
@@ -61,6 +100,70 @@ function isImplementationRunStatus(
   );
 }
 
+function includesStatus(
+  statuses: readonly string[],
+  status: string
+): boolean {
+  return statuses.includes(status);
+}
+
+export function isActiveImplementationStatus(
+  status: ImplementationRunStatus
+): boolean {
+  return includesStatus(ACTIVE_IMPLEMENTATION_STATUSES, status);
+}
+
+export function isTerminalImplementationStatus(
+  status: ImplementationRunStatus
+): boolean {
+  return includesStatus(TERMINAL_IMPLEMENTATION_STATUSES, status);
+}
+
+export function canReviewImplementationStatus(
+  status: ImplementationRunStatus
+): boolean {
+  return includesStatus(REVIEWABLE_IMPLEMENTATION_STATUSES, status);
+}
+
+export function canFollowUpImplementationStatus(
+  status: ImplementationRunStatus
+): boolean {
+  return includesStatus(FOLLOW_UP_IMPLEMENTATION_STATUSES, status);
+}
+
+export function canFollowUpImplementation(run: {
+  prUrl?: string | null;
+  status: ImplementationRunStatus;
+}): boolean {
+  return Boolean(run.prUrl && canFollowUpImplementationStatus(run.status));
+}
+
+function asFiniteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function parseImplementationReviewCi(
+  value: unknown
+): ImplementationReviewCi | null {
+  if (!isRecord(value)) return null;
+  const name = asTrimmedString(value.name);
+  if (!name) return null;
+  const conclusion =
+    typeof value.conclusion === "string" && value.conclusion.trim()
+      ? value.conclusion.trim()
+      : null;
+  return { name, conclusion };
+}
+
+function isImplementationReviewAction(
+  value: unknown
+): value is ImplementationReviewInput["action"] {
+  return (
+    typeof value === "string" &&
+    (IMPLEMENTATION_REVIEW_ACTIONS as readonly string[]).includes(value)
+  );
+}
+
 export function assertCreateImplementationInput(
   input: unknown
 ): CreateImplementationInput {
@@ -82,12 +185,17 @@ export function assertCreateImplementationInput(
   }
 
   const branch = asTrimmedString(input.branch);
+  const runId = asTrimmedString(input.runId);
+  const followUp =
+    typeof input.followUp === "boolean" ? input.followUp : undefined;
 
   return {
     taskId,
     repo,
     provider: input.provider,
     ...(branch ? { branch } : {}),
+    ...(followUp !== undefined ? { followUp } : {}),
+    ...(runId ? { runId } : {}),
   };
 }
 
@@ -145,7 +253,9 @@ export function parseGithubBranchSummaries(data: unknown): GithubBranchSummary[]
   return branches;
 }
 
-function parseImplementationRun(value: unknown): ImplementationRun | null {
+export function parseImplementationRun(
+  value: unknown
+): ImplementationRun | null {
   if (!isRecord(value)) return null;
   const id = asTrimmedString(value.id);
   const taskId = asTrimmedString(value.taskId);
@@ -165,11 +275,147 @@ function parseImplementationRun(value: unknown): ImplementationRun | null {
     repoFullName,
     branch: asTrimmedString(value.branch),
     prUrl: asTrimmedString(value.prUrl),
+    agentUrl: asTrimmedString(value.agentUrl),
     externalRunId: asTrimmedString(value.externalRunId),
     error: asTrimmedString(value.error),
     createdAt: asTrimmedString(value.createdAt) ?? "",
     updatedAt: asTrimmedString(value.updatedAt) ?? "",
   };
+}
+
+export function parseImplementationStatusResult(
+  data: unknown,
+  fallbackId: string,
+  fallbackStatus: string
+): { id: string; status: string } {
+  const parsed = parseImplementationRun(data);
+  if (parsed) {
+    return { id: parsed.id, status: parsed.status };
+  }
+  if (isRecord(data) && data.run != null) {
+    const nested = parseImplementationRun(data.run);
+    if (nested) {
+      return { id: nested.id, status: nested.status };
+    }
+  }
+  if (!isRecord(data)) {
+    return { id: fallbackId, status: fallbackStatus };
+  }
+  const id = asTrimmedString(data.id) ?? asTrimmedString(data.runId) ?? fallbackId;
+  const status =
+    typeof data.status === "string" && data.status.trim()
+      ? data.status.trim()
+      : fallbackStatus;
+  return { id, status };
+}
+
+export function parseCancelImplementationResult(
+  data: unknown,
+  fallbackId: string
+): { id: string; status: string } {
+  return parseImplementationStatusResult(data, fallbackId, "cancelled");
+}
+
+export function parseImplementationReview(
+  value: unknown
+): ImplementationReview | null {
+  if (!isRecord(value)) return null;
+  const runId = asTrimmedString(value.runId) ?? asTrimmedString(value.id);
+  if (!runId) return null;
+
+  const repoFullName = asTrimmedString(value.repoFullName);
+  const ci = Array.isArray(value.ci)
+    ? value.ci
+        .map((item) => parseImplementationReviewCi(item))
+        .filter((item): item is ImplementationReviewCi => item !== null)
+    : [];
+
+  return {
+    runId,
+    status: isImplementationRunStatus(value.status)
+      ? value.status
+      : "pr_ready",
+    prUrl: asTrimmedString(value.prUrl),
+    agentUrl: asTrimmedString(value.agentUrl),
+    repoFullName:
+      repoFullName && isRepoFullName(repoFullName) ? repoFullName : null,
+    branch: asTrimmedString(value.branch),
+    available: value.available === true,
+    unavailableReason: asTrimmedString(value.unavailableReason),
+    title: asTrimmedString(value.title),
+    summary: asTrimmedString(value.summary),
+    filesChanged: asFiniteNumber(value.filesChanged),
+    additions: asFiniteNumber(value.additions),
+    deletions: asFiniteNumber(value.deletions),
+    ci,
+  };
+}
+
+export function assertImplementationReviewInput(
+  input: unknown
+): ImplementationReviewInput {
+  if (!isRecord(input)) {
+    throw new Error("Invalid review request");
+  }
+  if (!isImplementationReviewAction(input.action)) {
+    throw new Error("Choose accept or request changes.");
+  }
+  const note = asTrimmedString(input.note);
+  return {
+    action: input.action,
+    ...(note ? { note } : {}),
+  };
+}
+
+export function parseImplementationReviewResult(
+  data: unknown
+): ImplementationReviewResult {
+  if (!isRecord(data)) {
+    throw new Error("Unexpected review response");
+  }
+
+  const run = parseImplementationRun(data.run);
+  if (!run) {
+    throw new Error("Unexpected review response");
+  }
+
+  const proposal =
+    data.proposal == null ? null : tryParseImplementationProposal(data.proposal);
+  if (data.proposal != null && !proposal) {
+    throw new Error("Unexpected review response");
+  }
+
+  return { run, proposal };
+}
+
+export function formatImplementationReviewMeta(review: {
+  filesChanged: number | null;
+  additions: number | null;
+  deletions: number | null;
+  ci: ReadonlyArray<{ conclusion: string | null }>;
+}): string | null {
+  const parts: string[] = [];
+  if (review.filesChanged != null) {
+    parts.push(
+      `${review.filesChanged} ${review.filesChanged === 1 ? "file" : "files"}`
+    );
+  }
+  if (review.additions != null || review.deletions != null) {
+    parts.push(`+${review.additions ?? 0}/−${review.deletions ?? 0}`);
+  }
+
+  const conclusions = review.ci
+    .map((item) => item.conclusion?.trim().toLowerCase())
+    .filter((item): item is string => Boolean(item));
+  const ciLabel = conclusions.some((item) => FAILING_CI_CONCLUSIONS.has(item))
+    ? "CI failing"
+    : conclusions.length > 0
+      ? "CI passing"
+      : null;
+
+  const head = parts.join(" ");
+  if (head && ciLabel) return `${head} · ${ciLabel}`;
+  return head || ciLabel;
 }
 
 export function parseImplementationRuns(data: unknown): ImplementationRun[] {
@@ -258,6 +504,82 @@ export function disconnectedCodingAgentStatus(
     lastError: null,
     isDefault: false,
   };
+}
+
+export function parseImplementationSuggestResult(
+  data: unknown
+): ImplementationSuggestResult {
+  const record = isRecord(data) ? data : {};
+  const repoFullName = asTrimmedString(record.repoFullName);
+  return {
+    repoFullName:
+      repoFullName && isRepoFullName(repoFullName) ? repoFullName : null,
+    baseBranch: asTrimmedString(record.baseBranch),
+    preferredProvider: isCodingAgentProvider(record.preferredProvider)
+      ? record.preferredProvider
+      : null,
+  };
+}
+
+export function assertImplementationPreflightInput(
+  input: unknown
+): ImplementationPreflightInput {
+  if (!isRecord(input)) {
+    throw new Error("Invalid preflight request");
+  }
+
+  const repo = asTrimmedString(input.repo);
+  if (!repo || !isRepoFullName(repo)) {
+    throw new Error("Use owner/name.");
+  }
+
+  const branch = asTrimmedString(input.branch);
+  if (!branch) {
+    throw new Error("Choose a branch.");
+  }
+
+  if (
+    input.provider !== undefined &&
+    input.provider !== null &&
+    !isCodingAgentProvider(input.provider)
+  ) {
+    throw new Error("Choose Cursor or Tembo.");
+  }
+
+  return {
+    repo,
+    branch,
+    ...(isCodingAgentProvider(input.provider)
+      ? { provider: input.provider }
+      : {}),
+  };
+}
+
+export function parseImplementationPreflightResult(
+  data: unknown
+): ImplementationPreflightResult {
+  const record = isRecord(data) ? data : {};
+  const repoFullName = asTrimmedString(record.repoFullName);
+  const errors = Array.isArray(record.errors)
+    ? record.errors
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0)
+    : [];
+
+  return {
+    ok: record.ok === true,
+    provider: isCodingAgentProvider(record.provider) ? record.provider : null,
+    repoFullName:
+      repoFullName && isRepoFullName(repoFullName) ? repoFullName : null,
+    branch: asTrimmedString(record.branch),
+    errors,
+  };
+}
+
+export function joinPreflightErrors(errors: string[]): string {
+  const joined = errors.map((item) => item.trim()).filter(Boolean).join(" ");
+  return joined || "Can't implement with these settings.";
 }
 
 export function parseCodingAgentConnectionStatus(

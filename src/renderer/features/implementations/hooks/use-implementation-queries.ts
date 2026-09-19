@@ -4,13 +4,26 @@ import type {
   GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
+  ImplementationReviewInput,
   ImplementationRun,
 } from "@shared/types";
-import { isRepoFullName } from "@shared/lib/implementation";
+import {
+  canFollowUpImplementation,
+  canReviewImplementationStatus,
+  isActiveImplementationStatus,
+  isRepoFullName,
+  isTerminalImplementationStatus,
+} from "@shared/lib/implementation";
 import { codingAgentKeys } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import { integrationsStatusKeys } from "@renderer/features/integrations/hooks/use-integrations-status";
 
-export { isRepoFullName };
+export {
+  canFollowUpImplementation,
+  canReviewImplementationStatus,
+  isActiveImplementationStatus,
+  isRepoFullName,
+  isTerminalImplementationStatus,
+};
 
 export const implementationKeys = {
   all: ["implementations"] as const,
@@ -20,6 +33,10 @@ export const implementationKeys = {
   repos: () => [...implementationKeys.all, "github-repos"] as const,
   branches: (repoFullName: string) =>
     [...implementationKeys.all, "github-branches", repoFullName] as const,
+  suggest: (taskId: string, repo?: string | null) =>
+    [...implementationKeys.all, "suggest", taskId, repo ?? ""] as const,
+  review: (runId: string) =>
+    [...implementationKeys.all, "review", runId] as const,
 };
 
 function emptyListResult(): ImplementationListResult {
@@ -43,24 +60,6 @@ export type OptimisticImplementation = {
   run: ImplementationRun;
   previousRunId: string | null;
 };
-
-export const ACTIVE_IMPLEMENTATION_STATUSES = [
-  "queued",
-  "running",
-  "awaiting_pr",
-] as const;
-
-export function isActiveImplementationStatus(
-  status: ImplementationRun["status"]
-): boolean {
-  return (ACTIVE_IMPLEMENTATION_STATUSES as readonly string[]).includes(status);
-}
-
-export function isTerminalImplementationStatus(
-  status: ImplementationRun["status"]
-): boolean {
-  return status === "pr_ready" || status === "failed" || status === "cancelled";
-}
 
 function runTimestamp(run: ImplementationRun): number {
   const updated = Date.parse(run.updatedAt);
@@ -116,6 +115,22 @@ export function useGithubBranches(
     enabled: enabled && valid,
     staleTime: 60 * 1000,
     gcTime: 15 * 60 * 1000,
+  });
+}
+
+export function useImplementationSuggest(
+  taskId: string | null,
+  repo?: string | null,
+  enabled = true
+) {
+  return useQuery({
+    queryKey: implementationKeys.suggest(taskId ?? "", repo),
+    queryFn: () =>
+      window.collabute.implementations.suggest(taskId!, repo ?? undefined),
+    enabled: Boolean(taskId) && enabled,
+    staleTime: 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    retry: 1,
   });
 }
 
@@ -186,6 +201,67 @@ export function useCreateImplementation() {
         (previous: ImplementationListResult | undefined) =>
           withListResult(previous, { pendingProposal: result })
       );
+    },
+  });
+}
+
+export function useCancelImplementation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { runId: string; taskId: string }) =>
+      window.collabute.implementations.cancel(input.runId),
+    onSuccess: (_result, input) => {
+      queryClient.invalidateQueries({
+        queryKey: implementationKeys.list(input.taskId),
+      });
+    },
+  });
+}
+
+export function useImplementationReview(runId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: implementationKeys.review(runId ?? ""),
+    queryFn: () => window.collabute.implementations.getReview(runId!),
+    enabled: Boolean(runId) && enabled,
+    staleTime: 15 * 1000,
+    gcTime: 15 * 60 * 1000,
+    retry: 1,
+  });
+}
+
+export function useSubmitImplementationReview() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (
+      input: {
+        runId: string;
+        taskId: string;
+      } & ImplementationReviewInput
+    ) =>
+      window.collabute.implementations.review(input.runId, {
+        action: input.action,
+        ...(input.note ? { note: input.note } : {}),
+      }),
+    onSuccess: (result, input) => {
+      queryClient.setQueryData(
+        implementationKeys.list(input.taskId),
+        (previous: ImplementationListResult | undefined) => {
+          if (!previous) return previous;
+          return {
+            ...previous,
+            items: previous.items.map((run) =>
+              run.id === result.run.id ? result.run : run
+            ),
+            pendingProposal: result.proposal,
+          };
+        }
+      );
+      queryClient.invalidateQueries({
+        queryKey: implementationKeys.list(input.taskId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: implementationKeys.review(input.runId),
+      });
     },
   });
 }

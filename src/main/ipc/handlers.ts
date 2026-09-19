@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
+import { getPublicUpdateError } from "../lib/get-public-update-error";
 import { collectPendingSuggestionCountsByMeeting } from "../lib/pending-suggestion-counts";
 import type {
   PermissionType,
@@ -98,7 +99,15 @@ import type {
   GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
+  ImplementationPreflightInput,
+  ImplementationPreflightResult,
   ImplementationProposal,
+  ImplementationReview,
+  ImplementationReviewInput,
+  ImplementationReviewResult,
+  ImplementationSuggestResult,
+  RepoBinding,
+  UpsertRepoBindingInput,
   PosthogMcpStatus,
   PosthogProjectOption,
   JiraIntegrationStatus,
@@ -157,14 +166,26 @@ import {
 } from "../../shared/lib/billing";
 import {
   assertCreateImplementationInput,
+  assertImplementationPreflightInput,
+  assertImplementationReviewInput,
   isCodingAgentProvider,
   isRepoFullName,
   parseCodingAgentConnectionStatus,
   parseGithubBranchSummaries,
   parseGithubRepoSummaries,
+  parseCancelImplementationResult,
   parseImplementationListResult,
+  parseImplementationPreflightResult,
   parseImplementationProposal,
+  parseImplementationReview,
+  parseImplementationReviewResult,
+  parseImplementationSuggestResult,
 } from "../../shared/lib/implementation";
+import {
+  assertUpsertRepoBindingInput,
+  parseRepoBinding,
+  parseRepoBindings,
+} from "../../shared/lib/repo-binding";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
@@ -1115,17 +1136,23 @@ export function registerIpcHandlers(
 
   // Update handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_CHECK, async () => {
-    return updaterService.checkForUpdates(false);
+    try {
+      return await updaterService.checkForUpdates(false);
+    } catch (error) {
+      console.error("[Updater] Unexpected check failure:", error);
+      return {
+        status: "error",
+        error: getPublicUpdateError(error),
+      };
+    }
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_DOWNLOAD, async () => {
-    await updaterService.downloadUpdate();
-    return { success: true };
+    return updaterService.downloadUpdate();
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_INSTALL, () => {
-    updaterService.quitAndInstall();
-    return { success: true };
+    return updaterService.quitAndInstall();
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_STATUS, () => {
@@ -6699,6 +6726,240 @@ export function registerIpcHandlers(
     return parseImplementationProposal(await response.json());
   };
 
+  const cancelImplementation = async (
+    runId: string
+  ): Promise<{ id: string; status: string }> => {
+    const trimmedRunId = typeof runId === "string" ? runId.trim() : "";
+    if (!trimmedRunId) throw new Error("runId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_CANCEL");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/${encodeURIComponent(trimmedRunId)}/cancel`,
+      {
+        method: "POST",
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseCancelImplementationResult(await response.json(), trimmedRunId);
+  };
+
+  const suggestImplementation = async (
+    taskId: string,
+    repo?: string
+  ): Promise<ImplementationSuggestResult> => {
+    const trimmedTaskId = typeof taskId === "string" ? taskId.trim() : "";
+    if (!trimmedTaskId) throw new Error("taskId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_SUGGEST");
+      throw new Error("Offline");
+    }
+
+    const params = new URLSearchParams({ taskId: trimmedTaskId });
+    const trimmedRepo = typeof repo === "string" ? repo.trim() : "";
+    if (trimmedRepo) params.set("repo", trimmedRepo);
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/suggest?${params.toString()}`
+    );
+    if (response.status === 404) {
+      return parseImplementationSuggestResult({});
+    }
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseImplementationSuggestResult(await response.json());
+  };
+
+  const preflightImplementation = async (
+    input: ImplementationPreflightInput
+  ): Promise<ImplementationPreflightResult> => {
+    const body = assertImplementationPreflightInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_PREFLIGHT");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/preflight`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseImplementationPreflightResult(await response.json());
+  };
+
+  const getImplementationReview = async (
+    runId: string
+  ): Promise<ImplementationReview> => {
+    const trimmedRunId = typeof runId === "string" ? runId.trim() : "";
+    if (!trimmedRunId) throw new Error("runId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_REVIEW_GET");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/${encodeURIComponent(trimmedRunId)}/review`
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const parsed = parseImplementationReview(await response.json());
+    if (!parsed) {
+      throw new Error("Unexpected review response");
+    }
+    return parsed;
+  };
+
+  const reviewImplementation = async (
+    runId: string,
+    input: ImplementationReviewInput
+  ): Promise<ImplementationReviewResult> => {
+    const trimmedRunId = typeof runId === "string" ? runId.trim() : "";
+    if (!trimmedRunId) throw new Error("runId is required");
+    const body = assertImplementationReviewInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_REVIEW");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/${encodeURIComponent(trimmedRunId)}/review`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseImplementationReviewResult(await response.json());
+  };
+
+  const listRepoBindings = async (): Promise<RepoBinding[]> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("REPO_BINDINGS_LIST");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/repo-bindings`
+    );
+    if (response.status === 404) {
+      return [];
+    }
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseRepoBindings(await response.json());
+  };
+
+  const createRepoBinding = async (
+    input: UpsertRepoBindingInput
+  ): Promise<RepoBinding> => {
+    const body = assertUpsertRepoBindingInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("REPO_BINDINGS_CREATE");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/repo-bindings`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const parsed = parseRepoBinding(await response.json());
+    if (!parsed) {
+      throw new Error("Unexpected repository default response");
+    }
+    return parsed;
+  };
+
+  const updateRepoBinding = async (
+    id: string,
+    input: UpsertRepoBindingInput
+  ): Promise<RepoBinding> => {
+    const trimmedId = typeof id === "string" ? id.trim() : "";
+    if (!trimmedId) throw new Error("id is required");
+    const body = assertUpsertRepoBindingInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("REPO_BINDINGS_UPDATE");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/repo-bindings/${encodeURIComponent(trimmedId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const parsed = parseRepoBinding(await response.json());
+    if (!parsed) {
+      throw new Error("Unexpected repository default response");
+    }
+    return parsed;
+  };
+
+  const deleteRepoBinding = async (
+    id: string
+  ): Promise<{ success: boolean }> => {
+    const trimmedId = typeof id === "string" ? id.trim() : "";
+    if (!trimmedId) throw new Error("id is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("REPO_BINDINGS_DELETE");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/repo-bindings/${encodeURIComponent(trimmedId)}`,
+      {
+        method: "DELETE",
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return { success: true };
+  };
+
   const approveAgentProposal = async (
     proposalId: string
   ): Promise<{ id: string; status: string }> => {
@@ -6741,6 +7002,44 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.IMPLEMENTATIONS_CREATE,
     (_event, input: CreateImplementationInput) => createImplementation(input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_CANCEL,
+    (_event, runId: string) => cancelImplementation(runId)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_SUGGEST,
+    (_event, taskId: string, repo?: string) => suggestImplementation(taskId, repo)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_PREFLIGHT,
+    (_event, input: ImplementationPreflightInput) =>
+      preflightImplementation(input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_REVIEW_GET,
+    (_event, runId: string) => getImplementationReview(runId)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_REVIEW,
+    (_event, runId: string, input: ImplementationReviewInput) =>
+      reviewImplementation(runId, input)
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.REPO_BINDINGS_LIST, () =>
+    listRepoBindings()
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REPO_BINDINGS_CREATE,
+    (_event, input: UpsertRepoBindingInput) => createRepoBinding(input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REPO_BINDINGS_UPDATE,
+    (_event, id: string, input: UpsertRepoBindingInput) =>
+      updateRepoBinding(id, input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REPO_BINDINGS_DELETE,
+    (_event, id: string) => deleteRepoBinding(id)
   );
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AGENT_PROPOSALS_APPROVE,

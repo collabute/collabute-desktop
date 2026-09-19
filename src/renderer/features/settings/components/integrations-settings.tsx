@@ -95,6 +95,7 @@ import {
   TEAMS_EVENTS,
 } from "@renderer/lib/analytics/events";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
+import { RepositoryDefaultsSettings } from "./repository-defaults";
 const ORG_ROLES = ["member", "pm", "admin", "owner"] as const;
 const SHOW_GITHUB_INTEGRATION = true;
 
@@ -2202,6 +2203,11 @@ export function IntegrationsSettings({
                 The AI assistant can read repositories, issues, pull requests,
                 files, and Actions. Pull request writes stay with Cursor or Tembo.
               </p>
+              {githubStatus.connected ? (
+                <RepositoryDefaultsSettings
+                  canConfigure={canConfigureOrgIntegrations}
+                />
+              ) : null}
               <IntegrationAccessControl
                 integrationType="github"
                 isConnected={githubStatus.connected}
