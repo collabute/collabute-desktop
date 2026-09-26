@@ -57,6 +57,7 @@ export class LiveCueEngine {
   private actions: DetectedAction[] = [];
   private feedback: LiveCueViewState["feedback"] = null;
   private autoLateJoinShown = false;
+  private catchUpSeq = 0;
   private elapsedSeconds = 0;
   private lastMicSpeechAt: number | null = null;
   private lastSystemSpeechAt: number | null = null;
@@ -120,6 +121,7 @@ export class LiveCueEngine {
     this.actions = [];
     this.feedback = null;
     this.autoLateJoinShown = false;
+    this.catchUpSeq = 0;
     this.elapsedSeconds = 0;
     this.lastMicSpeechAt = null;
     this.lastSystemSpeechAt = null;
@@ -233,7 +235,8 @@ export class LiveCueEngine {
   }
 
   requestCatchUp(): LiveCueViewState {
-    this.enqueue(this.buildLateJoinCue("late_join:request"));
+    this.catchUpSeq += 1;
+    this.enqueue(this.buildLateJoinCue(`late_join:request:${this.catchUpSeq}`));
     this.emit();
     return this.getViewState();
   }

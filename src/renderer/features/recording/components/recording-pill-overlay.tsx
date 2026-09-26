@@ -33,12 +33,6 @@ import {
 } from "@shared/lib/live-cues";
 import { cn } from "@renderer/lib/utils";
 
-const WAVE_BARS = 9;
-const WAVE_BAR = 3;
-const WAVE_GAP = 3;
-const WAVE_MIN = 3;
-const WAVE_MAX = 20;
-const WAVE_SPAN = WAVE_BARS * WAVE_BAR + (WAVE_BARS - 1) * WAVE_GAP;
 const DRAG_THRESHOLD_PX = 5;
 const HOVER_LEAVE_MS = 160;
 const PILL_COLLAPSE_MS = 420;
@@ -50,8 +44,19 @@ const EMPTY_CUE_STATE: LiveCueViewState = {
 };
 
 const PILL_ROOM = {
-  horizontal: { width: 180, height: 48 },
-  vertical: { width: 48, height: 180 },
+  horizontal: { width: 156, height: 64 },
+  vertical: { width: 64, height: 128 },
+} as const;
+
+const PILL_SIZE = {
+  horizontal: {
+    closed: { width: 56, height: 30 },
+    open: { width: 140, height: 60 },
+  },
+  vertical: {
+    closed: { width: 30, height: 56 },
+    open: { width: 60, height: 112 },
+  },
 } as const;
 
 const PILL_SPRING = {
@@ -59,13 +64,6 @@ const PILL_SPRING = {
   stiffness: 520,
   damping: 40,
   mass: 0.72,
-};
-
-const WAVE_SPRING = {
-  type: "spring" as const,
-  stiffness: 380,
-  damping: 32,
-  mass: 0.55,
 };
 
 const PILL_BUTTON =
@@ -163,153 +161,40 @@ function useReportedSurfaceSize(
   }, [report]);
 }
 
-function useMeasuredAxis(axis: "x" | "y"): {
-  ref: (element: HTMLDivElement | null) => void;
-  size: number;
-} {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
-  const [size, setSize] = useState(0);
 
-  useLayoutEffect(() => {
-    if (!node) return;
-    const measure = () => {
-      const next = axis === "y" ? node.scrollHeight : node.scrollWidth;
-      setSize((current) => (current === next ? current : next));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [axis, node]);
-
-  return { ref: setNode, size };
-}
-
-function clampUnit(value: number): number {
-  return Math.max(0, Math.min(1, value));
-}
-
-/** Neighbor blend so real levels read as a wave, not a barcode. */
-function smoothWave(samples: number[]): number[] {
-  return samples.map((sample, index) => {
-    const prev = samples[index - 1] ?? sample;
-    const next = samples[index + 1] ?? sample;
-    return (prev + sample * 2.4 + next) / 4.4;
-  });
-}
-
-function waveLength(sample: number, live: boolean): number {
-  if (!live) return WAVE_MIN;
-  return WAVE_MIN + Math.sqrt(clampUnit(sample)) * (WAVE_MAX - WAVE_MIN);
-}
-
-/** Each bar is a real recent audio sample. Oldest on the left / top. Silence is dots. */
-function useVoiceSamples(live: boolean): number[] {
-  const [samples, setSamples] = useState<number[]>(() =>
-    Array.from({ length: WAVE_BARS }, () => 0)
-  );
-
-  useEffect(() => {
-    if (!live) {
-      setSamples(Array.from({ length: WAVE_BARS }, () => 0));
-      return;
-    }
-
-    const unsub = window.collabute.recording.onAudioLevel((level) => {
-      const next = clampUnit(level);
-      setSamples((prev) => [...prev.slice(1), next]);
-    });
-
-    return unsub;
-  }, [live]);
-
-  return smoothWave(samples);
-}
-
-function VoiceWave({
-  live,
+function DragLine({
   vertical,
-  reduceMotion,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
 }: {
-  live: boolean;
   vertical: boolean;
-  reduceMotion: boolean;
+  onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  const samples = useVoiceSamples(live);
-  const [bloom, setBloom] = useState(false);
-  const spring = reduceMotion ? { duration: 0 } : WAVE_SPRING;
-
-  useEffect(() => {
-    if (!live || reduceMotion) {
-      setBloom(false);
-      return;
-    }
-    setBloom(true);
-    const timer = window.setTimeout(() => setBloom(false), 280);
-    return () => window.clearTimeout(timer);
-  }, [live, reduceMotion]);
-
   return (
-    <motion.span
-      className="relative flex items-center justify-center overflow-hidden"
-      initial={false}
-      animate={
-        live
-          ? vertical
-            ? { width: WAVE_MAX, height: WAVE_SPAN }
-            : { width: WAVE_SPAN, height: WAVE_MAX }
-          : vertical
-            ? { width: 2, height: 36 }
-            : { width: 36, height: 2 }
-      }
-      transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
-      aria-hidden="true"
+    <div
+      className={cn(
+        "relative shrink-0",
+        vertical ? "h-9 w-[2px]" : "h-[2px] w-9"
+      )}
     >
-      <motion.span
-        className="absolute rounded-full bg-white"
-        initial={false}
-        animate={{
-          opacity: live ? 0 : 1,
-          width: vertical ? 2 : 36,
-          height: vertical ? 36 : 2,
-        }}
-        transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
+      <span
+        className="block h-full w-full rounded-full bg-white shadow-[0_0_0_1px_#111]"
+        aria-hidden="true"
       />
-      <motion.span
+      <span
         className={cn(
-          "absolute inset-0 flex items-center justify-center",
-          vertical ? "flex-col" : "flex-row"
+          "absolute cursor-grab active:cursor-grabbing",
+          vertical ? "-inset-x-2 inset-y-0" : "inset-x-0 -inset-y-2"
         )}
-        initial={false}
-        animate={{ opacity: live ? 1 : 0, gap: live ? WAVE_GAP : 0 }}
-        transition={spring}
-      >
-        {samples.map((sample, index) => {
-          const length = waveLength(sample, live);
-          const center = (WAVE_BARS - 1) / 2;
-          return (
-            <motion.span
-              key={index}
-              className="block shrink-0 rounded-full bg-white"
-              initial={false}
-              animate={
-                vertical
-                  ? { width: length, height: WAVE_BAR }
-                  : { height: length, width: WAVE_BAR }
-              }
-              transition={
-                reduceMotion
-                  ? { duration: 0 }
-                  : {
-                      ...WAVE_SPRING,
-                      delay: bloom ? Math.abs(index - center) * 0.02 : 0,
-                    }
-              }
-            />
-          );
-        })}
-      </motion.span>
-    </motion.span>
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
+    </div>
   );
 }
 
@@ -317,7 +202,7 @@ function PillControl({
   index,
   open,
   reduceMotion,
-  vertical,
+  fromBelow,
   children,
   className,
   title,
@@ -328,7 +213,7 @@ function PillControl({
   index: number;
   open: boolean;
   reduceMotion: boolean;
-  vertical: boolean;
+  fromBelow: boolean;
   children: ReactNode;
   className?: string;
   title: string;
@@ -348,8 +233,8 @@ function PillControl({
       animate={{
         opacity: open ? 1 : 0,
         scale: open ? 1 : 0.7,
-        x: vertical ? 0 : open ? 0 : -6,
-        y: vertical ? (open ? 0 : -6) : 0,
+        x: fromBelow ? 0 : open ? 0 : -6,
+        y: fromBelow ? (open ? 0 : -6) : 0,
       }}
       transition={
         reduceMotion
@@ -391,13 +276,10 @@ export function RecordingPillOverlay() {
   const cue = cueState.cue;
   const edge = cueState.edge;
   const vertical = isVerticalRecordingPillEdge(edge);
-  const showWave = hovered && !isPaused;
   const reduceMotion = prefersReducedMotion();
   const surfaceRef = useReportedSurfaceSize(
     room ? (vertical ? PILL_ROOM.vertical : PILL_ROOM.horizontal) : null
   );
-  const controls = useMeasuredAxis(vertical ? "y" : "x");
-
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
@@ -606,6 +488,8 @@ export function RecordingPillOverlay() {
 
   const feedback = localFeedback ?? cueState.feedback;
   const showCatchUp = cueState.canRequestCatchUp && !cue;
+  const pillSize = vertical ? PILL_SIZE.vertical : PILL_SIZE.horizontal;
+  const openHeight = vertical && !showCatchUp ? 88 : pillSize.open.height;
 
   return (
     <div
@@ -628,62 +512,79 @@ export function RecordingPillOverlay() {
       >
         <motion.div
           className={cn(
-            "flex items-center overflow-hidden rounded-full bg-[#111] text-white",
-            vertical ? "flex-col" : "flex-row"
+            "flex items-center overflow-hidden bg-[#111] text-white",
+            vertical ? "justify-start" : "justify-center",
+            edge === "right"
+              ? "flex-row-reverse"
+              : edge === "left"
+                ? "flex-row"
+                : edge === "bottom"
+                  ? "flex-col-reverse"
+                  : "flex-col"
           )}
           initial={false}
-          animate={
-            vertical
-              ? {
-                  paddingLeft: hovered ? 8 : 6,
-                  paddingRight: hovered ? 8 : 6,
-                  paddingTop: hovered ? 12 : 10,
-                  paddingBottom: hovered ? 12 : 10,
-                }
-              : {
-                  paddingLeft: hovered ? 12 : 10,
-                  paddingRight: hovered ? 12 : 10,
-                  paddingTop: hovered ? 8 : 6,
-                  paddingBottom: hovered ? 8 : 6,
-                }
-          }
+          animate={{
+            width: hovered ? pillSize.open.width : pillSize.closed.width,
+            height: hovered ? openHeight : pillSize.closed.height,
+            borderRadius: hovered ? 20 : 15,
+            paddingLeft:
+              edge === "left" ? (hovered ? 10 : 14) : 0,
+            paddingRight:
+              edge === "right" ? (hovered ? 10 : 14) : 0,
+          }}
           transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
-          onPointerDown={onCapsulePointerDown}
-          onPointerMove={onCapsulePointerMove}
-          onPointerUp={onCapsulePointerUp}
-          onPointerCancel={onCapsulePointerUp}
         >
-          <VoiceWave
-            live={showWave}
+          <DragLine
             vertical={vertical}
-            reduceMotion={reduceMotion}
+            onPointerDown={onCapsulePointerDown}
+            onPointerMove={onCapsulePointerMove}
+            onPointerUp={onCapsulePointerUp}
           />
 
           <motion.div
-            className="overflow-hidden"
+            className="shrink-0"
+            aria-hidden="true"
             initial={false}
             animate={
               vertical
-                ? { height: hovered ? controls.size : 0 }
-                : { width: hovered ? controls.size : 0 }
+                ? { width: hovered ? 10 : 0, height: 1 }
+                : { width: 1, height: hovered ? 10 : 0 }
             }
+            transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
+          />
+
+          <motion.div
+            className={cn(
+              "flex shrink-0 items-center justify-center overflow-hidden",
+              vertical ? "h-full" : "w-full"
+            )}
+            initial={false}
+            animate={{
+              width: vertical
+                ? hovered
+                  ? 20
+                  : 0
+                : pillSize.open.width,
+              height: vertical
+                ? openHeight
+                : hovered
+                  ? 28
+                  : 0,
+            }}
             transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
           >
             <div
-              ref={controls.ref}
               className={cn(
-                "flex w-max items-center",
-                vertical ? "flex-col pt-1.5" : "flex-row pl-1.5",
-                hovered ? "pointer-events-auto" : "pointer-events-none"
+                "flex shrink-0 items-center justify-center gap-1",
+                vertical ? "flex-col" : "flex-row py-1"
               )}
-              onPointerDown={(event) => event.stopPropagation()}
             >
               {showCatchUp ? (
                 <PillControl
                   index={0}
                   open={hovered}
                   reduceMotion={reduceMotion}
-                  vertical={vertical}
+                  fromBelow={!vertical}
                   title="What you missed"
                   ariaLabel="What you missed"
                   onClick={() => {
@@ -697,7 +598,7 @@ export function RecordingPillOverlay() {
                 index={showCatchUp ? 1 : 0}
                 open={hovered}
                 reduceMotion={reduceMotion}
-                vertical={vertical}
+                fromBelow={!vertical}
                 title={isPaused ? "Resume recording" : "Pause recording"}
                 onClick={handlePauseResume}
                 disabled={chromeBusy || recording?.status === "starting"}
@@ -712,7 +613,7 @@ export function RecordingPillOverlay() {
                 index={showCatchUp ? 2 : 1}
                 open={hovered}
                 reduceMotion={reduceMotion}
-                vertical={vertical}
+                fromBelow={!vertical}
                 className="text-red-400 hover:text-red-300"
                 title="Stop recording"
                 onClick={handleStop}
@@ -724,7 +625,7 @@ export function RecordingPillOverlay() {
                 index={showCatchUp ? 3 : 2}
                 open={hovered}
                 reduceMotion={reduceMotion}
-                vertical={vertical}
+                fromBelow={!vertical}
                 title="Hide pill for this recording"
                 ariaLabel="Hide pill for this recording"
                 onClick={handleDismissPill}

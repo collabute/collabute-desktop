@@ -1137,22 +1137,24 @@ export function registerIpcHandlers(
   // Update handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_CHECK, async () => {
     try {
-      return await updaterService.checkForUpdates(false);
+      // In-app checks render errors inline; native dialogs are for the menu bar path.
+      return await updaterService.checkForUpdates(true);
     } catch (error) {
       console.error("[Updater] Unexpected check failure:", error);
       return {
         status: "error",
         error: getPublicUpdateError(error),
+        failedAction: "check",
       };
     }
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_DOWNLOAD, async () => {
-    return updaterService.downloadUpdate();
+    return updaterService.downloadUpdate("app");
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_INSTALL, () => {
-    return updaterService.quitAndInstall();
+    return updaterService.quitAndInstall("app");
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_STATUS, () => {

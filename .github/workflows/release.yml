@@ -388,6 +388,7 @@ jobs:
       contents: read
     env:
       COLLABUTE_UPDATE_BASE_URL: ${{ secrets.COLLABUTE_UPDATE_BASE_URL }}
+      RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

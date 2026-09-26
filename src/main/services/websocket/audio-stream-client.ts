@@ -49,6 +49,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private isDestroyed = false;
+  private isSendingPaused = false;
   private forcedAuthRefreshAttempted = false;
   private forceRefreshNextConnect = false;
 
@@ -74,6 +75,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     // This ensures sendChunk() can buffer payloads while connect() is in progress.
     this.config = { ...config, token };
     this.sequenceNumber = 0;
+    this.isSendingPaused = false;
 
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -331,7 +333,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   }
 
   sendChunk(chunkWithData: AudioChunkWithData): void {
-    if (!this.config || this.isDestroyed) {
+    if (!this.config || this.isDestroyed || this.isSendingPaused) {
       return;
     }
 
@@ -366,6 +368,20 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         this.flushBatch();
       }, this.batchInterval);
     }
+  }
+
+  pauseSending(): void {
+    this.isSendingPaused = true;
+    this.chunkQueue = [];
+
+    if (this.batchTimer) {
+      timerRegistry.clearTimeout(this.batchTimer);
+      this.batchTimer = null;
+    }
+  }
+
+  resumeSending(): void {
+    this.isSendingPaused = false;
   }
 
   /**
@@ -468,6 +484,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.socket = null;
     this.config = null;
     this.isConnected = false;
+    this.isSendingPaused = false;
     this.sequenceNumber = 0;
     this.chunkQueue = [];
   }

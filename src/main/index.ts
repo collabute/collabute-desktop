@@ -62,6 +62,7 @@ import {
   type TrayNavigationEvent,
   type UpcomingMeetingContext,
   type UiPreferences,
+  type UpdateStatus,
 } from "../shared/types";
 import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
 import { timerRegistry } from "./utils/timer-registry";
@@ -76,6 +77,7 @@ import {
 } from "./utils/safe-open-external";
 import { parseIntegrationOAuthCompletion } from "./lib/integration-oauth-completion";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
+import { isRecordingActive } from "../shared/lib/is-recording-active";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -84,6 +86,8 @@ const debugCalendarMatching =
   process.env.COLLABUTE_CALENDAR_MATCH_DEBUG === "1";
 
 const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const UPDATE_LAUNCH_CHECK_DELAY_MS = 5_000;
+const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
 const AUTH_REFRESH_QUIT_GRACE_MS = 5000;
 
@@ -182,6 +186,7 @@ class CollabuteApp {
   private trayCalendarEvents: CalendarEvent[] = [];
   private trayCalendarRefreshTimer: NodeJS.Timeout | null = null;
   private trayCalendarRefreshing = false;
+  private updateCheckTimer: NodeJS.Timeout | null = null;
   private isQuitting = false;
   private quitWaitedForRefresh = false;
   private logStream: fs.WriteStream | null = null;
@@ -623,7 +628,7 @@ class CollabuteApp {
         .slice(0, 5),
       updateStatus: {
         status: updateStatus.status,
-        version: updateStatus.version,
+        version: "version" in updateStatus ? updateStatus.version : undefined,
       },
       appVersion,
       preferences,
@@ -3501,43 +3506,50 @@ class CollabuteApp {
       updaterService.setMainWindow(this.mainWindow);
     }
 
-    // Listen for status changes to broadcast to renderer
-    updaterService.on("status-changed", (status) => {
-      if (this.mainWindow) {
+    // Broadcast to the renderer; rebuild the tray only on transitions, not progress ticks.
+    let previousUpdateState: UpdateStatus["status"] = updaterService.getStatus().status;
+    updaterService.on("status-changed", (status: UpdateStatus) => {
+      if (this.mainWindow && !this.mainWindow.isDestroyed()) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.UPDATE_STATUS_CHANGED,
           status
         );
       }
+      if (status.status !== previousUpdateState) {
+        previousUpdateState = status.status;
+        this.rebuildTrayMenu();
+      }
     });
 
-    // Check for updates on startup once the app is settled.
+    updaterService.setInstallGuard(() =>
+      isRecordingActive(this.recordingService.getState().status)
+    );
+
+    // Background checks stay silent; the sidebar surfaces available updates.
     setTimeout(() => {
-      void this.checkForUpdatesOnLaunch();
-    }, 5000);
+      void this.checkForUpdatesSilently();
+    }, UPDATE_LAUNCH_CHECK_DELAY_MS);
+    this.updateCheckTimer = timerRegistry.setInterval(() => {
+      void this.checkForUpdatesSilently();
+    }, UPDATE_CHECK_INTERVAL_MS);
   }
 
-  private async checkForUpdatesOnLaunch(): Promise<void> {
+  private async checkForUpdatesSilently(): Promise<void> {
     try {
-      const status = await updaterService.checkForUpdates(true);
-
-      if (status.status !== "available") {
-        return;
-      }
-
-      const shouldDownload = await updaterService.showUpdateAvailableDialog(
-        status.version
-      );
-
-      if (shouldDownload) {
-        await updaterService.downloadUpdate();
-      }
+      await updaterService.checkForUpdates(true);
     } catch (err) {
-      console.error("[App] Startup update check failed:", err);
+      console.error("[App] Background update check failed:", err);
     }
   }
 
+  /** Menu bar / tray path: keeps native dialogs end to end. */
   private async checkForUpdatesManual(): Promise<void> {
+    const currentStatus = updaterService.getStatus();
+    if (currentStatus.status === "downloaded") {
+      await updaterService.promptInstall(currentStatus.version);
+      return;
+    }
+
     const status = await updaterService.checkForUpdates(false);
 
     if (status.status === "not-available") {
@@ -3548,8 +3560,10 @@ class CollabuteApp {
       );
 
       if (shouldDownload) {
-        await updaterService.downloadUpdate();
+        await updaterService.downloadUpdate("native");
       }
+    } else if (status.status === "downloading") {
+      await updaterService.downloadUpdate("native");
     }
   }
 
@@ -3594,6 +3608,10 @@ class CollabuteApp {
     if (this.trayCalendarRefreshTimer) {
       timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
       this.trayCalendarRefreshTimer = null;
+    }
+    if (this.updateCheckTimer) {
+      timerRegistry.clearInterval(this.updateCheckTimer);
+      this.updateCheckTimer = null;
     }
 
     // Cleanup all services and resources

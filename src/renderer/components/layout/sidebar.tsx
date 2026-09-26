@@ -18,9 +18,8 @@ import { UserAvatar } from "@renderer/components/user-avatar";
 import { cn } from "@renderer/lib/utils";
 import { useFolders } from "@renderer/features/folders/hooks/use-folder-queries";
 import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-queries";
-import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 import { SearchDropdown } from "./search-dropdown";
-import { SidebarUpdateCard } from "./sidebar-update-card";
+import { SidebarUpdateButton } from "./sidebar-update-button";
 import { trackSearchAction } from "@renderer/lib/analytics/helpers";
 import type {
   AuthUser,
@@ -140,15 +139,9 @@ export function Sidebar({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onSearchChange]);
 
-  const { status: updateStatus, download, install } = useUpdateStatus();
-
   // TanStack Query - no props needed
   const { data: folders = [], isLoading: foldersLoading } = useFolders();
   const { data: inboxUnreadCount = 0 } = useInboxUnreadCount();
-
-  const showUpdateBanner = ["available", "downloading", "downloaded"].includes(
-    updateStatus.status
-  );
 
   const getTotalCount = (folder: Folder): number => {
     return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
@@ -425,78 +418,70 @@ export function Sidebar({
           )}
         </div>
 
-        {/* Update card — distinct from integration cards (left accent bar, gradient, update icon) */}
-        {showUpdateBanner && (
-          <div className="px-3 py-2 border-t border-sidebar-border">
-            <SidebarUpdateCard
-              status={updateStatus}
-              onDownload={download}
-              onInstall={install}
-            />
-          </div>
-        )}
-
-        <div className="p-4 border-t border-sidebar-border space-y-3">
-          <div className="flex items-center gap-2">
-            <UserAvatar
-              name={user?.name}
-              email={user?.email ?? ""}
-              image={user?.image}
-              className="h-8 w-8"
-              fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground"
-            />
-            <div className="flex-1 min-w-0">
-              <p className="text-base font-medium text-sidebar-foreground truncate">
-                {user?.name || "User"}
-              </p>
-              <p className="text-sm text-muted-foreground truncate">
-                {user?.email}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onSettingsClick("support")}
-            className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
-          >
-            <HugeiconsIcon icon={CustomerSupportIcon} className="w-4 h-4" />
-            Support
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSettingsClick()}
-            className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
-          >
-            <HugeiconsIcon icon={GearsIcon} className="w-4 h-4" />
-            Settings
-          </button>
-
-          {/* AI Credits */}
-          <div className="bg-sidebar-accent rounded-lg p-3">
-            <div className="flex items-center gap-2 mb-1">
-              <HugeiconsIcon
-                icon={Chat01Icon}
-                className="w-4 h-4 text-muted-foreground"
+        <div className="p-4 border-t border-sidebar-border">
+          <SidebarUpdateButton />
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <UserAvatar
+                name={user?.name}
+                email={user?.email ?? ""}
+                image={user?.image}
+                className="h-8 w-8"
+                fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground"
               />
-              <span className="text-sm text-muted-foreground">AI Credits</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-base font-medium text-sidebar-foreground truncate">
+                  {user?.name || "User"}
+                </p>
+                <p className="text-sm text-muted-foreground truncate">
+                  {user?.email}
+                </p>
+              </div>
             </div>
-            <div className="text-2xl font-semibold text-foreground">
-              {aiCredits}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              credits remaining today
-            </p>
-            <div className="mt-2 h-1.5 bg-sidebar-border rounded-full overflow-hidden">
-              <div
-                className="h-full bg-primary rounded-full transition-all"
-                style={{ width: `${Math.min(100, (aiCredits / 500) * 100)}%` }}
-              />
-            </div>
-            <button className="text-sm text-primary hover:underline mt-2">
-              Invite team to refill
+
+            <button
+              type="button"
+              onClick={() => onSettingsClick("support")}
+              className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
+            >
+              <HugeiconsIcon icon={CustomerSupportIcon} className="w-4 h-4" />
+              Support
             </button>
+
+            <button
+              type="button"
+              onClick={() => onSettingsClick()}
+              className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
+            >
+              <HugeiconsIcon icon={GearsIcon} className="w-4 h-4" />
+              Settings
+            </button>
+
+            {/* AI Credits */}
+            <div className="bg-sidebar-accent rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-1">
+                <HugeiconsIcon
+                  icon={Chat01Icon}
+                  className="w-4 h-4 text-muted-foreground"
+                />
+                <span className="text-sm text-muted-foreground">AI Credits</span>
+              </div>
+              <div className="text-2xl font-semibold text-foreground">
+                {aiCredits}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                credits remaining today
+              </p>
+              <div className="mt-2 h-1.5 bg-sidebar-border rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-primary rounded-full transition-all"
+                  style={{ width: `${Math.min(100, (aiCredits / 500) * 100)}%` }}
+                />
+              </div>
+              <button className="text-sm text-primary hover:underline mt-2">
+                Invite team to refill
+              </button>
+            </div>
           </div>
         </div>
       </aside>

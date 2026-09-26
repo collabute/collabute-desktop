@@ -281,6 +281,7 @@ export type UpdateErrorCode =
   | "configuration"
   | "integrity"
   | "network"
+  | "recording-active"
   | "timeout"
   | "unknown";
 
@@ -289,14 +290,23 @@ export interface UpdateError {
   message: string;
 }
 
+export type UpdateAction = "check" | "download" | "install";
+
 export type UpdateStatus =
   | { status: "idle" }
   | { status: "checking" }
   | { status: "available"; version: string }
   | { status: "not-available"; version?: string }
-  | { status: "downloading"; progress: number; version?: string }
+  | {
+      status: "downloading";
+      progress: number;
+      transferredBytes: number;
+      totalBytes: number;
+      bytesPerSecond: number;
+      version?: string;
+    }
   | { status: "downloaded"; version: string }
-  | { status: "error"; error: UpdateError };
+  | { status: "error"; error: UpdateError; failedAction: UpdateAction };
 
 export type UpdateActionResult =
   | { success: true }

@@ -1,11 +1,13 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { ArrowDown01Icon, ArrowUp01Icon, CheckmarkCircle01Icon, NineCircleIcon, RotateClockwiseIcon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, ArrowDown01Icon, ArrowUp01Icon, CheckmarkCircle01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { Badge } from "@renderer/components/ui/badge";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { cn } from "@renderer/lib/utils";
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
+import { useIsRecording } from "@renderer/features/recording/hooks/use-is-recording";
+import { UpdateProgress, getDownloadPercent } from "./update-progress";
 
 const openMojiUrl = "https://openmoji.org/";
 
@@ -19,6 +21,7 @@ export function AboutSettings() {
   const [version, setVersion] = useState<string>("—");
   const [isChecking, setIsChecking] = useState(false);
   const { status, check, download, install } = useUpdateStatus();
+  const isRecording = useIsRecording();
 
   useEffect(() => {
     let isMounted = true;
@@ -69,7 +72,7 @@ export function AboutSettings() {
         return {
           label: "Update error",
           className: "bg-destructive/15 text-destructive border-0",
-          icon: <HugeiconsIcon icon={NineCircleIcon} className="h-3 w-3" />,
+          icon: <HugeiconsIcon icon={AlertCircleIcon} className="h-3 w-3" />,
         };
       case "not-available":
         return {
@@ -83,8 +86,6 @@ export function AboutSettings() {
         };
     }
   }, [status.status]);
-
-  const progress = Math.min(100, Math.max(0, status.progress ?? 0));
 
   const handleCheck = useCallback(async () => {
     setIsChecking(true);
@@ -145,7 +146,7 @@ export function AboutSettings() {
                     : status.status === "downloaded"
                       ? "Restart to finish installing the update."
                       : status.status === "downloading"
-                        ? "Download in progress. You can keep working."
+                        ? `${getDownloadPercent(status)}% downloaded. You can keep working.`
                         : "Check for updates when you want the latest features."}
                 </span>
               </div>
@@ -156,11 +157,14 @@ export function AboutSettings() {
                 disabled={isChecking || status.status === "checking"}
                 className="gap-1.5"
               >
-                <HugeiconsIcon icon={RotateClockwiseIcon} className={cn(
-                                                  "h-3.5 w-3.5",
-                                                  (isChecking || status.status === "checking") &&
-                                                    "animate-spin"
-                                                )} />
+                <HugeiconsIcon
+                  icon={RefreshIcon}
+                  className={cn(
+                    "h-3.5 w-3.5",
+                    (isChecking || status.status === "checking") &&
+                      "animate-spin motion-reduce:animate-none"
+                  )}
+                />
                 Check
               </Button>
             </div>
@@ -177,30 +181,21 @@ export function AboutSettings() {
               </div>
             )}
 
-            {status.status === "downloading" && (
-              <div className="space-y-2">
-                <div className="h-1.5 bg-border rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary rounded-full transition-all"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{progress.toFixed(0)}% complete</span>
-                  <span>
-                    {status.version ? `v${status.version}` : "Preparing"}
-                  </span>
-                </div>
-              </div>
-            )}
+            {status.status === "downloading" && <UpdateProgress status={status} />}
 
             {status.status === "downloaded" && (
               <div className="flex items-center justify-between gap-3">
                 <span className="text-xs text-muted-foreground">
-                  Update downloaded{" "}
-                  {status.version ? `(${status.version})` : ""}
+                  {isRecording
+                    ? "Available after your recording ends"
+                    : `Update downloaded${status.version ? ` (${status.version})` : ""}`}
                 </span>
-                <Button size="sm" onClick={install} className="gap-1.5">
+                <Button
+                  size="sm"
+                  onClick={install}
+                  disabled={isRecording}
+                  className="gap-1.5"
+                >
                   <HugeiconsIcon icon={ArrowUp01Icon} className="h-3.5 w-3.5" />
                   Restart to update
                 </Button>
@@ -208,12 +203,19 @@ export function AboutSettings() {
             )}
 
             {status.status === "error" && (
-              <div className="flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
-                <HugeiconsIcon icon={NineCircleIcon} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>
-                  Update check failed.{" "}
-                  {status.error ? `Details: ${status.error}` : ""}
-                </span>
+              <div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
+                <HugeiconsIcon icon={AlertCircleIcon} className="h-3.5 w-3.5 shrink-0" />
+                <span className="flex-1">{status.error.message}</span>
+                {status.failedAction !== "check" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={status.failedAction === "install" ? install : download}
+                    disabled={status.failedAction === "install" && isRecording}
+                  >
+                    Retry
+                  </Button>
+                )}
               </div>
             )}
           </CardContent>

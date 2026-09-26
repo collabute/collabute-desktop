@@ -6,10 +6,13 @@ import { join } from "node:path";
 
 const envName = process.argv[2];
 const expected = (process.argv[3] ?? "all").toLowerCase();
+const expectedVersion =
+  (process.argv[4] ?? process.env.RELEASE_VERSION)?.trim() || null;
+const MANIFEST_RETRY_DELAYS_MS = [0, 5_000, 10_000, 20_000, 30_000] as const;
 
 if (!envName) {
   console.error(
-    "Usage: bun run scripts/verify-release.ts <environment> [all|mac|win]"
+    "Usage: bun run scripts/verify-release.ts <environment> [all|mac|win] [version]"
   );
   process.exit(1);
 }
@@ -65,6 +68,11 @@ function extractPath(manifest: string): string | null {
   return match[1].trim().replace(/^['"]|['"]$/g, "");
 }
 
+function extractVersion(manifest: string): string | null {
+  const match = manifest.match(/^version:\s*(.+)$/m);
+  return match?.[1]?.trim().replace(/^['"]|['"]$/g, "") ?? null;
+}
+
 function extractSha512(manifest: string): string | null {
   const filesSectionMatch = manifest.match(
     /^files:\s*\n(?:.*\n)*?\s+sha512:\s*(.+)$/m
@@ -117,14 +125,36 @@ function extractFilesList(manifest: string): ManifestFileEntry[] {
   return entries;
 }
 
-async function assertUrl(url: string, label: string): Promise<string> {
-  const response = await fetch(`${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`, {
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(`${label} not found (${response.status}): ${url}`);
+async function readManifest(url: string, label: string): Promise<string> {
+  for (const [attempt, delayMs] of MANIFEST_RETRY_DELAYS_MS.entries()) {
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) {
+      if (attempt === MANIFEST_RETRY_DELAYS_MS.length - 1) {
+        throw new Error(
+          `${label} not found (${response.status}): ${url}`
+        );
+      }
+      continue;
+    }
+
+    const manifest = await response.text();
+    const publishedVersion = extractVersion(manifest);
+    if (!expectedVersion || publishedVersion === expectedVersion) {
+      return manifest;
+    }
+
+    if (attempt === MANIFEST_RETRY_DELAYS_MS.length - 1) {
+      throw new Error(
+        `${label} version mismatch: expected ${expectedVersion}, received ${publishedVersion ?? "missing"}`
+      );
+    }
   }
-  return response.text();
+
+  throw new Error(`${label} could not be verified`);
 }
 
 async function verifyArtifactHash(
@@ -133,10 +163,7 @@ async function verifyArtifactHash(
   expectedSize: number,
   label: string
 ): Promise<void> {
-  const response = await fetch(
-    `${artifactUrl}${artifactUrl.includes("?") ? "&" : "?"}t=${Date.now()}`,
-    { cache: "no-store" }
-  );
+  const response = await fetch(artifactUrl, { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`${label} artifact not found (${response.status}): ${artifactUrl}`);
   }
@@ -167,7 +194,7 @@ console.log(`Verifying release at ${releaseBaseUrl}`);
 
 if (verifyMac) {
   const manifestUrl = `${releaseBaseUrl}/latest-mac.yml`;
-  const manifest = await assertUrl(manifestUrl, "macOS manifest");
+  const manifest = await readManifest(manifestUrl, "macOS manifest");
   const fileEntries = extractFilesList(manifest);
   if (fileEntries.length === 0) {
     throw new Error(`Could not read any files: entries from ${manifestUrl}`);
@@ -187,7 +214,7 @@ if (verifyMac) {
 
 if (verifyWin) {
   const manifestUrl = `${releaseBaseUrl}/latest.yml`;
-  const manifest = await assertUrl(manifestUrl, "Windows manifest");
+  const manifest = await readManifest(manifestUrl, "Windows manifest");
   const pathValue = extractPath(manifest);
   const expectedSha512 = extractSha512(manifest);
   const expectedSize = extractSize(manifest);

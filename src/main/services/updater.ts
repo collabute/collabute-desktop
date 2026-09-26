@@ -3,7 +3,21 @@ import { app, BrowserWindow, dialog } from "electron";
 import { EventEmitter } from "events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { UpdateStatus } from "../../shared/types";
+import type {
+  UpdateAction,
+  UpdateActionResult,
+  UpdateError,
+  UpdateStatus,
+} from "../../shared/types";
+import {
+  createPublicUpdateError,
+  getPublicUpdateError,
+} from "../lib/get-public-update-error";
+
+/** Where an update action was started; native sources get native dialogs. */
+export type UpdateSource = "app" | "native";
+
+const PROGRESS_EMIT_INTERVAL_MS = 250;
 
 const BUILD_TIME_ENV = {
   COLLABUTE_UPDATE_URL: process.env.COLLABUTE_UPDATE_URL,
@@ -24,6 +38,12 @@ export class UpdaterService extends EventEmitter {
   private isInstallInProgress = false;
   private configuredUpdateUrl: string | null = null;
   private hasRuntimeUpdateConfig = false;
+  private lastHandledUpdaterError: Error | null = null;
+  private activeAction: UpdateAction = "check";
+  private downloadSource: UpdateSource = "app";
+  private availableVersion: string | null = null;
+  private lastProgressEmitAt = 0;
+  private isInstallBlocked: () => boolean = () => false;
 
   constructor() {
     super();
@@ -31,14 +51,18 @@ export class UpdaterService extends EventEmitter {
   }
 
   private setupAutoUpdater(): void {
-    this.configuredUpdateUrl = this.resolveUpdateUrl();
+    try {
+      this.configuredUpdateUrl = this.resolveUpdateUrl();
 
-    if (this.configuredUpdateUrl) {
-      this.applyUpdateUrl(this.configuredUpdateUrl);
-    } else {
-      console.warn(
-        "[Updater] Feed URL is not configured. Set COLLABUTE_UPDATE_BASE_URL or COLLABUTE_UPDATE_URL."
-      );
+      if (this.configuredUpdateUrl) {
+        this.applyUpdateUrl(this.configuredUpdateUrl);
+      } else {
+        console.warn(
+          "[Updater] Feed URL is not configured. Set COLLABUTE_UPDATE_BASE_URL or COLLABUTE_UPDATE_URL."
+        );
+      }
+    } catch (error) {
+      this.reportUpdaterError(error, "check");
     }
 
     // Don't auto-download - let user decide
@@ -57,11 +81,15 @@ export class UpdaterService extends EventEmitter {
     // Event handlers
     autoUpdater.on("checking-for-update", () => {
       console.log("[Updater] Checking for updates...");
-      this.updateStatus({ status: "checking" });
+      // Keep a known update visible while background checks re-run.
+      if (this.status.status !== "available") {
+        this.updateStatus({ status: "checking" });
+      }
     });
 
     autoUpdater.on("update-available", (info: UpdateInfo) => {
       console.log("[Updater] Update available:", info.version);
+      this.availableVersion = info.version;
       this.updateStatus({
         status: "available",
         version: info.version,
@@ -79,12 +107,20 @@ export class UpdaterService extends EventEmitter {
     });
 
     autoUpdater.on("download-progress", (progress: ProgressInfo) => {
-      console.log(
-        `[Updater] Download progress: ${progress.percent.toFixed(1)}%`
-      );
+      const now = Date.now();
+      const isComplete = progress.percent >= 100;
+      if (!isComplete && now - this.lastProgressEmitAt < PROGRESS_EMIT_INTERVAL_MS) {
+        return;
+      }
+      this.lastProgressEmitAt = now;
+
       this.updateStatus({
         status: "downloading",
         progress: progress.percent,
+        transferredBytes: progress.transferred,
+        totalBytes: progress.total,
+        bytesPerSecond: progress.bytesPerSecond,
+        version: this.availableVersion ?? undefined,
       });
       this.emit("download-progress", progress);
     });
@@ -96,25 +132,71 @@ export class UpdaterService extends EventEmitter {
         version: info.version,
       });
       this.emit("update-downloaded", info);
-      this.promptInstall(info);
+      if (this.downloadSource === "native") {
+        void this.promptInstall(info.version);
+      }
     });
 
     autoUpdater.on("error", (error: Error) => {
-      console.error("[Updater] Error:", error.message);
-      this.updateStatus({
-        status: "error",
-        error: error.message,
-      });
-      this.emit("error", error);
+      // macOS reports install failures asynchronously (Squirrel).
+      if (this.activeAction === "install") {
+        this.isInstallInProgress = false;
+      }
+      this.reportUpdaterError(error, this.activeAction);
     });
   }
 
-  private updateStatus(newStatus: Partial<UpdateStatus>): void {
-    this.status = { ...this.status, ...newStatus };
+  private updateStatus(newStatus: UpdateStatus): void {
+    this.status = newStatus;
+    if (newStatus.status !== "error") {
+      this.lastHandledUpdaterError = null;
+    }
     this.emit("status-changed", this.status);
   }
 
-  private async promptInstall(info: UpdateInfo): Promise<void> {
+  private reportUpdaterError(
+    error: unknown,
+    failedAction: UpdateAction
+  ): Extract<UpdateStatus, { status: "error" }> {
+    const normalizedError =
+      error instanceof Error ? error : new Error("Unknown updater error");
+
+    if (
+      normalizedError === this.lastHandledUpdaterError &&
+      this.status.status === "error"
+    ) {
+      return this.status;
+    }
+
+    console.error("[Updater] Error:", normalizedError);
+    this.lastHandledUpdaterError = normalizedError;
+
+    const nextStatus = {
+      status: "error",
+      error: getPublicUpdateError(normalizedError),
+      failedAction,
+    } satisfies UpdateStatus;
+    this.updateStatus(nextStatus);
+    return nextStatus;
+  }
+
+  private showUpdateErrorDialog(error: UpdateError): void {
+    const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
+    void dialog
+      .showMessageBox(window ?? (undefined as never), {
+        type: "error",
+        title: "Update Failed",
+        message: error.message,
+      })
+      .catch((dialogError) => {
+        console.error("[Updater] Failed to show error dialog:", dialogError);
+      });
+  }
+
+  /**
+   * Native "Restart now / Later" prompt, used only by the menu bar and tray path.
+   */
+  async promptInstall(version: string): Promise<void> {
     const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
 
     const { response } = await dialog.showMessageBox(
@@ -122,7 +204,7 @@ export class UpdaterService extends EventEmitter {
       {
         type: "info",
         title: "Update Ready",
-        message: `Version ${info.version} has been downloaded.`,
+        message: `Version ${version} has been downloaded.`,
         detail: "The update will be installed when you restart Collabute.",
         buttons: ["Restart Now", "Later"],
         defaultId: 0,
@@ -131,7 +213,7 @@ export class UpdaterService extends EventEmitter {
     );
 
     if (response === 0) {
-      this.quitAndInstall();
+      this.quitAndInstall("native");
     }
   }
 
@@ -140,6 +222,13 @@ export class UpdaterService extends EventEmitter {
    */
   setMainWindow(window: BrowserWindow): void {
     this.mainWindow = window;
+  }
+
+  /**
+   * Blocks installs while `isBlocked` returns true (e.g. an active recording).
+   */
+  setInstallGuard(isBlocked: () => boolean): void {
+    this.isInstallBlocked = isBlocked;
   }
 
   private static readonly CHECK_TIMEOUT_MS = 30_000;
@@ -243,26 +332,44 @@ export class UpdaterService extends EventEmitter {
    * Check for updates (can be called manually or on startup)
    */
   async checkForUpdates(silent = false): Promise<UpdateStatus> {
-    const updateUrl = this.resolveUpdateUrl();
+    // A re-check would reset in-flight or finished download state.
     if (
-      updateUrl &&
-      (updateUrl !== this.configuredUpdateUrl || !this.hasRuntimeUpdateConfig)
+      this.status.status === "downloading" ||
+      this.status.status === "downloaded"
     ) {
-      this.applyUpdateUrl(updateUrl);
-    }
-
-    if (!updateUrl) {
-      const message =
-        "Update URL not configured. Set COLLABUTE_UPDATE_BASE_URL or COLLABUTE_UPDATE_URL.";
-      console.log("[Updater] No update URL configured, skipping check");
-      this.updateStatus({ status: "error", error: message });
       return this.status;
     }
 
+    this.activeAction = "check";
+    let updateUrl: string | null;
+    try {
+      updateUrl = this.resolveUpdateUrl();
+      if (
+        updateUrl &&
+        (updateUrl !== this.configuredUpdateUrl || !this.hasRuntimeUpdateConfig)
+      ) {
+        this.applyUpdateUrl(updateUrl);
+      }
+    } catch (error) {
+      const status = this.reportUpdaterError(error, "check");
+      if (!silent) {
+        this.showUpdateErrorDialog(status.error);
+      }
+      return status;
+    }
+
+    if (!updateUrl) {
+      return this.reportUpdaterError(
+        new Error(
+          "Update URL not configured. Set COLLABUTE_UPDATE_BASE_URL or COLLABUTE_UPDATE_URL."
+        ),
+        "check"
+      );
+    }
+
     if (!app.isPackaged) {
-      const message = "Updates are disabled in development builds";
-      console.log(`[Updater] ${message}`);
-      this.updateStatus({ status: "not-available", error: message });
+      console.log("[Updater] Updates are disabled in development builds");
+      this.updateStatus({ status: "not-available" });
       return this.status;
     }
 
@@ -285,29 +392,18 @@ export class UpdaterService extends EventEmitter {
         resolve(nextStatus);
       };
 
-      const handleError = async (error: Error) => {
-        const errorMessage =
-          error instanceof Error ? error.message : "Unknown error";
-        console.error("[Updater] Check failed:", errorMessage);
-        this.updateStatus({ status: "error", error: errorMessage });
-
+      const handleError = (error: unknown) => {
+        const nextStatus = this.reportUpdaterError(error, "check");
+        resolveStatus(nextStatus);
         if (!silent) {
-          const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
-          await dialog.showMessageBox(window ?? (undefined as never), {
-            type: "error",
-            title: "Update Check Failed",
-            message: "Could not check for updates.",
-            detail: errorMessage,
-          });
+          this.showUpdateErrorDialog(nextStatus.error);
         }
-
-        resolveStatus(this.status);
       };
 
       const onAvailable = () => resolveStatus(this.status);
       const onNotAvailable = () => resolveStatus(this.status);
       const onError = (error: Error) => {
-        void handleError(error);
+        handleError(error);
       };
 
       autoUpdater.once("update-available", onAvailable);
@@ -316,43 +412,79 @@ export class UpdaterService extends EventEmitter {
 
       const timeoutId = setTimeout(() => {
         if (isResolved) return;
-        console.warn(
-          "[Updater] Check timed out after",
-          UpdaterService.CHECK_TIMEOUT_MS,
-          "ms"
+        handleError(
+          new Error(
+            `Update check timed out after ${UpdaterService.CHECK_TIMEOUT_MS}ms`
+          )
         );
-        this.updateStatus({
-          status: "error",
-          error: "Update check timed out. Please check your connection.",
-        });
-        resolveStatus(this.status);
       }, UpdaterService.CHECK_TIMEOUT_MS);
 
       autoUpdater.checkForUpdates().catch((error) => {
         if (isResolved) return;
-        const normalizedError =
-          error instanceof Error ? error : new Error("Unknown error");
-        void handleError(normalizedError);
+        handleError(error);
       });
     });
   }
 
   /**
-   * Download the available update
+   * Download the available update. Safe to call repeatedly: joins an
+   * in-flight download and no-ops once the update is downloaded.
    */
-  async downloadUpdate(): Promise<void> {
+  async downloadUpdate(source: UpdateSource): Promise<UpdateActionResult> {
+    if (this.status.status === "downloaded") {
+      return { success: true };
+    }
+    if (this.status.status === "downloading") {
+      if (source === "native") this.downloadSource = "native";
+      return { success: true };
+    }
+
     console.log("[Updater] Starting download...");
-    await autoUpdater.downloadUpdate();
+    this.activeAction = "download";
+    this.downloadSource = source;
+    this.lastProgressEmitAt = 0;
+    this.updateStatus({
+      status: "downloading",
+      progress: 0,
+      transferredBytes: 0,
+      totalBytes: 0,
+      bytesPerSecond: 0,
+      version: this.availableVersion ?? undefined,
+    });
+
+    try {
+      await autoUpdater.downloadUpdate();
+      return { success: true };
+    } catch (error) {
+      const status = this.reportUpdaterError(error, "download");
+      if (source === "native") this.showUpdateErrorDialog(status.error);
+      return { success: false, error: status.error };
+    }
   }
 
   /**
    * Quit and install the downloaded update.
    * isForceRunAfter: true ensures the app relaunches after install (fixes macOS restart not happening).
    */
-  quitAndInstall(): void {
-    this.isInstallInProgress = true;
-    console.log("[Updater] Quitting and installing update...");
-    autoUpdater.quitAndInstall(false, true);
+  quitAndInstall(source: UpdateSource): UpdateActionResult {
+    if (this.isInstallBlocked()) {
+      const error = createPublicUpdateError("recording-active");
+      if (source === "native") this.showUpdateErrorDialog(error);
+      return { success: false, error };
+    }
+
+    try {
+      this.activeAction = "install";
+      this.isInstallInProgress = true;
+      console.log("[Updater] Quitting and installing update...");
+      autoUpdater.quitAndInstall(false, true);
+      return { success: true };
+    } catch (error) {
+      this.isInstallInProgress = false;
+      const status = this.reportUpdaterError(error, "install");
+      if (source === "native") this.showUpdateErrorDialog(status.error);
+      return { success: false, error: status.error };
+    }
   }
 
   /**

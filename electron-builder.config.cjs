@@ -97,7 +97,7 @@ module.exports = {
   mac: {
     category: "public.app-category.productivity",
     icon: "assets/icons/app-icon.icns",
-    artifactName: "Collabute-macOS-${arch}.${ext}",
+    artifactName: "Collabute-macOS-${arch}-${version}.${ext}",
     target: ["dmg", "zip"],
     hardenedRuntime: true,
     entitlements: "entitlements.mac.plist",

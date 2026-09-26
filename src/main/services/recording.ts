@@ -529,7 +529,10 @@ export class RecordingService {
     }
 
     this.stopTimer();
-    this.updateState({ status: "paused", isPaused: true });
+    this.streamClient?.pauseSending();
+    this.resetSourceAudioLevel();
+    this.updateState({ status: "paused", isPaused: true, audioLevel: 0 });
+    this.broadcastAudioLevel(0);
 
     return { success: true };
   }
@@ -544,6 +547,7 @@ export class RecordingService {
     }
 
     this.updateState({ status: "recording", isPaused: false });
+    this.streamClient?.resumeSending();
     this.startTimer();
 
     return { success: true };
@@ -658,6 +662,13 @@ export class RecordingService {
   // --- Audio processing ---
 
   private handleAudioChunk(chunkWithData: AudioChunkWithData): void {
+    if (
+      this.state.status !== "starting" &&
+      this.state.status !== "recording"
+    ) {
+      return;
+    }
+
     const { rms, peak } = analyzePcmFloat32(chunkWithData.data);
     const rmsLevel = scaledRmsLevel(rms);
     this.updateAudioLevel(peak, chunkWithData.chunk.source);
