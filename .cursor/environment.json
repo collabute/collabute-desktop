@@ -1,0 +1,10 @@
+{
+  "name": "Collabute Desktop",
+  "install": "bash .cursor/install.sh",
+  "terminals": [
+    {
+      "name": "collabute-dev",
+      "command": "ELECTRON_DISABLE_SANDBOX=1 DISPLAY=${DISPLAY:-:1} bun run dev:develop"
+    }
+  ]
+}
