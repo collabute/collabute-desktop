@@ -27,6 +27,7 @@ import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meet
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
+import { MeetingNotesChatInput } from "./meeting-notes-chat-input";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
 import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
@@ -45,7 +46,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "@renderer/features/memory/components";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
-import { MeetingNotesPanel } from "./meeting-notes-panel";
+import { MeetingNotesColumn } from "./meeting-notes-column";
+import { useMeetingNotesChat } from "@renderer/features/meetings/hooks/use-meeting-notes-chat";
 import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import { MeetingSmartActions } from "./meeting-smart-actions";
 import { DeleteMeetingDialog } from "./delete-meeting-dialog";
@@ -296,6 +298,13 @@ export const MeetingDetail = memo(
       useMeetingTranscript(meetingId, meeting);
     const liveSegments = useLiveMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
+    const notesChat = useMeetingNotesChat(meetingId);
+    const [askQuote, setAskQuote] = useState({ text: "", nonce: 0 });
+    const [askMeetingId, setAskMeetingId] = useState(meetingId);
+    if (askMeetingId !== meetingId) {
+      setAskMeetingId(meetingId);
+      setAskQuote({ text: "", nonce: 0 });
+    }
     const { data: internalShares = [] } = useMeetingInternalShares(meetingId);
     const { data: meetingConnections } = useMeetingConnections(meetingId);
     const { data: linearStatus } = useLinearStatus();
@@ -1344,6 +1353,15 @@ export const MeetingDetail = memo(
         }),
       [activeMeetingChatAction, chatMessages, isChatLoading]
     );
+    const handleAskAgent = useCallback((selection: string) => {
+      const quoted = selection
+        .trim()
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n");
+      setAskQuote({ text: `${quoted}\n\n`, nonce: Date.now() });
+    }, []);
+
     const handleMeetingFollowUp = useCallback(
       (text: string) => {
         void handleSend(text);
@@ -2283,10 +2301,17 @@ export const MeetingDetail = memo(
                 {splitNotesTranscript ? (
                   <div className={MEETING_DETAIL_SHELL_CLASS}>
                     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
-                      <MeetingNotesPanel
+                      <MeetingNotesColumn
                         meetingId={meetingId}
+                        calendarEventId={
+                          activeUpcomingContext?.calendarEventId ?? null
+                        }
+                        messages={notesChat.messages}
+                        currentUserName={currentUserName}
+                        onAsk={handleAskAgent}
                         className={panelHeightClass}
                         onFirstEdit={handleFirstNoteEdit}
+                        showTitle
                       />
                       <div className={MEETING_DETAIL_CONTENT_CLASS}>
                         {transcriptPanel}
@@ -2451,11 +2476,16 @@ export const MeetingDetail = memo(
                             />
                           </div>
                         ) : null}
-                        <MeetingNotesPanel
+                        <MeetingNotesColumn
                           meetingId={meetingId}
+                          calendarEventId={
+                            activeUpcomingContext?.calendarEventId ?? null
+                          }
+                          messages={notesChat.messages}
+                          currentUserName={currentUserName}
+                          onAsk={handleAskAgent}
                           className={panelHeightClass}
                           onFirstEdit={handleFirstNoteEdit}
-                          showTitle={false}
                         />
                       </div>
                     )}
@@ -2531,31 +2561,46 @@ export const MeetingDetail = memo(
 
           {/* Universal input - sticky at bottom */}
           <footer className="shrink-0 min-h-[72px]">
-            <EnhancedChatInput
-              className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
-              isLoading={isChatLoading}
-              onSend={handleSend}
-              recording={isLiveRecording ? recording : undefined}
-              onStartRecording={isLiveRecording ? onStartRecording : undefined}
-              onStopRecording={isLiveRecording ? onStopRecording : undefined}
-              contextType="meeting"
-              meetingId={meetingId}
-              showRecording={isLiveRecording}
-              showAttachments
-              showCommands
-              showSuggestions={false}
-              showSpeechInput
-              showFooterHints={false}
-              placeholder="Ask about this meeting..."
-              topContent={
-                activeTab === "ai" ? (
-                  <FollowUpChips
-                    suggestions={meetingFollowUpSuggestions}
-                    onSelect={handleMeetingFollowUp}
-                  />
-                ) : null
-              }
-            />
+            {splitNotesTranscript || activeTab === "notes" ? (
+              <MeetingNotesChatInput
+                key={meetingId}
+                className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
+                isLoading={notesChat.isLoading}
+                onSend={(message) => void notesChat.send(message)}
+                onStop={notesChat.stop}
+                prefillMessage={askQuote.text}
+                prefillNonce={askQuote.nonce}
+                recording={isLiveRecording ? recording : undefined}
+                onStartRecording={isLiveRecording ? onStartRecording : undefined}
+                onStopRecording={isLiveRecording ? onStopRecording : undefined}
+              />
+            ) : (
+              <EnhancedChatInput
+                className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
+                isLoading={isChatLoading}
+                onSend={handleSend}
+                recording={isLiveRecording ? recording : undefined}
+                onStartRecording={isLiveRecording ? onStartRecording : undefined}
+                onStopRecording={isLiveRecording ? onStopRecording : undefined}
+                contextType="meeting"
+                meetingId={meetingId}
+                showRecording={isLiveRecording}
+                showAttachments
+                showCommands
+                showSuggestions={false}
+                showSpeechInput
+                showFooterHints={false}
+                placeholder="Ask about this meeting..."
+                topContent={
+                  activeTab === "ai" ? (
+                    <FollowUpChips
+                      suggestions={meetingFollowUpSuggestions}
+                      onSelect={handleMeetingFollowUp}
+                    />
+                  ) : null
+                }
+              />
+            )}
           </footer>
         </div>
       </div>

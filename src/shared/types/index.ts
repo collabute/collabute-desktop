@@ -694,6 +694,23 @@ export interface EnsureMeetingFromCalendarEventResponse {
   meetingId: string;
 }
 
+export interface MeetingPrepSubject {
+  kind: "person" | "company";
+  label: string;
+  domain: string | null;
+}
+
+export interface MeetingPrepReport {
+  id: string;
+  calendarEventId: string;
+  meetingId: string | null;
+  mode: "question" | "report";
+  imessage: string;
+  note: string;
+  subjects: MeetingPrepSubject[];
+  createdAt: string;
+}
+
 export interface UpcomingMeetingContext {
   meetingId: string;
   calendarEventId?: string;
@@ -1346,6 +1363,7 @@ export const IPC_CHANNELS = {
   MEETINGS_DELETE: "meetings:delete",
   MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
   MEETINGS_GET_MESSAGES: "meetings:get-messages",
+  MEETINGS_GET_PREP_REPORT: "meetings:get-prep-report",
   MEETINGS_GET_NOTES: "meetings:get-notes",
   MEETINGS_SAVE_NOTES: "meetings:save-notes",
   MEETINGS_SYNC_NOTES: "meetings:sync-notes",

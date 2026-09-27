@@ -52,6 +52,7 @@ import type {
   MeetingDetail,
   MeetingTranscriptResponse,
   MeetingNotes,
+  MeetingPrepReport,
   SaveMeetingNotesRequest,
   EnsureMeetingFromCalendarEventRequest,
   EnsureMeetingFromCalendarEventResponse,
@@ -487,6 +488,10 @@ export interface CollabuteAPI {
         createdAt: string;
       }>;
     }>;
+    getPrepReport: (request: {
+      meetingId?: string;
+      calendarEventId?: string;
+    }) => Promise<MeetingPrepReport | null>;
     regenerateSummary: (
       meetingId: string
     ) => Promise<{ success: boolean; summary: string }>;
