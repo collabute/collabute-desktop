@@ -835,6 +835,12 @@ const collabuteAPI = {
       }>;
     }> => ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_MESSAGES, meetingId),
 
+    getPrepReport: (request: {
+      meetingId?: string;
+      calendarEventId?: string;
+    }): Promise<import("../shared/types").MeetingPrepReport | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_PREP_REPORT, request),
+
     regenerateSummary: (
       meetingId: string
     ): Promise<{ success: boolean; summary: string }> =>

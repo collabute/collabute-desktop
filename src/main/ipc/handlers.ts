@@ -1,4 +1,5 @@
 import { registerDocumentHandlers } from "./documents";
+import { readPrepReportResponse } from "./prep-report-fetch";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -30,6 +31,7 @@ import type {
   MeetingDetail,
   MeetingTranscriptResponse,
   MeetingNotes,
+  MeetingPrepReport,
   MeetingSource,
   SaveMeetingNotesRequest,
   EnsureMeetingFromCalendarEventRequest,
@@ -1784,6 +1786,44 @@ export function registerIpcHandlers(
           createdAt: string;
         }>;
       };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_GET_PREP_REPORT,
+    async (
+      _,
+      request: { meetingId?: string; calendarEventId?: string }
+    ): Promise<MeetingPrepReport | null> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+
+      if (isOffline()) {
+        warnOffline("MEETINGS_GET_PREP_REPORT");
+        throw new Error("Offline");
+      }
+
+      const load = async (url: string): Promise<MeetingPrepReport | null> => {
+        const response = await fetchWithAuthRetry(url);
+        const body = response.ok
+          ? ((await response.json()) as { report?: MeetingPrepReport | null })
+          : {};
+        return readPrepReportResponse(response.ok, response.status, body);
+      };
+
+      if (request.calendarEventId) {
+        const byEvent = await load(
+          `${serverUrl}/api/calendar/events/${encodeURIComponent(request.calendarEventId)}/prep-report`
+        );
+        if (byEvent) return byEvent;
+      }
+
+      if (request.meetingId) {
+        return load(
+          `${serverUrl}/api/meetings/${encodeURIComponent(request.meetingId)}/prep-report`
+        );
+      }
+
+      return null;
     }
   );
 
