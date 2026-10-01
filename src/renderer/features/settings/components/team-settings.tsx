@@ -45,6 +45,7 @@ import {
   useCreatePortal,
 } from "@renderer/features/settings/hooks/use-billing-queries";
 import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
+import { userFacingBillingError } from "@renderer/lib/ipc-error";
 import { OrgPermission } from "@shared/types";
 import type {
   AuthUser,
@@ -325,9 +326,9 @@ export function TeamSettings() {
         }
       } catch (err) {
         setPendingBillingAction(null);
-        const message =
-          err instanceof Error ? err.message : "Failed to open billing";
-        setInviteError(message);
+        setInviteError(
+          userFacingBillingError(err, "We couldn't open billing. Try again.")
+        );
       }
     },
     [canManageBilling, currentTier, launchBillingForRequiredTier]
@@ -384,8 +385,10 @@ export function TeamSettings() {
           }
         } catch (err) {
           setPendingBillingAction(null);
-          const message =
-            err instanceof Error ? err.message : "Failed to open billing";
+          const message = userFacingBillingError(
+            err,
+            "We couldn't open billing. Try again."
+          );
           setTeamFeedback({ tone: "error", message });
         }
       } catch (err) {

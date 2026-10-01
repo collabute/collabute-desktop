@@ -10049,6 +10049,36 @@ export function registerIpcHandlers(
       },
     });
 
+  const billingFailureMessage = (
+    payload: unknown,
+    status: number,
+    fallback: string
+  ): string => {
+    const record =
+      payload && typeof payload === "object"
+        ? (payload as Record<string, unknown>)
+        : null;
+    const nested = record?.error;
+    const nestedMessage =
+      nested &&
+      typeof nested === "object" &&
+      "message" in nested &&
+      typeof nested.message === "string"
+        ? nested.message
+        : typeof record?.message === "string"
+          ? record.message
+          : "";
+    console.error("[Billing] request failed", status, payload);
+    if (
+      /^(Only organization admins.*can manage billing\.|No billing customer found\. Subscribe first\.)$/.test(
+        nestedMessage
+      )
+    ) {
+      return nestedMessage;
+    }
+    return fallback;
+  };
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.BILLING_GET_STATUS,
     async () => {
@@ -10166,14 +10196,13 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        if (response.status === 403) {
-          const message =
-            typeof err.message === "string" && err.message.length > 0
-              ? err.message
-              : "Only organization admins/owners can manage billing.";
-          throw new Error(message);
-        }
-        throw new Error(err.message ?? "Failed to create checkout");
+        throw new Error(
+          billingFailureMessage(
+            err,
+            response.status,
+            "We couldn't open checkout. Try again."
+          )
+        );
       }
       return await response.json();
     }
@@ -10216,14 +10245,13 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        if (response.status === 403) {
-          const message =
-            typeof err.message === "string" && err.message.length > 0
-              ? err.message
-              : "Only organization admins/owners can manage billing.";
-          throw new Error(message);
-        }
-        throw new Error(err.message ?? "Failed to open billing portal");
+        throw new Error(
+          billingFailureMessage(
+            err,
+            response.status,
+            "We couldn't open billing. Try again."
+          )
+        );
       }
       return await response.json();
     }
@@ -10258,7 +10286,13 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(err.message ?? "Failed to request an upgrade");
+        throw new Error(
+          billingFailureMessage(
+            err,
+            response.status,
+            "We couldn't send that request. Try again."
+          )
+        );
       }
       return await response.json();
     }
