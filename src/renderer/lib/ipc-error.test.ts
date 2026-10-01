@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { cleanIpcErrorMessage } from "./ipc-error";
+import { cleanIpcErrorMessage, userFacingBillingError } from "./ipc-error";
 
 // Errors thrown by main-process IPC handlers reach the renderer wrapped as
 // "Error invoking remote method '<channel>': Error: <message>". Toasts should
@@ -30,5 +30,27 @@ describe("cleanIpcErrorMessage", () => {
   it("falls back to a generic message for non-Error values", () => {
     expect(cleanIpcErrorMessage("boom")).toBe("Something went wrong");
     expect(cleanIpcErrorMessage(undefined)).toBe("Something went wrong");
+  });
+});
+
+describe("userFacingBillingError", () => {
+  it("hides Electron wrappers and gateway failures", () => {
+    const err = new Error(
+      "Error invoking remote method 'billing:create-portal': Error: Failed to open billing portal"
+    );
+
+    expect(
+      userFacingBillingError(err, "We couldn't open billing. Try again.")
+    ).toBe("We couldn't open billing. Try again.");
+  });
+
+  it("keeps short product sentences from the server", () => {
+    const err = new Error(
+      "Error invoking remote method 'billing:create-portal': Error: No billing customer found. Subscribe first."
+    );
+
+    expect(
+      userFacingBillingError(err, "We couldn't open billing. Try again.")
+    ).toBe("No billing customer found. Subscribe first.");
   });
 });

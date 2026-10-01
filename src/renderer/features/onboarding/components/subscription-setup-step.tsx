@@ -15,6 +15,7 @@ import {
   useCreatePortal,
 } from "@renderer/features/settings/hooks/use-billing-queries";
 import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
+import { userFacingBillingError } from "@renderer/lib/ipc-error";
 import { type AuthUser, OrgPermission } from "@shared/types";
 import {
   getBillingIntervalLabel,
@@ -42,19 +43,7 @@ function formatDate(dateStr: string): string {
 }
 
 function getBillingActionErrorMessage(error: unknown): string {
-  const rawMessage =
-    error instanceof Error ? error.message : "Failed to open checkout";
-  const lowerMessage = rawMessage.toLowerCase();
-  if (
-    lowerMessage.includes("403") ||
-    lowerMessage.includes("forbidden") ||
-    lowerMessage.includes("missing required permissions") ||
-    lowerMessage.includes("org:update") ||
-    lowerMessage.includes("admin")
-  ) {
-    return "Only organization admins/owners can manage billing.";
-  }
-  return rawMessage;
+  return userFacingBillingError(error, "We couldn't open billing. Try again.");
 }
 
 export function SubscriptionSetupStep({

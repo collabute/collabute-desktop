@@ -32,6 +32,7 @@ import {
   TRIAL_DAYS,
 } from "@shared/lib/billing";
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
+import { userFacingBillingError } from "@renderer/lib/ipc-error";
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-US", {
@@ -171,9 +172,13 @@ export function BillingSettings() {
         await window.collabute.shell.openExternal(url);
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to open checkout";
-      setBillingFeedback({ tone: "error", message });
+      setBillingFeedback({
+        tone: "error",
+        message: userFacingBillingError(
+          err,
+          "We couldn't open checkout. Try again."
+        ),
+      });
     }
   }, [billingInterval, canManageBilling, createCheckout, targetTier]);
 
@@ -202,9 +207,13 @@ export function BillingSettings() {
         await window.collabute.shell.openExternal(url);
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to open billing portal";
-      setBillingFeedback({ tone: "error", message });
+      setBillingFeedback({
+        tone: "error",
+        message: userFacingBillingError(
+          err,
+          "We couldn't open billing. Try again."
+        ),
+      });
     }
   }, [
     canManageBilling,
