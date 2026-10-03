@@ -219,13 +219,16 @@ function buildMeetingPrepPrompt(
 
   const assistantHint = [
     "Meeting prep mode:",
-    "Prepare the user for this upcoming meeting using the calendar event, relevant meeting history, tasks, decisions, blockers, and broader organization context.",
+    "This calendar event is the only subject. Stay on its title, time, and attendees.",
     `Meeting title: ${title}`,
     time ? `Meeting time: ${time}` : null,
     attendees ? `Attendees: ${attendees}` : null,
-    body ? `Briefing card context: ${body}` : null,
+    body ? `Briefing card context for this event only: ${body}` : null,
     sourceIds.length > 0 ? sourceIds.join("\n") : null,
-    "Return a concise prep brief with context, likely agenda, important background, open questions, risks/blockers, suggested talking points, and recommended next actions.",
+    "Call getMeetingSummary only for a recorded meeting whose title or external attendees match this event. A previous meeting with the same company counts. A different meeting does not.",
+    "If no matching notes exist, say there are no prior notes for this meeting. Do not summarize or quote a different meeting.",
+    "Mention a task only when it names the same company or people.",
+    "Return a concise prep brief for this event: context, likely agenda, open questions, and talking points.",
     "Do not open meeting details, create notes, or modify external tools unless the user asks.",
   ]
     .filter((line): line is string => Boolean(line))
