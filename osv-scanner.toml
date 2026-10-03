@@ -19,3 +19,15 @@ reason = "Dev-only Electron unpacker; no fixed extract-zip release on npm yet."
 [[IgnoredVulns]]
 id = "GHSA-7pqw-9j4j-h8q3"
 reason = "Dev-only Electron unpacker; no fixed extract-zip release on npm yet."
+
+# braces is pulled in by micromatch. npm has no release after 3.0.3,
+# and OSV marks 3.0.3 as the last affected version (GHSA-vfj7-8cjw-p6xm).
+[[IgnoredVulns]]
+id = "GHSA-vfj7-8cjw-p6xm"
+reason = "Transitive micromatch dependency. No patched braces release on npm through 3.0.3."
+
+# http-cache-semantics is pulled in by got and by Electron's make-fetch-happen.
+# npm has no release after 4.2.0 (GHSA-ch52-4w7c-c8xp).
+[[IgnoredVulns]]
+id = "GHSA-ch52-4w7c-c8xp"
+reason = "Transitive got and make-fetch-happen dependency. No patched http-cache-semantics release on npm through 4.2.0."
