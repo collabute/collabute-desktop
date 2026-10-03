@@ -40,10 +40,23 @@ export function isConnectOrAccessResult(result: ToolResultInfo["result"]): boole
  * Result-override hide only. Evidence is never created; this catches
  * connect chips from non-hitl tools and persisted evidence result types.
  */
+function isMismatchedMeetingSummary(
+  result: ToolResultInfo["result"]
+): boolean {
+  if (!result || typeof result !== "object") return false;
+  return (
+    (result as { type?: unknown; matchedSubject?: unknown }).type ===
+      "meeting_summary" &&
+    (result as { matchedSubject?: unknown }).matchedSubject === false
+  );
+}
+
 export function shouldHideArtifact(
   toolName: string,
   result: ToolResultInfo["result"]
 ): boolean {
+  if (isMismatchedMeetingSummary(result)) return true;
+
   if (isConnectOrAccessResult(result)) {
     if (isSkippedConnectResult(result) || skippedProviderInContext(result)) {
       return true;
