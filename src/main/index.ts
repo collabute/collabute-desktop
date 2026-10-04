@@ -29,6 +29,7 @@ import {
   shouldProtectRecordingPill,
 } from "../shared/lib/live-cues";
 import { SpeechInputService } from "./services/speech-input";
+import { SystemDictationController } from "./services/dictation/system-dictation";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
 import {
@@ -167,6 +168,7 @@ class CollabuteApp {
   private liveCueEngine: LiveCueEngine;
   private desktopCaptureOrchestrator: DesktopCaptureOrchestrator;
   private speechInputService: SpeechInputService;
+  private systemDictation: SystemDictationController;
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
@@ -224,6 +226,19 @@ class CollabuteApp {
       this.permissionsService,
       this.recordingService
     );
+    this.systemDictation = new SystemDictationController({
+      isMeetingRecordingActive: () => {
+        const status = this.recordingService.getState().status;
+        return (
+          status === "starting" ||
+          status === "recording" ||
+          status === "paused" ||
+          status === "stopping"
+        );
+      },
+      subscribeRecording: (handler) =>
+        this.recordingService.onStateChanged(handler),
+    });
     this.uiPreferences = this.loadUiPreferences();
 
     // Global error handlers for main process
@@ -2948,8 +2963,20 @@ class CollabuteApp {
       });
     }
 
-    // Set CSP via session headers (works for custom protocol, not just HTTP)
+    // Set CSP via session headers (works for custom protocol, not just HTTP).
+    // Leave WebSocket upgrades alone. Replacing their response headers drops
+    // Sec-WebSocket-Accept, and the renderer then reports a connection error
+    // on the AI Gateway transcription socket.
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      if (
+        details.resourceType === "webSocket" ||
+        details.url.startsWith("ws:") ||
+        details.url.startsWith("wss:")
+      ) {
+        callback({});
+        return;
+      }
+
       callback({
         responseHeaders: {
           ...details.responseHeaders,
@@ -3036,6 +3063,7 @@ class CollabuteApp {
 
     this.syncRecordingPillVisibility();
     this.meetingDetector.start();
+    this.systemDictation.start();
 
     powerMonitor.on("suspend", () => {
       this.meetingDetector.notifySystemSleeping();
@@ -3616,6 +3644,7 @@ class CollabuteApp {
 
     // Cleanup all services and resources
     this.recordingService.destroy();
+    this.systemDictation.destroy();
     this.speechInputService.destroy();
     this.authService.destroy();
     this.userNotificationClient.destroy();

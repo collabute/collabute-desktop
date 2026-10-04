@@ -401,6 +401,12 @@ export type SpeechInputStatus =
   | "finalizing"
   | "error";
 
+export type DictationOverlayCommand =
+  | { type: "start" }
+  | { type: "stop" }
+  | { type: "cancel" }
+  | { type: "notice"; message: string };
+
 export interface SpeechInputState {
   status: SpeechInputStatus;
   sessionId: string | null;
@@ -1388,6 +1394,11 @@ export const IPC_CHANNELS = {
   SPEECH_INPUT_STATE_CHANGED: "speech-input:state-changed",
   SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
   VOICE_TRANSCRIPTION_GET_TOKEN: "voice-transcription:get-token",
+  DICTATION_COMMAND: "dictation:command",
+  DICTATION_READY: "dictation:ready",
+  DICTATION_COMMIT: "dictation:commit",
+  DICTATION_DISCARD: "dictation:discard",
+  DICTATION_FAILED: "dictation:failed",
 
   // Audio
   AUDIO_LEVEL: "audio:level",

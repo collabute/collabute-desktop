@@ -16,6 +16,7 @@ import type {
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
   VoiceTranscriptionTokenResponse,
+  DictationOverlayCommand,
   MeetingModeChangedEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
@@ -385,6 +386,32 @@ const collabuteAPI = {
           IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT,
           handler
         );
+    },
+  },
+
+  dictation: {
+    ready: (): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READY),
+
+    commit: (text: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text),
+
+    discard: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD),
+
+    failed: (message: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
+
+    onCommand: (
+      callback: (command: DictationOverlayCommand) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        command: DictationOverlayCommand
+      ) => callback(command);
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_COMMAND, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_COMMAND, handler);
     },
   },
 

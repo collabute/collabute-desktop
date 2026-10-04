@@ -186,6 +186,7 @@ import type {
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   MeetingEndedPromptPayload,
+  DictationOverlayCommand,
   NativeNotificationEvent,
   BehaviorAdaptationProfile,
   AiBehaviorPreferences,
@@ -292,6 +293,16 @@ export interface CollabuteAPI {
       callback: (event: SpeechInputTranscriptEvent) => void
     ) => UnsubscribeFn;
     getVoiceToken: () => Promise<VoiceTranscriptionTokenResponse>;
+  };
+
+  dictation: {
+    ready: () => Promise<void>;
+    commit: (text: string) => Promise<{ success: boolean }>;
+    discard: () => Promise<{ success: boolean }>;
+    failed: (message: string) => Promise<{ success: boolean }>;
+    onCommand: (
+      callback: (command: DictationOverlayCommand) => void
+    ) => UnsubscribeFn;
   };
 
   audio: {
