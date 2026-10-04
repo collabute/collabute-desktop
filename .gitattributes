@@ -15,3 +15,4 @@
 *.gz binary
 *.tar binary
 *.pdf binary
+graphify-out/graph.json merge=graphify

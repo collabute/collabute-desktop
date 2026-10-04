@@ -122,6 +122,9 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
   };
 
   const toggleFocusDomain = (domain: AiBehaviorFocusDomain) => {
+    if (domain === "pre-meeting-briefing" && draft.focusDomains.length === 0) {
+      return;
+    }
     const hasDomain = draft.focusDomains.includes(domain);
     const next = {
       ...draft,
@@ -250,9 +253,16 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
 
       <div className="flex flex-col gap-3">
         <h3 className="text-label">Role-Specific AI Focus</h3>
+        <p className="text-xs text-muted-foreground">
+          Pre-meeting prep stays on until you choose focuses and leave it off.
+        </p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {AI_BEHAVIOR_FOCUS_DOMAIN_OPTIONS.map((option) => {
-            const isSelected = draft.focusDomains.includes(option.id);
+            const isSelected =
+              option.id === "pre-meeting-briefing" &&
+              draft.focusDomains.length === 0
+                ? true
+                : draft.focusDomains.includes(option.id);
 
             return (
               <button

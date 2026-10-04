@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { useRoutinePreview } from "@renderer/features/schedules/hooks/use-routine-preview";
@@ -7,45 +7,22 @@ import { RoutineBrief } from "@renderer/features/schedules/components/routine-br
 import {
   buildTryNowPrompt,
   getRoutineById,
-  type RoutineDefinition,
 } from "@renderer/features/schedules/lib/routines";
 
 interface MeetingRoutineOfferProps {
   meetingId: string;
   meetingTitle?: string | null;
-  kind: "prep" | "follow-up";
   onStarted?: (scheduleId: string) => void;
-}
-
-function routineForKind(kind: MeetingRoutineOfferProps["kind"]): RoutineDefinition | null {
-  return getRoutineById(
-    kind === "prep" ? "pre-meeting-brief" : "follow-up-reminder"
-  ) ?? null;
 }
 
 export function MeetingRoutineOffer({
   meetingId,
   meetingTitle,
-  kind,
   onStarted,
 }: MeetingRoutineOfferProps) {
-  const routine = routineForKind(kind);
+  const routine = getRoutineById("follow-up-reminder") ?? null;
   const preview = useRoutinePreview();
-  const runPreview = preview.run;
   const [kept, setKept] = useState(false);
-  const autoStartedRef = useRef(false);
-
-  useEffect(() => {
-    if (kind !== "prep" || !routine || autoStartedRef.current) return;
-    autoStartedRef.current = true;
-    void runPreview(
-      buildTryNowPrompt(routine, {
-        meetingId,
-        meetingTitle: meetingTitle?.trim() || undefined,
-      }),
-      { meetingId }
-    );
-  }, [kind, meetingId, meetingTitle, runPreview, routine]);
 
   if (!routine || kept) return null;
 
@@ -99,7 +76,7 @@ export function MeetingRoutineOffer({
               )
             }
           >
-            {kind === "prep" ? "Prep this meeting" : "Draft a follow-up"}
+            Draft a follow-up
           </Button>
         ) : null}
       </div>

@@ -1,5 +1,3 @@
-export const VOICE_TRANSCRIPTION_MODEL =
-  "openai/gpt-realtime-whisper" as const;
 export const VOICE_TRANSCRIPTION_SAMPLE_RATE = 24_000;
 export const VOICE_TRANSCRIPTION_TOKEN_PATH = "/api/ai/voice-token";
 
@@ -28,7 +26,7 @@ export function canRecoverCompletedVoiceTranscript({
 export interface VoiceTranscriptionTokenResponse {
   token: string;
   url: string;
-  model: typeof VOICE_TRANSCRIPTION_MODEL;
+  model: string;
   expiresAt?: number;
 }
 

@@ -31,6 +31,7 @@ import {
   SparklesIcon,
   SquareArrowUp01Icon,
   StopIcon,
+  Mic02Icon,
   User02Icon,
   Video02Icon,
   TaskDaily02Icon,
@@ -88,6 +89,7 @@ type ActiveView =
   | "settings";
 type SettingsTab =
   | "profile"
+  | "dictation"
   | "ai-behavior"
   | "notifications"
   | "team"
@@ -113,6 +115,7 @@ interface SidebarMinimalProps {
   onSettingsClick: (
     tab?:
       | "profile"
+      | "dictation"
       | "ai-behavior"
       | "notifications"
       | "integrations"
@@ -403,6 +406,7 @@ export function SidebarMinimal({
     label: string;
   }> = [
     { id: "profile", icon: User02Icon, label: "Profile" },
+    { id: "dictation", icon: Mic02Icon, label: "Dictation" },
     { id: "ai-behavior", icon: SparklesIcon, label: "AI Behavior" },
     { id: "notifications", icon: Notification01Icon, label: "Notifications" },
     { id: "integrations", icon: Plug01Icon, label: "Connectors" },

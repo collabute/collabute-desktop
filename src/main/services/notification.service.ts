@@ -79,7 +79,7 @@ export class NotificationService extends EventEmitter {
     const notification = new Notification({
       title: `Meeting ${timeText}`,
       subtitle: this.getMeetingSourceLabel(reminder.meetingUrl),
-      body: reminder.title,
+      body: reminder.prepReady ? `${reminder.title}\nPrep is ready` : reminder.title,
       silent: !settings.sound,
       urgency: reminder.reminderType === "1min" ? "critical" : "normal",
     });

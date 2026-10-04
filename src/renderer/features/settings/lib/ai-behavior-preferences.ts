@@ -59,8 +59,8 @@ export const AI_BEHAVIOR_FOCUS_DOMAIN_OPTIONS: Array<{
 }> = [
   {
     id: "pre-meeting-briefing",
-    label: "Meeting briefing",
-    description: "Prep, agendas, context, and prior decisions.",
+    label: "Pre-meeting prep",
+    description: "The note before a meeting, and the message that sends it.",
   },
   {
     id: "post-meeting-share",

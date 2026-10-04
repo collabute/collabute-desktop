@@ -13,6 +13,7 @@ export type BriefingMeetingItem = {
   provider: BriefingMeetingProvider;
   startTime?: string | null;
   status?: "PROCESSING" | "TRANSCRIPT_READY" | "COMPLETED" | "FAILED";
+  prep?: { mode: "question" | "report" } | null;
 };
 
 type BriefingMeetingStatusSnapshot = {

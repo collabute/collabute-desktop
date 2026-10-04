@@ -1,3 +1,9 @@
+import type { DictationShortcut } from "../dictation-shortcut";
+import type { DictationHistoryEntry } from "../dictation-history";
+import type { DictationAllowance } from "../dictation-allowance";
+
+export type { DictationShortcut, DictationHistoryEntry, DictationAllowance };
+
 export type PermissionType =
   | "microphone"
   | "screen"
@@ -409,6 +415,12 @@ export interface SpeechInputState {
   startedAt: number | null;
 }
 
+export type DictationOverlayCommand =
+  | { type: "start"; finishHint: string }
+  | { type: "stop" }
+  | { type: "cancel" }
+  | { type: "notice"; message: string };
+
 export interface SpeechInputStartResponse {
   success: boolean;
   sessionId?: string;
@@ -438,7 +450,7 @@ export interface SpeechInputErrorEvent {
 export interface VoiceTranscriptionTokenResponse {
   token: string;
   url: string;
-  model: "openai/gpt-realtime-whisper";
+  model: string;
   expiresAt?: number;
 }
 
@@ -565,6 +577,8 @@ export interface MeetingListItem {
   mode: MeetingMode;
   participantsPreview?: MeetingParticipantPreview[];
   viewerAccess: MeetingViewerAccess;
+  /** Present when the matching calendar event already has a prep note. */
+  prep?: { mode: "question" | "report" } | null;
 }
 
 export interface MeetingListResponse {
@@ -700,6 +714,8 @@ export interface MeetingPrepSubject {
   domain: string | null;
 }
 
+export type MeetingPrepAnswerSource = "desktop" | "imessage";
+
 export interface MeetingPrepReport {
   id: string;
   calendarEventId: string;
@@ -708,7 +724,19 @@ export interface MeetingPrepReport {
   imessage: string;
   note: string;
   subjects: MeetingPrepSubject[];
+  /** Optional so older meeting-service builds without answers still render. */
+  answer?: string | null;
+  answeredAt?: string | null;
+  answerSource?: MeetingPrepAnswerSource | null;
+  deliveredAt?: string | null;
+  deliveredVia?: "imessage" | "slack" | "teams" | null;
+  sources?: Array<{ meetingId: string; title: string }> | null;
   createdAt: string;
+}
+
+export interface MeetingPrepReadyEvent {
+  calendarEventId: string;
+  meetingId: string | null;
 }
 
 export interface UpcomingMeetingContext {
@@ -1364,6 +1392,9 @@ export const IPC_CHANNELS = {
   MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
   MEETINGS_GET_MESSAGES: "meetings:get-messages",
   MEETINGS_GET_PREP_REPORT: "meetings:get-prep-report",
+  MEETINGS_PREPARE_PREP_REPORT: "meetings:prepare-prep-report",
+  MEETINGS_ANSWER_PREP_QUESTION: "meetings:answer-prep-question",
+  MEETING_PREP_READY: "meeting:prep-ready",
   MEETINGS_GET_NOTES: "meetings:get-notes",
   MEETINGS_SAVE_NOTES: "meetings:save-notes",
   MEETINGS_SYNC_NOTES: "meetings:sync-notes",
@@ -1388,6 +1419,20 @@ export const IPC_CHANNELS = {
   SPEECH_INPUT_STATE_CHANGED: "speech-input:state-changed",
   SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
   VOICE_TRANSCRIPTION_GET_TOKEN: "voice-transcription:get-token",
+  DICTATION_COMMAND: "dictation:command",
+  DICTATION_READY: "dictation:ready",
+  DICTATION_COMMIT: "dictation:commit",
+  DICTATION_DISCARD: "dictation:discard",
+  DICTATION_FAILED: "dictation:failed",
+  DICTATION_GET_SHORTCUT: "dictation:get-shortcut",
+  DICTATION_SET_SHORTCUT: "dictation:set-shortcut",
+  DICTATION_BEGIN_CAPTURE: "dictation:begin-capture",
+  DICTATION_END_CAPTURE: "dictation:end-capture",
+  DICTATION_GET_HISTORY: "dictation:get-history",
+  DICTATION_HISTORY_CHANGED: "dictation:history-changed",
+  DICTATION_GET_ALLOWANCE: "dictation:get-allowance",
+  DICTATION_ALLOWANCE: "dictation:allowance",
+  DICTATION_PAYWALL: "dictation:paywall",
 
   // Audio
   AUDIO_LEVEL: "audio:level",
@@ -1860,6 +1905,7 @@ export const WS_EVENTS = {
     MEETING_OVERVIEW_DELTA: "meeting:overview-delta",
     MEETING_OVERVIEW_COMPLETED: "meeting:overview-completed",
     MEETING_OVERVIEW_FAILED: "meeting:overview-failed",
+    MEETING_PREP_READY: "meeting:prep-ready",
     ERROR: "error",
     // Inbox notifications
     INBOX_NOTIFICATION: "inbox:notification",
@@ -2019,6 +2065,8 @@ export interface CalendarEventReminder {
   minutesUntil: number;
   reminderType: "10min" | "1min";
   attendees?: string[];
+  /** Set on the 10-minute reminder when a prep note is already stored. */
+  prepReady?: boolean;
 }
 
 export interface CalendarWatchSyncStartedEvent {
@@ -2047,6 +2095,7 @@ export interface CalendarEvent {
   meetingUrl: string | null;
   sourceUrl?: string | null;
   attendees: string[];
+  prep?: { mode: "question" | "report" } | null;
   attendeeProfiles?: Array<{
     email: string;
     displayName: string | null;
@@ -2056,6 +2105,7 @@ export interface CalendarEvent {
 
 export type SettingsTabId =
   | "profile"
+  | "dictation"
   | "ai-behavior"
   | "notifications"
   | "integrations"
@@ -2110,6 +2160,7 @@ export interface UiPreferences {
   recordingPillEdge: RecordingPillEdge;
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
+  dictationShortcut: DictationShortcut;
 }
 
 // Folder/Collection Types

@@ -66,8 +66,10 @@ import {
   shouldCollapsePastedText,
   type PastedTextAttachment,
 } from "@renderer/features/chat/lib/pasted-text";
+import { appendPrefill } from "./append-prefill";
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
+
 const PASTED_TEXT_ONLY_PROMPT =
   "Use the attached pasted text as my request and context.";
 
@@ -257,15 +259,14 @@ export function EnhancedChatInput({
   const sendableValue = mentionComposer.serializeValue(displayValue);
 
   useEffect(() => {
-    const nextPrefill = prefillMessage?.trim();
-    if (!nextPrefill) return;
+    if (!prefillMessage) return;
 
-    setInput(nextPrefill);
+    setInput((current) => appendPrefill(current, prefillMessage));
     requestAnimationFrame(() => {
       const textarea = textareaRef.current;
       if (!textarea) return;
       textarea.focus();
-      const cursor = nextPrefill.length;
+      const cursor = textarea.value.length;
       textarea.setSelectionRange(cursor, cursor);
     });
 
