@@ -29,6 +29,7 @@ export function DictationOverlay() {
   const finishingRef = useRef(false);
   const sessionRef = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [routing, setRouting] = useState(false);
   const reduceMotion = prefersReducedMotion();
 
   async function finish(): Promise<void> {
@@ -43,7 +44,16 @@ export function DictationOverlay() {
       await window.collabute.dictation.discard();
       return;
     }
-    await window.collabute.dictation.commit(text);
+    setRouting(true);
+    const result = await window.collabute.dictation.commit(text);
+    finishingRef.current = false;
+    setRouting(false);
+    if (result.action === "memory") {
+      setNotice("Saved to memory");
+      window.setTimeout(() => {
+        void window.collabute.dictation.discard();
+      }, NOTICE_MS);
+    }
   }
 
   useEffect(() => {
@@ -62,6 +72,7 @@ export function DictationOverlay() {
       window.clearTimeout(hideTimer);
       if (command.type === "start") {
         finishingRef.current = false;
+        setRouting(false);
         setNotice(null);
         const session = sessionRef.current + 1;
         sessionRef.current = session;
@@ -108,8 +119,8 @@ export function DictationOverlay() {
   const message = notice ?? voice.error;
   const caption = message
     ? "Dictation"
-    : voice.isFinalizing
-      ? "Pasting"
+    : routing || voice.isFinalizing
+      ? "Checking"
       : "Listening";
   const body =
     message ??
@@ -141,9 +152,9 @@ export function DictationOverlay() {
             <button
               type="button"
               className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full bg-white text-[#111] disabled:opacity-40"
-              title="Finish and paste"
-              aria-label="Finish and paste"
-              disabled={voice.isFinalizing}
+              title="Finish"
+              aria-label="Finish dictation"
+              disabled={voice.isFinalizing || routing}
               onClick={() => {
                 void finish();
               }}
@@ -155,7 +166,7 @@ export function DictationOverlay() {
               className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-40"
               title="Discard"
               aria-label="Discard dictation"
-              disabled={voice.isFinalizing}
+              disabled={voice.isFinalizing || routing}
               onClick={() => {
                 voice.cancel();
                 void window.collabute.dictation.discard();

@@ -18,6 +18,7 @@ import {
   startMacCommandTap,
 } from "./mac-command-tap";
 import { pasteDictationText } from "./paste-text";
+import type { DictationRouteAction } from "./route-transcript";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
@@ -31,6 +32,7 @@ interface SystemDictationOptions {
   subscribeRecording: (
     handler: (state: RecordingState) => void
   ) => () => void;
+  routeTranscript: (transcript: string) => Promise<DictationRouteAction>;
 }
 
 export class SystemDictationController {
@@ -83,13 +85,20 @@ export class SystemDictationController {
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_COMMIT,
       async (_event, text: unknown) => {
-        if (this.disposed) return { success: false };
+        if (this.disposed) return { success: false, action: "paste" as const };
         this.session = "idle";
-        this.hide();
-        if (typeof text === "string") {
-          await pasteDictationText(text);
+        const transcript = typeof text === "string" ? text : "";
+        const action = transcript.trim()
+          ? await this.options.routeTranscript(transcript).catch(() => "paste" as const)
+          : "paste";
+        if (action === "memory") {
+          return { success: true, action: "memory" as const };
         }
-        return { success: true };
+        this.hide();
+        if (transcript.trim()) {
+          await pasteDictationText(transcript);
+        }
+        return { success: true, action: "paste" as const };
       }
     );
 
