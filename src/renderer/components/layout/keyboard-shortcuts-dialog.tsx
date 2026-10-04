@@ -65,7 +65,7 @@ export function KeyboardShortcutsDialog({
           closes the current menu or dialog. Workspace shortcuts pause while a
           dialog is open.
           {usesMacShortcuts()
-            ? " Double-tap ⌘ anywhere to dictate into the app you are typing in."
+            ? " Double-tap the dictation shortcut to start, then tap it once to finish and paste. Change it in Settings → Dictation."
             : ""}
         </p>
       </DialogContent>

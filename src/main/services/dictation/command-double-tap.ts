@@ -1,51 +1,57 @@
 const TAP_MS = 280;
 const DOUBLE_MS = 450;
 
-export interface CommandKeySample {
+export interface ShortcutKeySample {
   at: number;
   commandDown: boolean;
   otherKey: boolean;
 }
 
+export type DictationTapAction = "start" | "stop";
+
 /**
- * Turns Command key edges into a double-tap.
- * A tap is a press shorter than TAP_MS with no other key held.
- * Two taps inside DOUBLE_MS toggle dictation.
+ * A short press of the shortcut key, with no other key held.
+ * Two taps start dictation. One tap stops it while listening.
  */
-export function createCommandDoubleTapDetector(): {
-  push: (sample: CommandKeySample) => "toggle" | null;
+export function createDictationTapDetector(): {
+  push: (sample: ShortcutKeySample, listening: boolean) => DictationTapAction | null;
 } {
-  let commandDown = false;
+  let held = false;
   let pressedAt = 0;
   let chord = false;
   let lastTapAt = 0;
 
   return {
-    push(sample) {
+    push(sample, listening) {
       if (sample.otherKey) {
-        if (commandDown) chord = true;
+        if (held) chord = true;
         return null;
       }
 
-      if (sample.commandDown === commandDown) return null;
+      if (sample.commandDown === held) return null;
 
       if (sample.commandDown) {
-        commandDown = true;
+        held = true;
         pressedAt = sample.at;
         chord = false;
         return null;
       }
 
-      const held = sample.at - pressedAt;
-      commandDown = false;
-      if (chord || held > TAP_MS || held < 0) {
+      const duration = sample.at - pressedAt;
+      held = false;
+      if (chord || duration > TAP_MS || duration < 0) {
         lastTapAt = 0;
         return null;
       }
 
+      if (listening) {
+        lastTapAt = 0;
+        return "stop";
+      }
+
       if (lastTapAt > 0 && sample.at - lastTapAt <= DOUBLE_MS) {
         lastTapAt = 0;
-        return "toggle";
+        return "start";
       }
 
       lastTapAt = sample.at;

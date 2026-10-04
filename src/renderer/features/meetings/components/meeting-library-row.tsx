@@ -121,8 +121,13 @@ export function MeetingLibraryRow({
       <DateBadge date={meetingDate} className="rounded-[4px]" />
 
       <div className="min-w-0">
-        <h3 className="truncate text-[13px] font-medium text-foreground">
-          {meeting.title ?? "Untitled Meeting"}
+        <h3 className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground">
+          <span className="truncate">{meeting.title ?? "Untitled Meeting"}</span>
+          {meeting.prep ? (
+            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Prep
+            </span>
+          ) : null}
         </h3>
         <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[12px] text-muted-foreground">
           {startTimeLabel ? <span>{startTimeLabel}</span> : null}

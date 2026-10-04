@@ -29,6 +29,15 @@ import {
   shouldProtectRecordingPill,
 } from "../shared/lib/live-cues";
 import { SpeechInputService } from "./services/speech-input";
+import {
+  DEFAULT_DICTATION_SHORTCUT,
+  normalizeDictationShortcut,
+} from "../shared/dictation-shortcut";
+import { parseDictationHistory } from "../shared/dictation-history";
+import {
+  readDictationAllowance,
+  recordDictationTranscript,
+} from "./services/dictation/dictation-quota-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { AuthService } from "./services/auth";
@@ -64,6 +73,7 @@ import {
   type TrayNavigationEvent,
   type UpcomingMeetingContext,
   type UiPreferences,
+  type DictationHistoryEntry,
   type UpdateStatus,
 } from "../shared/types";
 import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
@@ -149,6 +159,7 @@ declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
 
 class CollabuteApp {
   private static readonly UI_PREFERENCES_KEY = "ui_preferences";
+  private static readonly DICTATION_HISTORY_KEY = "dictation_history";
   private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
@@ -156,6 +167,7 @@ class CollabuteApp {
     recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
+    dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -177,6 +189,7 @@ class CollabuteApp {
   private meetingEndSoftCancel = new MeetingEndSoftCancel();
   private networkMonitor: NetworkMonitor;
   private uiPreferences: UiPreferences;
+  private dictationHistory: DictationHistoryEntry[] = [];
   private recordingPillDismissed = false;
   private recordingPillDragging = false;
   private recordingPillSize = RECORDING_PILL_COLLAPSED;
@@ -247,6 +260,39 @@ class CollabuteApp {
         }),
     });
     this.uiPreferences = this.loadUiPreferences();
+    this.dictationHistory = this.loadDictationHistory();
+    this.systemDictation = new SystemDictationController({
+      isMeetingRecordingActive: () => {
+        const status = this.recordingService.getState().status;
+        return (
+          status === "starting" ||
+          status === "recording" ||
+          status === "paused" ||
+          status === "stopping"
+        );
+      },
+      subscribeRecording: (handler) =>
+        this.recordingService.onStateChanged(handler),
+      getShortcut: () => this.uiPreferences.dictationShortcut,
+      saveShortcut: (shortcut) => {
+        this.uiPreferences = {
+          ...this.uiPreferences,
+          dictationShortcut: shortcut,
+        };
+        this.persistUiPreferences();
+      },
+      loadHistory: () => this.dictationHistory,
+      saveHistory: (entries) => this.persistDictationHistory(entries),
+      readAllowance: () => this.fetchDictationAllowance(),
+      recordTranscript: (transcript) => this.recordDictationTranscript(transcript),
+      requestPaywall: (reason) => this.openDictationPaywall(reason),
+      routeTranscript: (transcript) =>
+        routeFinishedDictation({
+          apiUrl: this.storageService.getResolvedApiUrl(),
+          accessToken: this.authService.getTokens()?.accessToken ?? "",
+          transcript,
+        }),
+    });
 
     // Global error handlers for main process
     process.on("unhandledRejection", (reason) => {
@@ -402,6 +448,10 @@ class CollabuteApp {
           event
         );
       }
+    });
+
+    this.userNotificationClient.on("meetingPrepReady", (event) => {
+      this.mainWindow?.webContents.send(IPC_CHANNELS.MEETING_PREP_READY, event);
     });
 
     // Handle Slack suggestion ready events
@@ -2008,6 +2058,7 @@ class CollabuteApp {
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
+        dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;
@@ -2031,6 +2082,56 @@ class CollabuteApp {
       CollabuteApp.UI_PREFERENCES_KEY,
       JSON.stringify(this.uiPreferences)
     );
+  }
+
+  private loadDictationHistory(): DictationHistoryEntry[] {
+    const raw = this.storageService.getSecure(CollabuteApp.DICTATION_HISTORY_KEY);
+    if (!raw) return [];
+    try {
+      return parseDictationHistory(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+
+  private persistDictationHistory(entries: DictationHistoryEntry[]): void {
+    this.dictationHistory = entries;
+    this.storageService.setSecure(
+      CollabuteApp.DICTATION_HISTORY_KEY,
+      JSON.stringify(entries)
+    );
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send(
+      IPC_CHANNELS.DICTATION_HISTORY_CHANGED,
+      entries
+    );
+  }
+
+  private dictationAuth(): { apiUrl: string; accessToken: string } {
+    return {
+      apiUrl: this.storageService.getResolvedApiUrl(),
+      accessToken: this.authService.getTokens()?.accessToken ?? "",
+    };
+  }
+
+  private fetchDictationAllowance() {
+    return readDictationAllowance(this.dictationAuth());
+  }
+
+  private async recordDictationTranscript(transcript: string) {
+    const allowance = await recordDictationTranscript({
+      ...this.dictationAuth(),
+      transcript,
+    });
+    if (!allowance || !this.mainWindow || this.mainWindow.isDestroyed()) return allowance;
+    this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_ALLOWANCE, allowance);
+    return allowance;
+  }
+
+  private openDictationPaywall(reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE"): void {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    if (!this.mainWindow.isVisible()) this.mainWindow.show();
+    this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_PAYWALL, reason);
   }
 
   private startLiveCueSession(state: RecordingState): void {
@@ -2859,6 +2960,7 @@ class CollabuteApp {
         onUiPreferencesChanged: (preferences) => {
           const wasEnabled = this.uiPreferences.recordingPillEnabled;
           this.uiPreferences = preferences;
+          this.systemDictation.useShortcut(preferences.dictationShortcut);
           if (!wasEnabled && preferences.recordingPillEnabled) {
             this.recordingPillDismissed = false;
           }

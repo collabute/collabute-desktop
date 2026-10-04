@@ -1,4 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { parseDictationHistory } from "../shared/dictation-history";
+import { parseDictationAllowance } from "../shared/dictation-allowance";
 import { IPC_CHANNELS } from "../shared/types";
 import type {
   PermissionType,
@@ -17,6 +19,9 @@ import type {
   SpeechInputTranscriptEvent,
   VoiceTranscriptionTokenResponse,
   DictationOverlayCommand,
+  DictationShortcut,
+  DictationHistoryEntry,
+  DictationAllowance,
   MeetingModeChangedEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
@@ -403,6 +408,65 @@ const collabuteAPI = {
 
     failed: (message: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
+
+    getShortcut: (): Promise<DictationShortcut> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_SHORTCUT),
+
+    setShortcut: (
+      shortcut: DictationShortcut
+    ): Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SET_SHORTCUT, shortcut),
+
+    beginCapture: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_BEGIN_CAPTURE),
+
+    endCapture: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_END_CAPTURE),
+
+    getHistory: (): Promise<DictationHistoryEntry[]> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_HISTORY)
+        .then((entries: unknown) => parseDictationHistory(entries)),
+
+    onHistory: (
+      callback: (entries: DictationHistoryEntry[]) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, entries: unknown) => {
+        callback(parseDictationHistory(entries));
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_HISTORY_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_HISTORY_CHANGED, handler);
+    },
+
+    getAllowance: (): Promise<DictationAllowance | null> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_ALLOWANCE)
+        .then((allowance: unknown) => parseDictationAllowance(allowance)),
+
+    onAllowance: (
+      callback: (allowance: DictationAllowance) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, allowance: unknown) => {
+        const parsed = parseDictationAllowance(allowance);
+        if (parsed) callback(parsed);
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_ALLOWANCE, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_ALLOWANCE, handler);
+    },
+
+    onPaywall: (callback: (reason: string) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, reason: unknown) => {
+        if (typeof reason === "string") callback(reason);
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_PAYWALL, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_PAYWALL, handler);
+    },
 
     onCommand: (
       callback: (command: DictationOverlayCommand) => void
@@ -869,6 +933,30 @@ const collabuteAPI = {
       calendarEventId?: string;
     }): Promise<import("../shared/types").MeetingPrepReport | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_PREP_REPORT, request),
+
+    preparePrepReport: (request: {
+      calendarEventId: string;
+      regenerate: boolean;
+    }): Promise<import("../shared/types").MeetingPrepReport> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_PREPARE_PREP_REPORT, request),
+
+    answerPrepQuestion: (request: {
+      calendarEventId: string;
+      answer: string;
+    }): Promise<import("../shared/types").MeetingPrepReport> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_ANSWER_PREP_QUESTION, request),
+
+    onPrepReady: (
+      callback: (event: import("../shared/types").MeetingPrepReadyEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: import("../shared/types").MeetingPrepReadyEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_PREP_READY, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_PREP_READY, handler);
+    },
 
     regenerateSummary: (
       meetingId: string

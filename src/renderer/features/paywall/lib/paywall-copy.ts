@@ -35,6 +35,12 @@ export function getPaywallHeadline(request: PaywallRequest): PaywallHeadline {
         description:
           "Your workspace used up this month's free meetings or AI actions. Upgrade to keep going without limits.",
       };
+    case "DICTATION_QUOTA_EXCEEDED":
+      return {
+        title: "You've used this month's dictation",
+        description:
+          "Free includes 2,000 dictation words a month. Pro and Business include unlimited dictation.",
+      };
     case "TEAM_SIZE_REQUIRES_SUBSCRIPTION":
       return {
         title: "Your team has outgrown Free",
@@ -71,6 +77,7 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
       "1 seat",
       "30 meetings per month",
       "100 AI actions per month",
+      "2,000 dictation words a month",
       "Google Calendar & Notion",
     ],
   },
@@ -82,6 +89,7 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
       "Seats added automatically as you invite people",
       "Unlimited meetings & recording",
       "Unlimited AI actions",
+      "Unlimited dictation",
       "Tasks and follow-ups from every meeting",
       "Slack, Linear, Jira, Microsoft Teams & Vercel",
       "Sidekick on iMessage",

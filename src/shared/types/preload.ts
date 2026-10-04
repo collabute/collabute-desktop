@@ -53,6 +53,7 @@ import type {
   MeetingTranscriptResponse,
   MeetingNotes,
   MeetingPrepReport,
+  MeetingPrepReadyEvent,
   SaveMeetingNotesRequest,
   EnsureMeetingFromCalendarEventRequest,
   EnsureMeetingFromCalendarEventResponse,
@@ -187,6 +188,9 @@ import type {
   MeetingDetectedPromptPayload,
   MeetingEndedPromptPayload,
   DictationOverlayCommand,
+  DictationShortcut,
+  DictationHistoryEntry,
+  DictationAllowance,
   NativeNotificationEvent,
   BehaviorAdaptationProfile,
   AiBehaviorPreferences,
@@ -300,6 +304,23 @@ export interface CollabuteAPI {
     commit: (text: string) => Promise<{ success: boolean; action: "paste" | "memory" }>;
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
+    getShortcut: () => Promise<DictationShortcut>;
+    setShortcut: (shortcut: DictationShortcut) => Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }>;
+    beginCapture: () => Promise<{ success: boolean }>;
+    endCapture: () => Promise<{ success: boolean }>;
+    getHistory: () => Promise<DictationHistoryEntry[]>;
+    onHistory: (
+      callback: (entries: DictationHistoryEntry[]) => void
+    ) => UnsubscribeFn;
+    getAllowance: () => Promise<DictationAllowance | null>;
+    onAllowance: (
+      callback: (allowance: DictationAllowance) => void
+    ) => UnsubscribeFn;
+    onPaywall: (callback: (reason: string) => void) => UnsubscribeFn;
     onCommand: (
       callback: (command: DictationOverlayCommand) => void
     ) => UnsubscribeFn;
@@ -503,6 +524,17 @@ export interface CollabuteAPI {
       meetingId?: string;
       calendarEventId?: string;
     }) => Promise<MeetingPrepReport | null>;
+    preparePrepReport: (request: {
+      calendarEventId: string;
+      regenerate: boolean;
+    }) => Promise<MeetingPrepReport>;
+    answerPrepQuestion: (request: {
+      calendarEventId: string;
+      answer: string;
+    }) => Promise<MeetingPrepReport>;
+    onPrepReady: (
+      callback: (event: MeetingPrepReadyEvent) => void
+    ) => UnsubscribeFn;
     regenerateSummary: (
       meetingId: string
     ) => Promise<{ success: boolean; summary: string }>;
