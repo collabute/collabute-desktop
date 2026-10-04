@@ -30,6 +30,7 @@ import {
 } from "../shared/lib/live-cues";
 import { SpeechInputService } from "./services/speech-input";
 import { SystemDictationController } from "./services/dictation/system-dictation";
+import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
 import {
@@ -238,6 +239,12 @@ class CollabuteApp {
       },
       subscribeRecording: (handler) =>
         this.recordingService.onStateChanged(handler),
+      routeTranscript: (transcript) =>
+        routeFinishedDictation({
+          apiUrl: this.storageService.getResolvedApiUrl(),
+          accessToken: this.authService.getTokens()?.accessToken ?? "",
+          transcript,
+        }),
     });
     this.uiPreferences = this.loadUiPreferences();
 

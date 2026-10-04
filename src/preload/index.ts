@@ -393,7 +393,9 @@ const collabuteAPI = {
     ready: (): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READY),
 
-    commit: (text: string): Promise<{ success: boolean }> =>
+    commit: (
+      text: string
+    ): Promise<{ success: boolean; action: "paste" | "memory" }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text),
 
     discard: (): Promise<{ success: boolean }> =>

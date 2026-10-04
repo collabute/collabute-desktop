@@ -297,7 +297,7 @@ export interface CollabuteAPI {
 
   dictation: {
     ready: () => Promise<void>;
-    commit: (text: string) => Promise<{ success: boolean }>;
+    commit: (text: string) => Promise<{ success: boolean; action: "paste" | "memory" }>;
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     onCommand: (
