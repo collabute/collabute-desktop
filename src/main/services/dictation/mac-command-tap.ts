@@ -1,0 +1,229 @@
+import { Worker } from "node:worker_threads";
+import { resolveKoffiModulePath } from "./load-koffi";
+
+export class DictationTapPermissionDenied extends Error {
+  constructor() {
+    super("Accessibility permission is required to hear the Command shortcut.");
+    this.name = "DictationTapPermissionDenied";
+  }
+}
+
+export class DictationTapUnavailable extends Error {
+  constructor() {
+    super("System dictation shortcut is unavailable.");
+    this.name = "DictationTapUnavailable";
+  }
+}
+
+interface CommandTapHandlers {
+  onReady?: () => void;
+  onCommandFlag: (down: boolean) => void;
+  onOtherKeyDown: () => void;
+  onFailed?: (error: DictationTapPermissionDenied | DictationTapUnavailable) => void;
+}
+
+interface TapWorkerMessage {
+  type: "ready" | "other" | "error" | "command";
+  down?: boolean;
+  code?: "permission" | "unavailable";
+}
+
+/**
+ * Listens for Command from any focused app.
+ * The tap has its own run loop. Electron's main run loop only delivers a
+ * session tap while Collabute itself is focused.
+ */
+export function startMacCommandTap(handlers: CommandTapHandlers): () => void {
+  const koffiPath = resolveKoffiModulePath();
+  if (!koffiPath) {
+    queueMicrotask(() => handlers.onFailed?.(new DictationTapUnavailable()));
+    return () => {};
+  }
+
+  const control = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(COMMAND_TAP_WORKER_SOURCE, {
+    eval: true,
+    workerData: { koffiPath, controlSab: control.buffer },
+  });
+
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    Atomics.store(control, 0, 1);
+    const killTimer = setTimeout(() => {
+      void worker.terminate();
+    }, 500);
+    worker.once("exit", () => clearTimeout(killTimer));
+  };
+
+  worker.on("message", (message: TapWorkerMessage) => {
+    if (stopped) return;
+    if (message.type === "ready") {
+      handlers.onReady?.();
+      return;
+    }
+    if (message.type === "command" && typeof message.down === "boolean") {
+      handlers.onCommandFlag(message.down);
+      return;
+    }
+    if (message.type === "other") {
+      handlers.onOtherKeyDown();
+      return;
+    }
+    if (message.type === "error") {
+      handlers.onFailed?.(
+        message.code === "permission"
+          ? new DictationTapPermissionDenied()
+          : new DictationTapUnavailable()
+      );
+    }
+  });
+
+  worker.on("error", (error) => {
+    console.warn("[Dictation] shortcut listener crashed", error);
+    if (!stopped) handlers.onFailed?.(new DictationTapUnavailable());
+  });
+
+  worker.on("exit", (code) => {
+    if (stopped || code === 0) return;
+    handlers.onFailed?.(new DictationTapUnavailable());
+  });
+
+  return stop;
+}
+
+const COMMAND_TAP_WORKER_SOURCE = `
+const { parentPort, workerData } = require("node:worker_threads");
+listen();
+
+function listen() {
+
+const kCGSessionEventTap = 1;
+const kCGHeadInsertEventTap = 0;
+const kCGEventTapOptionListenOnly = 1;
+const kCGEventKeyDown = 10;
+const kCGEventFlagsChanged = 12;
+const kCGEventFlagMaskCommand = 0x00100000n;
+const kCGKeyboardEventAutorepeat = 8;
+const kCGKeyboardEventKeycode = 9;
+const MODIFIER_KEYCODES = new Set([54, 55, 56, 57, 58, 59, 60, 61, 62, 63]);
+
+const control = new Int32Array(workerData.controlSab);
+
+function post(message) {
+  parentPort.postMessage(message);
+}
+
+function hasCommand(flags) {
+  const value = typeof flags === "bigint" ? flags : BigInt(Number(flags));
+  return (value & kCGEventFlagMaskCommand) !== 0n;
+}
+
+let koffi;
+try {
+  koffi = require(workerData.koffiPath);
+} catch {
+  post({ type: "error", code: "unavailable" });
+  return;
+}
+
+const graphics = koffi.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
+const foundation = koffi.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+const tapCallbackType = koffi.proto(
+  "void* TapCallback(void* proxy, uint32 type, void* event, void* userInfo)"
+);
+const createTap = graphics.func(
+  "void* CGEventTapCreate(uint32 tap, uint32 place, uint32 options, uint64 eventsOfInterest, TapCallback *callback, void* userInfo)"
+);
+const eventFlags = graphics.func("uint64 CGEventGetFlags(void* event)");
+const eventInteger = graphics.func(
+  "int64 CGEventGetIntegerValueField(void* event, uint32 field)"
+);
+const enableTap = graphics.func("void CGEventTapEnable(void* tap, bool enable)");
+const runLoopSource = foundation.func(
+  "void* CFMachPortCreateRunLoopSource(void* allocator, void* port, int64 order)"
+);
+const currentRunLoop = foundation.func("void* CFRunLoopGetCurrent()");
+const runInMode = foundation.func(
+  "int32 CFRunLoopRunInMode(void* mode, double seconds, bool returnAfterSourceHandled)"
+);
+const addSource = foundation.func(
+  "void CFRunLoopAddSource(void* loop, void* source, void* mode)"
+);
+const removeSource = foundation.func(
+  "void CFRunLoopRemoveSource(void* loop, void* source, void* mode)"
+);
+const release = foundation.func("void CFRelease(void* value)");
+const commonModes = koffi.decode(foundation.symbol("kCFRunLoopCommonModes"), "void*");
+const defaultMode = koffi.decode(foundation.symbol("kCFRunLoopDefaultMode"), "void*");
+
+let port = null;
+let commandDown = false;
+const registered = koffi.register((proxy, type, event) => {
+  const eventType = Number(type) >>> 0;
+  if (eventType === 0xfffffffe || eventType === 0xffffffff) {
+    if (port) enableTap(port, true);
+    return event;
+  }
+
+  try {
+    if (eventType === kCGEventFlagsChanged) {
+      const down = hasCommand(eventFlags(event));
+      if (down !== commandDown) {
+        commandDown = down;
+        post({ type: "command", down });
+      }
+    } else if (eventType === kCGEventKeyDown && hasCommand(eventFlags(event))) {
+      if (Number(eventInteger(event, kCGKeyboardEventAutorepeat)) !== 0) return event;
+      const keycode = Number(eventInteger(event, kCGKeyboardEventKeycode));
+      if (!MODIFIER_KEYCODES.has(keycode)) post({ type: "other" });
+    }
+  } catch {
+    // Keep the tap alive. One bad event should not stop global listening.
+  }
+
+  return event;
+}, koffi.pointer(tapCallbackType));
+
+const eventMask = (1n << BigInt(kCGEventKeyDown)) | (1n << BigInt(kCGEventFlagsChanged));
+port = createTap(
+  kCGSessionEventTap,
+  kCGHeadInsertEventTap,
+  kCGEventTapOptionListenOnly,
+  eventMask,
+  registered,
+  null
+);
+
+if (port == null || port === 0 || port === 0n) {
+  koffi.unregister(registered);
+  post({ type: "error", code: "permission" });
+  return;
+}
+
+const loop = currentRunLoop();
+const source = runLoopSource(null, port, 0);
+addSource(loop, source, commonModes);
+enableTap(port, true);
+post({ type: "ready" });
+
+while (Atomics.load(control, 0) === 0) {
+  try {
+    runInMode(defaultMode, 0.2, true);
+  } catch {
+    // A single run-loop error should not drop the shortcut.
+  }
+}
+
+try {
+  enableTap(port, false);
+  removeSource(loop, source, commonModes);
+  release(source);
+  release(port);
+} catch {
+  // The process is already shutting the listener down.
+}
+koffi.unregister(registered);
+}
+`;

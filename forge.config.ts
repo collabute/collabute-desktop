@@ -33,6 +33,10 @@ const extraResources = ["./assets"];
 if (process.platform === "darwin") {
   extraResources.push("./resources/bin/collabute-audio");
   extraResources.push("./resources/helpers/CollabuteSpeechHelper.app");
+  extraResources.push("./node_modules/koffi");
+  extraResources.push(
+    `./node_modules/@koromix/koffi-darwin-${process.arch}/darwin_${process.arch}`
+  );
   // Vite cannot bundle native Node addons and Forge's packaged app contains no
   // node_modules. Copy the current architecture's bridge beside app.asar so the
   // main-process loader can read the real macOS notification status.
@@ -76,7 +80,7 @@ const config: ForgeConfig = {
       CFBundleName: productName,
       CFBundleDisplayName: productName,
       NSMicrophoneUsageDescription:
-        "Collabute needs microphone access to record your voice during meetings.",
+        "Collabute needs microphone access to record meetings and to turn your speech into text.",
       NSSpeechRecognitionUsageDescription:
         "Collabute needs speech recognition access to convert your voice into text locally on your Mac.",
       NSScreenCaptureUsageDescription:

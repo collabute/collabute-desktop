@@ -8,6 +8,7 @@ import { App } from "./App";
 import { RecordingPillOverlay } from "@renderer/features/recording/components/recording-pill-overlay";
 import { MeetingDetectedOverlay } from "@renderer/features/recording/components/meeting-detected-overlay";
 import { MeetingEndedOverlay } from "@renderer/features/recording/components/meeting-ended-overlay";
+import { DictationOverlay } from "@renderer/features/dictation/components/dictation-overlay";
 import {
   initPostHog,
   isAbortError,
@@ -28,10 +29,12 @@ const overlayMode = new URLSearchParams(window.location.search).get("overlay");
 const isOverlayMode =
   overlayMode === "recording-pill" ||
   overlayMode === "meeting-detected" ||
-  overlayMode === "meeting-ended";
+  overlayMode === "meeting-ended" ||
+  overlayMode === "dictation";
 const isRecordingPillOverlay = overlayMode === "recording-pill";
 const isMeetingDetectedOverlay = overlayMode === "meeting-detected";
 const isMeetingEndedOverlay = overlayMode === "meeting-ended";
+const isDictationOverlay = overlayMode === "dictation";
 
 document.documentElement.style.background = "transparent";
 document.body.style.background = "transparent";
@@ -229,6 +232,18 @@ if (isRecordingPillOverlay) {
         <MotionConfig reducedMotion="user">
           <ThemeProvider>
             <MeetingEndedOverlay />
+          </ThemeProvider>
+        </MotionConfig>
+      </RootErrorBoundary>
+    </StrictMode>
+  );
+} else if (isDictationOverlay) {
+  root.render(
+    <StrictMode>
+      <RootErrorBoundary>
+        <MotionConfig reducedMotion="user">
+          <ThemeProvider>
+            <DictationOverlay />
           </ThemeProvider>
         </MotionConfig>
       </RootErrorBoundary>

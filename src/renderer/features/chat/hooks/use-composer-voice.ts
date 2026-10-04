@@ -125,7 +125,8 @@ function getVoiceErrorMessage(error: unknown): string {
     if (
       error.message.includes("Failed to fetch") ||
       error.message.includes("NetworkError") ||
-      error.message.includes("LOAD_FAILED")
+      error.message.includes("LOAD_FAILED") ||
+      error.message.includes("Connection error on AI Gateway transcription stream")
     ) {
       return "Could not reach the voice service. Check your connection and try again.";
     }
@@ -432,6 +433,12 @@ export function useComposerVoice() {
           setTranscript(finalText);
           return finalText;
         } catch (transcriptionError) {
+          if (!abortController.signal.aborted) {
+            console.error(
+              "[voice-transcription] stream failed:",
+              transcriptionError
+            );
+          }
           const capturedTranscript = transcriptRef.current.trim();
           if (
             !abortController.signal.aborted &&
