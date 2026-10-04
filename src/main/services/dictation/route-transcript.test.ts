@@ -4,7 +4,7 @@ import { routeFinishedDictation } from "./route-transcript";
 describe("routeFinishedDictation", () => {
   const originalFetch = globalThis.fetch;
 
-  test("asks the gateway only after the transcript is finished", async () => {
+  test("pastes finished speech without asking Jev", async () => {
     const fetchMock = mock(() =>
       Promise.resolve(
         new Response(JSON.stringify({ action: "memory" }), { status: 200 })
@@ -18,13 +18,8 @@ describe("routeFinishedDictation", () => {
       transcript: " Remember that I prefer morning meetings. ",
     });
 
-    expect(action).toBe("memory");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://gateway.example/api/ai/dictation-route");
-    expect(JSON.parse(String(init.body))).toEqual({
-      transcript: "Remember that I prefer morning meetings.",
-    });
+    expect(action).toBe("paste");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test("pastes when the decision cannot be made", async () => {

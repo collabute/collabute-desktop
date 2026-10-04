@@ -1,9 +1,17 @@
 import { Worker } from "node:worker_threads";
+import type { DictationModifier } from "../../../shared/dictation-shortcut";
 import { resolveKoffiModulePath } from "./load-koffi";
+
+const MODIFIER_MASKS: Record<DictationModifier, number> = {
+  command: 0x00100000,
+  control: 0x00040000,
+  option: 0x00080000,
+  shift: 0x00020000,
+};
 
 export class DictationTapPermissionDenied extends Error {
   constructor() {
-    super("Accessibility permission is required to hear the Command shortcut.");
+    super("Accessibility permission is required to hear the dictation shortcut.");
     this.name = "DictationTapPermissionDenied";
   }
 }
@@ -29,11 +37,14 @@ interface TapWorkerMessage {
 }
 
 /**
- * Listens for Command from any focused app.
+ * Listens for one modifier from any focused app.
  * The tap has its own run loop. Electron's main run loop only delivers a
  * session tap while Collabute itself is focused.
  */
-export function startMacCommandTap(handlers: CommandTapHandlers): () => void {
+export function startMacCommandTap(
+  handlers: CommandTapHandlers,
+  modifier: DictationModifier = "command"
+): () => void {
   const koffiPath = resolveKoffiModulePath();
   if (!koffiPath) {
     queueMicrotask(() => handlers.onFailed?.(new DictationTapUnavailable()));
@@ -43,7 +54,11 @@ export function startMacCommandTap(handlers: CommandTapHandlers): () => void {
   const control = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(COMMAND_TAP_WORKER_SOURCE, {
     eval: true,
-    workerData: { koffiPath, controlSab: control.buffer },
+    workerData: {
+      koffiPath,
+      controlSab: control.buffer,
+      modifierMask: MODIFIER_MASKS[modifier],
+    },
   });
 
   let stopped = false;
@@ -104,10 +119,10 @@ const kCGHeadInsertEventTap = 0;
 const kCGEventTapOptionListenOnly = 1;
 const kCGEventKeyDown = 10;
 const kCGEventFlagsChanged = 12;
-const kCGEventFlagMaskCommand = 0x00100000n;
 const kCGKeyboardEventAutorepeat = 8;
 const kCGKeyboardEventKeycode = 9;
 const MODIFIER_KEYCODES = new Set([54, 55, 56, 57, 58, 59, 60, 61, 62, 63]);
+const modifierMask = BigInt(workerData.modifierMask);
 
 const control = new Int32Array(workerData.controlSab);
 
@@ -115,9 +130,9 @@ function post(message) {
   parentPort.postMessage(message);
 }
 
-function hasCommand(flags) {
+function hasShortcut(flags) {
   const value = typeof flags === "bigint" ? flags : BigInt(Number(flags));
-  return (value & kCGEventFlagMaskCommand) !== 0n;
+  return (value & modifierMask) !== 0n;
 }
 
 let koffi;
@@ -169,12 +184,12 @@ const registered = koffi.register((proxy, type, event) => {
 
   try {
     if (eventType === kCGEventFlagsChanged) {
-      const down = hasCommand(eventFlags(event));
+      const down = hasShortcut(eventFlags(event));
       if (down !== commandDown) {
         commandDown = down;
         post({ type: "command", down });
       }
-    } else if (eventType === kCGEventKeyDown && hasCommand(eventFlags(event))) {
+    } else if (eventType === kCGEventKeyDown && hasShortcut(eventFlags(event))) {
       if (Number(eventInteger(event, kCGKeyboardEventAutorepeat)) !== 0) return event;
       const keycode = Number(eventInteger(event, kCGKeyboardEventKeycode));
       if (!MODIFIER_KEYCODES.has(keycode)) post({ type: "other" });

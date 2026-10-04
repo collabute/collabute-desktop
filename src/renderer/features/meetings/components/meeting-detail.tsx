@@ -16,6 +16,7 @@ import { flushSync } from "react-dom";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
+import { useTheme } from "@renderer/lib/theme/theme-provider";
 import { cn } from "@renderer/lib/utils";
 import {
   buildTranscriptFocusFromSuggestion,
@@ -27,7 +28,6 @@ import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meet
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
-import { MeetingNotesChatInput } from "./meeting-notes-chat-input";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
 import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
@@ -47,7 +47,8 @@ import { ConnectionPill } from "@renderer/features/memory/components";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import { MeetingNotesColumn } from "./meeting-notes-column";
-import { useMeetingNotesChat } from "@renderer/features/meetings/hooks/use-meeting-notes-chat";
+import { MeetingPrepSlot } from "./meeting-prep-slot";
+import { MeetingPrepGoalRecap } from "./meeting-prep-goal-recap";
 import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import { MeetingSmartActions } from "./meeting-smart-actions";
 import { DeleteMeetingDialog } from "./delete-meeting-dialog";
@@ -298,7 +299,7 @@ export const MeetingDetail = memo(
       useMeetingTranscript(meetingId, meeting);
     const liveSegments = useLiveMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
-    const notesChat = useMeetingNotesChat(meetingId);
+    const { resolvedTheme } = useTheme();
     const [askQuote, setAskQuote] = useState({ text: "", nonce: 0 });
     const [askMeetingId, setAskMeetingId] = useState(meetingId);
     if (askMeetingId !== meetingId) {
@@ -1353,14 +1354,18 @@ export const MeetingDetail = memo(
         }),
       [activeMeetingChatAction, chatMessages, isChatLoading]
     );
-    const handleAskAgent = useCallback((selection: string) => {
-      const quoted = selection
-        .trim()
-        .split("\n")
-        .map((line) => `> ${line}`)
-        .join("\n");
-      setAskQuote({ text: `${quoted}\n\n`, nonce: Date.now() });
-    }, []);
+    const handleAskAgent = useCallback(
+      (selection: string) => {
+        const quoted = selection
+          .trim()
+          .split("\n")
+          .map((line) => `> ${line}`)
+          .join("\n");
+        openAiTab();
+        setAskQuote({ text: `${quoted}\n\n`, nonce: Date.now() });
+      },
+      [openAiTab]
+    );
 
     const handleMeetingFollowUp = useCallback(
       (text: string) => {
@@ -1860,6 +1865,19 @@ export const MeetingDetail = memo(
       meeting.status === "TRANSCRIPT_READY";
     const showAiTab = isUpcomingMeeting || hasTranscriptOrProcessing;
     const panelHeightClass = "h-[calc(100vh-280px)]";
+    const prepSlot = (
+      <MeetingPrepSlot
+        key={meetingId}
+        meetingId={meetingId}
+        calendarEventId={activeUpcomingContext?.calendarEventId ?? null}
+        startAt={meetingStartAt}
+        isUpcoming={isUpcomingMeeting}
+        onAsk={handleAskAgent}
+        onOpenSource={
+          onViewMeeting ? (sourceMeetingId) => onViewMeeting(sourceMeetingId) : undefined
+        }
+      />
+    );
     const transcriptDisplayStats = hasTranscriptOrProcessing
       ? getTranscriptDisplayStats({
           transcript,
@@ -2303,12 +2321,7 @@ export const MeetingDetail = memo(
                     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
                       <MeetingNotesColumn
                         meetingId={meetingId}
-                        calendarEventId={
-                          activeUpcomingContext?.calendarEventId ?? null
-                        }
-                        messages={notesChat.messages}
-                        currentUserName={currentUserName}
-                        onAsk={handleAskAgent}
+                        prepSlot={prepSlot}
                         className={panelHeightClass}
                         onFirstEdit={handleFirstNoteEdit}
                         showTitle
@@ -2323,10 +2336,18 @@ export const MeetingDetail = memo(
                     {activeTab === "overview" && (
                       <div className="space-y-5">
                         <div className={MEETING_DETAIL_READING_CLASS}>
+                          <MeetingPrepGoalRecap
+                            meetingId={meetingId}
+                            calendarEventId={
+                              activeUpcomingContext?.calendarEventId ?? null
+                            }
+                            onAskOutcome={(prompt) => void handleSend(prompt)}
+                            className="mb-5"
+                          />
                           {overviewPresentation === "streaming-brief" &&
                           displayBrief ? (
                             <>
-                              <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                              <article className={cn("prose prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed", resolvedTheme === "dark" && "prose-invert")}>
                                 <Streamdown
                                   mode="streaming"
                                   plugins={{ code }}
@@ -2405,7 +2426,7 @@ export const MeetingDetail = memo(
                             )
                           ) : displayBrief ? (
                             <>
-                              <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                              <article className={cn("prose prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed", resolvedTheme === "dark" && "prose-invert")}>
                                 <Streamdown
                                   mode={
                                     isOverviewStreaming ? "streaming" : "static"
@@ -2457,7 +2478,6 @@ export const MeetingDetail = memo(
                               <MeetingRoutineOffer
                                 meetingId={meetingId}
                                 meetingTitle={meeting.title}
-                                kind="follow-up"
                               />
                             </div>
                           ) : null}
@@ -2467,23 +2487,9 @@ export const MeetingDetail = memo(
 
                     {activeTab === "notes" && (
                       <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                        {isUpcomingMeeting ? (
-                          <div className="mb-4">
-                            <MeetingRoutineOffer
-                              meetingId={meetingId}
-                              meetingTitle={meeting.title}
-                              kind="prep"
-                            />
-                          </div>
-                        ) : null}
                         <MeetingNotesColumn
                           meetingId={meetingId}
-                          calendarEventId={
-                            activeUpcomingContext?.calendarEventId ?? null
-                          }
-                          messages={notesChat.messages}
-                          currentUserName={currentUserName}
-                          onAsk={handleAskAgent}
+                          prepSlot={prepSlot}
                           className={panelHeightClass}
                           onFirstEdit={handleFirstNoteEdit}
                         />
@@ -2561,46 +2567,33 @@ export const MeetingDetail = memo(
 
           {/* Universal input - sticky at bottom */}
           <footer className="shrink-0 min-h-[72px]">
-            {splitNotesTranscript || activeTab === "notes" ? (
-              <MeetingNotesChatInput
-                key={meetingId}
-                className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
-                isLoading={notesChat.isLoading}
-                onSend={(message) => void notesChat.send(message)}
-                onStop={notesChat.stop}
-                prefillMessage={askQuote.text}
-                prefillNonce={askQuote.nonce}
-                recording={isLiveRecording ? recording : undefined}
-                onStartRecording={isLiveRecording ? onStartRecording : undefined}
-                onStopRecording={isLiveRecording ? onStopRecording : undefined}
-              />
-            ) : (
-              <EnhancedChatInput
-                className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
-                isLoading={isChatLoading}
-                onSend={handleSend}
-                recording={isLiveRecording ? recording : undefined}
-                onStartRecording={isLiveRecording ? onStartRecording : undefined}
-                onStopRecording={isLiveRecording ? onStopRecording : undefined}
-                contextType="meeting"
-                meetingId={meetingId}
-                showRecording={isLiveRecording}
-                showAttachments
-                showCommands
-                showSuggestions={false}
-                showSpeechInput
-                showFooterHints={false}
-                placeholder="Ask about this meeting..."
-                topContent={
-                  activeTab === "ai" ? (
-                    <FollowUpChips
-                      suggestions={meetingFollowUpSuggestions}
-                      onSelect={handleMeetingFollowUp}
-                    />
-                  ) : null
-                }
-              />
-            )}
+            <EnhancedChatInput
+              className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
+              isLoading={isChatLoading}
+              onSend={handleSend}
+              recording={isLiveRecording ? recording : undefined}
+              onStartRecording={isLiveRecording ? onStartRecording : undefined}
+              onStopRecording={isLiveRecording ? onStopRecording : undefined}
+              contextType="meeting"
+              meetingId={meetingId}
+              showRecording={isLiveRecording}
+              showAttachments
+              showCommands
+              showSuggestions={false}
+              showSpeechInput
+              showFooterHints={false}
+              placeholder="Ask about this meeting..."
+              prefillMessage={askQuote.text}
+              prefillNonce={askQuote.nonce}
+              topContent={
+                activeTab === "ai" ? (
+                  <FollowUpChips
+                    suggestions={meetingFollowUpSuggestions}
+                    onSelect={handleMeetingFollowUp}
+                  />
+                ) : null
+              }
+            />
           </footer>
         </div>
       </div>

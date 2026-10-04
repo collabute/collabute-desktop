@@ -1,6 +1,7 @@
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
+import { useTheme } from "@renderer/lib/theme/theme-provider";
 import { cn } from "@renderer/lib/utils";
 
 interface RoutineBriefProps {
@@ -14,10 +15,12 @@ export function RoutineBrief({
   streaming = false,
   className,
 }: RoutineBriefProps) {
+  const { resolvedTheme } = useTheme();
   return (
     <article
       className={cn(
-        "prose prose-invert prose-neutral prose-sm max-w-none prose-p:leading-relaxed",
+        "prose prose-neutral prose-sm max-w-none prose-p:leading-relaxed",
+        resolvedTheme === "dark" && "prose-invert",
         className
       )}
     >

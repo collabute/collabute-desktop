@@ -2,21 +2,37 @@ import {
   app,
   BrowserWindow,
   dialog,
+  globalShortcut,
   Notification,
   powerSaveBlocker,
   screen,
   systemPreferences,
 } from "electron";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
+import {
+  DEFAULT_DICTATION_SHORTCUT,
+  dictationFinishHint,
+  dictationShortcutsMatch,
+  normalizeDictationShortcut,
+  parseDictationShortcutUpdate,
+  type DictationShortcut,
+} from "../../../shared/dictation-shortcut";
+import {
+  rememberDictation,
+  type DictationHistoryEntry,
+} from "../../../shared/dictation-history";
+import type { DictationAllowance } from "../../../shared/dictation-allowance";
 import type { DictationOverlayCommand, RecordingState } from "../../../shared/types";
 import { IPC_CHANNELS } from "../../../shared/types";
 import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
-import { createCommandDoubleTapDetector } from "./command-double-tap";
+import { createDictationTapDetector } from "./command-double-tap";
 import {
   DictationTapPermissionDenied,
   DictationTapUnavailable,
   startMacCommandTap,
 } from "./mac-command-tap";
+import { normalizeDictationText } from "./dictation-text";
 import { pasteDictationText } from "./paste-text";
 import type { DictationRouteAction } from "./route-transcript";
 
@@ -32,6 +48,13 @@ interface SystemDictationOptions {
   subscribeRecording: (
     handler: (state: RecordingState) => void
   ) => () => void;
+  getShortcut: () => DictationShortcut;
+  saveShortcut: (shortcut: DictationShortcut) => void;
+  loadHistory: () => DictationHistoryEntry[];
+  saveHistory: (entries: DictationHistoryEntry[]) => void;
+  readAllowance: () => Promise<DictationAllowance | null>;
+  recordTranscript: (transcript: string) => Promise<DictationAllowance | null>;
+  requestPaywall: (reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE") => void;
   routeTranscript: (transcript: string) => Promise<DictationRouteAction>;
 }
 
@@ -47,25 +70,33 @@ export class SystemDictationController {
   private awakeBlocker: number | null = null;
   private trustPoll: NodeJS.Timeout | null = null;
   private unsubscribeRecording: (() => void) | null = null;
-  private readonly detector = createCommandDoubleTapDetector();
+  private readonly detector = createDictationTapDetector();
   private promptedThisLaunch = false;
+  private shortcut: DictationShortcut = DEFAULT_DICTATION_SHORTCUT;
+  private history: DictationHistoryEntry[] = [];
+  private comboAccelerator: string | null = null;
+  private capturing = false;
+  private starting = false;
 
   constructor(private readonly options: SystemDictationOptions) {}
 
   start(): void {
     if (this.disposed || process.platform !== "darwin") return;
 
+    this.shortcut = normalizeDictationShortcut(this.options.getShortcut());
+    this.history = this.options.loadHistory();
     this.registerIpc();
     this.unsubscribeRecording = this.options.subscribeRecording((state) => {
       this.onRecordingState(state);
     });
-    this.ensureListening();
+    this.bindShortcut();
   }
 
   destroy(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.clearTrustPoll();
+    this.clearCombo();
     this.releaseTap();
     this.unsubscribeRecording?.();
     this.unsubscribeRecording = null;
@@ -88,6 +119,10 @@ export class SystemDictationController {
         if (this.disposed) return { success: false, action: "paste" as const };
         this.session = "idle";
         const transcript = typeof text === "string" ? text : "";
+        this.remember(transcript);
+        if (transcript.trim()) {
+          void this.options.recordTranscript(transcript);
+        }
         const action = transcript.trim()
           ? await this.options.routeTranscript(transcript).catch(() => "paste" as const)
           : "paste";
@@ -120,6 +155,62 @@ export class SystemDictationController {
         return { success: true };
       }
     );
+
+    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_GET_SHORTCUT, () => {
+      return this.shortcut;
+    });
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_SET_SHORTCUT,
+      (_event, value: unknown) => this.setShortcut(value)
+    );
+
+    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_BEGIN_CAPTURE, () => {
+      this.capturing = true;
+      this.clearCombo();
+      return { success: true };
+    });
+
+    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_GET_HISTORY, () => {
+      return this.history;
+    });
+
+    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_GET_ALLOWANCE, () => {
+      return this.options.readAllowance();
+    });
+
+    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_END_CAPTURE, () => {
+      if (!this.capturing) return { success: true };
+      this.capturing = false;
+      this.bindShortcut();
+      return { success: true };
+    });
+  }
+
+  private remember(transcript: string): void {
+    const text = normalizeDictationText(transcript);
+    if (!text) return;
+    this.history = rememberDictation(
+      this.history,
+      text,
+      new Date().toISOString(),
+      randomUUID()
+    );
+    try {
+      this.options.saveHistory(this.history);
+    } catch (error) {
+      console.warn("[Dictation] Could not store history", error);
+    }
+  }
+
+  useShortcut(shortcut: DictationShortcut): void {
+    const next = normalizeDictationShortcut(shortcut);
+    if (dictationShortcutsMatch(this.shortcut, next)) return;
+    const previous = this.shortcut;
+    this.shortcut = next;
+    if (this.bindShortcut()) return;
+    this.shortcut = previous;
+    this.bindShortcut();
   }
 
   private ensureListening(): void {
@@ -142,10 +233,12 @@ export class SystemDictationController {
 
     this.holdAwake();
     try {
+      const modifier =
+        this.shortcut.kind === "modifier" ? this.shortcut.modifier : "command";
       this.stopTap = startMacCommandTap({
         onReady: () => {
           this.clearTrustPoll();
-          console.log("[Dictation] Listening for a Command double-tap");
+          console.log(`[Dictation] Listening for a ${modifier} double-tap`);
         },
         onCommandFlag: (commandDown) => {
           this.onSample({ commandDown, otherKey: false });
@@ -154,7 +247,7 @@ export class SystemDictationController {
           this.onSample({ commandDown: true, otherKey: true });
         },
         onFailed: (error) => this.onTapFailed(error),
-      });
+      }, modifier);
     } catch (error) {
       this.onTapFailed(error);
     }
@@ -195,28 +288,119 @@ export class SystemDictationController {
   }
 
   private onSample(sample: { commandDown: boolean; otherKey: boolean }): void {
-    if (this.disposed) return;
-    const action = this.detector.push({ ...sample, at: Date.now() });
-    if (action === "toggle") {
-      console.log("[Dictation] Command double-tap");
-      this.toggle();
+    if (this.disposed || this.capturing) return;
+    const listening = this.session === "open";
+    const action = this.detector.push({ ...sample, at: Date.now() }, listening);
+    if (action === "stop") {
+      this.publish({ type: "stop" });
+      return;
     }
+    if (action === "start") this.begin();
   }
 
   private toggle(): void {
+    if (this.capturing || this.disposed) return;
     if (this.session === "open") {
       this.publish({ type: "stop" });
       return;
     }
+    this.begin();
+  }
 
+  private begin(): void {
+    if (this.starting || this.session === "open" || this.disposed) return;
     if (this.options.isMeetingRecordingActive()) {
       this.showNotice("Dictation pauses while a meeting is recording.");
       return;
     }
 
+    this.starting = true;
+    void this.openIfAllowed().finally(() => {
+      this.starting = false;
+    });
+  }
+
+  private async openIfAllowed(): Promise<void> {
+    const allowance = await this.options.readAllowance().catch(() => null);
+    if (this.disposed || this.session === "open") return;
+    if (allowance && !allowance.allowed) {
+      const reason = allowance.reason ?? "DICTATION_QUOTA_EXCEEDED";
+      this.options.requestPaywall(reason);
+      this.showNotice(
+        reason === "PAST_DUE"
+          ? "Dictation is paused until billing is updated."
+          : "2,000 words used this month."
+      );
+      return;
+    }
+
     this.session = "open";
     this.reveal();
-    this.publish({ type: "start" });
+    this.publish({
+      type: "start",
+      finishHint: dictationFinishHint(this.shortcut),
+    });
+  }
+
+  private setShortcut(value: unknown): {
+    success: boolean;
+    shortcut: DictationShortcut;
+    error?: string;
+  } {
+    const next = parseDictationShortcutUpdate(value);
+    if (!next) {
+      return {
+        success: false,
+        shortcut: this.shortcut,
+        error: "Choose a modifier, or a modifier with another key.",
+      };
+    }
+
+    const previous = this.shortcut;
+    const wasCapturing = this.capturing;
+    this.capturing = false;
+    this.shortcut = next;
+    if (this.bindShortcut()) {
+      this.options.saveShortcut(next);
+      return { success: true, shortcut: next };
+    }
+
+    this.shortcut = previous;
+    this.capturing = wasCapturing;
+    if (wasCapturing) this.clearCombo();
+    else this.bindShortcut();
+    return {
+      success: false,
+      shortcut: previous,
+      error: "That shortcut is already used by another app.",
+    };
+  }
+
+  private bindShortcut(): boolean {
+    this.clearCombo();
+    this.releaseTap();
+    if (this.disposed) return true;
+
+    if (this.shortcut.kind === "combo") {
+      const registered = globalShortcut.register(this.shortcut.accelerator, () => {
+        this.toggle();
+      });
+      if (!registered) return false;
+      this.comboAccelerator = this.shortcut.accelerator;
+      this.clearTrustPoll();
+      console.log(`[Dictation] Listening for ${this.shortcut.accelerator}`);
+      return true;
+    }
+
+    this.tapUnavailable = false;
+    this.ensureListening();
+    return true;
+  }
+
+  private clearCombo(): void {
+    if (!this.comboAccelerator) return;
+    globalShortcut.unregister(this.comboAccelerator);
+    this.comboAccelerator = null;
   }
 
   private showNotice(message: string): void {

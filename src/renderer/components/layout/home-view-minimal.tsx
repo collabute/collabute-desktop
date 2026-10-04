@@ -287,6 +287,7 @@ export const HomeViewMinimal = memo(
         kind: "upcoming",
         provider: getBriefingMeetingProvider(event.meetingUrl),
         startTime: event.startTime,
+        prep: event.prep ?? null,
       }));
 
       if (lastCompletedMeeting) {

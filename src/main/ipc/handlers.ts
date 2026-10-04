@@ -3,6 +3,10 @@ import { readPrepReportResponse } from "./prep-report-fetch";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import {
+  DEFAULT_DICTATION_SHORTCUT,
+  normalizeDictationShortcut,
+} from "../../shared/dictation-shortcut";
 import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
@@ -278,6 +282,7 @@ export function registerIpcHandlers(
     recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
+    dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -339,6 +344,7 @@ export function registerIpcHandlers(
           DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ?? DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
+        dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -1826,6 +1832,60 @@ export function registerIpcHandlers(
 
       return null;
     }
+  );
+
+  const writePrepReport = async (
+    label: string,
+    path: string,
+    method: "POST" | "PUT",
+    body: Record<string, unknown>
+  ): Promise<MeetingPrepReport> => {
+    ensureOnlineOrThrow(label);
+    const response = await fetchWithAuthRetry(
+      `${storageService.getResolvedApiUrl()}${path}`,
+      {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      const apiError = await parseApiErrorDetails(response);
+      throw createTraceableError(apiError.message, {
+        ...apiError,
+        status: response.status,
+      });
+    }
+    const { report } = (await response.json()) as { report: MeetingPrepReport };
+    return report;
+  };
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_PREPARE_PREP_REPORT,
+    async (
+      _,
+      request: { calendarEventId: string; regenerate: boolean }
+    ): Promise<MeetingPrepReport> =>
+      writePrepReport(
+        "MEETINGS_PREPARE_PREP_REPORT",
+        `/api/calendar/events/${encodeURIComponent(request.calendarEventId)}/prep-report`,
+        "POST",
+        { regenerate: request.regenerate }
+      )
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_ANSWER_PREP_QUESTION,
+    async (
+      _,
+      request: { calendarEventId: string; answer: string }
+    ): Promise<MeetingPrepReport> =>
+      writePrepReport(
+        "MEETINGS_ANSWER_PREP_QUESTION",
+        `/api/calendar/events/${encodeURIComponent(request.calendarEventId)}/prep-report/answer`,
+        "PUT",
+        { answer: request.answer }
+      )
   );
 
   ipcHandlerRegistry.registerHandler(

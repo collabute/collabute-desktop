@@ -2,11 +2,16 @@ export type DictationRouteAction = "paste" | "memory";
 
 const ROUTE_TIMEOUT_MS = 6_000;
 
+/** Jev was saving ordinary dictation as memory. Paste until that decision is reliable. */
+const MEMORY_ROUTING_ENABLED = false;
+
 export async function routeFinishedDictation(input: {
   apiUrl: string;
   accessToken: string;
   transcript: string;
 }): Promise<DictationRouteAction> {
+  if (!MEMORY_ROUTING_ENABLED) return "paste";
+
   const transcript = input.transcript.trim();
   if (!transcript || !input.accessToken.trim()) return "paste";
 
