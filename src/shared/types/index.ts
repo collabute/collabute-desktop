@@ -444,7 +444,7 @@ export interface SpeechInputErrorEvent {
 export interface VoiceTranscriptionTokenResponse {
   token: string;
   url: string;
-  model: "openai/gpt-realtime-whisper";
+  model: string;
   expiresAt?: number;
 }
 

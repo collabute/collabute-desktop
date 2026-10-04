@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   canRecoverCompletedVoiceTranscript,
   prefetchVoiceTranscriptionSdk,
-  VOICE_TRANSCRIPTION_MODEL,
   VOICE_TRANSCRIPTION_SAMPLE_RATE,
   type VoiceTranscriptionTokenResponse,
 } from "@renderer/features/chat/voice-transcription";
@@ -128,7 +127,7 @@ function getVoiceErrorMessage(error: unknown): string {
       error.message.includes("LOAD_FAILED") ||
       error.message.includes("Connection error on AI Gateway transcription stream")
     ) {
-      return "Could not reach the voice service. Check your connection and try again.";
+      return "The voice service rejected the transcription session. Try again.";
     }
     // Surface gateway / SDK errors instead of a useless generic.
     if (error.message && error.message !== "Error") {
@@ -397,7 +396,7 @@ export function useComposerVoice() {
 
       const clientGateway = createGateway({ apiKey: setup.token });
       const result = experimental_streamTranscribe({
-        model: clientGateway.transcription(VOICE_TRANSCRIPTION_MODEL),
+        model: clientGateway.transcription(setup.model),
         audio,
         inputAudioFormat: {
           type: "audio/pcm",
