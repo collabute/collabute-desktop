@@ -264,12 +264,9 @@ export class SystemDictationController {
   private reveal(): void {
     const overlay = this.ensureWindow();
     placeDictationWindow(overlay);
-    overlay.setAlwaysOnTop(true, "screen-saver");
-    overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     if (!overlay.isVisible()) {
       overlay.showInactive();
     }
-    overlay.moveTop();
   }
 
   private hide(): void {
@@ -320,8 +317,12 @@ export class SystemDictationController {
       },
     });
 
-    overlay.setAlwaysOnTop(true, "screen-saver");
-    overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    overlay.setAlwaysOnTop(true, "floating");
+    // skipTransformProcessType keeps the Dock icon from bouncing.
+    overlay.setVisibleOnAllWorkspaces(true, {
+      visibleOnFullScreen: true,
+      skipTransformProcessType: true,
+    });
     overlay.webContents.setBackgroundThrottling(false);
     overlay.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     overlay.webContents.on("console-message", (_event, level, message) => {

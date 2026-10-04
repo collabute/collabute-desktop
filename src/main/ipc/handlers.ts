@@ -1328,7 +1328,8 @@ export function registerIpcHandlers(
         !response.ok ||
         !body?.token ||
         !body.url ||
-        body.model !== "openai/gpt-realtime-whisper"
+        !body.model ||
+        !body.model.includes("/")
       ) {
         const nested =
           body?.error && typeof body.error === "object" ? body.error : null;
@@ -1351,7 +1352,7 @@ export function registerIpcHandlers(
       return {
         token: body.token,
         url: body.url,
-        model: "openai/gpt-realtime-whisper" as const,
+        model: body.model,
         expiresAt: body.expiresAt,
       };
     }
