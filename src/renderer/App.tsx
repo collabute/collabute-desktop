@@ -18,6 +18,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import {
   useEffect,
+  useLayoutEffect,
   useState,
   useCallback,
   useRef,
@@ -2703,12 +2704,23 @@ export function App() {
     openCurrentMeeting();
   }, [openCurrentMeeting]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (loading) return;
-    if (!isAuthenticated || needsOnboarding || needsPersonalOnboarding) {
+    const homeComposerVisible =
+      isAuthenticated &&
+      !needsOnboarding &&
+      !needsPersonalOnboarding &&
+      activeView === "home";
+    if (!homeComposerVisible) {
       document.getElementById("boot-composer")?.remove();
     }
-  }, [loading, isAuthenticated, needsOnboarding, needsPersonalOnboarding]);
+  }, [
+    loading,
+    isAuthenticated,
+    needsOnboarding,
+    needsPersonalOnboarding,
+    activeView,
+  ]);
 
   const withOfflineOverlay = (content: React.ReactNode) => (
     <div

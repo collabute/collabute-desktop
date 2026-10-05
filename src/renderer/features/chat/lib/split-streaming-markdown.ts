@@ -19,12 +19,23 @@ export const splitStreamingMarkdown = (
   }
 
   const lines = markdown.split("\n");
-  const openFenceStart = findOpenFenceStart(lines);
-  if (openFenceStart >= 0) {
+  const { openStart, lastClosedEnd } = scanFences(lines);
+  if (openStart >= 0) {
     return {
-      stable: lines.slice(0, openFenceStart).join("\n"),
-      tail: lines.slice(openFenceStart).join("\n"),
+      stable: lines.slice(0, openStart).join("\n"),
+      tail: lines.slice(openStart).join("\n"),
     };
+  }
+
+  if (lastClosedEnd >= 0) {
+    const afterFence = lines.slice(lastClosedEnd + 1);
+    const hasBlankAfterFence = afterFence.some((line) => line.trim() === "");
+    if (!hasBlankAfterFence) {
+      return {
+        stable: lines.slice(0, lastClosedEnd + 1).join("\n"),
+        tail: afterFence.join("\n"),
+      };
+    }
   }
 
   let lastBlankLine = -1;
@@ -45,38 +56,37 @@ export const splitStreamingMarkdown = (
   };
 };
 
-const findOpenFenceStart = (lines: string[]): number => {
+const scanFences = (
+  lines: string[]
+): { openStart: number; lastClosedEnd: number } => {
   let openMarker = "";
-  let openIndent = "";
   let openStart = -1;
+  let lastClosedEnd = -1;
 
   for (let index = 0; index < lines.length; index += 1) {
     const match = FENCE_LINE.exec(lines[index] ?? "");
     if (!match) continue;
 
-    const indent = match[1] ?? "";
     const marker = match[2] ?? "";
     const info = match[3] ?? "";
 
     if (!openMarker) {
       openMarker = marker;
-      openIndent = indent;
       openStart = index;
       continue;
     }
 
     const closes =
-      indent === openIndent &&
       marker[0] === openMarker[0] &&
       marker.length >= openMarker.length &&
       info.trim() === "";
 
     if (closes) {
+      lastClosedEnd = index;
       openMarker = "";
-      openIndent = "";
       openStart = -1;
     }
   }
 
-  return openStart;
+  return { openStart, lastClosedEnd };
 };

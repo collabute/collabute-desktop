@@ -28,10 +28,15 @@ export const prefetchHomeSessionMessages = <T>(
     return;
   }
 
-  const request = load(sessionId).then((messages) => {
-    cache.set(sessionId, { messages, fetchedAt: Date.now() });
-    return messages;
-  });
+  let request: Promise<T>;
+  try {
+    request = load(sessionId).then((messages) => {
+      cache.set(sessionId, { messages, fetchedAt: Date.now() });
+      return messages;
+    });
+  } catch (error) {
+    request = Promise.reject(error);
+  }
 
   inflight.set(sessionId, request);
   void request
@@ -53,9 +58,13 @@ export const takeHomeSessionMessages = async <T>(
 
   const pending = inflight.get(sessionId);
   if (pending) {
-    const messages = (await pending) as T;
-    cache.delete(sessionId);
-    return messages;
+    try {
+      const messages = (await pending) as T;
+      cache.delete(sessionId);
+      return messages;
+    } catch {
+      cache.delete(sessionId);
+    }
   }
 
   return load(sessionId);

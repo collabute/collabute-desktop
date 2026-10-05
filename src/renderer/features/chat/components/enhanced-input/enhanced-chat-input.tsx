@@ -26,6 +26,7 @@ import {
   useState,
   useRef,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   type FormEvent,
@@ -67,6 +68,23 @@ import {
   type PastedTextAttachment,
 } from "@renderer/features/chat/lib/pasted-text";
 import { appendPrefill } from "./append-prefill";
+
+let claimedBootText: string | null = null;
+
+const claimBootComposer = (): string | null => {
+  if (claimedBootText != null) return claimedBootText;
+
+  const shell = document.getElementById("boot-composer");
+  if (!shell) return null;
+
+  const field = shell.querySelector("textarea");
+  claimedBootText = field instanceof HTMLTextAreaElement ? field.value : "";
+  shell.remove();
+  requestAnimationFrame(() => {
+    claimedBootText = null;
+  });
+  return claimedBootText;
+};
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
 
@@ -168,6 +186,8 @@ export function EnhancedChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const draftKeyRef = useRef(draftKey);
+  const bootHandoffDoneRef = useRef(false);
+  const bootCursorRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (draftKeyRef.current === draftKey) return;
@@ -178,31 +198,33 @@ export function EnhancedChatInput({
     setPastedTextError(null);
   }, [draftKey]);
 
-  useEffect(() => {
-    if (contextType !== "home") return;
+  useLayoutEffect(() => {
+    if (contextType !== "home" || bootHandoffDoneRef.current) return;
+    bootHandoffDoneRef.current = true;
 
-    const shell = document.getElementById("boot-composer");
-    const field = shell?.querySelector("textarea");
-    if (!shell || !(field instanceof HTMLTextAreaElement)) {
-      shell?.remove();
+    const bootValue = claimBootComposer();
+    if (bootValue == null) return;
+
+    const existing = textareaRef.current?.value ?? "";
+    if (bootValue && !existing) {
+      bootCursorRef.current = bootValue;
+      setInput(bootValue);
       return;
     }
 
-    const bootValue = field.value;
-    if (bootValue) {
-      setInput((current) => current || bootValue);
-    }
-
-    requestAnimationFrame(() => {
-      const textarea = textareaRef.current;
-      if (textarea) {
-        textarea.focus();
-        const cursor = textarea.value.length;
-        textarea.setSelectionRange(cursor, cursor);
-      }
-      shell.remove();
-    });
+    textareaRef.current?.focus();
   }, [contextType]);
+
+  useLayoutEffect(() => {
+    const bootValue = bootCursorRef.current;
+    if (!bootValue || input !== bootValue) return;
+    bootCursorRef.current = null;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    const cursor = textarea.value.length;
+    textarea.setSelectionRange(cursor, cursor);
+  }, [input]);
   const integrationMentionOptions = useConnectedIntegrationMentionOptions();
 
   // Command context

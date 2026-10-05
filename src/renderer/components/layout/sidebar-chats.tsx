@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
@@ -187,6 +187,14 @@ const RecentChatRow = memo(
     window.clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = null;
   };
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current == null) return;
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    };
+  }, []);
 
   const openChat = () => {
     clearHoverTimer();

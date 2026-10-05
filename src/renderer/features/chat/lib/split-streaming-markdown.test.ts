@@ -32,4 +32,20 @@ describe("splitStreamingMarkdown", () => {
       tail: "Still typing",
     });
   });
+
+  it("keeps a closed fence stable while the next line is still streaming", () => {
+    const markdown = "Intro\n\n```ts\nconst n = 1;\n```\nStill typing";
+    expect(splitStreamingMarkdown(markdown, true)).toEqual({
+      stable: "Intro\n\n```ts\nconst n = 1;\n```",
+      tail: "Still typing",
+    });
+  });
+
+  it("closes a fence when the closing marker is indented", () => {
+    const markdown = "```ts\nconst n = 1;\n  ```\nNext";
+    expect(splitStreamingMarkdown(markdown, true)).toEqual({
+      stable: "```ts\nconst n = 1;\n  ```",
+      tail: "Next",
+    });
+  });
 });
