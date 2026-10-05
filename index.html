@@ -24,6 +24,57 @@
         Loading Collabute…
       </div>
     </div>
+    <div
+      id="boot-composer"
+      style="
+        position: fixed;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 20;
+        box-sizing: border-box;
+        padding: 16px 24px 20px;
+      "
+    >
+      <textarea
+        id="boot-composer-input"
+        rows="1"
+        placeholder="Ask anything"
+        aria-label="Ask anything"
+        style="
+          display: block;
+          width: min(720px, 100%);
+          margin: 0 auto;
+          box-sizing: border-box;
+          resize: none;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          border-radius: 16px;
+          background: rgba(24, 24, 27, 0.92);
+          color: #f5f5f5;
+          font: 14px/22px system-ui, sans-serif;
+          padding: 12px 16px;
+          outline: none;
+        "
+      ></textarea>
+    </div>
+    <script>
+      (function () {
+        var overlay = new URLSearchParams(location.search).get("overlay");
+        var shell = document.getElementById("boot-composer");
+        var isOverlay =
+          overlay === "recording-pill" ||
+          overlay === "meeting-detected" ||
+          overlay === "meeting-ended" ||
+          overlay === "dictation";
+        if (!shell) return;
+        if (isOverlay) {
+          shell.remove();
+          return;
+        }
+        var field = document.getElementById("boot-composer-input");
+        if (field && typeof field.focus === "function") field.focus();
+      })();
+    </script>
     <script type="module" src="/src/renderer/index.tsx"></script>
   </body>
 </html>

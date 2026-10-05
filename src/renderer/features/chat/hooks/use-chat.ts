@@ -1,3 +1,4 @@
+import { takeHomeSessionMessages } from "@renderer/features/chat/lib/home-session-message-cache";
 import { loadDocumentContext, resetDocumentContext } from "@renderer/features/documents/lib/document-state";
 import { resetDocumentUploads, detachChatUploads } from "@renderer/features/documents/lib/use-documents";
 import { useState, useCallback, useEffect, useRef } from "react";
@@ -1301,7 +1302,9 @@ export function useChat({
       }
       detachChatUploads();
       await loadDocumentContext(sessionId);
-      const result = await chat.getHomeSessionMessages(sessionId);
+      const result = await takeHomeSessionMessages(sessionId, (id) =>
+        chat.getHomeSessionMessages(id),
+      );
       const loadedMessages = buildLoadedHomeChatMessages(result.messages);
 
       const contextKey = getConversationContextKey(null);

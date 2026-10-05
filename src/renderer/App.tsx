@@ -2676,6 +2676,40 @@ export function App() {
   // Only the genuine "no internet" case (per the main-process NetworkMonitor)
   // hard-blocks the UI. An unreachable API while the machine is online degrades
   // to the non-blocking ConnectionStatusBanner instead of a full-screen lockout.
+  const handleSidebarSettingsClick = useCallback((tab?: SettingsTabId) => {
+    if (tab) {
+      setSettingsTab(tab);
+    }
+    setActiveView("settings");
+  }, []);
+
+  const handleInviteClick = useCallback(() => {
+    setIsInviteModalOpen(true);
+  }, []);
+
+  const handleCreateFolderClick = useCallback(() => {
+    setIsCreateFolderOpen(true);
+  }, []);
+
+  const handleSidebarSearchChange = useCallback((query: string) => {
+    setGlobalSearchQuery(query);
+  }, []);
+
+  const handleViewAllMeetings = useCallback(() => {
+    setActiveView("meetings");
+  }, []);
+
+  const handleOpenCurrentMeetingClick = useCallback(() => {
+    openCurrentMeeting();
+  }, [openCurrentMeeting]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!isAuthenticated || needsOnboarding || needsPersonalOnboarding) {
+      document.getElementById("boot-composer")?.remove();
+    }
+  }, [loading, isAuthenticated, needsOnboarding, needsPersonalOnboarding]);
+
   const withOfflineOverlay = (content: React.ReactNode) => (
     <div
       className={cn(
@@ -2809,23 +2843,18 @@ export function App() {
             activeView={activeView}
             activeSettingsTab={settingsTab}
             onViewChange={handleViewChange}
-            onSettingsClick={(tab) => {
-              if (tab) {
-                setSettingsTab(tab);
-              }
-              setActiveView("settings");
-            }}
-            onInviteClick={() => setIsInviteModalOpen(true)}
+            onSettingsClick={handleSidebarSettingsClick}
+            onInviteClick={handleInviteClick}
             activeHomeSessionId={activeHomeSessionId}
             onNewChat={handleNewChat}
             onOpenHomeChatSession={handleOpenHomeChatSession}
-            onCreateFolder={() => setIsCreateFolderOpen(true)}
+            onCreateFolder={handleCreateFolderClick}
             onSelectFolder={handleSelectFolder}
             selectedFolderId={selectedFolder?.id}
             searchQuery={globalSearchQuery}
-            onSearchChange={(query) => setGlobalSearchQuery(query)}
+            onSearchChange={handleSidebarSearchChange}
             onSelectMeeting={handleViewMeeting}
-            onViewAllResults={() => setActiveView("meetings")}
+            onViewAllResults={handleViewAllMeetings}
             recording={recording}
             onStartRecording={
               !recording || recording.status === "idle"
@@ -2835,7 +2864,7 @@ export function App() {
             onStopRecording={stopRecordingIntent}
             onPauseRecording={pauseRecordingIntent}
             onResumeRecording={resumeRecordingIntent}
-            onOpenCurrentMeeting={() => openCurrentMeeting()}
+            onOpenCurrentMeeting={handleOpenCurrentMeetingClick}
             permissions={permissions}
             onOpenPermissionsSetup={handleOpenPermissionsSetup}
             onCreateFirstTaskWithAI={handleStartFirstTaskOnboarding}
@@ -2974,6 +3003,7 @@ export function App() {
                         prefillMessage={homeInputPrefill ?? undefined}
                         prefillNonce={homeInputPrefillNonce}
                         onPrefillApplied={handleHomeInputPrefillApplied}
+                        draftKey={activeHomeSessionId ?? "new"}
                       />
                     )}
                     {activeView === "meetings" &&

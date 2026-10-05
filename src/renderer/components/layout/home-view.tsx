@@ -44,6 +44,7 @@ interface HomeViewProps {
   prefillMessage?: string;
   prefillNonce?: number;
   onPrefillApplied?: () => void;
+  draftKey?: string;
 }
 
 const DEFAULT_INSIGHTS: InsightCard[] = [

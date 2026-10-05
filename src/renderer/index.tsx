@@ -36,6 +36,10 @@ const isMeetingDetectedOverlay = overlayMode === "meeting-detected";
 const isMeetingEndedOverlay = overlayMode === "meeting-ended";
 const isDictationOverlay = overlayMode === "dictation";
 
+if (isOverlayMode) {
+  document.getElementById("boot-composer")?.remove();
+}
+
 document.documentElement.style.background = "transparent";
 document.body.style.background = "transparent";
 

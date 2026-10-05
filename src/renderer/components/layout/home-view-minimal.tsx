@@ -106,6 +106,8 @@ interface HomeViewMinimalProps {
   prefillMessage?: string;
   prefillNonce?: number;
   onPrefillApplied?: () => void;
+  /** Active home session, or "new" before the first message is stored. */
+  draftKey?: string;
 }
 
 interface MeetingPrepPrompt {
@@ -262,6 +264,7 @@ export const HomeViewMinimal = memo(
     prefillMessage,
     prefillNonce,
     onPrefillApplied,
+    draftKey = "new",
   }: HomeViewMinimalProps) {
     const [navigationError, setNavigationError] = useState<string | null>(null);
     const queryClient = useQueryClient();
@@ -739,9 +742,29 @@ export const HomeViewMinimal = memo(
     // Idle state — chat-focused when a thread is active.
     // Recording start navigates to the live transcript as soon as meetingId
     // arrives; keep home interactive (no full-screen starting spinner).
-    if (messages.length > 0) {
-      return (
-        <div className="flex h-full flex-col bg-background">
+    const threadOpen = messages.length > 0;
+    const composerTopContent =
+      onSubmitSelection && activeChatAction ? (
+        <ChatActionTray
+          action={activeChatAction}
+          disabled={isLoading}
+          teamMembers={teamMembers}
+          onSubmit={handleActionSubmit}
+          onConfirmAction={handleConfirmChatAction}
+          onConnectIntegration={handleConnectIntegrationFromChat}
+          onSkipConnect={handleSkipConnectFromChat}
+          onRetryFailed={handleRetryFailed}
+        />
+      ) : threadOpen ? (
+        <FollowUpChips
+          suggestions={followUpSuggestions}
+          onSelect={(text) => onSendMessage(text)}
+        />
+      ) : null;
+
+    return (
+      <div className="flex h-full flex-col bg-background">
+        {threadOpen ? (
           <HomeChatThread
             messages={messages}
             isLoading={isLoading}
@@ -755,86 +778,36 @@ export const HomeViewMinimal = memo(
             onConnectIntegration={handleConnectIntegrationFromChat}
             onSkipConnect={handleSkipConnectFromChat}
           />
-          <EnhancedChatInput
-            recording={recording}
-            isLoading={isLoading}
-            onSend={handleSendMessage}
-            onStopGenerating={onStopGenerating}
-            onStartRecording={handleStartRecording}
-            onStopRecording={onStopRecording}
-            contextType="home"
-            showRecording={true}
-            showAttachments={true}
-            showCommands={true}
-            showSuggestions={true}
-            placeholder="Ask anything"
-            prefillMessage={prefillMessage}
-            prefillNonce={prefillNonce}
-            onPrefillApplied={onPrefillApplied}
-            topContent={
-              onSubmitSelection && activeChatAction ? (
-                <ChatActionTray
-                  action={activeChatAction}
-                  disabled={isLoading}
-                  teamMembers={teamMembers}
-                  onSubmit={handleActionSubmit}
-                  onConfirmAction={handleConfirmChatAction}
-                  onConnectIntegration={handleConnectIntegrationFromChat}
-                  onSkipConnect={handleSkipConnectFromChat}
-                  onRetryFailed={handleRetryFailed}
-                />
-              ) : (
-                <FollowUpChips
-                  suggestions={followUpSuggestions}
-                  onSelect={(text) => onSendMessage(text)}
-                />
-              )
-            }
-            suppressCommandPalette={Boolean(activeChatAction)}
-            onNavigate={(path, params) => {
-              if (path === "meeting" && params?.id) {
-                onViewMeeting?.(params.id);
-              }
-            }}
-            onAction={(action, _payload) => {
-              if (action === "show-suggestions") {
-                // Could navigate to suggestions view or show modal
-              }
-            }}
-          />
-        </div>
-      );
-    }
-
-    return (
-      <div className="flex h-full flex-col bg-background">
-        <div className="flex-1 overflow-y-auto">
-          <div className={PAGE_CONTENT_CLASS}>
-            {navigationError ? (
-              <InlineNotice tone="error">{navigationError}</InlineNotice>
-            ) : null}
-            <AnimatePresence>
-              {showProactiveDeck || briefingMeetings.length > 0 ? (
-                <ProactiveDeck
-                  deck={proactiveDeck}
-                  onCardOpen={handleProactiveDeckTarget}
-                  onEscalateBlocker={handleEscalateBlocker}
-                  onSuggestionClick={onSendMessage}
-                  userName={user?.name ?? undefined}
-                  upcomingMeetings={upcomingEvents.length}
-                  meetings={briefingMeetings}
-                  onMeetingOpen={handleBriefingMeetingOpen}
-                />
+        ) : (
+          <div className="flex-1 overflow-y-auto">
+            <div className={PAGE_CONTENT_CLASS}>
+              {navigationError ? (
+                <InlineNotice tone="error">{navigationError}</InlineNotice>
               ) : null}
-            </AnimatePresence>
+              <AnimatePresence>
+                {showProactiveDeck || briefingMeetings.length > 0 ? (
+                  <ProactiveDeck
+                    deck={proactiveDeck}
+                    onCardOpen={handleProactiveDeckTarget}
+                    onEscalateBlocker={handleEscalateBlocker}
+                    onSuggestionClick={onSendMessage}
+                    userName={user?.name ?? undefined}
+                    upcomingMeetings={upcomingEvents.length}
+                    meetings={briefingMeetings}
+                    onMeetingOpen={handleBriefingMeetingOpen}
+                  />
+                ) : null}
+              </AnimatePresence>
 
-            {!showProactiveDeck && briefingMeetings.length === 0 ? (
-              <EmptyState onSuggestionClick={onSendMessage} />
-            ) : null}
+              {!showProactiveDeck && briefingMeetings.length === 0 ? (
+                <EmptyState onSuggestionClick={onSendMessage} />
+              ) : null}
+            </div>
           </div>
-        </div>
+        )}
 
         <EnhancedChatInput
+          draftKey={draftKey}
           recording={recording}
           isLoading={isLoading}
           onSend={handleSendMessage}
@@ -850,20 +823,7 @@ export const HomeViewMinimal = memo(
           prefillMessage={prefillMessage}
           prefillNonce={prefillNonce}
           onPrefillApplied={onPrefillApplied}
-          topContent={
-            onSubmitSelection && activeChatAction ? (
-              <ChatActionTray
-                action={activeChatAction}
-                disabled={isLoading}
-                teamMembers={teamMembers}
-                onSubmit={handleActionSubmit}
-                onConfirmAction={handleConfirmChatAction}
-                onConnectIntegration={handleConnectIntegrationFromChat}
-                onSkipConnect={handleSkipConnectFromChat}
-                onRetryFailed={handleRetryFailed}
-              />
-            ) : null
-          }
+          topContent={composerTopContent}
           suppressCommandPalette={Boolean(activeChatAction)}
           onNavigate={(path, params) => {
             if (path === "meeting" && params?.id) {
@@ -872,8 +832,11 @@ export const HomeViewMinimal = memo(
           }}
           onAction={(action, payload) => {
             if (action === "show-suggestions") {
-              // Could navigate to suggestions view
-            } else if (
+              // Could navigate to suggestions view or show modal
+              return;
+            }
+            if (
+              !threadOpen &&
               action === "open-folder" &&
               payload &&
               typeof payload === "object" &&
@@ -906,7 +869,8 @@ export const HomeViewMinimal = memo(
       prevProps.onViewTask === nextProps.onViewTask &&
       prevProps.onViewProjectTasks === nextProps.onViewProjectTasks &&
       prevProps.prefillNonce === nextProps.prefillNonce &&
-      prevProps.prefillMessage === nextProps.prefillMessage
+      prevProps.prefillMessage === nextProps.prefillMessage &&
+      prevProps.draftKey === nextProps.draftKey
     );
   }
 );

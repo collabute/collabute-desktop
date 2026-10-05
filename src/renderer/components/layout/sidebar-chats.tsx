@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { memo, useCallback, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
@@ -10,6 +10,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
 import { usesMacShortcuts } from "@renderer/lib/ui/shortcuts";
 import type { HomeChatSessionSummary } from "@shared/types";
+import { prefetchHomeSessionMessages } from "@renderer/features/chat/lib/home-session-message-cache";
 
 interface SidebarChatsProps {
   compact: boolean;
@@ -33,6 +34,12 @@ export function SidebarChats({
   const panelId = useId();
   const disclosureRef = useRef<HTMLButtonElement>(null);
   const reduceMotion = useReducedMotion();
+  const returnFocus = useCallback(() => {
+    disclosureRef.current?.focus();
+  }, []);
+  const closeList = useCallback(() => {
+    onOpenChange(false);
+  }, [onOpenChange]);
   return (
     <div className="mb-3 space-y-2">
       {onNewChat && (
@@ -116,12 +123,9 @@ export function SidebarChats({
                     compact={compact}
                     visible={open}
                     active={activeSessionId === session.id}
-                    onReturnFocus={() => disclosureRef.current?.focus()}
-                    onOpen={() => {
-                      onOpenSession(session.id);
-                      onOpenChange(false);
-                      disclosureRef.current?.focus();
-                    }}
+                    onOpenSession={onOpenSession}
+                    onCloseList={closeList}
+                    onReturnFocus={returnFocus}
                   />
                 ))
               ) : (
@@ -142,27 +146,55 @@ export function SidebarChats({
   );
 }
 
-function RecentChatRow({
-  session,
-  compact,
-  visible,
-  active,
-  onOpen,
-  onReturnFocus,
-}: {
-  session: HomeChatSessionSummary;
-  compact: boolean;
-  visible: boolean;
-  active: boolean;
-  onOpen: () => void;
-  onReturnFocus: () => void;
-}) {
+const HOVER_PREFETCH_MS = 80;
+
+const loadHomeSessionPayload = (sessionId: string) => {
+  const chat = window.collabute.chat;
+  if (typeof chat.getHomeSessionMessages !== "function") {
+    return Promise.reject(new Error("Home session messages are unavailable"));
+  }
+  return chat.getHomeSessionMessages(sessionId);
+};
+
+const RecentChatRow = memo(
+  function RecentChatRow({
+    session,
+    compact,
+    visible,
+    active,
+    onOpenSession,
+    onCloseList,
+    onReturnFocus,
+  }: {
+    session: HomeChatSessionSummary;
+    compact: boolean;
+    visible: boolean;
+    active: boolean;
+    onOpenSession: (id: string) => void;
+    onCloseList: () => void;
+    onReturnFocus: () => void;
+  }) {
   const [copyStatus, setCopyStatus] = useState("");
+  const hoverTimerRef = useRef<number | null>(null);
   const title = session.title.trim() || "Untitled chat";
   const date = new Date(session.updatedAt);
   const updated = Number.isNaN(date.getTime())
     ? ""
     : `Updated ${date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current == null) return;
+    window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = null;
+  };
+
+  const openChat = () => {
+    clearHoverTimer();
+    onOpenSession(session.id);
+    onCloseList();
+    onReturnFocus();
+  };
+
   return (
     <div
       className={cn(
@@ -173,7 +205,15 @@ function RecentChatRow({
       <button
         type="button"
         tabIndex={visible ? 0 : -1}
-        onClick={onOpen}
+        onClick={openChat}
+        onMouseEnter={() => {
+          if (active) return;
+          clearHoverTimer();
+          hoverTimerRef.current = window.setTimeout(() => {
+            prefetchHomeSessionMessages(session.id, loadHomeSessionPayload);
+          }, HOVER_PREFETCH_MS);
+        }}
+        onMouseLeave={clearHoverTimer}
         aria-current={active ? "page" : undefined}
         aria-label={title}
         title={[title, updated].filter(Boolean).join("\n")}
@@ -238,7 +278,7 @@ function RecentChatRow({
               </Menu.Label>
               <Menu.Separator className="my-1 h-px bg-border" />
               <Menu.Item
-                onSelect={onOpen}
+                onSelect={openChat}
                 className="cursor-default rounded-lg px-2 py-2 text-[13px] outline-none data-[highlighted]:bg-muted"
               >
                 Open chat
@@ -269,4 +309,15 @@ function RecentChatRow({
       )}
     </div>
   );
-}
+  },
+  (prev, next) =>
+    prev.session.id === next.session.id &&
+    prev.session.title === next.session.title &&
+    prev.session.updatedAt === next.session.updatedAt &&
+    prev.compact === next.compact &&
+    prev.visible === next.visible &&
+    prev.active === next.active &&
+    prev.onOpenSession === next.onOpenSession &&
+    prev.onCloseList === next.onCloseList &&
+    prev.onReturnFocus === next.onReturnFocus,
+);

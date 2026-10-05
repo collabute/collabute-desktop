@@ -109,6 +109,8 @@ export interface EnhancedChatInputProps extends Omit<
   prefillMessage?: string;
   prefillNonce?: number;
   onPrefillApplied?: () => void;
+  /** Clears the unsent draft when this identity changes. Does not remount the field. */
+  draftKey?: string;
 
   // Command execution callbacks
   onNavigate?: (path: string, params?: Record<string, string>) => void;
@@ -137,6 +139,7 @@ export function EnhancedChatInput({
   prefillMessage,
   prefillNonce = 0,
   onPrefillApplied,
+  draftKey,
   onNavigate,
   onAction,
   onClearChat,
@@ -164,6 +167,42 @@ export function EnhancedChatInput({
   });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const draftKeyRef = useRef(draftKey);
+
+  useEffect(() => {
+    if (draftKeyRef.current === draftKey) return;
+    draftKeyRef.current = draftKey;
+    setInput("");
+    setAttachments([]);
+    setPastedTexts([]);
+    setPastedTextError(null);
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (contextType !== "home") return;
+
+    const shell = document.getElementById("boot-composer");
+    const field = shell?.querySelector("textarea");
+    if (!shell || !(field instanceof HTMLTextAreaElement)) {
+      shell?.remove();
+      return;
+    }
+
+    const bootValue = field.value;
+    if (bootValue) {
+      setInput((current) => current || bootValue);
+    }
+
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (textarea) {
+        textarea.focus();
+        const cursor = textarea.value.length;
+        textarea.setSelectionRange(cursor, cursor);
+      }
+      shell.remove();
+    });
+  }, [contextType]);
   const integrationMentionOptions = useConnectedIntegrationMentionOptions();
 
   // Command context

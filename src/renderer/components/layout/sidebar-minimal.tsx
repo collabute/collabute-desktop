@@ -36,7 +36,7 @@ import {
   Video02Icon,
   TaskDaily02Icon,
 } from "@hugeicons/core-free-icons";
-import { useState, useEffect, useRef, useMemo, useId } from "react";
+import { memo, useState, useEffect, useRef, useMemo, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { EmptyState } from "@renderer/components/ui/empty-state";
@@ -175,7 +175,7 @@ const INTEGRATIONS_DROPDOWN_MOTION = {
 };
 const SIDEBAR_SURFACE_CARD_CLASS = "rounded-2xl bg-card";
 
-export function SidebarMinimal({
+export const SidebarMinimal = memo(function SidebarMinimal({
   user,
   accounts = [],
   onSwitchAccount,
@@ -1554,4 +1554,4 @@ export function SidebarMinimal({
       )}
     </>
   );
-}
+});
