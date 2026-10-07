@@ -1,6 +1,8 @@
 import { useId } from "react";
 import type { CodingAgentProvider } from "@shared/types";
 import {
+  CODING_AGENT_SETUP,
+  codingAgentLabel,
   isCodingAgentProvider,
   isRepoFullName,
 } from "@shared/lib/implementation";
@@ -13,7 +15,12 @@ import {
   QuietSelect,
 } from "./quiet-field";
 
-export type ConfirmStripMissing = "github" | "coding_agent" | "repos" | null;
+export type ConfirmStripMissing =
+  | "github"
+  | "coding_agent"
+  | "coding_agent_unchecked"
+  | "repos"
+  | null;
 
 export type ConfirmStripProps = {
   title: string;
@@ -42,6 +49,7 @@ export type ConfirmStripProps = {
   onChangeProvider: (provider: CodingAgentProvider) => void;
   onChangeBranch?: (branch: string) => void;
   onRetryBranches?: () => void;
+  onRetryConnections?: () => void;
   onConfirm: () => void;
   onCancel?: () => void;
   onOpenSettings?: (target: "github" | "cursor" | "tembo") => void;
@@ -52,17 +60,24 @@ function isValidRepo(value: string | null): boolean {
 }
 
 function missingCopy(
-  missing: "github" | "coding_agent"
+  missing: "github" | "coding_agent" | "coding_agent_unchecked"
 ): {
   message: string;
   actionLabel: string;
-  target: "github" | "cursor" | "tembo";
+  target: "github" | "cursor" | "tembo" | "retry";
 } {
   if (missing === "github") {
     return {
       message: "Connect GitHub to choose a repository.",
       actionLabel: "Connect GitHub",
       target: "github",
+    };
+  }
+  if (missing === "coding_agent_unchecked") {
+    return {
+      message: "Couldn't check your coding-agent connections.",
+      actionLabel: "Retry",
+      target: "retry",
     };
   }
   return {
@@ -79,7 +94,7 @@ function providerLabel(
   if (!provider) return null;
   return (
     options.find((option) => option.value === provider)?.label ??
-    (provider === "tembo" ? "Tembo" : "Cursor")
+    codingAgentLabel(provider)
   );
 }
 
@@ -106,6 +121,7 @@ export function ConfirmStrip({
   onChangeProvider,
   onChangeBranch,
   onRetryBranches,
+  onRetryConnections,
   onConfirm,
   onCancel,
   onOpenSettings,
@@ -121,9 +137,18 @@ export function ConfirmStrip({
   const blocked =
     missing === "github"
       ? missingCopy("github")
-      : missing === "coding_agent" || (typedRepo && noProvider)
-        ? missingCopy("coding_agent")
-        : null;
+      : missing === "coding_agent_unchecked"
+        ? missingCopy("coding_agent_unchecked")
+        : missing === "coding_agent" || (typedRepo && noProvider)
+          ? missingCopy("coding_agent")
+          : null;
+  const blockedTarget = blocked?.target;
+  const blockedAction =
+    blockedTarget === "retry"
+      ? onRetryConnections
+      : blockedTarget && onOpenSettings
+        ? () => onOpenSettings(blockedTarget)
+        : undefined;
 
   const branchReady =
     !onChangeBranch ||
@@ -195,16 +220,19 @@ export function ConfirmStrip({
 
       {blocked ? (
         <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <p className="text-[12px] leading-4 text-muted-foreground">
+          <p
+            role={blocked.target === "retry" ? "alert" : undefined}
+            className="text-[12px] leading-4 text-muted-foreground"
+          >
             {blocked.message}
           </p>
-          {onOpenSettings ? (
+          {blockedAction ? (
             <Button
               type="button"
               variant="ghost"
               size="xs"
               className="h-auto px-0 text-[12px] text-foreground"
-              onClick={() => onOpenSettings(blocked.target)}
+              onClick={blockedAction}
             >
               {blocked.actionLabel}
             </Button>
@@ -252,7 +280,7 @@ export function ConfirmStrip({
                   emptyMessage="No branches found."
                   loading={branchesLoading}
                   loadingMessage="Loading branches…"
-                  errorMessage={branchesError}
+                  errorMessage={branchesError ?? undefined}
                   onRetry={onRetryBranches}
                   onChange={(value) => onChangeBranch?.(value)}
                   disabled={fieldsDisabled}
@@ -304,6 +332,12 @@ export function ConfirmStrip({
           </div>
         </div>
       )}
+
+      {!blocked && provider ? (
+        <p className="mt-2 text-pretty text-[11px] leading-4 text-muted-foreground">
+          {CODING_AGENT_SETUP[provider].requirement}
+        </p>
+      ) : null}
 
       {error || repoLooksWrong || branchesError ? (
         <p

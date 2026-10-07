@@ -5,9 +5,15 @@ import type {
   ImplementationProposal,
   ImplementationRun,
 } from "@shared/types";
-import { useCodingAgentStatus } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
+import {
+  codingAgentStatusCheckFailed,
+  useCodingAgentStatus,
+} from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import { useGithubMcpStatus } from "@renderer/features/integrations/hooks/use-mcp-provider-queries";
 import {
+  canCancelImplementation,
+  codingAgentLabel,
+  IMPLEMENTATION_NOTHING_TO_STOP,
   joinPreflightErrors,
   resolveImplementationBranch,
 } from "@shared/lib/implementation";
@@ -316,28 +322,34 @@ export function useImplementationPanel(options: {
     );
   }, [optimisticQuery.data, options.taskId, queryClient, serverRun]);
 
-  useEffect(() => {
-    if (!optimisticQuery.data) return;
-    const timer = window.setInterval(() => {
-      void listQuery.refetch();
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [listQuery.refetch, optimisticQuery.data]);
-
+  // Status queries start on a "disconnected" placeholder, which is not an
+  // answer yet; treating it as one flashes "Connect Cursor or Tembo".
   const connectionsReady =
     !githubStatus.isLoading &&
     !cursorStatus.isLoading &&
-    !temboStatus.isLoading;
+    !cursorStatus.isPlaceholderData &&
+    !temboStatus.isLoading &&
+    !temboStatus.isPlaceholderData;
   const reposReady = !githubConnected || !reposQuery.isLoading;
-  const isResolving = access.isLoading || !connectionsReady || !reposReady;
+  // Until runs load, an active run may exist; offering the strip then would
+  // start a duplicate.
+  const runsReady = !options.enabled || !listQuery.isLoading;
+  const isResolving =
+    access.isLoading || !connectionsReady || !reposReady || !runsReady;
+  const codingAgentCheckFailed =
+    (access.canUseCursor && codingAgentStatusCheckFailed(cursorStatus)) ||
+    (access.canUseTembo && codingAgentStatusCheckFailed(temboStatus));
 
   const missing = useMemo<ConfirmStripMissing>(() => {
     if (isResolving) return null;
     if (!githubConnected) return "github";
-    if (!cursorReady && !temboReady) return "coding_agent";
+    if (!cursorReady && !temboReady) {
+      return codingAgentCheckFailed ? "coding_agent_unchecked" : "coding_agent";
+    }
     if (listedRepos.length === 0) return "repos";
     return null;
   }, [
+    codingAgentCheckFailed,
     cursorReady,
     temboReady,
     githubConnected,
@@ -393,7 +405,7 @@ export function useImplementationPanel(options: {
   const consequence = isFollowUp
     ? "This will update the existing pull request."
     : phase === "approving" && repo && provider
-      ? `${title} on ${repo} with ${provider === "tembo" ? "Tembo" : "Cursor"}.`
+      ? `${title} on ${repo} with ${codingAgentLabel(provider)}.`
       : undefined;
 
   const showRunRow =
@@ -609,8 +621,7 @@ export function useImplementationPanel(options: {
 
   const cancelRun = useCallback(async () => {
     if (!access.canUse || access.isLoading) return;
-    if (!latestRun || latestRun.id.startsWith("pending:")) return;
-    if (!isActiveImplementationStatus(latestRun.status)) return;
+    if (!latestRun || !canCancelImplementation(latestRun)) return;
     const launchedFor = options.taskId;
     if (inFlightRef.current) return;
     inFlightRef.current = true;
@@ -622,7 +633,12 @@ export function useImplementationPanel(options: {
       });
     } catch (cause) {
       if (taskIdRef.current !== launchedFor) return;
-      setError(cleanIpcErrorMessage(cause));
+      const message = cleanIpcErrorMessage(cause);
+      setError(
+        message === IMPLEMENTATION_NOTHING_TO_STOP
+          ? `${codingAgentLabel(latestRun.provider)} had already finished this run, so there was nothing to stop.`
+          : message
+      );
     } finally {
       inFlightRef.current = false;
     }
@@ -740,6 +756,14 @@ export function useImplementationPanel(options: {
     retryBranches: () => {
       void branchesQuery.refetch();
     },
+    retryConnections: () => {
+      if (codingAgentStatusCheckFailed(cursorStatus)) {
+        void cursorStatus.refetch();
+      }
+      if (codingAgentStatusCheckFailed(temboStatus)) {
+        void temboStatus.refetch();
+      }
+    },
     provider,
     setProvider,
     providerOptions,
@@ -752,10 +776,7 @@ export function useImplementationPanel(options: {
     showRunRow,
     canOfferImplementAgain,
     canCancel:
-      access.canUse &&
-      latestRun != null &&
-      !latestRun.id.startsWith("pending:") &&
-      isActiveImplementationStatus(latestRun.status),
+      access.canUse && latestRun != null && canCancelImplementation(latestRun),
     canFollowUp: Boolean(
       latestRun && canFollowUpImplementation(latestRun) && access.canUse
     ),

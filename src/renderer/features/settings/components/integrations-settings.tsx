@@ -95,6 +95,7 @@ import {
   TEAMS_EVENTS,
 } from "@renderer/lib/analytics/events";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
+import { CODING_AGENT_SETUP } from "@shared/lib/implementation";
 import { RepositoryDefaultsSettings } from "./repository-defaults";
 const ORG_ROLES = ["member", "pm", "admin", "owner"] as const;
 const SHOW_GITHUB_INTEGRATION = true;
@@ -239,6 +240,8 @@ export function IntegrationsSettings({
   const [providerDialog, setProviderDialog] = useState<"cursor" | "tembo" | null>(
     null
   );
+  // Snapshotted on open so the title doesn't flip once the new key saves.
+  const [replacingCodingAgentKey, setReplacingCodingAgentKey] = useState(false);
   const [manageDialog, setManageDialog] = useState<IntegrationType | null>(
     null
   );
@@ -296,6 +299,10 @@ export function IntegrationsSettings({
     connectTembo,
     disconnectCursor,
     disconnectTembo,
+    cursorCheckFailed,
+    temboCheckFailed,
+    retryCursorStatus,
+    retryTemboStatus,
   } = useCodingAgentConnections();
 
   /** Invalidate the snapshot cache — React Query refetchOnWindowFocus handles the rest */
@@ -978,6 +985,14 @@ export function IntegrationsSettings({
     setProviderDialog(null);
   };
 
+  const openCodingAgentDialog = (
+    provider: "cursor" | "tembo",
+    replacing = false
+  ) => {
+    setReplacingCodingAgentKey(replacing);
+    setProviderDialog(provider);
+  };
+
   const handleDisconnectCodingAgent = (provider: "cursor" | "tembo") => {
     const disconnect = provider === "cursor" ? disconnectCursor : disconnectTembo;
     startOptimisticDisconnect(provider);
@@ -1395,10 +1410,35 @@ export function IntegrationsSettings({
       return pendingTileStatus(connecting, disconnecting);
     }
     if (status.connected) return { kind: "connected" };
+    // A failed check is not "not connected"; offering Connect would ask
+    // the user to replace a key that may be fine.
+    if (provider === "cursor" ? cursorCheckFailed : temboCheckFailed) {
+      return {
+        kind: "needs_reauth",
+        label: "Couldn't check the connection",
+        actionLabel: "Retry",
+      };
+    }
     if (!canConnectOrgIntegrations) {
       return { kind: "disabled", reason: "Ask your admin to connect" };
     }
+    if (status.lastError) {
+      return {
+        kind: "needs_reauth",
+        label: `Needs attention · ${status.lastError}`,
+        actionLabel: "Replace key",
+      };
+    }
     return { kind: "disconnected" };
+  };
+
+  const codingAgentTileRecover = (provider: "cursor" | "tembo") => {
+    if (provider === "cursor" ? cursorCheckFailed : temboCheckFailed) {
+      if (provider === "cursor") retryCursorStatus();
+      else retryTemboStatus();
+      return;
+    }
+    openCodingAgentDialog(provider, true);
   };
 
   const slackTileStatus = (): IntegrationTileStatus => {
@@ -1632,8 +1672,9 @@ export function IntegrationsSettings({
             />
           ),
           status: codingAgentTileStatus("cursor"),
-          onConnect: () => setProviderDialog("cursor"),
+          onConnect: () => openCodingAgentDialog("cursor"),
           onManage: () => setManageDialog("cursor"),
+          onReconnect: () => codingAgentTileRecover("cursor"),
         },
         {
           id: "tembo",
@@ -1644,8 +1685,9 @@ export function IntegrationsSettings({
             <IntegrationProviderLogo src="/tembo-logo.svg" alt="Tembo" />
           ),
           status: codingAgentTileStatus("tembo"),
-          onConnect: () => setProviderDialog("tembo"),
+          onConnect: () => openCodingAgentDialog("tembo"),
           onManage: () => setManageDialog("tembo"),
+          onReconnect: () => codingAgentTileRecover("tembo"),
         },
       ],
     },
@@ -2253,9 +2295,23 @@ export function IntegrationsSettings({
               ) : null}
               <p className="text-xs text-muted-foreground">
                 {isCursor
-                  ? "Usage is billed on your Cursor account. Link GitHub in Cursor before launching agents."
-                  : "Usage is billed on your Tembo account. Install Tembo’s GitHub App before launching tasks."}
+                  ? "Usage is billed on your Cursor account."
+                  : "Usage is billed on your Tembo account."}{" "}
+                {CODING_AGENT_SETUP[isCursor ? "cursor" : "tembo"].requirement}
               </p>
+              {canConnectOrgIntegrations ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setManageDialog(null);
+                    openCodingAgentDialog(isCursor ? "cursor" : "tembo", true);
+                  }}
+                >
+                  Replace key
+                </Button>
+              ) : null}
               <IntegrationAccessControl
                 integrationType={isCursor ? "cursor" : "tembo"}
                 isConnected={status.connected}
@@ -2523,6 +2579,7 @@ export function IntegrationsSettings({
             open={providerDialog !== null}
             provider={providerDialog}
             hasAnyCodingAgent={cursorStatus.connected || temboStatus.connected}
+            replacing={replacingCodingAgentKey}
             onOpenChange={(open) => {
               if (!open) setProviderDialog(null);
             }}

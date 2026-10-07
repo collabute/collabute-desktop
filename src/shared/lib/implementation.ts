@@ -138,6 +138,199 @@ export function canFollowUpImplementation(run: {
   return Boolean(run.prUrl && canFollowUpImplementationStatus(run.status));
 }
 
+export function codingAgentLabel(provider: CodingAgentProvider): string {
+  return provider === "tembo" ? "Tembo" : "Cursor";
+}
+
+/** Where each vendor issues API keys, and what it needs before it can open PRs. */
+export const CODING_AGENT_SETUP: Record<
+  CodingAgentProvider,
+  { keyUrl: string; keySteps: string; requirement: string; accessUrl: string }
+> = {
+  cursor: {
+    keyUrl: "https://cursor.com/dashboard/api",
+    accessUrl: "https://cursor.com/dashboard/cloud-agents",
+    keySteps: "Cursor dashboard → API Keys → create a key.",
+    requirement:
+      "Cursor opens the PR through its own GitHub app, so that app needs access to the repository.",
+  },
+  tembo: {
+    keyUrl: "https://app.tembo.io",
+    accessUrl: "https://app.tembo.io",
+    keySteps: "Tembo dashboard → Settings → API Keys → create a key.",
+    requirement: "Tembo only works on repositories you've enabled in Tembo.",
+  },
+};
+
+const IMPLEMENTATION_STATUS_LABELS: Record<ImplementationRunStatus, string> = {
+  queued: "Queued",
+  running: "Running",
+  awaiting_pr: "Opening pull request",
+  pr_ready: "Pull request opened",
+  in_review: "Ready for your review",
+  changes_requested: "Changes requested",
+  delivered: "Accepted",
+  failed: "Failed",
+  cancelled: "Stopped",
+};
+
+export function implementationStatusLabel(
+  status: ImplementationRunStatus
+): string {
+  return IMPLEMENTATION_STATUS_LABELS[status];
+}
+
+/**
+ * Main rethrows a refused stop (HTTP 400) as this message. IPC keeps only the
+ * message, so the renderer needs a fixed string to tell it from other errors.
+ */
+export const IMPLEMENTATION_NOTHING_TO_STOP = "implementation_nothing_to_stop";
+
+/**
+ * Only a run whose agent is still working can be stopped. Once the agent has
+ * finished (awaiting_pr) there is nothing left on the vendor side to cancel.
+ */
+export function canCancelImplementation(run: {
+  id: string;
+  status: ImplementationRunStatus;
+  externalRunId: string | null;
+}): boolean {
+  return (
+    !run.id.startsWith("pending:") &&
+    Boolean(run.externalRunId) &&
+    (run.status === "queued" || run.status === "running")
+  );
+}
+
+function parseTimestamp(value: string): number | null {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Past these, a step is slower than a typical run and the user should know. */
+const SLOW_AFTER_MS: Partial<Record<ImplementationRunStatus, number>> = {
+  queued: 3 * 60_000,
+  running: 25 * 60_000,
+  awaiting_pr: 5 * 60_000,
+};
+
+export function isImplementationSlow(
+  run: Pick<ImplementationRun, "status" | "createdAt" | "updatedAt">,
+  now: number
+): boolean {
+  const threshold = SLOW_AFTER_MS[run.status];
+  // updatedAt moves when the status changes, so it times the current step.
+  const since = parseTimestamp(run.updatedAt) ?? parseTimestamp(run.createdAt);
+  return threshold !== undefined && since !== null && now - since >= threshold;
+}
+
+export function implementationSlowMessage(
+  run: Pick<ImplementationRun, "provider" | "status">
+): string {
+  const agent = codingAgentLabel(run.provider);
+  if (run.status === "awaiting_pr") {
+    return `${agent} finished but hasn't opened the pull request yet. If none appears, this run is marked failed with the agent's explanation.`;
+  }
+  if (run.status === "queued") {
+    return `${agent} hasn't picked this up yet.`;
+  }
+  return "This is taking longer than usual. Larger tasks can run for a while.";
+}
+
+export function formatImplementationElapsed(ms: number): string | null {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return null;
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+export function implementationElapsedLabel(
+  run: Pick<ImplementationRun, "createdAt">,
+  now: number
+): string | null {
+  const started = parseTimestamp(run.createdAt);
+  if (started === null) return null;
+  const elapsed = formatImplementationElapsed(now - started);
+  return elapsed ? `Started ${elapsed} ago` : "Started just now";
+}
+
+/**
+ * Poll quickly while a run is starting, then back off: coding agents take
+ * minutes, and the row may stay open for hours.
+ */
+export function implementationPollDelay(
+  run: Pick<ImplementationRun, "id" | "createdAt">,
+  now: number
+): number {
+  const started = parseTimestamp(run.createdAt) ?? now;
+  const age = now - started;
+  if (age < 2 * 60_000) {
+    // An optimistic run is waiting for the server to create the real one.
+    return run.id.startsWith("pending:") ? 2_500 : 4_000;
+  }
+  if (age < 15 * 60_000) return 10_000;
+  return 30_000;
+}
+
+export type ImplementationFailureAction = "integrations" | "agent" | "retry";
+
+export type ImplementationFailureHint = {
+  message: string;
+  action: ImplementationFailureAction;
+};
+
+/** Turns the common vendor failures into a next step the user can take. */
+export function implementationFailureHint(
+  run: Pick<ImplementationRun, "provider" | "status" | "error">
+): ImplementationFailureHint | null {
+  if (run.status !== "failed" || !run.error) return null;
+  const error = run.error.toLowerCase();
+  const agent = codingAgentLabel(run.provider);
+  if (
+    error.includes("does not have access to repository") ||
+    error.includes("scm integration")
+  ) {
+    return {
+      message: `${agent}'s GitHub app can't reach this repository. Grant it access in ${agent}, then try again.`,
+      action: "agent",
+    };
+  }
+  if (error.includes("tembo does not have access")) {
+    return {
+      message: "Enable this repository in Tembo, then try again.",
+      action: "agent",
+    };
+  }
+  if (
+    error.includes("rejected this api key") ||
+    error.includes("invalid user api key") ||
+    error.includes("no cursor connection") ||
+    error.includes("no tembo connection")
+  ) {
+    return {
+      message: `The ${agent} API key no longer works. Replace it in Settings.`,
+      action: "integrations",
+    };
+  }
+  if (error.includes("without opening a pull request")) {
+    return {
+      message:
+        "Add more detail to the task (what to change and where), then try again.",
+      action: "retry",
+    };
+  }
+  if (error.includes("expired")) {
+    return {
+      message:
+        "The agent ran out of time. Try again, ideally with a smaller task.",
+      action: "retry",
+    };
+  }
+  return null;
+}
+
 function asFiniteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }

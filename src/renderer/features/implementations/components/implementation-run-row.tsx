@@ -1,8 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { CodingAgentProvider, ImplementationRunStatus } from "@shared/types";
 import {
   canReviewImplementationStatus,
+  CODING_AGENT_SETUP,
+  codingAgentLabel,
+  implementationElapsedLabel,
+  implementationFailureHint,
+  implementationSlowMessage,
+  implementationStatusLabel,
   isActiveImplementationStatus,
+  isImplementationSlow,
 } from "@shared/lib/implementation";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
@@ -16,6 +23,8 @@ export type ImplementationRunRowProps = {
   prUrl?: string | null;
   agentUrl?: string | null;
   error?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   onOpenPr?: () => void;
   onOpenAgent?: () => void;
   onCancel?: () => void;
@@ -23,27 +32,11 @@ export type ImplementationRunRowProps = {
   onRetry?: () => void;
   onAccept?: () => void;
   onRequestChanges?: (note?: string) => void;
+  onOpenSettings?: (target: CodingAgentProvider) => void;
   reviewMeta?: string | null;
   reviewError?: string | null;
   busyCancel?: boolean;
   busyReview?: boolean;
-};
-
-const PROVIDER_LABEL: Record<CodingAgentProvider, string> = {
-  cursor: "Cursor",
-  tembo: "Tembo",
-};
-
-const STATUS_COPY: Record<ImplementationRunStatus, string> = {
-  queued: "Queued",
-  running: "Running",
-  awaiting_pr: "Waiting for PR",
-  pr_ready: "Ready to review",
-  in_review: "Ready to review",
-  changes_requested: "Changes requested",
-  delivered: "Accepted",
-  failed: "Failed",
-  cancelled: "Cancelled",
 };
 
 export function formatPrLinkLabel(
@@ -56,7 +49,19 @@ export function formatPrLinkLabel(
 }
 
 function agentActionLabel(provider: CodingAgentProvider): string {
-  return provider === "tembo" ? "Open in Tembo" : "Open in Cursor";
+  return `Open in ${codingAgentLabel(provider)}`;
+}
+
+/** Keeps "Started 4 min ago" and the slow-run note current between polls. */
+function useNow(ticking: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ticking) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
+  return now;
 }
 
 function RunRowShell({
@@ -109,6 +114,8 @@ export function ImplementationRunRow({
   prUrl,
   agentUrl,
   error,
+  createdAt,
+  updatedAt,
   onOpenPr,
   onOpenAgent,
   onCancel,
@@ -116,13 +123,15 @@ export function ImplementationRunRow({
   onRetry,
   onAccept,
   onRequestChanges,
+  onOpenSettings,
   reviewMeta,
   reviewError,
   busyCancel,
   busyReview,
 }: ImplementationRunRowProps) {
-  const providerLabel = PROVIDER_LABEL[provider];
+  const providerLabel = codingAgentLabel(provider);
   const isActive = isActiveImplementationStatus(status);
+  const now = useNow(isActive);
   const openAgent = agentUrl && onOpenAgent ? onOpenAgent : undefined;
   const [changeNote, setChangeNote] = useState("");
   const [askingForNote, setAskingForNote] = useState(false);
@@ -139,7 +148,9 @@ export function ImplementationRunRow({
 
     return (
       <RunRowShell>
-        <span className="text-muted-foreground">{STATUS_COPY[status]}</span>
+        <span className="text-muted-foreground">
+          {implementationStatusLabel(status)}
+        </span>
         {prUrl ? (
           <button
             type="button"
@@ -200,18 +211,45 @@ export function ImplementationRunRow({
   }
 
   if (status === "failed") {
+    const hint = implementationFailureHint({
+      provider,
+      status,
+      error: error ?? null,
+    });
     return (
-      <RunRowShell alert>
-        <span className="text-destructive">
-          {error?.trim() || "Implementation failed."}
-        </span>
-        {onRetry ? (
-          <RowAction onClick={onRetry}>Retry</RowAction>
+      <div className="space-y-1">
+        <RunRowShell alert>
+          <span className="text-destructive">
+            {error?.trim() || "Implementation failed."}
+          </span>
+          {onRetry ? (
+            <RowAction onClick={onRetry}>Retry</RowAction>
+          ) : null}
+          {openAgent ? (
+            <RowAction onClick={openAgent}>{agentActionLabel(provider)}</RowAction>
+          ) : null}
+        </RunRowShell>
+        {hint ? (
+          <p className="text-pretty text-[12px] leading-4 text-foreground/80">
+            {hint.message}{" "}
+            {hint.action === "agent" ? (
+              <RowAction
+                onClick={() => {
+                  void window.collabute.shell.openExternal(
+                    CODING_AGENT_SETUP[provider].accessUrl
+                  );
+                }}
+              >
+                Manage repository access
+              </RowAction>
+            ) : hint.action === "integrations" && onOpenSettings ? (
+              <RowAction onClick={() => onOpenSettings(provider)}>
+                Open Settings
+              </RowAction>
+            ) : null}
+          </p>
         ) : null}
-        {openAgent ? (
-          <RowAction onClick={openAgent}>{agentActionLabel(provider)}</RowAction>
-        ) : null}
-      </RunRowShell>
+      </div>
     );
   }
 
@@ -221,35 +259,52 @@ export function ImplementationRunRow({
         role="status"
         className="text-[12px] leading-4 text-muted-foreground"
       >
-        Cancelled
+        {implementationStatusLabel(status)}
       </p>
     );
   }
 
+  const timing = { createdAt: createdAt ?? "", updatedAt: updatedAt ?? "" };
+  const elapsed = isActive ? implementationElapsedLabel(timing, now) : null;
+  const slow = isActive && isImplementationSlow({ status, ...timing }, now);
+
   return (
-    <RunRowShell live>
-      <span className="text-muted-foreground">
-        {providerLabel} · {repoFullName}
-        <span className="text-[11px]"> · {STATUS_COPY[status]}</span>
-      </span>
-      {isActive ? (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "h-1.5 w-1.5 shrink-0 rounded-full",
-            "motion-reduce:bg-muted-foreground/50 motion-reduce:animate-none",
-            "motion-safe:streaming-indicator-dot"
-          )}
-        />
+    <div className="space-y-1">
+      <RunRowShell live>
+        <span className="text-muted-foreground">
+          {providerLabel} · {repoFullName}
+          <span className="text-[11px]">
+            {" "}
+            · {implementationStatusLabel(status)}
+            {/* Ticks every minute; don't re-announce the whole row for it. */}
+            {elapsed ? <span aria-live="off"> · {elapsed}</span> : null}
+          </span>
+        </span>
+        {isActive ? (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "h-1.5 w-1.5 shrink-0 rounded-full",
+              "motion-reduce:bg-muted-foreground/50 motion-reduce:animate-none",
+              "motion-safe:streaming-indicator-dot"
+            )}
+          />
+        ) : null}
+        {openAgent ? (
+          <RowAction onClick={openAgent}>{agentActionLabel(provider)}</RowAction>
+        ) : null}
+        {onCancel ? (
+          <RowAction onClick={onCancel} disabled={busyCancel}>
+            {busyCancel ? "Stopping…" : "Stop agent"}
+          </RowAction>
+        ) : null}
+      </RunRowShell>
+      {slow ? (
+        // The row above already links to the agent session.
+        <p className="text-pretty text-[11px] leading-4 text-muted-foreground">
+          {implementationSlowMessage({ provider, status })}
+        </p>
       ) : null}
-      {openAgent ? (
-        <RowAction onClick={openAgent}>{agentActionLabel(provider)}</RowAction>
-      ) : null}
-      {onCancel ? (
-        <RowAction onClick={onCancel} disabled={busyCancel}>
-          Cancel
-        </RowAction>
-      ) : null}
-    </RunRowShell>
+    </div>
   );
 }

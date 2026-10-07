@@ -10,6 +10,7 @@ import type {
 import {
   canFollowUpImplementation,
   canReviewImplementationStatus,
+  implementationPollDelay,
   isActiveImplementationStatus,
   isRepoFullName,
   isTerminalImplementationStatus,
@@ -135,6 +136,7 @@ export function useImplementationSuggest(
 }
 
 export function useImplementationList(taskId: string | null, enabled = true) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: implementationKeys.list(taskId ?? ""),
     queryFn: () => window.collabute.implementations.list(taskId!),
@@ -146,11 +148,25 @@ export function useImplementationList(taskId: string | null, enabled = true) {
       return previousTaskId === (taskId ?? "") ? previousData : undefined;
     },
     refetchInterval: (query) => {
-      const latest = latestImplementationRun(query.state.data?.items);
-      return latest && isActiveImplementationStatus(latest.status)
-        ? 30_000
-        : false;
+      const optimistic =
+        queryClient.getQueryData<OptimisticImplementation | null>(
+          implementationKeys.optimistic(taskId ?? "")
+        ) ?? null;
+      const latest = resolveLatestImplementationRun(
+        latestImplementationRun(query.state.data?.items),
+        optimistic
+      );
+      if (!latest) return false;
+      if (
+        !latest.id.startsWith("pending:") &&
+        !isActiveImplementationStatus(latest.status)
+      ) {
+        return false;
+      }
+      return implementationPollDelay(latest, Date.now());
     },
+    // A hidden window doesn't poll; refetchOnWindowFocus catches up on return.
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -210,7 +226,9 @@ export function useCancelImplementation() {
   return useMutation({
     mutationFn: (input: { runId: string; taskId: string }) =>
       window.collabute.implementations.cancel(input.runId),
-    onSuccess: (_result, input) => {
+    // A refused stop usually means the agent finished meanwhile; refetch
+    // either way so the row shows where the run really is.
+    onSettled: (_result, _error, input) => {
       queryClient.invalidateQueries({
         queryKey: implementationKeys.list(input.taskId),
       });

@@ -110,6 +110,7 @@ export function TaskDetailImplementSlot({
           branchesError={panel.branchesError}
           onChangeBranch={panel.setBranch}
           onRetryBranches={panel.retryBranches}
+          onRetryConnections={panel.retryConnections}
           provider={panel.provider}
           providerOptions={panel.providerOptions}
           primaryLabel={panel.primaryLabel}
@@ -138,6 +139,8 @@ export function TaskDetailImplementSlot({
           prUrl={panel.latestRun.prUrl}
           agentUrl={panel.latestRun.agentUrl}
           error={panel.latestRun.error}
+          createdAt={panel.latestRun.createdAt}
+          updatedAt={panel.latestRun.updatedAt}
           onOpenPr={
             panel.latestRun.prUrl
               ? () => {
@@ -176,6 +179,7 @@ export function TaskDetailImplementSlot({
               ? formatImplementationReviewMeta(panel.review)
               : null
           }
+          onOpenSettings={onOpenSettings ? () => onOpenSettings() : undefined}
           reviewError={panel.reviewError}
           busyCancel={panel.busyCancel}
           busyReview={panel.busyReview}
