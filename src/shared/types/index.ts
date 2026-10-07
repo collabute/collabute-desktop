@@ -407,12 +407,6 @@ export type SpeechInputStatus =
   | "finalizing"
   | "error";
 
-export type DictationOverlayCommand =
-  | { type: "start" }
-  | { type: "stop" }
-  | { type: "cancel" }
-  | { type: "notice"; message: string };
-
 export interface SpeechInputState {
   status: SpeechInputStatus;
   sessionId: string | null;

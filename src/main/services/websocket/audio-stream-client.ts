@@ -110,8 +110,6 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         reconnectionAttempts: this.maxReconnectAttempts,
         reconnectionDelay: 1000,
         reconnectionDelayMax: 5000,
-        pingInterval: 20_000,
-        pingTimeout: 45_000,
       });
 
       this.socket.on("connect", () => {
