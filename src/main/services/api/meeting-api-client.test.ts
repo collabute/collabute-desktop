@@ -222,4 +222,35 @@ describe("MeetingApiClient quickStart idempotency", () => {
       })
     );
   });
+
+  it("posts live-coach judgments to the gateway AI route", async () => {
+    globalThis.fetch = mock(
+      async () =>
+        new Response(
+          JSON.stringify({ offer: true, noul: 0.81, source: "typesafe" }),
+          { headers: { "Content-Type": "application/json" } }
+        )
+    ) as typeof fetch;
+    const client = new MeetingApiClient({
+      baseUrl: "https://api.example.test",
+      token: "access-token",
+    });
+
+    await expect(
+      client.judgeLiveCoach({
+        meetingId: "m1",
+        utterance: "Can you take pricing?",
+      })
+    ).resolves.toEqual({ offer: true, noul: 0.81, source: "typesafe" });
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://api.example.test/api/ai/live-coach/judge",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          meetingId: "m1",
+          utterance: "Can you take pricing?",
+        }),
+      })
+    );
+  });
 });

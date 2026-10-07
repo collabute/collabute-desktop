@@ -19,7 +19,27 @@ import { registerIpcHandlers } from "./ipc/handlers";
 import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
 import { RecordingService } from "./services/recording";
+import { LiveCueEngine } from "./services/live-cues/live-cue-engine";
+import {
+  boundsOnRecordingPillEdge,
+  clampRecordingPillBounds,
+  isQuestionText,
+  nearestRecordingPillEdge,
+  RECORDING_PILL_COLLAPSED,
+  shouldProtectRecordingPill,
+} from "../shared/lib/live-cues";
 import { SpeechInputService } from "./services/speech-input";
+import {
+  DEFAULT_DICTATION_SHORTCUT,
+  normalizeDictationShortcut,
+} from "../shared/dictation-shortcut";
+import { parseDictationHistory } from "../shared/dictation-history";
+import {
+  readDictationAllowance,
+  recordDictationTranscript,
+} from "./services/dictation/dictation-quota-client";
+import { SystemDictationController } from "./services/dictation/system-dictation";
+import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
 import {
@@ -42,6 +62,10 @@ import {
   type DesktopCaptureOrigin,
   type MeetingDetectedPromptPayload,
   type MeetingEndedPromptPayload,
+  type DetectedAction,
+  type DetectedActionDispatchResponse,
+  type LiveCueViewState,
+  type MeetingActionsResponse,
   type RecordingStartResponse,
   type RecordingState,
   type SettingsTabId,
@@ -49,6 +73,8 @@ import {
   type TrayNavigationEvent,
   type UpcomingMeetingContext,
   type UiPreferences,
+  type DictationHistoryEntry,
+  type UpdateStatus,
 } from "../shared/types";
 import { ipcHandlerRegistry } from "./utils/ipc-handler-registry";
 import { timerRegistry } from "./utils/timer-registry";
@@ -63,6 +89,7 @@ import {
 } from "./utils/safe-open-external";
 import { parseIntegrationOAuthCompletion } from "./lib/integration-oauth-completion";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
+import { isRecordingActive } from "../shared/lib/is-recording-active";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -71,6 +98,8 @@ const debugCalendarMatching =
   process.env.COLLABUTE_CALENDAR_MATCH_DEBUG === "1";
 
 const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const UPDATE_LAUNCH_CHECK_DELAY_MS = 5_000;
+const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
 const AUTH_REFRESH_QUIT_GRACE_MS = 5000;
 
@@ -130,13 +159,15 @@ declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
 
 class CollabuteApp {
   private static readonly UI_PREFERENCES_KEY = "ui_preferences";
+  private static readonly DICTATION_HISTORY_KEY = "dictation_history";
   private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
     meetingBotAutoCaptureEnabled: false,
-    recordingPillPosition: null,
+    recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
+    dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -147,8 +178,10 @@ class CollabuteApp {
   private permissionsService: PermissionsService;
   private storageService: StorageService;
   private recordingService: RecordingService;
+  private liveCueEngine: LiveCueEngine;
   private desktopCaptureOrchestrator: DesktopCaptureOrchestrator;
   private speechInputService: SpeechInputService;
+  private systemDictation: SystemDictationController;
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
@@ -156,7 +189,10 @@ class CollabuteApp {
   private meetingEndSoftCancel = new MeetingEndSoftCancel();
   private networkMonitor: NetworkMonitor;
   private uiPreferences: UiPreferences;
+  private dictationHistory: DictationHistoryEntry[] = [];
   private recordingPillDismissed = false;
+  private recordingPillDragging = false;
+  private recordingPillSize = RECORDING_PILL_COLLAPSED;
   private previousRecordingStatus: RecordingState["status"] = "idle";
   private promptedMeetingEventIds = new Set<string>();
   private meetingSoonResetTimer: NodeJS.Timeout | null = null;
@@ -166,6 +202,7 @@ class CollabuteApp {
   private trayCalendarEvents: CalendarEvent[] = [];
   private trayCalendarRefreshTimer: NodeJS.Timeout | null = null;
   private trayCalendarRefreshing = false;
+  private updateCheckTimer: NodeJS.Timeout | null = null;
   private isQuitting = false;
   private quitWaitedForRefresh = false;
   private logStream: fs.WriteStream | null = null;
@@ -174,6 +211,16 @@ class CollabuteApp {
     this.permissionsService = new PermissionsService();
     this.storageService = new StorageService();
     this.recordingService = new RecordingService();
+    this.liveCueEngine = new LiveCueEngine({
+      listActions: (meetingId) => this.listMeetingActions(meetingId),
+      judgeCoach: (text, meetingId) => this.judgeLiveCoach(text, meetingId),
+    });
+    this.liveCueEngine.onChange((state) => {
+      this.syncRecordingPillCue(state);
+    });
+    this.recordingService.onTranscription((segment) => {
+      this.liveCueEngine.ingestTranscript(segment);
+    });
     this.authService = new AuthService(this.storageService);
     this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator(
       this.authService
@@ -194,6 +241,39 @@ class CollabuteApp {
       this.recordingService
     );
     this.uiPreferences = this.loadUiPreferences();
+    this.dictationHistory = this.loadDictationHistory();
+    this.systemDictation = new SystemDictationController({
+      isMeetingRecordingActive: () => {
+        const status = this.recordingService.getState().status;
+        return (
+          status === "starting" ||
+          status === "recording" ||
+          status === "paused" ||
+          status === "stopping"
+        );
+      },
+      subscribeRecording: (handler) =>
+        this.recordingService.onStateChanged(handler),
+      getShortcut: () => this.uiPreferences.dictationShortcut,
+      saveShortcut: (shortcut) => {
+        this.uiPreferences = {
+          ...this.uiPreferences,
+          dictationShortcut: shortcut,
+        };
+        this.persistUiPreferences();
+      },
+      loadHistory: () => this.dictationHistory,
+      saveHistory: (entries) => this.persistDictationHistory(entries),
+      readAllowance: () => this.fetchDictationAllowance(),
+      recordTranscript: (transcript) => this.recordDictationTranscript(transcript),
+      requestPaywall: (reason) => this.openDictationPaywall(reason),
+      routeTranscript: (transcript) =>
+        routeFinishedDictation({
+          apiUrl: this.storageService.getResolvedApiUrl(),
+          accessToken: this.authService.getTokens()?.accessToken ?? "",
+          transcript,
+        }),
+    });
 
     // Global error handlers for main process
     process.on("unhandledRejection", (reason) => {
@@ -351,6 +431,10 @@ class CollabuteApp {
       }
     });
 
+    this.userNotificationClient.on("meetingPrepReady", (event) => {
+      this.mainWindow?.webContents.send(IPC_CHANNELS.MEETING_PREP_READY, event);
+    });
+
     // Handle Slack suggestion ready events
     this.userNotificationClient.on("slackSuggestionReady", (event) => {
       if (this.mainWindow) {
@@ -471,8 +555,15 @@ class CollabuteApp {
       if (!isActive) {
         this.recordingPillDismissed = false;
         this.clearDetectedMeetingWatch();
+        this.liveCueEngine.stop();
       }
       this.previousRecordingStatus = state.status;
+      if (isActive && state.meetingId) {
+        if (!this.liveCueEngine.isActive()) {
+          this.startLiveCueSession(state);
+        }
+        this.liveCueEngine.ingestRecordingState(state);
+      }
       this.syncRecordingPillVisibility(state);
       this.syncTrayState(state);
     });
@@ -590,7 +681,7 @@ class CollabuteApp {
         .slice(0, 5),
       updateStatus: {
         status: updateStatus.status,
-        version: updateStatus.version,
+        version: "version" in updateStatus ? updateStatus.version : undefined,
       },
       appVersion,
       preferences,
@@ -1000,6 +1091,7 @@ class CollabuteApp {
     calendarAttendees?: string[];
   }): Promise<{
     calendarEventId?: string;
+    scheduledStart?: string | null;
     scheduledEnd?: string | null;
     meetingUrl?: string | null;
     calendarAttendees?: string[];
@@ -1029,6 +1121,7 @@ class CollabuteApp {
     const fallbackCalendarEventId = input.eventId;
     const fallbackContext = {
       calendarEventId: fallbackCalendarEventId,
+      scheduledStart: null as string | null,
       scheduledEnd: null as string | null,
       meetingUrl: input.meetingUrl ?? null,
       calendarAttendees: fallbackAttendees,
@@ -1076,6 +1169,7 @@ class CollabuteApp {
 
     return {
       calendarEventId: matchedEvent.id,
+      scheduledStart: matchedEvent.startTime ?? null,
       scheduledEnd: matchedEvent.endTime ?? null,
       meetingUrl: matchedEvent.meetingUrl ?? input.meetingUrl ?? null,
       calendarAttendees: attendees,
@@ -1530,6 +1624,7 @@ class CollabuteApp {
             : undefined);
         let calendarContext: {
           calendarEventId?: string;
+          scheduledStart?: string | null;
           scheduledEnd?: string | null;
           meetingUrl?: string | null;
           calendarAttendees?: string[];
@@ -1552,6 +1647,7 @@ class CollabuteApp {
             attendees.length === 2 && nonSelf.length === 1 ? nonSelf[0] : null;
           return {
             calendarEventId: fallbackCalendarEventId,
+            scheduledStart: null as string | null,
             scheduledEnd: null as string | null,
             meetingUrl: input?.meetingUrl ?? null,
             calendarAttendees: attendees,
@@ -1606,6 +1702,7 @@ class CollabuteApp {
             this.authService.getFreshAccessToken({ forceRefresh }),
           enableStreaming: true,
           calendarEventId: calendarContext.calendarEventId,
+          scheduledStart: calendarContext.scheduledStart ?? null,
           scheduledEnd: calendarContext.scheduledEnd ?? null,
           meetingUrl: calendarContext.meetingUrl ?? input?.meetingUrl ?? null,
           calendarAttendees: calendarContext.calendarAttendees ?? [],
@@ -1930,15 +2027,19 @@ class CollabuteApp {
         meetingBotAutoCaptureEnabled:
           parsed.meetingBotAutoCaptureEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
-        recordingPillPosition:
-          parsed.recordingPillPosition ??
-          CollabuteApp.DEFAULT_UI_PREFERENCES.recordingPillPosition,
+        recordingPillEdge:
+          parsed.recordingPillEdge === "top" ||
+          parsed.recordingPillEdge === "left" ||
+          parsed.recordingPillEdge === "right"
+            ? parsed.recordingPillEdge
+            : "bottom",
         meetingDetailSplitNotesTranscript:
           parsed.meetingDetailSplitNotesTranscript ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
+        dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;
@@ -1962,6 +2063,275 @@ class CollabuteApp {
       CollabuteApp.UI_PREFERENCES_KEY,
       JSON.stringify(this.uiPreferences)
     );
+  }
+
+  private loadDictationHistory(): DictationHistoryEntry[] {
+    const raw = this.storageService.getSecure(CollabuteApp.DICTATION_HISTORY_KEY);
+    if (!raw) return [];
+    try {
+      return parseDictationHistory(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+
+  private persistDictationHistory(entries: DictationHistoryEntry[]): void {
+    this.dictationHistory = entries;
+    this.storageService.setSecure(
+      CollabuteApp.DICTATION_HISTORY_KEY,
+      JSON.stringify(entries)
+    );
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send(
+      IPC_CHANNELS.DICTATION_HISTORY_CHANGED,
+      entries
+    );
+  }
+
+  private dictationAuth(): { apiUrl: string; accessToken: string } {
+    return {
+      apiUrl: this.storageService.getResolvedApiUrl(),
+      accessToken: this.authService.getTokens()?.accessToken ?? "",
+    };
+  }
+
+  private fetchDictationAllowance() {
+    return readDictationAllowance(this.dictationAuth());
+  }
+
+  private async recordDictationTranscript(transcript: string) {
+    const allowance = await recordDictationTranscript({
+      ...this.dictationAuth(),
+      transcript,
+    });
+    if (!allowance || !this.mainWindow || this.mainWindow.isDestroyed()) return allowance;
+    this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_ALLOWANCE, allowance);
+    return allowance;
+  }
+
+  private openDictationPaywall(reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE"): void {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    if (!this.mainWindow.isVisible()) this.mainWindow.show();
+    this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_PAYWALL, reason);
+  }
+
+  private startLiveCueSession(state: RecordingState): void {
+    if (!state.meetingId) return;
+    this.liveCueEngine.start({
+      meetingId: state.meetingId,
+      attendees: this.recordingService.getCalendarAttendeeDetails(),
+      isOneOnOne: state.twoAttendeeSpeakerAttribution,
+      scheduledStart: state.scheduledStart,
+      scheduledEnd: state.scheduledEnd,
+      recordingStartedAt: state.startTime ?? Date.now(),
+    });
+  }
+
+  private decorateLiveCueView(view: LiveCueViewState): LiveCueViewState {
+    return { ...view, edge: this.uiPreferences.recordingPillEdge };
+  }
+
+  private syncRecordingPillCue(view: LiveCueViewState): void {
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+    const decorated = this.decorateLiveCueView(view);
+    this.recordingPillWindow.setContentProtection(
+      shouldProtectRecordingPill(Boolean(decorated.cue))
+    );
+    this.recordingPillWindow.webContents.send(
+      IPC_CHANNELS.LIVE_CUE_CHANGED,
+      decorated
+    );
+  }
+
+  /** Renderer measures its content; main pins that size to the docked edge. */
+  private setRecordingPillBounds(next: { width: number; height: number }): void {
+    this.recordingPillSize = clampRecordingPillBounds(next);
+    if (this.recordingPillDragging) return;
+    this.applyRecordingPillBounds();
+  }
+
+  private applyRecordingPillBounds(): void {
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+    const size = this.recordingPillSize;
+    const current = this.recordingPillWindow.getBounds();
+    const workArea = screen.getDisplayMatching(current).workArea;
+    const next = boundsOnRecordingPillEdge(
+      this.uiPreferences.recordingPillEdge,
+      size,
+      workArea
+    );
+    if (
+      current.x === next.x &&
+      current.y === next.y &&
+      current.width === next.width &&
+      current.height === next.height
+    ) {
+      return;
+    }
+    this.recordingPillWindow.setBounds(next, false);
+  }
+
+  private dragRecordingPillTo(position: { x: number; y: number }): void {
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+    this.recordingPillDragging = true;
+    this.recordingPillWindow.setBounds(
+      {
+        x: Math.round(position.x),
+        y: Math.round(position.y),
+        width: this.recordingPillSize.width,
+        height: this.recordingPillSize.height,
+      },
+      false
+    );
+  }
+
+  private snapRecordingPillToNearestEdge(): void {
+    if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
+      return;
+    }
+    this.recordingPillDragging = false;
+    const current = this.recordingPillWindow.getBounds();
+    const workArea = screen.getDisplayMatching(current).workArea;
+    const edge = nearestRecordingPillEdge(
+      {
+        x: current.x + current.width / 2,
+        y: current.y + current.height / 2,
+      },
+      workArea
+    );
+    if (edge !== this.uiPreferences.recordingPillEdge) {
+      this.uiPreferences = {
+        ...this.uiPreferences,
+        recordingPillEdge: edge,
+      };
+      this.persistUiPreferences();
+    }
+    this.applyRecordingPillBounds();
+    this.syncRecordingPillCue(this.liveCueEngine.getViewState());
+  }
+
+  private async judgeLiveCoach(
+    utterance: string,
+    meetingId: string
+  ): Promise<boolean> {
+    const serverUrl = this.storageService.getResolvedApiUrl();
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) return isQuestionText(utterance);
+    try {
+      const client = new MeetingApiClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+      const result = await client.judgeLiveCoach({ meetingId, utterance });
+      return result.offer;
+    } catch (error) {
+      console.warn("[LiveCueEngine] Coach judge failed:", error);
+      return isQuestionText(utterance);
+    }
+  }
+
+  private async listMeetingActions(
+    meetingId: string
+  ): Promise<DetectedAction[]> {
+    const empty: DetectedAction[] = [];
+    const serverUrl = this.storageService.getResolvedApiUrl();
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) return empty;
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/actions`,
+        { headers: { Authorization: `Bearer ${tokens.accessToken}` } }
+      );
+      if (!response.ok) return empty;
+      const payload = (await response.json()) as MeetingActionsResponse;
+      return payload.actions ?? empty;
+    } catch {
+      return empty;
+    }
+  }
+
+  private dismissCurrentLiveCue(persist = true): LiveCueViewState {
+    const action = persist ? this.liveCueEngine.getCurrentAction() : null;
+    const view = this.liveCueEngine.dismissCurrent();
+    if (action) {
+      void this.setMeetingActionStatus(action.meetingId, action.id, "DISMISSED");
+    }
+    return view;
+  }
+
+  private async setMeetingActionStatus(
+    meetingId: string,
+    actionId: string,
+    status: "DISMISSED"
+  ): Promise<void> {
+    const serverUrl = this.storageService.getResolvedApiUrl();
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) return;
+    try {
+      await fetch(`${serverUrl}/api/meetings/${meetingId}/actions/${actionId}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status }),
+      });
+    } catch (error) {
+      console.warn("[LiveCue] Failed to persist dismiss:", error);
+    }
+  }
+
+  private async dispatchCurrentLiveCue(): Promise<DetectedActionDispatchResponse> {
+    const action = this.liveCueEngine.getCurrentAction();
+    if (!action) {
+      return {
+        success: false,
+        status: "PENDING",
+        error: "No action to create",
+      };
+    }
+    const serverUrl = this.storageService.getResolvedApiUrl();
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) {
+      return {
+        success: false,
+        status: "PENDING",
+        error: "Not authenticated",
+      };
+    }
+    try {
+      const response = await fetch(
+        `${serverUrl}/api/meetings/${action.meetingId}/actions/${action.id}/dispatch`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ action }),
+        }
+      );
+      if (!response.ok) {
+        return {
+          success: false,
+          status: "PENDING",
+          error: await response.text(),
+        };
+      }
+      return (await response.json()) as DetectedActionDispatchResponse;
+    } catch (error) {
+      return {
+        success: false,
+        status: "PENDING",
+        error: error instanceof Error ? error.message : "Dispatch failed",
+      };
+    }
   }
 
   private shouldShowRecordingPill(state: RecordingState): boolean {
@@ -1991,6 +2361,7 @@ class CollabuteApp {
 
     if (!this.recordingPillWindow.isVisible()) {
       this.recordingPillWindow.showInactive();
+      this.syncRecordingPillCue(this.liveCueEngine.getViewState());
     }
   }
 
@@ -1999,15 +2370,13 @@ class CollabuteApp {
       return;
     }
 
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const workArea = primaryDisplay.workArea;
-    const width = 156;
-    const height = 30;
-
-    const defaultX = Math.floor(workArea.x + workArea.width - width - 24);
-    const defaultY = Math.floor(workArea.y + 28);
-    const x = this.uiPreferences.recordingPillPosition?.x ?? defaultX;
-    const y = this.uiPreferences.recordingPillPosition?.y ?? defaultY;
+    const workArea = screen.getPrimaryDisplay().workArea;
+    this.recordingPillSize = RECORDING_PILL_COLLAPSED;
+    const { x, y, width, height } = boundsOnRecordingPillEdge(
+      this.uiPreferences.recordingPillEdge,
+      RECORDING_PILL_COLLAPSED,
+      workArea
+    );
 
     const isProd = !MAIN_WINDOW_VITE_DEV_SERVER_URL;
     const preloadPath = isProd
@@ -2024,15 +2393,14 @@ class CollabuteApp {
       height,
       x,
       y,
-      minWidth: width,
-      minHeight: height,
-      maxWidth: width,
-      maxHeight: height,
+      minWidth: RECORDING_PILL_COLLAPSED.width,
+      minHeight: RECORDING_PILL_COLLAPSED.height,
       frame: false,
       transparent: true,
-      hasShadow: true,
+      // macOS draws the native shadow for the whole window rect; the capsule paints its own.
+      hasShadow: false,
       resizable: false,
-      movable: true,
+      movable: false,
       fullscreenable: false,
       minimizable: false,
       maximizable: false,
@@ -2054,18 +2422,6 @@ class CollabuteApp {
       visibleOnFullScreen: true,
     });
 
-    this.recordingPillWindow.on("moved", () => {
-      if (!this.recordingPillWindow || this.recordingPillWindow.isDestroyed()) {
-        return;
-      }
-      const [nextX, nextY] = this.recordingPillWindow.getPosition();
-      this.uiPreferences = {
-        ...this.uiPreferences,
-        recordingPillPosition: { x: nextX, y: nextY },
-      };
-      this.persistUiPreferences();
-    });
-
     this.recordingPillWindow.on("closed", () => {
       this.recordingPillWindow = null;
     });
@@ -2082,6 +2438,7 @@ class CollabuteApp {
 
     this.recordingPillWindow.once("ready-to-show", () => {
       this.recordingPillWindow?.showInactive();
+      this.syncRecordingPillCue(this.liveCueEngine.getViewState());
     });
   }
 
@@ -2584,6 +2941,7 @@ class CollabuteApp {
         onUiPreferencesChanged: (preferences) => {
           const wasEnabled = this.uiPreferences.recordingPillEnabled;
           this.uiPreferences = preferences;
+          this.systemDictation.useShortcut(preferences.dictationShortcut);
           if (!wasEnabled && preferences.recordingPillEnabled) {
             this.recordingPillDismissed = false;
           }
@@ -2594,8 +2952,28 @@ class CollabuteApp {
         },
         onRecordingPillDismiss: () => {
           this.recordingPillDismissed = true;
+          this.liveCueEngine.stop();
           this.syncRecordingPillVisibility();
         },
+        onRecordingPillSetBounds: (bounds) => {
+          this.setRecordingPillBounds(bounds);
+        },
+        onRecordingPillDragMove: (position) => {
+          this.dragRecordingPillTo(position);
+        },
+        onRecordingPillSnapEdge: () => {
+          this.snapRecordingPillToNearestEdge();
+        },
+        onLiveCueGet: () =>
+          this.decorateLiveCueView(this.liveCueEngine.getViewState()),
+        onLiveCueDismiss: (persist) =>
+          this.decorateLiveCueView(this.dismissCurrentLiveCue(persist)),
+        onLiveCueRequestCatchUp: () =>
+          this.decorateLiveCueView(this.liveCueEngine.requestCatchUp()),
+        onLiveCueSetCollapseHeld: (held) => {
+          this.liveCueEngine.setCollapseHeld(held);
+        },
+        onLiveCueDispatch: () => this.dispatchCurrentLiveCue(),
         onMeetingPromptStartRecording: (input) =>
           this.startRecordingFromMeetingPrompt(input),
         onMeetingPromptDismiss: () => {
@@ -2675,8 +3053,20 @@ class CollabuteApp {
       });
     }
 
-    // Set CSP via session headers (works for custom protocol, not just HTTP)
+    // Set CSP via session headers (works for custom protocol, not just HTTP).
+    // Leave WebSocket upgrades alone. Replacing their response headers drops
+    // Sec-WebSocket-Accept, and the renderer then reports a connection error
+    // on the AI Gateway transcription socket.
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      if (
+        details.resourceType === "webSocket" ||
+        details.url.startsWith("ws:") ||
+        details.url.startsWith("wss:")
+      ) {
+        callback({});
+        return;
+      }
+
       callback({
         responseHeaders: {
           ...details.responseHeaders,
@@ -2763,6 +3153,7 @@ class CollabuteApp {
 
     this.syncRecordingPillVisibility();
     this.meetingDetector.start();
+    this.systemDictation.start();
 
     powerMonitor.on("suspend", () => {
       this.meetingDetector.notifySystemSleeping();
@@ -3233,43 +3624,50 @@ class CollabuteApp {
       updaterService.setMainWindow(this.mainWindow);
     }
 
-    // Listen for status changes to broadcast to renderer
-    updaterService.on("status-changed", (status) => {
-      if (this.mainWindow) {
+    // Broadcast to the renderer; rebuild the tray only on transitions, not progress ticks.
+    let previousUpdateState: UpdateStatus["status"] = updaterService.getStatus().status;
+    updaterService.on("status-changed", (status: UpdateStatus) => {
+      if (this.mainWindow && !this.mainWindow.isDestroyed()) {
         this.mainWindow.webContents.send(
           IPC_CHANNELS.UPDATE_STATUS_CHANGED,
           status
         );
       }
+      if (status.status !== previousUpdateState) {
+        previousUpdateState = status.status;
+        this.rebuildTrayMenu();
+      }
     });
 
-    // Check for updates on startup once the app is settled.
+    updaterService.setInstallGuard(() =>
+      isRecordingActive(this.recordingService.getState().status)
+    );
+
+    // Background checks stay silent; the sidebar surfaces available updates.
     setTimeout(() => {
-      void this.checkForUpdatesOnLaunch();
-    }, 5000);
+      void this.checkForUpdatesSilently();
+    }, UPDATE_LAUNCH_CHECK_DELAY_MS);
+    this.updateCheckTimer = timerRegistry.setInterval(() => {
+      void this.checkForUpdatesSilently();
+    }, UPDATE_CHECK_INTERVAL_MS);
   }
 
-  private async checkForUpdatesOnLaunch(): Promise<void> {
+  private async checkForUpdatesSilently(): Promise<void> {
     try {
-      const status = await updaterService.checkForUpdates(true);
-
-      if (status.status !== "available") {
-        return;
-      }
-
-      const shouldDownload = await updaterService.showUpdateAvailableDialog(
-        status.version
-      );
-
-      if (shouldDownload) {
-        await updaterService.downloadUpdate();
-      }
+      await updaterService.checkForUpdates(true);
     } catch (err) {
-      console.error("[App] Startup update check failed:", err);
+      console.error("[App] Background update check failed:", err);
     }
   }
 
+  /** Menu bar / tray path: keeps native dialogs end to end. */
   private async checkForUpdatesManual(): Promise<void> {
+    const currentStatus = updaterService.getStatus();
+    if (currentStatus.status === "downloaded") {
+      await updaterService.promptInstall(currentStatus.version);
+      return;
+    }
+
     const status = await updaterService.checkForUpdates(false);
 
     if (status.status === "not-available") {
@@ -3280,8 +3678,10 @@ class CollabuteApp {
       );
 
       if (shouldDownload) {
-        await updaterService.downloadUpdate();
+        await updaterService.downloadUpdate("native");
       }
+    } else if (status.status === "downloading") {
+      await updaterService.downloadUpdate("native");
     }
   }
 
@@ -3327,9 +3727,14 @@ class CollabuteApp {
       timerRegistry.clearInterval(this.trayCalendarRefreshTimer);
       this.trayCalendarRefreshTimer = null;
     }
+    if (this.updateCheckTimer) {
+      timerRegistry.clearInterval(this.updateCheckTimer);
+      this.updateCheckTimer = null;
+    }
 
     // Cleanup all services and resources
     this.recordingService.destroy();
+    this.systemDictation.destroy();
     this.speechInputService.destroy();
     this.authService.destroy();
     this.userNotificationClient.destroy();

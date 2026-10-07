@@ -8,20 +8,23 @@ export function useUpdateStatus() {
 
   useEffect(() => {
     let isMounted = true;
-
-    window.collabute.updates.getStatus().then((currentStatus) => {
-      if (isMounted) {
-        setStatus(currentStatus);
-      }
-    });
+    let hasLiveStatus = false;
 
     const unsubscribe = window.collabute.updates.onStatusChanged(
       (nextStatus) => {
-        if (isMounted) {
-          setStatus(nextStatus);
-        }
+        if (!isMounted) return;
+        hasLiveStatus = true;
+        setStatus(nextStatus);
       }
     );
+
+    // The initial snapshot must not overwrite a newer pushed status.
+    window.collabute.updates
+      .getStatus()
+      .then((currentStatus) => {
+        if (isMounted && !hasLiveStatus) setStatus(currentStatus);
+      })
+      .catch(() => {});
 
     return () => {
       isMounted = false;

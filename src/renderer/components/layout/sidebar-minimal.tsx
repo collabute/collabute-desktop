@@ -31,11 +31,12 @@ import {
   SparklesIcon,
   SquareArrowUp01Icon,
   StopIcon,
+  Mic02Icon,
   User02Icon,
   Video02Icon,
   TaskDaily02Icon,
 } from "@hugeicons/core-free-icons";
-import { useState, useEffect, useRef, useMemo, useId } from "react";
+import { memo, useState, useEffect, useRef, useMemo, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { EmptyState } from "@renderer/components/ui/empty-state";
@@ -88,6 +89,7 @@ type ActiveView =
   | "settings";
 type SettingsTab =
   | "profile"
+  | "dictation"
   | "ai-behavior"
   | "notifications"
   | "team"
@@ -113,6 +115,7 @@ interface SidebarMinimalProps {
   onSettingsClick: (
     tab?:
       | "profile"
+      | "dictation"
       | "ai-behavior"
       | "notifications"
       | "integrations"
@@ -172,7 +175,7 @@ const INTEGRATIONS_DROPDOWN_MOTION = {
 };
 const SIDEBAR_SURFACE_CARD_CLASS = "rounded-2xl bg-card";
 
-export function SidebarMinimal({
+export const SidebarMinimal = memo(function SidebarMinimal({
   user,
   accounts = [],
   onSwitchAccount,
@@ -403,6 +406,7 @@ export function SidebarMinimal({
     label: string;
   }> = [
     { id: "profile", icon: User02Icon, label: "Profile" },
+    { id: "dictation", icon: Mic02Icon, label: "Dictation" },
     { id: "ai-behavior", icon: SparklesIcon, label: "AI Behavior" },
     { id: "notifications", icon: Notification01Icon, label: "Notifications" },
     { id: "integrations", icon: Plug01Icon, label: "Connectors" },
@@ -1550,4 +1554,4 @@ export function SidebarMinimal({
       )}
     </>
   );
-}
+});

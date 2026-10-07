@@ -304,8 +304,8 @@ ls -la out/make/dev
 You should see the macOS subset of files, for example:
 
 - `latest-mac.yml`
-- `Collabute-macOS-arm64.dmg`
-- `Collabute-macOS-arm64.zip`
+- `Collabute-macOS-arm64-<version>-Dev.dmg`
+- `Collabute-macOS-arm64-<version>-Dev.zip`
 - blockmap files
 
 ### Step 5: Upload the staged files
@@ -314,9 +314,9 @@ You should see the macOS subset of files, for example:
 bun run upload-release dev
 ```
 
-The uploader sends installer payloads first and updater manifests last. That
-prevents a client from seeing a new manifest before its matching installer is
-already uploaded.
+The uploader sends immutable, versioned installer payloads first and updater
+manifests last. Existing installer paths cannot be overwritten. This prevents
+clients from receiving cached bytes that do not match the manifest checksum.
 
 ### Step 6: Verify the published macOS release
 
@@ -525,8 +525,8 @@ Use this section when you need to know where files go.
 Expected staged files:
 
 - `latest-mac.yml`
-- `Collabute-macOS-<arch>.dmg`
-- `Collabute-macOS-<arch>.zip`
+- `Collabute-macOS-<arch>-<version>-<environment>.dmg`
+- `Collabute-macOS-<arch>-<version>-<environment>.zip`
 - corresponding `.blockmap` files
 
 ### Windows
@@ -659,10 +659,10 @@ From the repo root on macOS:
 bun run release:dev:mac
 ```
 
-Optional version bump:
+This always creates the next patch version. Use an explicit larger bump when
+needed:
 
 ```bash
-bun run release:dev:mac:patch
 bun run release:dev:mac:minor
 bun run release:dev:mac:major
 ```

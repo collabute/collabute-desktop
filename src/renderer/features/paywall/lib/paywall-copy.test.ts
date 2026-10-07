@@ -28,6 +28,18 @@ describe("getPaywallHeadline", () => {
     expect(headline.description).toContain("with the Pro plan");
   });
 
+  it("explains the monthly dictation limit", () => {
+    const headline = getPaywallHeadline({
+      reason: "DICTATION_QUOTA_EXCEEDED",
+      requiredTier: "teams",
+      variant: "upgrade",
+    });
+
+    expect(headline.title).toBe("You've used this month's dictation");
+    expect(headline.description).toContain("2,000");
+    expect(headline.description).toContain("Pro and Business");
+  });
+
   it("falls back to a tier-labelled generic headline", () => {
     const headline = getPaywallHeadline({
       reason: "TEAMS_PLAN_REQUIRED",

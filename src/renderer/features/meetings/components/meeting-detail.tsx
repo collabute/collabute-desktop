@@ -16,6 +16,7 @@ import { flushSync } from "react-dom";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
+import { useTheme } from "@renderer/lib/theme/theme-provider";
 import { cn } from "@renderer/lib/utils";
 import {
   buildTranscriptFocusFromSuggestion,
@@ -26,7 +27,7 @@ import { Tabs } from "@renderer/components/ui/tabs";
 import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meeting-routine-offer";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
-import { HomeRedirectChatInput } from "@renderer/features/chat/components/home-redirect-chat-input";
+import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
 import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
@@ -38,7 +39,6 @@ import {
   CreateFolderModal,
   FolderPicker,
 } from "@renderer/features/folders/components";
-import type { RedirectToHomeChatHandler } from "@renderer/features/chat/lib/redirect-home-chat";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
 import { MessageContent } from "@renderer/features/chat/components/message";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
@@ -46,7 +46,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "@renderer/features/memory/components";
 import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
-import { MeetingNotesPanel } from "./meeting-notes-panel";
+import { MeetingNotesColumn } from "./meeting-notes-column";
+import { MeetingPrepSlot } from "./meeting-prep-slot";
+import { MeetingPrepGoalRecap } from "./meeting-prep-goal-recap";
 import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import { MeetingSmartActions } from "./meeting-smart-actions";
 import { DeleteMeetingDialog } from "./delete-meeting-dialog";
@@ -54,6 +56,10 @@ import {
   handleMeetingDetailTabChange,
   type MeetingDetailTab,
 } from "./meeting-detail-notes-mode";
+import {
+  hasImmediateMeetingResult,
+  resolveMeetingOverviewPresentation,
+} from "../lib/meeting-overview-state";
 import {
   useFolders,
   useItemFolderIds,
@@ -139,6 +145,7 @@ import type {
 } from "@renderer/features/chat/components/types";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import {
+  appendOutgoingTurn,
   buildConnectContinueMessage,
   buildSkipContinueMessage,
   connectResumeSendOptions,
@@ -146,6 +153,21 @@ import {
   lastUserMessageContent,
   mergeSkippedIntegrations,
 } from "@renderer/features/chat/lib/connect-prompt-continue";
+import {
+  convertFilesToDataURLs,
+  readFileAsText,
+  shouldInlineAsText,
+} from "@renderer/lib/file-utils";
+import {
+  buildAttachmentContext,
+  buildAttachmentMessage,
+} from "@renderer/features/chat/lib/chat-attachments";
+import { buildRequestWithPastedText } from "@renderer/features/chat/lib/pasted-text";
+import {
+  buildRetrievalConfig,
+  isRetrievalContractErrorMessage,
+  validateRetrievalConfig,
+} from "@shared/retrieval-contract";
 import {
   buildMeetingHeaderParticipants,
   shouldShowUpcomingJoinAction,
@@ -229,7 +251,6 @@ interface MeetingDetailProps {
   onSuggestionReject?: (id: string) => Promise<{ success: boolean }>;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
-  onRedirectToHomeChat: RedirectToHomeChatHandler;
   onDeleted?: () => void;
   shareReadyPayload?: MeetingShareReadyPayload | null;
 }
@@ -265,7 +286,6 @@ export const MeetingDetail = memo(
     onSuggestionModify,
     onSuggestionReject,
     onConnectIntegration,
-    onRedirectToHomeChat,
     onDeleted,
     shareReadyPayload,
   }: MeetingDetailProps) {
@@ -279,6 +299,13 @@ export const MeetingDetail = memo(
       useMeetingTranscript(meetingId, meeting);
     const liveSegments = useLiveMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
+    const { resolvedTheme } = useTheme();
+    const [askQuote, setAskQuote] = useState({ text: "", nonce: 0 });
+    const [askMeetingId, setAskMeetingId] = useState(meetingId);
+    if (askMeetingId !== meetingId) {
+      setAskMeetingId(meetingId);
+      setAskQuote({ text: "", nonce: 0 });
+    }
     const { data: internalShares = [] } = useMeetingInternalShares(meetingId);
     const { data: meetingConnections } = useMeetingConnections(meetingId);
     const { data: linearStatus } = useLinearStatus();
@@ -473,6 +500,7 @@ export const MeetingDetail = memo(
     const [streamedBrief, setStreamedBrief] = useState<string | null>(null);
     const [isOverviewStreaming, setIsOverviewStreaming] = useState(false);
     const [overviewError, setOverviewError] = useState<string | null>(null);
+    const [nowMs, setNowMs] = useState(() => Date.now());
     const [internalShareFeedback, setInternalShareFeedback] = useState<{
       tone: "success" | "error";
       message: string;
@@ -505,6 +533,16 @@ export const MeetingDetail = memo(
     useEffect(() => {
       splitNotesTranscriptRef.current = splitNotesTranscript;
     }, [splitNotesTranscript]);
+
+    useEffect(() => {
+      const waitingForResult =
+        (meeting?.status === "PROCESSING" ||
+          meeting?.status === "TRANSCRIPT_READY") &&
+        !(streamedBrief ?? localBrief ?? meeting?.brief);
+      if (!waitingForResult) return;
+      const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
+      return () => window.clearInterval(id);
+    }, [meeting?.brief, meeting?.status, localBrief, streamedBrief]);
 
     const persistSplitPreference = useCallback(async (enabled: boolean) => {
       try {
@@ -1068,18 +1106,177 @@ export const MeetingDetail = memo(
         attachments?: File[],
         options?: ChatSendOptions
       ) => {
-        if (!onRedirectToHomeChat) return;
+        if (isChatLoading) return;
+
+        openAiTab();
 
         const trimmedMessage = message.trim();
-        if (!trimmedMessage && (!attachments || attachments.length === 0)) {
+        const pastedTexts = options?.pastedTexts ?? [];
+        if (
+          !trimmedMessage &&
+          (!attachments || attachments.length === 0) &&
+          pastedTexts.length === 0
+        ) {
           return;
         }
 
-        await onRedirectToHomeChat(message, attachments, options, {
-          meetingId,
-        });
+        const textFiles: File[] = [];
+        const binaryFiles: File[] = [];
+
+        if (attachments && attachments.length > 0) {
+          for (const file of attachments) {
+            if (shouldInlineAsText(file)) {
+              textFiles.push(file);
+            } else {
+              binaryFiles.push(file);
+            }
+          }
+        }
+
+        const textFileContents: Array<{ name: string; content: string }> = [];
+        if (textFiles.length > 0) {
+          const readResults = await Promise.allSettled(
+            textFiles.map(async (file) => {
+              const content = await readFileAsText(file);
+              return { name: file.name, content };
+            })
+          );
+
+          for (const result of readResults) {
+            if (result.status === "fulfilled") {
+              textFileContents.push(result.value);
+            } else {
+              console.error(
+                "[MeetingDetail] Failed to read text file:",
+                result.reason
+              );
+            }
+          }
+        }
+
+        const attachmentContext = buildAttachmentContext(textFileContents);
+        const messageForApi = buildAttachmentMessage(
+          trimmedMessage,
+          attachmentContext,
+          2000
+        );
+
+        if (!messageForApi.trim() && pastedTexts.length === 0) {
+          return;
+        }
+
+        const userMessage: ChatMessage = {
+          id: `user-${Date.now()}`,
+          role: "user",
+          content: trimmedMessage,
+          integrationMentions: options?.integrationMentions,
+        };
+
+        const assistantMessage: ChatMessage = {
+          id: `assistant-${Date.now()}`,
+          traceId: crypto.randomUUID(),
+          role: "assistant",
+          content: "",
+          isStreaming: true,
+          assistantParts: [],
+          traceSteps: [],
+        };
+
+        currentAssistantIdRef.current = assistantMessage.id;
+        currentSessionIdRef.current = crypto.randomUUID();
+        currentResumeContextRef.current = {
+          message: trimmedMessage,
+          options,
+        };
+        setChatMessages((prev) =>
+          appendOutgoingTurn(prev, userMessage, assistantMessage, options)
+        );
+        setIsChatLoading(true);
+
+        const sessionId = currentSessionIdRef.current;
+        autoScrollEnabledRef.current = true;
+
+        setTimeout(() => {
+          const scrollEl = aiChatScrollRef.current ?? contentRef.current;
+          if (scrollEl) {
+            scrollEl.scrollTo({
+              top: scrollEl.scrollHeight,
+              behavior: "smooth",
+            });
+          }
+        }, 150);
+
+        try {
+          const fileParts =
+            binaryFiles.length > 0
+              ? await convertFilesToDataURLs(binaryFiles)
+              : [];
+          const retrievalQuery = trimmedMessage || messageForApi;
+          const structuredRequest = buildRequestWithPastedText({
+            message: messageForApi,
+            parts: [],
+            pastedTexts,
+          });
+          const request = {
+            question: structuredRequest.message ?? messageForApi,
+            parts: structuredRequest.parts,
+            context: meeting?.brief || undefined,
+            providerContext: options?.providerContext,
+            retrieval: buildRetrievalConfig(retrievalQuery, "meeting", {
+              meetingId,
+            }),
+          };
+          const retrievalError = validateRetrievalConfig(request.retrieval);
+          if (retrievalError) {
+            throw new Error(retrievalError);
+          }
+
+          const result =
+            fileParts.length > 0
+              ? await window.collabute.qa.askQuestionWithFiles(
+                  meetingId,
+                  request,
+                  fileParts,
+                  sessionId
+                )
+              : await window.collabute.qa.askQuestion(
+                  meetingId,
+                  request,
+                  sessionId
+                );
+
+          if (!result.success) {
+            const errorMessage = result.error ?? "Failed to get response";
+            setChatMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantMessage.id
+                  ? { ...msg, isStreaming: false, error: errorMessage }
+                  : msg
+              )
+            );
+            setIsChatLoading(false);
+            currentAssistantIdRef.current = null;
+            currentSessionIdRef.current = null;
+          }
+        } catch (err) {
+          const rawErrorMessage =
+            err instanceof Error ? err.message : "Unknown error";
+          const errorMessage = isRetrievalContractErrorMessage(rawErrorMessage)
+            ? `Retrieval contract validation failed: ${rawErrorMessage}`
+            : rawErrorMessage;
+          setChatMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === assistantMessage.id
+                ? { ...msg, isStreaming: false, error: errorMessage }
+                : msg
+            )
+          );
+          setIsChatLoading(false);
+          currentAssistantIdRef.current = null;
+          currentSessionIdRef.current = null;
+        }
       },
-      [meetingId, onRedirectToHomeChat]
+      [isChatLoading, meeting, meetingId, openAiTab]
     );
 
     // Stable ref so the MeetingChatRow memo comparator keeps skipping
@@ -1157,16 +1354,24 @@ export const MeetingDetail = memo(
         }),
       [activeMeetingChatAction, chatMessages, isChatLoading]
     );
+    const handleAskAgent = useCallback(
+      (selection: string) => {
+        const quoted = selection
+          .trim()
+          .split("\n")
+          .map((line) => `> ${line}`)
+          .join("\n");
+        openAiTab();
+        setAskQuote({ text: `${quoted}\n\n`, nonce: Date.now() });
+      },
+      [openAiTab]
+    );
+
     const handleMeetingFollowUp = useCallback(
       (text: string) => {
-        void onRedirectToHomeChat(
-          text,
-          undefined,
-          undefined,
-          { meetingId }
-        );
+        void handleSend(text);
       },
-      [meetingId, onRedirectToHomeChat]
+      [handleSend]
     );
 
     const handleAiChatScroll = useCallback(() => {
@@ -1527,7 +1732,23 @@ export const MeetingDetail = memo(
     const activeUpcomingContext =
       upcomingContext?.meetingId === meetingId ? upcomingContext : null;
 
-    const hasTranscript = transcript && transcript.fullText;
+    const hasTranscript = Boolean(transcript && transcript.fullText);
+    const hasImmediateResult = hasImmediateMeetingResult({
+      hasPersistedTranscript: hasTranscript,
+      liveSegmentCount: liveSegments.length,
+    });
+    const hasReadyBrief = Boolean(
+      displayBrief && displayBrief !== "Summary generation failed."
+    );
+    const overviewPresentation = resolveMeetingOverviewPresentation({
+      status: meeting.status,
+      hasBrief: hasReadyBrief,
+      isOverviewStreaming,
+      isRegenerating,
+      hasImmediateResult,
+      processingStartedAt: meeting.actualEnd,
+      now: nowMs,
+    });
     const meetingStartAt =
       meeting.actualStart ??
       meeting.scheduledStart ??
@@ -1644,10 +1865,26 @@ export const MeetingDetail = memo(
       meeting.status === "TRANSCRIPT_READY";
     const showAiTab = isUpcomingMeeting || hasTranscriptOrProcessing;
     const panelHeightClass = "h-[calc(100vh-280px)]";
+    const prepSlot = (
+      <MeetingPrepSlot
+        key={meetingId}
+        meetingId={meetingId}
+        calendarEventId={activeUpcomingContext?.calendarEventId ?? null}
+        startAt={meetingStartAt}
+        isUpcoming={isUpcomingMeeting}
+        onAsk={handleAskAgent}
+        onOpenSource={
+          onViewMeeting ? (sourceMeetingId) => onViewMeeting(sourceMeetingId) : undefined
+        }
+      />
+    );
     const transcriptDisplayStats = hasTranscriptOrProcessing
       ? getTranscriptDisplayStats({
           transcript,
-          liveSegments: isLiveRecording ? liveSegments : undefined,
+          liveSegments:
+            isLiveRecording || liveSegments.length > 0
+              ? liveSegments
+              : undefined,
           selfName: userName?.split(" ")[0] ?? undefined,
           meetingStartAt,
           participantLabelsById,
@@ -1683,6 +1920,13 @@ export const MeetingDetail = memo(
                 meetingStartAt={meetingStartAt}
                 transcriptFocus={activeTranscriptFocus}
                 onAskAI={(prompt) => void handleSend(prompt)}
+              />
+            ) : liveSegments.length > 0 ? (
+              <LiveTranscriptContent
+                segments={liveSegments}
+                selfName={userName?.split(" ")[0] ?? undefined}
+                mode={meeting.mode}
+                meetingStartAt={meetingStartAt}
               />
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
@@ -2075,10 +2319,12 @@ export const MeetingDetail = memo(
                 {splitNotesTranscript ? (
                   <div className={MEETING_DETAIL_SHELL_CLASS}>
                     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
-                      <MeetingNotesPanel
+                      <MeetingNotesColumn
                         meetingId={meetingId}
+                        prepSlot={prepSlot}
                         className={panelHeightClass}
                         onFirstEdit={handleFirstNoteEdit}
+                        showTitle
                       />
                       <div className={MEETING_DETAIL_CONTENT_CLASS}>
                         {transcriptPanel}
@@ -2090,9 +2336,18 @@ export const MeetingDetail = memo(
                     {activeTab === "overview" && (
                       <div className="space-y-5">
                         <div className={MEETING_DETAIL_READING_CLASS}>
-                          {isOverviewStreaming && displayBrief ? (
+                          <MeetingPrepGoalRecap
+                            meetingId={meetingId}
+                            calendarEventId={
+                              activeUpcomingContext?.calendarEventId ?? null
+                            }
+                            onAskOutcome={(prompt) => void handleSend(prompt)}
+                            className="mb-5"
+                          />
+                          {overviewPresentation === "streaming-brief" &&
+                          displayBrief ? (
                             <>
-                              <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                              <article className={cn("prose prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed", resolvedTheme === "dark" && "prose-invert")}>
                                 <Streamdown
                                   mode="streaming"
                                   plugins={{ code }}
@@ -2102,12 +2357,54 @@ export const MeetingDetail = memo(
                                 </Streamdown>
                               </article>
                             </>
-                          ) : meeting.status === "PROCESSING" ||
-                            (isOverviewStreaming && !displayBrief) ? (
+                          ) : overviewPresentation === "brief-spinner" ? (
                             <ProcessingSkeleton
                               message="Generating meeting brief…"
                               variant="centered"
                             />
+                          ) : overviewPresentation ===
+                            "transcript-while-brief-pending" ? (
+                            <div className="space-y-4">
+                              <p
+                                className="text-sm text-muted-foreground"
+                                aria-live="polite"
+                              >
+                                Generating meeting brief…
+                              </p>
+                              {transcript ? (
+                                <TranscriptContent
+                                  transcript={transcript}
+                                  meetingId={meetingId}
+                                  mode={meeting.mode}
+                                  participantLabelsById={participantLabelsById}
+                                  selfName={userName?.split(" ")[0] ?? undefined}
+                                  externalCounterpartLabel={
+                                    externalCounterpartLabel
+                                  }
+                                  meetingStartAt={meetingStartAt}
+                                  transcriptFocus={activeTranscriptFocus}
+                                  onAskAI={(prompt) => void handleSend(prompt)}
+                                />
+                              ) : (
+                                <LiveTranscriptContent
+                                  segments={liveSegments}
+                                  selfName={
+                                    userName?.split(" ")[0] ?? undefined
+                                  }
+                                  mode={meeting.mode}
+                                  meetingStartAt={meetingStartAt}
+                                />
+                              )}
+                            </div>
+                          ) : overviewPresentation === "brief-retry" ? (
+                            viewerAccess.canRegenerateSummary ? (
+                              <FailedState onRetry={handleRegenerateSummary} />
+                            ) : (
+                              <EmptyState
+                                description="Summary is taking longer than expected."
+                                variant="minimal"
+                              />
+                            )
                           ) : isRegenerating ? (
                             <ProcessingSkeleton
                               message="Regenerating summary…"
@@ -2129,7 +2426,7 @@ export const MeetingDetail = memo(
                             )
                           ) : displayBrief ? (
                             <>
-                              <article className="prose prose-invert prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed">
+                              <article className={cn("prose prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed", resolvedTheme === "dark" && "prose-invert")}>
                                 <Streamdown
                                   mode={
                                     isOverviewStreaming ? "streaming" : "static"
@@ -2181,7 +2478,6 @@ export const MeetingDetail = memo(
                               <MeetingRoutineOffer
                                 meetingId={meetingId}
                                 meetingTitle={meeting.title}
-                                kind="follow-up"
                               />
                             </div>
                           ) : null}
@@ -2191,20 +2487,11 @@ export const MeetingDetail = memo(
 
                     {activeTab === "notes" && (
                       <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                        {isUpcomingMeeting ? (
-                          <div className="mb-4">
-                            <MeetingRoutineOffer
-                              meetingId={meetingId}
-                              meetingTitle={meeting.title}
-                              kind="prep"
-                            />
-                          </div>
-                        ) : null}
-                        <MeetingNotesPanel
+                        <MeetingNotesColumn
                           meetingId={meetingId}
+                          prepSlot={prepSlot}
                           className={panelHeightClass}
                           onFirstEdit={handleFirstNoteEdit}
-                          showTitle={false}
                         />
                       </div>
                     )}
@@ -2280,14 +2567,24 @@ export const MeetingDetail = memo(
 
           {/* Universal input - sticky at bottom */}
           <footer className="shrink-0 min-h-[72px]">
-            <HomeRedirectChatInput
+            <EnhancedChatInput
               className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
-              onRedirectToHomeChat={onRedirectToHomeChat}
+              isLoading={isChatLoading}
+              onSend={handleSend}
               recording={isLiveRecording ? recording : undefined}
               onStartRecording={isLiveRecording ? onStartRecording : undefined}
               onStopRecording={isLiveRecording ? onStopRecording : undefined}
+              contextType="meeting"
+              meetingId={meetingId}
+              showRecording={isLiveRecording}
+              showAttachments
+              showCommands
+              showSuggestions={false}
+              showSpeechInput
+              showFooterHints={false}
               placeholder="Ask about this meeting..."
-              redirectContext={{ meetingId }}
+              prefillMessage={askQuote.text}
+              prefillNonce={askQuote.nonce}
               topContent={
                 activeTab === "ai" ? (
                   <FollowUpChips
@@ -2311,7 +2608,6 @@ export const MeetingDetail = memo(
       prevProps.recording === nextProps.recording &&
       prevProps.onStartRecording === nextProps.onStartRecording &&
       prevProps.onStopRecording === nextProps.onStopRecording &&
-      prevProps.onRedirectToHomeChat === nextProps.onRedirectToHomeChat &&
       prevProps.onConnectIntegration === nextProps.onConnectIntegration
     );
   }

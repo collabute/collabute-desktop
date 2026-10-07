@@ -415,9 +415,79 @@ export function extractRunReport(output: unknown): string | null {
   return null;
 }
 
+const RUN_REPORT_PREVIEW_LIMIT = 280;
+
+/** Plain-text excerpt for list rows. Briefs are markdown; the row is a two-line clamp. */
 export function extractRunReportPreview(output: unknown): string | null {
   const report = extractRunReport(output);
-  return report ? report.slice(0, 280) : null;
+  if (!report) return null;
+  const plain = markdownToPlainPreview(report);
+  if (!plain) return null;
+  return truncatePreview(plain, RUN_REPORT_PREVIEW_LIMIT);
+}
+
+function markdownToPlainPreview(markdown: string): string {
+  const withoutFences = markdown
+    .replace(/\r\n/g, "\n")
+    .replace(/```[^\n]*\n([\s\S]*?)```/g, "$1");
+  const parts: string[] = [];
+
+  for (const rawLine of withoutFences.split("\n")) {
+    const plain = plainMarkdownLine(rawLine);
+    if (plain) parts.push(plain);
+  }
+
+  return joinPreviewParts(parts);
+}
+
+function plainMarkdownLine(rawLine: string): string {
+  let line = rawLine.trim();
+  if (!line || isMarkdownRule(line)) return "";
+
+  line = line.replace(/^#{1,6}\s+/, "");
+  line = line.replace(/^>\s?/, "");
+  line = line.replace(/^[-*+]\s+/, "");
+  if (line.includes("|")) {
+    line = line.replace(/^\|/, "").replace(/\|$/, "").replace(/\s*\|\s*/g, " ");
+  }
+
+  return stripInlineMarkdown(line);
+}
+
+function isMarkdownRule(line: string): boolean {
+  return (
+    /^([-*_])\1{2,}$/.test(line) ||
+    /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line)
+  );
+}
+
+function stripInlineMarkdown(value: string): string {
+  return value
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/(\*\*\*|___)(.+?)\1/g, "$2")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[^\w*])\*([^*\n]+)\*(?!\w)/g, "$1$2")
+    .replace(/~~(.+?)~~/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function joinPreviewParts(parts: string[]): string {
+  return parts
+    .map((part, index) => {
+      if (index === parts.length - 1) return part;
+      return /[.!?…:]$/.test(part) ? part : `${part}.`;
+    })
+    .join(" ");
+}
+
+function truncatePreview(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > limit - 40 ? cut.slice(0, lastSpace) : cut).trimEnd();
 }
 
 export function formatTrustMode(mode: string | undefined | null): string {

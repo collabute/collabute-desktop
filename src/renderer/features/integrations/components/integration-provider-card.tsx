@@ -34,7 +34,7 @@ export function IntegrationProviderCard({
       return subtitle ?? status.label ?? "Setup required";
     }
     if (status.kind === "needs_reauth") {
-      return "Reconnect to restore access";
+      return status.label ?? "Reconnect to restore access";
     }
     if (status.kind === "disabled") {
       return status.onUpgrade ? description : status.reason;
@@ -66,6 +66,7 @@ export function IntegrationProviderCard({
         </p>
         {detailLine ? (
           <p
+            title={status.kind === "needs_reauth" ? detailLine : undefined}
             className={cn(
               "mt-0.5 truncate text-xs leading-tight",
               status.kind === "disabled"
@@ -125,7 +126,7 @@ export function IntegrationProviderCard({
         ) : status.kind === "needs_reauth" ? (
           <>
             <span className="text-[10px] font-medium text-warning transition-opacity group-hover/card:opacity-0 group-focus-within/card:opacity-0">
-              Reconnect
+              {status.actionLabel ?? "Reconnect"}
             </span>
             <div className="absolute inset-y-0 right-0 flex items-center gap-1.5 opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
               <Button
@@ -138,7 +139,7 @@ export function IntegrationProviderCard({
                 }}
                 className="h-7 text-[10px]"
               >
-                Reconnect
+                {status.actionLabel ?? "Reconnect"}
               </Button>
               <IntegrationSettingsIconButton
                 onClick={handleSettingsClick}

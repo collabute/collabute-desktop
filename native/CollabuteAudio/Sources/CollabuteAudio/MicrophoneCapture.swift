@@ -7,16 +7,19 @@ final class MicrophoneCapture {
     private var isCapturing = false
     private let sampleRate: Int
     private let onChunk: (Data, AudioChunk) -> Void
+    private let formatConverter: PCMFormatConverter
     
     private var chunkBuffer = Data()
     private var chunkStartTime: Double = 0
     private var samplesInChunk = 0
     private let samplesPerChunk: Int
+    private var processBufferCallCount = 0
     
     init(sampleRate: Int, chunkDurationMs: Int, onChunk: @escaping (Data, AudioChunk) -> Void) {
         self.sampleRate = sampleRate
         self.samplesPerChunk = (sampleRate * chunkDurationMs) / 1000
         self.onChunk = onChunk
+        self.formatConverter = PCMFormatConverter(sampleRate: Double(sampleRate))
     }
     
     func start(deviceId: String? = nil) throws {
@@ -38,28 +41,17 @@ final class MicrophoneCapture {
         
         let inputNode = audioEngine.inputNode
         let inputFormat = inputNode.outputFormat(forBus: 0)
-        
         Logger.info("Microphone input format: \(inputFormat.sampleRate)Hz, \(inputFormat.channelCount) channels")
-        
-        // Check if format is valid
+
         if inputFormat.sampleRate == 0 || inputFormat.channelCount == 0 {
             Logger.error("Invalid microphone format - possibly no microphone permission")
             throw CaptureError.noMicrophoneAccess
         }
-        
-        let outputFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: Double(sampleRate),
-            channels: 1,
-            interleaved: false
-        )!
-        
-        let converter = AVAudioConverter(from: inputFormat, to: outputFormat)
-        
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, time in
-            self?.processBuffer(buffer, converter: converter, outputFormat: outputFormat)
+
+        inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
+            self?.processBuffer(buffer)
         }
-        
+
         audioEngine.prepare()
         try audioEngine.start()
         
@@ -101,47 +93,33 @@ final class MicrophoneCapture {
         )
     }
     
-    private var processBufferCallCount = 0
-    
-    private func processBuffer(_ buffer: AVAudioPCMBuffer, converter: AVAudioConverter?, outputFormat: AVAudioFormat) {
+    private func processBuffer(_ buffer: AVAudioPCMBuffer) {
         processBufferCallCount += 1
-        
-        // Log first few calls
+
         if processBufferCallCount <= 3 {
-            Logger.info("processBuffer called #\(processBufferCallCount), input frames: \(buffer.frameLength)")
+            Logger.info(
+                "processBuffer called #\(processBufferCallCount), input frames: \(buffer.frameLength), " +
+                "\(buffer.format.sampleRate)Hz, \(buffer.format.channelCount)ch"
+            )
         }
-        
-        guard let converter = converter else {
-            appendBufferToChunk(buffer)
+
+        guard let convertedBuffer = formatConverter.convert(buffer) else {
+            Logger.error("Microphone conversion failed")
             return
         }
-        
-        let frameCapacity = AVAudioFrameCount(Double(buffer.frameLength) * outputFormat.sampleRate / buffer.format.sampleRate)
-        guard let convertedBuffer = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: frameCapacity) else {
-            Logger.error("Failed to create converted buffer")
-            return
-        }
-        
-        var error: NSError?
-        let inputBlock: AVAudioConverterInputBlock = { _, outStatus in
-            outStatus.pointee = .haveData
-            return buffer
-        }
-        
-        converter.convert(to: convertedBuffer, error: &error, withInputFrom: inputBlock)
-        
-        if let error = error {
-            Logger.error("Audio conversion error: \(error.localizedDescription)")
-            return
-        }
-        
+
         if processBufferCallCount <= 3 {
             Logger.info("Converted buffer frames: \(convertedBuffer.frameLength)")
         }
-        
-        if convertedBuffer.frameLength > 0 {
-            appendBufferToChunk(convertedBuffer)
+
+        if convertedBuffer.frameLength == 0 {
+            if processBufferCallCount <= 5 || processBufferCallCount % 50 == 0 {
+                Logger.error("Microphone conversion produced 0 frames")
+            }
+            return
         }
+
+        appendBufferToChunk(convertedBuffer)
     }
 
     private func ensureMicrophonePermission() throws {

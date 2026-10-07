@@ -81,7 +81,7 @@ export default defineConfig(({ mode }) => {
       // Forge's Vite packaging path is producing an app without node_modules,
       // so the main bundle must carry its runtime deps itself.
       noExternal: true,
-      external: ["electron", "@ban-dal/os-bridge"],
+      external: ["electron", "@ban-dal/os-bridge", "koffi"],
     },
     build: {
       ssr: path.resolve(__dirname, "src/main/index.ts"),
@@ -93,6 +93,7 @@ export default defineConfig(({ mode }) => {
           "bufferutil",
           "utf-8-validate",
           "@ban-dal/os-bridge",
+          "koffi",
         ],
         output: {
           entryFileNames: "index.js",
@@ -101,7 +102,13 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
-      exclude: ["electron", "bufferutil", "utf-8-validate", "@ban-dal/os-bridge"],
+      exclude: [
+        "electron",
+        "bufferutil",
+        "utf-8-validate",
+        "@ban-dal/os-bridge",
+        "koffi",
+      ],
     },
   };
 });

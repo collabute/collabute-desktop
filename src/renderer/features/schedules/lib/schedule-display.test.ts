@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   extractRunReport,
+  extractRunReportPreview,
   formatHistoryGroupLabel,
   formatScheduleTiming,
   formatTrustMode,
@@ -221,5 +222,26 @@ describe("extractRunReport", () => {
     expect(extractRunReport({ brief: "Hello" })).toBe("Hello");
     expect(extractRunReport({ report: "Done" })).toBe("Done");
     expect(extractRunReport("plain")).toBe("plain");
+  });
+});
+
+describe("extractRunReportPreview", () => {
+  it("turns brief markdown into a plain sentence for the list row", () => {
+    const brief = [
+      "## Pre-meeting brief — Tuesday, September 22, 2026",
+      "### Level Up Labs Programs Bi-Weekly Group Office Hours Session",
+      "- **Time:** 17:00–17:45 UTC",
+      "- **Attendees:** Calendar shows **1 attendee total**; no other attendee names",
+    ].join("\n");
+
+    expect(extractRunReportPreview({ brief })).toBe(
+      "Pre-meeting brief — Tuesday, September 22, 2026. Level Up Labs Programs Bi-Weekly Group Office Hours Session. Time: 17:00–17:45 UTC. Attendees: Calendar shows 1 attendee total; no other attendee names"
+    );
+  });
+
+  it("keeps an already plain brief unchanged", () => {
+    expect(extractRunReportPreview({ report: "Scheduled routines are running again." })).toBe(
+      "Scheduled routines are running again."
+    );
   });
 });

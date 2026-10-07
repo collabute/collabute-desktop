@@ -26,6 +26,7 @@ import {
   useState,
   useRef,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   type FormEvent,
@@ -66,8 +67,27 @@ import {
   shouldCollapsePastedText,
   type PastedTextAttachment,
 } from "@renderer/features/chat/lib/pasted-text";
+import { appendPrefill } from "./append-prefill";
+
+let claimedBootText: string | null = null;
+
+const claimBootComposer = (): string | null => {
+  if (claimedBootText != null) return claimedBootText;
+
+  const shell = document.getElementById("boot-composer");
+  if (!shell) return null;
+
+  const field = shell.querySelector("textarea");
+  claimedBootText = field instanceof HTMLTextAreaElement ? field.value : "";
+  shell.remove();
+  requestAnimationFrame(() => {
+    claimedBootText = null;
+  });
+  return claimedBootText;
+};
 
 type ChatStatus = "idle" | "submitted" | "streaming" | "error";
+
 const PASTED_TEXT_ONLY_PROMPT =
   "Use the attached pasted text as my request and context.";
 
@@ -107,6 +127,8 @@ export interface EnhancedChatInputProps extends Omit<
   prefillMessage?: string;
   prefillNonce?: number;
   onPrefillApplied?: () => void;
+  /** Clears the unsent draft when this identity changes. Does not remount the field. */
+  draftKey?: string;
 
   // Command execution callbacks
   onNavigate?: (path: string, params?: Record<string, string>) => void;
@@ -135,6 +157,7 @@ export function EnhancedChatInput({
   prefillMessage,
   prefillNonce = 0,
   onPrefillApplied,
+  draftKey,
   onNavigate,
   onAction,
   onClearChat,
@@ -162,6 +185,46 @@ export function EnhancedChatInput({
   });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const draftKeyRef = useRef(draftKey);
+  const bootHandoffDoneRef = useRef(false);
+  const bootCursorRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (draftKeyRef.current === draftKey) return;
+    draftKeyRef.current = draftKey;
+    setInput("");
+    setAttachments([]);
+    setPastedTexts([]);
+    setPastedTextError(null);
+  }, [draftKey]);
+
+  useLayoutEffect(() => {
+    if (contextType !== "home" || bootHandoffDoneRef.current) return;
+    bootHandoffDoneRef.current = true;
+
+    const bootValue = claimBootComposer();
+    if (bootValue == null) return;
+
+    const existing = textareaRef.current?.value ?? "";
+    if (bootValue && !existing) {
+      bootCursorRef.current = bootValue;
+      setInput(bootValue);
+      return;
+    }
+
+    textareaRef.current?.focus();
+  }, [contextType]);
+
+  useLayoutEffect(() => {
+    const bootValue = bootCursorRef.current;
+    if (!bootValue || input !== bootValue) return;
+    bootCursorRef.current = null;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    const cursor = textarea.value.length;
+    textarea.setSelectionRange(cursor, cursor);
+  }, [input]);
   const integrationMentionOptions = useConnectedIntegrationMentionOptions();
 
   // Command context
@@ -257,15 +320,14 @@ export function EnhancedChatInput({
   const sendableValue = mentionComposer.serializeValue(displayValue);
 
   useEffect(() => {
-    const nextPrefill = prefillMessage?.trim();
-    if (!nextPrefill) return;
+    if (!prefillMessage) return;
 
-    setInput(nextPrefill);
+    setInput((current) => appendPrefill(current, prefillMessage));
     requestAnimationFrame(() => {
       const textarea = textareaRef.current;
       if (!textarea) return;
       textarea.focus();
-      const cursor = nextPrefill.length;
+      const cursor = textarea.value.length;
       textarea.setSelectionRange(cursor, cursor);
     });
 

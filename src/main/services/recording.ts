@@ -9,7 +9,7 @@ import type {
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
 import { WindowsAudioBridge } from "./audio/windows-audio-bridge";
-import type { AudioChunkWithData, CaptureConfig } from "./audio/types";
+import type { AudioChunkWithData, AudioSource, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
 import type { SocketGetToken } from "./websocket/socket-auth";
@@ -23,6 +23,7 @@ import { AudioActivityTracker } from "./audio-activity-tracker";
 import { AUDIO_END_VETO_MS } from "./meeting-end-detection";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
+import { analyzePcmFloat32, scaledRmsLevel } from "../../shared/lib/pcm-level";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
 
@@ -37,6 +38,8 @@ export interface RecordingOptions {
   getToken?: TokenProvider;
   enableStreaming?: boolean;
   calendarEventId?: string;
+  /** Calendar event scheduled start (ISO), used for late-join cues. */
+  scheduledStart?: string | null;
   /** Calendar event scheduled end (ISO), used for Granola-like auto-end. */
   scheduledEnd?: string | null;
   meetingUrl?: string | null;
@@ -77,6 +80,11 @@ export class RecordingService {
     audioLevel: 0,
     mode: null,
     modeConfidence: 0,
+    lastMicSpeechAt: null,
+    lastSystemSpeechAt: null,
+    scheduledStart: null,
+    scheduledEnd: null,
+    twoAttendeeSpeakerAttribution: false,
   };
 
   private timerInterval: NodeJS.Timeout | null = null;
@@ -90,10 +98,39 @@ export class RecordingService {
   private stateChangeHandlers: Set<(state: RecordingState) => void> = new Set();
   private modeDetector: MeetingRoomDetector | null = null;
   private audioActivity = new AudioActivityTracker();
+  private scheduledStart: string | null = null;
   private scheduledEnd: string | null = null;
+  private twoAttendeeSpeakerAttribution = false;
+  private calendarAttendeeDetails: Array<{
+    email: string;
+    displayName?: string | null;
+  }> = [];
+  private transcriptionHandlers = new Set<(segment: TranscriptSegment) => void>();
+  private sourceAudioLevel: Record<AudioSource, number> = {
+    microphone: 0,
+    system: 0,
+  };
+  private loggedFirstChunk: Record<AudioSource, boolean> = {
+    microphone: false,
+    system: false,
+  };
 
   getState(): RecordingState {
-    return { ...this.state };
+    return {
+      ...this.state,
+      lastMicSpeechAt: this.audioActivity.getLastMicSpeechAt(),
+      lastSystemSpeechAt: this.audioActivity.getLastSystemSpeechAt(),
+      scheduledStart: this.scheduledStart,
+      scheduledEnd: this.scheduledEnd,
+      twoAttendeeSpeakerAttribution: this.twoAttendeeSpeakerAttribution,
+    };
+  }
+
+  getCalendarAttendeeDetails(): Array<{
+    email: string;
+    displayName?: string | null;
+  }> {
+    return [...this.calendarAttendeeDetails];
   }
 
   /**
@@ -124,6 +161,10 @@ export class RecordingService {
     return this.scheduledEnd;
   }
 
+  getScheduledStart(): string | null {
+    return this.scheduledStart;
+  }
+
   getCurrentMeeting(): Meeting | null {
     return this.currentMeeting;
   }
@@ -141,6 +182,11 @@ export class RecordingService {
   onStateChanged(handler: (state: RecordingState) => void): () => void {
     this.stateChangeHandlers.add(handler);
     return () => this.stateChangeHandlers.delete(handler);
+  }
+
+  onTranscription(handler: (segment: TranscriptSegment) => void): () => void {
+    this.transcriptionHandlers.add(handler);
+    return () => this.transcriptionHandlers.delete(handler);
   }
 
   /**
@@ -175,6 +221,7 @@ export class RecordingService {
       wsUrl,
       enableStreaming = true,
       calendarEventId,
+      scheduledStart,
       scheduledEnd,
       meetingUrl,
       calendarAttendees,
@@ -184,7 +231,10 @@ export class RecordingService {
       idempotencyKey,
     } = options;
     this.tokenProvider = options.getToken ?? null;
+    this.scheduledStart = scheduledStart?.trim() || null;
     this.scheduledEnd = scheduledEnd?.trim() || null;
+    this.twoAttendeeSpeakerAttribution = Boolean(twoAttendeeSpeakerAttribution);
+    this.calendarAttendeeDetails = calendarAttendeeDetails ?? [];
     this.audioActivity.reset();
     const token = await this.resolveAccessToken(options.token);
     if (enableStreaming && (!serverUrl || !token)) {
@@ -479,7 +529,10 @@ export class RecordingService {
     }
 
     this.stopTimer();
-    this.updateState({ status: "paused", isPaused: true });
+    this.streamClient?.pauseSending();
+    this.resetSourceAudioLevel();
+    this.updateState({ status: "paused", isPaused: true, audioLevel: 0 });
+    this.broadcastAudioLevel(0);
 
     return { success: true };
   }
@@ -494,6 +547,7 @@ export class RecordingService {
     }
 
     this.updateState({ status: "recording", isPaused: false });
+    this.streamClient?.resumeSending();
     this.startTimer();
 
     return { success: true };
@@ -608,8 +662,16 @@ export class RecordingService {
   // --- Audio processing ---
 
   private handleAudioChunk(chunkWithData: AudioChunkWithData): void {
-    const rmsLevel = this.calculateRmsLevel(chunkWithData.data);
-    this.updateAudioLevel(rmsLevel);
+    if (
+      this.state.status !== "starting" &&
+      this.state.status !== "recording"
+    ) {
+      return;
+    }
+
+    const { rms, peak } = analyzePcmFloat32(chunkWithData.data);
+    const rmsLevel = scaledRmsLevel(rms);
+    this.updateAudioLevel(peak, chunkWithData.chunk.source);
     this.audioActivity.ingest(
       rmsLevel,
       Date.now(),
@@ -618,12 +680,18 @@ export class RecordingService {
     this.feedModeDetector(chunkWithData, rmsLevel);
 
     const sequenceNum = this.streamClient?.getSequenceNumber() ?? 0;
+    const source = chunkWithData.chunk.source;
+    const shouldLog =
+      !this.loggedFirstChunk[source] || sequenceNum % 10 === 0;
+    this.loggedFirstChunk[source] = true;
 
-    if (sequenceNum % 10 === 0) {
+    if (shouldLog) {
       console.log("[RecordingService] Audio chunk:", {
-        source: chunkWithData.chunk.source,
+        source,
         samples: chunkWithData.chunk.samples,
-        rmsLevel: rmsLevel.toFixed(4),
+        rms: rms.toFixed(4),
+        peak: peak.toFixed(4),
+        meter: this.state.audioLevel.toFixed(4),
         dataLength: chunkWithData.data.length,
         isStreaming: this.streamClient?.getIsConnected() ?? false,
       });
@@ -643,20 +711,6 @@ export class RecordingService {
     });
 
     this.broadcastAudioChunk(chunkWithData);
-  }
-
-  private calculateRmsLevel(buffer: Buffer): number {
-    const floatArray = new Float32Array(
-      buffer.buffer,
-      buffer.byteOffset,
-      buffer.length / 4
-    );
-    let sum = 0;
-    for (let i = 0; i < floatArray.length; i++) {
-      sum += floatArray[i] * floatArray[i];
-    }
-    const rms = Math.sqrt(sum / floatArray.length);
-    return Math.min(1, rms * 3);
   }
 
   private feedModeDetector(
@@ -709,11 +763,11 @@ export class RecordingService {
   // --- Broadcasting ---
 
   private broadcastAudioLevel(level: number): void {
-    ipcBroadcaster.broadcastDebounced(IPC_CHANNELS.AUDIO_LEVEL, 100, level);
+    ipcBroadcaster.broadcast(IPC_CHANNELS.AUDIO_LEVEL, level);
   }
 
   private broadcastState(): void {
-    ipcBroadcaster.broadcast(IPC_CHANNELS.RECORDING_STATE_CHANGED, this.state);
+    ipcBroadcaster.broadcast(IPC_CHANNELS.RECORDING_STATE_CHANGED, this.getState());
   }
 
   private broadcastAudioChunk(chunkWithData: AudioChunkWithData): void {
@@ -735,6 +789,13 @@ export class RecordingService {
       isFinal: segment.isFinal,
     });
     ipcBroadcaster.broadcast(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
+    this.transcriptionHandlers.forEach((handler) => {
+      try {
+        handler(segment);
+      } catch (error) {
+        console.error("[RecordingService] Transcription handler error:", error);
+      }
+    });
   }
 
   // --- Timer ---
@@ -782,9 +843,21 @@ export class RecordingService {
     }
   }
 
-  private updateAudioLevel(level: number): void {
+  private updateAudioLevel(peak: number, source: AudioSource): void {
+    this.sourceAudioLevel[source] = peak;
+    const level = Math.max(
+      this.sourceAudioLevel.microphone,
+      this.sourceAudioLevel.system
+    );
     this.state.audioLevel = level;
     this.broadcastAudioLevel(level);
+  }
+
+  private resetSourceAudioLevel(): void {
+    this.sourceAudioLevel.microphone = 0;
+    this.sourceAudioLevel.system = 0;
+    this.loggedFirstChunk.microphone = false;
+    this.loggedFirstChunk.system = false;
   }
 
   private async withTimeout<T>(
@@ -951,7 +1024,11 @@ export class RecordingService {
     this.tokenProvider = null;
     this.modeDetector = null;
     this.audioActivity.reset();
+    this.resetSourceAudioLevel();
+    this.scheduledStart = null;
     this.scheduledEnd = null;
+    this.twoAttendeeSpeakerAttribution = false;
+    this.calendarAttendeeDetails = [];
   }
 
   private async resolveAccessToken(

@@ -11,6 +11,7 @@ import {
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { MEETING_LIBRARY_EVENTS } from "@renderer/lib/analytics/events";
+import { useCalendarEvents } from "@renderer/features/meetings/hooks/use-calendar-queries";
 import { enrichMeetingListItemWithTeamAvatars } from "@renderer/features/meetings/lib/upcoming-meeting";
 import {
   MeetingLibraryGridHeader,
@@ -83,6 +84,7 @@ export function MeetingsViewMinimal({
   const { data: pendingSuggestionCounts } =
     usePendingSuggestionCountsByMeeting();
   const { data: teamMembers = [] } = useTeamMembers();
+  const { data: calendarEvents = [] } = useCalendarEvents(168);
   const allMeetings = data?.meetings ?? [];
   const meetingsWithPendingSuggestionCounts = useMemo(
     () =>
@@ -92,10 +94,26 @@ export function MeetingsViewMinimal({
     [allMeetings, pendingSuggestionCounts]
   );
 
+  const prepByCalendarEventId = useMemo(() => {
+    const prep = new Map<string, NonNullable<MeetingListItem["prep"]>>();
+    for (const event of calendarEvents) {
+      if (event.prep) prep.set(event.id, event.prep);
+    }
+    return prep;
+  }, [calendarEvents]);
+
   const enrichMeeting = useCallback(
-    (meeting: MeetingListItem) =>
-      enrichMeetingListItemWithTeamAvatars(meeting, teamMembers),
-    [teamMembers]
+    (meeting: MeetingListItem) => {
+      const withAvatars = enrichMeetingListItemWithTeamAvatars(
+        meeting,
+        teamMembers
+      );
+      const prep = meeting.externalId
+        ? prepByCalendarEventId.get(meeting.externalId)
+        : undefined;
+      return prep ? { ...withAvatars, prep } : withAvatars;
+    },
+    [prepByCalendarEventId, teamMembers]
   );
 
   const combinedSearchQuery = useMemo(() => {

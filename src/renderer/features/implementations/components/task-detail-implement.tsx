@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@renderer/components/ui/button";
 import type { ExternalTask } from "@shared/types";
+import { formatImplementationReviewMeta } from "@shared/lib/implementation";
 import { ConfirmStrip } from "./confirm-strip";
 import { ImplementationRunRow } from "./implementation-run-row";
 import {
@@ -33,13 +34,25 @@ export function TaskDetailImplementToolbarButton({
   panel: ImplementationPanel;
   visible: boolean;
 }) {
-  if (
-    !visible ||
-    !panel.accessReady ||
-    !panel.canUse ||
-    panel.toolbarHidden ||
-    !panel.canOfferImplementAgain
-  ) {
+  if (!visible || !panel.accessReady || !panel.canUse || panel.toolbarHidden) {
+    return null;
+  }
+
+  if (panel.canFollowUp) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="text-muted-foreground"
+        onClick={panel.followUpOnPr}
+      >
+        Follow up
+      </Button>
+    );
+  }
+
+  if (!panel.canOfferImplementAgain) {
     return null;
   }
 
@@ -92,12 +105,22 @@ export function TaskDetailImplementSlot({
           repoOptions={panel.repoOptions}
           repoRequired
           branch={panel.branch}
+          branchOptions={panel.branchOptions}
+          branchesLoading={panel.branchesLoading}
+          branchesError={panel.branchesError}
           onChangeBranch={panel.setBranch}
+          onRetryBranches={panel.retryBranches}
+          onRetryConnections={panel.retryConnections}
           provider={panel.provider}
           providerOptions={panel.providerOptions}
           primaryLabel={panel.primaryLabel}
           busy={panel.busy}
           fieldsLocked={panel.fieldsLocked}
+          fixedContext={panel.fixedContext}
+          context={panel.lastRunNote}
+          note={panel.proposalNote}
+          instructions={panel.followUpPrompt}
+          onChangeInstructions={panel.setFollowUpPrompt}
           error={panel.error}
           missing={panel.missing}
           onChangeRepo={panel.setRepo}
@@ -119,7 +142,10 @@ export function TaskDetailImplementSlot({
           repoFullName={panel.latestRun.repoFullName}
           branch={panel.latestRun.branch}
           prUrl={panel.latestRun.prUrl}
+          agentUrl={panel.latestRun.agentUrl}
           error={panel.latestRun.error}
+          createdAt={panel.latestRun.createdAt}
+          updatedAt={panel.latestRun.updatedAt}
           onOpenPr={
             panel.latestRun.prUrl
               ? () => {
@@ -129,12 +155,46 @@ export function TaskDetailImplementSlot({
                 }
               : undefined
           }
+          onOpenAgent={
+            panel.agentUrl
+              ? () => {
+                  void window.collabute.shell.openExternal(panel.agentUrl!);
+                }
+              : undefined
+          }
+          onCancel={
+            panel.canCancel ? () => void panel.cancelRun() : undefined
+          }
+          onFollowUp={panel.canFollowUp ? panel.followUpOnPr : undefined}
           onRetry={
             panel.latestRun.status === "failed" && panel.canUse
               ? panel.retryFailed
               : undefined
           }
+          onAccept={
+            panel.canAccept ? () => void panel.acceptReview() : undefined
+          }
+          onRequestChanges={
+            panel.canRequestChanges
+              ? (note) => panel.requestChanges(note)
+              : undefined
+          }
+          reviewMeta={
+            panel.canAccept && panel.review
+              ? formatImplementationReviewMeta(panel.review)
+              : null
+          }
+          onOpenSettings={onOpenSettings ? () => onOpenSettings() : undefined}
+          reviewError={panel.reviewError}
+          acceptUnavailableReason={panel.acceptUnavailableReason}
+          busyCancel={panel.busyCancel}
+          busyReview={panel.busyReview}
         />
+        {panel.error ? (
+          <p role="alert" className="mt-1 text-[11px] leading-4 text-destructive">
+            {panel.error}
+          </p>
+        ) : null}
       </ImplementSlotFrame>
     );
   }

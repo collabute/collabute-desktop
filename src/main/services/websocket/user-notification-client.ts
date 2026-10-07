@@ -16,6 +16,7 @@ import type {
   MeetingOverviewDeltaEvent,
   MeetingOverviewCompletedEvent,
   MeetingOverviewFailedEvent,
+  MeetingPrepReadyEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 import {
@@ -51,6 +52,7 @@ type UserNotificationEvents = {
   meetingOverviewDelta: [MeetingOverviewDeltaEvent];
   meetingOverviewCompleted: [MeetingOverviewCompletedEvent];
   meetingOverviewFailed: [MeetingOverviewFailedEvent];
+  meetingPrepReady: [MeetingPrepReadyEvent];
 };
 
 type TokenProvider = SocketGetToken;
@@ -417,6 +419,13 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           message: event.message,
         });
         this.emit("meetingOverviewFailed", event);
+      }
+    );
+
+    this.socket.on(
+      WS_EVENTS.SERVER.MEETING_PREP_READY,
+      (event: MeetingPrepReadyEvent) => {
+        this.emit("meetingPrepReady", event);
       }
     );
 

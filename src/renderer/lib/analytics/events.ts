@@ -350,6 +350,7 @@ export const MEETING_DETAIL_EVENTS = {
   NOTES_EDITED: "MeetingNotes_Edited",
   SPLIT_TOGGLED_ON: "MeetingSplit_Toggled_On",
   SPLIT_TOGGLED_OFF: "MeetingSplit_Toggled_Off",
+  PREP_NOT_USEFUL: "MeetingPrep_NotUseful",
 } as const;
 
 // Integrations
@@ -596,6 +597,7 @@ export const SETTINGS_EVENTS = {
   OPENED: "Settings_Opened",
   CLOSED: "Settings_Closed",
   TAB_VIEWED_GENERAL: "Settings_Tab_Viewed_General",
+  TAB_VIEWED_DICTATION: "Settings_Tab_Viewed_Dictation",
   TAB_VIEWED_AI_BEHAVIOR: "Settings_Tab_Viewed_AI_Behavior",
   TAB_VIEWED_ACCOUNT: "Settings_Tab_Viewed_Account",
   TAB_VIEWED_INTEGRATIONS: "Settings_Tab_Viewed_Integrations",

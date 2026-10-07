@@ -256,8 +256,15 @@ function BriefingMeetingRows({
                 <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center">
                   <MeetingProviderIcon provider={meeting.provider} />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground/90 group-hover:text-foreground">
-                  {meeting.title}
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="truncate text-sm font-medium text-foreground/90 group-hover:text-foreground">
+                    {meeting.title}
+                  </span>
+                  {meeting.prep ? (
+                    <span className="shrink-0 rounded-full bg-background px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Prep
+                    </span>
+                  ) : null}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {meta}

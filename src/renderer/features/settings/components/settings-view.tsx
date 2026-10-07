@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { AuthUser, SettingsTabId } from "@shared/types";
 import { OrgPermission } from "@shared/types";
 import { ProfileSettings } from "./profile-settings";
+import { DictationSettings } from "./dictation-settings";
 import { AiBehaviorSettings } from "./ai-behavior-settings";
 import { NotificationsSettings } from "./notifications-settings";
 import { IntegrationsSettings } from "./integrations-settings";
@@ -51,6 +52,8 @@ export function SettingsView({
   useEffect(() => {
     if (activeTab === "profile") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_GENERAL, {});
+    } else if (activeTab === "dictation") {
+      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_DICTATION, {});
     } else if (activeTab === "ai-behavior") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_AI_BEHAVIOR, {});
     } else if (activeTab === "notifications") {
@@ -81,6 +84,7 @@ export function SettingsView({
       >
         <div className="mx-auto w-full max-w-2xl px-4 py-5 sm:p-6 lg:py-8">
           {activeTab === "profile" && <ProfileSettings user={user} />}
+          {activeTab === "dictation" && <DictationSettings />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
           {activeTab === "notifications" && <NotificationsSettings />}
           {activeTab === "team" && <TeamSettings />}

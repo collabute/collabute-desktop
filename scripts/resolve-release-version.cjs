@@ -53,7 +53,10 @@ async function fetchManifestVersion(baseUrl, fileName) {
   if (!baseUrl) return null;
 
   try {
-    const response = await fetch(`${baseUrl}/${fileName}`);
+    const response = await fetch(
+      `${baseUrl}/${fileName}?release-check=${Date.now()}`,
+      { cache: "no-store" },
+    );
     if (!response.ok) return null;
     const manifest = await response.text();
     const match = manifest.match(/^version:\s*['"]?([^'"\n]+)['"]?\s*$/m);

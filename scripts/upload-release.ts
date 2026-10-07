@@ -99,23 +99,22 @@ console.log(
 );
 
 const pathPrefix = `${ENV}/`;
-const options = {
-  access: "public" as const,
-  allowOverwrite: true,
-  token,
-};
-
 let baseUrl: string | null = null;
 const uploadedUrls: string[] = [];
 
 for (const fileName of files) {
   const filePath = join(BUILD_OUT_DIR, fileName);
+  const isManifest = fileName === "latest-mac.yml" || fileName === "latest.yml";
   console.log(`Uploading ${pathPrefix}${fileName}`);
 
   const blob = await put(`${pathPrefix}${fileName}`, readFileSync(filePath), {
-    ...options,
+    access: "public",
+    addRandomSuffix: false,
+    allowOverwrite: isManifest,
+    cacheControlMaxAge: isManifest ? 60 : 31_536_000,
+    token,
     contentType: contentTypeFor(fileName),
-    multipart: !fileName.endsWith(".yml"),
+    multipart: !isManifest,
   });
 
   uploadedUrls.push(blob.url);

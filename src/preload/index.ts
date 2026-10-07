@@ -1,4 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { parseDictationHistory } from "../shared/dictation-history";
+import { parseDictationAllowance } from "../shared/dictation-allowance";
 import { IPC_CHANNELS } from "../shared/types";
 import type {
   PermissionType,
@@ -16,6 +18,10 @@ import type {
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
   VoiceTranscriptionTokenResponse,
+  DictationOverlayCommand,
+  DictationShortcut,
+  DictationHistoryEntry,
+  DictationAllowance,
   MeetingModeChangedEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
@@ -49,6 +55,7 @@ import type {
   CalendarEventReminder,
   CalendarWatchSyncCompletedEvent,
   CalendarWatchSyncStartedEvent,
+  UpdateActionResult,
   UpdateStatus,
   NotificationSettings,
   NotificationPreferencesResponse,
@@ -91,6 +98,7 @@ import type {
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
   DetectedActionStatus,
+  LiveCueViewState,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
@@ -116,9 +124,18 @@ import type {
   GranolaImportJob,
   GranolaImportPreview,
   CreateImplementationInput,
+  GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
+  ImplementationPreflightInput,
+  ImplementationPreflightResult,
   ImplementationProposal,
+  ImplementationReview,
+  ImplementationReviewInput,
+  ImplementationReviewResult,
+  ImplementationSuggestResult,
+  RepoBinding,
+  UpsertRepoBindingInput,
   PosthogMcpStatus,
   PosthogProjectOption,
   NotionIntegrationStatus,
@@ -374,6 +391,93 @@ const collabuteAPI = {
           IPC_CHANNELS.SPEECH_INPUT_TRANSCRIPT,
           handler
         );
+    },
+  },
+
+  dictation: {
+    ready: (): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READY),
+
+    commit: (
+      text: string
+    ): Promise<{ success: boolean; action: "paste" | "memory" }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text),
+
+    discard: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD),
+
+    failed: (message: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
+
+    getShortcut: (): Promise<DictationShortcut> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_SHORTCUT),
+
+    setShortcut: (
+      shortcut: DictationShortcut
+    ): Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }> => ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SET_SHORTCUT, shortcut),
+
+    beginCapture: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_BEGIN_CAPTURE),
+
+    endCapture: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_END_CAPTURE),
+
+    getHistory: (): Promise<DictationHistoryEntry[]> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_HISTORY)
+        .then((entries: unknown) => parseDictationHistory(entries)),
+
+    onHistory: (
+      callback: (entries: DictationHistoryEntry[]) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, entries: unknown) => {
+        callback(parseDictationHistory(entries));
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_HISTORY_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_HISTORY_CHANGED, handler);
+    },
+
+    getAllowance: (): Promise<DictationAllowance | null> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_ALLOWANCE)
+        .then((allowance: unknown) => parseDictationAllowance(allowance)),
+
+    onAllowance: (
+      callback: (allowance: DictationAllowance) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, allowance: unknown) => {
+        const parsed = parseDictationAllowance(allowance);
+        if (parsed) callback(parsed);
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_ALLOWANCE, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_ALLOWANCE, handler);
+    },
+
+    onPaywall: (callback: (reason: string) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, reason: unknown) => {
+        if (typeof reason === "string") callback(reason);
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_PAYWALL, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_PAYWALL, handler);
+    },
+
+    onCommand: (
+      callback: (command: DictationOverlayCommand) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        command: DictationOverlayCommand
+      ) => callback(command);
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_COMMAND, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_COMMAND, handler);
     },
   },
 
@@ -824,6 +928,36 @@ const collabuteAPI = {
       }>;
     }> => ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_MESSAGES, meetingId),
 
+    getPrepReport: (request: {
+      meetingId?: string;
+      calendarEventId?: string;
+    }): Promise<import("../shared/types").MeetingPrepReport | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_GET_PREP_REPORT, request),
+
+    preparePrepReport: (request: {
+      calendarEventId: string;
+      regenerate: boolean;
+    }): Promise<import("../shared/types").MeetingPrepReport> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_PREPARE_PREP_REPORT, request),
+
+    answerPrepQuestion: (request: {
+      calendarEventId: string;
+      answer: string;
+    }): Promise<import("../shared/types").MeetingPrepReport> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETINGS_ANSWER_PREP_QUESTION, request),
+
+    onPrepReady: (
+      callback: (event: import("../shared/types").MeetingPrepReadyEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: import("../shared/types").MeetingPrepReadyEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.MEETING_PREP_READY, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_PREP_READY, handler);
+    },
+
     regenerateSummary: (
       meetingId: string
     ): Promise<{ success: boolean; summary: string }> =>
@@ -914,6 +1048,48 @@ const collabuteAPI = {
 
     dismissRecordingPill: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DISMISS),
+
+    setRecordingPillBounds: (bounds: {
+      width: number;
+      height: number;
+    }): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_SET_BOUNDS, bounds),
+
+    dragRecordingPill: (position: {
+      x: number;
+      y: number;
+    }): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_DRAG_MOVE, position),
+
+    snapRecordingPill: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_SNAP_EDGE),
+  },
+
+  liveCues: {
+    getState: (): Promise<LiveCueViewState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_GET),
+
+    dismiss: (persist?: boolean): Promise<LiveCueViewState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_DISMISS, persist),
+
+    dispatch: (): Promise<DetectedActionDispatchResponse> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_DISPATCH),
+
+    requestCatchUp: (): Promise<LiveCueViewState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_REQUEST_CATCH_UP),
+
+    setCollapseHeld: (held: boolean): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_SET_COLLAPSE_HELD, held),
+
+    onChanged: (callback: (state: LiveCueViewState) => void): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        state: LiveCueViewState
+      ) => callback(state);
+      ipcRenderer.on(IPC_CHANNELS.LIVE_CUE_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.LIVE_CUE_CHANGED, handler);
+    },
   },
 
   meetingCapture: {
@@ -1014,10 +1190,10 @@ const collabuteAPI = {
     check: (): Promise<UpdateStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
 
-    download: (): Promise<{ success: boolean }> =>
+    download: (): Promise<UpdateActionResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DOWNLOAD),
 
-    install: (): Promise<{ success: boolean }> =>
+    install: (): Promise<UpdateActionResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL),
 
     getStatus: (): Promise<UpdateStatus> =>
@@ -1563,6 +1739,26 @@ const collabuteAPI = {
 
     listRepos: (): Promise<GithubRepoSummary[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_REPOS),
+
+    listBranches: (repoFullName: string): Promise<GithubBranchSummary[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.GITHUB_MCP_BRANCHES, repoFullName),
+  },
+
+  repoBindings: {
+    list: (): Promise<RepoBinding[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_LIST),
+
+    create: (input: UpsertRepoBindingInput): Promise<RepoBinding> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_CREATE, input),
+
+    update: (
+      id: string,
+      input: UpsertRepoBindingInput
+    ): Promise<RepoBinding> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_UPDATE, id, input),
+
+    delete: (id: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_DELETE, id),
   },
 
   implementations: {
@@ -1578,6 +1774,34 @@ const collabuteAPI = {
       proposalId: string
     ): Promise<{ id: string; status: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_PROPOSALS_APPROVE, proposalId),
+
+    rejectProposal: (
+      proposalId: string
+    ): Promise<{ id: string; status: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_PROPOSALS_REJECT, proposalId),
+
+    cancel: (runId: string): Promise<{ id: string; status: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_CANCEL, runId),
+
+    suggest: (
+      taskId: string,
+      repo?: string
+    ): Promise<ImplementationSuggestResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_SUGGEST, taskId, repo),
+
+    preflight: (
+      input: ImplementationPreflightInput
+    ): Promise<ImplementationPreflightResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_PREFLIGHT, input),
+
+    getReview: (runId: string): Promise<ImplementationReview> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_REVIEW_GET, runId),
+
+    review: (
+      runId: string,
+      input: ImplementationReviewInput
+    ): Promise<ImplementationReviewResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_REVIEW, runId, input),
   },
 
   codingAgents: {

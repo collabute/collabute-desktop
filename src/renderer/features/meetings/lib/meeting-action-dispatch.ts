@@ -14,6 +14,12 @@ const SUCCESS_LABEL: Partial<
   CREATE_CALENDAR_EVENT: "Event scheduled",
 };
 
+export function meetingActionSuccessLabel(
+  kind: DetectedAction["proposal"]["kind"]
+): string | undefined {
+  return SUCCESS_LABEL[kind];
+}
+
 export type MeetingActionFeedback = {
   tone: "success" | "error";
   message: string;
@@ -41,6 +47,6 @@ export function notifyDispatchResult(
     }
     return null;
   }
-  const label = SUCCESS_LABEL[action.proposal.kind];
+  const label = meetingActionSuccessLabel(action.proposal.kind);
   return label ? { tone: "success", message: label } : null;
 }

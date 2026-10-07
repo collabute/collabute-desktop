@@ -3,7 +3,8 @@ import { Button } from "@renderer/components/ui/button";
 import { ConfirmStrip } from "@renderer/features/implementations/components/confirm-strip";
 import { ImplementationRunRow } from "@renderer/features/implementations/components/implementation-run-row";
 import { useImplementationPanel } from "@renderer/features/implementations/hooks/use-implementation-panel";
-import { isTerminalImplementationStatus } from "@renderer/features/implementations/hooks/use-implementation-queries";
+import { isActiveImplementationStatus } from "@renderer/features/implementations/hooks/use-implementation-queries";
+import { formatImplementationReviewMeta } from "@shared/lib/implementation";
 import { cn } from "@renderer/lib/utils";
 
 function ChatImplementNote({
@@ -62,30 +63,70 @@ export function ImplementationPreview({
     latestRun &&
     (panel.showRunRow ||
       panel.phase === "run" ||
-      !isTerminalImplementationStatus(latestRun.status));
+      isActiveImplementationStatus(latestRun.status));
 
   if (showRun && latestRun) {
     return (
-      <ImplementationRunRow
-        status={latestRun.status}
-        provider={latestRun.provider}
-        repoFullName={latestRun.repoFullName}
-        branch={latestRun.branch}
-        prUrl={latestRun.prUrl}
-        error={latestRun.error}
-        onOpenPr={
-          latestRun.prUrl
-            ? () => {
-                void window.collabute.shell.openExternal(latestRun.prUrl!);
-              }
-            : undefined
-        }
-        onRetry={
-          latestRun.status === "failed" && panel.canUse
-            ? panel.retryFailed
-            : undefined
-        }
-      />
+      <>
+        <ImplementationRunRow
+          status={latestRun.status}
+          provider={latestRun.provider}
+          repoFullName={latestRun.repoFullName}
+          branch={latestRun.branch}
+          prUrl={latestRun.prUrl}
+          agentUrl={latestRun.agentUrl}
+          error={latestRun.error}
+          createdAt={latestRun.createdAt}
+          updatedAt={latestRun.updatedAt}
+          onOpenPr={
+            latestRun.prUrl
+              ? () => {
+                  void window.collabute.shell.openExternal(latestRun.prUrl!);
+                }
+              : undefined
+          }
+          onOpenAgent={
+            panel.agentUrl
+              ? () => {
+                  void window.collabute.shell.openExternal(panel.agentUrl!);
+                }
+              : undefined
+          }
+          onCancel={panel.canCancel ? () => void panel.cancelRun() : undefined}
+          onFollowUp={panel.canFollowUp ? panel.followUpOnPr : undefined}
+          onRetry={
+            latestRun.status === "failed" && panel.canUse
+              ? panel.retryFailed
+              : undefined
+          }
+          onAccept={
+            panel.canAccept ? () => void panel.acceptReview() : undefined
+          }
+          onRequestChanges={
+            panel.canRequestChanges
+              ? (note) => panel.requestChanges(note)
+              : undefined
+          }
+          reviewMeta={
+            panel.canAccept && panel.review
+              ? formatImplementationReviewMeta(panel.review)
+              : null
+          }
+          onOpenSettings={onOpenSettings}
+          reviewError={panel.reviewError}
+          acceptUnavailableReason={panel.acceptUnavailableReason}
+          busyCancel={panel.busyCancel}
+          busyReview={panel.busyReview}
+        />
+        {panel.error ? (
+          <p
+            role="alert"
+            className="mt-1 text-[11px] leading-4 text-destructive"
+          >
+            {panel.error}
+          </p>
+        ) : null}
+      </>
     );
   }
 
@@ -125,12 +166,22 @@ export function ImplementationPreview({
         repoOptions={panel.repoOptions}
         repoRequired
         branch={panel.branch}
+        branchOptions={panel.branchOptions}
+        branchesLoading={panel.branchesLoading}
+        branchesError={panel.branchesError}
         onChangeBranch={panel.setBranch}
+        onRetryBranches={panel.retryBranches}
+        onRetryConnections={panel.retryConnections}
         provider={panel.provider}
         providerOptions={panel.providerOptions}
         primaryLabel={panel.primaryLabel}
         busy={panel.busy}
         fieldsLocked={panel.fieldsLocked}
+        fixedContext={panel.fixedContext}
+        context={panel.lastRunNote}
+        note={panel.proposalNote}
+        instructions={panel.followUpPrompt}
+        onChangeInstructions={panel.setFollowUpPrompt}
         error={panel.error}
         missing={panel.missing}
         onChangeRepo={panel.setRepo}
@@ -143,19 +194,26 @@ export function ImplementationPreview({
   }
 
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <ChatImplementNote>Cancelled</ChatImplementNote>
-      {panel.canUse ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-auto px-0 text-[12px] text-foreground"
-          onClick={panel.openStrip}
-        >
-          {panel.hasPendingApproval ? "Approve" : "Implement"}
-        </Button>
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <ChatImplementNote>Cancelled</ChatImplementNote>
+        {panel.canUse ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-auto px-0 text-[12px] text-foreground"
+            onClick={panel.openStrip}
+          >
+            {panel.hasPendingApproval ? "Approve" : "Implement"}
+          </Button>
+        ) : null}
+      </div>
+      {panel.error ? (
+        <p role="alert" className="mt-1 text-[11px] leading-4 text-destructive">
+          {panel.error}
+        </p>
       ) : null}
-    </div>
+    </>
   );
 }

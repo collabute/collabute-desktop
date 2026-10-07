@@ -64,6 +64,9 @@ export function KeyboardShortcutsDialog({
           In a message, Enter sends and Shift + Enter adds a new line. Escape
           closes the current menu or dialog. Workspace shortcuts pause while a
           dialog is open.
+          {usesMacShortcuts()
+            ? " Double-tap the dictation shortcut to start, then tap it once to finish and paste. Change it in Settings → Dictation."
+            : ""}
         </p>
       </DialogContent>
     </Dialog>

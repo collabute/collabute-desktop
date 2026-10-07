@@ -4,7 +4,7 @@ export type IntegrationTileStatus =
   | { kind: "disconnected" }
   | { kind: "connected" }
   | { kind: "needs_setup"; label?: string }
-  | { kind: "needs_reauth" }
+  | { kind: "needs_reauth"; label?: string; actionLabel?: string }
   | { kind: "disabled"; reason: string; onUpgrade?: () => void }
   | { kind: "pending"; action: "connect" | "disconnect" };
 

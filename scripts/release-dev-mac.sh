@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Build, upload, and verify a Collabute Dev macOS release to Vercel Blob /dev/.
-# Usage: ./scripts/release-dev-mac.sh [skip|patch|minor|major]
+# Usage: ./scripts/release-dev-mac.sh [patch|minor|major]
 
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 ENVIRONMENT="dev"
-BUMP_TYPE="${1:-skip}"
+BUMP_TYPE="${1:-patch}"
 
-if [[ ! "$BUMP_TYPE" =~ ^(patch|minor|major|skip)$ ]]; then
-  echo "Usage: ./scripts/release-dev-mac.sh [skip|patch|minor|major]"
+if [[ ! "$BUMP_TYPE" =~ ^(patch|minor|major)$ ]]; then
+  echo "Usage: ./scripts/release-dev-mac.sh [patch|minor|major]"
   exit 1
 fi
 
@@ -51,8 +51,12 @@ if ((${#missing[@]} > 0)); then
   exit 1
 fi
 
-echo "Building Collabute Dev for macOS (${BUMP_TYPE} version bump)..."
-./build-with-env.sh "$ENVIRONMENT" "$BUMP_TYPE"
+export RELEASE_VERSION
+RELEASE_VERSION="$(
+  node scripts/resolve-release-version.cjs "$BUMP_TYPE" "$ENVIRONMENT"
+)"
+echo "Building Collabute Dev ${RELEASE_VERSION} for macOS..."
+./build-with-env.sh "$ENVIRONMENT" skip
 
 echo ""
 echo "Uploading to Vercel Blob (${ENVIRONMENT}/)..."

@@ -5,25 +5,51 @@ import type {
   ImplementationProposal,
   ImplementationRun,
 } from "@shared/types";
-import { useCodingAgentStatus } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
+import {
+  codingAgentStatusCheckFailed,
+  useCodingAgentStatus,
+} from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import { useGithubMcpStatus } from "@renderer/features/integrations/hooks/use-mcp-provider-queries";
-import { resolveImplementationBranch } from "@shared/lib/implementation";
+import {
+  canCancelImplementation,
+  codingAgentLabel,
+  implementationStatusLabel,
+  isFollowUpProposal,
+  isProposalAlreadyLaunchedError,
+  isProposalNoLongerPendingError,
+  isTerminalImplementationStatus,
+  joinPreflightErrors,
+  readableProposalError,
+  resolveImplementationBranch,
+} from "@shared/lib/implementation";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import type { ConfirmStripMissing } from "../components/confirm-strip";
 import { useCanUseCodingAgent } from "./use-coding-agent-access";
 import {
+  canFollowUpImplementation,
+  canReviewImplementationStatus,
   implementationKeys,
+  isActiveImplementationStatus,
   isRepoFullName,
-  isTerminalImplementationStatus,
   latestImplementationRun,
+  branchOptionsFromList,
   repoOptionsFromList,
   resolveLatestImplementationRun,
   useApproveImplementationProposal,
+  useCancelImplementation,
   useCreateImplementation,
+  useGithubBranches,
   useGithubRepos,
   useImplementationList,
+  useImplementationReview,
+  useImplementationSuggest,
   useOptimisticImplementation,
+  useRejectImplementationProposal,
+  useSubmitImplementationReview,
 } from "./use-implementation-queries";
+
+/** An error this fresh belongs to the action that just ran, not to a stale status. */
+const ERROR_SURVIVES_STATUS_CHANGE_MS = 10_000;
 
 export type ImplementationPanelPhase =
   | "idle"
@@ -48,6 +74,7 @@ function createOptimisticRun(input: {
     repoFullName: input.repo,
     branch: input.branch ?? null,
     prUrl: null,
+    agentUrl: null,
     externalRunId: null,
     error: null,
     createdAt: now,
@@ -67,7 +94,8 @@ export function useImplementationPanel(options: {
   const queryClient = useQueryClient();
   const taskIdRef = useRef(options.taskId);
   const inFlightRef = useRef(false);
-  const dismissedProposalIdRef = useRef<string | null>(null);
+  const autoOpenedSessionRef = useRef(false);
+  const errorSetAtRef = useRef(0);
   taskIdRef.current = options.taskId;
 
   const access = useCanUseCodingAgent();
@@ -84,12 +112,55 @@ export function useImplementationPanel(options: {
     options.enabled && githubConnected && access.canUse
   );
   const listQuery = useImplementationList(options.taskId, options.enabled);
+  const suggestQuery = useImplementationSuggest(
+    options.taskId,
+    options.suggestedRepo,
+    options.enabled && Boolean(options.taskId)
+  );
   const optimisticQuery = useOptimisticImplementation(options.taskId);
   const createMutation = useCreateImplementation();
   const approveMutation = useApproveImplementationProposal();
+  const rejectMutation = useRejectImplementationProposal();
+  const cancelMutation = useCancelImplementation();
+  const reviewMutation = useSubmitImplementationReview();
 
   const serverRun = latestImplementationRun(listQuery.data?.items);
-  const proposal = listQuery.data?.pendingProposal ?? null;
+  const latestRun = resolveLatestImplementationRun(
+    serverRun,
+    optimisticQuery.data ?? null
+  );
+  const reviewCandidate = Boolean(
+    access.canUse &&
+      latestRun &&
+      !latestRun.id.startsWith("pending:") &&
+      canReviewImplementationStatus(latestRun.status)
+  );
+  const reviewQuery = useImplementationReview(
+    reviewCandidate && latestRun ? latestRun.id : null,
+    options.enabled && reviewCandidate
+  );
+  // Requesting changes doesn't need GitHub review data; accepting does.
+  const canRequestChanges = reviewCandidate;
+  const canAccept = Boolean(reviewCandidate && reviewQuery.data?.available);
+  const reviewError =
+    reviewCandidate && reviewQuery.error
+      ? cleanIpcErrorMessage(reviewQuery.error)
+      : null;
+  const acceptUnavailableReason =
+    reviewCandidate && reviewQuery.data?.available === false
+      ? reviewQuery.data.unavailableReason ??
+        "Can't accept yet: GitHub review data is unavailable."
+      : null;
+  // Hidden optimistically while a dismiss (reject) is in flight, and kept
+  // hidden when it turned out to be stale.
+  const [dismissedProposalId, setDismissedProposalId] = useState<
+    string | null
+  >(null);
+  const serverProposal = listQuery.data?.pendingProposal ?? null;
+  const proposal =
+    serverProposal && serverProposal.proposalId !== dismissedProposalId
+      ? serverProposal
+      : null;
   const listedRepos = useMemo(
     () => repoOptionsFromList(reposQuery.data),
     [reposQuery.data]
@@ -105,10 +176,19 @@ export function useImplementationPanel(options: {
     return branches;
   }, [reposQuery.data]);
 
-  const suggestedRepo = options.suggestedRepo?.trim() ?? "";
+  const suggestedRepo =
+    options.suggestedRepo?.trim() ||
+    suggestQuery.data?.repoFullName?.trim() ||
+    "";
   const defaultRepo = isRepoFullName(suggestedRepo) ? suggestedRepo : null;
-  const suggestedBranch = options.suggestedBranch ?? undefined;
-  const suggestedProvider = options.suggestedProvider ?? null;
+  const suggestedBranch =
+    options.suggestedBranch?.trim() ||
+    suggestQuery.data?.baseBranch?.trim() ||
+    undefined;
+  const suggestedProvider =
+    options.suggestedProvider ??
+    suggestQuery.data?.preferredProvider ??
+    null;
 
   const defaultProvider = useMemo<CodingAgentProvider | null>(() => {
     if (suggestedProvider === "cursor" && cursorReady) {
@@ -138,13 +218,32 @@ export function useImplementationPanel(options: {
   const [provider, setProvider] = useState<CodingAgentProvider | null>(
     defaultProvider
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorState] = useState<string | null>(null);
+  const setError = useCallback((value: string | null) => {
+    errorSetAtRef.current = value ? Date.now() : 0;
+    setErrorState(value);
+  }, []);
+  const [followUpRunId, setFollowUpRunId] = useState<string | null>(null);
+  const [followUpPrompt, setFollowUpPrompt] = useState("");
+  // The proposal DTO doesn't say it's a follow-up; remember the ones we made.
+  const [followUpProposalId, setFollowUpProposalId] = useState<string | null>(
+    null
+  );
+  const [preflightBusy, setPreflightBusy] = useState(false);
   const branchRepoRef = useRef<string | null>(defaultRepo);
+  const branchesQuery = useGithubBranches(
+    repo,
+    options.enabled && githubConnected && access.canUse
+  );
 
   useEffect(() => {
-    dismissedProposalIdRef.current = null;
+    setDismissedProposalId(null);
+    autoOpenedSessionRef.current = false;
     setPhase(options.initiallyOpen ? "confirming" : "idle");
     setError(null);
+    setFollowUpRunId(null);
+    setFollowUpPrompt("");
+    setFollowUpProposalId(null);
     setRepo(defaultRepo);
     setBranch(suggestedBranch ?? "");
     setProvider(defaultProvider);
@@ -169,23 +268,46 @@ export function useImplementationPanel(options: {
   }, [options.initiallyOpen]);
 
   useEffect(() => {
+    if (autoOpenedSessionRef.current) return;
+    if (!options.initiallyOpen || !latestRun || followUpRunId) return;
+    autoOpenedSessionRef.current = true;
+    // A finished run is history; the chat card asked to implement, so keep
+    // the launch strip (with a "Last run" line) instead of a dead end.
+    if (isTerminalImplementationStatus(latestRun.status)) return;
+    setPhase("run");
+  }, [followUpRunId, latestRun, options.initiallyOpen]);
+
+  // An error from an earlier action is stale once the run moves on.
+  const runStatusKey = latestRun ? `${latestRun.id}:${latestRun.status}` : "";
+  const previousRunStatusKeyRef = useRef(runStatusKey);
+  useEffect(() => {
+    if (previousRunStatusKeyRef.current === runStatusKey) return;
+    previousRunStatusKeyRef.current = runStatusKey;
+    if (Date.now() - errorSetAtRef.current < ERROR_SURVIVES_STATUS_CHANGE_MS) {
+      return;
+    }
+    setErrorState(null);
+  }, [runStatusKey]);
+
+  useEffect(() => {
     if (!proposal || proposal.taskId !== options.taskId) return;
     if (proposal.autoApproved === true) return;
-    if (dismissedProposalIdRef.current === proposal.proposalId) return;
+    if (latestRun && isActiveImplementationStatus(latestRun.status)) return;
     setRepo(proposal.repoFullName);
     setProvider(proposal.provider);
     setBranch(proposal.branch);
     branchRepoRef.current = proposal.repoFullName;
     setPhase("approving");
-  }, [options.taskId, proposal]);
+  }, [latestRun, options.taskId, proposal]);
 
-  const latestRun = resolveLatestImplementationRun(
-    serverRun,
-    optimisticQuery.data ?? null
-  );
   const repoDefaultBranch = repo
     ? (repoDefaultBranches.get(repo) ?? null)
     : null;
+  const listedBranches = branchesQuery.data;
+  const branchOptions = useMemo(
+    () => branchOptionsFromList(listedBranches, repoDefaultBranch),
+    [listedBranches, repoDefaultBranch]
+  );
 
   useEffect(() => {
     if (!repo) return;
@@ -211,6 +333,30 @@ export function useImplementationPanel(options: {
   ]);
 
   useEffect(() => {
+    if (!repo || !listedBranches) return;
+    const names = new Set(listedBranches.map((item) => item.name));
+    setBranch((current) => {
+      const trimmed = current.trim();
+      if (trimmed && names.has(trimmed)) return current;
+      const preferred = resolveImplementationBranch({
+        suggested: repo === defaultRepo ? suggestedBranch : null,
+        repoDefault: repoDefaultBranch,
+        lastRun: latestRun?.repoFullName === repo ? latestRun.branch : null,
+      });
+      if (preferred && names.has(preferred)) return preferred;
+      return listedBranches[0]?.name ?? "";
+    });
+  }, [
+    defaultRepo,
+    latestRun?.branch,
+    latestRun?.repoFullName,
+    listedBranches,
+    repo,
+    repoDefaultBranch,
+    suggestedBranch,
+  ]);
+
+  useEffect(() => {
     const optimistic = optimisticQuery.data;
     if (!optimistic || !serverRun) return;
     const replaced =
@@ -223,30 +369,41 @@ export function useImplementationPanel(options: {
     );
   }, [optimisticQuery.data, options.taskId, queryClient, serverRun]);
 
-  useEffect(() => {
-    if (!optimisticQuery.data) return;
-    const timer = window.setInterval(() => {
-      void listQuery.refetch();
-    }, 2000);
-    return () => window.clearInterval(timer);
-  }, [listQuery.refetch, optimisticQuery.data]);
-
+  // Until each status answers, "not connected" would flash "Connect Cursor
+  // or Tembo".
   const connectionsReady =
     !githubStatus.isLoading &&
     !cursorStatus.isLoading &&
     !temboStatus.isLoading;
   const reposReady = !githubConnected || !reposQuery.isLoading;
-  const isResolving = access.isLoading || !connectionsReady || !reposReady;
+  // Until runs load, an active run may exist; offering the strip then would
+  // start a duplicate.
+  const runsReady = !options.enabled || !listQuery.isLoading;
+  const isResolving =
+    access.isLoading || !connectionsReady || !reposReady || !runsReady;
+  const codingAgentCheckFailed =
+    (access.canUseCursor && codingAgentStatusCheckFailed(cursorStatus)) ||
+    (access.canUseTembo && codingAgentStatusCheckFailed(temboStatus));
+
+  // Main throws when the GitHub check fails (403 aside); that isn't
+  // "not connected", so offer a retry instead of "Connect GitHub".
+  const githubCheckFailed =
+    githubStatus.isError && githubStatus.data === undefined;
 
   const missing = useMemo<ConfirmStripMissing>(() => {
     if (isResolving) return null;
+    if (githubCheckFailed) return "github_unchecked";
     if (!githubConnected) return "github";
-    if (!cursorReady && !temboReady) return "coding_agent";
+    if (!cursorReady && !temboReady) {
+      return codingAgentCheckFailed ? "coding_agent_unchecked" : "coding_agent";
+    }
     if (listedRepos.length === 0) return "repos";
     return null;
   }, [
+    codingAgentCheckFailed,
     cursorReady,
     temboReady,
+    githubCheckFailed,
     githubConnected,
     isResolving,
     listedRepos.length,
@@ -288,20 +445,44 @@ export function useImplementationPanel(options: {
     ]
   );
 
-  const title = options.taskKey
-    ? `Implement ${options.taskKey}`
-    : "Implement this task";
+  const isFollowUp = Boolean(followUpRunId);
+  const proposalIsFollowUp = Boolean(
+    proposal &&
+      (proposal.proposalId === followUpProposalId ||
+        isFollowUpProposal(proposal, serverRun))
+  );
+  const showsFollowUp =
+    phase === "approving" ? proposalIsFollowUp : isFollowUp;
+  const title = showsFollowUp
+    ? options.taskKey
+      ? `Follow up on ${options.taskKey}`
+      : "Follow up on this task"
+    : options.taskKey
+      ? `Implement ${options.taskKey}`
+      : "Implement this task";
 
-  const consequence =
-    phase === "approving" && repo && provider
-      ? `${title} on ${repo} with ${provider === "tembo" ? "Tembo" : "Cursor"}.`
+  const consequence = showsFollowUp
+    ? "This will update the existing pull request."
+    : phase === "approving" && repo && provider
+      ? `${title} on ${repo} with ${codingAgentLabel(provider)}.`
       : undefined;
+
+  const lastRunNote =
+    phase === "confirming" &&
+    !isFollowUp &&
+    latestRun &&
+    !latestRun.id.startsWith("pending:") &&
+    isTerminalImplementationStatus(latestRun.status)
+      ? `Last run: ${implementationStatusLabel(latestRun.status)}`
+      : null;
 
   const showRunRow =
     Boolean(latestRun) && phase !== "confirming" && phase !== "approving";
 
   const canOfferImplementAgain =
-    !latestRun || isTerminalImplementationStatus(latestRun.status);
+    !latestRun ||
+    latestRun.status === "failed" ||
+    latestRun.status === "cancelled";
 
   const toolbarHidden = phase === "confirming" || phase === "approving";
 
@@ -328,8 +509,18 @@ export function useImplementationPanel(options: {
     proposal?.taskId === options.taskId &&
     proposal.autoApproved !== true;
 
+  const prefillFromRun = useCallback((run: ImplementationRun) => {
+    setRepo(run.repoFullName);
+    setProvider(run.provider);
+    if (run.branch) {
+      setBranch(run.branch);
+      branchRepoRef.current = run.repoFullName;
+    }
+  }, []);
+
   const openStrip = useCallback(() => {
-    dismissedProposalIdRef.current = null;
+    setFollowUpRunId(null);
+    setFollowUpPrompt("");
     setError(null);
     if (hasPendingApproval && proposal) {
       setRepo(proposal.repoFullName);
@@ -340,23 +531,46 @@ export function useImplementationPanel(options: {
       return;
     }
     if (latestRun) {
-      setRepo(latestRun.repoFullName);
-      setProvider(latestRun.provider);
-      if (latestRun.branch) {
-        setBranch(latestRun.branch);
-        branchRepoRef.current = latestRun.repoFullName;
-      }
+      prefillFromRun(latestRun);
     }
     setPhase("confirming");
-  }, [hasPendingApproval, latestRun, proposal]);
+  }, [hasPendingApproval, latestRun, prefillFromRun, proposal, setError]);
+
+  const followUpOnPr = useCallback(() => {
+    if (!latestRun?.prUrl) return;
+    setFollowUpRunId(latestRun.id);
+    setFollowUpPrompt("");
+    prefillFromRun(latestRun);
+    setError(null);
+    setPhase("confirming");
+  }, [latestRun, prefillFromRun, setError]);
 
   const cancelStrip = useCallback(() => {
-    if (proposal?.proposalId) {
-      dismissedProposalIdRef.current = proposal.proposalId;
-    }
+    setFollowUpRunId(null);
+    setFollowUpPrompt("");
     setError(null);
     setPhase(latestRun ? "run" : "idle");
-  }, [latestRun, proposal?.proposalId]);
+    const dismissed =
+      phase === "approving" && proposal?.proposalId ? proposal : null;
+    if (!dismissed) return;
+
+    // Hide it now; the gateway rejects it so it doesn't come back on the
+    // next refetch or launch from somewhere else.
+    const dismissedFor = options.taskId;
+    setDismissedProposalId(dismissed.proposalId);
+    rejectMutation
+      .mutateAsync({ proposalId: dismissed.proposalId, taskId: dismissedFor })
+      .catch((cause: unknown) => {
+        if (taskIdRef.current !== dismissedFor) return;
+        const message = cleanIpcErrorMessage(cause);
+        // Already decided elsewhere: the refetch shows where it ended up.
+        if (isProposalNoLongerPendingError(message)) return;
+        setDismissedProposalId((current) =>
+          current === dismissed.proposalId ? null : current
+        );
+        setError(`Couldn't dismiss this request. ${message}`);
+      });
+  }, [latestRun, options.taskId, phase, proposal, rejectMutation, setError]);
 
   const implement = useCallback(async () => {
     if (!access.canUse || access.isLoading) return;
@@ -379,7 +593,8 @@ export function useImplementationPanel(options: {
       repoDefault: repoDefaultBranch,
       lastRun: latestRun?.branch,
     });
-    if (!resolvedBranch) {
+    // A follow-up runs on the original run's branch; the gateway picks it.
+    if (!resolvedBranch && !followUpRunId) {
       setError("Choose a branch.");
       return;
     }
@@ -388,14 +603,49 @@ export function useImplementationPanel(options: {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setError(null);
+    setPreflightBusy(true);
     try {
+      // Preflight checks a new launch's branch against GitHub's list. A
+      // follow-up reuses the run's branch (possibly 'HEAD'), so skip it.
+      if (!followUpRunId && resolvedBranch) {
+        let preflightOk = true;
+        try {
+          const preflight = await window.collabute.implementations.preflight({
+            provider,
+            repo,
+            branch: resolvedBranch,
+          });
+          if (!preflight.ok) {
+            preflightOk = false;
+            setError(joinPreflightErrors(preflight.errors));
+          }
+        } catch (cause) {
+          preflightOk = false;
+          setError(cleanIpcErrorMessage(cause));
+        }
+        if (!preflightOk) return;
+      }
+
+      const instructions = followUpPrompt.trim();
       const created = await createMutation.mutateAsync({
         taskId: launchedFor,
         provider,
         repo,
-        branch: resolvedBranch,
+        ...(resolvedBranch ? { branch: resolvedBranch } : {}),
+        ...(followUpRunId
+          ? {
+              followUp: true,
+              runId: followUpRunId,
+              ...(instructions ? { prompt: instructions } : {}),
+            }
+          : {}),
       });
       if (taskIdRef.current !== launchedFor) return;
+      if (followUpRunId) setFollowUpProposalId(created.proposalId);
+      setFollowUpRunId(null);
+      setFollowUpPrompt("");
+      // A new proposal replaces any older one the user had dismissed.
+      setDismissedProposalId(null);
       if (created.autoApproved === true) {
         beginLaunch(created, previousRunId);
         return;
@@ -411,6 +661,7 @@ export function useImplementationPanel(options: {
       );
     } finally {
       inFlightRef.current = false;
+      setPreflightBusy(false);
     }
   }, [
     access.canUse,
@@ -418,6 +669,8 @@ export function useImplementationPanel(options: {
     beginLaunch,
     branch,
     createMutation,
+    followUpPrompt,
+    followUpRunId,
     hasPendingApproval,
     latestRun?.branch,
     options.taskId,
@@ -427,6 +680,7 @@ export function useImplementationPanel(options: {
     repo,
     repoDefaultBranch,
     serverRun?.id,
+    setError,
   ]);
 
   const approve = useCallback(async () => {
@@ -453,7 +707,16 @@ export function useImplementationPanel(options: {
       beginLaunch(proposal, previousRunId);
     } catch (cause) {
       if (taskIdRef.current !== launchedFor) return;
-      setError(cleanIpcErrorMessage(cause));
+      const message = cleanIpcErrorMessage(cause);
+      if (isProposalNoLongerPendingError(message)) {
+        // Approving again can't work; drop it and let the refetched list
+        // show what happened instead.
+        setDismissedProposalId(proposal.proposalId);
+        setPhase(
+          serverRun || isProposalAlreadyLaunchedError(message) ? "run" : "idle"
+        );
+      }
+      setError(readableProposalError(message));
     } finally {
       inFlightRef.current = false;
     }
@@ -464,27 +727,123 @@ export function useImplementationPanel(options: {
     beginLaunch,
     options.taskId,
     proposal,
-    serverRun?.id,
+    serverRun,
+    setError,
   ]);
+
+  const cancelRun = useCallback(async () => {
+    if (!access.canUse || access.isLoading) return;
+    if (!latestRun || !canCancelImplementation(latestRun)) return;
+    const launchedFor = options.taskId;
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setError(null);
+    try {
+      await cancelMutation.mutateAsync({
+        runId: latestRun.id,
+        taskId: launchedFor,
+      });
+    } catch (cause) {
+      if (taskIdRef.current !== launchedFor) return;
+      // The gateway's message already says why (finished, not started yet,
+      // Cursor disconnected); the mutation refetches the run either way.
+      setError(cleanIpcErrorMessage(cause));
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [
+    access.canUse,
+    access.isLoading,
+    cancelMutation,
+    latestRun,
+    options.taskId,
+    setError,
+  ]);
+
+  const acceptReview = useCallback(async () => {
+    if (!access.canUse || access.isLoading) return;
+    if (!latestRun || latestRun.id.startsWith("pending:")) return;
+    if (!canReviewImplementationStatus(latestRun.status)) return;
+    const launchedFor = options.taskId;
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setError(null);
+    try {
+      await reviewMutation.mutateAsync({
+        runId: latestRun.id,
+        taskId: launchedFor,
+        action: "accept",
+      });
+    } catch (cause) {
+      if (taskIdRef.current !== launchedFor) return;
+      setError(cleanIpcErrorMessage(cause));
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [
+    access.canUse,
+    access.isLoading,
+    latestRun,
+    options.taskId,
+    reviewMutation,
+    setError,
+  ]);
+
+  /** Resolves true once the gateway took the request, so the note can go. */
+  const requestChanges = useCallback(
+    async (note?: string): Promise<boolean> => {
+      if (!access.canUse || access.isLoading) return false;
+      if (!latestRun || latestRun.id.startsWith("pending:")) return false;
+      if (!canReviewImplementationStatus(latestRun.status)) return false;
+      const launchedFor = options.taskId;
+      if (inFlightRef.current) return false;
+      inFlightRef.current = true;
+      setError(null);
+      try {
+        const trimmedNote = note?.trim();
+        const result = await reviewMutation.mutateAsync({
+          runId: latestRun.id,
+          taskId: launchedFor,
+          action: "request_changes",
+          ...(trimmedNote ? { note: trimmedNote } : {}),
+        });
+        if (taskIdRef.current === launchedFor && result.proposal) {
+          setFollowUpProposalId(result.proposal.proposalId);
+          setDismissedProposalId(null);
+        }
+        return true;
+      } catch (cause) {
+        if (taskIdRef.current !== launchedFor) return false;
+        setError(cleanIpcErrorMessage(cause));
+        return false;
+      } finally {
+        inFlightRef.current = false;
+      }
+    },
+    [
+      access.canUse,
+      access.isLoading,
+      latestRun,
+      options.taskId,
+      reviewMutation,
+      setError,
+    ]
+  );
 
   const retryFailed = useCallback(() => {
     if (!access.canUse || access.isLoading) return;
+    setFollowUpRunId(null);
+    setFollowUpPrompt("");
     if (latestRun) {
-      setRepo(latestRun.repoFullName);
-      setProvider(latestRun.provider);
-      if (latestRun.branch) {
-        setBranch(latestRun.branch);
-        branchRepoRef.current = latestRun.repoFullName;
-      }
+      prefillFromRun(latestRun);
+    }
+    // Clearing the cached proposal alone isn't enough: the next refetch
+    // would bring it back and Implement would jump to approving it. The
+    // launch replaces it on the gateway anyway.
+    if (proposal) {
+      setDismissedProposalId(proposal.proposalId);
     }
     if (options.taskId) {
-      queryClient.setQueryData(
-        implementationKeys.list(options.taskId),
-        (previous) =>
-          previous
-            ? { ...previous, pendingProposal: null }
-            : previous
-      );
       queryClient.setQueryData(
         implementationKeys.optimistic(options.taskId),
         null
@@ -492,7 +851,16 @@ export function useImplementationPanel(options: {
     }
     setError(null);
     setPhase("confirming");
-  }, [access.canUse, access.isLoading, latestRun, options.taskId, queryClient]);
+  }, [
+    access.canUse,
+    access.isLoading,
+    latestRun,
+    options.taskId,
+    prefillFromRun,
+    proposal,
+    queryClient,
+    setError,
+  ]);
 
   return {
     canUse: access.canUse,
@@ -507,20 +875,67 @@ export function useImplementationPanel(options: {
     repoOptions,
     branch,
     setBranch,
+    branchOptions,
+    branchesLoading: Boolean(repo && isRepoFullName(repo)) && branchesQuery.isLoading,
+    branchesError: branchesQuery.error
+      ? cleanIpcErrorMessage(branchesQuery.error)
+      : null,
+    retryBranches: () => {
+      void branchesQuery.refetch();
+    },
+    retryConnections: () => {
+      if (githubCheckFailed) {
+        void githubStatus.refetch();
+      }
+      if (codingAgentStatusCheckFailed(cursorStatus)) {
+        void cursorStatus.refetch();
+      }
+      if (codingAgentStatusCheckFailed(temboStatus)) {
+        void temboStatus.refetch();
+      }
+    },
     provider,
     setProvider,
     providerOptions,
     missing,
     error,
     latestRun,
+    lastRunNote,
+    fixedContext: showsFollowUp,
+    proposalNote: phase === "approving" ? (proposal?.note ?? null) : null,
+    followUpPrompt,
+    setFollowUpPrompt:
+      phase === "confirming" && isFollowUp ? setFollowUpPrompt : undefined,
+    agentUrl: latestRun?.agentUrl ?? null,
+    review: reviewQuery.data ?? null,
+    reviewError,
+    acceptUnavailableReason,
     showRunRow,
     canOfferImplementAgain,
+    canCancel:
+      access.canUse && latestRun != null && canCancelImplementation(latestRun),
+    canFollowUp: Boolean(
+      latestRun && canFollowUpImplementation(latestRun) && access.canUse
+    ),
+    canAccept,
+    canRequestChanges,
     toolbarHidden,
     fieldsLocked: phase === "approving",
-    busy: createMutation.isPending || approveMutation.isPending,
-    primaryLabel: phase === "approving" ? "Approve" : "Implement",
+    busy:
+      createMutation.isPending ||
+      approveMutation.isPending ||
+      rejectMutation.isPending ||
+      preflightBusy,
+    busyCancel: cancelMutation.isPending,
+    busyReview: reviewMutation.isPending,
+    primaryLabel:
+      phase === "approving" ? "Approve" : isFollowUp ? "Follow up" : "Implement",
     openStrip,
+    followUpOnPr,
     cancelStrip,
+    cancelRun,
+    acceptReview,
+    requestChanges,
     confirm: phase === "approving" ? approve : implement,
     retryFailed,
   };

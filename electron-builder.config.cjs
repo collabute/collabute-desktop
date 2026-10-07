@@ -97,7 +97,7 @@ module.exports = {
   mac: {
     category: "public.app-category.productivity",
     icon: "assets/icons/app-icon.icns",
-    artifactName: "Collabute-macOS-${arch}.${ext}",
+    artifactName: "Collabute-macOS-${arch}-${version}.${ext}",
     target: ["dmg", "zip"],
     hardenedRuntime: true,
     entitlements: "entitlements.mac.plist",
@@ -107,7 +107,7 @@ module.exports = {
       CFBundleName: productName,
       CFBundleDisplayName: productName,
       NSMicrophoneUsageDescription:
-        "Collabute needs microphone access to record your voice during meetings.",
+        "Collabute needs microphone access to record meetings and to turn your speech into text.",
       NSScreenCaptureUsageDescription:
         "Collabute needs screen recording permission to capture meeting audio from your system.",
       NSCalendarsUsageDescription:
@@ -118,6 +118,14 @@ module.exports = {
       {
         from: path.join("resources", "bin", "collabute-audio"),
         to: path.join("bin", "collabute-audio"),
+      },
+      {
+        from: "node_modules/koffi",
+        to: "koffi",
+      },
+      {
+        from: `node_modules/@koromix/koffi-darwin-${process.arch}/darwin_${process.arch}`,
+        to: `koffi/darwin_${process.arch}`,
       },
     ],
   },

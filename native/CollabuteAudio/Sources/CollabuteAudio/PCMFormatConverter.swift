@@ -17,9 +17,10 @@ final class PCMFormatConverter {
     }
 
     func convert(_ inputBuffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        let inputFormat = inputBuffer.format
+        let sourceBuffer = isolateLoudestMono(inputBuffer)
+        let inputFormat = sourceBuffer.format
         if inputFormat == outputFormat {
-            return inputBuffer
+            return sourceBuffer
         }
 
         if converter == nil || converterInputFormat != inputFormat {
@@ -33,7 +34,7 @@ final class PCMFormatConverter {
 
         let sampleRateRatio = outputFormat.sampleRate / inputFormat.sampleRate
         let capacity = AVAudioFrameCount(
-            ceil(Double(inputBuffer.frameLength) * sampleRateRatio)
+            ceil(Double(sourceBuffer.frameLength) * sampleRateRatio)
         ) + 1
         guard let outputBuffer = AVAudioPCMBuffer(
             pcmFormat: outputFormat,
@@ -49,12 +50,14 @@ final class PCMFormatConverter {
             error: &conversionError
         ) { _, inputStatus in
             if suppliedInput {
-                inputStatus.pointee = .endOfStream
+                // Keep the converter in a live stream. endOfStream + reset()
+                // cold-starts the resampler on every tap and yields silence.
+                inputStatus.pointee = .noDataNow
                 return nil
             }
             suppliedInput = true
             inputStatus.pointee = .haveData
-            return inputBuffer
+            return sourceBuffer
         }
 
         guard conversionError == nil else {
@@ -64,5 +67,61 @@ final class PCMFormatConverter {
             return nil
         }
         return outputBuffer
+    }
+
+    /// Stereo / multi-channel taps often carry the voice on one channel and
+    /// silence on the others. Averaging those in AVAudioConverter crushes RMS.
+    private func isolateLoudestMono(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        let channelCount = Int(buffer.format.channelCount)
+        guard
+            channelCount > 1,
+            !buffer.format.isInterleaved,
+            let channels = buffer.floatChannelData
+        else {
+            return buffer
+        }
+
+        let frames = Int(buffer.frameLength)
+        guard frames > 0 else {
+            return buffer
+        }
+
+        var loudestChannel = 0
+        var loudestPeak: Float = -1
+        for channel in 0..<channelCount {
+            var peak: Float = 0
+            let samples = channels[channel]
+            for index in 0..<frames {
+                peak = max(peak, abs(samples[index]))
+            }
+            if peak > loudestPeak {
+                loudestPeak = peak
+                loudestChannel = channel
+            }
+        }
+
+        guard loudestPeak > 0.000_01 else {
+            return buffer
+        }
+
+        guard
+            let monoFormat = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: buffer.format.sampleRate,
+                channels: 1,
+                interleaved: false
+            ),
+            let mono = AVAudioPCMBuffer(
+                pcmFormat: monoFormat,
+                frameCapacity: buffer.frameLength
+            ),
+            let destination = mono.floatChannelData?[0]
+        else {
+            return buffer
+        }
+
+        mono.frameLength = buffer.frameLength
+        destination.update(from: channels[loudestChannel], count: frames)
+        return mono
     }
 }

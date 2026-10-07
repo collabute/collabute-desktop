@@ -15,6 +15,7 @@ import { Switch } from "@renderer/components/ui/switch";
 import { IntegrationProviderLogo } from "./integration-provider-logo";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
+import { CODING_AGENT_SETUP } from "@shared/lib/implementation";
 import type { CodingAgentProvider } from "@shared/types";
 
 const PROVIDER_COPY = {
@@ -22,23 +23,21 @@ const PROVIDER_COPY = {
     label: "Cursor",
     description: "Paste an API key.",
     placeholder: "key_…",
-    keyUrl: "https://cursor.com/dashboard/api",
     keyLink: "Get a key in Cursor",
     trust: "Cursor writes to GitHub; Collabute only starts runs.",
-    nextStep: "Link GitHub in Cursor first.",
     logoSrc: "/mcp-agents/cursor.png",
     inputName: "cursor-api-key",
+    ...CODING_AGENT_SETUP.cursor,
   },
   tembo: {
     label: "Tembo",
     description: "Paste an API key.",
     placeholder: "tembo_…",
-    keyUrl: "https://app.tembo.io",
     keyLink: "Get a key in Tembo",
     trust: "Tembo writes to GitHub; Collabute only starts runs.",
-    nextStep: "Install Tembo's GitHub App first.",
-    logoSrc: "/tembo-logo.svg",
+    logoSrc: "/tembo-logo.png",
     inputName: "tembo-api-key",
+    ...CODING_AGENT_SETUP.tembo,
   },
 } as const;
 
@@ -52,6 +51,8 @@ export function CodingAgentConnectDialog({
   open,
   provider,
   hasAnyCodingAgent,
+  replacing = false,
+  currentIsDefault = false,
   onOpenChange,
   onSubmit,
   isPending,
@@ -59,6 +60,10 @@ export function CodingAgentConnectDialog({
   open: boolean;
   provider: CodingAgentProvider | null;
   hasAnyCodingAgent: boolean;
+  /** The agent is already connected; a new key replaces the saved one. */
+  replacing?: boolean;
+  /** Replacing a key keeps the agent's current default setting unless changed. */
+  currentIsDefault?: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (input: ConnectInput) => void | Promise<void>;
   isPending: boolean;
@@ -69,7 +74,8 @@ export function CodingAgentConnectDialog({
   const apiKeyErrorId = useId();
   const [apiKey, setApiKey] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [isDefault, setIsDefault] = useState(!hasAnyCodingAgent);
+  const initialIsDefault = replacing ? currentIsDefault : !hasAnyCodingAgent;
+  const [isDefault, setIsDefault] = useState(initialIsDefault);
   const [showKey, setShowKey] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -79,12 +85,12 @@ export function CodingAgentConnectDialog({
     if (!open) return;
     setApiKey("");
     setDisplayName("");
-    setIsDefault(!hasAnyCodingAgent);
+    setIsDefault(initialIsDefault);
     setShowKey(false);
     setOptionsOpen(false);
     setFieldError(null);
     setSubmitError(null);
-  }, [open, provider, hasAnyCodingAgent]);
+  }, [open, provider, initialIsDefault]);
 
   const handleOpenChange = (next: boolean) => {
     if (isPending && !next) return;
@@ -122,11 +128,12 @@ export function CodingAgentConnectDialog({
             <IntegrationProviderLogo
               src={copy.logoSrc}
               alt={copy.label}
+              fill
               className="mb-0 mt-0.5 h-8 w-8"
             />
             <div className="min-w-0">
               <DialogTitle className="text-sm font-semibold tracking-tight">
-                Connect {copy.label}
+                {replacing ? `Replace ${copy.label} key` : `Connect ${copy.label}`}
               </DialogTitle>
               <DialogDescription>{copy.description}</DialogDescription>
             </div>
@@ -154,6 +161,7 @@ export function CodingAgentConnectDialog({
                   onChange={(event) => {
                     setApiKey(event.target.value);
                     if (fieldError) setFieldError(null);
+                    if (submitError) setSubmitError(null);
                   }}
                   placeholder={copy.placeholder}
                   autoFocus
@@ -182,15 +190,18 @@ export function CodingAgentConnectDialog({
                   {fieldError}
                 </p>
               ) : null}
-              <button
-                type="button"
-                className="w-fit text-xs text-muted-foreground underline-offset-4 hover:underline"
-                onClick={() =>
-                  void window.collabute.shell.openExternal(copy.keyUrl)
-                }
-              >
-                {copy.keyLink}
-              </button>
+              <p className="text-xs text-muted-foreground text-pretty">
+                {copy.keySteps}{" "}
+                <button
+                  type="button"
+                  className="font-medium text-foreground underline-offset-4 hover:underline"
+                  onClick={() =>
+                    void window.collabute.shell.openExternal(copy.keyUrl)
+                  }
+                >
+                  {copy.keyLink}
+                </button>
+              </p>
             </div>
 
             <div>
@@ -239,7 +250,7 @@ export function CodingAgentConnectDialog({
             </div>
 
             <p className="text-xs text-muted-foreground text-pretty">
-              {copy.trust} {copy.nextStep}
+              {copy.requirement} {copy.trust}
             </p>
           </div>
           <DialogFooter className="px-5 pb-5">
@@ -264,7 +275,11 @@ export function CodingAgentConnectDialog({
                   className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
                 />
               ) : null}
-              {isPending ? "Connecting…" : `Connect ${copy.label}`}
+              {isPending
+                ? "Checking key…"
+                : replacing
+                  ? "Save key"
+                  : `Connect ${copy.label}`}
             </Button>
           </DialogFooter>
         </form>

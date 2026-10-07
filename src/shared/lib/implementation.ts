@@ -1,14 +1,55 @@
 import {
+  IMPLEMENTATION_REVIEW_ACTIONS,
   IMPLEMENTATION_RUN_STATUSES,
   type CodingAgentConnectionStatus,
   type CodingAgentProvider,
   type CreateImplementationInput,
+  type GithubBranchSummary,
   type GithubRepoSummary,
   type ImplementationListResult,
+  type ImplementationPreflightInput,
+  type ImplementationPreflightResult,
   type ImplementationProposal,
+  type ImplementationReview,
+  type ImplementationReviewCi,
+  type ImplementationReviewInput,
+  type ImplementationReviewResult,
   type ImplementationRun,
   type ImplementationRunStatus,
+  type ImplementationSuggestResult,
 } from "../types";
+
+export const ACTIVE_IMPLEMENTATION_STATUSES = [
+  "queued",
+  "running",
+  "awaiting_pr",
+] as const;
+
+export const TERMINAL_IMPLEMENTATION_STATUSES = [
+  "delivered",
+  "failed",
+  "cancelled",
+] as const;
+
+export const REVIEWABLE_IMPLEMENTATION_STATUSES = [
+  "pr_ready",
+  "in_review",
+  "changes_requested",
+] as const;
+
+export const FOLLOW_UP_IMPLEMENTATION_STATUSES = [
+  "pr_ready",
+  "in_review",
+  "changes_requested",
+] as const;
+
+const FAILING_CI_CONCLUSIONS = new Set([
+  "failure",
+  "cancelled",
+  "timed_out",
+  "action_required",
+  "startup_failure",
+]);
 
 export const REPO_FULL_NAME_PATTERN = /^[^/\s]+\/[^/\s]+$/;
 
@@ -60,6 +101,276 @@ function isImplementationRunStatus(
   );
 }
 
+function includesStatus(
+  statuses: readonly string[],
+  status: string
+): boolean {
+  return statuses.includes(status);
+}
+
+export function isActiveImplementationStatus(
+  status: ImplementationRunStatus
+): boolean {
+  return includesStatus(ACTIVE_IMPLEMENTATION_STATUSES, status);
+}
+
+export function isTerminalImplementationStatus(
+  status: ImplementationRunStatus
+): boolean {
+  return includesStatus(TERMINAL_IMPLEMENTATION_STATUSES, status);
+}
+
+export function canReviewImplementationStatus(
+  status: ImplementationRunStatus
+): boolean {
+  return includesStatus(REVIEWABLE_IMPLEMENTATION_STATUSES, status);
+}
+
+export function canFollowUpImplementationStatus(
+  status: ImplementationRunStatus
+): boolean {
+  return includesStatus(FOLLOW_UP_IMPLEMENTATION_STATUSES, status);
+}
+
+export function canFollowUpImplementation(run: {
+  prUrl?: string | null;
+  status: ImplementationRunStatus;
+}): boolean {
+  return Boolean(run.prUrl && canFollowUpImplementationStatus(run.status));
+}
+
+export function codingAgentLabel(provider: CodingAgentProvider): string {
+  return provider === "tembo" ? "Tembo" : "Cursor";
+}
+
+/** Where each vendor issues API keys, and what it needs before it can open PRs. */
+export const CODING_AGENT_SETUP: Record<
+  CodingAgentProvider,
+  { keyUrl: string; keySteps: string; requirement: string; accessUrl: string }
+> = {
+  cursor: {
+    keyUrl: "https://cursor.com/dashboard/api",
+    accessUrl: "https://cursor.com/dashboard/cloud-agents",
+    keySteps: "Cursor dashboard → API Keys → create a key.",
+    requirement:
+      "Cursor opens the PR through its own GitHub app, so that app needs access to the repository.",
+  },
+  tembo: {
+    keyUrl: "https://app.tembo.io",
+    accessUrl: "https://app.tembo.io",
+    keySteps: "Tembo dashboard → Settings → API Keys → create a key.",
+    requirement: "Tembo only works on repositories you've enabled in Tembo.",
+  },
+};
+
+const IMPLEMENTATION_STATUS_LABELS: Record<ImplementationRunStatus, string> = {
+  queued: "Queued",
+  running: "Running",
+  awaiting_pr: "Opening pull request",
+  pr_ready: "Pull request opened",
+  in_review: "Ready for your review",
+  changes_requested: "Changes requested",
+  delivered: "Accepted",
+  failed: "Failed",
+  cancelled: "Stopped",
+};
+
+export function implementationStatusLabel(
+  status: ImplementationRunStatus
+): string {
+  return IMPLEMENTATION_STATUS_LABELS[status];
+}
+
+/**
+ * Only a run whose agent is still working can be stopped. Once the agent has
+ * finished (awaiting_pr) there is nothing left on the vendor side to cancel.
+ */
+export function canCancelImplementation(run: {
+  id: string;
+  status: ImplementationRunStatus;
+  externalRunId: string | null;
+}): boolean {
+  return (
+    !run.id.startsWith("pending:") &&
+    Boolean(run.externalRunId) &&
+    (run.status === "queued" || run.status === "running")
+  );
+}
+
+function parseTimestamp(value: string): number | null {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Past these, a step is slower than a typical run and the user should know. */
+const SLOW_AFTER_MS: Partial<Record<ImplementationRunStatus, number>> = {
+  queued: 3 * 60_000,
+  running: 25 * 60_000,
+  awaiting_pr: 5 * 60_000,
+};
+
+export function isImplementationSlow(
+  run: Pick<ImplementationRun, "status" | "createdAt" | "updatedAt">,
+  now: number
+): boolean {
+  const threshold = SLOW_AFTER_MS[run.status];
+  // updatedAt moves when the status changes, so it times the current step.
+  const since = parseTimestamp(run.updatedAt) ?? parseTimestamp(run.createdAt);
+  return threshold !== undefined && since !== null && now - since >= threshold;
+}
+
+export function implementationSlowMessage(
+  run: Pick<ImplementationRun, "provider" | "status">
+): string {
+  const agent = codingAgentLabel(run.provider);
+  if (run.status === "awaiting_pr") {
+    return `${agent} finished but hasn't opened the pull request yet. If none appears, this run is marked failed with the agent's explanation.`;
+  }
+  if (run.status === "queued") {
+    return `${agent} hasn't picked this up yet.`;
+  }
+  return "This is taking longer than usual. Larger tasks can run for a while.";
+}
+
+export function formatImplementationElapsed(ms: number): string | null {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return null;
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+export function implementationElapsedLabel(
+  run: Pick<ImplementationRun, "createdAt">,
+  now: number
+): string | null {
+  const started = parseTimestamp(run.createdAt);
+  if (started === null) return null;
+  const elapsed = formatImplementationElapsed(now - started);
+  return elapsed ? `Started ${elapsed} ago` : "Started just now";
+}
+
+/**
+ * Poll quickly while a run is starting, then back off: coding agents take
+ * minutes, and the row may stay open for hours.
+ */
+export function implementationPollDelay(
+  run: Pick<ImplementationRun, "id" | "createdAt">,
+  now: number
+): number {
+  const started = parseTimestamp(run.createdAt) ?? now;
+  const age = now - started;
+  if (age < 2 * 60_000) {
+    // An optimistic run is waiting for the server to create the real one.
+    return run.id.startsWith("pending:") ? 2_500 : 4_000;
+  }
+  if (age < 15 * 60_000) return 10_000;
+  return 30_000;
+}
+
+/** A GitHub review can move a run under review at any time, so keep an eye on it. */
+export const IMPLEMENTATION_REVIEW_POLL_MS = 60_000;
+
+export function implementationListPollInterval(
+  run: Pick<ImplementationRun, "id" | "status" | "createdAt"> | null,
+  now: number
+): number | false {
+  if (!run) return false;
+  if (run.id.startsWith("pending:") || isActiveImplementationStatus(run.status)) {
+    return implementationPollDelay(run, now);
+  }
+  if (canReviewImplementationStatus(run.status)) {
+    return IMPLEMENTATION_REVIEW_POLL_MS;
+  }
+  return false;
+}
+
+export type ImplementationFailureAction = "integrations" | "agent" | "retry";
+
+export type ImplementationFailureHint = {
+  message: string;
+  action: ImplementationFailureAction;
+};
+
+/** Turns the common vendor failures into a next step the user can take. */
+export function implementationFailureHint(
+  run: Pick<ImplementationRun, "provider" | "status" | "error">
+): ImplementationFailureHint | null {
+  if (run.status !== "failed" || !run.error) return null;
+  const error = run.error.toLowerCase();
+  const agent = codingAgentLabel(run.provider);
+  if (
+    error.includes("does not have access to repository") ||
+    error.includes("scm integration")
+  ) {
+    return {
+      message: `${agent}'s GitHub app can't reach this repository. Grant it access in ${agent}, then try again.`,
+      action: "agent",
+    };
+  }
+  if (error.includes("tembo does not have access")) {
+    return {
+      message: "Enable this repository in Tembo, then try again.",
+      action: "agent",
+    };
+  }
+  if (
+    error.includes("rejected this api key") ||
+    error.includes("invalid user api key") ||
+    error.includes("no cursor connection") ||
+    error.includes("no tembo connection")
+  ) {
+    return {
+      message: `The ${agent} API key no longer works. Replace it in Settings.`,
+      action: "integrations",
+    };
+  }
+  if (error.includes("without opening a pull request")) {
+    return {
+      message:
+        "Add more detail to the task (what to change and where), then try again.",
+      action: "retry",
+    };
+  }
+  if (error.includes("expired")) {
+    return {
+      message:
+        "The agent ran out of time. Try again, ideally with a smaller task.",
+      action: "retry",
+    };
+  }
+  return null;
+}
+
+function asFiniteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function parseImplementationReviewCi(
+  value: unknown
+): ImplementationReviewCi | null {
+  if (!isRecord(value)) return null;
+  const name = asTrimmedString(value.name);
+  if (!name) return null;
+  const conclusion =
+    typeof value.conclusion === "string" && value.conclusion.trim()
+      ? value.conclusion.trim()
+      : null;
+  return { name, conclusion };
+}
+
+function isImplementationReviewAction(
+  value: unknown
+): value is ImplementationReviewInput["action"] {
+  return (
+    typeof value === "string" &&
+    (IMPLEMENTATION_REVIEW_ACTIONS as readonly string[]).includes(value)
+  );
+}
+
+export const IMPLEMENTATION_PROMPT_MAX_LENGTH = 4000;
+
 export function assertCreateImplementationInput(
   input: unknown
 ): CreateImplementationInput {
@@ -81,12 +392,22 @@ export function assertCreateImplementationInput(
   }
 
   const branch = asTrimmedString(input.branch);
+  const runId = asTrimmedString(input.runId);
+  const followUp =
+    typeof input.followUp === "boolean" ? input.followUp : undefined;
+  const prompt = asTrimmedString(input.prompt)?.slice(
+    0,
+    IMPLEMENTATION_PROMPT_MAX_LENGTH
+  );
 
   return {
     taskId,
     repo,
     provider: input.provider,
     ...(branch ? { branch } : {}),
+    ...(followUp !== undefined ? { followUp } : {}),
+    ...(runId ? { runId } : {}),
+    ...(prompt ? { prompt } : {}),
   };
 }
 
@@ -118,7 +439,35 @@ export function parseGithubRepoSummaries(data: unknown): GithubRepoSummary[] {
   return repos;
 }
 
-function parseImplementationRun(value: unknown): ImplementationRun | null {
+export function parseGithubBranchSummaries(data: unknown): GithubBranchSummary[] {
+  const items =
+    isRecord(data) && Array.isArray(data.items)
+      ? data.items
+      : Array.isArray(data)
+        ? data
+        : [];
+
+  const branches: GithubBranchSummary[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const name = isRecord(item)
+      ? asTrimmedString(item.name)
+      : typeof item === "string"
+        ? asTrimmedString(item)
+        : null;
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    branches.push({
+      name,
+      protected: isRecord(item) && item.protected === true,
+    });
+  }
+  return branches;
+}
+
+export function parseImplementationRun(
+  value: unknown
+): ImplementationRun | null {
   if (!isRecord(value)) return null;
   const id = asTrimmedString(value.id);
   const taskId = asTrimmedString(value.taskId);
@@ -138,11 +487,147 @@ function parseImplementationRun(value: unknown): ImplementationRun | null {
     repoFullName,
     branch: asTrimmedString(value.branch),
     prUrl: asTrimmedString(value.prUrl),
+    agentUrl: asTrimmedString(value.agentUrl),
     externalRunId: asTrimmedString(value.externalRunId),
     error: asTrimmedString(value.error),
     createdAt: asTrimmedString(value.createdAt) ?? "",
     updatedAt: asTrimmedString(value.updatedAt) ?? "",
   };
+}
+
+export function parseImplementationStatusResult(
+  data: unknown,
+  fallbackId: string,
+  fallbackStatus: string
+): { id: string; status: string } {
+  const parsed = parseImplementationRun(data);
+  if (parsed) {
+    return { id: parsed.id, status: parsed.status };
+  }
+  if (isRecord(data) && data.run != null) {
+    const nested = parseImplementationRun(data.run);
+    if (nested) {
+      return { id: nested.id, status: nested.status };
+    }
+  }
+  if (!isRecord(data)) {
+    return { id: fallbackId, status: fallbackStatus };
+  }
+  const id = asTrimmedString(data.id) ?? asTrimmedString(data.runId) ?? fallbackId;
+  const status =
+    typeof data.status === "string" && data.status.trim()
+      ? data.status.trim()
+      : fallbackStatus;
+  return { id, status };
+}
+
+export function parseCancelImplementationResult(
+  data: unknown,
+  fallbackId: string
+): { id: string; status: string } {
+  return parseImplementationStatusResult(data, fallbackId, "cancelled");
+}
+
+export function parseImplementationReview(
+  value: unknown
+): ImplementationReview | null {
+  if (!isRecord(value)) return null;
+  const runId = asTrimmedString(value.runId) ?? asTrimmedString(value.id);
+  if (!runId) return null;
+
+  const repoFullName = asTrimmedString(value.repoFullName);
+  const ci = Array.isArray(value.ci)
+    ? value.ci
+        .map((item) => parseImplementationReviewCi(item))
+        .filter((item): item is ImplementationReviewCi => item !== null)
+    : [];
+
+  return {
+    runId,
+    status: isImplementationRunStatus(value.status)
+      ? value.status
+      : "pr_ready",
+    prUrl: asTrimmedString(value.prUrl),
+    agentUrl: asTrimmedString(value.agentUrl),
+    repoFullName:
+      repoFullName && isRepoFullName(repoFullName) ? repoFullName : null,
+    branch: asTrimmedString(value.branch),
+    available: value.available === true,
+    unavailableReason: asTrimmedString(value.unavailableReason),
+    title: asTrimmedString(value.title),
+    summary: asTrimmedString(value.summary),
+    filesChanged: asFiniteNumber(value.filesChanged),
+    additions: asFiniteNumber(value.additions),
+    deletions: asFiniteNumber(value.deletions),
+    ci,
+  };
+}
+
+export function assertImplementationReviewInput(
+  input: unknown
+): ImplementationReviewInput {
+  if (!isRecord(input)) {
+    throw new Error("Invalid review request");
+  }
+  if (!isImplementationReviewAction(input.action)) {
+    throw new Error("Choose accept or request changes.");
+  }
+  const note = asTrimmedString(input.note);
+  return {
+    action: input.action,
+    ...(note ? { note } : {}),
+  };
+}
+
+export function parseImplementationReviewResult(
+  data: unknown
+): ImplementationReviewResult {
+  if (!isRecord(data)) {
+    throw new Error("Unexpected review response");
+  }
+
+  const run = parseImplementationRun(data.run);
+  if (!run) {
+    throw new Error("Unexpected review response");
+  }
+
+  const proposal =
+    data.proposal == null ? null : tryParseImplementationProposal(data.proposal);
+  if (data.proposal != null && !proposal) {
+    throw new Error("Unexpected review response");
+  }
+
+  return { run, proposal };
+}
+
+export function formatImplementationReviewMeta(review: {
+  filesChanged: number | null;
+  additions: number | null;
+  deletions: number | null;
+  ci: ReadonlyArray<{ conclusion: string | null }>;
+}): string | null {
+  const parts: string[] = [];
+  if (review.filesChanged != null) {
+    parts.push(
+      `${review.filesChanged} ${review.filesChanged === 1 ? "file" : "files"}`
+    );
+  }
+  if (review.additions != null || review.deletions != null) {
+    parts.push(`+${review.additions ?? 0}/−${review.deletions ?? 0}`);
+  }
+
+  const conclusions = review.ci
+    .map((item) => item.conclusion?.trim().toLowerCase())
+    .filter((item): item is string => Boolean(item));
+  const ciLabel = conclusions.some((item) => FAILING_CI_CONCLUSIONS.has(item))
+    ? "CI failing"
+    : conclusions.length > 0
+      ? "CI passing"
+      : null;
+
+  const head = parts.join(" ");
+  if (head && ciLabel) return `${head} · ${ciLabel}`;
+  return head || ciLabel;
 }
 
 export function parseImplementationRuns(data: unknown): ImplementationRun[] {
@@ -176,6 +661,7 @@ export function parseImplementationProposal(
     throw new Error("Unexpected implementation response");
   }
 
+  const note = asTrimmedString(data.note);
   return {
     proposalId,
     status: asTrimmedString(data.status) ?? "pending",
@@ -185,7 +671,58 @@ export function parseImplementationProposal(
     repoFullName,
     branch: asTrimmedString(data.branch) ?? "",
     taskId,
+    ...(typeof data.followUp === "boolean" ? { followUp: data.followUp } : {}),
+    ...(note ? { note } : {}),
   };
+}
+
+/**
+ * The proposal DTO doesn't say whether it is a follow-up yet. A pending
+ * proposal next to a run under review (or with changes requested) can only
+ * come from a follow-up or a change request.
+ */
+export function isFollowUpProposal(
+  proposal: Pick<ImplementationProposal, "followUp" | "note">,
+  latestRun: Pick<ImplementationRun, "status"> | null
+): boolean {
+  if (typeof proposal.followUp === "boolean") return proposal.followUp;
+  if (proposal.note) return true;
+  return (
+    latestRun?.status === "changes_requested" ||
+    latestRun?.status === "in_review"
+  );
+}
+
+const PROPOSAL_NOT_PENDING_PATTERN =
+  /\balready (?:been )?(executed|approved|rejected|accepted|cancelled|expired|failed)\b/i;
+
+/** The proposal was decided elsewhere, so approving or rejecting it can't work. */
+export function isProposalNoLongerPendingError(message: string): boolean {
+  return PROPOSAL_NOT_PENDING_PATTERN.test(message);
+}
+
+/** Approved or executed elsewhere: a run exists or is about to. */
+export function isProposalAlreadyLaunchedError(message: string): boolean {
+  const match = PROPOSAL_NOT_PENDING_PATTERN.exec(message);
+  const state = match?.[1].toLowerCase();
+  return state === "executed" || state === "approved";
+}
+
+/** Turns "Proposal <uuid> is already executed" into something a person can read. */
+export function readableProposalError(message: string): string {
+  const match = PROPOSAL_NOT_PENDING_PATTERN.exec(message);
+  if (!match) return message;
+  switch (match[1].toLowerCase()) {
+    case "executed":
+    case "approved":
+      return "This was already approved, so the run has started.";
+    case "rejected":
+      return "This was already dismissed.";
+    case "accepted":
+      return "This implementation was already accepted.";
+    default:
+      return "This request is no longer waiting for approval.";
+  }
 }
 
 export function tryParseImplementationProposal(
@@ -233,13 +770,94 @@ export function disconnectedCodingAgentStatus(
   };
 }
 
+export function parseImplementationSuggestResult(
+  data: unknown
+): ImplementationSuggestResult {
+  const record = isRecord(data) ? data : {};
+  const repoFullName = asTrimmedString(record.repoFullName);
+  return {
+    repoFullName:
+      repoFullName && isRepoFullName(repoFullName) ? repoFullName : null,
+    baseBranch: asTrimmedString(record.baseBranch),
+    preferredProvider: isCodingAgentProvider(record.preferredProvider)
+      ? record.preferredProvider
+      : null,
+  };
+}
+
+export function assertImplementationPreflightInput(
+  input: unknown
+): ImplementationPreflightInput {
+  if (!isRecord(input)) {
+    throw new Error("Invalid preflight request");
+  }
+
+  const repo = asTrimmedString(input.repo);
+  if (!repo || !isRepoFullName(repo)) {
+    throw new Error("Use owner/name.");
+  }
+
+  const branch = asTrimmedString(input.branch);
+  if (!branch) {
+    throw new Error("Choose a branch.");
+  }
+
+  if (
+    input.provider !== undefined &&
+    input.provider !== null &&
+    !isCodingAgentProvider(input.provider)
+  ) {
+    throw new Error("Choose Cursor or Tembo.");
+  }
+
+  return {
+    repo,
+    branch,
+    ...(isCodingAgentProvider(input.provider)
+      ? { provider: input.provider }
+      : {}),
+  };
+}
+
+export function parseImplementationPreflightResult(
+  data: unknown
+): ImplementationPreflightResult {
+  const record = isRecord(data) ? data : {};
+  const repoFullName = asTrimmedString(record.repoFullName);
+  const errors = Array.isArray(record.errors)
+    ? record.errors
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0)
+    : [];
+
+  return {
+    ok: record.ok === true,
+    provider: isCodingAgentProvider(record.provider) ? record.provider : null,
+    repoFullName:
+      repoFullName && isRepoFullName(repoFullName) ? repoFullName : null,
+    branch: asTrimmedString(record.branch),
+    errors,
+  };
+}
+
+export function joinPreflightErrors(errors: string[]): string {
+  const joined = errors.map((item) => item.trim()).filter(Boolean).join(" ");
+  return joined || "Can't implement with these settings.";
+}
+
 export function parseCodingAgentConnectionStatus(
   data: unknown,
   provider: CodingAgentProvider
 ): CodingAgentConnectionStatus {
   const record = isRecord(data) ? data : {};
   const validatedAt = asTrimmedString(record.validatedAt);
-  const connected = record.connected === true || Boolean(validatedAt);
+  // The gateway sets connected=false once the vendor rejects the saved key,
+  // even though validatedAt still records the last good check.
+  const connected =
+    typeof record.connected === "boolean"
+      ? record.connected
+      : Boolean(validatedAt);
 
   return {
     ...disconnectedCodingAgentStatus(provider),

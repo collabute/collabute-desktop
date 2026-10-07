@@ -1,3 +1,9 @@
+import type { DictationShortcut } from "../dictation-shortcut";
+import type { DictationHistoryEntry } from "../dictation-history";
+import type { DictationAllowance } from "../dictation-allowance";
+
+export type { DictationShortcut, DictationHistoryEntry, DictationAllowance };
+
 export type PermissionType =
   | "microphone"
   | "screen"
@@ -270,21 +276,47 @@ export interface RecordingState {
   audioLevel: number;
   mode: MeetingMode | null;
   modeConfidence: number;
+  lastMicSpeechAt: number | null;
+  lastSystemSpeechAt: number | null;
+  scheduledStart: string | null;
+  scheduledEnd: string | null;
+  twoAttendeeSpeakerAttribution: boolean;
 }
 
-export interface UpdateStatus {
-  status:
-    | "idle"
-    | "checking"
-    | "available"
-    | "not-available"
-    | "downloading"
-    | "downloaded"
-    | "error";
-  version?: string;
-  progress?: number;
-  error?: string;
+export type UpdateErrorCode =
+  | "configuration"
+  | "integrity"
+  | "network"
+  | "recording-active"
+  | "timeout"
+  | "unknown";
+
+export interface UpdateError {
+  code: UpdateErrorCode;
+  message: string;
 }
+
+export type UpdateAction = "check" | "download" | "install";
+
+export type UpdateStatus =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "available"; version: string }
+  | { status: "not-available"; version?: string }
+  | {
+      status: "downloading";
+      progress: number;
+      transferredBytes: number;
+      totalBytes: number;
+      bytesPerSecond: number;
+      version?: string;
+    }
+  | { status: "downloaded"; version: string }
+  | { status: "error"; error: UpdateError; failedAction: UpdateAction };
+
+export type UpdateActionResult =
+  | { success: true }
+  | { success: false; error: UpdateError };
 
 export interface RecordingConfig {
   sampleRate: number;
@@ -383,6 +415,12 @@ export interface SpeechInputState {
   startedAt: number | null;
 }
 
+export type DictationOverlayCommand =
+  | { type: "start"; finishHint: string }
+  | { type: "stop" }
+  | { type: "cancel" }
+  | { type: "notice"; message: string };
+
 export interface SpeechInputStartResponse {
   success: boolean;
   sessionId?: string;
@@ -412,7 +450,7 @@ export interface SpeechInputErrorEvent {
 export interface VoiceTranscriptionTokenResponse {
   token: string;
   url: string;
-  model: "openai/gpt-realtime-whisper";
+  model: string;
   expiresAt?: number;
 }
 
@@ -539,6 +577,8 @@ export interface MeetingListItem {
   mode: MeetingMode;
   participantsPreview?: MeetingParticipantPreview[];
   viewerAccess: MeetingViewerAccess;
+  /** Present when the matching calendar event already has a prep note. */
+  prep?: { mode: "question" | "report" } | null;
 }
 
 export interface MeetingListResponse {
@@ -666,6 +706,37 @@ export interface EnsureMeetingFromCalendarEventRequest {
 
 export interface EnsureMeetingFromCalendarEventResponse {
   meetingId: string;
+}
+
+export interface MeetingPrepSubject {
+  kind: "person" | "company";
+  label: string;
+  domain: string | null;
+}
+
+export type MeetingPrepAnswerSource = "desktop" | "imessage";
+
+export interface MeetingPrepReport {
+  id: string;
+  calendarEventId: string;
+  meetingId: string | null;
+  mode: "question" | "report";
+  imessage: string;
+  note: string;
+  subjects: MeetingPrepSubject[];
+  /** Optional so older meeting-service builds without answers still render. */
+  answer?: string | null;
+  answeredAt?: string | null;
+  answerSource?: MeetingPrepAnswerSource | null;
+  deliveredAt?: string | null;
+  deliveredVia?: "imessage" | "slack" | "teams" | null;
+  sources?: Array<{ meetingId: string; title: string }> | null;
+  createdAt: string;
+}
+
+export interface MeetingPrepReadyEvent {
+  calendarEventId: string;
+  meetingId: string | null;
 }
 
 export interface UpcomingMeetingContext {
@@ -1320,6 +1391,10 @@ export const IPC_CHANNELS = {
   MEETINGS_DELETE: "meetings:delete",
   MEETINGS_GET_TRANSCRIPT: "meetings:get-transcript",
   MEETINGS_GET_MESSAGES: "meetings:get-messages",
+  MEETINGS_GET_PREP_REPORT: "meetings:get-prep-report",
+  MEETINGS_PREPARE_PREP_REPORT: "meetings:prepare-prep-report",
+  MEETINGS_ANSWER_PREP_QUESTION: "meetings:answer-prep-question",
+  MEETING_PREP_READY: "meeting:prep-ready",
   MEETINGS_GET_NOTES: "meetings:get-notes",
   MEETINGS_SAVE_NOTES: "meetings:save-notes",
   MEETINGS_SYNC_NOTES: "meetings:sync-notes",
@@ -1344,6 +1419,20 @@ export const IPC_CHANNELS = {
   SPEECH_INPUT_STATE_CHANGED: "speech-input:state-changed",
   SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
   VOICE_TRANSCRIPTION_GET_TOKEN: "voice-transcription:get-token",
+  DICTATION_COMMAND: "dictation:command",
+  DICTATION_READY: "dictation:ready",
+  DICTATION_COMMIT: "dictation:commit",
+  DICTATION_DISCARD: "dictation:discard",
+  DICTATION_FAILED: "dictation:failed",
+  DICTATION_GET_SHORTCUT: "dictation:get-shortcut",
+  DICTATION_SET_SHORTCUT: "dictation:set-shortcut",
+  DICTATION_BEGIN_CAPTURE: "dictation:begin-capture",
+  DICTATION_END_CAPTURE: "dictation:end-capture",
+  DICTATION_GET_HISTORY: "dictation:get-history",
+  DICTATION_HISTORY_CHANGED: "dictation:history-changed",
+  DICTATION_GET_ALLOWANCE: "dictation:get-allowance",
+  DICTATION_ALLOWANCE: "dictation:allowance",
+  DICTATION_PAYWALL: "dictation:paywall",
 
   // Audio
   AUDIO_LEVEL: "audio:level",
@@ -1437,6 +1526,15 @@ export const IPC_CHANNELS = {
   MEETING_CAPTURE_RETRY: "meeting-capture:retry",
   UI_THEME_SET: "ui:theme:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
+  RECORDING_PILL_SET_BOUNDS: "recording-pill:set-bounds",
+  RECORDING_PILL_DRAG_MOVE: "recording-pill:drag-move",
+  RECORDING_PILL_SNAP_EDGE: "recording-pill:snap-edge",
+  LIVE_CUE_CHANGED: "live-cue:changed",
+  LIVE_CUE_GET: "live-cue:get",
+  LIVE_CUE_DISMISS: "live-cue:dismiss",
+  LIVE_CUE_DISPATCH: "live-cue:dispatch",
+  LIVE_CUE_REQUEST_CATCH_UP: "live-cue:request-catch-up",
+  LIVE_CUE_SET_COLLAPSE_HELD: "live-cue:set-collapse-held",
   MEETING_PROMPT_SHOW: "meeting-prompt:show",
   MEETING_PROMPT_HIDE: "meeting-prompt:hide",
   MEETING_PROMPT_START_RECORDING: "meeting-prompt:start-recording",
@@ -1571,6 +1669,7 @@ export const IPC_CHANNELS = {
   GITHUB_MCP_CONNECT: "github-mcp:connect",
   GITHUB_MCP_DISCONNECT: "github-mcp:disconnect",
   GITHUB_MCP_REPOS: "github-mcp:repos",
+  GITHUB_MCP_BRANCHES: "github-mcp:branches",
   CODING_AGENT_STATUS: "coding-agent:status",
   CODING_AGENT_CONNECT: "coding-agent:connect",
   CODING_AGENT_DISCONNECT: "coding-agent:disconnect",
@@ -1583,7 +1682,17 @@ export const IPC_CHANNELS = {
   GRANOLA_IMPORT_STATUS: "granola:import-status",
   IMPLEMENTATIONS_LIST: "implementations:list",
   IMPLEMENTATIONS_CREATE: "implementations:create",
+  IMPLEMENTATIONS_CANCEL: "implementations:cancel",
+  IMPLEMENTATIONS_SUGGEST: "implementations:suggest",
+  IMPLEMENTATIONS_PREFLIGHT: "implementations:preflight",
+  IMPLEMENTATIONS_REVIEW_GET: "implementations:review-get",
+  IMPLEMENTATIONS_REVIEW: "implementations:review",
+  REPO_BINDINGS_LIST: "repo-bindings:list",
+  REPO_BINDINGS_CREATE: "repo-bindings:create",
+  REPO_BINDINGS_UPDATE: "repo-bindings:update",
+  REPO_BINDINGS_DELETE: "repo-bindings:delete",
   AGENT_PROPOSALS_APPROVE: "agent-proposals:approve",
+  AGENT_PROPOSALS_REJECT: "agent-proposals:reject",
   POSTHOG_MCP_STATUS: "posthog-mcp:status",
   POSTHOG_MCP_CONNECT: "posthog-mcp:connect",
   POSTHOG_MCP_PROJECTS: "posthog-mcp:projects",
@@ -1797,6 +1906,7 @@ export const WS_EVENTS = {
     MEETING_OVERVIEW_DELTA: "meeting:overview-delta",
     MEETING_OVERVIEW_COMPLETED: "meeting:overview-completed",
     MEETING_OVERVIEW_FAILED: "meeting:overview-failed",
+    MEETING_PREP_READY: "meeting:prep-ready",
     ERROR: "error",
     // Inbox notifications
     INBOX_NOTIFICATION: "inbox:notification",
@@ -1956,6 +2066,8 @@ export interface CalendarEventReminder {
   minutesUntil: number;
   reminderType: "10min" | "1min";
   attendees?: string[];
+  /** Set on the 10-minute reminder when a prep note is already stored. */
+  prepReady?: boolean;
 }
 
 export interface CalendarWatchSyncStartedEvent {
@@ -1984,6 +2096,7 @@ export interface CalendarEvent {
   meetingUrl: string | null;
   sourceUrl?: string | null;
   attendees: string[];
+  prep?: { mode: "question" | "report" } | null;
   attendeeProfiles?: Array<{
     email: string;
     displayName: string | null;
@@ -1993,6 +2106,7 @@ export interface CalendarEvent {
 
 export type SettingsTabId =
   | "profile"
+  | "dictation"
   | "ai-behavior"
   | "notifications"
   | "integrations"
@@ -2038,13 +2152,16 @@ export interface NotificationSettings {
 
 export type ThemeMode = "system" | "light" | "dark";
 
+export type RecordingPillEdge = "bottom" | "top" | "left" | "right";
+
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   autoStartRecordingEnabled: boolean;
   meetingBotAutoCaptureEnabled: boolean;
-  recordingPillPosition: { x: number; y: number } | null;
+  recordingPillEdge: RecordingPillEdge;
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
+  dictationShortcut: DictationShortcut;
 }
 
 // Folder/Collection Types
@@ -2410,6 +2527,39 @@ export interface DetectActionSelectionInput {
   startTime?: number | null;
 }
 
+export type LiveCueKind = "capture" | "health" | "coach" | "late_join";
+
+export type LiveHealthCode =
+  | "mic_only"
+  | "system_only"
+  | "meeting_room"
+  | "calendar_ending";
+
+export interface LiveCue {
+  id: string;
+  kind: LiveCueKind;
+  title: string;
+  quote?: string | null;
+  footnote?: string | null;
+  lines?: string[];
+  verb?: string | null;
+  healthCode?: LiveHealthCode;
+  action?: DetectedAction | null;
+  holdsUntilAction: boolean;
+}
+
+export interface LiveCueViewState {
+  cue: LiveCue | null;
+  canRequestCatchUp: boolean;
+  feedback: { tone: "success" | "error"; message: string } | null;
+  edge: RecordingPillEdge;
+}
+
+export interface RecordingPillBounds {
+  width: number;
+  height: number;
+}
+
 /** Result of dispatching an approved action to its destination pipeline. */
 export interface DetectedActionDispatchResponse {
   success: boolean;
@@ -2742,17 +2892,60 @@ export interface GithubRepoSummary {
   updatedAt: string | null;
 }
 
+export interface GithubBranchSummary {
+  name: string;
+  protected: boolean;
+}
+
 export const IMPLEMENTATION_RUN_STATUSES = [
   "queued",
   "running",
   "awaiting_pr",
   "pr_ready",
+  "in_review",
+  "changes_requested",
+  "delivered",
   "failed",
   "cancelled",
 ] as const;
 
 export type ImplementationRunStatus =
   (typeof IMPLEMENTATION_RUN_STATUSES)[number];
+
+export const IMPLEMENTATION_REVIEW_ACTIONS = [
+  "accept",
+  "request_changes",
+] as const;
+
+export type ImplementationReviewAction =
+  (typeof IMPLEMENTATION_REVIEW_ACTIONS)[number];
+
+export interface ImplementationReviewInput {
+  action: ImplementationReviewAction;
+  note?: string;
+}
+
+export interface ImplementationReviewCi {
+  name: string;
+  conclusion: string | null;
+}
+
+export interface ImplementationReview {
+  runId: string;
+  status: ImplementationRunStatus;
+  prUrl: string | null;
+  agentUrl: string | null;
+  repoFullName: string | null;
+  branch: string | null;
+  available: boolean;
+  unavailableReason: string | null;
+  title: string | null;
+  summary: string | null;
+  filesChanged: number | null;
+  additions: number | null;
+  deletions: number | null;
+  ci: ImplementationReviewCi[];
+}
 
 export interface ImplementationRun {
   id: string;
@@ -2763,6 +2956,7 @@ export interface ImplementationRun {
   repoFullName: string;
   branch: string | null;
   prUrl: string | null;
+  agentUrl: string | null;
   externalRunId: string | null;
   error: string | null;
   createdAt: string;
@@ -2778,6 +2972,15 @@ export interface ImplementationProposal {
   repoFullName: string;
   branch: string;
   taskId: string;
+  /** Set when the gateway says so; older gateways leave it out. */
+  followUp?: boolean;
+  /** The reviewer's change request, when the proposal carries it. */
+  note?: string;
+}
+
+export interface ImplementationReviewResult {
+  run: ImplementationRun;
+  proposal: ImplementationProposal | null;
 }
 
 export interface ImplementationListResult {
@@ -2792,6 +2995,48 @@ export interface CreateImplementationInput {
   branch?: string;
   followUp?: boolean;
   runId?: string;
+  /** Follow-up instructions; the gateway appends them as "What to change". */
+  prompt?: string;
+}
+
+export interface RepoBinding {
+  id: string;
+  organizationId?: string;
+  repoFullName: string;
+  baseBranch: string;
+  preferredProvider: CodingAgentProvider | null;
+  linearTeamId: string | null;
+  jiraProjectId: string | null;
+  folderId: string | null;
+}
+
+export interface UpsertRepoBindingInput {
+  repoFullName: string;
+  baseBranch: string;
+  preferredProvider: CodingAgentProvider | null;
+  linearTeamId: string | null;
+  jiraProjectId: string | null;
+  folderId: string | null;
+}
+
+export interface ImplementationSuggestResult {
+  repoFullName: string | null;
+  baseBranch: string | null;
+  preferredProvider: CodingAgentProvider | null;
+}
+
+export interface ImplementationPreflightInput {
+  provider?: CodingAgentProvider;
+  repo: string;
+  branch: string;
+}
+
+export interface ImplementationPreflightResult {
+  ok: boolean;
+  provider: CodingAgentProvider | null;
+  repoFullName: string | null;
+  branch: string | null;
+  errors: string[];
 }
 
 export interface PosthogProjectOption {

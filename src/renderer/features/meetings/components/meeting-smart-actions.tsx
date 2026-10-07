@@ -21,7 +21,10 @@ import {
   INTENT_TONE,
   KIND_DISPLAY,
 } from "@renderer/features/meetings/lib/meeting-action-display";
-import { notifyDispatchResult } from "@renderer/features/meetings/lib/meeting-action-dispatch";
+import {
+  meetingActionSuccessLabel,
+  notifyDispatchResult,
+} from "@renderer/features/meetings/lib/meeting-action-dispatch";
 import type { MeetingActionFeedback } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 import { matchRoutineForMeetingAction } from "@renderer/features/schedules/lib/routines";
 
@@ -140,14 +143,21 @@ export function MeetingSmartActions({
           if (!display) return null;
           const isDone =
             action.status === "EXECUTED" || action.status === "APPROVED";
+          const statusLabel = isDone
+            ? (meetingActionSuccessLabel(action.proposal.kind) ?? "Done")
+            : display.label;
+          const feedback =
+            actionFeedback?.actionId === action.id
+              ? actionFeedback.feedback
+              : null;
+          const showFeedback = Boolean(
+            feedback && (!isDone || feedback.tone === "error")
+          );
 
           return (
             <div
               key={action.id}
-              className={cn(
-                "rounded-xl border border-border bg-card p-4 transition-colors hover:border-accent/40",
-                isDone && "opacity-70"
-              )}
+              className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-accent/40"
             >
               <div className="flex items-start gap-3">
                 <div
@@ -167,10 +177,10 @@ export function MeetingSmartActions({
                     <span
                       className={cn(
                         "text-[10px] font-bold uppercase tracking-widest",
-                        isDone ? "text-muted-foreground" : tone.text
+                        isDone ? "text-emerald-400" : tone.text
                       )}
                     >
-                      {isDone ? "Done" : display.label}
+                      {statusLabel}
                     </span>
                     {!isDone && (
                       <span className="truncate text-[10px] text-muted-foreground">
@@ -178,13 +188,7 @@ export function MeetingSmartActions({
                       </span>
                     )}
                   </div>
-                  <h4
-                    className={cn(
-                      "mt-1 text-sm font-medium text-foreground",
-                      isDone &&
-                        "text-foreground/80 line-through decoration-border"
-                    )}
-                  >
+                  <h4 className="mt-1 text-sm font-medium text-foreground">
                     {action.proposal.title}
                   </h4>
                   {action.span.quote && !isDone && (
@@ -231,18 +235,10 @@ export function MeetingSmartActions({
                     </Button>
                   </div>
                 )}
-                {isDone && (
-                  <span className="shrink-0 text-emerald-400">
-                    <HugeiconsIcon icon={CheckmarkCircle01Icon} size={18} />
-                  </span>
-                )}
               </div>
-              {actionFeedback?.actionId === action.id ? (
-                <InlineNotice
-                  tone={actionFeedback.feedback.tone}
-                  className="mt-3"
-                >
-                  {actionFeedback.feedback.message}
+              {showFeedback && feedback ? (
+                <InlineNotice tone={feedback.tone} className="mt-3">
+                  {feedback.message}
                 </InlineNotice>
               ) : null}
             </div>

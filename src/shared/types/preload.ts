@@ -40,6 +40,7 @@ import type {
   CalendarEventReminder,
   CalendarWatchSyncCompletedEvent,
   CalendarWatchSyncStartedEvent,
+  UpdateActionResult,
   UpdateStatus,
   NotificationSettings,
   NotificationPreferencesResponse,
@@ -51,6 +52,8 @@ import type {
   MeetingDetail,
   MeetingTranscriptResponse,
   MeetingNotes,
+  MeetingPrepReport,
+  MeetingPrepReadyEvent,
   SaveMeetingNotesRequest,
   EnsureMeetingFromCalendarEventRequest,
   EnsureMeetingFromCalendarEventResponse,
@@ -75,6 +78,7 @@ import type {
   DetectedAction,
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
+  LiveCueViewState,
   DetectedActionStatus,
   SuggestionApproveResponse,
   SuggestionModifyResponse,
@@ -107,9 +111,18 @@ import type {
   GranolaImportJob,
   GranolaImportPreview,
   CreateImplementationInput,
+  GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
+  ImplementationPreflightInput,
+  ImplementationPreflightResult,
   ImplementationProposal,
+  ImplementationReview,
+  ImplementationReviewInput,
+  ImplementationReviewResult,
+  ImplementationSuggestResult,
+  RepoBinding,
+  UpsertRepoBindingInput,
   PosthogMcpStatus,
   PosthogProjectOption,
   NotionIntegrationStatus,
@@ -174,6 +187,10 @@ import type {
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   MeetingEndedPromptPayload,
+  DictationOverlayCommand,
+  DictationShortcut,
+  DictationHistoryEntry,
+  DictationAllowance,
   NativeNotificationEvent,
   BehaviorAdaptationProfile,
   AiBehaviorPreferences,
@@ -280,6 +297,33 @@ export interface CollabuteAPI {
       callback: (event: SpeechInputTranscriptEvent) => void
     ) => UnsubscribeFn;
     getVoiceToken: () => Promise<VoiceTranscriptionTokenResponse>;
+  };
+
+  dictation: {
+    ready: () => Promise<void>;
+    commit: (text: string) => Promise<{ success: boolean; action: "paste" | "memory" }>;
+    discard: () => Promise<{ success: boolean }>;
+    failed: (message: string) => Promise<{ success: boolean }>;
+    getShortcut: () => Promise<DictationShortcut>;
+    setShortcut: (shortcut: DictationShortcut) => Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }>;
+    beginCapture: () => Promise<{ success: boolean }>;
+    endCapture: () => Promise<{ success: boolean }>;
+    getHistory: () => Promise<DictationHistoryEntry[]>;
+    onHistory: (
+      callback: (entries: DictationHistoryEntry[]) => void
+    ) => UnsubscribeFn;
+    getAllowance: () => Promise<DictationAllowance | null>;
+    onAllowance: (
+      callback: (allowance: DictationAllowance) => void
+    ) => UnsubscribeFn;
+    onPaywall: (callback: (reason: string) => void) => UnsubscribeFn;
+    onCommand: (
+      callback: (command: DictationOverlayCommand) => void
+    ) => UnsubscribeFn;
   };
 
   audio: {
@@ -476,6 +520,21 @@ export interface CollabuteAPI {
         createdAt: string;
       }>;
     }>;
+    getPrepReport: (request: {
+      meetingId?: string;
+      calendarEventId?: string;
+    }) => Promise<MeetingPrepReport | null>;
+    preparePrepReport: (request: {
+      calendarEventId: string;
+      regenerate: boolean;
+    }) => Promise<MeetingPrepReport>;
+    answerPrepQuestion: (request: {
+      calendarEventId: string;
+      answer: string;
+    }) => Promise<MeetingPrepReport>;
+    onPrepReady: (
+      callback: (event: MeetingPrepReadyEvent) => void
+    ) => UnsubscribeFn;
     regenerateSummary: (
       meetingId: string
     ) => Promise<{ success: boolean; summary: string }>;
@@ -515,6 +574,24 @@ export interface CollabuteAPI {
     setPreferences: (updates: Partial<UiPreferences>) => Promise<UiPreferences>;
     setThemeMode: (mode: ThemeMode) => Promise<{ success: boolean }>;
     dismissRecordingPill: () => Promise<{ success: boolean }>;
+    setRecordingPillBounds: (bounds: {
+      width: number;
+      height: number;
+    }) => Promise<{ success: boolean }>;
+    dragRecordingPill: (position: {
+      x: number;
+      y: number;
+    }) => Promise<{ success: boolean }>;
+    snapRecordingPill: () => Promise<{ success: boolean }>;
+  };
+
+  liveCues: {
+    getState: () => Promise<LiveCueViewState>;
+    dismiss: (persist?: boolean) => Promise<LiveCueViewState>;
+    dispatch: () => Promise<DetectedActionDispatchResponse>;
+    requestCatchUp: () => Promise<LiveCueViewState>;
+    setCollapseHeld: (held: boolean) => Promise<{ success: boolean }>;
+    onChanged: (callback: (state: LiveCueViewState) => void) => UnsubscribeFn;
   };
 
   meetingPrompt: {
@@ -559,8 +636,8 @@ export interface CollabuteAPI {
 
   updates: {
     check: () => Promise<UpdateStatus>;
-    download: () => Promise<{ success: boolean }>;
-    install: () => Promise<{ success: boolean }>;
+    download: () => Promise<UpdateActionResult>;
+    install: () => Promise<UpdateActionResult>;
     getStatus: () => Promise<UpdateStatus>;
     onStatusChanged: (
       callback: (status: UpdateStatus) => void
@@ -835,12 +912,36 @@ export interface CollabuteAPI {
     connect: () => Promise<{ success: boolean; error?: string }>;
     disconnect: () => Promise<{ success: boolean }>;
     listRepos: () => Promise<GithubRepoSummary[]>;
+    listBranches: (repoFullName: string) => Promise<GithubBranchSummary[]>;
+  };
+
+  repoBindings: {
+    list: () => Promise<RepoBinding[]>;
+    create: (input: UpsertRepoBindingInput) => Promise<RepoBinding>;
+    update: (id: string, input: UpsertRepoBindingInput) => Promise<RepoBinding>;
+    delete: (id: string) => Promise<{ success: boolean }>;
   };
 
   implementations: {
     list: (taskId: string) => Promise<ImplementationListResult>;
     create: (input: CreateImplementationInput) => Promise<ImplementationProposal>;
     approve: (proposalId: string) => Promise<{ id: string; status: string }>;
+    rejectProposal: (
+      proposalId: string
+    ) => Promise<{ id: string; status: string }>;
+    cancel: (runId: string) => Promise<{ id: string; status: string }>;
+    suggest: (
+      taskId: string,
+      repo?: string
+    ) => Promise<ImplementationSuggestResult>;
+    preflight: (
+      input: ImplementationPreflightInput
+    ) => Promise<ImplementationPreflightResult>;
+    getReview: (runId: string) => Promise<ImplementationReview>;
+    review: (
+      runId: string,
+      input: ImplementationReviewInput
+    ) => Promise<ImplementationReviewResult>;
   };
 
   codingAgents: {

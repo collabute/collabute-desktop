@@ -1,10 +1,16 @@
 import { registerDocumentHandlers } from "./documents";
+import { readPrepReportResponse } from "./prep-report-fetch";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import {
+  DEFAULT_DICTATION_SHORTCUT,
+  normalizeDictationShortcut,
+} from "../../shared/dictation-shortcut";
 import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
+import { getPublicUpdateError } from "../lib/get-public-update-error";
 import { collectPendingSuggestionCountsByMeeting } from "../lib/pending-suggestion-counts";
 import type {
   PermissionType,
@@ -29,6 +35,7 @@ import type {
   MeetingDetail,
   MeetingTranscriptResponse,
   MeetingNotes,
+  MeetingPrepReport,
   MeetingSource,
   SaveMeetingNotesRequest,
   EnsureMeetingFromCalendarEventRequest,
@@ -63,6 +70,7 @@ import type {
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
   DetectedActionStatus,
+  LiveCueViewState,
   SuggestionStatus,
   SuggestionsListResponse,
   SuggestionsPendingCountResponse,
@@ -94,9 +102,18 @@ import type {
   GranolaImportJob,
   GranolaImportPreview,
   CreateImplementationInput,
+  GithubBranchSummary,
   GithubRepoSummary,
   ImplementationListResult,
+  ImplementationPreflightInput,
+  ImplementationPreflightResult,
   ImplementationProposal,
+  ImplementationReview,
+  ImplementationReviewInput,
+  ImplementationReviewResult,
+  ImplementationSuggestResult,
+  RepoBinding,
+  UpsertRepoBindingInput,
   PosthogMcpStatus,
   PosthogProjectOption,
   JiraIntegrationStatus,
@@ -155,12 +172,28 @@ import {
 } from "../../shared/lib/billing";
 import {
   assertCreateImplementationInput,
+  assertImplementationPreflightInput,
+  assertImplementationReviewInput,
+  codingAgentLabel,
+  disconnectedCodingAgentStatus,
   isCodingAgentProvider,
+  isRepoFullName,
   parseCodingAgentConnectionStatus,
+  parseGithubBranchSummaries,
   parseGithubRepoSummaries,
+  parseCancelImplementationResult,
   parseImplementationListResult,
+  parseImplementationPreflightResult,
   parseImplementationProposal,
+  parseImplementationReview,
+  parseImplementationReviewResult,
+  parseImplementationSuggestResult,
 } from "../../shared/lib/implementation";
+import {
+  assertUpsertRepoBindingInput,
+  parseRepoBinding,
+  parseRepoBindings,
+} from "../../shared/lib/repo-binding";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
@@ -206,6 +239,16 @@ export function registerIpcHandlers(
     onUiPreferencesChanged?: (preferences: UiPreferences) => void;
     onThemeModeChanged?: (mode: ThemeMode) => void;
     onRecordingPillDismiss?: () => void;
+    onRecordingPillSetBounds?: (bounds: { width: number; height: number }) => void;
+    onRecordingPillDragMove?: (position: { x: number; y: number }) => void;
+    onRecordingPillSnapEdge?: () => void;
+    onLiveCueGet?: () => LiveCueViewState;
+    onLiveCueDismiss?: (persist?: boolean) => LiveCueViewState;
+    onLiveCueRequestCatchUp?: () => LiveCueViewState;
+    onLiveCueSetCollapseHeld?: (held: boolean) => void;
+    onLiveCueDispatch?: () =>
+      | Promise<DetectedActionDispatchResponse>
+      | DetectedActionDispatchResponse;
     onMeetingPromptStartRecording?: (input?: {
       eventId?: string;
       title?: string;
@@ -238,9 +281,10 @@ export function registerIpcHandlers(
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
     meetingBotAutoCaptureEnabled: false,
-    recordingPillPosition: null,
+    recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
+    dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -291,14 +335,18 @@ export function registerIpcHandlers(
         meetingBotAutoCaptureEnabled:
           parsed.meetingBotAutoCaptureEnabled ??
           DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
-        recordingPillPosition:
-          parsed.recordingPillPosition ??
-          DEFAULT_UI_PREFERENCES.recordingPillPosition,
+        recordingPillEdge:
+          parsed.recordingPillEdge === "top" ||
+          parsed.recordingPillEdge === "left" ||
+          parsed.recordingPillEdge === "right"
+            ? parsed.recordingPillEdge
+            : "bottom",
         meetingDetailSplitNotesTranscript:
           parsed.meetingDetailSplitNotesTranscript ??
           DEFAULT_UI_PREFERENCES.meetingDetailSplitNotesTranscript,
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ?? DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
+        dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -788,10 +836,10 @@ export function registerIpcHandlers(
       const next: UiPreferences = {
         ...current,
         ...updates,
-        recordingPillPosition:
-          updates.recordingPillPosition === undefined
-            ? current.recordingPillPosition
-            : updates.recordingPillPosition,
+        recordingPillEdge:
+          updates.recordingPillEdge === undefined
+            ? current.recordingPillEdge
+            : updates.recordingPillEdge,
       };
       storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
       options?.onUiPreferencesChanged?.(next);
@@ -941,6 +989,84 @@ export function registerIpcHandlers(
   );
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_PILL_SET_BOUNDS,
+    (_, bounds: { width: number; height: number }) => {
+      options?.onRecordingPillSetBounds?.(bounds);
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_PILL_DRAG_MOVE,
+    (_, position: { x: number; y: number }) => {
+      options?.onRecordingPillDragMove?.(position);
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_PILL_SNAP_EDGE, () => {
+    options?.onRecordingPillSnapEdge?.();
+    return { success: true };
+  });
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_GET, () => {
+    return (
+      options?.onLiveCueGet?.() ?? {
+        cue: null,
+        canRequestCatchUp: false,
+        feedback: null,
+        edge: "bottom" as const,
+      }
+    );
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LIVE_CUE_DISMISS,
+    (_, persist?: boolean) => {
+      return (
+        options?.onLiveCueDismiss?.(persist) ?? {
+          cue: null,
+          canRequestCatchUp: false,
+          feedback: null,
+          edge: "bottom" as const,
+        }
+      );
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LIVE_CUE_REQUEST_CATCH_UP,
+    () => {
+      return (
+        options?.onLiveCueRequestCatchUp?.() ?? {
+          cue: null,
+          canRequestCatchUp: false,
+          feedback: null,
+          edge: "bottom" as const,
+        }
+      );
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_DISPATCH, () => {
+    return (
+      options?.onLiveCueDispatch?.() ?? {
+        success: false,
+        status: "PENDING" as const,
+        error: "Live cues are unavailable",
+      }
+    );
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.LIVE_CUE_SET_COLLAPSE_HELD,
+    (_, held: boolean) => {
+      options?.onLiveCueSetCollapseHeld?.(held);
+      return { success: true };
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_PROMPT_START_RECORDING,
     async (
       _,
@@ -1020,17 +1146,25 @@ export function registerIpcHandlers(
 
   // Update handlers
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_CHECK, async () => {
-    return updaterService.checkForUpdates(false);
+    try {
+      // In-app checks render errors inline; native dialogs are for the menu bar path.
+      return await updaterService.checkForUpdates(true);
+    } catch (error) {
+      console.error("[Updater] Unexpected check failure:", error);
+      return {
+        status: "error",
+        error: getPublicUpdateError(error),
+        failedAction: "check",
+      };
+    }
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_DOWNLOAD, async () => {
-    await updaterService.downloadUpdate();
-    return { success: true };
+    return updaterService.downloadUpdate("app");
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_INSTALL, () => {
-    updaterService.quitAndInstall();
-    return { success: true };
+    return updaterService.quitAndInstall("app");
   });
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UPDATE_STATUS, () => {
@@ -1202,7 +1336,8 @@ export function registerIpcHandlers(
         !response.ok ||
         !body?.token ||
         !body.url ||
-        body.model !== "openai/gpt-realtime-whisper"
+        !body.model ||
+        !body.model.includes("/")
       ) {
         const nested =
           body?.error && typeof body.error === "object" ? body.error : null;
@@ -1225,7 +1360,7 @@ export function registerIpcHandlers(
       return {
         token: body.token,
         url: body.url,
-        model: "openai/gpt-realtime-whisper" as const,
+        model: body.model,
         expiresAt: body.expiresAt,
       };
     }
@@ -1661,6 +1796,98 @@ export function registerIpcHandlers(
         }>;
       };
     }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_GET_PREP_REPORT,
+    async (
+      _,
+      request: { meetingId?: string; calendarEventId?: string }
+    ): Promise<MeetingPrepReport | null> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+
+      if (isOffline()) {
+        warnOffline("MEETINGS_GET_PREP_REPORT");
+        throw new Error("Offline");
+      }
+
+      const load = async (url: string): Promise<MeetingPrepReport | null> => {
+        const response = await fetchWithAuthRetry(url);
+        const body = response.ok
+          ? ((await response.json()) as { report?: MeetingPrepReport | null })
+          : {};
+        return readPrepReportResponse(response.ok, response.status, body);
+      };
+
+      if (request.calendarEventId) {
+        const byEvent = await load(
+          `${serverUrl}/api/calendar/events/${encodeURIComponent(request.calendarEventId)}/prep-report`
+        );
+        if (byEvent) return byEvent;
+      }
+
+      if (request.meetingId) {
+        return load(
+          `${serverUrl}/api/meetings/${encodeURIComponent(request.meetingId)}/prep-report`
+        );
+      }
+
+      return null;
+    }
+  );
+
+  const writePrepReport = async (
+    label: string,
+    path: string,
+    method: "POST" | "PUT",
+    body: Record<string, unknown>
+  ): Promise<MeetingPrepReport> => {
+    ensureOnlineOrThrow(label);
+    const response = await fetchWithAuthRetry(
+      `${storageService.getResolvedApiUrl()}${path}`,
+      {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      const apiError = await parseApiErrorDetails(response);
+      throw createTraceableError(apiError.message, {
+        ...apiError,
+        status: response.status,
+      });
+    }
+    const { report } = (await response.json()) as { report: MeetingPrepReport };
+    return report;
+  };
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_PREPARE_PREP_REPORT,
+    async (
+      _,
+      request: { calendarEventId: string; regenerate: boolean }
+    ): Promise<MeetingPrepReport> =>
+      writePrepReport(
+        "MEETINGS_PREPARE_PREP_REPORT",
+        `/api/calendar/events/${encodeURIComponent(request.calendarEventId)}/prep-report`,
+        "POST",
+        { regenerate: request.regenerate }
+      )
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETINGS_ANSWER_PREP_QUESTION,
+    async (
+      _,
+      request: { calendarEventId: string; answer: string }
+    ): Promise<MeetingPrepReport> =>
+      writePrepReport(
+        "MEETINGS_ANSWER_PREP_QUESTION",
+        `/api/calendar/events/${encodeURIComponent(request.calendarEventId)}/prep-report/answer`,
+        "PUT",
+        { answer: request.answer }
+      )
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -6076,31 +6303,33 @@ export function registerIpcHandlers(
     provider: "github"
   ): Promise<McpProviderIntegrationStatus> => {
     const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-    if (!tokens?.accessToken || isOffline()) {
-      if (isOffline()) warnOffline(`${provider.toUpperCase()}_MCP_STATUS`);
+    if (!authService.getTokens()?.accessToken) {
       return disconnectedMcpProviderStatus(provider);
+    }
+    if (isOffline()) {
+      warnOffline(`${provider.toUpperCase()}_MCP_STATUS`);
+      throw new Error("Offline");
     }
 
-    try {
-      const response = await fetch(`${serverUrl}/api/github/status`, {
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
-      if (!response.ok) return disconnectedMcpProviderStatus(provider);
-      const data = (await response.json()) as McpProviderIntegrationStatus & {
-        isConnected?: boolean;
-        accountLogin?: string | null;
-      };
-      return {
-        ...disconnectedMcpProviderStatus(provider),
-        ...data,
-        connected: data.connected === true || data.isConnected === true,
-        displayName: data.displayName ?? data.accountLogin ?? null,
-      };
-    } catch (error) {
-      console.error(`[${provider}] Error fetching MCP status:`, error);
+    const response = await fetchWithAuthRetry(`${serverUrl}/api/github/status`);
+    // 403 means this role can't use GitHub. Anything else is a failed check,
+    // which must not read as "not connected" and send the user to reconnect.
+    if (response.status === 403) {
       return disconnectedMcpProviderStatus(provider);
     }
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const data = (await response.json()) as McpProviderIntegrationStatus & {
+      isConnected?: boolean;
+      accountLogin?: string | null;
+    };
+    return {
+      ...disconnectedMcpProviderStatus(provider),
+      ...data,
+      connected: data.connected === true || data.isConnected === true,
+      displayName: data.displayName ?? data.accountLogin ?? null,
+    };
   };
 
   const getCodingAgentStatus = async (
@@ -6118,8 +6347,13 @@ export function registerIpcHandlers(
     const response = await fetchWithAuthRetry(
       `${serverUrl}/api/coding-agents/${provider}/status`
     );
+    // 403 means this role can't use the agent. Anything else is a failed
+    // check, which must not read as "not connected".
+    if (response.status === 403) {
+      return disconnectedCodingAgentStatus(provider);
+    }
     if (!response.ok) {
-      throw new Error(`${provider} status fetch failed: ${response.status}`);
+      throw new Error(await parseApiError(response));
     }
     return parseCodingAgentConnectionStatus(await response.json(), provider);
   };
@@ -6165,30 +6399,41 @@ export function registerIpcHandlers(
     return (await response.json()) as CodingAgentConnectionStatus;
   };
 
+  // Throws on failure so the renderer's mutation rejects and can undo its
+  // optimistic "disconnected" state.
   const disconnectCodingAgent = async (
     provider: CodingAgentProvider
   ): Promise<{ success: boolean }> => {
     if (!isCodingAgentProvider(provider)) {
-      return { success: false };
+      throw new Error("Invalid coding agent");
     }
     const serverUrl = storageService.getResolvedApiUrl();
     if (isOffline()) {
       warnOffline(`${provider.toUpperCase()}_DISCONNECT`);
-      return { success: false };
+      throw new Error("Offline");
     }
 
-    try {
-      const response = await fetchWithAuthRetry(
-        `${serverUrl}/api/coding-agents/${provider}/disconnect`,
-        {
-          method: "POST",
-        }
-      );
-      return { success: response.ok };
-    } catch (error) {
-      console.error(`[${provider}] Error disconnecting coding agent:`, error);
-      return { success: false };
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/coding-agents/${provider}/disconnect`,
+      {
+        method: "POST",
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
     }
+    const data = (await response.json().catch(() => null)) as {
+      success?: unknown;
+      error?: { message?: unknown };
+    } | null;
+    if (data?.success === false) {
+      const message =
+        typeof data.error?.message === "string" && data.error.message.trim()
+          ? data.error.message.trim()
+          : `Couldn't disconnect ${codingAgentLabel(provider)}.`;
+      throw new Error(message);
+    }
+    return { success: true };
   };
 
   const getPosthogMcpStatus = async (): Promise<PosthogMcpStatus> => {
@@ -6534,6 +6779,29 @@ export function registerIpcHandlers(
     return parseGithubRepoSummaries(await response.json());
   };
 
+  const listGithubBranches = async (
+    repoFullName: string
+  ): Promise<GithubBranchSummary[]> => {
+    const repo = typeof repoFullName === "string" ? repoFullName.trim() : "";
+    if (!isRepoFullName(repo)) {
+      throw new Error("Use owner/name.");
+    }
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("GITHUB_BRANCHES");
+      throw new Error("Offline");
+    }
+
+    const params = new URLSearchParams({ repo });
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/github/branches?${params.toString()}`
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseGithubBranchSummaries(await response.json());
+  };
+
   const listImplementations = async (
     taskId: string
   ): Promise<ImplementationListResult> => {
@@ -6581,6 +6849,242 @@ export function registerIpcHandlers(
     return parseImplementationProposal(await response.json());
   };
 
+  const cancelImplementation = async (
+    runId: string
+  ): Promise<{ id: string; status: string }> => {
+    const trimmedRunId = typeof runId === "string" ? runId.trim() : "";
+    if (!trimmedRunId) throw new Error("runId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_CANCEL");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/${encodeURIComponent(trimmedRunId)}/cancel`,
+      {
+        method: "POST",
+      }
+    );
+    // The gateway explains a refused stop (already finished, not started yet,
+    // Cursor disconnected); show its message as-is.
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseCancelImplementationResult(await response.json(), trimmedRunId);
+  };
+
+  const suggestImplementation = async (
+    taskId: string,
+    repo?: string
+  ): Promise<ImplementationSuggestResult> => {
+    const trimmedTaskId = typeof taskId === "string" ? taskId.trim() : "";
+    if (!trimmedTaskId) throw new Error("taskId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_SUGGEST");
+      throw new Error("Offline");
+    }
+
+    const params = new URLSearchParams({ taskId: trimmedTaskId });
+    const trimmedRepo = typeof repo === "string" ? repo.trim() : "";
+    if (trimmedRepo) params.set("repo", trimmedRepo);
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/suggest?${params.toString()}`
+    );
+    if (response.status === 404) {
+      return parseImplementationSuggestResult({});
+    }
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseImplementationSuggestResult(await response.json());
+  };
+
+  const preflightImplementation = async (
+    input: ImplementationPreflightInput
+  ): Promise<ImplementationPreflightResult> => {
+    const body = assertImplementationPreflightInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_PREFLIGHT");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/preflight`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseImplementationPreflightResult(await response.json());
+  };
+
+  const getImplementationReview = async (
+    runId: string
+  ): Promise<ImplementationReview> => {
+    const trimmedRunId = typeof runId === "string" ? runId.trim() : "";
+    if (!trimmedRunId) throw new Error("runId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_REVIEW_GET");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/${encodeURIComponent(trimmedRunId)}/review`
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const parsed = parseImplementationReview(await response.json());
+    if (!parsed) {
+      throw new Error("Unexpected review response");
+    }
+    return parsed;
+  };
+
+  const reviewImplementation = async (
+    runId: string,
+    input: ImplementationReviewInput
+  ): Promise<ImplementationReviewResult> => {
+    const trimmedRunId = typeof runId === "string" ? runId.trim() : "";
+    if (!trimmedRunId) throw new Error("runId is required");
+    const body = assertImplementationReviewInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("IMPLEMENTATIONS_REVIEW");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/implementations/${encodeURIComponent(trimmedRunId)}/review`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseImplementationReviewResult(await response.json());
+  };
+
+  const listRepoBindings = async (): Promise<RepoBinding[]> => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("REPO_BINDINGS_LIST");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/repo-bindings`
+    );
+    if (response.status === 404) {
+      return [];
+    }
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return parseRepoBindings(await response.json());
+  };
+
+  const createRepoBinding = async (
+    input: UpsertRepoBindingInput
+  ): Promise<RepoBinding> => {
+    const body = assertUpsertRepoBindingInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("REPO_BINDINGS_CREATE");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/repo-bindings`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const parsed = parseRepoBinding(await response.json());
+    if (!parsed) {
+      throw new Error("Unexpected repository default response");
+    }
+    return parsed;
+  };
+
+  const updateRepoBinding = async (
+    id: string,
+    input: UpsertRepoBindingInput
+  ): Promise<RepoBinding> => {
+    const trimmedId = typeof id === "string" ? id.trim() : "";
+    if (!trimmedId) throw new Error("id is required");
+    const body = assertUpsertRepoBindingInput(input);
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("REPO_BINDINGS_UPDATE");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/repo-bindings/${encodeURIComponent(trimmedId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const parsed = parseRepoBinding(await response.json());
+    if (!parsed) {
+      throw new Error("Unexpected repository default response");
+    }
+    return parsed;
+  };
+
+  const deleteRepoBinding = async (
+    id: string
+  ): Promise<{ success: boolean }> => {
+    const trimmedId = typeof id === "string" ? id.trim() : "";
+    if (!trimmedId) throw new Error("id is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("REPO_BINDINGS_DELETE");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/repo-bindings/${encodeURIComponent(trimmedId)}`,
+      {
+        method: "DELETE",
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    return { success: true };
+  };
+
   const approveAgentProposal = async (
     proposalId: string
   ): Promise<{ id: string; status: string }> => {
@@ -6609,8 +7113,44 @@ export function registerIpcHandlers(
     };
   };
 
+  const rejectAgentProposal = async (
+    proposalId: string
+  ): Promise<{ id: string; status: string }> => {
+    const trimmedProposalId =
+      typeof proposalId === "string" ? proposalId.trim() : "";
+    if (!trimmedProposalId) throw new Error("proposalId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("AGENT_PROPOSALS_REJECT");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/agent-proposals/${encodeURIComponent(trimmedProposalId)}/reject`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ reason: "Dismissed" }),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const data = (await response.json()) as { id?: unknown; status?: unknown };
+    return {
+      id: typeof data.id === "string" ? data.id : trimmedProposalId,
+      status: typeof data.status === "string" ? data.status : "rejected",
+    };
+  };
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GITHUB_MCP_REPOS, () =>
     listGithubRepos()
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.GITHUB_MCP_BRANCHES,
+    (_event, repoFullName: string) => listGithubBranches(repoFullName)
   );
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.IMPLEMENTATIONS_LIST,
@@ -6621,8 +7161,50 @@ export function registerIpcHandlers(
     (_event, input: CreateImplementationInput) => createImplementation(input)
   );
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_CANCEL,
+    (_event, runId: string) => cancelImplementation(runId)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_SUGGEST,
+    (_event, taskId: string, repo?: string) => suggestImplementation(taskId, repo)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_PREFLIGHT,
+    (_event, input: ImplementationPreflightInput) =>
+      preflightImplementation(input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_REVIEW_GET,
+    (_event, runId: string) => getImplementationReview(runId)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.IMPLEMENTATIONS_REVIEW,
+    (_event, runId: string, input: ImplementationReviewInput) =>
+      reviewImplementation(runId, input)
+  );
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.REPO_BINDINGS_LIST, () =>
+    listRepoBindings()
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REPO_BINDINGS_CREATE,
+    (_event, input: UpsertRepoBindingInput) => createRepoBinding(input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REPO_BINDINGS_UPDATE,
+    (_event, id: string, input: UpsertRepoBindingInput) =>
+      updateRepoBinding(id, input)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REPO_BINDINGS_DELETE,
+    (_event, id: string) => deleteRepoBinding(id)
+  );
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AGENT_PROPOSALS_APPROVE,
     (_event, proposalId: string) => approveAgentProposal(proposalId)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_PROPOSALS_REJECT,
+    (_event, proposalId: string) => rejectAgentProposal(proposalId)
   );
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.POSTHOG_MCP_STATUS, () =>
     getPosthogMcpStatus()

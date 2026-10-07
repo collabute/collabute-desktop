@@ -157,6 +157,31 @@ describe("shouldHideArtifact", () => {
   });
 });
 
+describe("named subject meeting summaries", () => {
+  it("hides a summary the tool marked as a different meeting", () => {
+    expect(
+      shouldHideArtifact("getMeetingSummary", {
+        type: "meeting_summary",
+        matchedSubject: false,
+        meeting: { id: "esop", title: "ESOP Cap Table Guidance" },
+      })
+    ).toBe(true);
+  });
+
+  it("keeps a summary for the meeting the user asked about", () => {
+    expect(
+      shouldHideArtifact("getMeetingSummary", {
+        type: "meeting_summary",
+        meeting: {
+          id: "antler",
+          title: "Antler MENAP",
+          brief: "Program terms.",
+        },
+      })
+    ).toBe(false);
+  });
+});
+
 describe("shouldCreateArtifactForTool", () => {
   it("does not create cards for catch-up evidence tools", () => {
     expect(shouldCreateArtifactForTool("fetchWorkspaceContext")).toBe(false);

@@ -26,6 +26,7 @@ import {
   OPENMOJI_REHYPE_PLUGINS,
   OPENMOJI_STREAMDOWN_COMPONENTS,
 } from "@renderer/features/chat/lib/openmoji";
+import { splitStreamingMarkdown } from "@renderer/features/chat/lib/split-streaming-markdown";
 
 const MESSAGE_LAYOUT_TRANSITION = {
   type: "spring" as const,
@@ -118,6 +119,45 @@ interface MessageResponseProps {
   showCaret?: boolean;
 }
 
+const MarkdownBlock = memo(
+  function MarkdownBlock({
+    markdown,
+    isStreaming,
+    showCaret,
+    shouldReduceMotion,
+  }: {
+    markdown: string;
+    isStreaming: boolean;
+    showCaret: boolean;
+    shouldReduceMotion: boolean;
+  }) {
+    if (!markdown) return null;
+
+    return (
+      <Streamdown
+        animated={
+          shouldReduceMotion || isStreaming ? undefined : STREAMDOWN_ANIMATION
+        }
+        parseIncompleteMarkdown={isStreaming}
+        plugins={STREAMDOWN_PLUGINS}
+        components={OPENMOJI_STREAMDOWN_COMPONENTS}
+        rehypePlugins={OPENMOJI_REHYPE_PLUGINS}
+        caret={showCaret ? "block" : undefined}
+        isAnimating={isStreaming && showCaret}
+        controls={STREAMDOWN_CONTROLS}
+        linkSafety={STREAMDOWN_LINK_SAFETY}
+      >
+        {markdown}
+      </Streamdown>
+    );
+  },
+  (prevProps, nextProps) =>
+    prevProps.markdown === nextProps.markdown &&
+    prevProps.isStreaming === nextProps.isStreaming &&
+    prevProps.showCaret === nextProps.showCaret &&
+    prevProps.shouldReduceMotion === nextProps.shouldReduceMotion,
+);
+
 export const MessageResponse = memo(
   ({
     children,
@@ -126,6 +166,7 @@ export const MessageResponse = memo(
     showCaret = true,
   }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
+    const { stable, tail } = splitStreamingMarkdown(children, Boolean(isStreaming));
 
     return (
       <div
@@ -142,25 +183,18 @@ export const MessageResponse = memo(
           className
         )}
       >
-        {children ? (
-          <Streamdown
-            animated={
-              shouldReduceMotion || isStreaming
-                ? undefined
-                : STREAMDOWN_ANIMATION
-            }
-            parseIncompleteMarkdown={isStreaming}
-            plugins={STREAMDOWN_PLUGINS}
-            components={OPENMOJI_STREAMDOWN_COMPONENTS}
-            rehypePlugins={OPENMOJI_REHYPE_PLUGINS}
-            caret={showCaret ? "block" : undefined}
-            isAnimating={isStreaming && showCaret}
-            controls={STREAMDOWN_CONTROLS}
-            linkSafety={STREAMDOWN_LINK_SAFETY}
-          >
-            {children}
-          </Streamdown>
-        ) : null}
+        <MarkdownBlock
+          markdown={stable}
+          isStreaming={false}
+          showCaret={false}
+          shouldReduceMotion={Boolean(shouldReduceMotion)}
+        />
+        <MarkdownBlock
+          markdown={tail}
+          isStreaming={Boolean(isStreaming)}
+          showCaret={showCaret}
+          shouldReduceMotion={Boolean(shouldReduceMotion)}
+        />
       </div>
     );
   },
