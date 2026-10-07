@@ -300,13 +300,9 @@ export function ImplementationRunRow({
         ) : null}
       </RunRowShell>
       {slow ? (
+        // The row above already links to the agent session.
         <p className="text-pretty text-[11px] leading-4 text-muted-foreground">
-          {implementationSlowMessage({ provider, status })}{" "}
-          {openAgent ? (
-            <RowAction onClick={openAgent}>
-              Watch it in {providerLabel}
-            </RowAction>
-          ) : null}
+          {implementationSlowMessage({ provider, status })}
         </p>
       ) : null}
     </div>
