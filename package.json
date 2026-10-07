@@ -128,6 +128,7 @@
     "image-size": "1.2.1",
     "ip-address": "10.7.2",
     "js-yaml": "4.3.2",
+    "katex": "0.18.11",
     "lodash": "4.18.1",
     "lodash-es": "4.18.1",
     "mermaid": "11.16.1",
@@ -138,7 +139,9 @@
     "rollup": "4.60.2",
     "serialize-javascript": "7.0.5",
     "socket.io-parser": "4.2.7",
+    "source-map-js": "1.2.2",
     "tar": "7.5.22",
+    "tinypool": "2.1.2",
     "tmp": "0.2.7",
     "undici": "6.28.1",
     "ws": "8.21.0"
