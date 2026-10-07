@@ -14,6 +14,7 @@ import {
   useCreatePortal,
 } from "@renderer/features/settings/hooks/use-billing-queries";
 import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
+import { userFacingBillingError } from "@renderer/lib/ipc-error";
 import { OrgPermission, type BillingTier } from "@shared/types";
 import {
   getBillingTierForTeamSize,
@@ -196,7 +197,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
         } catch (err) {
           setPendingInviteAfterBilling(null);
           setError(
-            err instanceof Error ? err.message : "Failed to open billing"
+            userFacingBillingError(err, "We couldn't open billing. Try again.")
           );
         }
         return;

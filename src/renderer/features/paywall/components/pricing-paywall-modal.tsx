@@ -32,7 +32,7 @@ import {
 import { OrgPermission, type BillingTier } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { PAYWALL_EVENTS } from "@renderer/lib/analytics/events";
-import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
+import { userFacingBillingError } from "@renderer/lib/ipc-error";
 import { cn } from "@renderer/lib/utils";
 import type { PaywallRequest } from "../lib/paywall-bus";
 import {
@@ -129,7 +129,10 @@ export function PricingPaywallModal({
       } catch (error) {
         setFeedback({
           tone: "error",
-          message: cleanIpcErrorMessage(error),
+          message: userFacingBillingError(
+            error,
+            "We couldn't open checkout. Try again."
+          ),
         });
       }
     },
@@ -157,7 +160,10 @@ export function PricingPaywallModal({
       } catch (error) {
         setFeedback({
           tone: "error",
-          message: cleanIpcErrorMessage(error),
+          message: userFacingBillingError(
+            error,
+            "We couldn't open billing. Try again."
+          ),
         });
       }
     },
@@ -190,7 +196,10 @@ export function PricingPaywallModal({
       } catch (error) {
         setFeedback({
           tone: "error",
-          message: cleanIpcErrorMessage(error),
+          message: userFacingBillingError(
+            error,
+            "We couldn't send that request. Try again."
+          ),
         });
       }
     },
