@@ -240,25 +240,6 @@ class CollabuteApp {
       this.permissionsService,
       this.recordingService
     );
-    this.systemDictation = new SystemDictationController({
-      isMeetingRecordingActive: () => {
-        const status = this.recordingService.getState().status;
-        return (
-          status === "starting" ||
-          status === "recording" ||
-          status === "paused" ||
-          status === "stopping"
-        );
-      },
-      subscribeRecording: (handler) =>
-        this.recordingService.onStateChanged(handler),
-      routeTranscript: (transcript) =>
-        routeFinishedDictation({
-          apiUrl: this.storageService.getResolvedApiUrl(),
-          accessToken: this.authService.getTokens()?.accessToken ?? "",
-          transcript,
-        }),
-    });
     this.uiPreferences = this.loadUiPreferences();
     this.dictationHistory = this.loadDictationHistory();
     this.systemDictation = new SystemDictationController({
