@@ -34,6 +34,7 @@ export const TERMINAL_IMPLEMENTATION_STATUSES = [
 export const REVIEWABLE_IMPLEMENTATION_STATUSES = [
   "pr_ready",
   "in_review",
+  "changes_requested",
 ] as const;
 
 export const FOLLOW_UP_IMPLEMENTATION_STATUSES = [
@@ -181,12 +182,6 @@ export function implementationStatusLabel(
 }
 
 /**
- * Main rethrows a refused stop (HTTP 400) as this message. IPC keeps only the
- * message, so the renderer needs a fixed string to tell it from other errors.
- */
-export const IMPLEMENTATION_NOTHING_TO_STOP = "implementation_nothing_to_stop";
-
-/**
  * Only a run whose agent is still working can be stopped. Once the agent has
  * finished (awaiting_pr) there is nothing left on the vendor side to cancel.
  */
@@ -274,6 +269,23 @@ export function implementationPollDelay(
   return 30_000;
 }
 
+/** A GitHub review can move a run under review at any time, so keep an eye on it. */
+export const IMPLEMENTATION_REVIEW_POLL_MS = 60_000;
+
+export function implementationListPollInterval(
+  run: Pick<ImplementationRun, "id" | "status" | "createdAt"> | null,
+  now: number
+): number | false {
+  if (!run) return false;
+  if (run.id.startsWith("pending:") || isActiveImplementationStatus(run.status)) {
+    return implementationPollDelay(run, now);
+  }
+  if (canReviewImplementationStatus(run.status)) {
+    return IMPLEMENTATION_REVIEW_POLL_MS;
+  }
+  return false;
+}
+
 export type ImplementationFailureAction = "integrations" | "agent" | "retry";
 
 export type ImplementationFailureHint = {
@@ -357,6 +369,8 @@ function isImplementationReviewAction(
   );
 }
 
+export const IMPLEMENTATION_PROMPT_MAX_LENGTH = 4000;
+
 export function assertCreateImplementationInput(
   input: unknown
 ): CreateImplementationInput {
@@ -381,6 +395,10 @@ export function assertCreateImplementationInput(
   const runId = asTrimmedString(input.runId);
   const followUp =
     typeof input.followUp === "boolean" ? input.followUp : undefined;
+  const prompt = asTrimmedString(input.prompt)?.slice(
+    0,
+    IMPLEMENTATION_PROMPT_MAX_LENGTH
+  );
 
   return {
     taskId,
@@ -389,6 +407,7 @@ export function assertCreateImplementationInput(
     ...(branch ? { branch } : {}),
     ...(followUp !== undefined ? { followUp } : {}),
     ...(runId ? { runId } : {}),
+    ...(prompt ? { prompt } : {}),
   };
 }
 
@@ -642,6 +661,7 @@ export function parseImplementationProposal(
     throw new Error("Unexpected implementation response");
   }
 
+  const note = asTrimmedString(data.note);
   return {
     proposalId,
     status: asTrimmedString(data.status) ?? "pending",
@@ -651,7 +671,58 @@ export function parseImplementationProposal(
     repoFullName,
     branch: asTrimmedString(data.branch) ?? "",
     taskId,
+    ...(typeof data.followUp === "boolean" ? { followUp: data.followUp } : {}),
+    ...(note ? { note } : {}),
   };
+}
+
+/**
+ * The proposal DTO doesn't say whether it is a follow-up yet. A pending
+ * proposal next to a run under review (or with changes requested) can only
+ * come from a follow-up or a change request.
+ */
+export function isFollowUpProposal(
+  proposal: Pick<ImplementationProposal, "followUp" | "note">,
+  latestRun: Pick<ImplementationRun, "status"> | null
+): boolean {
+  if (typeof proposal.followUp === "boolean") return proposal.followUp;
+  if (proposal.note) return true;
+  return (
+    latestRun?.status === "changes_requested" ||
+    latestRun?.status === "in_review"
+  );
+}
+
+const PROPOSAL_NOT_PENDING_PATTERN =
+  /\balready (?:been )?(executed|approved|rejected|accepted|cancelled|expired|failed)\b/i;
+
+/** The proposal was decided elsewhere, so approving or rejecting it can't work. */
+export function isProposalNoLongerPendingError(message: string): boolean {
+  return PROPOSAL_NOT_PENDING_PATTERN.test(message);
+}
+
+/** Approved or executed elsewhere: a run exists or is about to. */
+export function isProposalAlreadyLaunchedError(message: string): boolean {
+  const match = PROPOSAL_NOT_PENDING_PATTERN.exec(message);
+  const state = match?.[1].toLowerCase();
+  return state === "executed" || state === "approved";
+}
+
+/** Turns "Proposal <uuid> is already executed" into something a person can read. */
+export function readableProposalError(message: string): string {
+  const match = PROPOSAL_NOT_PENDING_PATTERN.exec(message);
+  if (!match) return message;
+  switch (match[1].toLowerCase()) {
+    case "executed":
+    case "approved":
+      return "This was already approved, so the run has started.";
+    case "rejected":
+      return "This was already dismissed.";
+    case "accepted":
+      return "This implementation was already accepted.";
+    default:
+      return "This request is no longer waiting for approval.";
+  }
 }
 
 export function tryParseImplementationProposal(
@@ -781,7 +852,12 @@ export function parseCodingAgentConnectionStatus(
 ): CodingAgentConnectionStatus {
   const record = isRecord(data) ? data : {};
   const validatedAt = asTrimmedString(record.validatedAt);
-  const connected = record.connected === true || Boolean(validatedAt);
+  // The gateway sets connected=false once the vendor rejects the saved key,
+  // even though validatedAt still records the last good check.
+  const connected =
+    typeof record.connected === "boolean"
+      ? record.connected
+      : Boolean(validatedAt);
 
   return {
     ...disconnectedCodingAgentStatus(provider),

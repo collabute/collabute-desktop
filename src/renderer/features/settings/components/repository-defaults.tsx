@@ -18,6 +18,7 @@ import {
   useGithubBranches,
   useGithubRepos,
 } from "@renderer/features/implementations/hooks/use-implementation-queries";
+import { useCodingAgentStatus } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import { useJiraProjects, useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
 import {
@@ -32,7 +33,7 @@ import {
   useUpdateRepoBinding,
 } from "../hooks/use-repo-binding-queries";
 
-type ScopeChoice = "organization" | "linear" | "jira";
+type ScopeChoice = "organization" | "linear" | "jira" | "folder";
 const NONE_PROVIDER = "none";
 
 type Draft = {
@@ -42,6 +43,8 @@ type Draft = {
   scope: ScopeChoice;
   linearTeamId: string;
   jiraProjectId: string;
+  /** Folder defaults are made elsewhere; editing one here must keep its folder. */
+  folderId: string | null;
 };
 
 const emptyDraft: Draft = {
@@ -51,6 +54,7 @@ const emptyDraft: Draft = {
   scope: "organization",
   linearTeamId: "",
   jiraProjectId: "",
+  folderId: null,
 };
 
 function providerLabel(provider: CodingAgentProvider | null): string {
@@ -68,9 +72,12 @@ function draftFromBinding(binding: RepoBinding): Draft {
       ? "linear"
       : binding.jiraProjectId
         ? "jira"
-        : "organization",
+        : binding.folderId
+          ? "folder"
+          : "organization",
     linearTeamId: binding.linearTeamId ?? "",
     jiraProjectId: binding.jiraProjectId ?? "",
+    folderId: binding.folderId,
   };
 }
 
@@ -81,7 +88,7 @@ function draftToInput(draft: Draft): UpsertRepoBindingInput {
     preferredProvider: draft.preferredProvider,
     linearTeamId: draft.scope === "linear" ? draft.linearTeamId.trim() || null : null,
     jiraProjectId: draft.scope === "jira" ? draft.jiraProjectId.trim() || null : null,
-    folderId: null,
+    folderId: draft.scope === "folder" ? draft.folderId : null,
   };
 }
 
@@ -119,6 +126,8 @@ export function RepositoryDefaultsSettings({
   const jiraConnected = jiraStatus.data?.connected === true;
   const linearTeams = useLinearTeams(linearConnected);
   const jiraProjects = useJiraProjects(jiraConnected);
+  const cursorStatus = useCodingAgentStatus("cursor");
+  const temboStatus = useCodingAgentStatus("tembo");
   const createBinding = useCreateRepoBinding();
   const updateBinding = useUpdateRepoBinding();
   const deleteBinding = useDeleteRepoBinding();
@@ -127,6 +136,18 @@ export function RepositoryDefaultsSettings({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Only a definite "not connected" warns; a pending or failed check doesn't.
+  const agentDisconnected = (provider: CodingAgentProvider | null): boolean => {
+    if (!provider) return false;
+    const status = provider === "cursor" ? cursorStatus : temboStatus;
+    return status.data?.connected === false;
+  };
+  const agentOptionLabel = (provider: CodingAgentProvider): string =>
+    agentDisconnected(provider)
+      ? `${providerLabel(provider)} (not connected)`
+      : providerLabel(provider);
 
   const linearOptions = useMemo(
     () => toLinearTeamOptions(linearTeams.data ?? []),
@@ -185,16 +206,21 @@ export function RepositoryDefaultsSettings({
     if (jiraConnected || draft?.scope === "jira") {
       options.push({ value: "jira", label: "Jira project" });
     }
+    if (draft?.folderId) {
+      options.push({ value: "folder", label: "Folder" });
+    }
     return options;
-  }, [draft?.scope, jiraConnected, linearConnected]);
+  }, [draft?.folderId, draft?.scope, jiraConnected, linearConnected]);
 
   const openCreate = () => {
+    setConfirmDeleteId(null);
     setEditingId(null);
     setFormError(null);
     setDraft({ ...emptyDraft });
   };
 
   const openEdit = (binding: RepoBinding) => {
+    setConfirmDeleteId(null);
     setEditingId(binding.id);
     setFormError(null);
     setDraft(draftFromBinding(binding));
@@ -258,6 +284,7 @@ export function RepositoryDefaultsSettings({
     try {
       await deleteBinding.mutateAsync(id);
       if (editingId === id) cancelForm();
+      setConfirmDeleteId(null);
     } catch (cause) {
       setFormError(cleanIpcErrorMessage(cause));
     } finally {
@@ -308,48 +335,84 @@ export function RepositoryDefaultsSettings({
               key={binding.id}
               className="flex items-baseline justify-between gap-2"
             >
-              <p className="min-w-0 truncate text-xs text-muted-foreground">
-                {binding.repoFullName}
-                {" · "}
-                {binding.baseBranch}
-                {" · "}
-                {providerLabel(binding.preferredProvider)}
-                {" · "}
-                <BindingScopeLabel
-                  binding={binding}
-                  linearLabel={
-                    binding.linearTeamId
-                      ? linearNameById.get(binding.linearTeamId) ?? null
-                      : null
-                  }
-                  jiraLabel={
-                    binding.jiraProjectId
-                      ? jiraNameById.get(binding.jiraProjectId) ?? null
-                      : null
-                  }
-                />
-              </p>
+              <div className="min-w-0">
+                <p className="truncate text-xs text-muted-foreground">
+                  {binding.repoFullName}
+                  {" · "}
+                  {binding.baseBranch}
+                  {" · "}
+                  {providerLabel(binding.preferredProvider)}
+                  {" · "}
+                  <BindingScopeLabel
+                    binding={binding}
+                    linearLabel={
+                      binding.linearTeamId
+                        ? linearNameById.get(binding.linearTeamId) ?? null
+                        : null
+                    }
+                    jiraLabel={
+                      binding.jiraProjectId
+                        ? jiraNameById.get(binding.jiraProjectId) ?? null
+                        : null
+                    }
+                  />
+                </p>
+                {binding.preferredProvider &&
+                agentDisconnected(binding.preferredProvider) ? (
+                  <p className="text-xs text-warning">
+                    {providerLabel(binding.preferredProvider)} isn't connected,
+                    so Implement won't use it here.
+                  </p>
+                ) : null}
+              </div>
               {canConfigure ? (
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => openEdit(binding)}
-                    disabled={formBusy}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => void removeBinding(binding.id)}
-                    disabled={busyId === binding.id}
-                  >
-                    Delete
-                  </Button>
-                </div>
+                confirmDeleteId === binding.id ? (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="text-xs text-muted-foreground">
+                      Delete this default?
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setConfirmDeleteId(null)}
+                      disabled={busyId === binding.id}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="text-destructive"
+                      onClick={() => void removeBinding(binding.id)}
+                      disabled={busyId === binding.id}
+                    >
+                      {busyId === binding.id ? "Deleting…" : "Delete"}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => openEdit(binding)}
+                      disabled={formBusy}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setConfirmDeleteId(binding.id)}
+                      disabled={busyId === binding.id}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                )
               ) : null}
             </li>
           ))}
@@ -358,11 +421,25 @@ export function RepositoryDefaultsSettings({
 
       {draft && canConfigure ? (
         <div className="space-y-2 pt-1">
-          <Select value={draft.repoFullName || undefined} onValueChange={changeRepo}>
+          <Select
+            value={draft.repoFullName || undefined}
+            onValueChange={changeRepo}
+            disabled={reposQuery.isLoading}
+          >
             <SelectTrigger className="w-full">
-              <SelectValue placeholder="Repository" />
+              <SelectValue
+                placeholder={
+                  reposQuery.isLoading ? "Loading repositories…" : "Repository"
+                }
+              />
             </SelectTrigger>
             <SelectContent>
+              {draft.repoFullName &&
+              !repoOptions.some((repo) => repo.value === draft.repoFullName) ? (
+                <SelectItem value={draft.repoFullName}>
+                  {draft.repoFullName}
+                </SelectItem>
+              ) : null}
               {repoOptions.map((repo) => (
                 <SelectItem key={repo.value} value={repo.value}>
                   {repo.label}
@@ -370,6 +447,26 @@ export function RepositoryDefaultsSettings({
               ))}
             </SelectContent>
           </Select>
+          {reposQuery.isError ? (
+            <div className="flex items-center gap-2 text-xs text-destructive">
+              <span>
+                Couldn't load repositories.{" "}
+                {cleanIpcErrorMessage(reposQuery.error)}
+              </span>
+              <button
+                type="button"
+                onClick={() => void reposQuery.refetch()}
+                className="underline hover:no-underline"
+              >
+                Retry
+              </button>
+            </div>
+          ) : !reposQuery.isLoading && repoOptions.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No repositories found. Give the Collabute GitHub App access to a
+              repository first.
+            </p>
+          ) : null}
 
           {branchOptions.length > 0 ? (
             <Select
@@ -427,8 +524,8 @@ export function RepositoryDefaultsSettings({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={NONE_PROVIDER}>No preference</SelectItem>
-              <SelectItem value="cursor">Cursor</SelectItem>
-              <SelectItem value="tembo">Tembo</SelectItem>
+              <SelectItem value="cursor">{agentOptionLabel("cursor")}</SelectItem>
+              <SelectItem value="tembo">{agentOptionLabel("tembo")}</SelectItem>
             </SelectContent>
           </Select>
 
@@ -440,7 +537,9 @@ export function RepositoryDefaultsSettings({
                   ? {
                       ...current,
                       scope:
-                        value === "linear" || value === "jira"
+                        value === "linear" ||
+                        value === "jira" ||
+                        value === "folder"
                           ? value
                           : "organization",
                     }

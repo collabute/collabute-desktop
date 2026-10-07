@@ -199,6 +199,17 @@ function IntegrationAccessControl({
   );
 }
 
+function codingAgentSubtitle(status: {
+  displayName: string | null;
+  isDefault: boolean;
+}): string | undefined {
+  const account = status.displayName?.trim() || null;
+  if (status.isDefault) {
+    return account ? `Default agent · ${account}` : "Default agent";
+  }
+  return account ?? undefined;
+}
+
 function pendingTileStatus(
   isConnecting: boolean,
   isDisconnecting: boolean
@@ -242,6 +253,9 @@ export function IntegrationsSettings({
   );
   // Snapshotted on open so the title doesn't flip once the new key saves.
   const [replacingCodingAgentKey, setReplacingCodingAgentKey] = useState(false);
+  const [confirmingAgentDisconnect, setConfirmingAgentDisconnect] = useState<
+    "cursor" | "tembo" | null
+  >(null);
   const [manageDialog, setManageDialog] = useState<IntegrationType | null>(
     null
   );
@@ -275,6 +289,7 @@ export function IntegrationsSettings({
 
   useEffect(() => {
     setDialogFeedback(null);
+    setConfirmingAgentDisconnect(null);
   }, [manageDialog]);
   const [isConnectingGoogle, setIsConnectingGoogle] = useState(false);
   const [isDisconnectingGoogle, setIsDisconnectingGoogle] = useState(false);
@@ -299,6 +314,8 @@ export function IntegrationsSettings({
     connectTembo,
     disconnectCursor,
     disconnectTembo,
+    cursorStatusLoading,
+    temboStatusLoading,
     cursorCheckFailed,
     temboCheckFailed,
     retryCursorStatus,
@@ -995,10 +1012,20 @@ export function IntegrationsSettings({
 
   const handleDisconnectCodingAgent = (provider: "cursor" | "tembo") => {
     const disconnect = provider === "cursor" ? disconnectCursor : disconnectTembo;
+    setDialogFeedback(null);
     startOptimisticDisconnect(provider);
     disconnect.mutate(undefined, {
       onSuccess: () => setManageDialog(null),
-      onError: () => clearOptimisticDisconnect(provider),
+      onError: (error) => {
+        clearOptimisticDisconnect(provider);
+        setConfirmingAgentDisconnect(null);
+        handleIntegrationError(
+          error,
+          `Couldn't disconnect ${provider === "cursor" ? "Cursor" : "Tembo"}`,
+          undefined,
+          "dialog"
+        );
+      },
     });
   };
 
@@ -1409,6 +1436,10 @@ export function IntegrationsSettings({
     if (connecting || disconnecting) {
       return pendingTileStatus(connecting, disconnecting);
     }
+    // Still checking: "Connect" here would flash before a connected answer.
+    if (provider === "cursor" ? cursorStatusLoading : temboStatusLoading) {
+      return { kind: "pending", action: "connect" };
+    }
     if (status.connected) return { kind: "connected" };
     // A failed check is not "not connected"; offering Connect would ask
     // the user to replace a key that may be fine.
@@ -1664,11 +1695,12 @@ export function IntegrationsSettings({
           id: "cursor",
           name: "Cursor",
           description: "Launch Cloud Agents with a BYO API key. Billed on your Cursor account.",
-          subtitle: cursorStatus.displayName ?? (cursorStatus.isDefault ? "Default" : undefined),
+          subtitle: codingAgentSubtitle(cursorStatus),
           logo: (
             <IntegrationProviderLogo
               src="/mcp-agents/cursor.png"
               alt="Cursor"
+              fill
             />
           ),
           status: codingAgentTileStatus("cursor"),
@@ -1680,9 +1712,9 @@ export function IntegrationsSettings({
           id: "tembo",
           name: "Tembo",
           description: "Launch Tembo tasks with a BYO API key. Billed on your Tembo account.",
-          subtitle: temboStatus.displayName ?? (temboStatus.isDefault ? "Default" : undefined),
+          subtitle: codingAgentSubtitle(temboStatus),
           logo: (
-            <IntegrationProviderLogo src="/tembo-logo.svg" alt="Tembo" />
+            <IntegrationProviderLogo src="/tembo-logo.png" alt="Tembo" fill />
           ),
           status: codingAgentTileStatus("tembo"),
           onConnect: () => openCodingAgentDialog("tembo"),
@@ -2267,6 +2299,7 @@ export function IntegrationsSettings({
       case "cursor":
       case "tembo": {
         const isCursor = manageDialog === "cursor";
+        const agentLabel = isCursor ? "Cursor" : "Tembo";
         const status = isCursor ? cursorStatus : temboStatus;
         const disconnect = isCursor ? disconnectCursor : disconnectTembo;
         return (
@@ -2277,17 +2310,17 @@ export function IntegrationsSettings({
             title={isCursor ? "Cursor" : "Tembo"}
             logo={
               <IntegrationProviderLogo
-                src={isCursor ? "/mcp-agents/cursor.png" : "/tembo-logo.svg"}
+                src={isCursor ? "/mcp-agents/cursor.png" : "/tembo-logo.png"}
                 alt={isCursor ? "Cursor" : "Tembo"}
+                fill
                 className="mb-0 mt-0 h-8 w-8"
               />
             }
           >
             <div className="space-y-4">
-              {status.displayName ? (
+              {codingAgentSubtitle(status) ? (
                 <p className="text-xs text-muted-foreground">
-                  {status.displayName}
-                  {status.isDefault ? " · default harness" : ""}
+                  {codingAgentSubtitle(status)}
                 </p>
               ) : null}
               {status.lastError ? (
@@ -2317,10 +2350,46 @@ export function IntegrationsSettings({
                 isConnected={status.connected}
                 canConfigure={canConfigureOrgIntegrations}
               />
-              {disconnectSection(
-                () => handleDisconnectCodingAgent(isCursor ? "cursor" : "tembo"),
-                disconnect.isPending,
-                !canConnectOrgIntegrations
+              {confirmingAgentDisconnect === manageDialog ? (
+                <div className="space-y-3 rounded-lg border border-destructive/40 p-3">
+                  <p className="text-pretty text-xs text-foreground">
+                    Disconnect {agentLabel}? Implement can't launch {agentLabel}{" "}
+                    runs until someone connects a key again. Runs in progress
+                    keep going.
+                  </p>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setConfirmingAgentDisconnect(null)}
+                      disabled={disconnect.isPending}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      onClick={() =>
+                        handleDisconnectCodingAgent(isCursor ? "cursor" : "tembo")
+                      }
+                      disabled={disconnect.isPending}
+                      className="border border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                      {disconnect.isPending
+                        ? "Disconnecting…"
+                        : `Disconnect ${agentLabel}`}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                disconnectSection(
+                  () =>
+                    setConfirmingAgentDisconnect(isCursor ? "cursor" : "tembo"),
+                  disconnect.isPending,
+                  !canConnectOrgIntegrations
+                )
               )}
             </div>
           </IntegrationManageDialog>
@@ -2580,6 +2649,13 @@ export function IntegrationsSettings({
             provider={providerDialog}
             hasAnyCodingAgent={cursorStatus.connected || temboStatus.connected}
             replacing={replacingCodingAgentKey}
+            currentIsDefault={
+              providerDialog === "cursor"
+                ? cursorStatus.isDefault
+                : providerDialog === "tembo"
+                  ? temboStatus.isDefault
+                  : false
+            }
             onOpenChange={(open) => {
               if (!open) setProviderDialog(null);
             }}

@@ -174,8 +174,8 @@ import {
   assertCreateImplementationInput,
   assertImplementationPreflightInput,
   assertImplementationReviewInput,
+  codingAgentLabel,
   disconnectedCodingAgentStatus,
-  IMPLEMENTATION_NOTHING_TO_STOP,
   isCodingAgentProvider,
   isRepoFullName,
   parseCodingAgentConnectionStatus,
@@ -6303,31 +6303,33 @@ export function registerIpcHandlers(
     provider: "github"
   ): Promise<McpProviderIntegrationStatus> => {
     const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-    if (!tokens?.accessToken || isOffline()) {
-      if (isOffline()) warnOffline(`${provider.toUpperCase()}_MCP_STATUS`);
+    if (!authService.getTokens()?.accessToken) {
       return disconnectedMcpProviderStatus(provider);
+    }
+    if (isOffline()) {
+      warnOffline(`${provider.toUpperCase()}_MCP_STATUS`);
+      throw new Error("Offline");
     }
 
-    try {
-      const response = await fetch(`${serverUrl}/api/github/status`, {
-        headers: { Authorization: `Bearer ${tokens.accessToken}` },
-      });
-      if (!response.ok) return disconnectedMcpProviderStatus(provider);
-      const data = (await response.json()) as McpProviderIntegrationStatus & {
-        isConnected?: boolean;
-        accountLogin?: string | null;
-      };
-      return {
-        ...disconnectedMcpProviderStatus(provider),
-        ...data,
-        connected: data.connected === true || data.isConnected === true,
-        displayName: data.displayName ?? data.accountLogin ?? null,
-      };
-    } catch (error) {
-      console.error(`[${provider}] Error fetching MCP status:`, error);
+    const response = await fetchWithAuthRetry(`${serverUrl}/api/github/status`);
+    // 403 means this role can't use GitHub. Anything else is a failed check,
+    // which must not read as "not connected" and send the user to reconnect.
+    if (response.status === 403) {
       return disconnectedMcpProviderStatus(provider);
     }
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const data = (await response.json()) as McpProviderIntegrationStatus & {
+      isConnected?: boolean;
+      accountLogin?: string | null;
+    };
+    return {
+      ...disconnectedMcpProviderStatus(provider),
+      ...data,
+      connected: data.connected === true || data.isConnected === true,
+      displayName: data.displayName ?? data.accountLogin ?? null,
+    };
   };
 
   const getCodingAgentStatus = async (
@@ -6397,30 +6399,41 @@ export function registerIpcHandlers(
     return (await response.json()) as CodingAgentConnectionStatus;
   };
 
+  // Throws on failure so the renderer's mutation rejects and can undo its
+  // optimistic "disconnected" state.
   const disconnectCodingAgent = async (
     provider: CodingAgentProvider
   ): Promise<{ success: boolean }> => {
     if (!isCodingAgentProvider(provider)) {
-      return { success: false };
+      throw new Error("Invalid coding agent");
     }
     const serverUrl = storageService.getResolvedApiUrl();
     if (isOffline()) {
       warnOffline(`${provider.toUpperCase()}_DISCONNECT`);
-      return { success: false };
+      throw new Error("Offline");
     }
 
-    try {
-      const response = await fetchWithAuthRetry(
-        `${serverUrl}/api/coding-agents/${provider}/disconnect`,
-        {
-          method: "POST",
-        }
-      );
-      return { success: response.ok };
-    } catch (error) {
-      console.error(`[${provider}] Error disconnecting coding agent:`, error);
-      return { success: false };
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/coding-agents/${provider}/disconnect`,
+      {
+        method: "POST",
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
     }
+    const data = (await response.json().catch(() => null)) as {
+      success?: unknown;
+      error?: { message?: unknown };
+    } | null;
+    if (data?.success === false) {
+      const message =
+        typeof data.error?.message === "string" && data.error.message.trim()
+          ? data.error.message.trim()
+          : `Couldn't disconnect ${codingAgentLabel(provider)}.`;
+      throw new Error(message);
+    }
+    return { success: true };
   };
 
   const getPosthogMcpStatus = async (): Promise<PosthogMcpStatus> => {
@@ -6853,11 +6866,8 @@ export function registerIpcHandlers(
         method: "POST",
       }
     );
-    // The gateway refuses with 400 once the agent has finished; nothing is
-    // left to stop on the vendor side.
-    if (response.status === 400) {
-      throw new Error(IMPLEMENTATION_NOTHING_TO_STOP);
-    }
+    // The gateway explains a refused stop (already finished, not started yet,
+    // Cursor disconnected); show its message as-is.
     if (!response.ok) {
       throw new Error(await parseApiError(response));
     }
@@ -7103,6 +7113,38 @@ export function registerIpcHandlers(
     };
   };
 
+  const rejectAgentProposal = async (
+    proposalId: string
+  ): Promise<{ id: string; status: string }> => {
+    const trimmedProposalId =
+      typeof proposalId === "string" ? proposalId.trim() : "";
+    if (!trimmedProposalId) throw new Error("proposalId is required");
+    const serverUrl = storageService.getResolvedApiUrl();
+    if (isOffline()) {
+      warnOffline("AGENT_PROPOSALS_REJECT");
+      throw new Error("Offline");
+    }
+
+    const response = await fetchWithAuthRetry(
+      `${serverUrl}/api/agent-proposals/${encodeURIComponent(trimmedProposalId)}/reject`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ reason: "Dismissed" }),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(await parseApiError(response));
+    }
+    const data = (await response.json()) as { id?: unknown; status?: unknown };
+    return {
+      id: typeof data.id === "string" ? data.id : trimmedProposalId,
+      status: typeof data.status === "string" ? data.status : "rejected",
+    };
+  };
+
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.GITHUB_MCP_REPOS, () =>
     listGithubRepos()
   );
@@ -7159,6 +7201,10 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AGENT_PROPOSALS_APPROVE,
     (_event, proposalId: string) => approveAgentProposal(proposalId)
+  );
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_PROPOSALS_REJECT,
+    (_event, proposalId: string) => rejectAgentProposal(proposalId)
   );
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.POSTHOG_MCP_STATUS, () =>
     getPosthogMcpStatus()

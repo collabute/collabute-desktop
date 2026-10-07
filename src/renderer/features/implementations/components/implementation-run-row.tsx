@@ -31,10 +31,13 @@ export type ImplementationRunRowProps = {
   onFollowUp?: () => void;
   onRetry?: () => void;
   onAccept?: () => void;
-  onRequestChanges?: (note?: string) => void;
+  /** Resolves true when the request went through; the note is kept otherwise. */
+  onRequestChanges?: (note?: string) => Promise<boolean>;
   onOpenSettings?: (target: CodingAgentProvider) => void;
   reviewMeta?: string | null;
   reviewError?: string | null;
+  /** Why Accept isn't offered (GitHub review data unavailable). */
+  acceptUnavailableReason?: string | null;
   busyCancel?: boolean;
   busyReview?: boolean;
 };
@@ -126,6 +129,7 @@ export function ImplementationRunRow({
   onOpenSettings,
   reviewMeta,
   reviewError,
+  acceptUnavailableReason,
   busyCancel,
   busyReview,
 }: ImplementationRunRowProps) {
@@ -136,12 +140,18 @@ export function ImplementationRunRow({
   const [changeNote, setChangeNote] = useState("");
   const [askingForNote, setAskingForNote] = useState(false);
   const reviewable = canReviewImplementationStatus(status);
-  const showPrStatus =
-    reviewable || status === "changes_requested" || status === "delivered";
+  const showPrStatus = reviewable || status === "delivered";
 
   if (showPrStatus) {
-    const submitRequestChanges = () => {
-      onRequestChanges?.(changeNote.trim() || undefined);
+    const submitRequestChanges = async () => {
+      if (!onRequestChanges || busyReview) return;
+      const sent = await onRequestChanges(changeNote.trim() || undefined);
+      // On failure the panel shows the error; keep the note so it can be resent.
+      if (!sent) return;
+      setAskingForNote(false);
+      setChangeNote("");
+    };
+    const closeNote = () => {
       setAskingForNote(false);
       setChangeNote("");
     };
@@ -180,6 +190,10 @@ export function ImplementationRunRow({
           <RowAction onClick={onAccept} disabled={busyReview}>
             Accept
           </RowAction>
+        ) : reviewable && acceptUnavailableReason ? (
+          <span className="text-muted-foreground">
+            {acceptUnavailableReason}
+          </span>
         ) : null}
         {reviewable && onRequestChanges ? (
           askingForNote ? (
@@ -187,7 +201,7 @@ export function ImplementationRunRow({
               aria-label="Change request note"
               value={changeNote}
               onChange={setChangeNote}
-              onEnter={submitRequestChanges}
+              onEnter={() => void submitRequestChanges()}
               disabled={busyReview}
               placeholder="Note (optional)"
               className="w-40"
@@ -202,9 +216,17 @@ export function ImplementationRunRow({
           )
         ) : null}
         {reviewable && onRequestChanges && askingForNote ? (
-          <RowAction onClick={submitRequestChanges} disabled={busyReview}>
-            Send
-          </RowAction>
+          <>
+            <RowAction
+              onClick={() => void submitRequestChanges()}
+              disabled={busyReview}
+            >
+              {busyReview ? "Sending…" : "Send"}
+            </RowAction>
+            <RowAction onClick={closeNote} disabled={busyReview}>
+              Cancel
+            </RowAction>
+          </>
         ) : null}
       </RunRowShell>
     );

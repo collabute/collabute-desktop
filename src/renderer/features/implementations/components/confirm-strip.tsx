@@ -3,10 +3,12 @@ import type { CodingAgentProvider } from "@shared/types";
 import {
   CODING_AGENT_SETUP,
   codingAgentLabel,
+  IMPLEMENTATION_PROMPT_MAX_LENGTH,
   isCodingAgentProvider,
   isRepoFullName,
 } from "@shared/lib/implementation";
 import { Button } from "@renderer/components/ui/button";
+import { Textarea } from "@renderer/components/ui/textarea";
 import { useConfirmationHotkeys } from "@renderer/features/chat/components/artifacts/use-confirmation-hotkeys";
 import {
   QuietFieldRow,
@@ -17,6 +19,7 @@ import {
 
 export type ConfirmStripMissing =
   | "github"
+  | "github_unchecked"
   | "coding_agent"
   | "coding_agent_unchecked"
   | "repos"
@@ -43,6 +46,17 @@ export type ConfirmStripProps = {
   secondaryLabel?: string;
   busy?: boolean;
   fieldsLocked?: boolean;
+  /**
+   * Follow-ups reuse the original run's agent, repo, and branch (the gateway
+   * ignores changes), so show them as fixed text instead of pickers.
+   */
+  fixedContext?: boolean;
+  /** Small muted line under the title, e.g. "Last run: Failed". */
+  context?: string | null;
+  /** The reviewer's change request carried by a follow-up proposal. */
+  note?: string | null;
+  instructions?: string;
+  onChangeInstructions?: (value: string) => void;
   error?: string | null;
   missing?: ConfirmStripMissing;
   onChangeRepo: (repo: string) => void;
@@ -60,7 +74,11 @@ function isValidRepo(value: string | null): boolean {
 }
 
 function missingCopy(
-  missing: "github" | "coding_agent" | "coding_agent_unchecked"
+  missing:
+    | "github"
+    | "github_unchecked"
+    | "coding_agent"
+    | "coding_agent_unchecked"
 ): {
   message: string;
   actionLabel: string;
@@ -71,6 +89,13 @@ function missingCopy(
       message: "Connect GitHub to choose a repository.",
       actionLabel: "Connect GitHub",
       target: "github",
+    };
+  }
+  if (missing === "github_unchecked") {
+    return {
+      message: "Couldn't check your GitHub connection.",
+      actionLabel: "Retry",
+      target: "retry",
     };
   }
   if (missing === "coding_agent_unchecked") {
@@ -115,6 +140,11 @@ export function ConfirmStrip({
   secondaryLabel = "Cancel",
   busy = false,
   fieldsLocked = false,
+  fixedContext = false,
+  context,
+  note,
+  instructions = "",
+  onChangeInstructions,
   error,
   missing = null,
   onChangeRepo,
@@ -127,6 +157,7 @@ export function ConfirmStrip({
   onOpenSettings,
 }: ConfirmStripProps) {
   const errorId = useId();
+  const instructionsId = useId();
   const connectedProviders = providerOptions.filter((option) => option.connected);
   const noProvider = connectedProviders.length === 0;
   const showProviderSelect = connectedProviders.length > 1;
@@ -135,8 +166,8 @@ export function ConfirmStrip({
   const repoLooksWrong = typedRepo && repoValue.length > 0 && !isValidRepo(repo);
 
   const blocked =
-    missing === "github"
-      ? missingCopy("github")
+    missing === "github" || missing === "github_unchecked"
+      ? missingCopy(missing)
       : missing === "coding_agent_unchecked"
         ? missingCopy("coding_agent_unchecked")
         : missing === "coding_agent" || (typedRepo && noProvider)
@@ -150,7 +181,10 @@ export function ConfirmStrip({
         ? () => onOpenSettings(blockedTarget)
         : undefined;
 
+  // A follow-up keeps the run's branch, which may be 'HEAD' or past the first
+  // page of branches; don't make it match the list.
   const branchReady =
+    fixedContext ||
     !onChangeBranch ||
     (isValidRepo(repo) &&
       !branchesLoading &&
@@ -188,6 +222,7 @@ export function ConfirmStrip({
   );
 
   const lockedProvider = providerLabel(provider, providerOptions);
+  const shownBranchesError = fixedContext ? null : branchesError;
   const showBranch = Boolean(onChangeBranch) && isValidRepo(repo);
   const fieldsDisabled = busy || fieldsLocked;
 
@@ -217,6 +252,17 @@ export function ConfirmStrip({
           {consequenceText}
         </p>
       ) : null}
+      {context?.trim() ? (
+        <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+          {context.trim()}
+        </p>
+      ) : null}
+      {note?.trim() ? (
+        <p className="mt-1.5 whitespace-pre-line text-pretty text-[12px] leading-4 text-foreground/80">
+          <span className="text-muted-foreground">Requested change: </span>
+          {note.trim()}
+        </p>
+      ) : null}
 
       {blocked ? (
         <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -239,96 +285,132 @@ export function ConfirmStrip({
           ) : null}
         </div>
       ) : (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/70 pt-3">
-          <QuietFieldRow>
-            {typedRepo ? (
-              <QuietInput
-                aria-label="Repository"
-                value={repo ?? ""}
-                onChange={onChangeRepo}
-                onEnter={submit}
-                disabled={fieldsDisabled}
-                placeholder="owner/name"
-                invalid={repoLooksWrong}
-                describedBy={
-                  repoLooksWrong || error || branchesError
-                    ? errorId
-                    : undefined
-                }
-                className="w-44"
-              />
-            ) : (
-              <QuietSearchSelect
-                aria-label="Repository"
-                value={repo ?? ""}
-                options={repoOptions}
-                placeholder="Choose a repo"
-                searchPlaceholder="Search repositories…"
-                emptyMessage="No repositories found."
-                onChange={onChangeRepo}
-                disabled={fieldsDisabled}
-              />
-            )}
-            {showBranch ? (
-              <div className="motion-safe:animate-fade-in">
-                <QuietSearchSelect
-                  aria-label="Branch"
-                  value={branch ?? ""}
-                  options={branchOptions}
-                  placeholder="Choose a branch"
-                  searchPlaceholder="Search branches…"
-                  emptyMessage="No branches found."
-                  loading={branchesLoading}
-                  loadingMessage="Loading branches…"
-                  errorMessage={branchesError ?? undefined}
-                  onRetry={onRetryBranches}
-                  onChange={(value) => onChangeBranch?.(value)}
-                  disabled={fieldsDisabled}
-                />
-              </div>
-            ) : null}
-            {showProviderSelect ? (
-              <QuietSelect
-                aria-label="Coding agent"
-                value={provider ?? ""}
-                options={providerOptions.map((option) => ({
-                  value: option.value,
-                  label: option.label,
-                  disabled: !option.connected,
-                }))}
-                onChange={(value) => {
-                  if (isCodingAgentProvider(value)) onChangeProvider(value);
+        <div className="mt-3 border-t border-border/70 pt-3">
+          {onChangeInstructions ? (
+            <div className="mb-3 space-y-1">
+              <label
+                htmlFor={instructionsId}
+                className="text-[12px] font-medium leading-4 text-foreground"
+              >
+                What should change?
+              </label>
+              <Textarea
+                id={instructionsId}
+                value={instructions}
+                onChange={(event) => onChangeInstructions(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    submit();
+                  }
                 }}
                 disabled={fieldsDisabled}
+                maxLength={IMPLEMENTATION_PROMPT_MAX_LENGTH}
+                rows={3}
+                placeholder="Describe what to fix or add. The agent also sees the task and the pull request."
+                className="min-h-16 resize-y px-2 py-1.5 text-[12px] leading-4"
               />
-            ) : lockedProvider ? (
-              <span className="text-[12px] leading-4 text-muted-foreground">
-                {lockedProvider}
-              </span>
-            ) : null}
-          </QuietFieldRow>
-          <div className="ml-auto flex items-center gap-1">
-            {onCancel ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                className="h-auto px-1 text-muted-foreground"
-                disabled={busy}
-                onClick={onCancel}
-              >
-                {secondaryLabel}
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {fixedContext ? (
+              <p className="min-w-0 truncate text-[12px] leading-4 text-muted-foreground">
+                {[lockedProvider, repo, branch?.trim() || null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            ) : (
+              <QuietFieldRow>
+                {typedRepo ? (
+                  <QuietInput
+                    aria-label="Repository"
+                    value={repo ?? ""}
+                    onChange={onChangeRepo}
+                    onEnter={submit}
+                    disabled={fieldsDisabled}
+                    placeholder="owner/name"
+                    invalid={repoLooksWrong}
+                    describedBy={
+                      repoLooksWrong || error || branchesError
+                        ? errorId
+                        : undefined
+                    }
+                    className="w-44"
+                  />
+                ) : (
+                  <QuietSearchSelect
+                    aria-label="Repository"
+                    value={repo ?? ""}
+                    options={repoOptions}
+                    placeholder="Choose a repo"
+                    searchPlaceholder="Search repositories…"
+                    emptyMessage="No repositories found."
+                    onChange={onChangeRepo}
+                    disabled={fieldsDisabled}
+                  />
+                )}
+                {showBranch ? (
+                  <div className="motion-safe:animate-fade-in">
+                    <QuietSearchSelect
+                      aria-label="Branch"
+                      value={branch ?? ""}
+                      options={branchOptions}
+                      placeholder="Choose a branch"
+                      searchPlaceholder="Search branches…"
+                      emptyMessage="No branches found."
+                      loading={branchesLoading}
+                      loadingMessage="Loading branches…"
+                      errorMessage={branchesError ?? undefined}
+                      onRetry={onRetryBranches}
+                      onChange={(value) => onChangeBranch?.(value)}
+                      disabled={fieldsDisabled}
+                    />
+                  </div>
+                ) : null}
+                {showProviderSelect ? (
+                  <QuietSelect
+                    aria-label="Coding agent"
+                    value={provider ?? ""}
+                    options={providerOptions.map((option) => ({
+                      value: option.value,
+                      label: option.label,
+                      disabled: !option.connected,
+                    }))}
+                    onChange={(value) => {
+                      if (isCodingAgentProvider(value)) onChangeProvider(value);
+                    }}
+                    disabled={fieldsDisabled}
+                  />
+                ) : lockedProvider ? (
+                  <span className="text-[12px] leading-4 text-muted-foreground">
+                    {lockedProvider}
+                  </span>
+                ) : null}
+              </QuietFieldRow>
+            )}
+            <div className="ml-auto flex items-center gap-1">
+              {onCancel ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-auto px-1 text-muted-foreground"
+                  disabled={busy}
+                  onClick={onCancel}
+                >
+                  {secondaryLabel}
+                </Button>
+              ) : null}
+              <Button type="button" size="sm" disabled={!canConfirm} onClick={submit}>
+                {busy
+                  ? primaryLabel === "Approve"
+                    ? "Approving…"
+                    : primaryLabel === "Follow up"
+                      ? "Following up…"
+                      : "Implementing…"
+                  : primaryLabel}
               </Button>
-            ) : null}
-            <Button type="button" size="sm" disabled={!canConfirm} onClick={submit}>
-              {busy
-                ? primaryLabel === "Approve"
-                  ? "Approving…"
-                  : primaryLabel === "Follow up"
-                    ? "Following up…"
-                    : "Implementing…"
-                : primaryLabel}
-            </Button>
+            </div>
           </div>
         </div>
       )}
@@ -339,13 +421,13 @@ export function ConfirmStrip({
         </p>
       ) : null}
 
-      {error || repoLooksWrong || branchesError ? (
+      {error || repoLooksWrong || shownBranchesError ? (
         <p
           id={errorId}
           role="alert"
           className="mt-2 text-[11px] leading-4 text-destructive"
         >
-          {error ?? (repoLooksWrong ? "Enter owner/name." : branchesError)}
+          {error ?? (repoLooksWrong ? "Enter owner/name." : shownBranchesError)}
         </p>
       ) : null}
     </section>

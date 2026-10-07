@@ -1775,6 +1775,11 @@ const collabuteAPI = {
     ): Promise<{ id: string; status: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_PROPOSALS_APPROVE, proposalId),
 
+    rejectProposal: (
+      proposalId: string
+    ): Promise<{ id: string; status: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_PROPOSALS_REJECT, proposalId),
+
     cancel: (runId: string): Promise<{ id: string; status: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_CANCEL, runId),
 
