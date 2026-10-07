@@ -174,6 +174,8 @@ import {
   assertCreateImplementationInput,
   assertImplementationPreflightInput,
   assertImplementationReviewInput,
+  disconnectedCodingAgentStatus,
+  IMPLEMENTATION_NOTHING_TO_STOP,
   isCodingAgentProvider,
   isRepoFullName,
   parseCodingAgentConnectionStatus,
@@ -6343,8 +6345,13 @@ export function registerIpcHandlers(
     const response = await fetchWithAuthRetry(
       `${serverUrl}/api/coding-agents/${provider}/status`
     );
+    // 403 means this role can't use the agent. Anything else is a failed
+    // check, which must not read as "not connected".
+    if (response.status === 403) {
+      return disconnectedCodingAgentStatus(provider);
+    }
     if (!response.ok) {
-      throw new Error(`${provider} status fetch failed: ${response.status}`);
+      throw new Error(await parseApiError(response));
     }
     return parseCodingAgentConnectionStatus(await response.json(), provider);
   };
@@ -6846,6 +6853,11 @@ export function registerIpcHandlers(
         method: "POST",
       }
     );
+    // The gateway refuses with 400 once the agent has finished; nothing is
+    // left to stop on the vendor side.
+    if (response.status === 400) {
+      throw new Error(IMPLEMENTATION_NOTHING_TO_STOP);
+    }
     if (!response.ok) {
       throw new Error(await parseApiError(response));
     }

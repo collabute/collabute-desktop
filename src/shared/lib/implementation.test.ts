@@ -3,11 +3,18 @@ import {
   assertCreateImplementationInput,
   assertImplementationPreflightInput,
   assertImplementationReviewInput,
+  canCancelImplementation,
   canFollowUpImplementation,
   canReviewImplementationStatus,
   disconnectedCodingAgentStatus,
   formatImplementationReviewMeta,
+  implementationElapsedLabel,
+  implementationFailureHint,
+  implementationPollDelay,
+  implementationSlowMessage,
+  implementationStatusLabel,
   isActiveImplementationStatus,
+  isImplementationSlow,
   isTerminalImplementationStatus,
   joinPreflightErrors,
   parseCancelImplementationResult,
@@ -484,5 +491,142 @@ describe("implementation parsers", () => {
     expect(status.connected).toBe(true);
     expect(status.lastError).toBeNull();
     expect(status.isDefault).toBe(true);
+  });
+});
+
+describe("implementation run progress", () => {
+  const minute = 60_000;
+  const start = Date.parse("2026-01-01T00:00:00.000Z");
+  const at = (offsetMinutes: number) =>
+    new Date(start + offsetMinutes * minute).toISOString();
+
+  it("only lets a working agent with a vendor run be stopped", () => {
+    const run = { id: "run_1", externalRunId: "ext_1" };
+    expect(canCancelImplementation({ ...run, status: "queued" })).toBe(true);
+    expect(canCancelImplementation({ ...run, status: "running" })).toBe(true);
+    expect(canCancelImplementation({ ...run, status: "awaiting_pr" })).toBe(
+      false
+    );
+    expect(
+      canCancelImplementation({ ...run, status: "running", externalRunId: null })
+    ).toBe(false);
+    expect(
+      canCancelImplementation({
+        id: "pending:task_1",
+        externalRunId: "ext_1",
+        status: "queued",
+      })
+    ).toBe(false);
+  });
+
+  it("labels each review step distinctly", () => {
+    expect(implementationStatusLabel("awaiting_pr")).toBe(
+      "Opening pull request"
+    );
+    expect(implementationStatusLabel("pr_ready")).toBe("Pull request opened");
+    expect(implementationStatusLabel("in_review")).toBe(
+      "Ready for your review"
+    );
+    expect(implementationStatusLabel("cancelled")).toBe("Stopped");
+  });
+
+  it("reports elapsed time from createdAt", () => {
+    const run = { createdAt: at(0) };
+    expect(implementationElapsedLabel(run, start + 20_000)).toBe(
+      "Started just now"
+    );
+    expect(implementationElapsedLabel(run, start + 4 * minute)).toBe(
+      "Started 4 min ago"
+    );
+    expect(implementationElapsedLabel(run, start + 125 * minute)).toBe(
+      "Started 2 h 5 min ago"
+    );
+    expect(implementationElapsedLabel({ createdAt: "" }, start)).toBeNull();
+  });
+
+  it("flags a slow step from updatedAt, per status", () => {
+    const run = { createdAt: at(0), updatedAt: at(10) };
+    expect(
+      isImplementationSlow({ ...run, status: "queued" }, start + 12 * minute)
+    ).toBe(false);
+    expect(
+      isImplementationSlow({ ...run, status: "queued" }, start + 13 * minute)
+    ).toBe(true);
+    expect(
+      isImplementationSlow({ ...run, status: "running" }, start + 34 * minute)
+    ).toBe(false);
+    expect(
+      isImplementationSlow({ ...run, status: "running" }, start + 35 * minute)
+    ).toBe(true);
+    expect(
+      isImplementationSlow(
+        { ...run, status: "awaiting_pr" },
+        start + 15 * minute
+      )
+    ).toBe(true);
+    expect(
+      isImplementationSlow({ ...run, status: "pr_ready" }, start + 999 * minute)
+    ).toBe(false);
+    expect(
+      implementationSlowMessage({ provider: "tembo", status: "awaiting_pr" })
+    ).toBe(
+      "Tembo finished but hasn't opened the pull request yet. If none appears, this run is marked failed with the agent's explanation."
+    );
+  });
+
+  it("backs off polling as the run ages", () => {
+    const run = { id: "run_1", createdAt: at(0) };
+    expect(implementationPollDelay(run, start + minute)).toBe(4_000);
+    expect(implementationPollDelay(run, start + 5 * minute)).toBe(10_000);
+    expect(implementationPollDelay(run, start + 20 * minute)).toBe(30_000);
+    expect(
+      implementationPollDelay({ id: "pending:task_1", createdAt: at(0) }, start)
+    ).toBe(2_500);
+    expect(
+      implementationPollDelay(
+        { id: "pending:task_1", createdAt: at(0) },
+        start + 20 * minute
+      )
+    ).toBe(30_000);
+  });
+
+  it("maps common vendor failures to a next step", () => {
+    const failed = (provider: "cursor" | "tembo", error: string) =>
+      implementationFailureHint({ provider, status: "failed", error })?.action;
+    expect(
+      failed(
+        "cursor",
+        "The SCM integration does not have access to repository acme/api to verify branch existence."
+      )
+    ).toBe("agent");
+    expect(
+      failed(
+        "tembo",
+        "Tembo does not have access to acme/api. Enable the repository in Tembo, then try again."
+      )
+    ).toBe("agent");
+    expect(failed("cursor", "Cursor rejected this API key (401)")).toBe(
+      "integrations"
+    );
+    expect(
+      failed("cursor", "No cursor connection for this organization")
+    ).toBe("integrations");
+    expect(
+      failed(
+        "cursor",
+        "The coding agent finished without opening a pull request. It said: done"
+      )
+    ).toBe("retry");
+    expect(failed("cursor", "The Cursor run expired before it finished.")).toBe(
+      "retry"
+    );
+    expect(failed("cursor", "Something else broke")).toBeUndefined();
+    expect(
+      implementationFailureHint({
+        provider: "cursor",
+        status: "running",
+        error: "Cursor rejected this API key (401)",
+      })
+    ).toBeNull();
   });
 });

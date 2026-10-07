@@ -76,6 +76,8 @@ export function ImplementationPreview({
           prUrl={latestRun.prUrl}
           agentUrl={latestRun.agentUrl}
           error={latestRun.error}
+          createdAt={latestRun.createdAt}
+          updatedAt={latestRun.updatedAt}
           onOpenPr={
             latestRun.prUrl
               ? () => {
@@ -110,6 +112,7 @@ export function ImplementationPreview({
               ? formatImplementationReviewMeta(panel.review)
               : null
           }
+          onOpenSettings={onOpenSettings}
           reviewError={panel.reviewError}
           busyCancel={panel.busyCancel}
           busyReview={panel.busyReview}
@@ -167,6 +170,7 @@ export function ImplementationPreview({
         branchesError={panel.branchesError}
         onChangeBranch={panel.setBranch}
         onRetryBranches={panel.retryBranches}
+        onRetryConnections={panel.retryConnections}
         provider={panel.provider}
         providerOptions={panel.providerOptions}
         primaryLabel={panel.primaryLabel}
