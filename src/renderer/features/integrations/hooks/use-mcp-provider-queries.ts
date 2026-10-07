@@ -15,6 +15,9 @@ export function useGithubMcpStatus() {
     staleTime: 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: true,
+    // A failed check throws (it isn't "disconnected"); don't stall the
+    // Implement strip behind several retries.
+    retry: 1,
   });
 }
 

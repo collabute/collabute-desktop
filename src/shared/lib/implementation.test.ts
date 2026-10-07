@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import type { ImplementationRunStatus } from "../types";
 import {
   assertCreateImplementationInput,
   assertImplementationPreflightInput,
@@ -10,11 +11,17 @@ import {
   formatImplementationReviewMeta,
   implementationElapsedLabel,
   implementationFailureHint,
+  implementationListPollInterval,
   implementationPollDelay,
+  IMPLEMENTATION_PROMPT_MAX_LENGTH,
+  IMPLEMENTATION_REVIEW_POLL_MS,
   implementationSlowMessage,
   implementationStatusLabel,
   isActiveImplementationStatus,
+  isFollowUpProposal,
   isImplementationSlow,
+  isProposalAlreadyLaunchedError,
+  isProposalNoLongerPendingError,
   isTerminalImplementationStatus,
   joinPreflightErrors,
   parseCancelImplementationResult,
@@ -27,6 +34,7 @@ import {
   parseImplementationReviewResult,
   parseImplementationRun,
   parseImplementationSuggestResult,
+  readableProposalError,
   resolveImplementationBranch,
 } from "./implementation";
 
@@ -139,6 +147,32 @@ describe("implementation parsers", () => {
       followUp: true,
       runId: "run_1",
     });
+  });
+
+  it("trims follow-up instructions, drops empty ones, and caps the length", () => {
+    const base = {
+      taskId: "task_1",
+      repo: "acme/api",
+      provider: "cursor",
+      followUp: true,
+      runId: "run_1",
+    };
+    expect(
+      assertCreateImplementationInput({ ...base, prompt: "  Rename the flag  " })
+        .prompt
+    ).toBe("Rename the flag");
+    expect(
+      "prompt" in assertCreateImplementationInput({ ...base, prompt: "   " })
+    ).toBe(false);
+    expect(
+      "prompt" in assertCreateImplementationInput({ ...base, prompt: 42 })
+    ).toBe(false);
+    expect(
+      assertCreateImplementationInput({
+        ...base,
+        prompt: "x".repeat(IMPLEMENTATION_PROMPT_MAX_LENGTH + 50),
+      }).prompt
+    ).toHaveLength(IMPLEMENTATION_PROMPT_MAX_LENGTH);
   });
 
   it("reads agentUrl from an implementation run", () => {
@@ -345,7 +379,9 @@ describe("implementation parsers", () => {
     );
     expect(canReviewImplementationStatus("pr_ready")).toBe(true);
     expect(canReviewImplementationStatus("in_review")).toBe(true);
-    expect(canReviewImplementationStatus("changes_requested")).toBe(false);
+    expect(canReviewImplementationStatus("changes_requested")).toBe(true);
+    expect(canReviewImplementationStatus("delivered")).toBe(false);
+    expect(canReviewImplementationStatus("running")).toBe(false);
     expect(
       canFollowUpImplementation({
         prUrl: "https://github.com/acme/api/pull/12",
@@ -477,20 +513,95 @@ describe("implementation parsers", () => {
     ).toThrow("Unexpected review response");
   });
 
-  it("does not map a validated coding-agent connection to disconnected", () => {
-    const status = parseCodingAgentConnectionStatus(
+  it("trusts the gateway's connected flag and keeps lastError when not connected", () => {
+    const rejected = parseCodingAgentConnectionStatus(
       {
         connected: false,
         displayName: "Cursor",
         validatedAt: "2026-08-20T00:00:00.000Z",
-        lastError: "token retry leftover",
+        lastError:
+          "Cursor rejected this API key (401). Replace it in Integrations.",
         isDefault: true,
       },
       "cursor"
     );
-    expect(status.connected).toBe(true);
-    expect(status.lastError).toBeNull();
-    expect(status.isDefault).toBe(true);
+    expect(rejected.connected).toBe(false);
+    expect(rejected.lastError).toBe(
+      "Cursor rejected this API key (401). Replace it in Integrations."
+    );
+    expect(rejected.isDefault).toBe(true);
+
+    const healthy = parseCodingAgentConnectionStatus(
+      { connected: true, lastError: "old failure", validatedAt: null },
+      "tembo"
+    );
+    expect(healthy.connected).toBe(true);
+    expect(healthy.lastError).toBeNull();
+  });
+
+  it("falls back to validatedAt only when connected isn't a boolean", () => {
+    expect(
+      parseCodingAgentConnectionStatus(
+        { validatedAt: "2026-08-20T00:00:00.000Z" },
+        "cursor"
+      ).connected
+    ).toBe(true);
+    expect(parseCodingAgentConnectionStatus({}, "cursor").connected).toBe(
+      false
+    );
+  });
+
+  it("reads an optional note and follow-up flag on a proposal", () => {
+    expect(parseImplementationProposal(pendingProposal)).toEqual(
+      pendingProposal
+    );
+    const parsed = parseImplementationProposal({
+      ...pendingProposal,
+      followUp: true,
+      note: "  Keep the old endpoint  ",
+    });
+    expect(parsed.followUp).toBe(true);
+    expect(parsed.note).toBe("Keep the old endpoint");
+  });
+
+  it("labels a proposal as a follow-up from its flag, note, or the run under review", () => {
+    expect(isFollowUpProposal({ followUp: false }, { status: "in_review" })).toBe(
+      false
+    );
+    expect(isFollowUpProposal({ followUp: true }, null)).toBe(true);
+    expect(isFollowUpProposal({ note: "Fix tests" }, null)).toBe(true);
+    expect(isFollowUpProposal({}, { status: "changes_requested" })).toBe(true);
+    expect(isFollowUpProposal({}, { status: "in_review" })).toBe(true);
+    expect(isFollowUpProposal({}, { status: "failed" })).toBe(false);
+    expect(isFollowUpProposal({}, null)).toBe(false);
+  });
+
+  it("recognises and rewrites proposals that are no longer pending", () => {
+    const executed =
+      "Proposal 3f1c2a4e-1111-2222-3333-444455556666 is already executed";
+    expect(isProposalNoLongerPendingError(executed)).toBe(true);
+    expect(isProposalAlreadyLaunchedError(executed)).toBe(true);
+    expect(readableProposalError(executed)).not.toContain("3f1c2a4e");
+    expect(
+      isProposalNoLongerPendingError("Proposal abc is already rejected")
+    ).toBe(true);
+    expect(isProposalAlreadyLaunchedError("Proposal abc is already rejected")).toBe(
+      false
+    );
+    expect(readableProposalError("Proposal abc is already rejected")).toBe(
+      "This was already dismissed."
+    );
+    expect(
+      isProposalNoLongerPendingError(
+        "This implementation has already been accepted"
+      )
+    ).toBe(true);
+    expect(isProposalNoLongerPendingError("Cursor isn't connected.")).toBe(
+      false
+    );
+    expect(readableProposalError("Cursor isn't connected.")).toBe(
+      "Cursor isn't connected."
+    );
   });
 });
 
@@ -572,6 +683,29 @@ describe("implementation run progress", () => {
     ).toBe(
       "Tembo finished but hasn't opened the pull request yet. If none appears, this run is marked failed with the agent's explanation."
     );
+  });
+
+  it("polls active runs by age, runs under review slowly, and finished runs never", () => {
+    const run = (status: ImplementationRunStatus, id = "run_1") => ({
+      id,
+      status,
+      createdAt: at(0),
+    });
+    expect(implementationListPollInterval(null, start)).toBe(false);
+    expect(implementationListPollInterval(run("running"), start + minute)).toBe(
+      4_000
+    );
+    expect(
+      implementationListPollInterval(run("queued", "pending:task_1"), start)
+    ).toBe(2_500);
+    for (const status of ["pr_ready", "in_review", "changes_requested"] as const) {
+      expect(implementationListPollInterval(run(status), start)).toBe(
+        IMPLEMENTATION_REVIEW_POLL_MS
+      );
+    }
+    for (const status of ["delivered", "failed", "cancelled"] as const) {
+      expect(implementationListPollInterval(run(status), start)).toBe(false);
+    }
   });
 
   it("backs off polling as the run ages", () => {

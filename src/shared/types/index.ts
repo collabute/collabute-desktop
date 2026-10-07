@@ -1698,6 +1698,7 @@ export const IPC_CHANNELS = {
   REPO_BINDINGS_UPDATE: "repo-bindings:update",
   REPO_BINDINGS_DELETE: "repo-bindings:delete",
   AGENT_PROPOSALS_APPROVE: "agent-proposals:approve",
+  AGENT_PROPOSALS_REJECT: "agent-proposals:reject",
   POSTHOG_MCP_STATUS: "posthog-mcp:status",
   POSTHOG_MCP_CONNECT: "posthog-mcp:connect",
   POSTHOG_MCP_PROJECTS: "posthog-mcp:projects",
@@ -2977,6 +2978,10 @@ export interface ImplementationProposal {
   repoFullName: string;
   branch: string;
   taskId: string;
+  /** Set when the gateway says so; older gateways leave it out. */
+  followUp?: boolean;
+  /** The reviewer's change request, when the proposal carries it. */
+  note?: string;
 }
 
 export interface ImplementationReviewResult {
@@ -2996,6 +3001,8 @@ export interface CreateImplementationInput {
   branch?: string;
   followUp?: boolean;
   runId?: string;
+  /** Follow-up instructions; the gateway appends them as "What to change". */
+  prompt?: string;
 }
 
 export interface RepoBinding {

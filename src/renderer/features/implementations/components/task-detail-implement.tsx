@@ -116,6 +116,11 @@ export function TaskDetailImplementSlot({
           primaryLabel={panel.primaryLabel}
           busy={panel.busy}
           fieldsLocked={panel.fieldsLocked}
+          fixedContext={panel.fixedContext}
+          context={panel.lastRunNote}
+          note={panel.proposalNote}
+          instructions={panel.followUpPrompt}
+          onChangeInstructions={panel.setFollowUpPrompt}
           error={panel.error}
           missing={panel.missing}
           onChangeRepo={panel.setRepo}
@@ -167,20 +172,21 @@ export function TaskDetailImplementSlot({
               : undefined
           }
           onAccept={
-            panel.canReview ? () => void panel.acceptReview() : undefined
+            panel.canAccept ? () => void panel.acceptReview() : undefined
           }
           onRequestChanges={
-            panel.canReview
-              ? (note) => void panel.requestChanges(note)
+            panel.canRequestChanges
+              ? (note) => panel.requestChanges(note)
               : undefined
           }
           reviewMeta={
-            panel.canReview && panel.review
+            panel.canAccept && panel.review
               ? formatImplementationReviewMeta(panel.review)
               : null
           }
           onOpenSettings={onOpenSettings ? () => onOpenSettings() : undefined}
           reviewError={panel.reviewError}
+          acceptUnavailableReason={panel.acceptUnavailableReason}
           busyCancel={panel.busyCancel}
           busyReview={panel.busyReview}
         />

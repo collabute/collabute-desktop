@@ -35,7 +35,7 @@ const PROVIDER_COPY = {
     placeholder: "tembo_…",
     keyLink: "Get a key in Tembo",
     trust: "Tembo writes to GitHub; Collabute only starts runs.",
-    logoSrc: "/tembo-logo.svg",
+    logoSrc: "/tembo-logo.png",
     inputName: "tembo-api-key",
     ...CODING_AGENT_SETUP.tembo,
   },
@@ -52,6 +52,7 @@ export function CodingAgentConnectDialog({
   provider,
   hasAnyCodingAgent,
   replacing = false,
+  currentIsDefault = false,
   onOpenChange,
   onSubmit,
   isPending,
@@ -61,6 +62,8 @@ export function CodingAgentConnectDialog({
   hasAnyCodingAgent: boolean;
   /** The agent is already connected; a new key replaces the saved one. */
   replacing?: boolean;
+  /** Replacing a key keeps the agent's current default setting unless changed. */
+  currentIsDefault?: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (input: ConnectInput) => void | Promise<void>;
   isPending: boolean;
@@ -71,7 +74,8 @@ export function CodingAgentConnectDialog({
   const apiKeyErrorId = useId();
   const [apiKey, setApiKey] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [isDefault, setIsDefault] = useState(!hasAnyCodingAgent);
+  const initialIsDefault = replacing ? currentIsDefault : !hasAnyCodingAgent;
+  const [isDefault, setIsDefault] = useState(initialIsDefault);
   const [showKey, setShowKey] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -81,12 +85,12 @@ export function CodingAgentConnectDialog({
     if (!open) return;
     setApiKey("");
     setDisplayName("");
-    setIsDefault(!hasAnyCodingAgent);
+    setIsDefault(initialIsDefault);
     setShowKey(false);
     setOptionsOpen(false);
     setFieldError(null);
     setSubmitError(null);
-  }, [open, provider, hasAnyCodingAgent]);
+  }, [open, provider, initialIsDefault]);
 
   const handleOpenChange = (next: boolean) => {
     if (isPending && !next) return;
@@ -124,6 +128,7 @@ export function CodingAgentConnectDialog({
             <IntegrationProviderLogo
               src={copy.logoSrc}
               alt={copy.label}
+              fill
               className="mb-0 mt-0.5 h-8 w-8"
             />
             <div className="min-w-0">

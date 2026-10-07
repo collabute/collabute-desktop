@@ -926,6 +926,9 @@ export interface CollabuteAPI {
     list: (taskId: string) => Promise<ImplementationListResult>;
     create: (input: CreateImplementationInput) => Promise<ImplementationProposal>;
     approve: (proposalId: string) => Promise<{ id: string; status: string }>;
+    rejectProposal: (
+      proposalId: string
+    ) => Promise<{ id: string; status: string }>;
     cancel: (runId: string) => Promise<{ id: string; status: string }>;
     suggest: (
       taskId: string,

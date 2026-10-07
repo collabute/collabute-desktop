@@ -12,11 +12,12 @@ export const codingAgentKeys = {
     [...codingAgentKeys.all, provider, "status"] as const,
 };
 
+// No "disconnected" placeholder: until the first answer arrives the tile is
+// pending, not "Connect".
 export function useCodingAgentStatus(provider: CodingAgentProvider) {
   return useQuery({
     queryKey: codingAgentKeys.status(provider),
     queryFn: () => window.collabute.codingAgents.getStatus(provider),
-    placeholderData: disconnectedCodingAgentStatus(provider),
     staleTime: 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: true,
@@ -71,6 +72,8 @@ export function useCodingAgentConnections() {
       cursorStatusQuery.data ?? disconnectedCodingAgentStatus("cursor"),
     temboStatus:
       temboStatusQuery.data ?? disconnectedCodingAgentStatus("tembo"),
+    cursorStatusLoading: cursorStatusQuery.isPending,
+    temboStatusLoading: temboStatusQuery.isPending,
     cursorCheckFailed: codingAgentStatusCheckFailed(cursorStatusQuery),
     temboCheckFailed: codingAgentStatusCheckFailed(temboStatusQuery),
     retryCursorStatus: () => void cursorStatusQuery.refetch(),

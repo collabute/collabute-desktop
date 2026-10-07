@@ -100,20 +100,21 @@ export function ImplementationPreview({
               : undefined
           }
           onAccept={
-            panel.canReview ? () => void panel.acceptReview() : undefined
+            panel.canAccept ? () => void panel.acceptReview() : undefined
           }
           onRequestChanges={
-            panel.canReview
-              ? (note) => void panel.requestChanges(note)
+            panel.canRequestChanges
+              ? (note) => panel.requestChanges(note)
               : undefined
           }
           reviewMeta={
-            panel.canReview && panel.review
+            panel.canAccept && panel.review
               ? formatImplementationReviewMeta(panel.review)
               : null
           }
           onOpenSettings={onOpenSettings}
           reviewError={panel.reviewError}
+          acceptUnavailableReason={panel.acceptUnavailableReason}
           busyCancel={panel.busyCancel}
           busyReview={panel.busyReview}
         />
@@ -176,6 +177,11 @@ export function ImplementationPreview({
         primaryLabel={panel.primaryLabel}
         busy={panel.busy}
         fieldsLocked={panel.fieldsLocked}
+        fixedContext={panel.fixedContext}
+        context={panel.lastRunNote}
+        note={panel.proposalNote}
+        instructions={panel.followUpPrompt}
+        onChangeInstructions={panel.setFollowUpPrompt}
         error={panel.error}
         missing={panel.missing}
         onChangeRepo={panel.setRepo}
@@ -188,19 +194,26 @@ export function ImplementationPreview({
   }
 
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <ChatImplementNote>Cancelled</ChatImplementNote>
-      {panel.canUse ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-auto px-0 text-[12px] text-foreground"
-          onClick={panel.openStrip}
-        >
-          {panel.hasPendingApproval ? "Approve" : "Implement"}
-        </Button>
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <ChatImplementNote>Cancelled</ChatImplementNote>
+        {panel.canUse ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-auto px-0 text-[12px] text-foreground"
+            onClick={panel.openStrip}
+          >
+            {panel.hasPendingApproval ? "Approve" : "Implement"}
+          </Button>
+        ) : null}
+      </div>
+      {panel.error ? (
+        <p role="alert" className="mt-1 text-[11px] leading-4 text-destructive">
+          {panel.error}
+        </p>
       ) : null}
-    </div>
+    </>
   );
 }

@@ -10,7 +10,7 @@ import type {
 import {
   canFollowUpImplementation,
   canReviewImplementationStatus,
-  implementationPollDelay,
+  implementationListPollInterval,
   isActiveImplementationStatus,
   isRepoFullName,
   isTerminalImplementationStatus,
@@ -156,14 +156,9 @@ export function useImplementationList(taskId: string | null, enabled = true) {
         latestImplementationRun(query.state.data?.items),
         optimistic
       );
-      if (!latest) return false;
-      if (
-        !latest.id.startsWith("pending:") &&
-        !isActiveImplementationStatus(latest.status)
-      ) {
-        return false;
-      }
-      return implementationPollDelay(latest, Date.now());
+      // Runs under review poll slowly so a GitHub review that requests
+      // changes shows up without a reload.
+      return implementationListPollInterval(latest, Date.now());
     },
     // A hidden window doesn't poll; refetchOnWindowFocus catches up on return.
     refetchIntervalInBackground: false,
@@ -301,6 +296,26 @@ export function useApproveImplementationProposal() {
       queryClient.invalidateQueries({ queryKey: codingAgentKeys.all });
       queryClient.invalidateQueries({
         queryKey: integrationsStatusKeys.snapshot(),
+      });
+    },
+    // A refused approval usually means the proposal moved on (approved or
+    // replaced elsewhere); refetch so the strip shows the real state.
+    onError: (_error, input) => {
+      queryClient.invalidateQueries({
+        queryKey: implementationKeys.list(input.taskId),
+      });
+    },
+  });
+}
+
+export function useRejectImplementationProposal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { proposalId: string; taskId: string }) =>
+      window.collabute.implementations.rejectProposal(input.proposalId),
+    onSettled: (_result, _error, input) => {
+      queryClient.invalidateQueries({
+        queryKey: implementationKeys.list(input.taskId),
       });
     },
   });
