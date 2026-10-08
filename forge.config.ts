@@ -7,6 +7,8 @@ import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-nati
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
+import fs from "node:fs";
+import path from "node:path";
 
 const appleTeamId = process.env.APPLE_TEAM_ID ?? "T5BZXCGCW8";
 const productName = process.env.COLLABUTE_PRODUCT_NAME ?? "Collabute";
@@ -89,6 +91,29 @@ const config: ForgeConfig = {
         "Collabute needs calendar access to detect and sync your upcoming meetings.",
       LSUIElement: false,
     },
+    // extraResource copies by basename, so Koffi's binary lands at
+    // Resources/darwin_<arch>. Koffi only looks in Resources/koffi/darwin_<arch>,
+    // and the installed bundle is signed and root-owned, so move it before
+    // signing instead of copying it at runtime.
+    afterCopyExtraResources: [
+      (buildPath, _electronVersion, platform, arch, callback) => {
+        if (platform !== "darwin") return callback();
+        try {
+          const appDir = fs
+            .readdirSync(buildPath)
+            .find((name) => name.endsWith(".app"));
+          if (!appDir) throw new Error(`No .app bundle in ${buildPath}`);
+          const resources = path.join(buildPath, appDir, "Contents", "Resources");
+          fs.renameSync(
+            path.join(resources, `darwin_${arch}`),
+            path.join(resources, "koffi", `darwin_${arch}`)
+          );
+          callback();
+        } catch (error) {
+          callback(error as Error);
+        }
+      },
+    ],
   },
   rebuildConfig: {},
   makers: [
