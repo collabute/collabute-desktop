@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { clipboard, Notification } from "electron";
+import { backgroundOsascriptArgs } from "../../lib/background-osascript-args";
 import { normalizeDictationText } from "./dictation-text";
 
 const execFileAsync = promisify(execFile);
@@ -24,10 +25,12 @@ export async function pasteDictationText(
   await delay(40);
 
   try {
-    await execFileAsync("/usr/bin/osascript", [
-      "-e",
-      'tell application "System Events" to keystroke "v" using command down',
-    ]);
+    await execFileAsync(
+      "/usr/bin/osascript",
+      backgroundOsascriptArgs(
+        'tell application "System Events" to keystroke "v" using command down'
+      )
+    );
   } catch (error) {
     console.warn("[Dictation] paste keystroke failed", error);
     notifyCopied();

@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { timerRegistry } from "../utils/timer-registry";
+import { backgroundOsascriptArgs } from "../lib/background-osascript-args";
 import {
   evaluateWatchedPresence,
   extractMeetingCode,
@@ -882,9 +883,11 @@ end tell
     }
 
     try {
-      const { stdout } = await execFileAsync("osascript", ["-e", script], {
-        timeout: timeoutMs,
-      });
+      const { stdout } = await execFileAsync(
+        "osascript",
+        backgroundOsascriptArgs(script),
+        { timeout: timeoutMs }
+      );
       return { ok: true, value: stdout.trim() };
     } catch {
       return { ok: false };
