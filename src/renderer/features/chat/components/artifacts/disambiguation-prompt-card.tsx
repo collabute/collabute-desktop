@@ -1,41 +1,44 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  ArrowRight01Icon,
-  CheckmarkCircle01Icon,
-  NineCircleIcon,
-} from "@hugeicons/core-free-icons";
-import { useMemo, useState } from "react";
+import { HelpCircleIcon } from "@hugeicons/core-free-icons";
+import { useMemo, useRef, useState } from "react";
 import type { DisambiguationPromptArtifactData } from "@renderer/features/chat/components/types";
-import { cn } from "@renderer/lib/utils";
-import { Button } from "@renderer/components/ui/button";
+import {
+  ChatCard,
+  ChatCardBody,
+  ChatCardDescription,
+  ChatCardFooter,
+  ChatCardRows,
+  ChatCardTitle,
+  ChatSpinner,
+  StatusPill,
+} from "@renderer/features/chat/components/chat-card";
+import { ActionCardHeader } from "./action-card-states";
 
 interface DisambiguationPromptCardProps {
   data: DisambiguationPromptArtifactData;
   onSelect?: (pendingId: string, optionId: string) => Promise<void>;
 }
 
+/** A choice the agent needs before it can continue: pick a row to answer. */
 export function DisambiguationPromptCard({
   data,
   onSelect,
 }: DisambiguationPromptCardProps) {
-  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(
-    data.options[0]?.id ?? null
-  );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
 
   const expired = useMemo(() => {
     const expiresAt = new Date(data.expiresAt).getTime();
     return Number.isFinite(expiresAt) && expiresAt < Date.now();
   }, [data.expiresAt]);
 
-  const handleContinue = async () => {
-    if (!onSelect || !selectedOptionId || expired) return;
-
+  const choose = async (optionId: string) => {
+    if (!onSelect || expired || inFlightRef.current) return;
+    inFlightRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await onSelect(data.pendingId, selectedOptionId);
+      await onSelect(data.pendingId, optionId);
     } catch (error) {
       setSubmitError(
         error instanceof Error
@@ -43,105 +46,87 @@ export function DisambiguationPromptCard({
           : "Failed to apply selection. Please retry."
       );
     } finally {
+      inFlightRef.current = false;
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="overflow-hidden rounded-[20px] border border-border/70 bg-card/95 shadow-[0_12px_36px_rgba(0,0,0,0.12)]">
-      <div className="border-b border-border/60 px-4 py-3.5">
-        <div className="flex items-start gap-3">
-          <span
-            className={cn(
-              "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border",
-              expired || data.error
-                ? "border-amber-500/25 bg-amber-500/10 text-amber-300"
-                : "border-accent/25 bg-accent/10 text-accent"
-            )}
-          >
-            <HugeiconsIcon
-              icon={expired || data.error ? NineCircleIcon : CheckmarkCircle01Icon}
-              size={16}
-            />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
-              Clarify selection
-            </p>
-            <p className="mt-1 text-sm font-semibold text-foreground">
-              {data.title}
-            </p>
-            {data.description ? (
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {data.description}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-2 px-4 py-3.5">
-        {data.options.map((option, index) => {
-          const selected = selectedOptionId === option.id;
-
-          return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => setSelectedOptionId(option.id)}
-              disabled={expired || submitting}
-              className={cn(
-                "flex w-full items-start gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors",
-                selected
-                  ? "border-accent/35 bg-accent/10"
-                  : "border-border/70 bg-muted/15 hover:border-border hover:bg-muted/25",
-                (expired || submitting) && "cursor-not-allowed opacity-60"
-              )}
-            >
-              <span
-                className={cn(
-                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
-                  selected
-                    ? "border-accent/35 bg-accent/15 text-accent"
-                    : "border-border/60 bg-background/70 text-muted-foreground"
-                )}
+    <ChatCard
+      id={`agent-action-${data.pendingId}`}
+      data-pending-action={!expired ? "true" : undefined}
+      state={expired ? "expired" : submitting ? "running" : "pending"}
+    >
+      <ActionCardHeader
+        header={{ icon: HelpCircleIcon, verb: "Choose one" }}
+        status={
+          expired ? (
+            <StatusPill tone="warning">Expired</StatusPill>
+          ) : submitting ? (
+            <StatusPill tone="running">Working</StatusPill>
+          ) : (
+            <StatusPill tone="pending">Needs a choice</StatusPill>
+          )
+        }
+      />
+      <ChatCardBody>
+        <ChatCardTitle>{data.title}</ChatCardTitle>
+        {data.description ? (
+          <ChatCardDescription>{data.description}</ChatCardDescription>
+        ) : null}
+        <ChatCardRows className="mb-[-14px]">
+          {data.options.map((option) => (
+            <li key={option.id} className="border-b border-border last:border-b-0">
+              <button
+                type="button"
+                onClick={() => void choose(option.id)}
+                disabled={expired || submitting || !onSelect}
+                className="group/option flex w-full items-center gap-3 px-3.5 py-2.5 text-left outline-none [transition:background-color_150ms_ease] hover:bg-chat-inset focus-visible:bg-chat-inset focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {index + 1}
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">
-                  {option.label}
-                </p>
-                {option.description ? (
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    {option.description}
-                  </p>
-                ) : null}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex items-center justify-between gap-3 border-t border-border/60 bg-background/70 px-4 py-3">
-        <div className="text-[11px] text-muted-foreground">
-          {expired
-            ? "This question expired. Ask again if you still need to continue."
-            : "Pick one option to continue the workflow."}
-          {submitError ? (
-            <span className="ml-2 text-destructive">{submitError}</span>
-          ) : null}
-        </div>
-        <Button
-          size="sm"
-          className="rounded-full"
-          onClick={handleContinue}
-          disabled={!selectedOptionId || submitting || expired || !onSelect}
-        >
-          <HugeiconsIcon icon={ArrowRight01Icon} />
-          {submitting ? "Continuing..." : submitError ? "Retry" : "Continue"}
-        </Button>
-      </div>
-    </div>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium leading-5 text-foreground">
+                    {option.label}
+                  </span>
+                  {option.description ? (
+                    <span className="block text-xs leading-4 text-chat-faint">
+                      {option.description}
+                    </span>
+                  ) : null}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-chat-faint opacity-0 [transition:opacity_150ms_ease] group-hover/option:opacity-100 group-focus-visible/option:opacity-100"
+                >
+                  ↵
+                </span>
+              </button>
+            </li>
+          ))}
+        </ChatCardRows>
+      </ChatCardBody>
+      {expired || submitError || submitting ? (
+        <ChatCardFooter
+          hint={
+            expired ? (
+              <p role="alert" className="text-[13px] leading-5 text-warning">
+                This question expired. Ask again if you still need to continue.
+              </p>
+            ) : submitError ? (
+              <p role="alert" className="text-[13px] leading-5 text-destructive">
+                {submitError} Choose an option to try again.
+              </p>
+            ) : (
+              <p
+                role="status"
+                className="flex items-center gap-2 text-[13px] leading-5 text-muted-foreground"
+              >
+                <ChatSpinner />
+                Applying your selection…
+              </p>
+            )
+          }
+        />
+      ) : null}
+    </ChatCard>
   );
 }

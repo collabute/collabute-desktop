@@ -40,7 +40,7 @@ describe("chat action tray artifact suppression", () => {
     ).toBe(false);
   });
 
-  it("promotes a company-brain preview to the confirmation tray", () => {
+  it("keeps a pending company-brain approval inline in the thread", () => {
     expect(
       shouldSuppressInlineChatActionArtifact({
         type: "company_brain_preview",
@@ -54,7 +54,7 @@ describe("chat action tray artifact suppression", () => {
           requiresConfirmation: true,
         },
       })
-    ).toBe(true);
+    ).toBe(false);
   });
 });
 

@@ -1,3 +1,9 @@
+import {
+  ChatCardHeader,
+  ServiceLogo,
+  StatusPill,
+  chatTextareaClass,
+} from "@renderer/features/chat/components/chat-card";
 import { useId } from "react";
 import type { CodingAgentProvider } from "@shared/types";
 import {
@@ -234,21 +240,39 @@ export function ConfirmStrip({
     <section
       aria-busy={busy || undefined}
       aria-labelledby={errorId + "-title"}
-      className="w-full rounded-2xl border border-border bg-card px-4 py-3.5 shadow-[inset_0_1px_0_0_oklch(1_0_0/0.08)]"
+      data-slot="chat-card"
+      data-state={busy ? "running" : "pending"}
+      className="relative w-full overflow-hidden rounded-[14px] border border-border bg-card shadow-chat"
     >
+      {busy ? <span aria-hidden="true" className="chat-card-progress" /> : null}
+      <ChatCardHeader
+        logo={<ServiceLogo provider="github" />}
+        verb="Implement"
+        target="Coding agent"
+        status={
+          blocked ? (
+            <StatusPill tone="warning">Setup needed</StatusPill>
+          ) : busy ? (
+            <StatusPill tone="running">Working</StatusPill>
+          ) : (
+            <StatusPill tone="pending">Needs approval</StatusPill>
+          )
+        }
+      />
+      <div className="px-3.5 pb-3.5 pt-2.5">
       <h2
         id={errorId + "-title"}
-        className="text-pretty text-[15px] font-semibold leading-5 text-foreground"
+        className="text-pretty text-[15px] font-medium leading-[22px] text-foreground"
       >
         {title}
       </h2>
       {showSummary ? (
-        <p className="mt-1.5 text-pretty text-[13px] leading-5 text-foreground/80">
+        <p className="mt-1 text-pretty text-[13px] leading-5 text-muted-foreground">
           {workSummary}
         </p>
       ) : null}
       {showConsequence ? (
-        <p className="mt-1 text-[12px] leading-4 text-muted-foreground">
+        <p className="mt-1 text-xs leading-4 text-chat-faint">
           {consequenceText}
         </p>
       ) : null}
@@ -285,7 +309,7 @@ export function ConfirmStrip({
           ) : null}
         </div>
       ) : (
-        <div className="mt-3 border-t border-border/70 pt-3">
+        <div className="-mx-3.5 -mb-3.5 mt-3 border-t border-border bg-chat-inset px-3.5 py-2.5">
           {onChangeInstructions ? (
             <div className="mb-3 space-y-1">
               <label
@@ -308,7 +332,7 @@ export function ConfirmStrip({
                 maxLength={IMPLEMENTATION_PROMPT_MAX_LENGTH}
                 rows={3}
                 placeholder="Describe what to fix or add. The agent also sees the task and the pull request."
-                className="min-h-16 resize-y px-2 py-1.5 text-[12px] leading-4"
+                className={chatTextareaClass}
               />
             </div>
           ) : null}
@@ -394,14 +418,20 @@ export function ConfirmStrip({
                   type="button"
                   variant="ghost"
                   size="xs"
-                  className="h-auto px-1 text-muted-foreground"
+                  className="h-[30px] px-3 text-[13px] text-muted-foreground"
                   disabled={busy}
                   onClick={onCancel}
                 >
                   {secondaryLabel}
                 </Button>
               ) : null}
-              <Button type="button" size="sm" disabled={!canConfirm} onClick={submit}>
+              <Button
+                type="button"
+                size="sm"
+                className="h-[30px] px-3 text-[13px]"
+                disabled={!canConfirm}
+                onClick={submit}
+              >
                 {busy
                   ? primaryLabel === "Approve"
                     ? "Approving…"
@@ -430,6 +460,7 @@ export function ConfirmStrip({
           {error ?? (repoLooksWrong ? "Enter owner/name." : shownBranchesError)}
         </p>
       ) : null}
+      </div>
     </section>
   );
 }

@@ -29,7 +29,11 @@ import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
-import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
+import {
+  getLatestPendingChatAction,
+  getPendingChatActions,
+} from "@renderer/features/chat/components/action-tray";
+import { ChatPendingBar } from "@renderer/features/chat/components/chat-pending-bar";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import {
   IntegrationMentionChipGroup,
@@ -1345,6 +1349,10 @@ export const MeetingDetail = memo(
       () => getLatestPendingChatAction(chatMessages),
       [chatMessages]
     );
+    const meetingPendingActions = useMemo(
+      () => getPendingChatActions(chatMessages),
+      [chatMessages]
+    );
     const meetingFollowUpSuggestions = useMemo(
       () =>
         selectVisibleFollowUpSuggestions({
@@ -2587,10 +2595,14 @@ export const MeetingDetail = memo(
               prefillNonce={askQuote.nonce}
               topContent={
                 activeTab === "ai" ? (
-                  <FollowUpChips
-                    suggestions={meetingFollowUpSuggestions}
-                    onSelect={handleMeetingFollowUp}
-                  />
+                  meetingPendingActions.length > 0 ? (
+                    <ChatPendingBar actions={meetingPendingActions} />
+                  ) : (
+                    <FollowUpChips
+                      suggestions={meetingFollowUpSuggestions}
+                      onSelect={handleMeetingFollowUp}
+                    />
+                  )
                 ) : null
               }
             />

@@ -1,9 +1,14 @@
+import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckmarkCircle01Icon, SquareArrowUp01Icon } from "@hugeicons/core-free-icons";
-import { motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
-import { Card, CardContent } from "@renderer/components/ui/card";
 import { Button } from "@renderer/components/ui/button";
+import {
+  ChatCardLink,
+  ChatCardMeta,
+  ChatCardRow,
+  ChatCardRows,
+} from "@renderer/features/chat/components/chat-card";
+import { ActionStateCard, type ActionHeaderInfo } from "./action-card-states";
 
 interface TaskInfo {
   key?: string;
@@ -26,22 +31,26 @@ interface TaskSuccessCardProps {
   created?: number;
   failed?: number;
   subtitle?: string;
+  header?: ActionHeaderInfo;
   onRetryFailed?: (failedTitles: string[]) => void;
 }
 
 function formatDueDate(d?: string): string {
   if (!d) return "";
-  try {
-    const dte = new Date(d);
-    return dte.toLocaleDateString(undefined, {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  } catch {
-    return "";
-  }
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
+
+const ACTION_VERB = {
+  create: "Create issue",
+  update: "Update issue",
+  assign: "Assign issue",
+} as const;
 
 export function TaskSuccessCard({
   action,
@@ -50,6 +59,7 @@ export function TaskSuccessCard({
   created = 0,
   failed = 0,
   subtitle,
+  header,
   onRetryFailed,
 }: TaskSuccessCardProps) {
   const isBulk = tasks && tasks.length > 0;
@@ -60,152 +70,102 @@ export function TaskSuccessCard({
     .map((t) => t.title ?? "Task")
     .filter(Boolean);
 
-  const openLinear = (url: string) => {
-    window.collabute.shell.openExternal(url);
-  };
-
   if (isBulk) {
+    const firstUrl = successTasks.find((t) => t.task?.url)?.task?.url;
     return (
-      <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
-        <Card
-          className={cn(
-            "border py-0 overflow-hidden",
-            isPartialSuccess
-              ? "border-warning/30 bg-warning/10"
-              : "border-success/30 bg-success/10"
-          )}
-        >
-          <CardContent className="p-4 space-y-2">
-            <div
-              className={cn(
-                "flex items-center gap-2 text-xs font-medium",
-                isPartialSuccess ? "text-warning" : "text-success"
-              )}
-            >
-              <HugeiconsIcon icon={CheckmarkCircle01Icon} className="shrink-0" />
-              <span>
-                {isPartialSuccess
-                  ? `${created} of ${created + failed} tasks created`
-                  : `${successTasks.length} task${successTasks.length !== 1 ? "s" : ""} created`}
-              </span>
-            </div>
-            {subtitle && (
-              <p className="text-xs text-muted-foreground">{subtitle}</p>
-            )}
-            <div className="space-y-1.5">
-              {tasks!.map((t, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-2 text-xs text-foreground"
-                >
-                  {t.success ? (
-                    <>
-                      <span className="text-success shrink-0">✓</span>
-                      <span className="truncate flex-1">
-                        {t.task?.key && `${t.task.key}: `}
-                        {t.task?.title ?? t.title ?? "Task"}
-                      </span>
-                      {t.task?.url && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => openLinear(t.task!.url!)}
-                          className="shrink-0 h-6 px-1.5 text-success"
-                        >
-                          {t.task.key ?? "View"}
-                          <HugeiconsIcon icon={SquareArrowUp01Icon} />
-                        </Button>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-destructive shrink-0">✗</span>
-                      <span className="truncate flex-1">
-                        {t.title ?? "Task"} {t.error && `- ${t.error}`}
-                      </span>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2 pt-1">
-              {successTasks.length > 0 &&
-                successTasks.some((t) => t.task?.url) && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => openLinear(successTasks[0].task!.url!)}
-                    className="text-success"
-                  >
-                    View in Linear
-                    <HugeiconsIcon icon={SquareArrowUp01Icon} />
-                  </Button>
+      <ActionStateCard
+        header={
+          header ?? {
+            provider: "linear",
+            verb: `Create ${tasks!.length} issues`,
+            target: "Linear",
+          }
+        }
+        state="succeeded"
+        message={
+          isPartialSuccess
+            ? `${created} of ${created + failed} tasks created`
+            : `${successTasks.length} task${successTasks.length !== 1 ? "s" : ""} created`
+        }
+        detail={subtitle}
+        actions={
+          <>
+            {firstUrl ? (
+              <ChatCardLink href={firstUrl}>View in Linear</ChatCardLink>
+            ) : null}
+            {isPartialSuccess && failedTitles.length > 0 && onRetryFailed ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-[30px] px-3"
+                onClick={() => onRetryFailed(failedTitles)}
+              >
+                Retry failed
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <ChatCardRows className="mb-[-14px] mt-0 border-t-0">
+          {tasks!.map((t, index) => (
+            <ChatCardRow key={`${t.task?.key ?? t.title ?? "task"}-${index}`}>
+              <HugeiconsIcon
+                icon={t.success ? Tick02Icon : AlertCircleIcon}
+                aria-hidden="true"
+                className={cn(
+                  "size-4 shrink-0",
+                  t.success ? "text-success" : "text-destructive"
                 )}
-              {isPartialSuccess && failedTitles.length > 0 && onRetryFailed && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => onRetryFailed(failedTitles)}
-                  className="text-warning"
-                >
-                  Retry failed
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </motion.div>
+              />
+              {t.task?.key ? (
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                  {t.task.key}
+                </span>
+              ) : null}
+              <span className="min-w-0 flex-1 truncate text-foreground">
+                {t.task?.title ?? t.title ?? "Task"}
+              </span>
+              {t.error ? (
+                <span className="min-w-0 max-w-[45%] truncate text-xs text-destructive">
+                  {t.error}
+                </span>
+              ) : null}
+            </ChatCardRow>
+          ))}
+        </ChatCardRows>
+      </ActionStateCard>
     );
   }
 
   if (task) {
     const meta: string[] = [];
-    const d = formatDueDate(task.dueDate);
-    if (d) meta.push(`Due: ${d}`);
-    if (task.assignee) meta.push(`Assigned: ${task.assignee}`);
+    const due = formatDueDate(task.dueDate);
+    if (due) meta.push(`Due ${due}`);
+    if (task.assignee) meta.push(task.assignee);
 
     return (
-      <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
-        <Card className="border-success/30 bg-success/10 border py-0 overflow-hidden">
-          <CardContent className="p-4 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-medium text-success">
-              <HugeiconsIcon icon={CheckmarkCircle01Icon} className="shrink-0" />
-              <span>
-                {action === "create"
-                  ? "Task created"
-                  : action === "update"
-                    ? "Task updated"
-                    : "Task assigned"}
-              </span>
-            </div>
-            {subtitle && (
-              <p className="text-xs text-muted-foreground">{subtitle}</p>
-            )}
-            <div className="text-sm">
-              <p className="font-medium text-foreground">
-                {task.key && `${task.key}: `}
-                {task.title ?? "Task"}
-              </p>
-              {meta.length > 0 && (
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {meta.join("  │  ")}
-                </p>
-              )}
-            </div>
-            {task.url && (
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => openLinear(task.url!)}
-                className="text-success"
-              >
-                View in Linear
-                <HugeiconsIcon icon={SquareArrowUp01Icon} />
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      </motion.div>
+      <ActionStateCard
+        header={
+          header ?? { provider: "linear", verb: ACTION_VERB[action], target: "Linear" }
+        }
+        state="succeeded"
+        title={task.title ?? "Task"}
+        message={
+          action === "create"
+            ? `Created${task.key ? ` ${task.key}` : ""} in Linear`
+            : action === "update"
+              ? `Updated${task.key ? ` ${task.key}` : ""}`
+              : `Assigned${task.key ? ` ${task.key}` : ""}`
+        }
+        detail={subtitle}
+        actions={
+          task.url ? <ChatCardLink href={task.url}>View in Linear</ChatCardLink> : null
+        }
+      >
+        {meta.length > 0 ? (
+          <ChatCardMeta className="mt-0.5">{meta.join(" · ")}</ChatCardMeta>
+        ) : null}
+      </ActionStateCard>
     );
   }
 

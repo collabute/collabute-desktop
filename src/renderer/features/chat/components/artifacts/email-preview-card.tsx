@@ -1,28 +1,22 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
-import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { useState, useRef } from "react";
 import type { EmailPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
 import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
-import { cn } from "@renderer/lib/utils";
 import { TaskExecutionProgress } from "./task-execution-progress";
-import { EmailSuccessCard } from "./email-success-card";
+import { EMAIL_HEADER, EmailSuccessCard } from "./email-success-card";
 import { EmailErrorCard } from "./email-error-card";
 import { EmailCancelledCard } from "./email-cancelled-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
-import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
-import { Card, CardContent } from "@renderer/components/ui/card";
-import { Button } from "@renderer/components/ui/button";
+import { ApprovalCard } from "./approval-card";
+import {
+  ChatField,
+  ChatFieldGrid,
+  chatInputClass,
+  chatTextareaClass,
+} from "@renderer/features/chat/components/chat-card";
 import { Input } from "@renderer/components/ui/input";
 
 interface EmailPreviewCardProps {
   data: EmailPreviewArtifactData;
-  autoSubmitNonce?: number;
-  autoCancelNonce?: number;
-  embeddedInTray?: boolean;
-  onStateChange?: (
-    state: "pending" | "executing" | "done" | "cancelled" | "failed"
-  ) => void;
   onConfirm: (
     pendingId: string,
     confirmed: boolean,
@@ -42,10 +36,6 @@ interface EmailPreviewCardProps {
 
 export function EmailPreviewCard({
   data,
-  autoSubmitNonce = 0,
-  autoCancelNonce = 0,
-  embeddedInTray = false,
-  onStateChange,
   onConfirm,
   onConnectIntegration,
   onSkipConnect,
@@ -109,28 +99,10 @@ export function EmailPreviewCard({
   const handleCancelRef = useRef(handleCancel);
   handleConfirmRef.current = handleConfirm;
   handleCancelRef.current = handleCancel;
-  useEffect(() => {
-    onStateChange?.(state);
-  }, [onStateChange, state]);
 
-  useEffect(() => {
-    if (!autoSubmitNonce || state !== "pending") return;
-    void handleConfirmRef.current();
-  }, [autoSubmitNonce, state]);
 
-  useEffect(() => {
-    if (!autoCancelNonce || state !== "pending") return;
-    void handleCancelRef.current();
-  }, [autoCancelNonce, state]);
 
-  useConfirmationHotkeys(
-    state === "pending",
-    () => {
-      if (!editTo.trim() || !editSubject.trim() || !editBody.trim()) return;
-      handleConfirmRef.current();
-    },
-    () => handleCancelRef.current()
-  );
+  const [editing, setEditing] = useState(false);
 
   if (data.error) {
     return <EmailErrorCard message={data.error} />;
@@ -161,7 +133,13 @@ export function EmailPreviewCard({
   }
 
   if (state === "executing") {
-    return <TaskExecutionProgress message="Sending email..." />;
+    return (
+      <TaskExecutionProgress
+        header={EMAIL_HEADER}
+        title={editSubject || undefined}
+        message="Sending email..."
+      />
+    );
   }
 
   if (state === "done") {
@@ -177,108 +155,82 @@ export function EmailPreviewCard({
   }
 
   if (state === "cancelled") {
-    return <EmailCancelledCard />;
+    return <EmailCancelledCard title={editSubject || undefined} />;
   }
 
+  const recipients = parseEmails(editTo);
+
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <Card className="border-border py-0 overflow-hidden">
-        <CardContent className="p-4 space-y-3">
-          <div className="space-y-2">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                To
-              </label>
-              <Input
-                value={editTo}
-                onChange={(e) => setEditTo(e.target.value)}
-                placeholder="email@example.com, other@example.com"
-                className="h-7"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Subject
-              </label>
-              <Input
-                value={editSubject}
-                onChange={(e) => setEditSubject(e.target.value)}
-                placeholder="Email subject"
-                className="h-7"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Body
-              </label>
-              <textarea
-                value={editBody}
-                onChange={(e) => setEditBody(e.target.value)}
-                placeholder="Email body..."
-                rows={4}
-                className={cn(
-                  "w-full px-2.5 py-1.5 text-xs rounded-[var(--radius)] border border-border bg-transparent",
-                  "focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground resize-none"
-                )}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                CC (optional)
-              </label>
-              <Input
-                value={editCc}
-                onChange={(e) => setEditCc(e.target.value)}
-                placeholder="cc@example.com"
-                className="h-7"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                BCC (optional)
-              </label>
-              <Input
-                value={editBcc}
-                onChange={(e) => setEditBcc(e.target.value)}
-                placeholder="bcc@example.com"
-                className="h-7"
-              />
-            </div>
-          </div>
-
-          {error && <p className="text-xs text-destructive">{error}</p>}
-
-          {!embeddedInTray ? (
-            <div className="flex gap-2 pt-1">
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleConfirm}
-              disabled={
-                state !== "pending" ||
-                !editTo.trim() ||
-                !editSubject.trim() ||
-                !editBody.trim()
-              }
-              className="flex-1"
-            >
-              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
-              Send
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCancel}
-              disabled={state !== "pending"}
-              className="flex-1"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} />
-              Cancel
-            </Button>
-          </div>
-          ) : null}
-        </CardContent>
-      </Card>
-    </motion.div>
+    <ApprovalCard
+      header={EMAIL_HEADER}
+      pendingId={data.pendingId}
+      title={editSubject.trim() || "No subject"}
+      description={
+        recipients.length > 0
+          ? `To ${recipients.slice(0, 3).join(", ")}${recipients.length > 3 ? ` +${recipients.length - 3}` : ""}`
+          : "Add at least one recipient"
+      }
+      editing={editing}
+      onToggleEdit={() => setEditing((current) => !current)}
+      error={error}
+      approveLabel="Send email"
+      approveDisabled={
+        state !== "pending" || !editTo.trim() || !editSubject.trim() || !editBody.trim()
+      }
+      busy={state !== "pending"}
+      onApprove={() => void handleConfirm()}
+      onCancel={() => void handleCancel()}
+      editor={
+        <ChatFieldGrid>
+          <ChatField label="To" full>
+            <Input
+              value={editTo}
+              onChange={(e) => setEditTo(e.target.value)}
+              placeholder="email@example.com, other@example.com"
+              className={chatInputClass}
+            />
+          </ChatField>
+          <ChatField label="Subject" full>
+            <Input
+              value={editSubject}
+              onChange={(e) => setEditSubject(e.target.value)}
+              placeholder="Email subject"
+              className={chatInputClass}
+            />
+          </ChatField>
+          <ChatField label="Body" full>
+            <textarea
+              value={editBody}
+              onChange={(e) => setEditBody(e.target.value)}
+              placeholder="Email body..."
+              rows={5}
+              className={chatTextareaClass}
+            />
+          </ChatField>
+          <ChatField label="CC">
+            <Input
+              value={editCc}
+              onChange={(e) => setEditCc(e.target.value)}
+              placeholder="cc@example.com"
+              className={chatInputClass}
+            />
+          </ChatField>
+          <ChatField label="BCC">
+            <Input
+              value={editBcc}
+              onChange={(e) => setEditBcc(e.target.value)}
+              placeholder="bcc@example.com"
+              className={chatInputClass}
+            />
+          </ChatField>
+        </ChatFieldGrid>
+      }
+    >
+      {!editing && editBody.trim() ? (
+        <p className="mt-2 line-clamp-4 whitespace-pre-line text-[13px] leading-5 text-muted-foreground">
+          {editBody.trim()}
+        </p>
+      ) : null}
+    </ApprovalCard>
   );
 }

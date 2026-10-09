@@ -20,7 +20,11 @@ import { useTaskChat } from "@renderer/features/tasks/hooks/use-task-chat";
 import { cn } from "@renderer/lib/utils";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
-import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
+import {
+  getLatestPendingChatAction,
+  getPendingChatActions,
+} from "@renderer/features/chat/components/action-tray";
+import { ChatPendingBar } from "@renderer/features/chat/components/chat-pending-bar";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import { useIntegrationConnectAction } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import {
@@ -146,6 +150,10 @@ export const TaskAIStrip = memo(function TaskAIStrip({
     () => getLatestPendingChatAction(messages),
     [messages]
   );
+  const pendingActions = useMemo(
+    () => getPendingChatActions(messages),
+    [messages]
+  );
   const followUpSuggestions = useMemo(
     () =>
       selectVisibleFollowUpSuggestions({
@@ -228,7 +236,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
                     transition={MOTION.transition}
                     className="flex justify-end"
                   >
-                    <div className="max-w-[85%] rounded-[24px] rounded-br-lg bg-accent px-4 py-2.5 text-[14px] leading-[22px] tracking-[-0.25px] text-accent-foreground">
+                    <div className="max-w-[85%] rounded-[20px] rounded-br-md bg-chat-raised px-3.5 py-2 text-[14px] leading-[22px] text-foreground">
                       {msg.integrationMentions && (
                         <IntegrationMentionChipGroup
                           mentions={msg.integrationMentions}
@@ -279,7 +287,9 @@ export const TaskAIStrip = memo(function TaskAIStrip({
 
       {/* ── Floating input island ──────────────────────────── */}
       <div className="shrink-0 p-3">
-        {hasChat ? (
+        {hasChat && pendingActions.length > 0 ? (
+          <ChatPendingBar actions={pendingActions} />
+        ) : hasChat ? (
           <FollowUpChips
             suggestions={followUpSuggestions}
             onSelect={handleSend}

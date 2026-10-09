@@ -40,7 +40,7 @@ export const bubbleContentVariants = cva(
   {
     variants: {
       surface: {
-        user: "rounded-[24px] rounded-br-lg bg-accent px-4 py-2.5 text-[14px] leading-[22px] tracking-[-0.25px] text-accent-foreground shadow-sm",
+        user: "rounded-[20px] rounded-br-md bg-chat-raised px-3.5 py-2 text-[14px] leading-[22px] text-foreground",
         assistant:
           "w-full overflow-visible rounded-2xl rounded-bl-md border border-border/45 bg-muted/40 px-3.5 py-2.5 text-[13px] leading-relaxed text-foreground [&_.chat-markdown]:min-w-0",
         caption:
