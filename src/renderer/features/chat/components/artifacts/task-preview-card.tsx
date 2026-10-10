@@ -1,14 +1,6 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  ArrowRight01Icon,
-  Cancel01Icon,
-  CheckmarkCircle01Icon,
-} from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import type { LinearTeamMember, NormalizedTaskStatus } from "@shared/types";
 import type { TaskPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
-import { cn } from "@renderer/lib/utils";
 import {
   getChangedFieldLabels,
   getMemberByValue,
@@ -25,18 +17,17 @@ import { TaskExecutionProgress } from "./task-execution-progress";
 import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
 import { TaskCancelledCard } from "./task-cancelled-card";
+import { ApprovalCard } from "./approval-card";
+import type { ActionHeaderInfo } from "./action-card-states";
 import {
-  AssigneeChip,
-  DescriptionChip,
-  DueDateChip,
-  LinearMetaChip,
-  LinearReviewCard,
-  LinearReviewHeader,
-  PriorityChip,
-  StatusChip,
-  WarningChip,
-} from "./linear-review-primitives";
-import { Button } from "@renderer/components/ui/button";
+  ChatField,
+  ChatFieldGrid,
+  PropChip,
+  PropList,
+  chatInputClass,
+  chatTextareaClass,
+} from "@renderer/features/chat/components/chat-card";
+import { humanizeEnum } from "@renderer/features/chat/lib/humanize-enum";
 import { Input } from "@renderer/components/ui/input";
 import { DatePicker } from "@renderer/components/ui/date-picker";
 import { LinearAssigneePicker } from "@renderer/features/tasks/components/linear-assignee-picker";
@@ -117,12 +108,6 @@ function getFallbackAssigneeLabel(data: TaskPreviewArtifactData): string | undef
 interface TaskPreviewCardProps {
   data: TaskPreviewArtifactData;
   teamMembers?: LinearTeamMember[];
-  autoSubmitNonce?: number;
-  autoCancelNonce?: number;
-  embeddedInTray?: boolean;
-  onStateChange?: (
-    state: "pending" | "executing" | "done" | "cancelled" | "failed"
-  ) => void;
   onConfirm: (
     pendingId: string,
     confirmed: boolean,
@@ -144,17 +129,11 @@ const EMPTY_TEAM_MEMBERS: LinearTeamMember[] = [];
 export function TaskPreviewCard({
   data,
   teamMembers = EMPTY_TEAM_MEMBERS,
-  autoSubmitNonce = 0,
-  autoCancelNonce = 0,
-  embeddedInTray = false,
-  onStateChange,
   onConfirm,
   onConnectIntegration,
 }: TaskPreviewCardProps) {
   const [localError, setLocalError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const autoSubmitHandledRef = useRef(0);
-  const autoCancelHandledRef = useRef(0);
   const [editTitle, setEditTitle] = useState(data.task?.title ?? "");
   const [editDescription, setEditDescription] = useState(
     data.task?.description ??
@@ -212,13 +191,8 @@ export function TaskPreviewCard({
     [data.action, data.currentValues, data.proposedChanges]
   );
 
-  useEffect(() => {
-    onStateChange?.(state);
-  }, [onStateChange, state]);
 
   useEffect(() => {
-    autoSubmitHandledRef.current = 0;
-    autoCancelHandledRef.current = 0;
     setLocalError(null);
     setExpanded(false);
     setEditTitle(data.task?.title ?? (typeof data.proposedChanges?.title === "string" ? data.proposedChanges.title : typeof data.currentValues?.title === "string" ? data.currentValues.title : ""));
@@ -331,34 +305,47 @@ export function TaskPreviewCard({
   const handleCancelRef = useRef(handleCancel);
   handleCancelRef.current = handleCancel;
 
-  useEffect(() => {
-    if (
-      !autoSubmitNonce ||
-      state !== "pending" ||
-      autoSubmitHandledRef.current === autoSubmitNonce
-    ) {
-      return;
-    }
-    autoSubmitHandledRef.current = autoSubmitNonce;
-    void handleConfirmRef.current();
-  }, [autoSubmitNonce, state]);
 
-  useEffect(() => {
-    if (
-      !autoCancelNonce ||
-      state !== "pending" ||
-      autoCancelHandledRef.current === autoCancelNonce
-    ) {
-      return;
-    }
-    autoCancelHandledRef.current = autoCancelNonce;
-    void handleCancelRef.current();
-  }, [autoCancelNonce, state]);
+
+  const header: ActionHeaderInfo = {
+    provider: "linear",
+    verb:
+      data.action === "create"
+        ? "Create issue"
+        : data.action === "assign"
+          ? "Assign issue"
+          : "Update issue",
+    target: data.taskIdentifier ? `Linear · ${data.taskIdentifier}` : "Linear",
+  };
+  const connectLinear = onConnectIntegration
+    ? () =>
+        onConnectIntegration("linear", {
+          type: "connect_prompt",
+          notConnected: true,
+          integrationType: "linear",
+          integrationName: "Linear",
+          message:
+            "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+        })
+    : undefined;
+
+  const title =
+    editTitle.trim() ||
+    data.task?.title ||
+    (typeof data.proposedChanges?.title === "string"
+      ? data.proposedChanges.title
+      : undefined) ||
+    (typeof data.currentValues?.title === "string"
+      ? data.currentValues.title
+      : undefined) ||
+    data.taskIdentifier ||
+    "Untitled task";
 
   if (data.error) {
     const parsed = parseTaskError(data.error);
     return (
       <TaskErrorCard
+        header={header}
         kind={parsed.kind}
         message={parsed.message}
         taskIdentifier={parsed.taskIdentifier}
@@ -369,28 +356,15 @@ export function TaskPreviewCard({
 
   if (data.notConnected) {
     return (
-      <TaskErrorCard
-        kind="not_connected"
-        onConnectLinear={
-          onConnectIntegration
-            ? () =>
-                onConnectIntegration("linear", {
-                  type: "connect_prompt",
-                  notConnected: true,
-                  integrationType: "linear",
-                  integrationName: "Linear",
-                  message:
-                    "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
-                })
-            : undefined
-        }
-      />
+      <TaskErrorCard header={header} kind="not_connected" onConnectLinear={connectLinear} />
     );
   }
 
   if (state === "executing") {
     return (
       <TaskExecutionProgress
+        header={header}
+        title={title}
         message={
           data.action === "create"
             ? "Creating task in Linear..."
@@ -416,44 +390,27 @@ export function TaskPreviewCard({
 
     return (
       <TaskSuccessCard
+        header={header}
         action={data.action}
         task={
           task
             ? {
                 key: task.key,
-                title: task.title,
+                title: task.title ?? title,
                 url: task.url,
                 priority: task.priority,
                 dueDate: task.dueDate,
                 assignee: task.assignee,
               }
-            : undefined
+            : { title }
         }
       />
     );
   }
 
   if (state === "cancelled") {
-    return <TaskCancelledCard />;
+    return <TaskCancelledCard header={header} title={title} />;
   }
-
-  const title =
-    editTitle.trim() ||
-    data.task?.title ||
-    (typeof data.proposedChanges?.title === "string"
-      ? data.proposedChanges.title
-      : undefined) ||
-    (typeof data.currentValues?.title === "string"
-      ? data.currentValues.title
-      : undefined) ||
-    data.taskIdentifier ||
-    "Untitled task";
-  const subtitle =
-    data.action === "create"
-      ? "Create"
-      : data.action === "assign"
-        ? "Assignment"
-        : "Update";
 
   const assigneeLabel =
     selectedAssignee?.displayName ??
@@ -476,275 +433,168 @@ export function TaskPreviewCard({
           };
         })
       : [];
+  const dueLabel = editDueDate ? formatDiffValue(toDueDateTimestamp(editDueDate)) : null;
 
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-      <LinearReviewCard>
-        {!embeddedInTray ? (
-          <LinearReviewHeader
-            eyebrow={`Linear ${subtitle}`}
-            title={
-              data.action === "create"
-                ? "Review task before creating"
-                : data.action === "assign"
-                  ? "Review assignment"
-                  : "Review task changes"
-            }
-            description={
-              data.action === "create"
-                ? "Compact summary first, with the editable fields tucked below."
-                : "Check the proposed changes and adjust the draft before approving."
-            }
-            trailing={<LinearMetaChip tone="accent">Linear</LinearMetaChip>}
-          />
-        ) : null}
-
-        <div className="space-y-3 px-4 py-3.5">
-          {parsedError ? (
-            <TaskErrorCard
-              kind={parsedError.kind}
-              message={parsedError.message}
-              taskIdentifier={parsedError.taskIdentifier}
-              userEmail={parsedError.userEmail}
-              onConnectLinear={
-                onConnectIntegration
-                  ? () =>
-                      onConnectIntegration("linear", {
-                        type: "connect_prompt",
-                        notConnected: true,
-                        integrationType: "linear",
-                        integrationName: "Linear",
-                        message:
-                          "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
-                      })
-                  : undefined
-              }
-            />
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => setExpanded((current) => !current)}
-            className="group flex w-full items-start gap-3 rounded-2xl border border-border/70 bg-muted/15 px-3.5 py-3 text-left transition-colors hover:border-border hover:bg-muted/25"
-          >
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/70 text-muted-foreground">
-              <HugeiconsIcon
-                icon={ArrowRight01Icon}
-                size={14}
-                className={cn(
-                  "transition-transform",
-                  expanded ? "rotate-90" : "rotate-0"
-                )}
+    <ApprovalCard
+      header={header}
+      pendingId={data.pendingId}
+      title={title}
+      description={
+        assigneeLabel
+          ? `${data.action === "assign" ? "Assign to" : "Assignee"} · ${assigneeLabel}`
+          : undefined
+      }
+      editing={expanded}
+      onToggleEdit={() => setExpanded((current) => !current)}
+      error={
+        parsedError ? (
+          <span>
+            {parsedError.message}
+            {parsedError.kind === "not_connected" && connectLinear ? (
+              <button
+                type="button"
+                onClick={connectLinear}
+                className="ml-1.5 font-medium text-foreground underline underline-offset-2"
+              >
+                Connect Linear
+              </button>
+            ) : null}
+          </span>
+        ) : null
+      }
+      approveLabel={
+        data.action === "create"
+          ? "Create task"
+          : data.action === "assign"
+            ? "Approve assignment"
+            : "Approve changes"
+      }
+      approveDisabled={state !== "pending" || Boolean(validationMessage)}
+      busy={state !== "pending"}
+      onApprove={() => void handleConfirm()}
+      onCancel={() => void handleCancel()}
+      editor={
+        <ChatFieldGrid>
+          {data.action !== "assign" ? (
+            <ChatField label="Title" full>
+              <Input
+                value={editTitle}
+                onChange={(event) => setEditTitle(event.target.value)}
+                placeholder="Task title"
+                className={chatInputClass}
               />
-            </span>
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  {data.taskIdentifier ? (
-                    <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
-                      {data.taskIdentifier}
-                    </p>
-                  ) : null}
-                  <p className="truncate text-sm font-semibold text-foreground">
-                    {title}
-                  </p>
-                </div>
-                <AssigneeChip
-                  name={assigneeLabel}
-                  email={selectedAssignee?.email}
-                  avatarUrl={selectedAssignee?.avatarUrl}
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {changedFields.map((field) => (
-                  <LinearMetaChip key={field} tone="accent">
-                    {field}
-                  </LinearMetaChip>
-                ))}
-                <PriorityChip priority={editPriority} />
-                {data.action === "update" ? <StatusChip status={editStatus} /> : null}
-                <DueDateChip dueDate={editDueDate} />
-                <DescriptionChip hasDescription={Boolean(editDescription.trim())} />
-                {validationMessage ? (
-                  <WarningChip>{validationMessage}</WarningChip>
-                ) : null}
-              </div>
-            </div>
-          </button>
-
-          {expanded ? (
-            <div className="space-y-3 rounded-2xl border border-border/70 bg-background/40 p-3.5">
-              {diffRows.length > 0 ? (
-                <div className="space-y-2 rounded-[18px] border border-border/70 bg-muted/20 p-3">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
-                    Current vs proposed
-                  </p>
-                  <div className="space-y-2">
-                    {diffRows.map((row) => (
-                      <div
-                        key={row.label}
-                        className="grid gap-2 rounded-xl border border-border/60 bg-background/80 px-3 py-2 text-xs sm:grid-cols-[120px_1fr_1fr]"
-                      >
-                        <span className="font-medium text-foreground/80">
-                          {row.label}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {formatDiffValue(row.current)}
-                        </span>
-                        <span className="text-foreground">
-                          {formatDiffValue(row.next)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {data.action !== "assign" ? (
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-muted-foreground">
-                    Title
-                  </label>
-                  <Input
-                    value={editTitle}
-                    onChange={(event) => setEditTitle(event.target.value)}
-                    placeholder="Task title"
-                    className="h-10 rounded-xl border-border/70 bg-background/80"
-                  />
-                </div>
-              ) : null}
-
-              {data.action !== "assign" ? (
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-muted-foreground">
-                    Description
-                  </label>
-                  <Textarea
-                    value={editDescription}
-                    onChange={(event) => setEditDescription(event.target.value)}
-                    placeholder="Optional context for the task"
-                    className="min-h-[104px] rounded-xl border-border/70 bg-background/80"
-                  />
-                </div>
-              ) : null}
-
-              <div
-                className={cn(
-                  "grid gap-3",
-                  data.action === "assign" ? "sm:grid-cols-1" : "sm:grid-cols-2"
-                )}
-              >
-                {data.action !== "assign" ? (
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-muted-foreground">
-                      Priority
-                    </label>
-                    <Select value={editPriority} onValueChange={setEditPriority}>
-                      <SelectTrigger className="h-10 rounded-xl border-border/70 bg-background/80">
-                        <SelectValue placeholder="Select priority" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LINEAR_PRIORITY_OPTIONS.map((priority) => (
-                          <SelectItem key={priority} value={priority}>
-                            {priority}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
-
-                {data.action === "update" ? (
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-muted-foreground">
-                      Status
-                    </label>
-                    <Select
-                      value={editStatus}
-                      onValueChange={(value) =>
-                        setEditStatus(value as NormalizedTaskStatus)
-                      }
-                    >
-                      <SelectTrigger className="h-10 rounded-xl border-border/70 bg-background/80">
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LINEAR_STATUS_OPTIONS.map((status) => (
-                          <SelectItem key={status} value={status}>
-                            {status.replaceAll("_", " ")}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-muted-foreground">
-                    Due date
-                  </label>
-                  <DatePicker
-                    value={editDueDate}
-                    onChange={setEditDueDate}
-                    onClear={() => setEditDueDate("")}
-                    className="h-10 rounded-xl border-border/70 bg-background/80 text-sm"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-muted-foreground">
-                    Assignee
-                  </label>
-                  <div className="rounded-xl border border-border/70 bg-background/80">
-                    <LinearAssigneePicker
-                      members={teamMembers}
-                      value={editAssigneeValue}
-                      onValueChange={setEditAssigneeValue}
-                      fallbackLabel={initialAssigneeFallbackLabel}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
+            </ChatField>
           ) : null}
-        </div>
-
-        {!embeddedInTray ? (
-          <div className="flex items-center justify-between gap-3 border-t border-border/60 bg-background/70 px-4 py-3">
-            <div className="text-[11px] text-muted-foreground">
-              {data.action === "create"
-                ? "Create only after the draft looks right."
-                : "Edits here override the original proposed change."}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleCancel}
-                disabled={state !== "pending"}
-                className="rounded-full"
+          {data.action !== "assign" ? (
+            <ChatField label="Description" full>
+              <Textarea
+                value={editDescription}
+                onChange={(event) => setEditDescription(event.target.value)}
+                placeholder="Optional context for the task"
+                className={chatTextareaClass}
+              />
+            </ChatField>
+          ) : null}
+          {data.action !== "assign" ? (
+            <ChatField label="Priority">
+              <Select value={editPriority} onValueChange={setEditPriority}>
+                <SelectTrigger className={chatInputClass}>
+                  <SelectValue placeholder="Select priority" />
+                </SelectTrigger>
+                <SelectContent>
+                  {LINEAR_PRIORITY_OPTIONS.map((priority) => (
+                    <SelectItem key={priority} value={priority}>
+                      {humanizeEnum(priority)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </ChatField>
+          ) : null}
+          {data.action === "update" ? (
+            <ChatField label="Status">
+              <Select
+                value={editStatus}
+                onValueChange={(value) => setEditStatus(value as NormalizedTaskStatus)}
               >
-                <HugeiconsIcon icon={Cancel01Icon} />
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleConfirm}
-                disabled={state !== "pending" || Boolean(validationMessage)}
-                className="rounded-full"
-              >
-                <HugeiconsIcon icon={CheckmarkCircle01Icon} />
-                {data.action === "create"
-                  ? "Create task"
-                  : data.action === "assign"
-                    ? "Approve assignment"
-                    : "Approve changes"}
-              </Button>
+                <SelectTrigger className={chatInputClass}>
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  {LINEAR_STATUS_OPTIONS.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {humanizeEnum(status)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </ChatField>
+          ) : null}
+          {data.action !== "assign" ? (
+            <ChatField label="Due date">
+              <DatePicker
+                value={editDueDate}
+                onChange={setEditDueDate}
+                onClear={() => setEditDueDate("")}
+                className={chatInputClass}
+              />
+            </ChatField>
+          ) : null}
+          <ChatField label="Assignee" full={data.action === "assign"}>
+            <div className="rounded-lg border border-border bg-chat-inset">
+              <LinearAssigneePicker
+                members={teamMembers}
+                value={editAssigneeValue}
+                onValueChange={setEditAssigneeValue}
+                fallbackLabel={initialAssigneeFallbackLabel}
+              />
             </div>
-          </div>
-        ) : null}
-      </LinearReviewCard>
-    </motion.div>
+          </ChatField>
+        </ChatFieldGrid>
+      }
+    >
+      {editDescription.trim() && !expanded ? (
+        <p className="mt-2 line-clamp-3 text-[13px] leading-5 text-muted-foreground">
+          {editDescription.trim()}
+        </p>
+      ) : null}
+      {!expanded ? (
+        <PropList>
+          {data.action !== "update" && editPriority && editPriority !== "MEDIUM" ? (
+            <PropChip>{humanizeEnum(editPriority)}</PropChip>
+          ) : null}
+          {data.action !== "update" && dueLabel && dueLabel !== "Not set" ? (
+            <PropChip>{dueLabel}</PropChip>
+          ) : null}
+          {validationMessage ? (
+            <PropChip tone="warning">{validationMessage}</PropChip>
+          ) : null}
+        </PropList>
+      ) : null}
+      {diffRows.length > 0 && !expanded ? (
+        <dl
+          aria-label="Current vs proposed"
+          className="mt-2.5 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5 text-[13px] leading-5"
+        >
+          {diffRows.map((row) => (
+            <div key={row.label} className="contents">
+              <dt className="text-chat-faint">{row.label}</dt>
+              <dd className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                <span className="text-chat-faint line-through">
+                  {humanizeEnum(formatDiffValue(row.current))}
+                </span>
+                <span aria-hidden="true" className="text-chat-faint">
+                  →
+                </span>
+                <span className="min-w-0 text-foreground">
+                  {humanizeEnum(formatDiffValue(row.next))}
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </ApprovalCard>
   );
 }

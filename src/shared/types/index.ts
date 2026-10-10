@@ -1088,6 +1088,7 @@ export interface QAStatusResponse {
 
 export type QAStreamEventType =
   | "chunk"
+  | "reasoning"
   | "done"
   | "error"
   | "tool_call"
@@ -1125,6 +1126,7 @@ export interface QAStreamEvent {
 // General chat types (context-aware AI chat without meeting)
 export type ChatStreamEventType =
   | "chunk"
+  | "reasoning"
   | "done"
   | "error"
   | "tool_call"

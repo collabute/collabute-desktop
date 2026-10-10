@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 interface ConfirmationHotkeyHandlers {
   onConfirm: () => void;
@@ -13,6 +13,17 @@ interface ConfirmationHotkeyHandlers {
 const activeHandlers = new Map<string, ConfirmationHotkeyHandlers>();
 let order: string[] = [];
 let listenerRefCount = 0;
+const orderListeners = new Set<() => void>();
+
+function setOrder(next: string[]): void {
+  order = next;
+  for (const listener of orderListeners) listener();
+}
+
+function subscribeToOrder(listener: () => void): () => void {
+  orderListeners.add(listener);
+  return () => orderListeners.delete(listener);
+}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -68,12 +79,15 @@ function detachGlobalListener(): void {
  * `active` should be true only while the card is in the "pending" state;
  * pass fresh `onConfirm`/`onCancel` closures each render, they're read from
  * a ref internally so the effect doesn't need to be re-subscribed.
+ *
+ * Returns true while this card is the one Enter/Escape will reach, so it can
+ * show the keyboard hint.
  */
 export function useConfirmationHotkeys(
   active: boolean,
   onConfirm: () => void,
   onCancel: () => void
-): void {
+): boolean {
   const id = useId();
 
   const onConfirmRef = useRef(onConfirm);
@@ -88,13 +102,19 @@ export function useConfirmationHotkeys(
       onConfirm: () => onConfirmRef.current(),
       onCancel: () => onCancelRef.current(),
     });
-    order = [...order.filter((existing) => existing !== id), id];
+    setOrder([...order.filter((existing) => existing !== id), id]);
     attachGlobalListener();
 
     return () => {
       activeHandlers.delete(id);
-      order = order.filter((existing) => existing !== id);
+      setOrder(order.filter((existing) => existing !== id));
       detachGlobalListener();
     };
   }, [active, id]);
+
+  return useSyncExternalStore(
+    subscribeToOrder,
+    () => active && order[order.length - 1] === id,
+    () => false
+  );
 }

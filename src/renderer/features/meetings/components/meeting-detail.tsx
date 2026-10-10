@@ -24,7 +24,11 @@ import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meet
 import { Button } from "@renderer/components/ui/button";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
-import { getLatestPendingChatAction } from "@renderer/features/chat/components/action-tray";
+import {
+  getLatestPendingChatAction,
+  getPendingChatActions,
+} from "@renderer/features/chat/components/action-tray";
+import { ChatPendingBar } from "@renderer/features/chat/components/chat-pending-bar";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import {
   IntegrationMentionChipGroup,
@@ -35,6 +39,7 @@ import {
   FolderPicker,
 } from "@renderer/features/folders/components";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
+import { useReasoningBuffer } from "@renderer/features/chat/hooks/use-reasoning-buffer";
 import { MessageContent } from "@renderer/features/chat/components/message";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -516,6 +521,8 @@ export const MeetingDetail = memo(
       options?: ChatSendOptions;
     } | null>(null);
     const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+    const { pushReasoning, flushReasoning } =
+      useReasoningBuffer(setChatMessages);
     const { connect: runIntegrationConnect } = useIntegrationConnectAction({
       onOpenSettings: () => onConnectIntegration?.(),
     });
@@ -1059,8 +1066,12 @@ export const MeetingDetail = memo(
                 );
               }
               break;
+            case "reasoning":
+              if (event.content) pushReasoning(assistantId, event.content);
+              break;
             case "done":
               flushPendingAssistantText(assistantId);
+              flushReasoning();
               setChatMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantId ? { ...msg, isStreaming: false } : msg
@@ -1072,6 +1083,7 @@ export const MeetingDetail = memo(
               break;
             case "error":
               flushPendingAssistantText(assistantId);
+              flushReasoning();
               setChatMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantId
@@ -1090,6 +1102,8 @@ export const MeetingDetail = memo(
     }, [
       appendAssistantPart,
       flushPendingAssistantText,
+      flushReasoning,
+      pushReasoning,
       schedulePendingAssistantTextFlush,
       upsertTraceStep,
     ]);
@@ -1337,6 +1351,10 @@ export const MeetingDetail = memo(
     );
     const activeMeetingChatAction = useMemo(
       () => getLatestPendingChatAction(chatMessages),
+      [chatMessages]
+    );
+    const meetingPendingActions = useMemo(
+      () => getPendingChatActions(chatMessages),
       [chatMessages]
     );
     const meetingFollowUpSuggestions = useMemo(
@@ -2554,10 +2572,14 @@ export const MeetingDetail = memo(
               prefillNonce={askQuote.nonce}
               topContent={
                 activeTab === "ai" ? (
-                  <FollowUpChips
-                    suggestions={meetingFollowUpSuggestions}
-                    onSelect={handleMeetingFollowUp}
-                  />
+                  meetingPendingActions.length > 0 ? (
+                    <ChatPendingBar actions={meetingPendingActions} />
+                  ) : (
+                    <FollowUpChips
+                      suggestions={meetingFollowUpSuggestions}
+                      onSelect={handleMeetingFollowUp}
+                    />
+                  )
                 ) : null
               }
             />

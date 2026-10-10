@@ -1,22 +1,31 @@
-import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { Calendar03Icon, Plug01Icon } from "@hugeicons/core-free-icons";
+import { Button } from "@renderer/components/ui/button";
 import {
-  LinkIcon,
-  CalendarIcon,
-  EnvelopeIcon,
-  ChatIcon,
-  CloudIcon,
-} from "@renderer/lib/hugeicons";
-import type { IntegrationType } from "@renderer/features/chat/components/types";
-import { cn } from "@renderer/lib/utils";
+  ChatCard,
+  ChatCardBody,
+  ChatCardDescription,
+  ChatCardFooter,
+  ChatCardNotice,
+  ChatCardRow,
+  ChatCardRows,
+  ChatCardTitle,
+  ChatField,
+  ServiceLogo,
+  StatusPill,
+  chatInputClass,
+} from "@renderer/features/chat/components/chat-card";
+import { ActionCardHeader } from "./action-card-states";
+import { useEffect, useState } from "react";
 import {
   getConnectPromptActionLabel,
   getIntegrationProviderLabel,
   inferRequiredAction,
   normalizeIntegrationProvider,
 } from "@renderer/features/integrations/lib/integration-requirements";
-import { LinearBrandIcon } from "@renderer/features/integrations/components/linear-brand-icon";
-import type { ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import type {
+  ConnectPromptArtifactData,
+  IntegrationType,
+} from "@renderer/features/chat/components/types";
 import {
   calendarProvidersToOffer,
   connectPromptSubtitle,
@@ -41,148 +50,6 @@ interface ConnectPromptCardProps {
   onSkip?: () => Promise<void> | void;
   layout?: "standalone" | "inline";
   hasPrecedingText?: boolean;
-}
-
-const INTEGRATION_CONFIG: Record<
-  IntegrationType,
-  { icon: typeof LinkIcon; color: string; bgColor: string; logoSrc?: string }
-> = {
-  google_calendar: {
-    icon: CalendarIcon,
-    color: "text-accent",
-    bgColor: "bg-accent/10",
-    logoSrc: "/google-calendar-logo.png",
-  },
-  outlook_calendar: {
-    icon: CalendarIcon,
-    color: "text-blue-500",
-    bgColor: "bg-blue-500/10",
-    logoSrc: "/Microsoft_Outlook-Logo.wine-4240596842.png",
-  },
-  linear: {
-    icon: LinkIcon,
-    color: "text-accent",
-    bgColor: "bg-accent/10",
-    logoSrc: "/linear-icon.png",
-  },
-  jira: {
-    icon: LinkIcon,
-    color: "text-blue-500",
-    bgColor: "bg-blue-500/10",
-    logoSrc: "/jira-logo.png",
-  },
-  google: {
-    icon: CalendarIcon,
-    color: "text-accent",
-    bgColor: "bg-accent/10",
-    logoSrc: "/google-calendar-logo.png",
-  },
-  gmail: {
-    icon: EnvelopeIcon,
-    color: "text-accent",
-    bgColor: "bg-accent/10",
-    logoSrc: "/gmail-logo.webp",
-  },
-  slack: {
-    icon: ChatIcon,
-    color: "text-accent",
-    bgColor: "bg-accent/10",
-    logoSrc: "/slack-logo.png",
-  },
-  microsoft_teams: {
-    icon: ChatIcon,
-    color: "text-accent",
-    bgColor: "bg-accent/10",
-    logoSrc: "/teams-logo.png",
-  },
-  vercel: {
-    icon: CloudIcon,
-    color: "text-white dark:text-black",
-    bgColor: "bg-neutral-900 dark:bg-white dark:text-black",
-    logoSrc: "/vercel-logo.svg",
-  },
-  github: {
-    icon: LinkIcon,
-    color: "text-foreground",
-    bgColor: "bg-muted/60",
-    logoSrc: "/github-invertocat-black.png",
-  },
-  posthog: {
-    icon: LinkIcon,
-    color: "text-orange-400",
-    bgColor: "bg-orange-500/10",
-    logoSrc: "/posthog-logo-stacked.png",
-  },
-  notion: {
-    icon: LinkIcon,
-    color: "text-foreground",
-    bgColor: "bg-muted/60",
-    logoSrc: "/notion-logo.png",
-  },
-  TASK_PROVIDER: {
-    icon: LinkIcon,
-    color: "text-accent",
-    bgColor: "bg-accent/10",
-  },
-};
-
-function ConnectPromptLogo({
-  integrationType,
-  logoSrc,
-  icon: Icon,
-  color,
-}: {
-  integrationType: IntegrationType;
-  logoSrc?: string;
-  icon: typeof LinkIcon;
-  color: string;
-}) {
-  const normalizedProvider = normalizeIntegrationProvider(integrationType);
-
-  if (normalizedProvider === "linear") {
-    return (
-      <LinearBrandIcon
-        variant="onBrandButton"
-        className="pointer-events-none h-5 w-5 shrink-0"
-      />
-    );
-  }
-
-  if (logoSrc) {
-    return (
-      <img
-        src={logoSrc}
-        alt=""
-        className="pointer-events-none h-5 w-5 shrink-0 object-contain"
-      />
-    );
-  }
-
-  return <Icon className={cn("pointer-events-none h-5 w-5 shrink-0", color)} />;
-}
-
-function ConnectActionButton({
-  label,
-  ariaLabel,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  ariaLabel?: string;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      className="h-9 cursor-pointer rounded-xl border border-border bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-50"
-    >
-      {label}
-    </button>
-  );
 }
 
 export function ConnectPromptCard({
@@ -263,11 +130,6 @@ export function ConnectPromptCard({
     calendarChoices.length === 1
       ? getIntegrationProviderLabel(displayProvider, integrationName)
       : integrationName;
-  const displayConfig =
-    INTEGRATION_CONFIG[displayProvider] ??
-    INTEGRATION_CONFIG[normalizedProvider ?? integrationType] ??
-    INTEGRATION_CONFIG.TASK_PROVIDER;
-  const DisplayIcon = displayConfig.icon;
   const primaryLabel =
     state === "connecting"
       ? needsPosthogProjectPicker
@@ -419,8 +281,10 @@ export function ConnectPromptCard({
   if (state === "skipped") return null;
 
   const skipButton = onSkip ? (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       onClick={() => void handleSkip()}
       disabled={busy}
       aria-label={
@@ -428,141 +292,146 @@ export function ConnectPromptCard({
           ? "Skip connecting a calendar"
           : `Skip connecting ${integrationName}`
       }
-      className="h-9 cursor-pointer rounded-xl px-3 text-[13px] text-muted-foreground transition-colors hover:text-foreground disabled:cursor-wait disabled:opacity-50"
+      className="h-[30px] px-3 text-[13px] text-muted-foreground"
     >
       Skip
-    </button>
+    </Button>
   ) : null;
 
-  const projectPicker =
-    needsPosthogProjectPicker && projects.length > 0 ? (
-      <select
-        value={selectedProjectId}
-        onChange={(event) => setSelectedProjectId(event.target.value)}
-        disabled={busy}
-        className="mt-1.5 h-8 max-w-[220px] rounded-lg border border-border bg-background px-2 text-[12px]"
-      >
-        {projects.map((project) => (
-          <option key={project.id} value={project.id}>
-            {project.organizationName
-              ? `${project.name} (${project.organizationName})`
-              : project.name}
-          </option>
-        ))}
-      </select>
-    ) : null;
+  const headerVerb =
+    action === "upgrade"
+      ? "Upgrade required"
+      : action === "ask_admin"
+        ? "Ask an admin"
+        : action === "reconnect"
+          ? "Reconnect"
+          : action === "connect"
+            ? "Connect"
+            : "Finish setup";
+  const pillLabel =
+    action === "reconnect"
+      ? "Expired"
+      : action === "upgrade"
+        ? "Plan limit"
+        : action === "ask_admin"
+          ? "Admin only"
+          : action === "connect"
+            ? "Not connected"
+            : "Setup needed";
 
   const content = showCalendarChooser ? (
-    <div
-      className="w-full min-w-0 rounded-2xl border border-border bg-card px-3 py-3"
+    <ChatCard
       data-slot="connect-prompt-card"
       role="group"
       aria-label="Connect a calendar"
+      state="pending"
     >
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[14px] font-medium leading-5 tracking-[-0.25px] text-foreground">
-          Connect a calendar
-        </p>
-        {skipButton}
-      </div>
-      <div className="mt-2 divide-y divide-border/70">
-        {calendarChoices.map((provider) => {
-          const choiceConfig = INTEGRATION_CONFIG[provider];
-          const connectingThis = connectingProvider === provider;
-          const providerLabel = getIntegrationProviderLabel(provider);
-          return (
-            <div key={provider} className="flex items-center gap-3 py-2.5">
-              <span
-                className={cn(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-border/70",
-                  choiceConfig.bgColor
-                )}
-              >
-                <ConnectPromptLogo
-                  integrationType={provider}
-                  logoSrc={choiceConfig.logoSrc}
-                  icon={choiceConfig.icon}
-                  color={choiceConfig.color}
-                />
-              </span>
-              <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-                {providerLabel}
-              </p>
-              {canConnect ? (
-                <ConnectActionButton
-                  label={connectingThis ? "Connecting…" : "Connect"}
-                  ariaLabel={`Connect ${providerLabel}`}
-                  disabled={busy}
-                  onClick={() => void handleConnect(provider)}
-                />
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-      {localError ? (
-        <p className="mt-2 text-[12px] leading-4 text-destructive">
-          {localError}
-        </p>
-      ) : null}
-    </div>
-  ) : (
-    <div
-      className="flex w-full min-w-0 items-center gap-3 rounded-2xl border border-border bg-card px-3 py-3"
-      data-slot="connect-prompt-card"
-    >
-      <span
-        className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border/70",
-          displayConfig.bgColor
-        )}
-      >
-        <ConnectPromptLogo
-          integrationType={displayProvider}
-          logoSrc={displayConfig.logoSrc}
-          icon={DisplayIcon}
-          color={displayConfig.color}
-        />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-medium leading-5 tracking-[-0.25px] text-foreground">
-          {connectPromptTitle(displayName, scope)}
-        </p>
-        <p className="mt-0.5 truncate text-[12px] leading-4 text-muted-foreground">
+      <ActionCardHeader
+        header={{ icon: Calendar03Icon, verb: "Connect a calendar" }}
+        status={<StatusPill tone="warning">Not connected</StatusPill>}
+      />
+      <ChatCardBody>
+        <ChatCardDescription className="mt-0">
           {connectPromptSubtitle(toolName, supportingCopy)}
-        </p>
-        {projectPicker}
+        </ChatCardDescription>
+        <ChatCardRows className="mb-[-14px]">
+          {calendarChoices.map((provider) => {
+            const connectingThis = connectingProvider === provider;
+            const providerLabel = getIntegrationProviderLabel(provider);
+            return (
+              <ChatCardRow key={provider}>
+                <ServiceLogo provider={provider} />
+                <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                  {providerLabel}
+                </span>
+                {canConnect ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 px-2.5 text-[13px]"
+                    aria-label={`Connect ${providerLabel}`}
+                    disabled={busy}
+                    onClick={() => void handleConnect(provider)}
+                  >
+                    {connectingThis ? "Connecting…" : "Connect"}
+                  </Button>
+                ) : null}
+              </ChatCardRow>
+            );
+          })}
+        </ChatCardRows>
         {localError ? (
-          <p className="mt-1 text-[12px] leading-4 text-destructive">
+          <ChatCardNotice tone="danger" role="alert" className="mt-5">
             {localError}
-          </p>
+          </ChatCardNotice>
         ) : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
+      </ChatCardBody>
+      {skipButton ? <ChatCardFooter>{skipButton}</ChatCardFooter> : null}
+    </ChatCard>
+  ) : (
+    <ChatCard data-slot="connect-prompt-card" state="pending">
+      <ActionCardHeader
+        header={{
+          provider: displayProvider,
+          icon: Plug01Icon,
+          verb: headerVerb,
+        }}
+        status={<StatusPill tone="warning">{pillLabel}</StatusPill>}
+      />
+      <ChatCardBody>
+        <ChatCardTitle>{connectPromptTitle(displayName, scope)}</ChatCardTitle>
+        <ChatCardDescription clamp={false}>
+          {connectPromptSubtitle(toolName, supportingCopy)}
+        </ChatCardDescription>
+        {needsPosthogProjectPicker && projects.length > 0 ? (
+          <ChatField label="PostHog project" className="mt-3 max-w-xs">
+            <select
+              value={selectedProjectId}
+              onChange={(event) => setSelectedProjectId(event.target.value)}
+              disabled={busy}
+              className={chatInputClass}
+            >
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.organizationName
+                    ? `${project.name} (${project.organizationName})`
+                    : project.name}
+                </option>
+              ))}
+            </select>
+          </ChatField>
+        ) : null}
+        {localError ? (
+          <ChatCardNotice tone="danger" role="alert">
+            {localError}
+          </ChatCardNotice>
+        ) : null}
+      </ChatCardBody>
+      <ChatCardFooter>
         {skipButton}
         {canConnect ? (
-          <ConnectActionButton
-            label={primaryLabel}
-            ariaLabel={`${primaryLabel} ${displayName}`}
+          <Button
+            type="button"
+            size="sm"
+            className="h-[30px] px-3 text-[13px]"
+            aria-label={`${primaryLabel} ${displayName}`}
             disabled={busy || (needsPosthogProjectPicker && !selectedProjectId)}
             onClick={() => void handleConnect()}
-          />
+          >
+            {primaryLabel}
+          </Button>
         ) : (
-          <span className="inline-flex h-9 items-center rounded-xl border border-border px-3 text-[13px] font-medium text-foreground">
+          <span className="inline-flex h-[30px] items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground">
             {primaryLabel}
           </span>
         )}
-      </div>
-    </div>
+      </ChatCardFooter>
+    </ChatCard>
   );
 
   if (layout === "inline") {
     return content;
   }
 
-  return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      {content}
-    </motion.div>
-  );
+  return content;
 }

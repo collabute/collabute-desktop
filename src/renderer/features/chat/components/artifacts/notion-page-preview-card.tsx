@@ -1,28 +1,18 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  Cancel01Icon,
-  CheckmarkCircle01Icon,
-  CheckmarkCircle02Icon,
-  LinkSquare02Icon,
-} from "@hugeicons/core-free-icons";
-import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { useState, useRef } from "react";
 import type { NotionPagePreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
 import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { ConnectPromptCard } from "./connect-prompt-card";
-import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
-import { Card, CardContent } from "@renderer/components/ui/card";
-import { Button } from "@renderer/components/ui/button";
+import { ApprovalCard } from "./approval-card";
+import { ActionStateCard, type ActionHeaderInfo } from "./action-card-states";
+import {
+  ChatCardLink,
+  PropChip,
+  PropList,
+} from "@renderer/features/chat/components/chat-card";
 
 interface NotionPagePreviewCardProps {
   data: NotionPagePreviewArtifactData;
-  autoSubmitNonce?: number;
-  autoCancelNonce?: number;
-  embeddedInTray?: boolean;
-  onStateChange?: (
-    state: "pending" | "executing" | "done" | "cancelled" | "failed"
-  ) => void;
   onConfirm: (
     pendingId: string,
     confirmed: boolean,
@@ -42,20 +32,6 @@ interface NotionPagePreviewCardProps {
 
 const MARKDOWN_SNIPPET_LIMIT = 800;
 
-function actionHeading(data: NotionPagePreviewArtifactData): string {
-  switch (data.action) {
-    case "append":
-      return "Append to Notion page";
-    case "update_properties":
-      return "Update Notion page properties";
-    case "create":
-    default:
-      return data.page?.parent?.kind === "data_source"
-        ? "Add row to Notion database"
-        : "Create Notion page";
-  }
-}
-
 function targetLabel(data: NotionPagePreviewArtifactData): string | null {
   const page = data.page;
   if (!page) return null;
@@ -70,10 +46,6 @@ function targetLabel(data: NotionPagePreviewArtifactData): string | null {
 
 export function NotionPagePreviewCard({
   data,
-  autoSubmitNonce = 0,
-  autoCancelNonce = 0,
-  embeddedInTray = false,
-  onStateChange,
   onConfirm,
   onConnectIntegration,
   onSkipConnect,
@@ -114,33 +86,30 @@ export function NotionPagePreviewCard({
   handleConfirmRef.current = handleConfirm;
   handleCancelRef.current = handleCancel;
 
-  useEffect(() => {
-    onStateChange?.(state);
-  }, [onStateChange, state]);
 
-  useEffect(() => {
-    if (!autoSubmitNonce || state !== "pending") return;
-    void handleConfirmRef.current();
-  }, [autoSubmitNonce, state]);
 
-  useEffect(() => {
-    if (!autoCancelNonce || state !== "pending") return;
-    void handleCancelRef.current();
-  }, [autoCancelNonce, state]);
 
-  useConfirmationHotkeys(
-    state === "pending",
-    () => handleConfirmRef.current(),
-    () => handleCancelRef.current()
-  );
+  const header: ActionHeaderInfo = {
+    provider: "notion",
+    verb:
+      data.action === "append"
+        ? "Append to page"
+        : data.action === "update_properties"
+          ? "Update properties"
+          : data.page?.parent?.kind === "data_source"
+            ? "Add row"
+            : "Create page",
+    target: "Notion",
+  };
 
   if (data.error) {
     return (
-      <Card className="border-destructive/40 py-0 overflow-hidden">
-        <CardContent className="p-3">
-          <p className="text-xs text-destructive">{data.error}</p>
-        </CardContent>
-      </Card>
+      <ActionStateCard
+        header={header}
+        state="failed"
+        title={data.page?.title}
+        message={data.error}
+      />
     );
   }
 
@@ -169,7 +138,13 @@ export function NotionPagePreviewCard({
   }
 
   if (state === "executing") {
-    return <TaskExecutionProgress message="Writing to Notion..." />;
+    return (
+      <TaskExecutionProgress
+        header={header}
+        title={data.page?.title}
+        message="Writing to Notion..."
+      />
+    );
   }
 
   if (state === "done") {
@@ -178,61 +153,41 @@ export function NotionPagePreviewCard({
       | null;
     if (written?.error) {
       return (
-        <Card className="border-destructive/40 py-0 overflow-hidden">
-          <CardContent className="p-3">
-            <p className="text-xs text-destructive">{written.error}</p>
-          </CardContent>
-        </Card>
+        <ActionStateCard
+          header={header}
+          state="failed"
+          title={data.page?.title}
+          message={written.error}
+        />
       );
     }
     return (
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <Card className="border-border py-0 overflow-hidden">
-          <CardContent className="p-3 flex items-center gap-2">
-            <HugeiconsIcon
-              icon={CheckmarkCircle02Icon}
-              className="text-green-500 shrink-0"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium truncate">
-                {written?.title ?? data.page?.title ?? "Notion page updated"}
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                {data.action === "create"
-                  ? "Created in Notion"
-                  : data.action === "append"
-                    ? "Content appended in Notion"
-                    : "Properties updated in Notion"}
-              </p>
-            </div>
-            {written?.url ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  void window.collabute.shell.openExternal(written.url!);
-                }}
-                className="shrink-0"
-              >
-                <HugeiconsIcon icon={LinkSquare02Icon} />
-                Open
-              </Button>
-            ) : null}
-          </CardContent>
-        </Card>
-      </motion.div>
+      <ActionStateCard
+        header={header}
+        state="succeeded"
+        title={written?.title ?? data.page?.title ?? "Notion page updated"}
+        message={
+          data.action === "create"
+            ? "Created in Notion"
+            : data.action === "append"
+              ? "Content appended in Notion"
+              : "Properties updated in Notion"
+        }
+        actions={
+          written?.url ? <ChatCardLink href={written.url}>Open in Notion</ChatCardLink> : null
+        }
+      />
     );
   }
 
   if (state === "cancelled") {
     return (
-      <Card className="border-border py-0 overflow-hidden opacity-70">
-        <CardContent className="p-3">
-          <p className="text-xs text-muted-foreground">
-            Notion action cancelled.
-          </p>
-        </CardContent>
-      </Card>
+      <ActionStateCard
+        header={header}
+        state="cancelled"
+        title={data.page?.title}
+        message="Notion action cancelled."
+      />
     );
   }
 
@@ -246,94 +201,46 @@ export function NotionPagePreviewCard({
   const target = targetLabel(data);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <Card className="border-border py-0 overflow-hidden">
-        <CardContent className="p-4 space-y-3">
-          {!embeddedInTray ? (
-            <div>
-              <p className="text-xs font-semibold">{actionHeading(data)}</p>
-              {target ? (
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  {target}
-                </p>
-              ) : null}
+    <ApprovalCard
+      header={header}
+      pendingId={data.pendingId}
+      title={page?.title ?? "Untitled page"}
+      description={target ?? undefined}
+      error={error}
+      approveLabel={
+        data.action === "create"
+          ? "Create page"
+          : data.action === "append"
+            ? "Append"
+            : "Update"
+      }
+      approveDisabled={state !== "pending"}
+      busy={state !== "pending"}
+      onApprove={() => void handleConfirm()}
+      onCancel={() => void handleCancel()}
+    >
+      {truncatedMarkdown ? (
+        <pre className="mt-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-[10px] border border-border bg-chat-inset px-3 py-2 font-sans text-[13px] leading-5 text-muted-foreground">
+          {truncatedMarkdown}
+        </pre>
+      ) : null}
+      {properties && Object.keys(properties).length > 0 ? (
+        <dl className="mt-2.5 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1 text-[13px] leading-5">
+          {Object.entries(properties).map(([name, value]) => (
+            <div key={name} className="contents">
+              <dt className="text-chat-faint">{name}</dt>
+              <dd className="min-w-0 truncate text-foreground">
+                {Array.isArray(value) ? value.map(String).join(", ") : String(value ?? "—")}
+              </dd>
             </div>
-          ) : null}
-
-          {page?.title && data.action === "create" ? (
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Title
-              </label>
-              <p className="text-xs font-medium">{page.title}</p>
-            </div>
-          ) : null}
-
-          {truncatedMarkdown ? (
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Content
-              </label>
-              <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-[var(--radius)] border border-border bg-muted/30 p-2.5 text-[11px] leading-relaxed">
-                {truncatedMarkdown}
-              </pre>
-            </div>
-          ) : null}
-
-          {properties && Object.keys(properties).length > 0 ? (
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Properties
-              </label>
-              <div className="space-y-1">
-                {Object.entries(properties).map(([name, value]) => (
-                  <div key={name} className="flex gap-2 text-[11px]">
-                    <span className="font-medium shrink-0">{name}:</span>
-                    <span className="text-muted-foreground truncate">
-                      {Array.isArray(value)
-                        ? value.map(String).join(", ")
-                        : String(value ?? "—")}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {page?.archived === true ? (
-            <p className="text-[11px] text-muted-foreground">
-              This page will be archived.
-            </p>
-          ) : null}
-
-          {error && <p className="text-xs text-destructive">{error}</p>}
-
-          {!embeddedInTray ? (
-            <div className="flex gap-2 pt-1">
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleConfirm}
-              disabled={state !== "pending"}
-              className="flex-1"
-            >
-              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
-              Confirm
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCancel}
-              disabled={state !== "pending"}
-              className="flex-1"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} />
-              Cancel
-            </Button>
-          </div>
-          ) : null}
-        </CardContent>
-      </Card>
-    </motion.div>
+          ))}
+        </dl>
+      ) : null}
+      {page?.archived === true ? (
+        <PropList>
+          <PropChip tone="warning">This page will be archived</PropChip>
+        </PropList>
+      ) : null}
+    </ApprovalCard>
   );
 }

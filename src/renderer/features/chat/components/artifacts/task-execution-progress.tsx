@@ -1,10 +1,20 @@
+import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { LinerIcon } from "@hugeicons/core-free-icons";
-import { motion, useReducedMotion } from "framer-motion";
-import { Card, CardContent } from "@renderer/components/ui/card";
+import { cn } from "@renderer/lib/utils";
+import {
+  ChatCardRow,
+  ChatCardRows,
+  ChatSpinner,
+} from "@renderer/features/chat/components/chat-card";
+import {
+  ActionStateCard,
+  type ActionHeaderInfo,
+} from "./action-card-states";
 
 interface TaskExecutionProgressProps {
   message: string;
+  header?: ActionHeaderInfo;
+  title?: string;
   progress?: { current: number; total: number };
   taskStatuses?: Array<{
     title: string;
@@ -12,72 +22,52 @@ interface TaskExecutionProgressProps {
   }>;
 }
 
+const DEFAULT_HEADER: ActionHeaderInfo = {
+  provider: "linear",
+  verb: "Working",
+  target: "Linear",
+};
+
 export function TaskExecutionProgress({
   message,
+  header = DEFAULT_HEADER,
+  title,
   progress,
   taskStatuses,
 }: TaskExecutionProgressProps) {
-  const shouldReduceMotion = useReducedMotion();
-  const progressPercent = progress
-    ? Math.round((progress.current / progress.total) * 100)
+  const detail = progress
+    ? `${progress.current} of ${progress.total} done`
     : undefined;
 
   return (
-    <motion.div
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-      aria-busy="true"
-      data-confirmation-state="executing"
-      initial={shouldReduceMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: shouldReduceMotion ? 0 : 0.16 }}
-      className="motion-reduce:transition-none"
+    <ActionStateCard
+      header={header}
+      state="executing"
+      title={title}
+      message={message}
+      detail={detail}
     >
-      <Card className="border-border py-0 overflow-hidden">
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <HugeiconsIcon
-              icon={LinerIcon}
-              className="animate-spin shrink-0 motion-reduce:animate-none"
-            />
-            <span>{message}</span>
-          </div>
-          {progressPercent !== undefined && (
-            <div className="space-y-1">
-              <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${progressPercent}%` }}
-                  transition={{ duration: 0.3 }}
-                  className="h-full bg-accent/60 rounded-full"
+      {taskStatuses && taskStatuses.length > 0 ? (
+        <ChatCardRows className="mb-[-14px]">
+          {taskStatuses.map((task, index) => (
+            <ChatCardRow key={`${task.title}-${index}`}>
+              {task.status === "pending" ? (
+                <ChatSpinner className="size-3.5" />
+              ) : (
+                <HugeiconsIcon
+                  icon={task.status === "success" ? Tick02Icon : AlertCircleIcon}
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4 shrink-0",
+                    task.status === "success" ? "text-success" : "text-destructive"
+                  )}
                 />
-              </div>
-            </div>
-          )}
-          {taskStatuses && taskStatuses.length > 0 && (
-            <div className="space-y-1.5 pt-1">
-              {taskStatuses.map((t, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-2 text-xs text-muted-foreground"
-                >
-                  {t.status === "pending" && (
-                    <span className="inline-block w-3 h-3 rounded-full border border-current animate-pulse" />
-                  )}
-                  {t.status === "success" && (
-                    <span className="text-success">✓</span>
-                  )}
-                  {t.status === "failed" && (
-                    <span className="text-destructive">✗</span>
-                  )}
-                  <span className="truncate">{t.title}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </motion.div>
+              )}
+              <span className="min-w-0 truncate text-foreground">{task.title}</span>
+            </ChatCardRow>
+          ))}
+        </ChatCardRows>
+      ) : null}
+    </ActionStateCard>
   );
 }

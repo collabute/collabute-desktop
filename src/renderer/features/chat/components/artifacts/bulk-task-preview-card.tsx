@@ -1,13 +1,6 @@
+import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  ArrowRight01Icon,
-  Cancel01Icon,
-  CheckmarkCircle01Icon,
-  Link01Icon,
-  Refresh01Icon,
-} from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import type { LinearTeamMember, NormalizedTaskStatus } from "@shared/types";
 import type {
   BulkRetryRequest,
@@ -34,12 +27,30 @@ import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
 import { TaskErrorCard } from "./task-error-card";
 import { TaskCancelledCard } from "./task-cancelled-card";
 import {
-  AssigneeChip,
-  LinearMetaChip,
-  PriorityChip,
-  StatusChip,
-  WarningChip,
-} from "./linear-review-primitives";
+  ActionCardHeader,
+  ActionOutcomeLine,
+  type ActionHeaderInfo,
+} from "./action-card-states";
+import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
+import {
+  ChatCard,
+  ChatCardBody,
+  ChatCardDisclosure,
+  ChatCardFooter,
+  ChatCardLink,
+  ChatCardNotice,
+  ChatCardRows,
+  ChatCardTitle,
+  ChatField,
+  ConfirmHotkeyHint,
+  PropChip,
+  PropList,
+  StatusPill,
+  chatInputClass,
+  chatTextareaClass,
+  type ChatCardState,
+} from "@renderer/features/chat/components/chat-card";
+import { humanizeEnum } from "@renderer/features/chat/lib/humanize-enum";
 import { Button } from "@renderer/components/ui/button";
 import { DatePicker } from "@renderer/components/ui/date-picker";
 import { Input } from "@renderer/components/ui/input";
@@ -354,12 +365,6 @@ function toPreviewRow(row: EditableBulkRow): BulkTaskPreviewRow {
 interface BulkTaskPreviewCardProps {
   data: BulkTaskPreviewArtifactData;
   teamMembers?: LinearTeamMember[];
-  autoSubmitNonce?: number;
-  autoCancelNonce?: number;
-  embeddedInTray?: boolean;
-  onStateChange?: (
-    state: "pending" | "executing" | "done" | "cancelled" | "failed"
-  ) => void;
   onConfirm: (
     pendingId: string,
     confirmed: boolean,
@@ -380,10 +385,6 @@ interface BulkTaskPreviewCardProps {
 export function BulkTaskPreviewCard({
   data,
   teamMembers = EMPTY_TEAM_MEMBERS,
-  autoSubmitNonce = 0,
-  autoCancelNonce = 0,
-  embeddedInTray = false,
-  onStateChange,
   onConfirm,
   onConnectIntegration,
   onRetryFailed,
@@ -399,8 +400,6 @@ export function BulkTaskPreviewCard({
   );
   const [toolbarPriority, setToolbarPriority] = useState<string>("MEDIUM");
   const [toolbarDueDate, setToolbarDueDate] = useState<string>("");
-  const autoSubmitHandledRef = useRef(0);
-  const autoCancelHandledRef = useRef(0);
 
   const state = data.confirmationState ?? "pending";
   const result = data.confirmationResult ?? null;
@@ -443,13 +442,8 @@ export function BulkTaskPreviewCard({
     [data.action, data.pendingId, executionResults, rows, state]
   );
 
-  useEffect(() => {
-    onStateChange?.(state);
-  }, [onStateChange, state]);
 
   useEffect(() => {
-    autoSubmitHandledRef.current = 0;
-    autoCancelHandledRef.current = 0;
     setRows(data.tasks.map((row) => toEditableRow(row, teamMembers)));
     setExpandedRows(new Set());
     setLocalError(null);
@@ -643,34 +637,39 @@ export function BulkTaskPreviewCard({
   const handleCancelRef = useRef(handleCancel);
   handleCancelRef.current = handleCancel;
 
-  useEffect(() => {
-    if (
-      !autoSubmitNonce ||
-      state !== "pending" ||
-      autoSubmitHandledRef.current === autoSubmitNonce
-    ) {
-      return;
-    }
-    autoSubmitHandledRef.current = autoSubmitNonce;
-    void handleConfirmRef.current();
-  }, [autoSubmitNonce, state]);
 
-  useEffect(() => {
-    if (
-      !autoCancelNonce ||
-      state !== "pending" ||
-      autoCancelHandledRef.current === autoCancelNonce
-    ) {
-      return;
-    }
-    autoCancelHandledRef.current = autoCancelNonce;
-    void handleCancelRef.current();
-  }, [autoCancelNonce, state]);
+
+  const hotkeysActive = useConfirmationHotkeys(
+    state === "pending" &&
+      invalidRowCount === 0 &&
+      !data.error &&
+      !data.notConnected,
+    () => void handleConfirmRef.current(),
+    () => void handleCancelRef.current()
+  );
+
+  const header: ActionHeaderInfo = {
+    provider: "linear",
+    verb: `${data.action === "update" ? "Update" : "Create"} ${data.count} issue${data.count === 1 ? "" : "s"}`,
+    target: "Linear",
+  };
+  const connectLinear = onConnectIntegration
+    ? () =>
+        onConnectIntegration("linear", {
+          type: "connect_prompt",
+          notConnected: true,
+          integrationType: "linear",
+          integrationName: "Linear",
+          message:
+            "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+        })
+    : undefined;
 
   if (data.error) {
     const parsed = parseTaskError(data.error);
     return (
       <TaskErrorCard
+        header={header}
         kind={parsed.kind}
         message={parsed.message}
         taskIdentifier={parsed.taskIdentifier}
@@ -681,590 +680,424 @@ export function BulkTaskPreviewCard({
 
   if (data.notConnected) {
     return (
-      <TaskErrorCard
-        kind="not_connected"
-        onConnectLinear={
-          onConnectIntegration
-            ? () =>
-                onConnectIntegration("linear", {
-                  type: "connect_prompt",
-                  notConnected: true,
-                  integrationType: "linear",
-                  integrationName: "Linear",
-                  message:
-                    "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
-                })
-            : undefined
-        }
-      />
+      <TaskErrorCard header={header} kind="not_connected" onConnectLinear={connectLinear} />
     );
   }
 
   if (state === "cancelled") {
-    return <TaskCancelledCard />;
+    return <TaskCancelledCard header={header} />;
   }
 
+  const isPending = state === "pending";
+  const total = rows.length;
+  const cardState: ChatCardState =
+    state === "executing" ? "running" : state === "done" ? "done" : "pending";
+
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-      <div className="space-y-3">
-        <div className="space-y-3">
-          {parsedError ? (
-            <TaskErrorCard
-              kind={parsedError.kind}
-              message={parsedError.message}
-              taskIdentifier={parsedError.taskIdentifier}
-              userEmail={parsedError.userEmail}
-              onConnectLinear={
-                onConnectIntegration
-                  ? () =>
-                      onConnectIntegration("linear", {
-                        type: "connect_prompt",
-                        notConnected: true,
-                        integrationType: "linear",
-                        integrationName: "Linear",
-                        message:
-                          "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
-                      })
-                  : undefined
-              }
-            />
-          ) : null}
+    <ChatCard
+      id={`agent-action-${data.pendingId}`}
+      data-pending-action={isPending ? "true" : undefined}
+      state={cardState}
+    >
+      <ActionCardHeader
+        header={header}
+        status={
+          state === "executing" ? (
+            <StatusPill tone="running">Working</StatusPill>
+          ) : state === "done" ? (
+            failedCount > 0 ? (
+              <StatusPill tone="warning">
+                {successCount} of {total} done
+              </StatusPill>
+            ) : (
+              <StatusPill tone="success">Done</StatusPill>
+            )
+          ) : (
+            <StatusPill tone="pending">Needs approval</StatusPill>
+          )
+        }
+      />
+      <ChatCardBody>
+        <ChatCardTitle>
+          {state === "done"
+            ? failedCount > 0
+              ? `${successCount} completed, ${failedCount} still need attention`
+              : `${successCount} task${successCount === 1 ? "" : "s"} completed`
+            : `${data.count} task${data.count === 1 ? "" : "s"} ready to review`}
+        </ChatCardTitle>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs text-muted-foreground">
-              {state === "done"
-                ? failedCount > 0
-                  ? `${successCount} completed, ${failedCount} still need attention.`
-                  : `${successCount} task${successCount === 1 ? "" : "s"} completed successfully.`
-                : `${data.count} task${data.count === 1 ? "" : "s"} ready to review.`}
-            </p>
-            {state === "pending" ? (
-              <>
-                <LinearMetaChip tone={invalidRowCount > 0 ? "warning" : "neutral"}>
-                  {invalidRowCount > 0
-                    ? `${invalidRowCount} invalid`
-                    : "All rows ready"}
-                </LinearMetaChip>
-                <LinearMetaChip tone={unassignedCount > 0 ? "warning" : "neutral"}>
-                  {unassignedCount} unassigned
-                </LinearMetaChip>
-                <LinearMetaChip tone={missingDueDateCount > 0 ? "neutral" : "success"}>
-                  {missingDueDateCount} without due date
-                </LinearMetaChip>
-                {warningCount > 0 ? (
-                  <WarningChip>{warningCount} warnings</WarningChip>
-                ) : null}
-              </>
+        {isPending ? (
+          <PropList>
+            {invalidRowCount > 0 ? (
+              <PropChip tone="warning">{invalidRowCount} need fixes</PropChip>
             ) : null}
-            {state === "executing" ? (
-              <LinearMetaChip tone="accent">
-                {successCount > 0
-                  ? `${successCount}/${rows.length} done…`
-                  : "Working…"}
-              </LinearMetaChip>
+            {unassignedCount > 0 ? <PropChip>{unassignedCount} unassigned</PropChip> : null}
+            {missingDueDateCount > 0 ? (
+              <PropChip>{missingDueDateCount} without due date</PropChip>
             ) : null}
-            {state === "done" && failedCount > 0 ? (
-              <LinearMetaChip tone="warning">Partial failure</LinearMetaChip>
+            {warningCount > 0 ? (
+              <PropChip tone="warning">{warningCount} warnings</PropChip>
             ) : null}
-          </div>
+          </PropList>
+        ) : null}
 
-          {state === "pending" ? (
-            <div className="rounded-2xl border border-border/70 bg-muted/15">
+        {parsedError ? (
+          <ChatCardNotice tone="danger" role="alert">
+            {parsedError.message}
+            {parsedError.kind === "not_connected" && connectLinear ? (
               <button
                 type="button"
-                onClick={() => setBatchActionsOpen((open) => !open)}
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left"
+                onClick={connectLinear}
+                className="ml-1.5 font-medium text-foreground underline underline-offset-2"
               >
-                <HugeiconsIcon
-                  icon={ArrowRight01Icon}
-                  size={12}
-                  className={cn(
-                    "text-muted-foreground transition-transform",
-                    batchActionsOpen ? "rotate-90" : "rotate-0"
-                  )}
-                />
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
-                  Batch actions
-                </p>
+                Connect Linear
               </button>
-              {batchActionsOpen ? (
-              <div className="grid gap-3 px-3 pb-3 lg:grid-cols-3">
-                <div className="rounded-[18px] border border-border/70 bg-background/70 p-2.5">
-                  <p className="mb-2 text-[11px] font-medium text-muted-foreground">
-                    Set assignee for unassigned rows
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1 rounded-xl border border-border/70 bg-background/80">
-                      <LinearAssigneePicker
-                        members={teamMembers}
-                        value={toolbarAssigneeValue}
-                        onValueChange={setToolbarAssigneeValue}
-                        size="toolbar"
-                        fallbackLabel="Select assignee"
-                      />
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      className="rounded-full"
-                      disabled={!toolbarAssigneeValue}
-                      onClick={applyToolbarAssignee}
-                    >
-                      Apply
-                    </Button>
-                  </div>
+            ) : null}
+          </ChatCardNotice>
+        ) : null}
+
+        {isPending ? (
+          <ChatCardDisclosure
+            open={batchActionsOpen}
+            onToggle={() => setBatchActionsOpen((open) => !open)}
+          >
+            Apply to every row
+          </ChatCardDisclosure>
+        ) : null}
+        {isPending && batchActionsOpen ? (
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
+            <ChatField label="Assignee for unassigned rows">
+              <div className="flex items-center gap-1.5">
+                <div className="min-w-0 flex-1 rounded-lg border border-border bg-chat-inset">
+                  <LinearAssigneePicker
+                    members={teamMembers}
+                    value={toolbarAssigneeValue}
+                    onValueChange={setToolbarAssigneeValue}
+                    size="toolbar"
+                    fallbackLabel="Select assignee"
+                  />
                 </div>
-
-                <div className="rounded-[18px] border border-border/70 bg-background/70 p-2.5">
-                  <p className="mb-2 text-[11px] font-medium text-muted-foreground">
-                    Set priority for all rows
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Select value={toolbarPriority} onValueChange={setToolbarPriority}>
-                      <SelectTrigger className="h-9 flex-1 rounded-xl border-border/70 bg-background/80">
-                        <SelectValue placeholder="Priority" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LINEAR_PRIORITY_OPTIONS.map((priority) => (
-                          <SelectItem key={priority} value={priority}>
-                            {priority}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      className="rounded-full"
-                      onClick={applyToolbarPriority}
-                    >
-                      Apply
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="rounded-[18px] border border-border/70 bg-background/70 p-2.5">
-                  <p className="mb-2 text-[11px] font-medium text-muted-foreground">
-                    Set or clear due dates
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <DatePicker
-                      value={toolbarDueDate}
-                      onChange={setToolbarDueDate}
-                      onClear={() => setToolbarDueDate("")}
-                      className="h-9 flex-1 rounded-xl border-border/70 bg-background/80 text-sm"
-                    />
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      className="rounded-full"
-                      disabled={!toolbarDueDate}
-                      onClick={applyToolbarDueDate}
-                    >
-                      Set
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="rounded-full"
-                      onClick={clearToolbarDueDate}
-                    >
-                      Clear
-                    </Button>
-                  </div>
-                </div>
-              </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="max-h-[440px] space-y-2 overflow-y-auto pr-1">
-            {rows.map((row, index) => {
-              const selectedAssignee = getMemberByValue(
-                teamMembers,
-                row.assigneeValue
-              );
-              const rowErrors = rowIssues[index] ?? [];
-              const changedFields =
-                row.mode === "update"
-                  ? getChangedFieldLabels(row.currentValues, {
-                      title: row.title,
-                      description: row.description,
-                      priority: row.priority,
-                      status: row.status,
-                      dueDate: toDueDateTimestamp(row.dueDate),
-                      assigneeExternalId: row.assigneeValue,
-                    })
-                  : [];
-              const executionResult = executionResults[index];
-              const isSuccessRow =
-                state === "done" && executionResult?.success === true;
-              const isFailedRow =
-                state === "done" && executionResult && !executionResult.success;
-              const canExpand = !isSuccessRow;
-              const expanded = expandedRows.has(index) && canExpand;
-
-              const assigneeDisplayName =
-                selectedAssignee?.displayName ??
-                selectedAssignee?.name ??
-                row.assigneeFallbackLabel;
-
-              const taskUrl = executionResult?.task?.url;
-              const taskKey =
-                executionResult?.task?.key ?? executionResult?.taskIdentifier;
-
-              if (isSuccessRow) {
-                return (
-                  <div
-                    key={row.taskIdentifier ?? `${row.title}-${index}`}
-                    className="flex items-center gap-3 rounded-2xl border border-border/70 bg-background/55 px-3.5 py-2.5"
-                  >
-                    <HugeiconsIcon
-                      icon={CheckmarkCircle01Icon}
-                      size={16}
-                      className="shrink-0 text-emerald-400"
-                    />
-                    <p className="min-w-0 flex-1 truncate text-sm text-foreground">
-                      {row.title || "Untitled task"}
-                    </p>
-                    {assigneeDisplayName ? (
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {assigneeDisplayName}
-                      </span>
-                    ) : null}
-                    {taskKey && taskUrl ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          window.collabute.shell.openExternal(taskUrl)
-                        }
-                        className="flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline"
-                      >
-                        {taskKey}
-                        <HugeiconsIcon icon={Link01Icon} size={12} />
-                      </button>
-                    ) : taskKey ? (
-                      <span className="shrink-0 text-xs font-medium text-muted-foreground">
-                        {taskKey}
-                      </span>
-                    ) : null}
-                  </div>
-                );
-              }
-
-              const rowStatusTone =
-                state === "executing"
-                  ? "accent"
-                  : isFailedRow
-                    ? "warning"
-                    : rowErrors.length > 0
-                      ? "warning"
-                      : "neutral";
-              const rowStatusLabel =
-                state === "executing"
-                  ? "Processing"
-                  : isFailedRow
-                    ? "Failed"
-                    : rowErrors.length > 0
-                      ? "Needs fixes"
-                      : row.mode === "update"
-                        ? "Ready to update"
-                        : "Ready to create";
-
-              return (
-                <div
-                  key={row.taskIdentifier ?? `${row.title}-${index}`}
-                  className="rounded-2xl border border-border/70 bg-background/55"
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={!toolbarAssigneeValue}
+                  onClick={applyToolbarAssignee}
                 >
+                  Apply
+                </Button>
+              </div>
+            </ChatField>
+            <ChatField label="Priority for all rows">
+              <div className="flex items-center gap-1.5">
+                <Select value={toolbarPriority} onValueChange={setToolbarPriority}>
+                  <SelectTrigger className={cn(chatInputClass, "flex-1")}>
+                    <SelectValue placeholder="Priority" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LINEAR_PRIORITY_OPTIONS.map((priority) => (
+                      <SelectItem key={priority} value={priority}>
+                        {humanizeEnum(priority)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button variant="outline" size="xs" onClick={applyToolbarPriority}>
+                  Apply
+                </Button>
+              </div>
+            </ChatField>
+            <ChatField label="Due date for all rows">
+              <div className="flex items-center gap-1.5">
+                <DatePicker
+                  value={toolbarDueDate}
+                  onChange={setToolbarDueDate}
+                  onClear={() => setToolbarDueDate("")}
+                  className={cn(chatInputClass, "flex-1")}
+                />
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={!toolbarDueDate}
+                  onClick={applyToolbarDueDate}
+                >
+                  Set
+                </Button>
+                <Button variant="ghost" size="xs" onClick={clearToolbarDueDate}>
+                  Clear
+                </Button>
+              </div>
+            </ChatField>
+          </div>
+        ) : null}
+
+        <ChatCardRows className="mb-[-14px] max-h-[440px] overflow-y-auto">
+          {rows.map((row, index) => {
+            const selectedAssignee = getMemberByValue(teamMembers, row.assigneeValue);
+            const rowErrors = rowIssues[index] ?? [];
+            const changedFields =
+              row.mode === "update"
+                ? getChangedFieldLabels(row.currentValues, {
+                    title: row.title,
+                    description: row.description,
+                    priority: row.priority,
+                    status: row.status,
+                    dueDate: toDueDateTimestamp(row.dueDate),
+                    assigneeExternalId: row.assigneeValue,
+                  })
+                : [];
+            const executionResult = executionResults[index];
+            const isSuccessRow = state === "done" && executionResult?.success === true;
+            const isFailedRow =
+              state === "done" && executionResult && !executionResult.success;
+            const canExpand = !isSuccessRow && state !== "executing";
+            const expanded = expandedRows.has(index) && canExpand;
+            const assigneeDisplayName =
+              selectedAssignee?.displayName ??
+              selectedAssignee?.name ??
+              row.assigneeFallbackLabel;
+            const taskUrl = executionResult?.task?.url;
+            const taskKey = executionResult?.task?.key ?? executionResult?.taskIdentifier;
+            const rowMeta = [
+              assigneeDisplayName,
+              row.priority && row.priority !== "MEDIUM" ? humanizeEnum(row.priority) : null,
+              row.mode === "update" ? humanizeEnum(row.status) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+
+            return (
+              <li
+                key={row.taskIdentifier ?? `${row.title}-${index}`}
+                className="border-b border-border last:border-b-0"
+              >
+                <div className="flex min-w-0 items-center gap-2.5 px-3.5 py-2 text-[13px] leading-5">
+                  {state === "done" ? (
+                    <HugeiconsIcon
+                      icon={isSuccessRow ? Tick02Icon : AlertCircleIcon}
+                      aria-hidden="true"
+                      className={cn(
+                        "size-4 shrink-0",
+                        isSuccessRow ? "text-success" : "text-destructive"
+                      )}
+                    />
+                  ) : null}
+                  {row.taskIdentifier ? (
+                    <span className="shrink-0 font-mono text-xs text-chat-faint">
+                      {row.taskIdentifier}
+                    </span>
+                  ) : null}
                   <button
                     type="button"
+                    disabled={!canExpand}
+                    aria-expanded={canExpand ? expanded : undefined}
                     onClick={() => canExpand && toggleRow(index)}
-                    className={cn(
-                      "flex w-full items-start gap-3 px-3.5 py-3 text-left",
-                      !canExpand && "cursor-default"
-                    )}
+                    className="min-w-0 flex-1 truncate text-left text-foreground outline-none hover:underline hover:decoration-chat-border-strong hover:underline-offset-2 focus-visible:underline disabled:no-underline"
                   >
-                    {canExpand ? (
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/70 text-muted-foreground">
-                        <HugeiconsIcon
-                          icon={ArrowRight01Icon}
-                          size={14}
-                          className={cn(
-                            "transition-transform",
-                            expanded ? "rotate-90" : "rotate-0"
-                          )}
-                        />
-                      </span>
-                    ) : null}
-
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
-                            {row.taskIdentifier
-                              ? `${row.taskIdentifier} • ${index + 1}`
-                              : `Draft ${index + 1}`}
-                          </p>
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {row.title || "Untitled task"}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <LinearMetaChip tone={rowStatusTone}>
-                            {rowStatusLabel}
-                          </LinearMetaChip>
-                          <AssigneeChip
-                            name={assigneeDisplayName}
-                            email={selectedAssignee?.email}
-                            avatarUrl={
-                              selectedAssignee?.avatarUrl ??
-                              row.assigneeFallbackAvatarUrl
-                            }
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        {changedFields.map((field) => (
-                          <LinearMetaChip key={field} tone="accent">
-                            {field}
-                          </LinearMetaChip>
-                        ))}
-                        <PriorityChip priority={row.priority} />
-                        {row.mode === "update" ? <StatusChip status={row.status} /> : null}
-                        {row.warnings.map((warning) => (
-                          <WarningChip key={warning}>{warning}</WarningChip>
-                        ))}
-                        {rowErrors.map((issue) => (
-                          <WarningChip key={issue}>{issue}</WarningChip>
-                        ))}
-                      </div>
-                    </div>
+                    {row.title || "Untitled task"}
                   </button>
+                  {rowErrors.length > 0 || row.warnings.length > 0 ? (
+                    <span className="shrink-0 text-xs text-warning">
+                      {rowErrors[0] ?? row.warnings[0]}
+                    </span>
+                  ) : changedFields.length > 0 && !isSuccessRow ? (
+                    <span className="hidden shrink-0 text-xs text-accent sm:block">
+                      {changedFields.join(", ")}
+                    </span>
+                  ) : rowMeta ? (
+                    <span className="hidden max-w-[40%] shrink-0 truncate text-xs text-chat-faint sm:block">
+                      {rowMeta}
+                    </span>
+                  ) : null}
+                  {isSuccessRow && taskKey ? (
+                    taskUrl ? (
+                      <ChatCardLink href={taskUrl}>{taskKey}</ChatCardLink>
+                    ) : (
+                      <span className="shrink-0 text-xs text-muted-foreground">{taskKey}</span>
+                    )
+                  ) : null}
+                </div>
 
-                  {expanded ? (
-                    <div className="space-y-3 border-t border-border/60 px-3.5 py-3">
-                      {executionResult && !executionResult.success ? (
-                        <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200">
-                          <p className="font-medium text-amber-100">
-                            {formatResultLabel(executionResult)}
-                          </p>
-                          <p className="mt-1">
-                            {executionResult.error ?? "This row failed to execute."}
-                          </p>
-                        </div>
-                      ) : null}
+                {isFailedRow && executionResult ? (
+                  <p className="px-3.5 pb-2 text-xs text-destructive">
+                    {formatResultLabel(executionResult)}:{" "}
+                    {executionResult.error ?? "This row failed to execute."}
+                  </p>
+                ) : null}
 
-                      {row.mode === "update" && row.currentValues ? (
-                        <div className="space-y-2 rounded-[18px] border border-border/70 bg-muted/20 p-3">
-                          <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground/80">
-                            Current values
-                          </p>
-                          <div className="grid gap-2 sm:grid-cols-2">
-                            {Object.entries(row.currentValues).map(([key, value]) => (
-                              <div
-                                key={key}
-                                className="rounded-xl border border-border/60 bg-background/80 px-3 py-2 text-xs"
-                              >
-                                <p className="font-medium text-foreground/80">
-                                  {getTaskFieldLabel(key)}
-                                </p>
-                                <p className="mt-1 text-muted-foreground">
-                                  {String(value ?? "Not set")}
-                                </p>
-                              </div>
-                            ))}
+                {expanded ? (
+                  <div className="border-t border-border bg-chat-inset px-3.5 py-3">
+                    {row.mode === "update" && row.currentValues ? (
+                      <dl className="mb-3 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1 text-[13px] leading-5">
+                        {Object.entries(row.currentValues).map(([key, value]) => (
+                          <div key={key} className="contents">
+                            <dt className="text-chat-faint">{getTaskFieldLabel(key)}</dt>
+                            <dd className="min-w-0 truncate text-muted-foreground">
+                              {humanizeEnum(String(value ?? "Not set"))}
+                            </dd>
                           </div>
-                        </div>
-                      ) : null}
-
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Title
-                        </label>
+                        ))}
+                      </dl>
+                    ) : null}
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <ChatField label="Title" full>
                         <Input
                           value={row.title}
-                          onChange={(event) =>
-                            updateRow(index, "title", event.target.value)
-                          }
+                          onChange={(event) => updateRow(index, "title", event.target.value)}
                           placeholder="Task title"
-                          disabled={state !== "pending"}
-                          className="h-10 rounded-xl border-border/70 bg-background/80"
+                          disabled={!isPending}
+                          className={chatInputClass}
                         />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Description
-                        </label>
+                      </ChatField>
+                      <ChatField label="Description" full>
                         <Textarea
                           value={row.description}
                           onChange={(event) =>
                             updateRow(index, "description", event.target.value)
                           }
                           placeholder="Optional context"
-                          disabled={state !== "pending"}
-                          className="min-h-[104px] rounded-xl border-border/70 bg-background/80"
+                          disabled={!isPending}
+                          className={chatTextareaClass}
                         />
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-medium text-muted-foreground">
-                            Priority
-                          </label>
+                      </ChatField>
+                      <ChatField label="Priority">
+                        <Select
+                          value={row.priority}
+                          onValueChange={(value) => updateRow(index, "priority", value)}
+                          disabled={!isPending}
+                        >
+                          <SelectTrigger className={chatInputClass}>
+                            <SelectValue placeholder="Priority" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {LINEAR_PRIORITY_OPTIONS.map((priority) => (
+                              <SelectItem key={priority} value={priority}>
+                                {humanizeEnum(priority)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </ChatField>
+                      {row.mode === "update" ? (
+                        <ChatField label="Status">
                           <Select
-                            value={row.priority}
+                            value={row.status}
                             onValueChange={(value) =>
-                              updateRow(index, "priority", value)
+                              updateRow(index, "status", value as NormalizedTaskStatus)
                             }
-                            disabled={state !== "pending"}
+                            disabled={!isPending}
                           >
-                            <SelectTrigger className="h-10 rounded-xl border-border/70 bg-background/80">
-                              <SelectValue placeholder="Priority" />
+                            <SelectTrigger className={chatInputClass}>
+                              <SelectValue placeholder="Status" />
                             </SelectTrigger>
                             <SelectContent>
-                              {LINEAR_PRIORITY_OPTIONS.map((priority) => (
-                                <SelectItem key={priority} value={priority}>
-                                  {priority}
+                              {LINEAR_STATUS_OPTIONS.map((status) => (
+                                <SelectItem key={status} value={status}>
+                                  {humanizeEnum(status)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
-                        </div>
-
-                        {row.mode === "update" ? (
-                          <div className="space-y-1.5">
-                            <label className="text-[11px] font-medium text-muted-foreground">
-                              Status
-                            </label>
-                            <Select
-                              value={row.status}
-                              onValueChange={(value) =>
-                                updateRow(
-                                  index,
-                                  "status",
-                                  value as NormalizedTaskStatus
-                                )
-                              }
-                              disabled={state !== "pending"}
-                            >
-                              <SelectTrigger className="h-10 rounded-xl border-border/70 bg-background/80">
-                                <SelectValue placeholder="Status" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {LINEAR_STATUS_OPTIONS.map((status) => (
-                                  <SelectItem key={status} value={status}>
-                                    {status.replaceAll("_", " ")}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        ) : null}
-
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-medium text-muted-foreground">
-                            Due date
-                          </label>
-                          <DatePicker
-                            value={row.dueDate}
-                            onChange={(value) => updateRow(index, "dueDate", value)}
-                            onClear={() => updateRow(index, "dueDate", "")}
-                            disabled={state !== "pending"}
-                            className="h-10 rounded-xl border-border/70 bg-background/80 text-sm"
+                        </ChatField>
+                      ) : null}
+                      <ChatField label="Due date">
+                        <DatePicker
+                          value={row.dueDate}
+                          onChange={(value) => updateRow(index, "dueDate", value)}
+                          onClear={() => updateRow(index, "dueDate", "")}
+                          disabled={!isPending}
+                          className={chatInputClass}
+                        />
+                      </ChatField>
+                      <ChatField label="Assignee">
+                        <div className="rounded-lg border border-border bg-card">
+                          <LinearAssigneePicker
+                            members={teamMembers}
+                            value={row.assigneeValue}
+                            onValueChange={(value) => updateRowAssignee(index, value)}
+                            fallbackLabel={row.assigneeFallbackLabel}
+                            fallbackAvatarUrl={row.assigneeFallbackAvatarUrl}
+                            disabled={!isPending}
                           />
                         </div>
-
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-medium text-muted-foreground">
-                            Assignee
-                          </label>
-                          <div className="rounded-xl border border-border/70 bg-background/80">
-                            <LinearAssigneePicker
-                              members={teamMembers}
-                              value={row.assigneeValue}
-                              onValueChange={(value) => updateRowAssignee(index, value)}
-                              fallbackLabel={row.assigneeFallbackLabel}
-                              fallbackAvatarUrl={row.assigneeFallbackAvatarUrl}
-                              disabled={state !== "pending"}
-                            />
-                          </div>
-                        </div>
-                      </div>
+                      </ChatField>
                     </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ChatCardRows>
+      </ChatCardBody>
 
-        {!embeddedInTray && (state === "done" && failedCount === 0 ? null : (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-background/55 px-3.5 py-2.5">
-            <div className="text-[11px] text-muted-foreground">
-              {state === "done" && failedCount > 0
-                ? "Retry only the failed rows. Their reviewed payload is preserved."
-                : invalidRowCount > 0
-                  ? `${invalidRowCount} row${invalidRowCount === 1 ? "" : "s"} still need fixes.`
-                  : data.action === "update"
-                    ? "Approve to apply all queued task updates."
-                    : "Approve to create every row as shown."}
-            </div>
-
-            <div className="flex items-center gap-2">
-              {state === "done" && retryPayload && onRetryFailed ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full"
-                  onClick={() => onRetryFailed(retryPayload)}
-                >
-                  <HugeiconsIcon icon={Refresh01Icon} />
-                  Retry failed
-                </Button>
-              ) : null}
-
-              {state === "pending" ? (
-                <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="rounded-full"
-                    onClick={handleCancel}
-                  >
-                    <HugeiconsIcon icon={Cancel01Icon} />
-                    Cancel
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="rounded-full"
-                    disabled={invalidRowCount > 0}
-                    onClick={handleConfirm}
-                  >
-                    <HugeiconsIcon icon={CheckmarkCircle01Icon} />
-                    {data.action === "update" ? "Approve updates" : "Create all"}
-                  </Button>
-                </>
-              ) : null}
-            </div>
-          </div>
-        ))}
-
-        {embeddedInTray && state === "done" && failedCount > 0 && retryPayload && onRetryFailed ? (
-          <div className="flex justify-end">
+      {isPending ? (
+        <ChatCardFooter
+          hint={
+            hotkeysActive ? (
+              <ConfirmHotkeyHint
+                approveLabel={data.action === "update" ? "to approve" : "to create all"}
+              />
+            ) : invalidRowCount > 0 ? (
+              <span className="text-xs text-warning">
+                {invalidRowCount} row{invalidRowCount === 1 ? "" : "s"} still need fixes
+              </span>
+            ) : null
+          }
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-[30px] px-3 text-[13px] text-muted-foreground"
+            onClick={() => void handleCancel()}
+          >
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            className="h-[30px] px-3 text-[13px]"
+            disabled={invalidRowCount > 0}
+            onClick={() => void handleConfirm()}
+          >
+            {data.action === "update" ? "Approve updates" : "Create all"}
+          </Button>
+        </ChatCardFooter>
+      ) : state === "executing" ? (
+        <ChatCardFooter
+          hint={
+            <ActionOutcomeLine
+              state="executing"
+              message={
+                successCount > 0
+                  ? `${successCount} of ${total} done…`
+                  : "Applying task changes…"
+              }
+            />
+          }
+        />
+      ) : (
+        <ChatCardFooter
+          hint={
+            <ActionOutcomeLine
+              state={failedCount > 0 ? "failed" : "succeeded"}
+              message={
+                failedCount > 0
+                  ? "Retry only the failed rows. Their reviewed details are kept."
+                  : `${successCount} task${successCount === 1 ? "" : "s"} done`
+              }
+            />
+          }
+        >
+          {failedCount > 0 && retryPayload && onRetryFailed ? (
             <Button
               variant="outline"
               size="sm"
-              className="rounded-full"
+              className="h-[30px] px-3 text-[13px]"
               onClick={() => onRetryFailed(retryPayload)}
             >
-              <HugeiconsIcon icon={Refresh01Icon} />
               Retry failed
             </Button>
-          </div>
-        ) : null}
-      </div>
-    </motion.div>
+          ) : null}
+        </ChatCardFooter>
+      )}
+    </ChatCard>
   );
 }
