@@ -52,7 +52,7 @@ export function SettingsSection({
         <div className="min-w-0">
           <h2 className="text-eyebrow">{label}</h2>
           {description ? (
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
+            <p className="mt-1.5 text-small leading-relaxed text-muted-foreground">
               {description}
             </p>
           ) : null}
@@ -106,7 +106,7 @@ export function SettingsRow({
             {title}
           </div>
           {description ? (
-            <div className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+            <div className="mt-1 text-small leading-relaxed text-muted-foreground">
               {description}
             </div>
           ) : null}
@@ -164,7 +164,7 @@ export function SettingsChoice<T extends string>({
             disabled={disabled}
             onClick={() => onChange(option.id)}
             className={cn(
-              "h-7 flex-1 whitespace-nowrap rounded-full px-3 text-[12px] font-medium transition-colors",
+              "h-7 flex-1 whitespace-nowrap rounded-full px-3 text-meta font-medium transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               "disabled:cursor-not-allowed disabled:opacity-60",
               active

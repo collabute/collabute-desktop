@@ -251,7 +251,7 @@ function RoutinesMessage({
       <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
         {title}
       </p>
-      <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted-foreground">
+      <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
         {body}
       </p>
       {action}

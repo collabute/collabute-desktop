@@ -178,7 +178,7 @@ export function DocumentDetailPanel({
               <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
                 {doc.ownerName} · {Math.max(1, Math.round(doc.size / 1024))} KB
                 · Uploaded {doc.origin === "chat" ? "in chat" : "to Documents"}
-                <span className="mt-0.5 block font-mono text-[11px]">
+                <span className="mt-0.5 block font-mono text-caption">
                   Updated {new Date(doc.updatedAt).toLocaleString()}
                 </span>
               </p>

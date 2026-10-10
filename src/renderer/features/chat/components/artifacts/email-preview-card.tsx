@@ -227,7 +227,7 @@ export function EmailPreviewCard({
       }
     >
       {!editing && editBody.trim() ? (
-        <p className="mt-2 line-clamp-4 whitespace-pre-line text-[13px] leading-5 text-muted-foreground">
+        <p className="mt-2 line-clamp-4 whitespace-pre-line text-small leading-5 text-muted-foreground">
           {editBody.trim()}
         </p>
       ) : null}

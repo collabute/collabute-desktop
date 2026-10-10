@@ -655,7 +655,7 @@ export function SuggestionCard({
                 />
                 Updating suggestion…
               </div>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-caption text-muted-foreground">
                 Applying your prompt
               </span>
             </div>
@@ -682,7 +682,7 @@ export function SuggestionCard({
                 fieldHighlightClass("revision", updatedFieldSet)
               )}
             >
-              <div className="flex items-center gap-2 text-[11px] font-medium text-lavender">
+              <div className="flex items-center gap-2 text-caption font-medium text-lavender">
                 <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
                 Updated from your prompt
                 <span className="text-muted-foreground">
@@ -714,7 +714,7 @@ export function SuggestionCard({
                     className="inline"
                   />
                   "
-                  <span className="mt-1 block text-[10px] font-medium not-italic text-accent">
+                  <span className="mt-1 block text-micro font-medium not-italic text-accent">
                     View in transcript
                   </span>
                 </button>
@@ -775,7 +775,7 @@ export function SuggestionCard({
                       if (baseUrl) window.open(baseUrl, "_blank");
                     }}
                     className={cn(
-                      "flex items-center gap-1 rounded border border-border/70 bg-muted/35 px-2 py-1 text-[11px] text-muted-foreground transition-colors",
+                      "flex items-center gap-1 rounded border border-border/70 bg-muted/35 px-2 py-1 text-caption text-muted-foreground transition-colors",
                       "hover:bg-muted/80 hover:text-foreground"
                     )}
                   >

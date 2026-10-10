@@ -1012,7 +1012,7 @@ export function EnhancedChatInput({
           <div className="flex min-w-0 items-center gap-4">
             {showCommands && !isCommandMode && (
               <span className="flex items-center gap-1.5">
-                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-[11px] leading-none text-muted-foreground">
+                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
                   /
                 </kbd>
                 <span>for commands</span>
@@ -1028,11 +1028,11 @@ export function EnhancedChatInput({
             )}
             {showRecording && onStartRecording && !isCommandMode && (
               <span className="flex items-center gap-1.5">
-                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-[11px] leading-none text-muted-foreground">
+                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
                   ⌃
                 </kbd>
                 <span>+</span>
-                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-[11px] leading-none text-muted-foreground">
+                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
                   R
                 </kbd>
                 <span>to record</span>
@@ -1041,7 +1041,7 @@ export function EnhancedChatInput({
           </div>
           <span
             className={cn(
-              "min-w-0 truncate text-[10px]",
+              "min-w-0 truncate text-micro",
               speechState.status === "listening" && "text-accent"
             )}
           >
@@ -1099,7 +1099,7 @@ function PastedTextPreview({
         <HugeiconsIcon icon={ScanIcon} size={24} weight="regular" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium leading-5 text-foreground">
+        <p className="truncate text-small font-medium leading-5 text-foreground">
           {pastedText.label}
         </p>
         <button
@@ -1507,7 +1507,7 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
         </div>
       )}
       <div className="flex flex-col min-w-0">
-        <span className="truncate text-[13px] font-medium leading-5">{file.name}</span>
+        <span className="truncate text-small font-medium leading-5">{file.name}</span>
         <span className="text-xs leading-4 text-chat-faint">
           {formatFileSize(file.size)}
         </span>

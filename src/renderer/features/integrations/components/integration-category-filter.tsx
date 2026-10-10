@@ -36,7 +36,7 @@ export function IntegrationCategoryFilter({
             onClick={() => onChange(option.id)}
             aria-pressed={isActive}
             className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors",
+              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-small font-medium transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isActive
                 ? "bg-foreground/[0.09] text-foreground"
@@ -44,7 +44,7 @@ export function IntegrationCategoryFilter({
             )}
           >
             <span>{option.label}</span>
-            <span className="font-mono text-[11px] tabular-nums opacity-60">
+            <span className="font-mono text-caption tabular-nums opacity-60">
               {option.count}
             </span>
           </button>

@@ -176,7 +176,7 @@ export function DictationSettings() {
                   <kbd
                     key={`${key}-${index}`}
                     className={cn(
-                      "grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-[13px] text-foreground shadow-[inset_0_-1px_0_color-mix(in_srgb,var(--foreground)_8%,transparent)]",
+                      "grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-small text-foreground shadow-[inset_0_-1px_0_color-mix(in_srgb,var(--foreground)_8%,transparent)]",
                       capturing && "border-lavender/60 text-lavender"
                     )}
                   >
@@ -213,7 +213,7 @@ export function DictationSettings() {
           }
         >
           {error ? (
-            <p className="mt-2 text-[13px] text-destructive" role="alert">
+            <p className="mt-2 text-small text-destructive" role="alert">
               {error}
             </p>
           ) : null}

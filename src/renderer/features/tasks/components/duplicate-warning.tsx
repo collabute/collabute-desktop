@@ -39,7 +39,7 @@ export function DuplicateWarning({
             </span>
           </p>
           {indicator.matchingIssueTitle && (
-            <p className="text-[11px] text-[var(--tone-sand)]/60 mt-0.5 truncate">
+            <p className="text-caption text-[var(--tone-sand)]/60 mt-0.5 truncate">
               "{indicator.matchingIssueTitle}"
             </p>
           )}
@@ -54,7 +54,7 @@ export function DuplicateWarning({
               }}
               disabled={isTransforming}
               className={cn(
-                "h-7 text-[11px] gap-1.5",
+                "h-7 text-caption gap-1.5",
                 "border-[var(--tone-sand)]/30 hover:border-[var(--tone-sand)]/50",
                 "text-[var(--tone-sand)] hover:text-[var(--tone-sand)]",
                 "bg-transparent hover:bg-[var(--tone-sand)]/10"
@@ -75,7 +75,7 @@ export function DuplicateWarning({
                 onCreateAnyway();
               }}
               disabled={isTransforming}
-              className="h-7 text-[11px] text-muted-foreground hover:text-foreground"
+              className="h-7 text-caption text-muted-foreground hover:text-foreground"
             >
               Create anyway
             </Button>

@@ -77,7 +77,7 @@ export function GroupedTaskList({
               <span className="text-eyebrow text-foreground">
                 {config.label}
               </span>
-              <span className="font-mono text-[11px] text-muted-foreground">
+              <span className="font-mono text-caption text-muted-foreground">
                 {tasks.length}
               </span>
               <HugeiconsIcon

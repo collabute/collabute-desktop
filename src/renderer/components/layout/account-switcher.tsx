@@ -95,7 +95,7 @@ export function AccountSwitcher({
   return (
     <div
       ref={dropdownRef}
-      className="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-lg border border-border bg-popover shadow-xl text-[13px]"
+      className="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-lg border border-border bg-popover shadow-xl text-small"
       role="menu"
       aria-label="Accounts"
     >
@@ -128,13 +128,13 @@ export function AccountSwitcher({
                 email={account.email}
                 image={account.image}
                 className="h-7 w-7 shrink-0"
-                fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-[10px]"
+                fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-micro"
               />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-foreground">
                   {account.name || account.email}
                 </span>
-                <span className="block truncate text-[11px] text-muted-foreground">
+                <span className="block truncate text-caption text-muted-foreground">
                   {account.organizationName || account.email}
                 </span>
               </span>
@@ -150,7 +150,7 @@ export function AccountSwitcher({
       </div>
 
       {switchDisabled && switchDisabledReason ? (
-        <p className="px-3 pb-2 text-[11px] text-muted-foreground">
+        <p className="px-3 pb-2 text-caption text-muted-foreground">
           {switchDisabledReason}
         </p>
       ) : null}
@@ -214,7 +214,7 @@ function MenuItem({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] sidebar-row-hover",
+        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-small sidebar-row-hover",
         variant === "danger"
           ? "text-destructive hover:bg-destructive/10"
           : "text-muted-foreground hover:text-foreground",

@@ -555,7 +555,7 @@ export function TaskPreviewCard({
       }
     >
       {editDescription.trim() && !expanded ? (
-        <p className="mt-2 line-clamp-3 text-[13px] leading-5 text-muted-foreground">
+        <p className="mt-2 line-clamp-3 text-small leading-5 text-muted-foreground">
           {editDescription.trim()}
         </p>
       ) : null}
@@ -575,7 +575,7 @@ export function TaskPreviewCard({
       {diffRows.length > 0 && !expanded ? (
         <dl
           aria-label="Current vs proposed"
-          className="mt-2.5 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5 text-[13px] leading-5"
+          className="mt-2.5 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5 text-small leading-5"
         >
           {diffRows.map((row) => (
             <div key={row.label} className="contents">

@@ -645,7 +645,7 @@ function TranscriptTimelineCard({
             {action && tone ? (
               <span
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-micro font-semibold uppercase tracking-wide",
                   tone.border,
                   tone.chipBg
                 )}
@@ -676,7 +676,7 @@ function TranscriptTimelineCard({
               ) : null}
               {kindDisplay.verb}
             </Button>
-            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
               {action.proposal.title}
             </span>
             <Button
@@ -729,7 +729,7 @@ function TranscriptJumpSidebar({
             onClick={() => onJump(seconds)}
             className="group block w-full text-left"
           >
-            <div className="font-mono text-[11px] text-muted-foreground transition-colors group-hover:text-lavender">
+            <div className="font-mono text-caption text-muted-foreground transition-colors group-hover:text-lavender">
               {formatTranscriptBlockTimestamp(seconds, meetingStartAt)}
             </div>
             <div className="mt-1.5 h-px w-4 bg-border transition-all duration-300 group-hover:w-full group-hover:bg-accent/50" />

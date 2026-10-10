@@ -311,7 +311,7 @@ export function CalendarEventPreviewCard({
       }
     >
       {!editing && (editLocation || editDescription) ? (
-        <p className="mt-2 line-clamp-2 text-[13px] leading-5 text-muted-foreground">
+        <p className="mt-2 line-clamp-2 text-small leading-5 text-muted-foreground">
           {[editLocation, editDescription].filter(Boolean).join(" · ")}
         </p>
       ) : null}

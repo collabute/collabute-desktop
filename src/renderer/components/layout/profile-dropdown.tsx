@@ -82,7 +82,7 @@ export function ProfileDropdown({
   return (
     <div
       ref={dropdownRef}
-      className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-lg shadow-xl overflow-hidden text-[13px]"
+      className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-lg shadow-xl overflow-hidden text-small"
     >
       {/* User header */}
       <div className="p-3 flex items-center gap-2.5">
@@ -95,7 +95,7 @@ export function ProfileDropdown({
           <p className="font-medium text-foreground leading-tight">
             {userName}
           </p>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-caption text-muted-foreground">
             {hasOrganization ? orgName : "Personal workspace"}
           </p>
         </div>
@@ -109,7 +109,7 @@ export function ProfileDropdown({
             onInviteClick?.();
             onClose();
           }}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-[12px] font-medium rounded-md transition-colors"
+          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-meta font-medium rounded-md transition-colors"
         >
           <HugeiconsIcon icon={User02Icon} weight="fill" className="w-3.5 h-3.5" />
           Invite teammates
@@ -120,7 +120,7 @@ export function ProfileDropdown({
 
       {/* User email */}
       <div className="px-3 py-2">
-        <p className="text-[11px] text-muted-foreground">{user?.email}</p>
+        <p className="text-caption text-muted-foreground">{user?.email}</p>
       </div>
 
       {/* Organization/Workspace - shown below email */}
@@ -130,7 +130,7 @@ export function ProfileDropdown({
           className="w-full flex items-center gap-2 px-2 py-1.5 hover:bg-muted rounded-md transition-colors"
         >
           <div className="w-5 h-5 rounded bg-muted flex items-center justify-center">
-            <span className="text-foreground text-[10px] font-semibold">
+            <span className="text-foreground text-micro font-semibold">
               {orgInitial}
             </span>
           </div>
@@ -187,7 +187,7 @@ function MenuItem({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors text-[13px] ${
+      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors text-small ${
         variant === "danger"
           ? "text-destructive hover:bg-destructive/10"
           : "text-muted-foreground hover:bg-muted"
@@ -198,7 +198,7 @@ function MenuItem({
       </span>
       <span className="flex-1 text-left">{label}</span>
       {shortcut && (
-        <span className="text-[11px] text-muted-foreground">{shortcut}</span>
+        <span className="text-caption text-muted-foreground">{shortcut}</span>
       )}
     </button>
   );

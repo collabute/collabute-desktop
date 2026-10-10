@@ -292,7 +292,7 @@ function NotificationItem({
             {notification.description}
           </p>
         )}
-        <p className="text-[11px] text-muted-foreground mt-1">
+        <p className="text-caption text-muted-foreground mt-1">
           {formatTime(notification.createdAt)}
         </p>
       </div>

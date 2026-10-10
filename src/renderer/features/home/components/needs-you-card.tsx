@@ -164,7 +164,7 @@ export function NeedsYouCard({
       <header className="flex items-center justify-between px-[18px] pb-2 pt-4">
         <h2 className="text-eyebrow">Needs you</h2>
         {cards.length > 0 ? (
-          <span className="font-mono text-[11px] text-muted-foreground">
+          <span className="font-mono text-caption text-muted-foreground">
             {cards.length}
           </span>
         ) : null}

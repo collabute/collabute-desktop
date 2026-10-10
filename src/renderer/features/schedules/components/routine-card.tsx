@@ -30,7 +30,7 @@ export function RoutineCard({
             alt=""
             className="h-full w-full object-cover transition-transform duration-500 ease-[var(--ease-settle)] group-hover:scale-[1.035]"
           />
-          <span className="absolute left-3 top-3 inline-flex h-5 items-center rounded-full bg-black/45 px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-white/85 backdrop-blur-md">
+          <span className="absolute left-3 top-3 inline-flex h-5 items-center rounded-full bg-black/45 px-2 text-micro font-medium uppercase tracking-[0.08em] text-white/85 backdrop-blur-md">
             {ROUTINE_SCOPE_LABEL[routine.scope]}
           </span>
         </div>

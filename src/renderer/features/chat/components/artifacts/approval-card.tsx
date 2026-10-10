@@ -15,7 +15,7 @@ import {
 import { ActionCardHeader, type ActionHeaderInfo } from "./action-card-states";
 import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
 
-const footerButtonClass = "h-[30px] px-3 text-[13px]";
+const footerButtonClass = "h-[30px] px-3 text-small";
 
 /**
  * The "needs approval" state every action card shares: who it acts on, what

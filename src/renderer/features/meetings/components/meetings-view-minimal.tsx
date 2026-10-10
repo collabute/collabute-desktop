@@ -437,7 +437,7 @@ function MeetingsSection({
       <div className="mb-3 flex items-baseline justify-between px-3">
         <h2 className="text-eyebrow text-foreground">{title}</h2>
         <span
-          className="font-mono text-[11px] text-muted-foreground"
+          className="font-mono text-caption text-muted-foreground"
           aria-live="polite"
         >
           {summary ?? count}
@@ -495,7 +495,7 @@ function MeetingsMessage({
       <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
         {title}
       </p>
-      <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted-foreground">
+      <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
         {body}
       </p>
       {action}

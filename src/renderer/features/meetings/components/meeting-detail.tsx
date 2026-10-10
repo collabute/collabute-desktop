@@ -2052,7 +2052,7 @@ export const MeetingDetail = memo(
                       </h1>
                       {meeting.mode === "MEETING_ROOM" && (
                         <span
-                          className="mt-3 inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-[11px] font-medium text-muted-foreground"
+                          className="mt-3 inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-caption font-medium text-muted-foreground"
                           title="Single-device room mode — speaker labels are not assigned."
                         >
                           Meeting Room
@@ -2557,7 +2557,7 @@ export const MeetingDetail = memo(
                                 <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
                                   Ask about <em className="font-light">this meeting.</em>
                                 </p>
-                                <p className="mt-2 text-[13px] text-muted-foreground">
+                                <p className="mt-2 text-small text-muted-foreground">
                                   Answers come from what was actually said.
                                 </p>
                                 <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -3176,7 +3176,7 @@ const MeetingChatRow = memo(
             </span>
             {msg.role === "assistant" &&
               msg.retrievalSummary?.fallback.used && (
-                <span className="mb-1 inline-flex items-center rounded border border-[var(--tone-sand)]/30 bg-[var(--tone-sand)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--tone-sand)]">
+                <span className="mb-1 inline-flex items-center rounded border border-[var(--tone-sand)]/30 bg-[var(--tone-sand)]/10 px-1.5 py-0.5 text-micro font-medium text-[var(--tone-sand)]">
                   Fallback used
                 </span>
               )}

@@ -171,7 +171,7 @@ export function SearchCommandDialog({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">{title}</p>
                     {timeAgo && (
-                      <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+                      <p className="text-caption text-muted-foreground flex items-center gap-1">
                         <HugeiconsIcon icon={Clock01Icon} size={10} />
                         {timeAgo}
                       </p>

@@ -220,12 +220,12 @@ export function NotionPagePreviewCard({
       onCancel={() => void handleCancel()}
     >
       {truncatedMarkdown ? (
-        <pre className="mt-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-[10px] border border-border bg-chat-inset px-3 py-2 font-sans text-[13px] leading-5 text-muted-foreground">
+        <pre className="mt-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-[10px] border border-border bg-chat-inset px-3 py-2 font-sans text-small leading-5 text-muted-foreground">
           {truncatedMarkdown}
         </pre>
       ) : null}
       {properties && Object.keys(properties).length > 0 ? (
-        <dl className="mt-2.5 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1 text-[13px] leading-5">
+        <dl className="mt-2.5 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1 text-small leading-5">
           {Object.entries(properties).map(([name, value]) => (
             <div key={name} className="contents">
               <dt className="text-chat-faint">{name}</dt>

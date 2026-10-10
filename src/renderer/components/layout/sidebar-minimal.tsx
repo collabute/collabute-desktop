@@ -822,7 +822,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
             ? SETTINGS_NAV_GROUPS.map((group, index) => (
                 <div key={group.label} className={cn(index > 0 && "pt-5")}>
                   {!isCompact && (
-                    <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+                    <p className="mb-1.5 px-3 text-caption font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
                       {group.label}
                     </p>
                   )}
@@ -857,7 +857,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                           {label}
                         </span>
                         {badge !== undefined && badge > 0 && (
-                          <span className="text-[13px] text-muted-foreground tabular-nums">
+                          <span className="text-small text-muted-foreground tabular-nums">
                             {badge}
                           </span>
                         )}
@@ -881,7 +881,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                 <button
                   type="button"
                   onClick={() => setFoldersExpanded(!foldersExpanded)}
-                  className="flex items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors uppercase tracking-wide"
+                  className="flex items-center gap-1 text-small font-medium text-muted-foreground hover:text-foreground transition-colors uppercase tracking-wide"
                 >
                   Folders
                   <HugeiconsIcon
@@ -973,7 +973,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                             >
                               {folder.name}
                             </span>
-                            <span className="text-[13px] text-muted-foreground/70">
+                            <span className="text-small text-muted-foreground/70">
                               {getTotalCount(folder)}
                             </span>
                           </>
@@ -1022,12 +1022,12 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                       <HugeiconsIcon icon={Cancel01Icon} size={14} />
                     </button>
                   ) : (
-                    <span className="text-[13px] text-muted-foreground tabular-nums">
+                    <span className="text-small text-muted-foreground tabular-nums">
                       {onboardingProgress}%
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 text-[13px] text-muted-foreground">
+                <p className="mt-0.5 text-small text-muted-foreground">
                   {completedOnboardingStepCount} of {onboardingSteps.length}{" "}
                   complete
                 </p>
@@ -1100,7 +1100,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground group-hover:text-foreground">
                                 <HugeiconsIcon icon={icon} size={13} />
                               </span>
-                              <span className="flex-1 text-[12px] text-muted-foreground leading-tight transition-colors group-hover:text-foreground">
+                              <span className="flex-1 text-meta text-muted-foreground leading-tight transition-colors group-hover:text-foreground">
                                 {step.label}
                               </span>
                               <motion.span
@@ -1174,7 +1174,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                                     <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-neutral-800 dark:bg-white">
                                       {renderIntegrationStatusLogo(integration)}
                                     </div>
-                                    <span className="flex-1 text-[12px] text-muted-foreground transition-colors group-hover:text-foreground">
+                                    <span className="flex-1 text-meta text-muted-foreground transition-colors group-hover:text-foreground">
                                       {integration.name}
                                     </span>
                                     {integration.connected ? (
@@ -1233,7 +1233,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground group-hover:text-foreground">
                             <HugeiconsIcon icon={icon} size={13} />
                           </span>
-                          <span className="flex-1 text-[12px] text-muted-foreground leading-tight transition-colors group-hover:text-foreground">
+                          <span className="flex-1 text-meta text-muted-foreground leading-tight transition-colors group-hover:text-foreground">
                             {step.label}
                           </span>
                         </motion.button>
@@ -1266,7 +1266,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                 "w-full transition-colors",
                 SIDEBAR_SURFACE_CARD_CLASS,
                 isCompact
-                  ? "px-1.5 py-1.5 flex items-center justify-center text-[11px] font-medium text-foreground"
+                  ? "px-1.5 py-1.5 flex items-center justify-center text-caption font-medium text-foreground"
                   : "px-4 py-3 flex items-center justify-between"
               )}
               title={
@@ -1280,12 +1280,12 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               ) : (
                 <>
                   <div className="flex flex-col text-left leading-tight">
-                    <span className="text-[13px] font-medium text-foreground">
+                    <span className="text-small font-medium text-foreground">
                       {entitlement.currentTier === "starter"
                         ? `Start ${getBillingTierLabel(targetBillingTier)} trial`
                         : `Upgrade to ${getBillingTierLabel(targetBillingTier)}`}
                     </span>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-caption text-muted-foreground">
                       {entitlement.currentTier === "starter"
                         ? "Free plan"
                         : `${getBillingTierLabel(targetBillingTier)} required for current team size`}
@@ -1319,11 +1319,11 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                           : "bg-destructive animate-pulse"
                     )}
                   />
-                  <span className="text-[12px] text-muted-foreground uppercase tracking-[0.12em]">
+                  <span className="text-meta text-muted-foreground uppercase tracking-[0.12em]">
                     {statusLabel}
                   </span>
                 </div>
-                <span className="text-[13px] text-foreground/90 tabular-nums">
+                <span className="text-small text-foreground/90 tabular-nums">
                   {formatRecordingDuration(recording?.elapsedSeconds ?? 0)}
                 </span>
               </div>
@@ -1390,7 +1390,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     onOpenCurrentMeeting?.();
                   }}
                   disabled={!recording?.meetingId || !onOpenCurrentMeeting}
-                  className="group ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-[13px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="group ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-small transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <HugeiconsIcon
                     icon={SquareArrowUp01Icon}
@@ -1453,10 +1453,10 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   />
                   {!isCompact && (
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium text-foreground">
+                      <p className="truncate text-small font-medium text-foreground">
                         {user?.name || "User"}
                       </p>
-                      <p className="truncate text-[11px] text-muted-foreground">
+                      <p className="truncate text-caption text-muted-foreground">
                         {user?.organizationName || planLabel}
                       </p>
                     </div>

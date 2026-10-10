@@ -39,7 +39,7 @@ export function ConnectionPill({
           transition={{ duration: 3, repeat: Infinity }}
           className="w-1.5 h-1.5 rounded-full bg-[var(--lavender)]"
         />
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-caption text-muted-foreground">
           {connections.length} connection{connections.length !== 1 ? "s" : ""}
         </span>
       </div>
@@ -80,11 +80,11 @@ export function ConnectionPill({
                       weight="bold"
                       className="text-muted-foreground shrink-0"
                     />
-                    <span className="text-[11px] text-muted-foreground truncate flex-1">
+                    <span className="text-caption text-muted-foreground truncate flex-1">
                       {conn.title}
                     </span>
                     {date && (
-                      <span className="text-[10px] text-muted-foreground shrink-0">
+                      <span className="text-micro text-muted-foreground shrink-0">
                         {date}
                       </span>
                     )}

@@ -63,7 +63,7 @@ export function ScheduleListRow({
         <p className="truncate text-[14px] font-medium leading-5 text-foreground">
           {schedule.name}
         </p>
-        <p className="truncate font-mono text-[11px] text-muted-foreground">
+        <p className="truncate font-mono text-caption text-muted-foreground">
           {[timing, nextRun].filter(Boolean).join(" · ")}
         </p>
         {failed ? (

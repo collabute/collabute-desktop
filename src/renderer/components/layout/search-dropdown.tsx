@@ -204,7 +204,7 @@ function SearchResultItem({
           {meeting.title ?? "Untitled meeting"}
         </p>
         {timeAgo && (
-          <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+          <p className="text-caption text-muted-foreground flex items-center gap-1">
             <HugeiconsIcon icon={Clock01Icon} size={10} weight="bold" />
             {timeAgo}
           </p>

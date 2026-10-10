@@ -156,7 +156,7 @@ export function OnboardingView({
       {error && (
         <div
           role="alert"
-          className="mt-6 rounded-[12px] border border-destructive/25 bg-destructive/10 px-4 py-3 text-[13px] text-destructive"
+          className="mt-6 rounded-[12px] border border-destructive/25 bg-destructive/10 px-4 py-3 text-small text-destructive"
         >
           {error}
         </div>

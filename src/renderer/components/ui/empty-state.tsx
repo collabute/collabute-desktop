@@ -115,7 +115,7 @@ export function EmptyState({
         {title && (
           <h3
             className={cn(
-              "text-[13px] leading-snug",
+              "text-small leading-snug",
               // A lone line reads as a hint; with a description it's a heading.
               description
                 ? "mb-1 font-medium text-foreground"
@@ -147,7 +147,7 @@ export function EmptyState({
         </h3>
       )}
       {description && (
-        <p className="mt-2 max-w-sm text-balance text-[13px] leading-relaxed text-muted-foreground">
+        <p className="mt-2 max-w-sm text-balance text-small leading-relaxed text-muted-foreground">
           {description}
         </p>
       )}

@@ -443,9 +443,9 @@ export function OrganizationSettings() {
               <div className="mt-4 space-y-2">
                 <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-[14px] border border-border">
                   {teamMembersLoading ? (
-                    <p className="px-4 py-3 text-[13px] text-muted-foreground">Loading teammates…</p>
+                    <p className="px-4 py-3 text-small text-muted-foreground">Loading teammates…</p>
                   ) : teamMembers.length === 0 ? (
-                    <p className="px-4 py-3 text-[13px] text-muted-foreground">No teammates yet.</p>
+                    <p className="px-4 py-3 text-small text-muted-foreground">No teammates yet.</p>
                   ) : (
                     teamMembers.map((member) => {
                       const selected = draft.meetingAutoShareUserIds.includes(member.userId);
@@ -462,7 +462,7 @@ export function OrganizationSettings() {
                             <span className="block truncate text-[14px] text-foreground">
                               {member.name || member.email}
                             </span>
-                            <span className="block truncate text-[12px] text-muted-foreground">
+                            <span className="block truncate text-meta text-muted-foreground">
                               {member.name ? member.email : member.role}
                             </span>
                           </span>
@@ -476,7 +476,7 @@ export function OrganizationSettings() {
                   )}
                 </div>
                 {draft.meetingAutoShareUserIds.length === 0 ? (
-                  <p className="text-[13px] text-[var(--tone-sand)]">Choose at least one person to turn this on.</p>
+                  <p className="text-small text-[var(--tone-sand)]">Choose at least one person to turn this on.</p>
                 ) : null}
               </div>
             ) : null}
@@ -532,7 +532,7 @@ export function OrganizationSettings() {
                 title={<span className="text-[14px] first-letter:uppercase">{entry.action.replaceAll("_", " ").toLowerCase()}</span>}
                 description={`${formatActorName(entry.actorName, entry.actorEmail)} · ${entry.resourceType.toLowerCase()}`}
                 control={
-                  <span className="font-mono text-[12px] text-muted-foreground">
+                  <span className="font-mono text-meta text-muted-foreground">
                     {formatTimestamp(entry.createdAt)}
                   </span>
                 }

@@ -62,7 +62,7 @@ export type AssistantGenerationMessage = Pick<
 export function ThinkingShimmer({ children }: { children: string }) {
   return (
     <div
-      className="thinking-shimmer inline-flex min-h-[22px] items-center text-[13px] leading-5"
+      className="thinking-shimmer inline-flex min-h-[22px] items-center text-small leading-5"
       role="status"
       aria-live="polite"
     >
@@ -108,7 +108,7 @@ function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
           {traces.map((trace) => (
             <div
               key={trace.nodeId}
-              className="text-[11px] text-chat-faint"
+              className="text-caption text-chat-faint"
             >
               <span className="font-medium text-foreground/80">Trace:</span>{" "}
               {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
@@ -369,7 +369,7 @@ export function AssistantGeneration({
       {message.error ? (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-lg bg-destructive/10 px-2.5 py-2 text-[13px] leading-5 text-foreground"
+          className="flex items-start gap-2 rounded-lg bg-destructive/10 px-2.5 py-2 text-small leading-5 text-foreground"
         >
           <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-destructive" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{message.error}</span>

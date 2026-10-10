@@ -159,7 +159,7 @@ export function WeeklyReceiptCard({
           </div>
           <p
             role="status"
-            className="mt-2 min-h-5 text-[12px] text-muted-foreground"
+            className="mt-2 min-h-5 text-meta text-muted-foreground"
           >
             {exportState === "error"
               ? "Couldn’t make the image. Try again."
@@ -227,10 +227,10 @@ function ReceiptPaper({
         className="weekly-receipt relative bg-[#efe8f2] px-6 pb-7 pt-8 font-mono text-[12.5px] tracking-[-0.01em] text-[#2b2333] shadow-elevated"
       >
         <header className="text-center">
-          <p className="pl-[0.32em] text-[13px] font-bold tracking-[0.32em]">
+          <p className="pl-[0.32em] text-small font-bold tracking-[0.32em]">
             COLLABUTE
           </p>
-          <p className="mt-1.5 text-[11px] text-[#7a6f85]">
+          <p className="mt-1.5 text-caption text-[#7a6f85]">
             {[name, receipt.range].filter(Boolean).join(" · ")}
           </p>
         </header>
@@ -274,7 +274,7 @@ function ReceiptPaper({
           </span>
         </p>
 
-        <p className="mt-5 text-center text-[11px] text-[#7a6f85]">
+        <p className="mt-5 text-center text-caption text-[#7a6f85]">
           Counted, not estimated.
         </p>
         <div

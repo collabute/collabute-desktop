@@ -46,7 +46,7 @@ export function MemoryPreviewCard(props: MemoryPreviewCardProps) {
       <div className="absolute inset-0 -translate-x-2 translate-y-2.5 -rotate-[5deg] rounded-[14px] bg-[#e4dce7]" />
       <div className="absolute inset-0 -translate-x-3.5 translate-y-5 -rotate-[8deg] rounded-[14px] bg-[#d9d0dd]" />
       <div className="relative rotate-[2deg] rounded-[14px] bg-[#efe8f2] p-5 text-[#2b2333] shadow-[0_28px_60px_-18px_rgb(43_35_51/0.45)]">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6b3fa0]">
+        <p className="text-micro font-semibold uppercase tracking-[0.14em] text-[#6b3fa0]">
           Collabute remembers
         </p>
         <p

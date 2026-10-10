@@ -287,7 +287,7 @@ export function BillingSettings() {
               <span className="font-display text-[30px] leading-none tracking-[-0.02em]">
                 {planName}
               </span>
-              <span className="rounded-full bg-lavender/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-lavender">
+              <span className="rounded-full bg-lavender/15 px-2 py-0.5 text-micro font-semibold uppercase tracking-[0.12em] text-lavender">
                 Current
               </span>
             </span>
@@ -335,7 +335,7 @@ export function BillingSettings() {
         ) : null}
 
         <SettingsRow
-          title={<span className="text-[13px] text-muted-foreground">Stripe handles billing.</span>}
+          title={<span className="text-small text-muted-foreground">Stripe handles billing.</span>}
           control={
             canManageBilling && currentTier !== "starter" ? (
               <Button
@@ -349,7 +349,7 @@ export function BillingSettings() {
                 Billing portal
               </Button>
             ) : !canManageBilling ? (
-              <span className="text-[13px] text-muted-foreground">Your admin manages billing.</span>
+              <span className="text-small text-muted-foreground">Your admin manages billing.</span>
             ) : undefined
           }
         />
@@ -368,7 +368,7 @@ export function BillingSettings() {
               <div className="font-display text-[28px] leading-none tabular-nums text-foreground">
                 {value}
               </div>
-              <div className="mt-1.5 text-[12px] text-muted-foreground">{label}</div>
+              <div className="mt-1.5 text-meta text-muted-foreground">{label}</div>
             </div>
           ))}
         </div>
@@ -399,7 +399,7 @@ function UsageRow({
     <SettingsRow
       title={label}
       control={
-        <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
+        <span className="font-mono text-meta tabular-nums text-muted-foreground">
           {used} / {limit}
         </span>
       }

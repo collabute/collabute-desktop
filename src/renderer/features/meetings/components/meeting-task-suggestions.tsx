@@ -201,7 +201,7 @@ export function MeetingTaskSuggestions({
         <div className="min-w-0">
           <div className="flex items-baseline gap-2.5">
             <h3 className="text-eyebrow text-foreground">Follow-ups</h3>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-caption text-muted-foreground">
               {suggestions.length}
             </span>
           </div>
@@ -209,7 +209,7 @@ export function MeetingTaskSuggestions({
             Tasks drafted from what was said. Approve the ones that are right.
           </p>
         </div>
-        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-accent/12 px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-lavender">
+        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-accent/12 px-2 text-micro font-medium uppercase tracking-[0.08em] text-lavender">
           Drafted by Collabute
         </span>
       </div>

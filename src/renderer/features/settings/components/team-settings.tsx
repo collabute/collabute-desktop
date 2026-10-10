@@ -95,7 +95,7 @@ function MemberAvatar({
     .slice(0, 2);
 
   return (
-    <div className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.06] text-[12px] font-medium text-foreground">
+    <div className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.06] text-meta font-medium text-foreground">
       {initials}
     </div>
   );
@@ -523,7 +523,7 @@ export function TeamSettings() {
             </Button>
           </form>
           {pendingBillingAction?.type === "send_invite" || inviteError || inviteSuccess ? (
-            <div className="space-y-1 px-5 py-3 text-[13px]">
+            <div className="space-y-1 px-5 py-3 text-small">
               {pendingBillingAction?.type === "send_invite" ? (
                 <p className="text-muted-foreground">
                   Billing is updating. The invite to{" "}
@@ -569,7 +569,7 @@ export function TeamSettings() {
                   <MemberAvatar name={m.name} image={m.image} />
                   <span className="min-w-0">
                     <span className="block truncate">{m.name ?? m.email}</span>
-                    <span className="block truncate text-[13px] text-muted-foreground">
+                    <span className="block truncate text-small text-muted-foreground">
                       {m.email}
                       {m.jobTitle ? ` · ${m.jobTitle}` : ""}
                     </span>
@@ -611,7 +611,7 @@ export function TeamSettings() {
                       </SelectContent>
                     </Select>
                   ) : (
-                    <span className="rounded-full bg-foreground/[0.06] px-2.5 py-1 text-[12px] capitalize text-muted-foreground">
+                    <span className="rounded-full bg-foreground/[0.06] px-2.5 py-1 text-meta capitalize text-muted-foreground">
                       {m.role}
                     </span>
                   )}
@@ -646,7 +646,7 @@ export function TeamSettings() {
                   <InviteMark icon={HourglassIcon} tone="sand" />
                   <span className="min-w-0">
                     <span className="block truncate">{inv.email}</span>
-                    <span className="block text-[13px] text-muted-foreground">
+                    <span className="block text-small text-muted-foreground">
                       Requested {formatDate(inv.createdAt)}
                       {inv.inviterName ? ` by ${inv.inviterName}` : ""}
                     </span>
@@ -705,7 +705,7 @@ export function TeamSettings() {
                     <InviteMark icon={Airplane01Icon} />
                     <span className="min-w-0">
                       <span className="block truncate">{inv.email}</span>
-                      <span className="block text-[13px] text-muted-foreground">
+                      <span className="block text-small text-muted-foreground">
                         Invited {formatDate(inv.createdAt)}
                         {inv.inviterName ? ` by ${inv.inviterName}` : ""}
                       </span>

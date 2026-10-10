@@ -42,7 +42,7 @@ export function MeetingLibraryGridHeader() {
       aria-hidden="true"
       className={cn(
         MEETING_LIBRARY_GRID_CLASS,
-        "text-eyebrow border-b border-border px-3 pb-2.5 text-[10px]"
+        "text-eyebrow border-b border-border px-3 pb-2.5 text-micro"
       )}
     >
       <span />
@@ -259,7 +259,7 @@ function MeetingDateMark({ date }: { date: string }) {
   if (Number.isNaN(parsed.getTime())) return <span />;
   return (
     <span className="flex flex-col leading-none" aria-hidden="true">
-      <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+      <span className="font-mono text-micro uppercase tracking-[0.06em] text-muted-foreground">
         {WEEKDAY.format(parsed)}
       </span>
       <span className="font-display mt-1 text-[22px] leading-none tracking-[-0.02em] text-foreground">
@@ -349,7 +349,7 @@ function MeetingStatusLine({
     .join(" · ");
 
   return (
-    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12px] leading-[18px] text-muted-foreground">
+    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-meta leading-[18px] text-muted-foreground">
       {parts.map((part, index) => (
         <span key={index} className="flex min-w-0 items-center gap-1.5">
           {index > 0 ? (

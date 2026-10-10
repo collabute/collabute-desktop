@@ -111,7 +111,7 @@ export function SidekickSetupCard({
           ) : null}
 
           <div className="space-y-2 rounded-lg border border-border bg-muted/15 p-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-caption font-medium uppercase tracking-wide text-muted-foreground">
               {setup.setupUrl ? "Or send it yourself" : "Send it from Messages"}
             </p>
             <div className="flex items-center gap-2">

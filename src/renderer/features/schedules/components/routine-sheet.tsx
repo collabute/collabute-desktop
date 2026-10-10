@@ -75,7 +75,7 @@ export function RoutineSheet({
             <DialogTitle className="font-display text-[26px] font-normal leading-tight tracking-[-0.02em]">
               {routine.name}
             </DialogTitle>
-            <DialogDescription className="text-[13px] leading-5">
+            <DialogDescription className="text-small leading-5">
               {routine.job}
             </DialogDescription>
           </DialogHeader>
@@ -92,14 +92,14 @@ export function RoutineSheet({
                   streaming={preview.status === "running"}
                 />
               ) : (
-                <p className="text-[12px] text-muted-foreground">
+                <p className="text-meta text-muted-foreground">
                   Reading your meetings and tasks…
                 </p>
               )
             ) : (
               <>
                 <p className="text-eyebrow mb-2">Sample brief</p>
-                <p className="whitespace-pre-wrap text-[13px] leading-[1.6] text-foreground/90">
+                <p className="whitespace-pre-wrap text-small leading-[1.6] text-foreground/90">
                   {routine.sampleBrief}
                 </p>
               </>

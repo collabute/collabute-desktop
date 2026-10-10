@@ -245,21 +245,21 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
 
       {response === "down" && !followUpSubmitted && (
         <div className="mt-2 max-w-md space-y-2 rounded-[14px] border border-border bg-card p-3 shadow-chat">
-          <p className="text-[13px] font-medium leading-5 text-foreground">
+          <p className="text-small font-medium leading-5 text-foreground">
             What went wrong?
           </p>
           <textarea
             value={followUpText}
             onChange={(event) => setFollowUpText(event.target.value)}
             placeholder="Tell us more"
-            className="min-h-16 w-full resize-y rounded-lg border border-border bg-chat-inset px-2.5 py-2 text-[13px] leading-5 text-foreground outline-none placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20"
+            className="min-h-16 w-full resize-y rounded-lg border border-border bg-chat-inset px-2.5 py-2 text-small leading-5 text-foreground outline-none placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20"
             rows={3}
           />
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={skipFollowUp}
-              className="h-[30px] rounded-lg px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-chat-raised hover:text-foreground"
+              className="h-[30px] rounded-lg px-3 text-small font-medium text-muted-foreground transition-colors hover:bg-chat-raised hover:text-foreground"
             >
               Skip
             </button>
@@ -267,7 +267,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
               type="button"
               onClick={submitFollowUp}
               disabled={!followUpText.trim()}
-              className="h-[30px] rounded-lg bg-foreground px-3 text-[13px] font-medium text-background transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-[30px] rounded-lg bg-foreground px-3 text-small font-medium text-background transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
             >
               Send feedback
             </button>

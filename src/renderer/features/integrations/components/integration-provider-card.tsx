@@ -68,7 +68,7 @@ export function IntegrationProviderCard({
           <p
             title={status.kind === "needs_reauth" ? detailLine : undefined}
             className={cn(
-              "mt-1 truncate text-[12px] leading-tight",
+              "mt-1 truncate text-meta leading-tight",
               status.kind === "disabled"
                 ? "text-muted-foreground"
                 : status.kind === "needs_setup" ||
@@ -101,7 +101,7 @@ export function IntegrationProviderCard({
           </>
         ) : status.kind === "needs_setup" ? (
           <>
-            <span className="text-[11px] font-medium text-[var(--tone-sand)] transition-opacity group-hover/card:opacity-0 group-focus-within/card:opacity-0">
+            <span className="text-caption font-medium text-[var(--tone-sand)] transition-opacity group-hover/card:opacity-0 group-focus-within/card:opacity-0">
               Setup
             </span>
             <div className="absolute inset-y-0 right-0 flex items-center gap-1.5 opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
@@ -113,7 +113,7 @@ export function IntegrationProviderCard({
                   event.stopPropagation();
                   onSetup?.();
                 }}
-                className="h-7 rounded-full text-[11px]"
+                className="h-7 rounded-full text-caption"
               >
                 Setup
               </Button>
@@ -125,7 +125,7 @@ export function IntegrationProviderCard({
           </>
         ) : status.kind === "needs_reauth" ? (
           <>
-            <span className="text-[11px] font-medium text-[var(--tone-sand)] transition-opacity group-hover/card:opacity-0 group-focus-within/card:opacity-0">
+            <span className="text-caption font-medium text-[var(--tone-sand)] transition-opacity group-hover/card:opacity-0 group-focus-within/card:opacity-0">
               {status.actionLabel ?? "Reconnect"}
             </span>
             <div className="absolute inset-y-0 right-0 flex items-center gap-1.5 opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
@@ -137,7 +137,7 @@ export function IntegrationProviderCard({
                   event.stopPropagation();
                   onReconnect?.();
                 }}
-                className="h-7 rounded-full text-[11px]"
+                className="h-7 rounded-full text-caption"
               >
                 {status.actionLabel ?? "Reconnect"}
               </Button>
@@ -154,7 +154,7 @@ export function IntegrationProviderCard({
               variant="outline"
               size="xs"
               onClick={status.onUpgrade}
-              className="h-7 gap-1 rounded-full text-[11px] font-medium"
+              className="h-7 gap-1 rounded-full text-caption font-medium"
             >
               <HugeiconsIcon icon={ArrowUp01Icon} className="h-3 w-3" />
               Upgrade
@@ -173,7 +173,7 @@ export function IntegrationProviderCard({
             variant="outline"
             size="xs"
             onClick={onConnect}
-            className="h-7 rounded-full px-3 text-[11px] font-medium"
+            className="h-7 rounded-full px-3 text-caption font-medium"
           >
             Connect
           </Button>

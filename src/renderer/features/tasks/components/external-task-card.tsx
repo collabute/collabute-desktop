@@ -128,7 +128,7 @@ export function ExternalTaskCard({
         <SuggestionBadge tone="accent" className="font-mono tabular-nums">
           <span>{task.externalKey}</span>
         </SuggestionBadge>
-        <span className="pointer-events-none absolute top-full left-1/2 z-50 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded border border-border bg-popover px-2 py-1 text-[11px] font-medium text-popover-foreground opacity-0 shadow-lg transition-opacity group-hover/ai-tooltip:opacity-100">
+        <span className="pointer-events-none absolute top-full left-1/2 z-50 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded border border-border bg-popover px-2 py-1 text-caption font-medium text-popover-foreground opacity-0 shadow-lg transition-opacity group-hover/ai-tooltip:opacity-100">
           Assigned with AI
         </span>
       </span>

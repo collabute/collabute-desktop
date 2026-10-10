@@ -262,7 +262,7 @@ export function SubscriptionSetupStep({
             Start free.
             <em className="block font-light italic">Pay as the team grows.</em>
           </p>
-          <p className="mt-2 text-[13px] leading-5 text-white/75">
+          <p className="mt-2 text-small leading-5 text-white/75">
             One seat is free. Seats are added as you invite people, and you can
             cancel any time.
           </p>

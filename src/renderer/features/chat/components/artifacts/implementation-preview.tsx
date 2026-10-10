@@ -29,7 +29,7 @@ function ChatImplementNote({
   return (
     <p
       className={cn(
-        "text-[13px] leading-5",
+        "text-small leading-5",
         tone === "error" ? "text-destructive" : "text-muted-foreground"
       )}
     >
@@ -259,7 +259,7 @@ export function ImplementationPreview({
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 px-2.5 text-[13px]"
+            className="h-7 px-2.5 text-small"
             onClick={panel.openStrip}
           >
             {panel.hasPendingApproval ? "Approve" : "Implement"}

@@ -45,7 +45,7 @@ export function ChatPendingBar({
     <div
       data-slot="chat-pending-bar"
       className={cn(
-        "mb-2 flex h-[34px] min-w-0 items-center gap-2 rounded-[10px] bg-accent/12 pl-3 pr-1 text-[13px] leading-5",
+        "mb-2 flex h-[34px] min-w-0 items-center gap-2 rounded-[10px] bg-accent/12 pl-3 pr-1 text-small leading-5",
         className
       )}
     >

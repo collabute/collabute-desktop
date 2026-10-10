@@ -420,7 +420,7 @@ export function PricingPaywallModal({
 
                       <p
                         className={cn(
-                          "text-eyebrow mt-6 border-b border-border pb-2.5 text-[10px]",
+                          "text-eyebrow mt-6 border-b border-border pb-2.5 text-micro",
                           isFeatured && "text-lavender"
                         )}
                       >
@@ -430,7 +430,7 @@ export function PricingPaywallModal({
                         {plan.features.map((feature) => (
                           <li
                             key={feature}
-                            className="border-b border-border py-2 text-[13px] leading-5 text-foreground/85 last:border-b-0"
+                            className="border-b border-border py-2 text-small leading-5 text-foreground/85 last:border-b-0"
                           >
                             {feature}
                           </li>
@@ -484,7 +484,7 @@ function PastDuePanel({
 }) {
   return (
     <div className="mx-auto mt-8 flex max-w-[560px] flex-col items-center gap-5 rounded-[24px] border border-destructive/30 bg-destructive/[0.06] px-8 py-8 text-center">
-      <p className="text-[13px] leading-6 text-muted-foreground">
+      <p className="text-small leading-6 text-muted-foreground">
         Premium features stay locked until the workspace payment method is
         updated. It usually takes less than a minute in the Stripe billing
         portal.
@@ -499,7 +499,7 @@ function PastDuePanel({
           Update payment
         </button>
       ) : (
-        <p className="text-[13px] font-medium text-foreground">
+        <p className="text-small font-medium text-foreground">
           Ask your workspace admin to update the payment method.
         </p>
       )}

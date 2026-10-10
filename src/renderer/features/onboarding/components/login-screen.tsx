@@ -78,7 +78,7 @@ export function LoginScreen({ authError }: { authError: string | null }) {
             )}
           </button>
           <p
-            className="text-[13px] text-[var(--hero-ink-muted)]"
+            className="text-small text-[var(--hero-ink-muted)]"
             aria-live="polite"
           >
             {state === "waiting" ? (
@@ -100,7 +100,7 @@ export function LoginScreen({ authError }: { authError: string | null }) {
           {authError ? (
             <p
               role="alert"
-              className="mt-2 max-w-sm rounded-[14px] border border-white/15 bg-black/45 px-4 py-2.5 text-[13px] text-white backdrop-blur-md"
+              className="mt-2 max-w-sm rounded-[14px] border border-white/15 bg-black/45 px-4 py-2.5 text-small text-white backdrop-blur-md"
             >
               {authError}
             </p>

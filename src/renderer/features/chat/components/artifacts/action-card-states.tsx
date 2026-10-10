@@ -74,7 +74,7 @@ export function ActionOutcomeLine({
       aria-atomic="true"
       aria-busy={running ? true : undefined}
       data-confirmation-state={state}
-      className="flex min-w-0 items-start gap-2 text-[13px] leading-5"
+      className="flex min-w-0 items-start gap-2 text-small leading-5"
     >
       {running ? (
         <span

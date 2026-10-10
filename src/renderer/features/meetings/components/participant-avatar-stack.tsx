@@ -205,7 +205,7 @@ export function ParticipantAvatarStack({
                   <AvatarImage src={participant.avatarUrl} alt={displayName} />
                 ) : null}
                 <AvatarFallback
-                  className={cn(size === "xs" ? "text-[8px]" : "text-[10px]")}
+                  className={cn(size === "xs" ? "text-[8px]" : "text-micro")}
                 >
                   {getInitials(displayName)}
                 </AvatarFallback>
@@ -243,7 +243,7 @@ export function ParticipantAvatarStack({
                       ease: "easeOut",
                     }}
                     className={cn(
-                      "pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-[10px] font-medium text-popover-foreground shadow-lg",
+                      "pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-micro font-medium text-popover-foreground shadow-lg",
                       tooltipPlacement === "top"
                         ? "bottom-full left-1/2 -translate-x-1/2 mb-1.5"
                         : "left-full top-1/2 -translate-y-1/2 ml-1.5"
@@ -420,7 +420,7 @@ function LibraryParticipantAvatarStack({
                   </AvatarFallback>
                 </Avatar>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-medium text-popover-foreground">
+                  <span className="block truncate text-caption font-medium text-popover-foreground">
                     {displayName}
                   </span>
                   {email && email !== displayName ? (

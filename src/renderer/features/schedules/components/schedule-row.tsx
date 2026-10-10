@@ -72,12 +72,12 @@ export function ScheduleRow({ schedule, onSelect }: ScheduleRowProps) {
 
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-center gap-2">
-          <span className="truncate text-[13px] font-medium text-foreground">
+          <span className="truncate text-small font-medium text-foreground">
             {schedule.name}
           </span>
           <span
             className={cn(
-              "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
+              "shrink-0 rounded-full px-1.5 py-0.5 text-micro font-medium",
               STATUS_PILL[schedule.status]
             )}
           >
@@ -85,7 +85,7 @@ export function ScheduleRow({ schedule, onSelect }: ScheduleRowProps) {
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-muted-foreground">
           <span className="truncate">
             {formatScheduleSpec(schedule.scheduleSpec, schedule.timezone)}
           </span>
@@ -97,7 +97,7 @@ export function ScheduleRow({ schedule, onSelect }: ScheduleRowProps) {
         </div>
       </div>
 
-      <div className="shrink-0 text-right text-[11px] text-muted-foreground">
+      <div className="shrink-0 text-right text-caption text-muted-foreground">
         <div>
           Next <span className="text-foreground/80">{nextLabel}</span>
         </div>

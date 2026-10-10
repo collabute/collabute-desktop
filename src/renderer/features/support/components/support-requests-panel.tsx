@@ -186,14 +186,14 @@ export function SupportRequestsPanel({ surface, user }: SupportRequestsPanelProp
                     )}
                   >
                     {!isCustomer && (
-                      <p className="mb-1 text-[11px] font-medium text-muted-foreground">
+                      <p className="mb-1 text-caption font-medium text-muted-foreground">
                         {supportMessage.authorName || "Collabute support"}
                       </p>
                     )}
                     <p className="whitespace-pre-wrap">{supportMessage.content}</p>
                     <p
                       className={cn(
-                        "mt-1 text-[11px]",
+                        "mt-1 text-caption",
                         isCustomer
                           ? "text-primary-foreground/70"
                           : "text-muted-foreground"

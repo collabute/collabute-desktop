@@ -112,11 +112,11 @@ export function AboutSettings() {
       <SettingsSection label="App">
         <SettingsRow
           title="Collabute for Desktop"
-          description={<span className="font-mono text-[12px]">Version {version}</span>}
+          description={<span className="font-mono text-meta">Version {version}</span>}
           control={
             <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] [&_svg]:size-3",
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-meta [&_svg]:size-3",
                 badgeConfig.className
               )}
             >
@@ -230,7 +230,7 @@ export function AboutSettings() {
       </SettingsSection>
 
       <SettingsSection label="Credits">
-        <p className="px-5 py-4 text-[13px] leading-relaxed text-muted-foreground">
+        <p className="px-5 py-4 text-small leading-relaxed text-muted-foreground">
           Emoji artwork by{" "}
           <button
             type="button"

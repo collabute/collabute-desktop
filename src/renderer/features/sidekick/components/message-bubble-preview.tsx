@@ -27,7 +27,7 @@ export function MessageBubble({
   return (
     <div
       className={cn(
-        "w-fit max-w-[320px] rounded-2xl rounded-bl-[6px] bg-muted px-3.5 py-2 text-[13px] leading-relaxed text-foreground",
+        "w-fit max-w-[320px] rounded-2xl rounded-bl-[6px] bg-muted px-3.5 py-2 text-small leading-relaxed text-foreground",
         className
       )}
     >
@@ -46,7 +46,7 @@ export function SidekickConversationPreview() {
           className="space-y-1.5 motion-safe:animate-fade-in"
           style={{ animationDelay: `${index * 120}ms` }}
         >
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="text-caption font-medium uppercase tracking-wide text-muted-foreground">
             {message.moment}
           </p>
           <MessageBubble>{message.text}</MessageBubble>

@@ -62,7 +62,7 @@ export function LinearReviewHeader({
     <div className="flex items-start justify-between gap-3 border-b border-border/60 px-4 py-3.5">
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground/80">
+          <p className="text-caption font-medium uppercase tracking-[0.14em] text-muted-foreground/80">
             {eyebrow}
           </p>
         ) : null}

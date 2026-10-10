@@ -228,7 +228,7 @@ export function MeetingShareButtons({
                           aria-hidden
                         />
                       ) : (
-                        <span className="text-[10px] text-muted-foreground shrink-0">
+                        <span className="text-micro text-muted-foreground shrink-0">
                           {showRecipientError
                             ? "Match unavailable"
                             : "Not on Slack"}

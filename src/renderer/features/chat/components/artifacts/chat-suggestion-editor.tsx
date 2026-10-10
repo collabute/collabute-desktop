@@ -147,7 +147,7 @@ export function ChatSuggestionEditor({
           value={aiPrompt}
           onChange={(event) => setAiPrompt(event.target.value)}
           placeholder="Shorten the title, remove the due date, and assign it to me."
-          className="mt-2 min-h-16 w-full min-w-0 resize-y rounded-lg border border-border bg-chat-inset px-2.5 py-2 text-[13px] leading-5 text-foreground outline-none placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50"
+          className="mt-2 min-h-16 w-full min-w-0 resize-y rounded-lg border border-border bg-chat-inset px-2.5 py-2 text-small leading-5 text-foreground outline-none placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50"
         />
         <div className="mt-3 flex items-center justify-between gap-3">
           <p className="text-xs text-chat-faint">
@@ -155,7 +155,7 @@ export function ChatSuggestionEditor({
           </p>
           <Button
             size="sm"
-            className="h-7 px-2.5 text-[13px]"
+            className="h-7 px-2.5 text-small"
             disabled={isAiSubmitting || !aiPrompt.trim()}
             onClick={handleAiModify}
           >
@@ -181,7 +181,7 @@ export function ChatSuggestionEditor({
             <Input
               value={editTitle}
               onChange={(event) => setEditTitle(event.target.value)}
-              className="h-8 w-full min-w-0 rounded-lg border border-border bg-chat-inset px-2.5 text-[13px] text-foreground outline-none [transition:border-color_150ms_ease,box-shadow_150ms_ease] placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50"
+              className="h-8 w-full min-w-0 rounded-lg border border-border bg-chat-inset px-2.5 text-small text-foreground outline-none [transition:border-color_150ms_ease,box-shadow_150ms_ease] placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50"
             />
           </div>
 
@@ -192,7 +192,7 @@ export function ChatSuggestionEditor({
             <Textarea
               value={editDescription}
               onChange={(event) => setEditDescription(event.target.value)}
-              className="min-h-16 w-full min-w-0 resize-y rounded-lg border border-border bg-chat-inset px-2.5 py-2 text-[13px] leading-5 text-foreground outline-none placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50"
+              className="min-h-16 w-full min-w-0 resize-y rounded-lg border border-border bg-chat-inset px-2.5 py-2 text-small leading-5 text-foreground outline-none placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50"
             />
           </div>
 
@@ -207,7 +207,7 @@ export function ChatSuggestionEditor({
                   setEditPriority(value as NormalizedTaskPriority)
                 }
               >
-                <SelectTrigger className="h-8 w-full min-w-0 rounded-lg border border-border bg-chat-inset px-2.5 text-[13px] text-foreground outline-none [transition:border-color_150ms_ease,box-shadow_150ms_ease] placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50">
+                <SelectTrigger className="h-8 w-full min-w-0 rounded-lg border border-border bg-chat-inset px-2.5 text-small text-foreground outline-none [transition:border-color_150ms_ease,box-shadow_150ms_ease] placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50">
                   <SelectValue placeholder="Priority" />
                 </SelectTrigger>
                 <SelectContent>
@@ -228,7 +228,7 @@ export function ChatSuggestionEditor({
                 value={editDueDate}
                 onChange={setEditDueDate}
                 onClear={() => setEditDueDate("")}
-                className="h-8 w-full min-w-0 rounded-lg border border-border bg-chat-inset px-2.5 text-[13px] text-foreground outline-none [transition:border-color_150ms_ease,box-shadow_150ms_ease] placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50"
+                className="h-8 w-full min-w-0 rounded-lg border border-border bg-chat-inset px-2.5 text-small text-foreground outline-none [transition:border-color_150ms_ease,box-shadow_150ms_ease] placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50"
               />
             </div>
 
@@ -249,7 +249,7 @@ export function ChatSuggestionEditor({
       </div>
 
       {localError ? (
-        <div className="rounded-lg bg-destructive/10 px-2.5 py-2 text-[13px] text-foreground">
+        <div className="rounded-lg bg-destructive/10 px-2.5 py-2 text-small text-foreground">
           {localError}
         </div>
       ) : null}
@@ -259,13 +259,13 @@ export function ChatSuggestionEditor({
           Manual edits stay local to this chat review until you approve the task.
         </p>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" className="h-7 px-2.5 text-[13px]" onClick={handleReset}>
+          <Button variant="ghost" size="sm" className="h-7 px-2.5 text-small" onClick={handleReset}>
             Reset
           </Button>
-          <Button variant="outline" size="sm" className="h-7 px-2.5 text-[13px]" onClick={onClose}>
+          <Button variant="outline" size="sm" className="h-7 px-2.5 text-small" onClick={onClose}>
             Close
           </Button>
-          <Button size="sm" className="h-7 px-2.5 text-[13px]" onClick={handleSaveDraft}>
+          <Button size="sm" className="h-7 px-2.5 text-small" onClick={handleSaveDraft}>
             <HugeiconsIcon icon={PencilIcon} />
             Save draft
           </Button>

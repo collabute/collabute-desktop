@@ -162,7 +162,7 @@ export function LinearAssigneePicker({
                   ? "text-sm font-normal"
                   : isToolbar
                     ? "text-xs font-medium"
-                    : "text-[13px]"
+                    : "text-small"
               )}
             >
               {selectedLabel}
@@ -186,14 +186,14 @@ export function LinearAssigneePicker({
             value={searchQuery}
             onValueChange={setSearchQuery}
             placeholder="Search assignees..."
-            className="h-10 py-2 text-[13px]"
+            className="h-10 py-2 text-small"
           />
 
           <CommandList className="min-h-0 max-h-[320px] p-1.5">
             <CommandItem
               value={UNASSIGNED_VALUE}
               onSelect={() => handleSelect(null)}
-              className="min-h-[48px] gap-0 rounded-[14px] px-2 py-2 text-[13px] data-[selected=true]:bg-muted/60"
+              className="min-h-[48px] gap-0 rounded-[14px] px-2 py-2 text-small data-[selected=true]:bg-muted/60"
             >
               <SelectionGutter active={value === null} />
               <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -218,7 +218,7 @@ export function LinearAssigneePicker({
                     key={member.id}
                     value={memberValue}
                     onSelect={() => handleSelect(memberValue)}
-                    className="min-h-[52px] gap-0 rounded-[14px] px-2 py-2 text-[13px] data-[selected=true]:bg-muted/60"
+                    className="min-h-[52px] gap-0 rounded-[14px] px-2 py-2 text-small data-[selected=true]:bg-muted/60"
                   >
                     <SelectionGutter active={value === memberValue} />
                     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -233,7 +233,7 @@ export function LinearAssigneePicker({
                           {displayName}
                         </div>
                         {member.email ? (
-                          <div className="truncate text-[11px] text-muted-foreground">
+                          <div className="truncate text-caption text-muted-foreground">
                             {member.email}
                           </div>
                         ) : null}
@@ -246,7 +246,7 @@ export function LinearAssigneePicker({
             {(errorMessage || filteredMembers.length === 0) && (
               <div
                 className={cn(
-                  "px-3 pb-3 pt-2 text-[11px] leading-5",
+                  "px-3 pb-3 pt-2 text-caption leading-5",
                   errorMessage ? "text-destructive" : "text-muted-foreground"
                 )}
               >

@@ -219,7 +219,7 @@ export function DocumentsView({
                     variant="pill"
                     showTrack={false}
                   />
-                  <span className="hidden font-mono text-[11px] text-muted-foreground @[480px]/document-list:block">
+                  <span className="hidden font-mono text-caption text-muted-foreground @[480px]/document-list:block">
                     {visible.length}{" "}
                     {visible.length === 1 ? "document" : "documents"}
                   </span>
@@ -323,7 +323,7 @@ export function DocumentsView({
                     ))}
                     <button
                       type="button"
-                      className="px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                      className="px-2 text-meta font-medium text-muted-foreground transition-colors hover:text-foreground"
                       onClick={() => {
                         setType("");
                         setOwner("");
@@ -457,7 +457,7 @@ export function DocumentsView({
                 >
                   Couldn't load your documents.
                 </p>
-                <p className="mt-2 text-[13px] text-muted-foreground">
+                <p className="mt-2 text-small text-muted-foreground">
                   Check your connection, then try again.
                 </p>
                 <button
@@ -502,7 +502,7 @@ export function DocumentsView({
                         ? "Add your first document"
                         : "Uploads are unavailable"}
                 </h2>
-                <p className="mt-2 max-w-[320px] text-[13px] leading-5 text-muted-foreground">
+                <p className="mt-2 max-w-[320px] text-small leading-5 text-muted-foreground">
                   {documents.length
                     ? "Try another search or show all your documents."
                     : capabilities.isPending
@@ -528,11 +528,11 @@ export function DocumentsView({
                       <HugeiconsIcon icon={PlusSignIcon} size={16} />
                       Upload files
                     </Button>
-                    <p className="mt-4 text-[11px] text-muted-foreground">
+                    <p className="mt-4 text-caption text-muted-foreground">
                       Only you · Available to AI in future chats
                     </p>
                     {capabilities.data?.extensions.length ? (
-                      <p className="mt-1 text-[11px] text-muted-foreground">
+                      <p className="mt-1 text-caption text-muted-foreground">
                         {capabilities.data.extensions
                           .map((extension) =>
                             extension.replace(/^\./, "").toUpperCase()
@@ -559,9 +559,9 @@ export function DocumentsView({
               </div>
             ) : (
               <div className="overflow-hidden rounded-[18px] border border-border bg-card">
-                <table className="w-full table-fixed text-left text-[13px]">
+                <table className="w-full table-fixed text-left text-small">
                   <thead className="sticky top-0 z-[1] bg-card">
-                    <tr className="text-eyebrow text-[10px]">
+                    <tr className="text-eyebrow text-micro">
                       <th className="w-11 py-3 pl-4">
                         <input
                           type="checkbox"
@@ -653,7 +653,7 @@ export function DocumentsView({
                         <td className="whitespace-nowrap px-3">
                           <DocumentAvailability doc={doc} />
                         </td>
-                        <td className="hidden whitespace-nowrap px-4 font-mono text-[11px] text-muted-foreground @[840px]/document-list:table-cell">
+                        <td className="hidden whitespace-nowrap px-4 font-mono text-caption text-muted-foreground @[840px]/document-list:table-cell">
                           {new Date(doc.updatedAt).toLocaleDateString([], {
                             month: "short",
                             day: "numeric",
@@ -683,7 +683,7 @@ export function DocumentsView({
           <span className="font-display text-[28px] tracking-[-0.02em] text-foreground">
             Drop to add <em className="font-light">to Documents.</em>
           </span>
-          <span className="text-[13px] text-muted-foreground">
+          <span className="text-small text-muted-foreground">
             Only you can see them until you share.
           </span>
         </div>

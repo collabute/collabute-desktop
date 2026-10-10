@@ -159,7 +159,7 @@ export function MeetingTrail({
             {trail.meetingSteps.map((step, index) => {
               const node = stepNode(step, index);
               return (
-                <li key={node.key} className="flex items-center gap-2.5 text-[13px]">
+                <li key={node.key} className="flex items-center gap-2.5 text-small">
                   <NodeMark node={node} size="sm" />
                   {node.href ? (
                     <button
@@ -180,7 +180,7 @@ export function MeetingTrail({
       ) : null}
 
       {!trail.decisionsAvailable ? (
-        <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 text-caption leading-relaxed text-muted-foreground">
           Decisions from memory couldn't load just now, so some moments may be
           missing.
         </p>
@@ -202,7 +202,7 @@ function TrailNodeRow({
 }) {
   const body = (
     <>
-      <p className="flex items-baseline gap-1.5 text-[11px] leading-none">
+      <p className="flex items-baseline gap-1.5 text-caption leading-none">
         <span className={cn("font-semibold uppercase tracking-[0.14em]", TONE_TEXT[node.tone])}>
           {node.label}
         </span>
@@ -220,7 +220,7 @@ function TrailNodeRow({
       {node.meta ? (
         <p
           className={cn(
-            "font-mono mt-1 truncate text-[12px]",
+            "font-mono mt-1 truncate text-meta",
             node.tone === "mint" ? TONE_TEXT.mint : "text-muted-foreground"
           )}
         >
@@ -320,8 +320,8 @@ function OtherThreadButton({
         )}
       />
       <span className="min-w-0">
-        <span className="block truncate text-[13px] text-foreground">{thread.origin.title}</span>
-        <span className="font-mono block truncate text-[11px] text-muted-foreground">
+        <span className="block truncate text-small text-foreground">{thread.origin.title}</span>
+        <span className="font-mono block truncate text-caption text-muted-foreground">
           {threadSummary(thread)}
         </span>
       </span>

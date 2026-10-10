@@ -333,7 +333,7 @@ export function SchedulePreviewCard({
       }
     >
       {!editing && editPrompt.trim() ? (
-        <p className="mt-2 line-clamp-3 text-[13px] leading-5 text-muted-foreground">
+        <p className="mt-2 line-clamp-3 text-small leading-5 text-muted-foreground">
           {editPrompt.trim()}
         </p>
       ) : null}

@@ -292,7 +292,7 @@ export function ConnectPromptCard({
           ? "Skip connecting a calendar"
           : `Skip connecting ${integrationName}`
       }
-      className="h-[30px] px-3 text-[13px] text-muted-foreground"
+      className="h-[30px] px-3 text-small text-muted-foreground"
     >
       Skip
     </Button>
@@ -348,7 +348,7 @@ export function ConnectPromptCard({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-7 px-2.5 text-[13px]"
+                    className="h-7 px-2.5 text-small"
                     aria-label={`Connect ${providerLabel}`}
                     disabled={busy}
                     onClick={() => void handleConnect(provider)}
@@ -413,7 +413,7 @@ export function ConnectPromptCard({
           <Button
             type="button"
             size="sm"
-            className="h-[30px] px-3 text-[13px]"
+            className="h-[30px] px-3 text-small"
             aria-label={`${primaryLabel} ${displayName}`}
             disabled={busy || (needsPosthogProjectPicker && !selectedProjectId)}
             onClick={() => void handleConnect()}
@@ -421,7 +421,7 @@ export function ConnectPromptCard({
             {primaryLabel}
           </Button>
         ) : (
-          <span className="inline-flex h-[30px] items-center rounded-lg border border-border px-3 text-[13px] font-medium text-foreground">
+          <span className="inline-flex h-[30px] items-center rounded-lg border border-border px-3 text-small font-medium text-foreground">
             {primaryLabel}
           </span>
         )}

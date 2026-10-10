@@ -161,7 +161,7 @@ export function VercelProjectSelectionCard({
       status={items.length > 0 ? <StatusPill tone="neutral">{items.length}</StatusPill> : null}
     >
       {items.length === 0 ? (
-        <p className="text-[13px] leading-5 text-muted-foreground">No results found.</p>
+        <p className="text-small leading-5 text-muted-foreground">No results found.</p>
       ) : (
         <ChatCardRows className="-mt-0.5 mb-[-14px] border-t-0">
           {items.slice(0, 8).map((name, index) => (
@@ -188,7 +188,7 @@ export function VercelDeploymentStatusCard({
   if (!deployment) {
     return (
       <VercelCard verb="Deployment">
-        <p className="text-[13px] leading-5 text-muted-foreground">
+        <p className="text-small leading-5 text-muted-foreground">
           No deployment details available.
         </p>
       </VercelCard>

@@ -189,7 +189,7 @@ export function ChatCardHeader({
       className={cn("flex min-w-0 items-center gap-2.5 px-3.5 pt-3", className)}
     >
       {logo}
-      <p className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[13px] leading-5">
+      <p className="flex min-w-0 flex-1 items-baseline gap-1.5 text-small leading-5">
         <span className="shrink-0 whitespace-nowrap font-medium text-foreground">
           {verb}
         </span>
@@ -234,7 +234,7 @@ export function ChatCardDescription({
   return (
     <p
       className={cn(
-        "mt-1 text-[13px] leading-5 text-muted-foreground",
+        "mt-1 text-small leading-5 text-muted-foreground",
         clamp && "line-clamp-2",
         className
       )}
@@ -324,7 +324,7 @@ export function ChatCardFooter({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-[11px] leading-none text-muted-foreground">
+    <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
       {children}
     </kbd>
   );
@@ -386,7 +386,7 @@ export function ChatCardNotice({
   return (
     <div
       className={cn(
-        "mt-3 flex items-start gap-2 rounded-lg px-2.5 py-2 text-[13px] leading-5 text-foreground",
+        "mt-3 flex items-start gap-2 rounded-lg px-2.5 py-2 text-small leading-5 text-foreground",
         config.className,
         className
       )}
@@ -416,7 +416,7 @@ export function ChatCardRow({ className, ...props }: ComponentProps<"li">) {
   return (
     <li
       className={cn(
-        "flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2 text-[13px] leading-5 last:border-b-0",
+        "flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2 text-small leading-5 last:border-b-0",
         className
       )}
       {...props}
@@ -496,7 +496,7 @@ export function ChatField({
 }
 
 export const chatInputClass =
-  "h-8 w-full min-w-0 rounded-lg border border-border bg-chat-inset px-2.5 text-[13px] text-foreground outline-none [transition:border-color_150ms_ease,box-shadow_150ms_ease] placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50";
+  "h-8 w-full min-w-0 rounded-lg border border-border bg-chat-inset px-2.5 text-small text-foreground outline-none [transition:border-color_150ms_ease,box-shadow_150ms_ease] placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-50";
 
 export const chatTextareaClass = cn(
   chatInputClass,

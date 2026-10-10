@@ -84,7 +84,7 @@ export function DisambiguationPromptCard({
                 className="group/option flex w-full items-center gap-3 px-3.5 py-2.5 text-left outline-none [transition:background-color_150ms_ease] hover:bg-chat-inset focus-visible:bg-chat-inset focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-medium leading-5 text-foreground">
+                  <span className="block text-small font-medium leading-5 text-foreground">
                     {option.label}
                   </span>
                   {option.description ? (
@@ -108,17 +108,17 @@ export function DisambiguationPromptCard({
         <ChatCardFooter
           hint={
             expired ? (
-              <p role="alert" className="text-[13px] leading-5 text-warning">
+              <p role="alert" className="text-small leading-5 text-warning">
                 This question expired. Ask again if you still need to continue.
               </p>
             ) : submitError ? (
-              <p role="alert" className="text-[13px] leading-5 text-destructive">
+              <p role="alert" className="text-small leading-5 text-destructive">
                 {submitError} Choose an option to try again.
               </p>
             ) : (
               <p
                 role="status"
-                className="flex items-center gap-2 text-[13px] leading-5 text-muted-foreground"
+                className="flex items-center gap-2 text-small leading-5 text-muted-foreground"
               >
                 <ChatSpinner />
                 Applying your selection…

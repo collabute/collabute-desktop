@@ -45,7 +45,7 @@ function SavedIndicator({ isSaving }: { isSaving: boolean }) {
 
   if (isSaving) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
         <HugeiconsIcon icon={LinerIcon} className="h-3 w-3 animate-spin" />
         Saving
       </span>
@@ -53,7 +53,7 @@ function SavedIndicator({ isSaving }: { isSaving: boolean }) {
   }
   if (showSaved) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--tone-mint)]">
+      <span className="inline-flex items-center gap-1 text-caption text-[var(--tone-mint)]">
         <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-3 w-3" />
         Saved
       </span>
@@ -188,7 +188,7 @@ export function SidekickBehaviorSettings({
                   disabled={disabled}
                   label="Quiet hours start"
                 />
-                <span className="text-[13px] text-muted-foreground">to</span>
+                <span className="text-small text-muted-foreground">to</span>
                 <QuietHoursSelect
                   value={settings.quietHoursEnd}
                   onChange={(value) => onUpdate(withTimezone({ quietHoursEnd: value }))}
@@ -217,7 +217,7 @@ function QuietHoursSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger className="h-8 w-[112px] rounded-full text-[13px]" aria-label={label}>
+      <SelectTrigger className="h-8 w-[112px] rounded-full text-small" aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

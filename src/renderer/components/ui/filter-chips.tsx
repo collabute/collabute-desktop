@@ -30,7 +30,7 @@ export function chipClassName(
 /** Count bubble that sits inside a chip. */
 export function ChipCount({ count }: { count: number }) {
   return (
-    <span className="-mr-1 flex size-[18px] items-center justify-center rounded-full bg-primary font-mono text-[10px] text-primary-foreground">
+    <span className="-mr-1 flex size-[18px] items-center justify-center rounded-full bg-primary font-mono text-micro text-primary-foreground">
       {count}
     </span>
   );

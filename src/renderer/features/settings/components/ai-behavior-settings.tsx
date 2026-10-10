@@ -224,7 +224,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
                 </span>
                 <span className="min-w-0">
                   <span className="block text-[14px] text-foreground">{option.label}</span>
-                  <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">
+                  <span className="mt-0.5 block text-meta leading-snug text-muted-foreground">
                     {option.description}
                   </span>
                 </span>
@@ -248,7 +248,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
           }
           control={
             trust ? (
-              <span className="rounded-full bg-lavender/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-lavender">
+              <span className="rounded-full bg-lavender/15 px-2.5 py-1 text-caption font-semibold uppercase tracking-[0.1em] text-lavender">
                 {trust.level}
               </span>
             ) : isTrustLoading ? (
@@ -271,7 +271,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
             ).map(([label, value]) => (
               <div key={label} className="px-5 py-4">
                 <div className="font-display text-[28px] leading-none text-foreground">{value}</div>
-                <div className="mt-1.5 text-[12px] text-muted-foreground">{label}</div>
+                <div className="mt-1.5 text-meta text-muted-foreground">{label}</div>
               </div>
             ))}
           </div>
@@ -279,7 +279,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
         {trust && trustReasons.length > 0 ? (
           <ul className="space-y-1.5 px-5 py-4">
             {trustReasons.map((reason) => (
-              <li key={reason} className="flex gap-2.5 text-[13px] leading-relaxed text-muted-foreground">
+              <li key={reason} className="flex gap-2.5 text-small leading-relaxed text-muted-foreground">
                 <span aria-hidden="true" className="mt-[9px] size-1 shrink-0 rounded-full bg-lavender/70" />
                 <span>{reason}</span>
               </li>

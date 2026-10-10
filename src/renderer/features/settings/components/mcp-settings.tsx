@@ -349,7 +349,7 @@ function CommandSnippet({
   return (
     <div className="overflow-hidden rounded-[12px] border border-border bg-foreground/[0.03]">
       <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        <span className="text-micro font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {snippet.label}
         </span>
         <Button
@@ -357,7 +357,7 @@ function CommandSnippet({
           variant="ghost"
           size="xs"
           onClick={() => onCopy(snippet)}
-          className="h-6 gap-1 rounded-full px-2 text-[11px]"
+          className="h-6 gap-1 rounded-full px-2 text-caption"
         >
           <HugeiconsIcon
             icon={isCopied ? CheckmarkCircle01Icon : Copy01Icon}
@@ -366,7 +366,7 @@ function CommandSnippet({
           {isCopied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[12px] text-foreground">
+      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-meta text-foreground">
         <code>{snippet.code}</code>
       </pre>
       {copyError ? (
@@ -446,7 +446,7 @@ export function McpSettings() {
         description="One address for every coding agent. Approve Collabute’s sign-in when your agent asks; personal access tokens aren’t used."
       >
         <SettingsRow
-          title={<span className="break-all font-mono text-[13px]">{MCP_URL}</span>}
+          title={<span className="break-all font-mono text-small">{MCP_URL}</span>}
           control={
             <Button
               type="button"
@@ -516,7 +516,7 @@ export function McpSettings() {
             {selectedAgent.steps.map((step, index) => (
               <li key={step.id} className="space-y-2.5">
                 <div className="flex gap-3">
-                  <span className="mt-px grid size-5 shrink-0 place-items-center rounded-full bg-lavender/15 font-mono text-[11px] text-lavender">
+                  <span className="mt-px grid size-5 shrink-0 place-items-center rounded-full bg-lavender/15 font-mono text-caption text-lavender">
                     {index + 1}
                   </span>
                   <p className="text-[14px] leading-relaxed text-foreground">{step.text}</p>
@@ -524,7 +524,7 @@ export function McpSettings() {
                 {step.bullets && step.bullets.length > 0 ? (
                   <ul className="ml-8 space-y-1">
                     {step.bullets.map((bullet) => (
-                      <li key={bullet} className="flex gap-2 text-[13px] text-muted-foreground">
+                      <li key={bullet} className="flex gap-2 text-small text-muted-foreground">
                         <span aria-hidden="true" className="mt-[9px] size-1 shrink-0 rounded-full bg-muted-foreground/60" />
                         {bullet}
                       </li>

@@ -80,7 +80,7 @@ function RunRowShell({
     <div
       role={alert ? "alert" : "status"}
       aria-live={live ? "polite" : undefined}
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta leading-4"
     >
       {children}
     </div>
@@ -101,7 +101,7 @@ function RowAction({
       type="button"
       variant="ghost"
       size="xs"
-      className="h-auto px-0 text-[12px] text-muted-foreground"
+      className="h-auto px-0 text-meta text-muted-foreground"
       disabled={disabled}
       onClick={onClick}
     >
@@ -252,7 +252,7 @@ export function ImplementationRunRow({
           ) : null}
         </RunRowShell>
         {hint ? (
-          <p className="text-pretty text-[12px] leading-4 text-foreground/80">
+          <p className="text-pretty text-meta leading-4 text-foreground/80">
             {hint.message}{" "}
             {hint.action === "agent" ? (
               <RowAction
@@ -279,7 +279,7 @@ export function ImplementationRunRow({
     return (
       <p
         role="status"
-        className="text-[12px] leading-4 text-muted-foreground"
+        className="text-meta leading-4 text-muted-foreground"
       >
         {implementationStatusLabel(status)}
       </p>
@@ -295,7 +295,7 @@ export function ImplementationRunRow({
       <RunRowShell live>
         <span className="text-muted-foreground">
           {providerLabel} · {repoFullName}
-          <span className="text-[11px]">
+          <span className="text-caption">
             {" "}
             · {implementationStatusLabel(status)}
             {/* Ticks every minute; don't re-announce the whole row for it. */}
@@ -323,7 +323,7 @@ export function ImplementationRunRow({
       </RunRowShell>
       {slow ? (
         // The row above already links to the agent session.
-        <p className="text-pretty text-[11px] leading-4 text-muted-foreground">
+        <p className="text-pretty text-caption leading-4 text-muted-foreground">
           {implementationSlowMessage({ provider, status })}
         </p>
       ) : null}

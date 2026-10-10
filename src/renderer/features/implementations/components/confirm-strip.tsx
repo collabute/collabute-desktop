@@ -267,7 +267,7 @@ export function ConfirmStrip({
         {title}
       </h2>
       {showSummary ? (
-        <p className="mt-1 text-pretty text-[13px] leading-5 text-muted-foreground">
+        <p className="mt-1 text-pretty text-small leading-5 text-muted-foreground">
           {workSummary}
         </p>
       ) : null}
@@ -277,12 +277,12 @@ export function ConfirmStrip({
         </p>
       ) : null}
       {context?.trim() ? (
-        <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+        <p className="mt-1 text-caption leading-4 text-muted-foreground">
           {context.trim()}
         </p>
       ) : null}
       {note?.trim() ? (
-        <p className="mt-1.5 whitespace-pre-line text-pretty text-[12px] leading-4 text-foreground/80">
+        <p className="mt-1.5 whitespace-pre-line text-pretty text-meta leading-4 text-foreground/80">
           <span className="text-muted-foreground">Requested change: </span>
           {note.trim()}
         </p>
@@ -292,7 +292,7 @@ export function ConfirmStrip({
         <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <p
             role={blocked.target === "retry" ? "alert" : undefined}
-            className="text-[12px] leading-4 text-muted-foreground"
+            className="text-meta leading-4 text-muted-foreground"
           >
             {blocked.message}
           </p>
@@ -301,7 +301,7 @@ export function ConfirmStrip({
               type="button"
               variant="ghost"
               size="xs"
-              className="h-auto px-0 text-[12px] text-foreground"
+              className="h-auto px-0 text-meta text-foreground"
               onClick={blockedAction}
             >
               {blocked.actionLabel}
@@ -314,7 +314,7 @@ export function ConfirmStrip({
             <div className="mb-3 space-y-1">
               <label
                 htmlFor={instructionsId}
-                className="text-[12px] font-medium leading-4 text-foreground"
+                className="text-meta font-medium leading-4 text-foreground"
               >
                 What should change?
               </label>
@@ -338,7 +338,7 @@ export function ConfirmStrip({
           ) : null}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {fixedContext ? (
-              <p className="min-w-0 truncate text-[12px] leading-4 text-muted-foreground">
+              <p className="min-w-0 truncate text-meta leading-4 text-muted-foreground">
                 {[lockedProvider, repo, branch?.trim() || null]
                   .filter(Boolean)
                   .join(" · ")}
@@ -406,7 +406,7 @@ export function ConfirmStrip({
                     disabled={fieldsDisabled}
                   />
                 ) : lockedProvider ? (
-                  <span className="text-[12px] leading-4 text-muted-foreground">
+                  <span className="text-meta leading-4 text-muted-foreground">
                     {lockedProvider}
                   </span>
                 ) : null}
@@ -418,7 +418,7 @@ export function ConfirmStrip({
                   type="button"
                   variant="ghost"
                   size="xs"
-                  className="h-[30px] px-3 text-[13px] text-muted-foreground"
+                  className="h-[30px] px-3 text-small text-muted-foreground"
                   disabled={busy}
                   onClick={onCancel}
                 >
@@ -428,7 +428,7 @@ export function ConfirmStrip({
               <Button
                 type="button"
                 size="sm"
-                className="h-[30px] px-3 text-[13px]"
+                className="h-[30px] px-3 text-small"
                 disabled={!canConfirm}
                 onClick={submit}
               >
@@ -446,7 +446,7 @@ export function ConfirmStrip({
       )}
 
       {!blocked && provider ? (
-        <p className="mt-2 text-pretty text-[11px] leading-4 text-muted-foreground">
+        <p className="mt-2 text-pretty text-caption leading-4 text-muted-foreground">
           {CODING_AGENT_SETUP[provider].requirement}
         </p>
       ) : null}
@@ -455,7 +455,7 @@ export function ConfirmStrip({
         <p
           id={errorId}
           role="alert"
-          className="mt-2 text-[11px] leading-4 text-destructive"
+          className="mt-2 text-caption leading-4 text-destructive"
         >
           {error ?? (repoLooksWrong ? "Enter owner/name." : shownBranchesError)}
         </p>

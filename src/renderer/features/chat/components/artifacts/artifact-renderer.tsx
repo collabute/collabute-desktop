@@ -328,7 +328,7 @@ export function ArtifactRenderer({
 
         if (!meeting || !meeting.id) {
           return (
-            <p className="text-[13px] leading-5 text-muted-foreground">
+            <p className="text-small leading-5 text-muted-foreground">
               No meeting found.
             </p>
           );

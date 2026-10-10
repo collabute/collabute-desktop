@@ -48,7 +48,7 @@ function PermissionRow({
       description={description}
       control={
         status === "granted" ? (
-          <span className="inline-flex items-center gap-1.5 text-[13px] text-[var(--tone-mint)]">
+          <span className="inline-flex items-center gap-1.5 text-small text-[var(--tone-mint)]">
             <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-4" />
             Allowed
           </span>
@@ -275,7 +275,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
                 <span className="block truncate text-[16px] text-foreground">
                   {user.name || "No name set"}
                 </span>
-                <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
+                <span className="mt-0.5 block truncate text-small text-muted-foreground">
                   {[user.email, roleLabel].filter(Boolean).join(" · ")}
                 </span>
               </span>
@@ -316,7 +316,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
           }
         >
           {meetingBotAutomationError ? (
-            <p className="mt-2 text-[13px] text-destructive">{meetingBotAutomationError}</p>
+            <p className="mt-2 text-small text-destructive">{meetingBotAutomationError}</p>
           ) : null}
         </SettingsRow>
         <SettingsRow
@@ -470,7 +470,7 @@ function ZeroRetentionSwitch() {
         key={noticeVisible ? "refused" : "on"}
         aria-hidden="true"
         className={cn(
-          "animate-fade-in whitespace-nowrap text-[13px]",
+          "animate-fade-in whitespace-nowrap text-small",
           noticeVisible ? "font-medium text-foreground" : "text-muted-foreground"
         )}
       >

@@ -14,6 +14,8 @@ const twMerge = extendTailwindMerge<"text-style">({
         "text-title",
       ],
       "text-color": [{ text: ["lavender"] }],
+      // The type scale in index.css (--text-micro … --text-small).
+      "font-size": [{ text: ["micro", "caption", "meta", "small"] }],
       "font-family": ["font-display"],
     },
   },

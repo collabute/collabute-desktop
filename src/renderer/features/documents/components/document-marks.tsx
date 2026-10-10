@@ -38,7 +38,7 @@ export function DocumentTypeTile({
       aria-hidden="true"
       className={cn(
         "relative flex shrink-0 items-end justify-center overflow-hidden rounded-[8px] border pb-1 font-mono font-medium tracking-tight",
-        size === "lg" ? "h-12 w-10 text-[10px]" : "h-9 w-[30px] text-[8.5px]"
+        size === "lg" ? "h-12 w-10 text-micro" : "h-9 w-[30px] text-[8.5px]"
       )}
       style={{
         color: tone,

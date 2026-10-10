@@ -120,7 +120,7 @@ export function MeetingSmartActions({
         <div className="min-w-0">
           <div className="flex items-baseline gap-2.5">
             <h3 className="text-eyebrow text-foreground">Smart actions</h3>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-caption text-muted-foreground">
               {pendingCount}
             </span>
           </div>
@@ -128,7 +128,7 @@ export function MeetingSmartActions({
             Spotted in the conversation. Confirm to act on them.
           </p>
         </div>
-        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-accent/12 px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-lavender">
+        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-accent/12 px-2 text-micro font-medium uppercase tracking-[0.08em] text-lavender">
           Drafted by Collabute
         </span>
       </div>
@@ -176,14 +176,14 @@ export function MeetingSmartActions({
                   <div className="flex items-center gap-2">
                     <span
                       className={cn(
-                        "text-[10px] font-bold uppercase tracking-widest",
+                        "text-micro font-bold uppercase tracking-widest",
                         isDone ? "text-success" : tone.text
                       )}
                     >
                       {statusLabel}
                     </span>
                     {!isDone && (
-                      <span className="truncate text-[10px] text-muted-foreground">
+                      <span className="truncate text-micro text-muted-foreground">
                         {subtitleFor(action)}
                       </span>
                     )}
@@ -203,7 +203,7 @@ export function MeetingSmartActions({
                   )}
                   {action.proposal.channel && !isDone && (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex h-6 items-center gap-1 rounded-full bg-muted/40 px-2 text-[10px] font-medium text-muted-foreground">
+                      <span className="inline-flex h-6 items-center gap-1 rounded-full bg-muted/40 px-2 text-micro font-medium text-muted-foreground">
                         <HugeiconsIcon icon={HashtagIcon} size={11} />
                         {action.proposal.channel.replace(/^#/, "")}
                       </span>

@@ -252,7 +252,7 @@ export function TasksActionItemsPanel({
         <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
           Couldn't load action items.
         </p>
-        <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted-foreground">
+        <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
           {error instanceof Error ? error.message : "Please try again."}
         </p>
         <button
@@ -273,7 +273,7 @@ export function TasksActionItemsPanel({
         <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
           All caught <em className="font-light">up.</em>
         </p>
-        <p className="mt-2 max-w-sm text-[13px] leading-5 text-muted-foreground">
+        <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
           When a meeting or thread turns up something to do, it lands here for
           you to approve.
         </p>
@@ -296,11 +296,11 @@ export function TasksActionItemsPanel({
       <div className="flex items-center justify-between gap-3 px-1">
         <p className="flex items-baseline gap-2.5" aria-live="polite">
           <span className="text-eyebrow text-foreground">To review</span>
-          <span className="font-mono text-[11px] text-muted-foreground">
+          <span className="font-mono text-caption text-muted-foreground">
             {sortedSuggestions.length}
           </span>
         </p>
-        <span className="inline-flex h-5 items-center rounded-full bg-accent/12 px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-lavender">
+        <span className="inline-flex h-5 items-center rounded-full bg-accent/12 px-2 text-micro font-medium uppercase tracking-[0.08em] text-lavender">
           Drafted by Collabute
         </span>
       </div>

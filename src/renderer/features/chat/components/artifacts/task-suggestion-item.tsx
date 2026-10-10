@@ -233,7 +233,7 @@ export function TaskSuggestionItem({
 
   if (state === "approved") {
     return (
-      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-[13px] leading-5 last:border-b-0">
+      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 last:border-b-0">
         <HugeiconsIcon icon={Tick02Icon} aria-hidden="true" className="size-4 shrink-0 text-success" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium text-foreground">{displayedTitle}</span>
@@ -252,7 +252,7 @@ export function TaskSuggestionItem({
 
   if (state === "rejected") {
     return (
-      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-[13px] leading-5 opacity-60 last:border-b-0">
+      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 opacity-60 last:border-b-0">
         <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" className="size-4 shrink-0 text-chat-faint" />
         <span className="min-w-0 flex-1 truncate text-muted-foreground line-through">
           {displayedTitle}
@@ -264,7 +264,7 @@ export function TaskSuggestionItem({
 
   if (state === "executing") {
     return (
-      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-[13px] leading-5 last:border-b-0">
+      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 last:border-b-0">
         <ChatSpinner />
         <span className="min-w-0 flex-1 truncate text-foreground">{displayedTitle}</span>
         <span className="shrink-0 text-xs text-chat-faint">
@@ -284,7 +284,7 @@ export function TaskSuggestionItem({
             {displayedTitle}
           </p>
           {displayedDescription && !editing ? (
-            <p className="mt-0.5 line-clamp-2 text-[13px] leading-5 text-muted-foreground">
+            <p className="mt-0.5 line-clamp-2 text-small leading-5 text-muted-foreground">
               {displayedDescription}
             </p>
           ) : null}
@@ -318,14 +318,14 @@ export function TaskSuggestionItem({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-[13px] text-muted-foreground"
+            className="h-7 px-2 text-small text-muted-foreground"
             onClick={handleReject}
           >
             Reject
           </Button>
           <Button
             size="sm"
-            className="h-7 px-2.5 text-[13px]"
+            className="h-7 px-2.5 text-small"
             onClick={() => handleApprove(draftModifications)}
           >
             Approve

@@ -145,7 +145,7 @@ export function DayTimeline({
             style={{ left: `${layout.nowLeft}%`, height: trackHeight + 12 }}
             aria-hidden="true"
           >
-            <span className="font-mono text-[10px] leading-none tracking-tight text-foreground">
+            <span className="font-mono text-micro leading-none tracking-tight text-foreground">
               {formatClock(now)}
             </span>
             <span className="mt-1.5 w-px flex-1 bg-foreground/55" />
@@ -241,7 +241,7 @@ export function DayTimeline({
               {tick.labeled || tick.newDay ? (
                 <span
                   className={cn(
-                    "absolute top-2 whitespace-nowrap font-mono text-[10px] leading-none",
+                    "absolute top-2 whitespace-nowrap font-mono text-micro leading-none",
                     tick.newDay ? "text-foreground" : "text-muted-foreground",
                     isFirst
                       ? "left-0"

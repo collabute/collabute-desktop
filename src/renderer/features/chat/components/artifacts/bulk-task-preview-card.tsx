@@ -870,7 +870,7 @@ export function BulkTaskPreviewCard({
                 key={row.taskIdentifier ?? `${row.title}-${index}`}
                 className="border-b border-border last:border-b-0"
               >
-                <div className="flex min-w-0 items-center gap-2.5 px-3.5 py-2 text-[13px] leading-5">
+                <div className="flex min-w-0 items-center gap-2.5 px-3.5 py-2 text-small leading-5">
                   {state === "done" ? (
                     <HugeiconsIcon
                       icon={isSuccessRow ? Tick02Icon : AlertCircleIcon}
@@ -927,7 +927,7 @@ export function BulkTaskPreviewCard({
                 {expanded ? (
                   <div className="border-t border-border bg-chat-inset px-3.5 py-3">
                     {row.mode === "update" && row.currentValues ? (
-                      <dl className="mb-3 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1 text-[13px] leading-5">
+                      <dl className="mb-3 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1 text-small leading-5">
                         {Object.entries(row.currentValues).map(([key, value]) => (
                           <div key={key} className="contents">
                             <dt className="text-chat-faint">{getTaskFieldLabel(key)}</dt>
@@ -1046,14 +1046,14 @@ export function BulkTaskPreviewCard({
           <Button
             variant="ghost"
             size="sm"
-            className="h-[30px] px-3 text-[13px] text-muted-foreground"
+            className="h-[30px] px-3 text-small text-muted-foreground"
             onClick={() => void handleCancel()}
           >
             Cancel
           </Button>
           <Button
             size="sm"
-            className="h-[30px] px-3 text-[13px]"
+            className="h-[30px] px-3 text-small"
             disabled={invalidRowCount > 0}
             onClick={() => void handleConfirm()}
           >
@@ -1090,7 +1090,7 @@ export function BulkTaskPreviewCard({
             <Button
               variant="outline"
               size="sm"
-              className="h-[30px] px-3 text-[13px]"
+              className="h-[30px] px-3 text-small"
               onClick={() => onRetryFailed(retryPayload)}
             >
               Retry failed

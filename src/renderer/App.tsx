@@ -2786,7 +2786,7 @@ export function App() {
             <p className="font-display text-[22px] font-light italic leading-snug tracking-[-0.01em]">
               No bot joins your calls.
             </p>
-            <p className="mt-2 text-[13px] leading-5 text-white/75">
+            <p className="mt-2 text-small leading-5 text-white/75">
               Collabute listens on your Mac while you record, and you can stop
               it any time from the menu bar.
             </p>

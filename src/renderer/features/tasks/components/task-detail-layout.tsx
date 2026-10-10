@@ -172,13 +172,13 @@ export function getTaskPriorityToneClassName(
 
 /** Quiet controls gain a surface on hover, focus, and open. */
 export const taskDetailTonePillTriggerClassName =
-  "!h-8 !min-w-0 !w-full justify-start gap-1.5 !rounded-lg !border-transparent !bg-transparent px-2 text-[13px] font-normal shadow-none transition-colors hover:!bg-muted/60 focus-visible:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:!bg-muted/60 [&>svg:last-child]:ml-auto [&>svg:last-child]:h-3 [&>svg:last-child]:w-3 [&>svg:last-child]:opacity-40";
+  "!h-8 !min-w-0 !w-full justify-start gap-1.5 !rounded-lg !border-transparent !bg-transparent px-2 text-small font-normal shadow-none transition-colors hover:!bg-muted/60 focus-visible:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:!bg-muted/60 [&>svg:last-child]:ml-auto [&>svg:last-child]:h-3 [&>svg:last-child]:w-3 [&>svg:last-child]:opacity-40";
 
 export const taskDetailAssigneeTriggerClassName =
-  "inline-flex h-8 min-w-0 w-full items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-left text-[13px] font-normal text-foreground shadow-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-8 min-w-0 w-full items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-left text-small font-normal text-foreground shadow-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const taskDetailDateTriggerClassName =
-  "!h-8 !min-w-0 !w-full justify-start !rounded-lg !border-transparent !bg-transparent !px-2 !py-0 !text-[13px] !font-normal shadow-none hover:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-muted-foreground";
+  "!h-8 !min-w-0 !w-full justify-start !rounded-lg !border-transparent !bg-transparent !px-2 !py-0 !text-small !font-normal shadow-none hover:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-muted-foreground";
 
 export type TaskChecklistItem = {
   text: string;

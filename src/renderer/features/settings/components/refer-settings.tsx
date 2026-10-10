@@ -75,7 +75,7 @@ function ReferralAvatar({
     .slice(0, 2);
 
   return (
-    <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-[12px] font-medium text-foreground">
+    <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-meta font-medium text-foreground">
       {initials}
     </div>
   );
@@ -116,7 +116,7 @@ function ReferralLinkSection() {
           ) : (
             <span className="flex min-w-0 items-center gap-3">
               <HugeiconsIcon icon={Link02Icon} className="size-4 shrink-0 text-lavender" />
-              <span className="truncate font-mono text-[13px] select-all">
+              <span className="truncate font-mono text-small select-all">
                 {data?.referralUrl ?? "—"}
               </span>
             </span>
@@ -177,7 +177,7 @@ function CreditsSection() {
             <div className="font-display text-[40px] leading-none tracking-[-0.02em] text-foreground">
               {balance?.balanceFormatted ?? "$0.00"}
             </div>
-            <div className="mt-2 text-[13px] text-muted-foreground">
+            <div className="mt-2 text-small text-muted-foreground">
               {balance?.lifetimeEarnedFormatted ?? "$0.00"} earned in total
             </div>
           </>
@@ -191,7 +191,7 @@ function CreditsSection() {
             ) : (
               <div className="font-display text-[24px] leading-none text-foreground">{stat.value}</div>
             )}
-            <div className="mt-1.5 text-[12px] text-muted-foreground">{stat.label}</div>
+            <div className="mt-1.5 text-meta text-muted-foreground">{stat.label}</div>
           </div>
         ))}
       </div>
@@ -240,7 +240,7 @@ function ReferralHistorySection() {
                     <span className="block truncate">
                       {item.referredUserName ?? item.referredUserEmail ?? "Unknown"}
                     </span>
-                    <span className="block text-[13px] text-muted-foreground">
+                    <span className="block text-small text-muted-foreground">
                       {formatDate(item.createdAt)}
                       {item.referredOrganizationName ? ` · ${item.referredOrganizationName}` : ""}
                     </span>
@@ -248,7 +248,7 @@ function ReferralHistorySection() {
                 </span>
               }
               control={
-                <span className={cn("rounded-full px-2.5 py-1 text-[12px]", badge.className)}>
+                <span className={cn("rounded-full px-2.5 py-1 text-meta", badge.className)}>
                   {badge.label}
                 </span>
               }

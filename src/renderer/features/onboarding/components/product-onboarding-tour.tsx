@@ -222,7 +222,7 @@ function ProductOnboardingTooltip({
     >
       <div className="border-b border-border/60 px-4 py-3">
         <div className="mb-2 flex items-center justify-between gap-3">
-          <span className="rounded-md border border-border/70 bg-muted/55 px-2 py-1 text-[11px] font-medium text-muted-foreground">
+          <span className="rounded-md border border-border/70 bg-muted/55 px-2 py-1 text-caption font-medium text-muted-foreground">
             Step {progress} of {size}
           </span>
           <div className="flex items-center gap-1.5" aria-hidden="true">
@@ -247,7 +247,7 @@ function ProductOnboardingTooltip({
 
       <div
         id={contentId}
-        className="px-4 py-4 text-[13px] leading-5 text-muted-foreground"
+        className="px-4 py-4 text-small leading-5 text-muted-foreground"
       >
         {step.content}
       </div>

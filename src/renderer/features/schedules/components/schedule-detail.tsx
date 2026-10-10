@@ -140,7 +140,7 @@ function RunHistoryRow({
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p
             className={cn(
-              "text-[13px] font-medium",
+              "text-small font-medium",
               getRunStatusToneClass(run.status, stale)
             )}
           >
@@ -149,18 +149,18 @@ function RunHistoryRow({
           <time
             dateTime={timestampIso}
             title={formatShortDateTime(timestampIso)}
-            className="text-[11px] tabular-nums text-muted-foreground"
+            className="text-caption tabular-nums text-muted-foreground"
           >
             {formatRelativeTime(timestampIso)}
           </time>
         </div>
         {preview ? (
-          <p className="line-clamp-2 whitespace-pre-wrap text-[12px] leading-relaxed text-muted-foreground">
+          <p className="line-clamp-2 whitespace-pre-wrap text-meta leading-relaxed text-muted-foreground">
             {preview}
           </p>
         ) : null}
         {run.error ? (
-          <p className="text-[12px] text-destructive">{run.error}</p>
+          <p className="text-meta text-destructive">{run.error}</p>
         ) : null}
       </div>
     </div>
@@ -305,7 +305,7 @@ export function ScheduleDetail({
                         key={channel}
                         type="button"
                         onClick={onOpenInbox}
-                        className="inline-flex h-6 items-center gap-1 rounded-full border border-border px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                        className="inline-flex h-6 items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-foreground transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
                       >
                         <HugeiconsIcon icon={InboxIcon} size={12} aria-hidden="true" />
                         {channel}
@@ -412,7 +412,7 @@ export function ScheduleDetail({
                     getRunTimestampIso(latestBrief.run),
                     schedule.timezone
                   )}
-                  className="mb-2 block text-[11px] text-muted-foreground"
+                  className="mb-2 block text-caption text-muted-foreground"
                 >
                   {formatRelativeTime(getRunTimestampIso(latestBrief.run))}
                 </time>
@@ -435,7 +435,7 @@ export function ScheduleDetail({
               <div className="space-y-4">
                 {groupedRuns.map((group) => (
                   <div key={group.label} className="space-y-2">
-                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-micro font-medium uppercase tracking-wide text-muted-foreground">
                       {group.label}
                     </p>
                     <div className="space-y-2">
@@ -507,7 +507,7 @@ export function ScheduleDetail({
                   </TaskDetailPropertyRow>
                 </TaskDetailPropertiesList>
                 <div className="space-y-2">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <p className="text-caption font-medium uppercase tracking-wide text-muted-foreground">
                     Agent prompt
                   </p>
                   <TaskDetailAccentBlock>

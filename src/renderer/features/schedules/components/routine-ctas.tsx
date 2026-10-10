@@ -70,7 +70,7 @@ export function RoutineCtas({
   return (
     <div className={cn("space-y-2", className)}>
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-caption text-muted-foreground">
         {cadence} · Inbox
       </p>
       <Button

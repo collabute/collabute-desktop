@@ -145,7 +145,7 @@ export function SuggestionSection({
 }) {
   return (
     <section className={cn("space-y-1.5", className)}>
-      <p className="text-eyebrow text-[10px]">{title}</p>
+      <p className="text-eyebrow text-micro">{title}</p>
       {children}
     </section>
   );

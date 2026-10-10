@@ -222,10 +222,10 @@ function FolderItemCard({
           <HugeiconsIcon icon={CheckmarkSquare01Icon} weight="fill" className="h-[18px] w-[18px] text-primary" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-[12px] font-medium text-foreground truncate">
+          <p className="text-meta font-medium text-foreground truncate">
             {item.title}
           </p>
-          <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+          <div className="mt-0.5 flex items-center gap-2 text-micro text-muted-foreground">
             <StatusBadge status={item.status} />
             <span>{new Date(item.createdAt).toLocaleDateString()}</span>
           </div>
@@ -246,14 +246,14 @@ function FolderItemCard({
         <HugeiconsIcon icon={Calendar01Icon} weight="fill" className="h-[18px] w-[18px] text-primary" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-[12px] font-medium text-foreground truncate">
+        <p className="text-meta font-medium text-foreground truncate">
           {item.title}
         </p>
-        <p className="mt-0.5 text-[10px] text-muted-foreground">
+        <p className="mt-0.5 text-micro text-muted-foreground">
           {new Date(item.startTime).toLocaleString()}
         </p>
         {item.attendees && item.attendees.length > 0 && (
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
+          <p className="mt-0.5 text-micro text-muted-foreground">
             {item.attendees.length} attendee
             {item.attendees.length === 1 ? "" : "s"}
           </p>
@@ -278,7 +278,7 @@ function StatusBadge({ status }: { status: string }) {
 
   return (
     <span
-      className={`rounded px-2 py-0.5 text-[10px] font-medium ${colorClass}`}
+      className={`rounded px-2 py-0.5 text-micro font-medium ${colorClass}`}
     >
       {(status ?? "unknown").toLowerCase().replace("_", " ")}
     </span>
@@ -295,7 +295,7 @@ function PriorityBadge({ priority }: { priority: string }) {
   const colorClass = colors[priority] || "text-gray-600";
 
   return (
-    <span className={`text-[10px] font-medium uppercase ${colorClass}`}>
+    <span className={`text-micro font-medium uppercase ${colorClass}`}>
       {priority}
     </span>
   );

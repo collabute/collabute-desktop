@@ -1145,7 +1145,7 @@ function LinearDescriptionEditor({
 
       {isFocused && showSlashMenu ? (
         <div className="absolute left-0 top-8 z-30 w-60 overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-xl">
-          <p className="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="px-2 py-1.5 text-caption font-medium uppercase tracking-wide text-muted-foreground">
             Format
           </p>
           {DESCRIPTION_COMMANDS.map((command) => (

@@ -127,7 +127,7 @@ export function ThemePreviewCards({
                 {choice.label}
               </span>
               {selected ? (
-                <span className="rounded-full bg-lavender/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-lavender">
+                <span className="rounded-full bg-lavender/15 px-2 py-0.5 text-micro font-semibold uppercase tracking-[0.12em] text-lavender">
                   On
                 </span>
               ) : null}

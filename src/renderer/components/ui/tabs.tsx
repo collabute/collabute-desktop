@@ -86,7 +86,7 @@ export function Tabs<T extends string>({
               tabIndex={isActive ? 0 : -1}
               onClick={() => onChange(tab.id)}
               className={cn(
-                "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium transition-colors",
+                "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-small font-medium transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                 isPill
                   ? cn(

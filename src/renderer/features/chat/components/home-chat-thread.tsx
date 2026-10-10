@@ -230,7 +230,7 @@ function HomeChatEmptyState({
       <h3 className="text-[15px] font-medium leading-[22px] text-foreground">
         How can I help?
       </h3>
-      <p className="mb-5 mt-1 max-w-sm text-center text-[13px] leading-5 text-muted-foreground">
+      <p className="mb-5 mt-1 max-w-sm text-center text-small leading-5 text-muted-foreground">
         Ask me about your schedule, meetings, or anything else.
       </p>
       <div className="flex max-w-md flex-wrap justify-center gap-1.5">
@@ -239,7 +239,7 @@ function HomeChatEmptyState({
             key={suggestion}
             type="button"
             onClick={() => onSuggestionClick(suggestion)}
-            className="inline-flex h-[30px] items-center rounded-full border border-border px-3 text-[13px] text-muted-foreground outline-none transition-colors hover:border-chat-border-strong hover:bg-chat-inset hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="inline-flex h-[30px] items-center rounded-full border border-border px-3 text-small text-muted-foreground outline-none transition-colors hover:border-chat-border-strong hover:bg-chat-inset hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             {suggestion}
           </button>
@@ -474,7 +474,7 @@ const HomeChatBubble = memo(
       <Message align="start" data-chat-role="assistant">
         <MessageContent>
           {message.retrievalSummary?.fallback.used ? (
-            <span className="inline-flex h-5 items-center rounded-full bg-warning/13 px-2 text-[11px] font-medium text-warning">
+            <span className="inline-flex h-5 items-center rounded-full bg-warning/13 px-2 text-caption font-medium text-warning">
               Fallback used
             </span>
           ) : null}

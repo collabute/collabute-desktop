@@ -48,7 +48,7 @@ import { isScheduleNotification } from "@renderer/features/schedules/lib/schedul
  * INBOX LAYOUT – centered column aligned with Home/Meetings
  *
  * Structure: filters + list in one scroll column (space-y-6)
- * Typography: text-label (section headers), text-[12px] (row title), text-[10px] (meta)
+ * Typography: text-label (section headers), text-meta (row title), text-micro (meta)
  * Row: px-3 py-2.5, space-y-0.5 (matches MeetingCardMinimal)
  * ───────────────────────────────────────────────────────── */
 
@@ -284,7 +284,7 @@ function NotificationRow({
       <div className="flex-1 min-w-0">
         <p
           className={cn(
-            "text-[12px] leading-snug",
+            "text-meta leading-snug",
             notification.read
               ? "text-muted-foreground"
               : "text-foreground font-semibold"
@@ -292,7 +292,7 @@ function NotificationRow({
         >
           {notification.title}
         </p>
-        <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-1">
+        <p className="text-micro text-muted-foreground mt-0.5 line-clamp-1">
           {notification.description && (
             <span>{notification.description} · </span>
           )}
@@ -517,7 +517,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                           </span>
                         </p>
                         {suggestion.proactiveType && (
-                          <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <span className="text-micro uppercase tracking-wide text-muted-foreground">
                             {suggestion.proactiveType.replaceAll("_", " ")}
                           </span>
                         )}
@@ -724,7 +724,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                         </span>
                       </p>
                       {suggestion.suggestionType && (
-                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        <span className="text-micro uppercase tracking-wide text-muted-foreground">
                           {suggestion.suggestionType.replaceAll("_", " ")}
                         </span>
                       )}
