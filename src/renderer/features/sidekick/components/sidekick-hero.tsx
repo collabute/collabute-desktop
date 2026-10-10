@@ -87,10 +87,10 @@ export function SidekickStatusHero({
 
   if (justConnected) {
     return (
-      <div className="flex items-start gap-3 rounded-xl border border-success/30 bg-success/10 p-4 motion-safe:animate-fade-in">
+      <div className="flex items-start gap-3 rounded-[20px] border border-[var(--tone-mint)]/30 bg-[var(--tone-mint)]/10 p-4 motion-safe:animate-fade-in">
         <HugeiconsIcon
           icon={CheckmarkCircle01Icon}
-          className="mt-0.5 h-5 w-5 shrink-0 text-success"
+          className="mt-0.5 h-5 w-5 shrink-0 text-[var(--tone-mint)]"
         />
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-semibold text-foreground">
@@ -106,11 +106,11 @@ export function SidekickStatusHero({
   }
 
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-4">
+    <div className="flex items-center gap-3 rounded-[20px] border border-border bg-card p-4">
       <SidekickLogo />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <span className="relative inline-flex h-2 w-2 shrink-0 rounded-full bg-success" />
+          <span className="relative inline-flex h-2 w-2 shrink-0 rounded-full bg-[var(--tone-mint)]" />
           Your sidekick is on the job
         </p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -135,12 +135,12 @@ export function SidekickNeedsAttention({
   return (
     <div
       className={cn(
-        "space-y-3 rounded-xl border border-warning/40 bg-warning/10 p-4"
+        "space-y-3 rounded-[20px] border border-[var(--tone-sand)]/40 bg-[var(--tone-sand)]/10 p-4"
       )}
     >
       <div className="space-y-1">
         <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <span className="relative inline-flex h-2 w-2 shrink-0 rounded-full bg-warning" />
+          <span className="relative inline-flex h-2 w-2 shrink-0 rounded-full bg-[var(--tone-sand)]" />
           Your sidekick hit a snag
         </p>
         <p className="text-xs leading-relaxed text-muted-foreground">

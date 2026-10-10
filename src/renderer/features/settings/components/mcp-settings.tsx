@@ -2,12 +2,11 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   CheckmarkCircle01Icon,
   Copy01Icon,
-  Link01Icon,
 } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
-import { Badge } from "@renderer/components/ui/badge";
+import { SettingsRow, SettingsSection } from "./settings-ui";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 
@@ -348,9 +347,9 @@ function CommandSnippet({
   onCopy: (snippet: InstructionSnippet) => void;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-background/80 overflow-hidden">
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-        <span className="text-[11px] uppercase tracking-wide text-muted-foreground font-medium">
+    <div className="overflow-hidden rounded-[12px] border border-border bg-foreground/[0.03]">
+      <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
           {snippet.label}
         </span>
         <Button
@@ -358,20 +357,16 @@ function CommandSnippet({
           variant="ghost"
           size="xs"
           onClick={() => onCopy(snippet)}
-          className="h-6 px-2 text-[11px]"
+          className="h-6 gap-1 rounded-full px-2 text-[11px]"
         >
-          {isCopied ? (
-            <HugeiconsIcon
-              icon={CheckmarkCircle01Icon}
-              className="h-3 w-3 text-success"
-            />
-          ) : (
-            <HugeiconsIcon icon={Copy01Icon} className="h-3 w-3" />
-          )}
+          <HugeiconsIcon
+            icon={isCopied ? CheckmarkCircle01Icon : Copy01Icon}
+            className={cn("size-3", isCopied && "text-[var(--tone-mint)]")}
+          />
           {isCopied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <pre className="p-3 text-xs text-foreground overflow-x-auto">
+      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[12px] text-foreground">
         <code>{snippet.code}</code>
       </pre>
       {copyError ? (
@@ -445,193 +440,115 @@ export function McpSettings() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-6">
-      <section className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-foreground">
-            MCP Coding Agents
-          </h2>
-          <Badge className="bg-primary/15 text-primary border-0">
-            OAuth-first
-          </Badge>
-        </div>
-        <p className="text-sm text-muted-foreground max-w-[70ch]">
-          Pick your coding agent, connect the remote Streamable HTTP server,
-          then approve Collabute OAuth. Static PAT headers are not supported.
-        </p>
-      </section>
-
-      <section className="rounded-xl border border-border bg-card/40 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="w-7 h-7 rounded-md bg-primary/10 text-primary inline-flex items-center justify-center">
-              <HugeiconsIcon icon={Link01Icon} className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-sm font-medium text-foreground">MCP URL</p>
-              <p className="text-xs text-muted-foreground">
-                Use this URL for every supported coding agent.
-              </p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="h-7 px-2"
-            onClick={handleCopyMcpUrl}
-          >
-            {copiedKey === "mcp-url" ? (
+    <div className="space-y-10">
+      <SettingsSection
+        label="Server"
+        description="One address for every coding agent. Approve Collabute’s sign-in when your agent asks; personal access tokens aren’t used."
+      >
+        <SettingsRow
+          title={<span className="break-all font-mono text-[13px]">{MCP_URL}</span>}
+          control={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 rounded-full"
+              onClick={handleCopyMcpUrl}
+            >
               <HugeiconsIcon
-                icon={CheckmarkCircle01Icon}
-                className="h-3 w-3 text-success"
+                icon={copiedKey === "mcp-url" ? CheckmarkCircle01Icon : Copy01Icon}
+                className={cn("size-3.5", copiedKey === "mcp-url" && "text-[var(--tone-mint)]")}
               />
-            ) : (
-              <HugeiconsIcon icon={Copy01Icon} className="h-3 w-3" />
-            )}
-            {copiedKey === "mcp-url" ? "Copied" : "Copy"}
-          </Button>
-        </div>
-        <div className="rounded-lg bg-background/80 border border-border px-3 py-2 font-mono text-xs text-foreground break-all">
-          {MCP_URL}
-        </div>
-        {copyError?.key === "mcp-url" ? (
-          <InlineNotice tone="error">{copyError.message}</InlineNotice>
-        ) : null}
-      </section>
+              {copiedKey === "mcp-url" ? "Copied" : "Copy"}
+            </Button>
+          }
+        >
+          {copyError?.key === "mcp-url" ? (
+            <InlineNotice tone="error" className="mt-3">
+              {copyError.message}
+            </InlineNotice>
+          ) : null}
+        </SettingsRow>
+      </SettingsSection>
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-foreground">
-            Choose your coding agent
-          </h3>
-          <span className="text-xs text-muted-foreground">Step 1 of 2</span>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <SettingsSection label="1 · Pick your agent">
+        <div className="grid grid-cols-2 gap-1 p-2 sm:grid-cols-3">
           {AGENT_GUIDES.map((agent) => {
             const selected = selectedAgentId === agent.id;
             return (
               <button
                 key={agent.id}
                 type="button"
+                aria-pressed={selected}
                 onClick={() => setSelectedAgentId(agent.id)}
                 className={cn(
-                  "group rounded-xl border p-3 text-left transition-all",
-                  selected
-                    ? "border-primary bg-primary/10 shadow-[0_0_0_1px_hsl(var(--primary)/0.45)]"
-                    : "border-border bg-card/40 hover:border-primary/40 hover:bg-card/70"
+                  "flex items-center gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  selected ? "bg-lavender/[0.1]" : "hover:bg-foreground/[0.04]"
                 )}
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg border border-border bg-background flex items-center justify-center overflow-hidden shrink-0">
-                    <img
-                      src={agent.logo}
-                      alt={`${agent.name} logo`}
-                      className="w-7 h-7 object-contain"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {agent.name}
-                      </p>
-                      {selected && (
-                        <HugeiconsIcon
-                          icon={CheckmarkCircle01Icon}
-                          className="h-4 w-4 text-primary shrink-0"
-                          weight="fill"
-                        />
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-[9px] bg-white ring-1 ring-black/5">
+                  <img src={agent.logo} alt="" className="size-6 object-contain" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">{agent.name}</span>
+                {selected ? (
+                  <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-4 shrink-0 text-lavender" />
+                ) : null}
               </button>
             );
           })}
         </div>
-      </section>
+      </SettingsSection>
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-foreground">
-            Setup instructions
-          </h3>
-          <span className="text-xs text-muted-foreground">Step 2 of 2</span>
-        </div>
-
+      <SettingsSection
+        label={`2 · Set up ${selectedAgent.name}`}
+        description="Then ask your agent for something simple, like finding a recent meeting, to check it can see your workspace."
+      >
         <AnimatePresence mode="wait">
-          <motion.div
+          <motion.ol
             key={selectedAgent.id}
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
+            exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="rounded-xl border border-border bg-card/40 p-4"
+            className="space-y-5 px-5 py-5"
           >
-            <div className="flex items-center gap-2 mb-4">
-              <img
-                src={selectedAgent.logo}
-                alt={`${selectedAgent.name} logo`}
-                className="w-7 h-7 object-contain rounded-md"
-              />
-              <p className="text-sm font-medium text-foreground">
-                {selectedAgent.name}
-              </p>
-            </div>
-
-            <ol className="space-y-4">
-              {selectedAgent.steps.map((step, index) => (
-                <li key={step.id} className="space-y-2">
-                  <div className="flex gap-2.5">
-                    <span className="mt-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-foreground shrink-0">
-                      {index + 1}
-                    </span>
-                    <p className="text-sm text-foreground leading-relaxed">
-                      {step.text}
-                    </p>
+            {selectedAgent.steps.map((step, index) => (
+              <li key={step.id} className="space-y-2.5">
+                <div className="flex gap-3">
+                  <span className="mt-px grid size-5 shrink-0 place-items-center rounded-full bg-lavender/15 font-mono text-[11px] text-lavender">
+                    {index + 1}
+                  </span>
+                  <p className="text-[14px] leading-relaxed text-foreground">{step.text}</p>
+                </div>
+                {step.bullets && step.bullets.length > 0 ? (
+                  <ul className="ml-8 space-y-1">
+                    {step.bullets.map((bullet) => (
+                      <li key={bullet} className="flex gap-2 text-[13px] text-muted-foreground">
+                        <span aria-hidden="true" className="mt-[9px] size-1 shrink-0 rounded-full bg-muted-foreground/60" />
+                        {bullet}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {step.snippets && step.snippets.length > 0 ? (
+                  <div className="ml-8 space-y-2">
+                    {step.snippets.map((snippet) => (
+                      <CommandSnippet
+                        key={snippet.id}
+                        snippet={snippet}
+                        isCopied={copiedKey === snippet.id}
+                        copyError={copyError?.key === snippet.id ? copyError.message : undefined}
+                        onCopy={handleCopy}
+                      />
+                    ))}
                   </div>
-                  {step.bullets && step.bullets.length > 0 && (
-                    <div className="ml-7 space-y-1">
-                      {step.bullets.map((bullet) => (
-                        <p
-                          key={bullet}
-                          className="text-xs text-muted-foreground"
-                        >
-                          • {bullet}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                  {step.snippets && step.snippets.length > 0 && (
-                    <div className="ml-7 space-y-2">
-                      {step.snippets.map((snippet) => (
-                        <CommandSnippet
-                          key={snippet.id}
-                          snippet={snippet}
-                          isCopied={copiedKey === snippet.id}
-                          copyError={
-                            copyError?.key === snippet.id
-                              ? copyError.message
-                              : undefined
-                          }
-                          onCopy={handleCopy}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </motion.div>
+                ) : null}
+              </li>
+            ))}
+          </motion.ol>
         </AnimatePresence>
-      </section>
-
-      <section className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          After setup, ask your agent to run a basic read action (for example
-          meeting discovery) to confirm tenant-scoped access.
-        </p>
-      </section>
+      </SettingsSection>
     </div>
   );
 }

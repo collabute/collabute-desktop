@@ -4,8 +4,7 @@ import type {
   NotificationDeliveryMode,
   UpdateNotificationPreferencesInput,
 } from "@shared/types";
-import { Card, CardContent } from "@renderer/components/ui/card";
-import { cn } from "@renderer/lib/utils";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   NOTIFICATION_CATEGORY_OPTIONS,
@@ -18,6 +17,7 @@ import {
 } from "@renderer/features/settings/hooks/use-notification-preferences";
 import { useSettingsAutosave } from "@renderer/features/settings/hooks/use-settings-autosave";
 import { AutosaveError } from "./autosave-error";
+import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
 
 type NotificationDraft = Record<NotificationCategory, NotificationDeliveryMode>;
 
@@ -70,74 +70,36 @@ export function NotificationsSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h3 className="text-label">Notifications</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Control how smart notifications appear across inbox and digests.
-        </p>
-      </div>
-
+    <div className="space-y-10">
       <AutosaveError message={autosave.error} onRetry={autosave.retry} />
 
-      {isError && (
-        <Card className="border-destructive/30 bg-destructive/5 py-0">
-          <CardContent className="p-4 text-xs text-destructive">
-            {error instanceof Error
-              ? error.message
-              : "Unable to load notification preferences."}
-          </CardContent>
-        </Card>
-      )}
+      {isError ? (
+        <InlineNotice tone="error">
+          {error instanceof Error ? error.message : "Unable to load notification preferences."}
+        </InlineNotice>
+      ) : null}
 
-      <Card className="border-border py-0">
-        <CardContent className="divide-y divide-border p-0">
-          {NOTIFICATION_CATEGORY_OPTIONS.map((category) => (
-            <div
-              key={category.id}
-              className="grid gap-3 px-4 py-4 sm:grid-cols-[1fr_300px] sm:items-center"
-            >
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-foreground">
-                  {category.label}
-                </div>
-                <div className="mt-0.5 text-xs leading-snug text-muted-foreground">
-                  {category.description}
-                </div>
-              </div>
-              <div
-                className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/40 p-1"
-                role="radiogroup"
-                aria-label={`${category.label} delivery`}
-              >
-                {NOTIFICATION_DELIVERY_OPTIONS.map((option) => {
-                  const active = draft[category.id] === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      title={option.description}
-                      disabled={isLoading}
-                      onClick={() => setDeliveryMode(category.id, option.id)}
-                      className={cn(
-                        "h-8 rounded-lg px-2 text-xs font-medium transition-all",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                        active
-                          ? "bg-foreground text-background shadow-sm"
-                          : "text-muted-foreground hover:bg-background/70 hover:text-foreground"
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <SettingsSection
+        label="Delivery"
+        description="Right away, gathered into a digest, or not at all. Applies to your inbox and digests."
+      >
+        {NOTIFICATION_CATEGORY_OPTIONS.map((category) => (
+          <SettingsRow
+            key={category.id}
+            title={category.label}
+            description={category.description}
+            control={
+              <SettingsChoice
+                options={NOTIFICATION_DELIVERY_OPTIONS}
+                value={draft[category.id]}
+                onChange={(mode) => setDeliveryMode(category.id, mode)}
+                ariaLabel={`${category.label} delivery`}
+                disabled={isLoading}
+              />
+            }
+          />
+        ))}
+      </SettingsSection>
     </div>
   );
 }

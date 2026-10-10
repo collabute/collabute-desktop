@@ -74,7 +74,7 @@ export function SidekickSetupCard({
   const [actionError, setActionError] = useState<string | null>(null);
 
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+    <div className="space-y-4 rounded-[20px] border border-border bg-card p-5">
       {hasUsableCode && setup ? (
         <>
           <div className="space-y-1">
@@ -148,8 +148,8 @@ export function SidekickSetupCard({
           <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full rounded-full bg-success/60 motion-safe:animate-ping" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
+                <span className="absolute inline-flex h-full w-full rounded-full bg-[var(--tone-mint)]/60 motion-safe:animate-ping" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--tone-mint)]" />
               </span>
               Waiting for your text — this updates on its own
             </span>
@@ -158,7 +158,7 @@ export function SidekickSetupCard({
                 className={cn(
                   "shrink-0 text-xs tabular-nums",
                   secondsRemaining < 60
-                    ? "font-medium text-warning"
+                    ? "font-medium text-[var(--tone-sand)]"
                     : "text-muted-foreground"
                 )}
               >

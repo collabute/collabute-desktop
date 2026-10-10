@@ -5,7 +5,6 @@ import {
 } from "@hugeicons/core-free-icons";
 import { deepLinkUrl } from "@shared/deep-link";
 import { useCallback, useEffect, useState } from "react";
-import { Card, CardContent } from "@renderer/components/ui/card";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
@@ -33,6 +32,8 @@ import {
 } from "@shared/lib/billing";
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
 import { userFacingBillingError } from "@renderer/lib/ipc-error";
+import { cn } from "@renderer/lib/utils";
+import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-US", {
@@ -231,256 +232,184 @@ export function BillingSettings() {
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <div className="h-36 bg-muted rounded-lg animate-pulse" />
-        <div className="h-28 bg-muted rounded-lg animate-pulse" />
+      <div className="space-y-10">
+        <div className="h-44 animate-pulse rounded-[20px] bg-muted" />
+        <div className="h-28 animate-pulse rounded-[20px] bg-muted" />
       </div>
     );
   }
 
+  const pendingChangeText = status?.pendingTierChange
+    ? `${
+        status.pendingTierChange.direction === "downgrade"
+          ? `Moves to ${getBillingPageTierLabel(status.pendingTierChange.tier)} on ${
+              status.pendingTierChange.effectiveAt
+                ? formatDate(status.pendingTierChange.effectiveAt)
+                : "your next renewal"
+            }`
+          : `Moving to ${getBillingPageTierLabel(status.pendingTierChange.tier)}`
+      }${
+        status.pendingTierChange.billingInterval
+          ? `, billed ${getBillingIntervalLabel(status.pendingTierChange.billingInterval).toLowerCase()}`
+          : ""
+      }.`
+    : null;
+
   return (
-    <div className="space-y-4">
-      <section>
-        <div className="flex items-start justify-between gap-4 mb-3">
-          <div>
-            <h3 className="text-label">Billing & subscription</h3>
-          </div>
+    <div className="space-y-10">
+      {billingFeedback ? (
+        <InlineNotice tone={billingFeedback.tone}>{billingFeedback.message}</InlineNotice>
+      ) : null}
+
+      <SettingsSection
+        label="Plan"
+        action={
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
             onClick={() => refetch()}
             disabled={isRefetching}
-            className="h-8 w-8 p-0"
+            className="gap-1.5 rounded-full text-muted-foreground"
             title="Refresh billing status"
           >
             <HugeiconsIcon
               icon={RotateClockwiseIcon}
-              className={`h-4 w-4 ${isRefetching ? "animate-spin" : ""}`}
+              className={cn("size-3", isRefetching && "animate-spin")}
             />
+            Refresh
           </Button>
-        </div>
+        }
+      >
+        <SettingsRow
+          className="py-5"
+          title={
+            <span className="flex items-baseline gap-3">
+              <span className="font-display text-[30px] leading-none tracking-[-0.02em]">
+                {planName}
+              </span>
+              <span className="rounded-full bg-lavender/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-lavender">
+                Current
+              </span>
+            </span>
+          }
+          description={<span className="mt-1 block">{ctaDescription}</span>}
+          control={
+            canManageBilling ? (
+              <Button
+                onClick={ctaAction}
+                disabled={createCheckout.isPending || createPortal.isPending}
+                variant={currentTier === "starter" && !isPastDue ? "default" : "outline"}
+                className="rounded-full px-5"
+              >
+                {ctaLabel}
+              </Button>
+            ) : undefined
+          }
+        />
 
-        {billingFeedback ? (
-          <InlineNotice tone={billingFeedback.tone} className="mb-3">
-            {billingFeedback.message}
-          </InlineNotice>
+        {currentTier === "starter" ? (
+          <SettingsRow
+            title="Billing for your next plan"
+            description={`${billableSeats} ${billableSeats === 1 ? "seat" : "seats"} · ${getBillingPagePriceLabel(pricingTier, billingInterval)}`}
+            control={
+              <SettingsChoice
+                options={[
+                  { id: "monthly", label: "Monthly" },
+                  { id: "annual", label: "Yearly" },
+                ]}
+                value={billingInterval}
+                onChange={setBillingInterval}
+                ariaLabel="Billing interval"
+              />
+            }
+          />
+        ) : (
+          <SettingsRow title="Billing" description={currentPlanIntervalLabel} />
+        )}
+
+        {requiresPlanUpgrade || pendingChangeText ? (
+          <SettingsRow
+            title={requiresPlanUpgrade ? `Your team size needs ${targetTierLabel}` : "Plan change scheduled"}
+            description={pendingChangeText ?? undefined}
+          />
         ) : null}
 
-        <Card className="border-border/80">
-          <CardContent className="px-0">
-            <div className="flex flex-col gap-6 px-6 pb-4 pt-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <p className="text-xl font-medium tracking-tight text-foreground">
-                    {planName}
-                  </p>
-                  <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Current plan
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {ctaDescription}
-                </p>
+        <SettingsRow
+          title={<span className="text-[13px] text-muted-foreground">Stripe handles billing.</span>}
+          control={
+            canManageBilling && currentTier !== "starter" ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1.5 rounded-full"
+                onClick={handleManageSubscription}
+                disabled={createPortal.isPending}
+              >
+                <HugeiconsIcon icon={SquareArrowUp01Icon} className="size-3.5" />
+                Billing portal
+              </Button>
+            ) : !canManageBilling ? (
+              <span className="text-[13px] text-muted-foreground">Your admin manages billing.</span>
+            ) : undefined
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection label="Seats" description="Counted from active members and pending invites.">
+        <div className="grid grid-cols-3 divide-x divide-border">
+          {(
+            [
+              ["Reserved", billingTeamSize],
+              ["Active", acceptedMemberCount],
+              ["Pending", pendingInviteCount],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label} className="px-5 py-4">
+              <div className="font-display text-[28px] leading-none tabular-nums text-foreground">
+                {value}
               </div>
-              {canManageBilling && (
-                <Button
-                  onClick={ctaAction}
-                  disabled={createCheckout.isPending || createPortal.isPending}
-                  className="h-9 shrink-0 px-5 text-xs font-semibold"
-                  variant={
-                    currentTier === "starter" && !isPastDue
-                      ? "default"
-                      : "outline"
-                  }
-                >
-                  {ctaLabel}
-                </Button>
-              )}
+              <div className="mt-1.5 text-[12px] text-muted-foreground">{label}</div>
             </div>
+          ))}
+        </div>
+      </SettingsSection>
 
-            <div className="flex flex-col gap-4 border-t border-border/40 bg-muted/10 px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  {currentPlanIntervalLabel}
-                </p>
-                {currentTier === "starter" && (
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground/70">
-                    Next billing interval preference for upgrades
-                  </p>
-                )}
-              </div>
-              {currentTier === "starter" && (
-                <div className="flex items-center rounded-md border border-border/50 bg-background p-0.5">
-                  {(["monthly", "annual"] as const).map((interval) => {
-                    const isSelected = billingInterval === interval;
-
-                    return (
-                      <button
-                        key={interval}
-                        type="button"
-                        className={[
-                          "h-6 rounded-[calc(var(--radius)-8px)] px-3 text-[11px] font-medium transition-all",
-                          isSelected
-                            ? "bg-muted text-foreground"
-                            : "text-muted-foreground hover:text-foreground",
-                        ].join(" ")}
-                        onClick={() => setBillingInterval(interval)}
-                      >
-                        {`${interval === "annual" ? "Yearly" : "Monthly"} ${getBillingPagePriceLabel(pricingTier, interval)} × ${billableSeats}`}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="border-t border-border/40 px-6 py-5">
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <h4 className="text-label">Team structure</h4>
-                <p className="text-[11px] text-muted-foreground">
-                  Based on active members and pending invites
-                </p>
-              </div>
-              <div className="grid grid-cols-3 gap-6 sm:gap-8">
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                    Reserved size
-                  </p>
-                  <p className="text-lg font-medium tabular-nums text-foreground">
-                    {billingTeamSize}
-                  </p>
-                </div>
-                <div className="space-y-1 border-l border-border/50 pl-4 sm:pl-8">
-                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                    Active
-                  </p>
-                  <p className="text-lg font-medium tabular-nums text-foreground">
-                    {acceptedMemberCount}
-                  </p>
-                </div>
-                <div className="space-y-1 border-l border-border/50 pl-4 sm:pl-8">
-                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                    Pending
-                  </p>
-                  <p className="text-lg font-medium tabular-nums text-foreground">
-                    {pendingInviteCount}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {(requiresPlanUpgrade || status?.pendingTierChange) && (
-              <div className="space-y-2 border-t border-border/40 px-6 py-3 text-xs text-muted-foreground">
-                {requiresPlanUpgrade && (
-                  <div>
-                    Your current team size requires{" "}
-                    <span className="font-medium text-foreground">
-                      {targetTierLabel}
-                    </span>
-                    .
-                  </div>
-                )}
-
-                {status?.pendingTierChange && (
-                  <div>
-                    {status.pendingTierChange.direction === "downgrade"
-                      ? `Scheduled to move to ${getBillingPageTierLabel(status.pendingTierChange.tier)} on ${
-                          status.pendingTierChange.effectiveAt
-                            ? formatDate(status.pendingTierChange.effectiveAt)
-                            : "your next renewal"
-                        }${
-                          status.pendingTierChange.billingInterval
-                            ? ` with ${getBillingIntervalLabel(
-                                status.pendingTierChange.billingInterval
-                              ).toLowerCase()} billing`
-                            : ""
-                        }.`
-                      : `Scheduled to move to ${getBillingPageTierLabel(status.pendingTierChange.tier)}${
-                          status.pendingTierChange.billingInterval
-                            ? ` with ${getBillingIntervalLabel(
-                                status.pendingTierChange.billingInterval
-                              ).toLowerCase()} billing`
-                            : ""
-                        }.`}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {currentTier === "starter" && (
-              <div className="space-y-5 border-t border-border/40 px-6 py-5">
-                <div>
-                  <h4 className="text-label">Current usage</h4>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-end justify-between gap-3">
-                    <span className="text-[11px] font-medium text-foreground">
-                      Meetings
-                    </span>
-                    <span className="text-[11px] tabular-nums text-muted-foreground">
-                      {meetingsUsed} / {meetingsLimit}
-                      <span className="ml-1 text-[10px] opacity-60">limit</span>
-                    </span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-primary"
-                      style={{ width: `${meetingsPct}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-end justify-between gap-3">
-                    <span className="text-[11px] font-medium text-foreground">
-                      AI actions
-                    </span>
-                    <span className="text-[11px] tabular-nums text-muted-foreground">
-                      {aiUsed} / {aiLimit}
-                      <span className="ml-1 text-[10px] opacity-60">limit</span>
-                    </span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-primary"
-                      style={{ width: `${aiPct}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between gap-3 border-t border-border/40 px-6 py-3">
-              <p className="text-xs text-muted-foreground">
-                Stripe handles billing securely.
-              </p>
-
-              {canManageBilling && currentTier !== "starter" && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-1.5 text-xs"
-                  onClick={handleManageSubscription}
-                  disabled={createPortal.isPending}
-                >
-                  <HugeiconsIcon
-                    icon={SquareArrowUp01Icon}
-                    className="h-3.5 w-3.5"
-                  />
-                  Billing portal
-                </Button>
-              )}
-            </div>
-
-            {!canManageBilling && (
-              <p className="px-6 pb-3 text-xs text-muted-foreground">
-                Ask your org admin to manage billing.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </section>
+      {currentTier === "starter" ? (
+        <SettingsSection label="Free plan usage">
+          <UsageRow label="Meetings" used={meetingsUsed} limit={meetingsLimit} pct={meetingsPct} />
+          <UsageRow label="AI actions" used={aiUsed} limit={aiLimit} pct={aiPct} />
+        </SettingsSection>
+      ) : null}
     </div>
+  );
+}
+
+function UsageRow({
+  label,
+  used,
+  limit,
+  pct,
+}: {
+  label: string;
+  used: number;
+  limit: number;
+  pct: number;
+}) {
+  return (
+    <SettingsRow
+      title={label}
+      control={
+        <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
+          {used} / {limit}
+        </span>
+      }
+    >
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/[0.07]">
+        <div
+          className={cn("h-full rounded-full", pct >= 90 ? "bg-[var(--tone-rose)]" : "bg-lavender")}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </SettingsRow>
   );
 }

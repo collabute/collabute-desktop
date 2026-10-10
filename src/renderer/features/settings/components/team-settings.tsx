@@ -1,17 +1,16 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { HugeiconsIcon, type IconSvgElement } from "@renderer/lib/hugeicons";
 import {
   Airplane01Icon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
-  Clock01Icon,
   Delete02Icon,
   HourglassIcon,
   Navigation03Icon,
-  User02Icon,
 } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { deepLinkUrl } from "@shared/deep-link";
 import { Button } from "@renderer/components/ui/button";
+import { cn } from "@renderer/lib/utils";
 import { Input } from "@renderer/components/ui/input";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
@@ -53,7 +52,7 @@ import type {
   TeamInvitationMutationResult,
   TeamMember,
 } from "@shared/types";
-import { PermissionNotice } from "./permission-notice";
+import { SettingsRow, SettingsSection } from "./settings-ui";
 import { getSafeAvatarUrl } from "@renderer/lib/avatar-url";
 import {
   getBillingTierForTeamSize,
@@ -82,7 +81,7 @@ function MemberAvatar({
       <img
         src={safeImage}
         alt={name ?? "Member"}
-        className="w-8 h-8 rounded-full object-cover"
+        className="size-9 rounded-full object-cover"
         onError={() => setHasImageError(true)}
       />
     );
@@ -96,7 +95,7 @@ function MemberAvatar({
     .slice(0, 2);
 
   return (
-    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-xs font-medium text-foreground">
+    <div className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.06] text-[12px] font-medium text-foreground">
       {initials}
     </div>
   );
@@ -482,313 +481,242 @@ export function TeamSettings() {
     await sendInviteRequest(trimmedEmail);
   };
 
-  const sectionHeading = "text-label";
   const inviteActionPending =
     sendInvitation.isPending ||
     createCheckout.isPending ||
     createPortal.isPending;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Invite section */}
+    <div className="space-y-10">
       {canInvite ? (
-        <section className="flex flex-col gap-3">
-          <h2 className={sectionHeading}>Invite teammates</h2>
-          <p className="text-xs text-muted-foreground">
-            Reserved team size is based on active members and pending invites.
-          </p>
-          <div className="rounded-lg border border-border bg-card/40 px-3 py-2 text-xs text-muted-foreground">
-            <span className="text-foreground font-medium">
-              Current plan: {getBillingTierLabel(currentTier)}
-            </span>
-            {` · Reserved members: ${reservedTeamSize}`}
-          </div>
-          <form onSubmit={handleInvite} className="flex gap-2">
+        <SettingsSection
+          label="Invite a teammate"
+          description={`${getBillingTierLabel(currentTier)} plan · ${reservedTeamSize} reserved ${reservedTeamSize === 1 ? "seat" : "seats"}, counted from members and pending invites.`}
+        >
+          <form onSubmit={handleInvite} className="flex gap-2 p-3">
             <Input
               type="email"
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="colleague@company.com"
               disabled={inviteActionPending}
-              className="flex-1"
+              aria-label="Teammate email"
+              className="h-10 flex-1 rounded-full border-transparent bg-foreground/[0.04] px-4"
             />
             <Button
               type="submit"
               disabled={inviteActionPending || !inviteEmail.trim()}
-              size="sm"
+              className="h-10 rounded-full px-5"
             >
               {inviteActionPending ? (
                 createCheckout.isPending || createPortal.isPending ? (
-                  "Opening billing..."
+                  "Opening billing…"
                 ) : (
-                  "Sending..."
+                  "Sending…"
                 )
               ) : (
                 <>
-                  <HugeiconsIcon
-                    icon={Navigation03Icon}
-                    weight="regular"
-                    className="w-3.5 h-3.5 mr-1.5"
-                  />
+                  <HugeiconsIcon icon={Navigation03Icon} weight="regular" className="size-3.5" />
                   Invite
                 </>
               )}
             </Button>
           </form>
-          {pendingBillingAction?.type === "send_invite" && (
-            <p className="text-xs text-muted-foreground">
-              Billing is updating. Your invite to{" "}
-              <span className="text-foreground">
-                {pendingBillingAction.email}
-              </span>{" "}
-              will be sent after the plan change completes.
-            </p>
-          )}
-          {inviteError && (
-            <p className="text-xs text-destructive">{inviteError}</p>
-          )}
-          {inviteSuccess && (
-            <p className="text-xs text-success">{inviteSuccessMessage}</p>
-          )}
-        </section>
+          {pendingBillingAction?.type === "send_invite" || inviteError || inviteSuccess ? (
+            <div className="space-y-1 px-5 py-3 text-[13px]">
+              {pendingBillingAction?.type === "send_invite" ? (
+                <p className="text-muted-foreground">
+                  Billing is updating. The invite to{" "}
+                  <span className="text-foreground">{pendingBillingAction.email}</span> goes out once
+                  the plan change finishes.
+                </p>
+              ) : null}
+              {inviteError ? <p className="text-destructive">{inviteError}</p> : null}
+              {inviteSuccess ? (
+                <p className="text-[var(--tone-mint)]">{inviteSuccessMessage}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </SettingsSection>
       ) : (
-        <section className="flex flex-col gap-3">
-          <h2 className={sectionHeading}>Invite teammates</h2>
-          <p className="text-xs text-muted-foreground">
-            Contact an admin to invite new members to your organization.
-          </p>
-        </section>
+        <SettingsSection label="Invite a teammate">
+          <SettingsRow
+            title="Ask an admin"
+            description="Admins invite new members to the organization."
+          />
+        </SettingsSection>
       )}
 
       {teamFeedback ? (
-        <InlineNotice tone={teamFeedback.tone}>
-          {teamFeedback.message}
-        </InlineNotice>
+        <InlineNotice tone={teamFeedback.tone}>{teamFeedback.message}</InlineNotice>
       ) : null}
 
-      {/* Members list */}
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <HugeiconsIcon
-            icon={User02Icon}
-            weight="regular"
-            className="w-4 h-4 text-muted-foreground"
-          />
-          <h2 className={sectionHeading}>Members ({members.length})</h2>
-        </div>
-
+      <SettingsSection
+        label={`Members${members.length ? ` · ${members.length}` : ""}`}
+        description={!(canUpdateRole || canRemove) ? "Only admins can change roles or remove people." : undefined}
+      >
         {membersLoading ? (
-          <p className="text-xs text-muted-foreground">Loading members...</p>
+          <SettingsRow title={<span className="text-muted-foreground">Loading members…</span>} />
         ) : members.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No members found.</p>
+          <SettingsRow title="No members yet" />
         ) : (
-          <div className="space-y-1">
-            {members.map((m) => (
-              <div
-                key={m.id}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
-              >
-                <MemberAvatar name={m.name} image={m.image} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground truncate">
-                    {m.name ?? m.email}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {m.email}
-                    {m.jobTitle && ` · ${m.jobTitle}`}
-                  </p>
-                </div>
-                {canUpdateRole && m.role !== "owner" ? (
-                  <Select
-                    value={m.role}
-                    onValueChange={(value) => {
-                      setUpdatingMemberId(m.id);
-                      updateMemberRole.mutate(
-                        { memberId: m.id, role: value },
-                        { onSettled: () => setUpdatingMemberId(null) }
-                      );
-                    }}
-                    disabled={
-                      updateMemberRole.isPending ||
-                      updatingMemberId === m.id ||
-                      (m.role === "admin" && adminCount === 1)
-                    }
-                  >
-                    <SelectTrigger
-                      className="w-[120px]"
-                      title={
-                        m.role === "admin" && adminCount === 1
-                          ? "At least one admin is required"
-                          : undefined
+          members.map((m) => (
+            <SettingsRow
+              key={m.id}
+              className="py-3"
+              title={
+                <span className="flex items-center gap-3">
+                  <MemberAvatar name={m.name} image={m.image} />
+                  <span className="min-w-0">
+                    <span className="block truncate">{m.name ?? m.email}</span>
+                    <span className="block truncate text-[13px] text-muted-foreground">
+                      {m.email}
+                      {m.jobTitle ? ` · ${m.jobTitle}` : ""}
+                    </span>
+                  </span>
+                </span>
+              }
+              control={
+                <>
+                  {canUpdateRole && m.role !== "owner" ? (
+                    <Select
+                      value={m.role}
+                      onValueChange={(value) => {
+                        setUpdatingMemberId(m.id);
+                        updateMemberRole.mutate(
+                          { memberId: m.id, role: value },
+                          { onSettled: () => setUpdatingMemberId(null) }
+                        );
+                      }}
+                      disabled={
+                        updateMemberRole.isPending ||
+                        updatingMemberId === m.id ||
+                        (m.role === "admin" && adminCount === 1)
                       }
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="member">Member</SelectItem>
-                      <SelectItem value="pm">PM</SelectItem>
-                      <SelectItem value="admin">Admin</SelectItem>
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <span className="text-xs text-muted-foreground capitalize px-2 py-0.5 rounded bg-muted">
-                    {m.role}
-                  </span>
-                )}
-                {canRemove && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => setMemberToRemove(m)}
-                    disabled={currentUserId === m.userId}
-                    aria-label={`Remove ${m.name ?? m.email}`}
-                    title={
-                      currentUserId === m.userId
-                        ? "You can't remove yourself"
-                        : "Remove member"
-                    }
-                    className="text-muted-foreground hover:text-destructive"
-                  >
-                    <HugeiconsIcon
-                      icon={Delete02Icon}
-                      className="h-3.5 w-3.5"
-                    />
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-        {!(canUpdateRole || canRemove) && <PermissionNotice />}
-      </section>
-
-      {/* Pending approval requests (admin/owner only) */}
-      {!invitationsLoading && pendingApprovals.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <HugeiconsIcon
-              icon={HourglassIcon}
-              weight="regular"
-              className="w-4 h-4 text-warning"
-            />
-            <h2 className={sectionHeading}>
-              Awaiting approval ({pendingApprovals.length})
-            </h2>
-          </div>
-          <div className="space-y-1">
-            {pendingApprovals.map((inv) => (
-              <div
-                key={inv.id}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
-              >
-                <div className="w-8 h-8 rounded-full bg-warning/10 border border-dashed border-warning/30 flex items-center justify-center">
-                  <HugeiconsIcon
-                    icon={HourglassIcon}
-                    weight="regular"
-                    className="w-3.5 h-3.5 text-warning"
-                  />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-foreground truncate">
-                    {inv.email}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Requested {formatDate(inv.createdAt)}
-                    {inv.inviterName && ` by ${inv.inviterName}`}
-                  </p>
-                </div>
-                {canInvite && (
-                  <div className="flex items-center gap-1">
+                      <SelectTrigger
+                        className="h-8 w-[112px] rounded-full"
+                        title={
+                          m.role === "admin" && adminCount === 1
+                            ? "At least one admin is required"
+                            : undefined
+                        }
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="member">Member</SelectItem>
+                        <SelectItem value="pm">PM</SelectItem>
+                        <SelectItem value="admin">Admin</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <span className="rounded-full bg-foreground/[0.06] px-2.5 py-1 text-[12px] capitalize text-muted-foreground">
+                      {m.role}
+                    </span>
+                  )}
+                  {canRemove ? (
                     <Button
                       variant="ghost"
+                      size="icon-sm"
+                      onClick={() => setMemberToRemove(m)}
+                      disabled={currentUserId === m.userId}
+                      aria-label={`Remove ${m.name ?? m.email}`}
+                      title={currentUserId === m.userId ? "You can’t remove yourself" : "Remove member"}
+                      className="rounded-full text-muted-foreground hover:text-destructive"
+                    >
+                      <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
+                    </Button>
+                  ) : null}
+                </>
+              }
+            />
+          ))
+        )}
+      </SettingsSection>
+
+      {!invitationsLoading && pendingApprovals.length > 0 ? (
+        <SettingsSection label={`Awaiting approval · ${pendingApprovals.length}`}>
+          {pendingApprovals.map((inv) => (
+            <SettingsRow
+              key={inv.id}
+              className="py-3"
+              title={
+                <span className="flex items-center gap-3">
+                  <InviteMark icon={HourglassIcon} tone="sand" />
+                  <span className="min-w-0">
+                    <span className="block truncate">{inv.email}</span>
+                    <span className="block text-[13px] text-muted-foreground">
+                      Requested {formatDate(inv.createdAt)}
+                      {inv.inviterName ? ` by ${inv.inviterName}` : ""}
+                    </span>
+                  </span>
+                </span>
+              }
+              control={
+                canInvite ? (
+                  <>
+                    <Button
+                      variant="outline"
                       size="sm"
-                      onClick={() =>
-                        void handleApproveInvitation(inv.id, inv.email)
-                      }
+                      onClick={() => void handleApproveInvitation(inv.id, inv.email)}
                       disabled={
                         createCheckout.isPending ||
                         createPortal.isPending ||
                         approveInvitation.isPending ||
                         rejectInvitation.isPending
                       }
-                      className="text-success hover:text-success/90 hover:bg-success/10"
+                      className="gap-1 rounded-full"
                     >
-                      <HugeiconsIcon
-                        icon={CheckmarkCircle01Icon}
-                        weight="bold"
-                        className="w-3.5 h-3.5 mr-1"
-                      />
+                      <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-3.5 text-[var(--tone-mint)]" />
                       Approve
                     </Button>
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="icon-sm"
                       onClick={() => rejectInvitation.mutate(inv.id)}
-                      disabled={
-                        approveInvitation.isPending ||
-                        rejectInvitation.isPending
-                      }
-                      className="text-muted-foreground hover:text-destructive"
+                      disabled={approveInvitation.isPending || rejectInvitation.isPending}
+                      aria-label={`Decline ${inv.email}`}
+                      className="rounded-full text-muted-foreground hover:text-destructive"
                     >
-                      <HugeiconsIcon
-                        icon={Cancel01Icon}
-                        weight="regular"
-                        className="w-3.5 h-3.5"
-                      />
+                      <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
                     </Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Pending invitations (already sent via WorkOS) */}
-      {(sentInvitations.length > 0 || invitationsLoading) && (
-        <section className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <HugeiconsIcon
-              icon={Clock01Icon}
-              weight="regular"
-              className="w-4 h-4 text-muted-foreground"
+                  </>
+                ) : undefined
+              }
             />
-            <h2 className={sectionHeading}>
-              Pending invitations ({sentInvitations.length})
-            </h2>
-          </div>
+          ))}
+        </SettingsSection>
+      ) : null}
 
+      {sentInvitations.length > 0 || invitationsLoading ? (
+        <SettingsSection
+          label={`Invited${sentInvitations.length ? ` · ${sentInvitations.length}` : ""}`}
+        >
           {invitationsLoading ? (
-            <p className="text-xs text-muted-foreground">
-              Loading invitations...
-            </p>
+            <SettingsRow title={<span className="text-muted-foreground">Loading invitations…</span>} />
           ) : (
-            <div className="space-y-1">
-              {sentInvitations.map((inv) => (
-                <div
-                  key={inv.id}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/60"
-                >
-                  <div className="w-8 h-8 rounded-full bg-muted/60 border border-dashed border-border flex items-center justify-center">
-                    <HugeiconsIcon
-                      icon={Airplane01Icon}
-                      weight="regular"
-                      className="w-3.5 h-3.5 text-muted-foreground"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-foreground truncate">
-                      {inv.email}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Invited {formatDate(inv.createdAt)}
-                      {inv.inviterName && ` by ${inv.inviterName}`}
-                    </p>
-                  </div>
-                  {canInvite && (
+            sentInvitations.map((inv) => (
+              <SettingsRow
+                key={inv.id}
+                className="py-3"
+                title={
+                  <span className="flex items-center gap-3">
+                    <InviteMark icon={Airplane01Icon} />
+                    <span className="min-w-0">
+                      <span className="block truncate">{inv.email}</span>
+                      <span className="block text-[13px] text-muted-foreground">
+                        Invited {formatDate(inv.createdAt)}
+                        {inv.inviterName ? ` by ${inv.inviterName}` : ""}
+                      </span>
+                    </span>
+                  </span>
+                }
+                control={
+                  canInvite ? (
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="icon-sm"
                       onClick={() =>
                         revokeInvitation.mutate(inv.id, {
                           onSuccess: () =>
@@ -800,29 +728,24 @@ export function TeamSettings() {
                             setTeamFeedback({
                               tone: "error",
                               message:
-                                error instanceof Error
-                                  ? error.message
-                                  : "Failed to remove invitation",
+                                error instanceof Error ? error.message : "Failed to remove invitation",
                             }),
                         })
                       }
                       disabled={revokeInvitation.isPending}
                       aria-label={`Remove invitation for ${inv.email}`}
                       title="Remove invitation"
-                      className="text-muted-foreground hover:text-destructive"
+                      className="rounded-full text-muted-foreground hover:text-destructive"
                     >
-                      <HugeiconsIcon
-                        icon={Delete02Icon}
-                        className="w-3.5 h-3.5"
-                      />
+                      <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
                     </Button>
-                  )}
-                </div>
-              ))}
-            </div>
+                  ) : undefined
+                }
+              />
+            ))
           )}
-        </section>
-      )}
+        </SettingsSection>
+      ) : null}
       <Dialog
         open={!!memberToRemove}
         onOpenChange={(open) => !open && setMemberToRemove(null)}
@@ -866,5 +789,27 @@ export function TeamSettings() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function InviteMark({
+  icon,
+  tone = "muted",
+}: {
+  icon: IconSvgElement;
+  tone?: "muted" | "sand";
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid size-9 shrink-0 place-items-center rounded-full border border-dashed",
+        tone === "sand"
+          ? "border-[var(--tone-sand)]/50 text-[var(--tone-sand)]"
+          : "border-border text-muted-foreground"
+      )}
+    >
+      <HugeiconsIcon icon={icon} weight="regular" className="size-3.5" />
+    </span>
   );
 }

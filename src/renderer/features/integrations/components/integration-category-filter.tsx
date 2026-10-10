@@ -34,15 +34,17 @@ export function IntegrationCategoryFilter({
             key={option.id}
             type="button"
             onClick={() => onChange(option.id)}
+            aria-pressed={isActive}
             className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors",
+              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isActive
-                ? "bg-primary text-primary-foreground"
-                : "border border-border bg-muted/30 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                ? "bg-foreground/[0.09] text-foreground"
+                : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
             )}
           >
             <span>{option.label}</span>
-            <span className={cn(isActive ? "opacity-80" : "opacity-70")}>
+            <span className="font-mono text-[11px] tabular-nums opacity-60">
               {option.count}
             </span>
           </button>

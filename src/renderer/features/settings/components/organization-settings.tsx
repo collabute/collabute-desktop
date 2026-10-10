@@ -1,15 +1,10 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  Building01Icon,
   CheckmarkCircle01Icon,
-  Refresh01Icon,
-  Share01Icon,
-  Shield01Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "@renderer/components/ui/button";
-import { Card, CardContent } from "@renderer/components/ui/card";
 import { Input } from "@renderer/components/ui/input";
 import { Switch } from "@renderer/components/ui/switch";
 import {
@@ -33,7 +28,8 @@ import {
 } from "@renderer/features/settings/lib/timezone";
 import { OrgPermission, type OrgSettings, type TaskDestination } from "@shared/types";
 import { AutosaveError } from "./autosave-error";
-import { PermissionNotice } from "./permission-notice";
+import { cn } from "@renderer/lib/utils";
+import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
 
 const AUTOMATIC_TIMEZONE_VALUE = "__automatic_timezone__";
 type TimezoneMode = "automatic" | "manual";
@@ -336,365 +332,227 @@ export function OrganizationSettings() {
     );
   }
 
-  const sectionHeading = "text-label";
+  const adminOnly = "Only admins can change this.";
 
   return (
     <motion.div
-      className="flex flex-col gap-6"
+      className="space-y-10"
       initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={shouldReduceMotion ? { duration: 0 } : SPRING.pageEntrance}
     >
       <AutosaveError message={autosave.error} onRetry={autosave.retry} />
-      {/* Org Profile */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <HugeiconsIcon
-            icon={Building01Icon}
-            weight="regular"
-            className="h-4 w-4 text-muted-foreground"
-          />
-          <h3 className={sectionHeading}>Organization Profile</h3>
-        </div>
-        <Card className="border-border py-0">
-          <CardContent className="p-4 space-y-4">
-            <label className="flex flex-col gap-2.5">
-              <span className="text-xs font-medium text-muted-foreground">
-                Display name
-              </span>
-              <Input
-                value={draft.displayName ?? ""}
-                onChange={(event) =>
-                  handleDisplayNameChange(event.target.value)
-                }
-                onBlur={autosave.flush}
-                placeholder="Organization name"
-                disabled={!canEditOrg}
-              />
-            </label>
-            <label className="flex flex-col gap-2.5">
-              <span className="text-xs font-medium text-muted-foreground">
-                Timezone
-              </span>
-              <Select
-                value={
-                  timezoneMode === "automatic"
-                    ? AUTOMATIC_TIMEZONE_VALUE
-                    : (draft.timezone ?? deviceTimezone)
-                }
-                onValueChange={handleTimezoneChange}
-                disabled={!canEditOrg}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select timezone" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={AUTOMATIC_TIMEZONE_VALUE}>
-                    Automatic ({deviceTimezone})
-                  </SelectItem>
-                  {timezoneOptions.map((zone) => (
-                    <SelectItem key={zone} value={zone}>
-                      {zone}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            {!canEditOrg && <PermissionNotice />}
-          </CardContent>
-        </Card>
-      </div>
 
-      {/* Task destination */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <HugeiconsIcon
-            icon={CheckmarkCircle01Icon}
-            weight="regular"
-            className="h-4 w-4 text-muted-foreground"
-          />
-          <h3 className={sectionHeading}>Approved Action Items</h3>
-        </div>
-        <Card className="border-border py-0">
-          <CardContent className="p-4 space-y-4">
-            <label className="flex flex-col gap-2.5">
-              <span className="text-xs font-medium text-muted-foreground">
-                Default task destination
-              </span>
-              <Select
-                value={draft.defaultTaskDestination ?? "COLLABUTE"}
-                onValueChange={(value) =>
-                  handleTaskDestinationChange(value as TaskDestination)
-                }
-                disabled={!canEditPolicies}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select destination" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="COLLABUTE">Collabute (built-in)</SelectItem>
-                  <SelectItem value="LINEAR">Linear</SelectItem>
-                  <SelectItem value="JIRA">Jira</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
-            {!canEditPolicies && <PermissionNotice />}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Meeting context access */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <HugeiconsIcon
-            icon={Share01Icon}
-            weight="regular"
-            className="h-4 w-4 text-muted-foreground"
-          />
-          <h3 className={sectionHeading}>Meeting Context Access</h3>
-        </div>
-        <Card className="border-border py-0">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium text-foreground">
-                  Share meeting context with teammates
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Teammates can ask the agent about meetings they missed.
-                </p>
-              </div>
-              <Switch
-                checked={draft.meetingAutoShareMode !== "off"}
-                onCheckedChange={handleMeetingAccessEnabled}
-                disabled={!canEditPolicies}
-                aria-label="Share meeting context with teammates"
-              />
-            </div>
-
-            {draft.meetingAutoShareMode !== "off" && (
-              <div className="space-y-3 border-t border-border pt-4">
-                <label className="flex flex-col gap-2.5">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Who gets access
-                  </span>
-                  <Select
-                    value={draft.meetingAutoShareMode}
-                    onValueChange={(value) =>
-                      handleMeetingAccessMode(
-                        value as "organization" | "selected"
-                      )
-                    }
-                    disabled={!canEditPolicies}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="organization">
-                        Everyone in the organization
-                      </SelectItem>
-                      <SelectItem value="selected">
-                        Selected teammates
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </label>
-
-                {draft.meetingAutoShareMode === "selected" && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Teammates with ongoing access
-                    </p>
-                    <div className="max-h-56 overflow-y-auto rounded-lg border border-border divide-y divide-border">
-                      {teamMembersLoading ? (
-                        <p className="px-3 py-4 text-xs text-muted-foreground">
-                          Loading teammates...
-                        </p>
-                      ) : teamMembers.length === 0 ? (
-                        <p className="px-3 py-4 text-xs text-muted-foreground">
-                          No teammates are available.
-                        </p>
-                      ) : (
-                        teamMembers.map((member) => {
-                          const selected =
-                            draft.meetingAutoShareUserIds.includes(member.userId);
-                          return (
-                            <button
-                              key={member.id}
-                              type="button"
-                              className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-60"
-                              onClick={() =>
-                                toggleMeetingRecipient(member.userId)
-                              }
-                              disabled={!canEditPolicies}
-                              aria-pressed={selected}
-                            >
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-medium text-foreground">
-                                  {member.name || member.email}
-                                </p>
-                                <p className="truncate text-xs text-muted-foreground">
-                                  {member.name ? member.email : member.role}
-                                </p>
-                              </div>
-                              <HugeiconsIcon
-                                icon={CheckmarkCircle01Icon}
-                                className={
-                                  selected
-                                    ? "h-4 w-4 text-primary"
-                                    : "h-4 w-4 text-muted-foreground/30"
-                                }
-                              />
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                    {draft.meetingAutoShareUserIds.length === 0 && (
-                      <p className="text-xs text-warning">
-                        Select at least one teammate to activate this option.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <p className="text-[11px] text-muted-foreground">
-                  Applies to existing and future meetings.
-                </p>
-              </div>
-            )}
-            {!canEditPolicies && <PermissionNotice />}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Policies */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <HugeiconsIcon
-            icon={Shield01Icon}
-            weight="regular"
-            className="h-4 w-4 text-muted-foreground"
-          />
-          <h3 className={sectionHeading}>Policies</h3>
-        </div>
-        <Card className="border-border py-0">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium text-foreground">
-                  Allow members to invite
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Let members invite new people.
-                </p>
-              </div>
-              <Switch
-                checked={draft.allowMemberInvites}
-                onCheckedChange={(allowMemberInvites) =>
-                  handlePolicyChange({ allowMemberInvites })
-                }
-                disabled={!canEditPolicies}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium text-foreground">
-                  Require admin approval
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Member invites need admin approval before sending.
-                </p>
-              </div>
-              <Switch
-                checked={draft.requireAdminApproval}
-                onCheckedChange={(requireAdminApproval) =>
-                  handlePolicyChange({ requireAdminApproval })
-                }
-                disabled={!canEditPolicies || !draft.allowMemberInvites}
-              />
-            </div>
-            {!draft.allowMemberInvites && draft.requireAdminApproval && (
-              <p className="text-xs text-warning">
-                "Require admin approval" has no effect when member invites are
-                disabled.
-              </p>
-            )}
-            {!canEditPolicies && <PermissionNotice />}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Activity Log */}
-      {canViewActivity && (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <HugeiconsIcon
-              icon={Refresh01Icon}
-              weight="regular"
-              className="h-4 w-4 text-muted-foreground"
+      <SettingsSection label="Profile" description={canEditOrg ? undefined : adminOnly}>
+        <SettingsRow
+          title="Name"
+          control={
+            <Input
+              value={draft.displayName ?? ""}
+              onChange={(event) => handleDisplayNameChange(event.target.value)}
+              onBlur={autosave.flush}
+              placeholder="Organization name"
+              disabled={!canEditOrg}
+              aria-label="Organization name"
+              className="h-9 w-64 rounded-full px-4"
             />
-            <h3 className={sectionHeading}>Activity Log</h3>
-          </div>
-          <Card className="border-border py-0">
-            <CardContent className="p-0">
-              {activityLoading ? (
-                <p className="px-4 py-3 text-xs text-muted-foreground">
-                  Loading activity...
-                </p>
-              ) : activityLog.length === 0 ? (
-                <div className="px-4 py-8 text-center">
-                  <p className="text-sm font-medium text-foreground mb-1">
-                    No recent activity
-                  </p>
-                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                    Activity will appear here when members join, invite others,
-                    or change settings.
-                  </p>
+          }
+        />
+        <SettingsRow
+          title="Timezone"
+          description="Used for digests and reminders."
+          control={
+            <Select
+              value={
+                timezoneMode === "automatic"
+                  ? AUTOMATIC_TIMEZONE_VALUE
+                  : (draft.timezone ?? deviceTimezone)
+              }
+              onValueChange={handleTimezoneChange}
+              disabled={!canEditOrg}
+            >
+              <SelectTrigger className="h-9 w-64 rounded-full" aria-label="Timezone">
+                <SelectValue placeholder="Select timezone" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={AUTOMATIC_TIMEZONE_VALUE}>Automatic ({deviceTimezone})</SelectItem>
+                {timezoneOptions.map((zone) => (
+                  <SelectItem key={zone} value={zone}>
+                    {zone}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection label="Action items" description={canEditPolicies ? undefined : adminOnly}>
+        <SettingsRow
+          title="Where approved tasks go"
+          description="Follow-ups people approve are filed here unless they pick another place."
+          control={
+            <Select
+              value={draft.defaultTaskDestination ?? "COLLABUTE"}
+              onValueChange={(value) => handleTaskDestinationChange(value as TaskDestination)}
+              disabled={!canEditPolicies}
+            >
+              <SelectTrigger className="h-9 w-48 rounded-full" aria-label="Default task destination">
+                <SelectValue placeholder="Select destination" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="COLLABUTE">Collabute</SelectItem>
+                <SelectItem value="LINEAR">Linear</SelectItem>
+                <SelectItem value="JIRA">Jira</SelectItem>
+              </SelectContent>
+            </Select>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection label="Meeting context" description={canEditPolicies ? undefined : adminOnly}>
+        <SettingsRow
+          title="Share meeting context with teammates"
+          description="Teammates can ask the agent about meetings they missed. Applies to past and future meetings."
+          control={
+            <Switch
+              checked={draft.meetingAutoShareMode !== "off"}
+              onCheckedChange={handleMeetingAccessEnabled}
+              disabled={!canEditPolicies}
+              aria-label="Share meeting context with teammates"
+            />
+          }
+        />
+        {draft.meetingAutoShareMode !== "off" ? (
+          <SettingsRow
+            title="Who gets access"
+            control={
+              <SettingsChoice
+                options={[
+                  { id: "organization", label: "Everyone" },
+                  { id: "selected", label: "Chosen people" },
+                ]}
+                value={draft.meetingAutoShareMode === "selected" ? "selected" : "organization"}
+                onChange={(value) => handleMeetingAccessMode(value)}
+                ariaLabel="Who gets meeting context"
+                disabled={!canEditPolicies}
+              />
+            }
+          >
+            {draft.meetingAutoShareMode === "selected" ? (
+              <div className="mt-4 space-y-2">
+                <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-[14px] border border-border">
+                  {teamMembersLoading ? (
+                    <p className="px-4 py-3 text-[13px] text-muted-foreground">Loading teammates…</p>
+                  ) : teamMembers.length === 0 ? (
+                    <p className="px-4 py-3 text-[13px] text-muted-foreground">No teammates yet.</p>
+                  ) : (
+                    teamMembers.map((member) => {
+                      const selected = draft.meetingAutoShareUserIds.includes(member.userId);
+                      return (
+                        <button
+                          key={member.id}
+                          type="button"
+                          className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-foreground/[0.04] disabled:cursor-not-allowed disabled:opacity-60"
+                          onClick={() => toggleMeetingRecipient(member.userId)}
+                          disabled={!canEditPolicies}
+                          aria-pressed={selected}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[14px] text-foreground">
+                              {member.name || member.email}
+                            </span>
+                            <span className="block truncate text-[12px] text-muted-foreground">
+                              {member.name ? member.email : member.role}
+                            </span>
+                          </span>
+                          <HugeiconsIcon
+                            icon={CheckmarkCircle01Icon}
+                            className={cn("size-4", selected ? "text-lavender" : "text-muted-foreground/30")}
+                          />
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
-              ) : (
-                <div className="divide-y divide-border">
-                  {activityLog.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="flex flex-col gap-1 px-4 py-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-4">
-                        <span className="font-medium text-foreground">
-                          {entry.action.replaceAll("_", " ")}
-                        </span>
-                        <span className="text-muted-foreground shrink-0">
-                          {formatTimestamp(entry.createdAt)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <span>
-                          {formatActorName(entry.actorName, entry.actorEmail)}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-wide">
-                          {entry.resourceType}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {activityLog.length >= activityLimit && (
-                <div className="border-t border-border px-4 py-3">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setActivityLimit((prev) => prev + 20)}
-                  >
-                    Load 20 more
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
+                {draft.meetingAutoShareUserIds.length === 0 ? (
+                  <p className="text-[13px] text-[var(--tone-sand)]">Choose at least one person to turn this on.</p>
+                ) : null}
+              </div>
+            ) : null}
+          </SettingsRow>
+        ) : null}
+      </SettingsSection>
+
+      <SettingsSection label="Invites" description={canEditPolicies ? undefined : adminOnly}>
+        <SettingsRow
+          title="Members can invite"
+          description="Let anyone in the organization invite new people."
+          control={
+            <Switch
+              checked={draft.allowMemberInvites}
+              onCheckedChange={(allowMemberInvites) => handlePolicyChange({ allowMemberInvites })}
+              disabled={!canEditPolicies}
+              aria-label="Members can invite"
+            />
+          }
+        />
+        <SettingsRow
+          title="Admins approve invites"
+          description={
+            !draft.allowMemberInvites && draft.requireAdminApproval
+              ? "Has no effect while members can’t invite."
+              : "Invites from members wait for an admin before they’re sent."
+          }
+          control={
+            <Switch
+              checked={draft.requireAdminApproval}
+              onCheckedChange={(requireAdminApproval) => handlePolicyChange({ requireAdminApproval })}
+              disabled={!canEditPolicies || !draft.allowMemberInvites}
+              aria-label="Admins approve invites"
+            />
+          }
+        />
+      </SettingsSection>
+
+      {canViewActivity ? (
+        <SettingsSection label="Activity">
+          {activityLoading ? (
+            <SettingsRow title={<span className="text-muted-foreground">Loading activity…</span>} />
+          ) : activityLog.length === 0 ? (
+            <SettingsRow
+              title="Nothing yet"
+              description="Joins, invites and settings changes show up here."
+            />
+          ) : (
+            activityLog.map((entry) => (
+              <SettingsRow
+                key={entry.id}
+                className="py-3"
+                title={<span className="text-[14px] first-letter:uppercase">{entry.action.replaceAll("_", " ").toLowerCase()}</span>}
+                description={`${formatActorName(entry.actorName, entry.actorEmail)} · ${entry.resourceType.toLowerCase()}`}
+                control={
+                  <span className="font-mono text-[12px] text-muted-foreground">
+                    {formatTimestamp(entry.createdAt)}
+                  </span>
+                }
+              />
+            ))
+          )}
+          {activityLog.length >= activityLimit ? (
+            <div className="px-5 py-3">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => setActivityLimit((prev) => prev + 20)}
+              >
+                Show 20 more
+              </Button>
+            </div>
+          ) : null}
+        </SettingsSection>
+      ) : null}
     </motion.div>
   );
 }

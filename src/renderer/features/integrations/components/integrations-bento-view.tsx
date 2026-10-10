@@ -1,5 +1,4 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { IntegrationCategoryFilter } from "./integration-category-filter";
@@ -28,7 +27,7 @@ type IntegrationsBentoViewProps = {
 };
 
 export function IntegrationsBentoView({
-  title = "Connectors",
+  title = "Your tools",
   errorMessage,
   categories,
   manageDialog,
@@ -68,9 +67,9 @@ export function IntegrationsBentoView({
   }, [allProviders, selectedCategoryId]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
-        <h3 className="text-label">{title}</h3>
+        <h2 className="text-eyebrow">{title}</h2>
         {showCategoryFilter ? (
           <IntegrationCategoryFilter
             options={filterOptions}
@@ -80,16 +79,7 @@ export function IntegrationsBentoView({
         ) : null}
       </div>
 
-      {errorMessage ? (
-        <div className="flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <HugeiconsIcon
-            icon={Cancel01Icon}
-            weight="regular"
-            className="h-4 w-4 shrink-0"
-          />
-          {errorMessage}
-        </div>
-      ) : null}
+      {errorMessage ? <InlineNotice tone="error">{errorMessage}</InlineNotice> : null}
 
       {providerDialog}
       {manageDialog}

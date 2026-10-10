@@ -1,10 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  AiBrain04Icon,
-  CheckmarkCircle01Icon,
-  Refresh01Icon,
-  SparklesIcon,
-} from "@hugeicons/core-free-icons";
+import { Refresh01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";
 import type {
   AuthUser,
@@ -15,8 +10,7 @@ import type {
   BehaviorAdaptationProfile,
   UpdateAiBehaviorPreferencesInput,
 } from "@shared/types";
-import { Card, CardContent } from "@renderer/components/ui/card";
-import { Badge } from "@renderer/components/ui/badge";
+import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
 import {
   AI_BEHAVIOR_FOCUS_DOMAIN_OPTIONS,
@@ -36,6 +30,7 @@ import {
 } from "@renderer/features/settings/hooks/use-ai-behavior-preferences";
 import { useSettingsAutosave } from "@renderer/features/settings/hooks/use-settings-autosave";
 import { AutosaveError } from "./autosave-error";
+import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
 
 interface AiBehaviorSettingsProps {
   user: AuthUser | null;
@@ -144,123 +139,60 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
     );
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h3 className="text-label">AI Behavior</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Personalize how Collabute answers, suggests, and prioritizes.
-        </p>
-      </div>
+  const activeProactivity = AI_BEHAVIOR_PROACTIVITY_OPTIONS.find(
+    (option) => option.id === draft.proactivityLevel
+  );
+  const activeStyle = AI_BEHAVIOR_RESPONSE_STYLE_OPTIONS.find(
+    (option) => option.id === draft.responseStyle
+  );
 
+  return (
+    <div className="space-y-10">
       <AutosaveError message={autosave.error} onRetry={autosave.retry} />
 
-      {isError && (
-        <Card className="border-destructive/30 bg-destructive/5 py-0">
-          <CardContent className="p-4 text-xs text-destructive">
-            {error instanceof Error
-              ? error.message
-              : "Unable to load AI behavior preferences."}
-          </CardContent>
-        </Card>
-      )}
+      {isError ? (
+        <InlineNotice tone="error">
+          {error instanceof Error ? error.message : "Unable to load AI behavior preferences."}
+        </InlineNotice>
+      ) : null}
 
-      <div className="flex flex-col gap-3">
-        <h3 className="text-label">Proactivity Level</h3>
-        <div
-          className="grid grid-cols-1 gap-1 rounded-xl border border-border bg-muted/40 p-1 sm:grid-cols-3"
-          role="radiogroup"
-          aria-label="AI proactivity level"
-        >
-          {AI_BEHAVIOR_PROACTIVITY_OPTIONS.map((option) => {
-            const isActive = draft.proactivityLevel === option.id;
+      <SettingsSection label="How it works with you">
+        <SettingsRow
+          title="Speaking up"
+          description={activeProactivity?.description}
+          control={
+            <SettingsChoice
+              options={AI_BEHAVIOR_PROACTIVITY_OPTIONS}
+              value={draft.proactivityLevel}
+              onChange={setProactivity}
+              ariaLabel="AI proactivity level"
+              disabled={isLoading}
+            />
+          }
+        />
+        <SettingsRow
+          title="Answers"
+          description={activeStyle?.description}
+          control={
+            <SettingsChoice
+              options={AI_BEHAVIOR_RESPONSE_STYLE_OPTIONS}
+              value={draft.responseStyle}
+              onChange={setResponseStyle}
+              ariaLabel="Default AI response style"
+              disabled={isLoading}
+            />
+          }
+        />
+      </SettingsSection>
 
-            return (
-              <button
-                key={option.id}
-                type="button"
-                role="radio"
-                aria-checked={isActive}
-                onClick={() => setProactivity(option.id)}
-                disabled={isLoading}
-                className={cn(
-                  "rounded-lg border px-3 py-2.5 text-left transition-all",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                  isActive
-                    ? "border-transparent bg-foreground text-background shadow-sm"
-                    : "border-transparent text-muted-foreground hover:border-border/70 hover:bg-background/70 hover:text-foreground"
-                )}
-              >
-                <span className="block text-sm font-medium">
-                  {option.label}
-                </span>
-                <span
-                  className={cn(
-                    "mt-0.5 block text-[11px] leading-snug",
-                    isActive ? "text-background/70" : "text-muted-foreground"
-                  )}
-                >
-                  {option.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <h3 className="text-label">Default Response Style</h3>
-        <div
-          className="grid grid-cols-1 gap-1 rounded-xl border border-border bg-muted/40 p-1 sm:grid-cols-2"
-          role="radiogroup"
-          aria-label="Default AI response style"
-        >
-          {AI_BEHAVIOR_RESPONSE_STYLE_OPTIONS.map((option) => {
-            const isActive = draft.responseStyle === option.id;
-
-            return (
-              <button
-                key={option.id}
-                type="button"
-                role="radio"
-                aria-checked={isActive}
-                onClick={() => setResponseStyle(option.id)}
-                disabled={isLoading}
-                className={cn(
-                  "rounded-lg border px-3 py-2.5 text-left transition-all",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                  isActive
-                    ? "border-transparent bg-foreground text-background shadow-sm"
-                    : "border-transparent text-muted-foreground hover:border-border/70 hover:bg-background/70 hover:text-foreground"
-                )}
-              >
-                <span className="block text-sm font-medium">
-                  {option.label}
-                </span>
-                <span
-                  className={cn(
-                    "mt-0.5 block text-[11px] leading-snug",
-                    isActive ? "text-background/70" : "text-muted-foreground"
-                  )}
-                >
-                  {option.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <h3 className="text-label">Role-Specific AI Focus</h3>
-        <p className="text-xs text-muted-foreground">
-          Pre-meeting prep stays on until you choose focuses and leave it off.
-        </p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <SettingsSection
+        label="What to focus on"
+        description="Pre-meeting prep stays on until you pick your own focuses."
+      >
+        <div className="grid grid-cols-1 gap-1 p-2 sm:grid-cols-2">
           {AI_BEHAVIOR_FOCUS_DOMAIN_OPTIONS.map((option) => {
             const isSelected =
-              option.id === "pre-meeting-briefing" &&
-              draft.focusDomains.length === 0
+              option.id === "pre-meeting-briefing" && draft.focusDomains.length === 0
                 ? true
                 : draft.focusDomains.includes(option.id);
 
@@ -272,34 +204,27 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
                 onClick={() => toggleFocusDomain(option.id)}
                 disabled={isLoading}
                 className={cn(
-                  "flex min-h-[74px] items-start gap-3 rounded-lg border p-3 text-left transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                  isSelected
-                    ? "border-primary/50 bg-primary/10 text-foreground"
-                    : "border-border bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                  "flex items-start gap-3 rounded-[14px] px-3 py-3 text-left transition-colors",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  isSelected ? "bg-lavender/[0.08]" : "hover:bg-foreground/[0.04]"
                 )}
               >
                 <span
+                  aria-hidden="true"
                   className={cn(
-                    "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
+                    "mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full border transition-colors",
                     isSelected
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-background"
+                      ? "border-lavender bg-lavender text-background"
+                      : "border-foreground/25"
                   )}
                 >
-                  {isSelected && (
-                    <HugeiconsIcon
-                      icon={CheckmarkCircle01Icon}
-                      weight="regular"
-                      className="h-3 w-3"
-                    />
-                  )}
+                  {isSelected ? (
+                    <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} className="size-2.5" />
+                  ) : null}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium">
-                    {option.label}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                  <span className="block text-[14px] text-foreground">{option.label}</span>
+                  <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">
                     {option.description}
                   </span>
                 </span>
@@ -307,92 +232,61 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
             );
           })}
         </div>
-      </div>
+      </SettingsSection>
 
-      <div className="flex flex-col gap-3">
-        <h3 className="text-label">AI Autonomy</h3>
-        <Card className="border-border py-0">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <HugeiconsIcon
-                  icon={trust ? AiBrain04Icon : SparklesIcon}
-                  weight="regular"
-                  className="h-5 w-5"
-                />
+      <SettingsSection label="How much Collabute does on its own">
+        <SettingsRow
+          title={
+            trust ? formatTrustHeading(trust) : "Collabute’s confidence with you: Learning — here’s why."
+          }
+          description={
+            trust
+              ? `${trust.score}/100 · ${formatTrustPolicy(trust.policy)}`
+              : isTrustLoading
+                ? "Loading your review history."
+                : "Review suggestions in chat and task previews to build a score."
+          }
+          control={
+            trust ? (
+              <span className="rounded-full bg-lavender/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-lavender">
+                {trust.level}
+              </span>
+            ) : isTrustLoading ? (
+              <HugeiconsIcon
+                icon={Refresh01Icon}
+                weight="regular"
+                className="size-4 animate-spin text-muted-foreground"
+              />
+            ) : undefined
+          }
+        />
+        {trust ? (
+          <div className="grid grid-cols-3 divide-x divide-border">
+            {(
+              [
+                ["Accepted", trust.outcomes.accepted],
+                ["Edited", trust.outcomes.edited],
+                ["Dismissed", trust.outcomes.dismissed],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="px-5 py-4">
+                <div className="font-display text-[28px] leading-none text-foreground">{value}</div>
+                <div className="mt-1.5 text-[12px] text-muted-foreground">{label}</div>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-foreground">
-                  {trust
-                    ? formatTrustHeading(trust)
-                    : "Collabute's confidence with you: Learning - here's why."}
-                </div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  {trust
-                    ? `${trust.score}/100 - ${formatTrustPolicy(trust.policy)}`
-                    : isTrustLoading
-                      ? "Loading your review history."
-                      : "Review suggestions in chat and task previews to build a score."}
-                </div>
-              </div>
-              {trust ? (
-                <Badge variant="secondary" className="shrink-0 border-0">
-                  {trust.level}
-                </Badge>
-              ) : (
-                <HugeiconsIcon
-                  icon={Refresh01Icon}
-                  weight="regular"
-                  className={cn(
-                    "mt-1 h-4 w-4 shrink-0 text-muted-foreground",
-                    isTrustLoading && "animate-spin"
-                  )}
-                />
-              )}
-            </div>
-
-            {trust && (
-              <>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <div className="text-xs text-muted-foreground">
-                      Accepted
-                    </div>
-                    <div className="text-sm font-medium text-foreground">
-                      {trust.outcomes.accepted}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <div className="text-xs text-muted-foreground">Edited</div>
-                    <div className="text-sm font-medium text-foreground">
-                      {trust.outcomes.edited}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <div className="text-xs text-muted-foreground">
-                      Dismissed
-                    </div>
-                    <div className="text-sm font-medium text-foreground">
-                      {trust.outcomes.dismissed}
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  {trustReasons.map((reason) => (
-                    <div
-                      key={reason}
-                      className="flex gap-2 text-xs text-muted-foreground"
-                    >
-                      <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-muted-foreground/60" />
-                      <span>{reason}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+            ))}
+          </div>
+        ) : null}
+        {trust && trustReasons.length > 0 ? (
+          <ul className="space-y-1.5 px-5 py-4">
+            {trustReasons.map((reason) => (
+              <li key={reason} className="flex gap-2.5 text-[13px] leading-relaxed text-muted-foreground">
+                <span aria-hidden="true" className="mt-[9px] size-1 shrink-0 rounded-full bg-lavender/70" />
+                <span>{reason}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </SettingsSection>
     </div>
   );
 }

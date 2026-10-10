@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { CheckmarkCircle01Icon, LinerIcon } from "@hugeicons/core-free-icons";
-import { cn } from "@renderer/lib/utils";
 import { Switch } from "@renderer/components/ui/switch";
 import {
   Select,
@@ -24,43 +23,11 @@ import {
   getSystemTimezone,
 } from "../lib/sidekick-state";
 import { MessageBubble } from "./message-bubble-preview";
-
-function ToggleRow({
-  label,
-  description,
-  checked,
-  disabled,
-  onCheckedChange,
-}: {
-  label: string;
-  description: string;
-  checked: boolean;
-  disabled: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  return (
-    <label
-      className={cn(
-        "flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/15 px-3 py-2.5",
-        disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-      )}
-    >
-      <span className="min-w-0">
-        <span className="block text-xs font-medium text-foreground">
-          {label}
-        </span>
-        <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
-          {description}
-        </span>
-      </span>
-      <Switch
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-        disabled={disabled}
-      />
-    </label>
-  );
-}
+import {
+  SettingsChoice,
+  SettingsRow,
+  SettingsSection,
+} from "@renderer/features/settings/components/settings-ui";
 
 /** Quiet "Saving… / Saved ✓" indicator — replaces per-toggle toasts. */
 function SavedIndicator({ isSaving }: { isSaving: boolean }) {
@@ -86,30 +53,13 @@ function SavedIndicator({ isSaving }: { isSaving: boolean }) {
   }
   if (showSaved) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-success">
+      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--tone-mint)]">
         <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-3 w-3" />
         Saved
       </span>
     );
   }
   return null;
-}
-
-function SectionHeader({
-  title,
-  isSaving,
-}: {
-  title: string;
-  isSaving?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h4>
-      {isSaving !== undefined ? <SavedIndicator isSaving={isSaving} /> : null}
-    </div>
-  );
 }
 
 interface SidekickBehaviorSettingsProps {
@@ -146,142 +96,137 @@ export function SidekickBehaviorSettings({
       : { ...updates, timezone: systemTimezone };
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-2">
-        <SectionHeader title="What it sends" isSaving={isSaving} />
-        <ToggleRow
-          label="Meeting prep"
-          description="A heads-up before each meeting with the context you'll want."
-          checked={settings.meetingPrepEnabled}
-          disabled={disabled}
-          onCheckedChange={(checked) =>
-            onUpdate({ meetingPrepEnabled: checked })
-          }
-        />
-        <ToggleRow
-          label="Follow-up nudges"
-          description="A gentle poke when an action item is waiting on someone."
-          checked={settings.followUpsEnabled}
-          disabled={disabled}
-          onCheckedChange={(checked) => onUpdate({ followUpsEnabled: checked })}
-        />
-        <ToggleRow
-          label="Meeting recaps"
-          description="Decisions and action items, right after the meeting wraps."
-          checked={settings.afterMeetingAnnouncementsEnabled}
-          disabled={disabled}
-          onCheckedChange={(checked) =>
-            onUpdate({ afterMeetingAnnouncementsEnabled: checked })
-          }
-        />
-      </section>
-
-      <section className="space-y-2">
-        <SectionHeader title="Voice" />
-        <div
-          role="radiogroup"
-          aria-label="Sidekick voice"
-          className="flex w-fit items-center gap-1 rounded-lg border border-border bg-muted/15 p-1"
-        >
-          {IMESSAGE_AGENT_TONES.map((tone) => (
-            <button
-              key={tone}
-              type="button"
-              role="radio"
-              aria-checked={settings.tone === tone}
+    <div className="space-y-10">
+      <SettingsSection label="What it sends" action={<SavedIndicator isSaving={isSaving} />}>
+        <SettingsRow
+          title="Meeting prep"
+          description="A heads-up before each meeting with the context you’ll want."
+          control={
+            <Switch
+              checked={settings.meetingPrepEnabled}
+              onCheckedChange={(checked) => onUpdate({ meetingPrepEnabled: checked })}
               disabled={disabled}
-              onClick={() => onUpdate({ tone })}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                settings.tone === tone
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-                disabled && "cursor-not-allowed opacity-60"
-              )}
-            >
-              {SIDEKICK_TONE_LABELS[tone]}
-            </button>
-          ))}
-        </div>
-        <MessageBubble className="text-muted-foreground">
-          {SIDEKICK_TONE_SAMPLES[settings.tone as ImessageAgentTone] ??
-            SIDEKICK_TONE_SAMPLES.balanced}
-        </MessageBubble>
-      </section>
+              aria-label="Meeting prep"
+            />
+          }
+        />
+        <SettingsRow
+          title="Follow-up nudges"
+          description="A gentle poke when an action item is waiting on someone."
+          control={
+            <Switch
+              checked={settings.followUpsEnabled}
+              onCheckedChange={(checked) => onUpdate({ followUpsEnabled: checked })}
+              disabled={disabled}
+              aria-label="Follow-up nudges"
+            />
+          }
+        />
+        <SettingsRow
+          title="Meeting recaps"
+          description="Decisions and action items, right after the meeting wraps."
+          control={
+            <Switch
+              checked={settings.afterMeetingAnnouncementsEnabled}
+              onCheckedChange={(checked) => onUpdate({ afterMeetingAnnouncementsEnabled: checked })}
+              disabled={disabled}
+              aria-label="Meeting recaps"
+            />
+          }
+        />
+      </SettingsSection>
 
-      <section className="space-y-2">
-        <SectionHeader title="Quiet hours" />
-        <ToggleRow
-          label="Hold texts overnight"
+      <SettingsSection label="Voice">
+        <SettingsRow
+          title="How it sounds"
+          control={
+            <SettingsChoice
+              options={IMESSAGE_AGENT_TONES.map((tone) => ({
+                id: tone,
+                label: SIDEKICK_TONE_LABELS[tone],
+              }))}
+              value={settings.tone as ImessageAgentTone}
+              onChange={(tone) => onUpdate({ tone })}
+              ariaLabel="Sidekick voice"
+              disabled={disabled}
+            />
+          }
+        >
+          <MessageBubble className="mt-4 text-muted-foreground">
+            {SIDEKICK_TONE_SAMPLES[settings.tone as ImessageAgentTone] ??
+              SIDEKICK_TONE_SAMPLES.balanced}
+          </MessageBubble>
+        </SettingsRow>
+      </SettingsSection>
+
+      <SettingsSection label="Quiet hours">
+        <SettingsRow
+          title="Hold texts overnight"
           description={
             settings.quietHoursEnabled
-              ? formatQuietHoursSummary(
-                  settings.quietHoursStart,
-                  settings.quietHoursEnd,
-                  timezone
-                )
+              ? formatQuietHoursSummary(settings.quietHoursStart, settings.quietHoursEnd, timezone)
               : "Non-urgent texts wait until morning instead of buzzing at night."
           }
-          checked={settings.quietHoursEnabled}
-          disabled={disabled}
-          onCheckedChange={(checked) =>
-            onUpdate(withTimezone({ quietHoursEnabled: checked }))
+          control={
+            <Switch
+              checked={settings.quietHoursEnabled}
+              onCheckedChange={(checked) => onUpdate(withTimezone({ quietHoursEnabled: checked }))}
+              disabled={disabled}
+              aria-label="Hold texts overnight"
+            />
           }
         />
         {settings.quietHoursEnabled ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-muted/15 px-3 py-2.5">
-            <span className="text-xs text-muted-foreground">Quiet from</span>
-            <Select
-              value={settings.quietHoursStart}
-              onValueChange={(value) =>
-                onUpdate(withTimezone({ quietHoursStart: value }))
-              }
-              disabled={disabled}
-            >
-              <SelectTrigger
-                className="h-7 w-[104px] text-xs"
-                aria-label="Quiet hours start"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {QUIET_HOURS_TIME_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <span className="text-xs text-muted-foreground">to</span>
-            <Select
-              value={settings.quietHoursEnd}
-              onValueChange={(value) =>
-                onUpdate(withTimezone({ quietHoursEnd: value }))
-              }
-              disabled={disabled}
-            >
-              <SelectTrigger
-                className="h-7 w-[104px] text-xs"
-                aria-label="Quiet hours end"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {QUIET_HOURS_TIME_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {timezone ? (
-              <span className="w-full text-[11px] text-muted-foreground">
-                Your timezone: {timezone}
-              </span>
-            ) : null}
-          </div>
+          <SettingsRow
+            title="From"
+            description={timezone ? `Your timezone: ${timezone}` : undefined}
+            control={
+              <>
+                <QuietHoursSelect
+                  value={settings.quietHoursStart}
+                  onChange={(value) => onUpdate(withTimezone({ quietHoursStart: value }))}
+                  disabled={disabled}
+                  label="Quiet hours start"
+                />
+                <span className="text-[13px] text-muted-foreground">to</span>
+                <QuietHoursSelect
+                  value={settings.quietHoursEnd}
+                  onChange={(value) => onUpdate(withTimezone({ quietHoursEnd: value }))}
+                  disabled={disabled}
+                  label="Quiet hours end"
+                />
+              </>
+            }
+          />
         ) : null}
-      </section>
+      </SettingsSection>
     </div>
+  );
+}
+
+function QuietHoursSelect({
+  value,
+  onChange,
+  disabled,
+  label,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  label: string;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange} disabled={disabled}>
+      <SelectTrigger className="h-8 w-[112px] rounded-full text-[13px]" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {QUIET_HOURS_TIME_OPTIONS.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
