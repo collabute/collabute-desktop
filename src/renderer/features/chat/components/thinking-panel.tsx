@@ -3,6 +3,11 @@ import { AiBrain01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";
 import { formatThoughtDuration } from "../lib/chat-reasoning";
 
+/** Collapses the blank-line runs the model emits between thinking blocks. */
+function tidyReasoning(reasoning: string): string {
+  return reasoning.trim().replace(/\n{3,}/g, "\n\n");
+}
+
 /**
  * Live view of the model's thinking. Open while the model is thinking so the
  * wait reads as progress, then collapses to "Thought for Ns" once the answer
@@ -47,7 +52,7 @@ export function ThinkingPanel({
               Thinking
             </span>
           ) : (
-            <span className="min-w-0 truncate">
+            <span className="whitespace-nowrap">
               {formatThoughtDuration(durationMs)}
             </span>
           )}
@@ -63,7 +68,7 @@ export function ThinkingPanel({
           ref={bodyRef}
           className="ml-[18px] mt-1 max-h-60 overflow-y-auto border-l border-border/70 py-0.5 pl-[19px] whitespace-pre-wrap text-[13px] leading-5 tracking-[-0.2px] text-muted-foreground"
         >
-          {reasoning.trim()}
+          {tidyReasoning(reasoning)}
         </div>
       ) : null}
     </div>
