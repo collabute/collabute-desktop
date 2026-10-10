@@ -7,23 +7,17 @@ import {
 } from "@renderer/lib/hugeicons";
 import {
   Add01Icon,
-  Chat01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
   ArrowUp01Icon,
-  Building01Icon,
-  BubbleChatQuestionIcon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
-  CreditCardIcon,
   CustomerSupportIcon,
   DashedLineCircleIcon,
   Folder01Icon,
   File01Icon,
-  GiftIcon,
   Home01Icon,
   InboxIcon,
-  Notification01Icon,
   PauseIcon,
   PlayIcon,
   Plug01Icon,
@@ -31,7 +25,6 @@ import {
   SparklesIcon,
   SquareArrowUp01Icon,
   StopIcon,
-  Mic02Icon,
   User02Icon,
   Video02Icon,
   TaskDaily02Icon,
@@ -67,10 +60,18 @@ import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
 import { OrgLogo } from "./org-logo";
 import { UserAvatar } from "@renderer/components/user-avatar";
 import { SearchCommandDialog } from "./search-command-dialog";
+import { SidebarUpdateButton } from "./sidebar-update-button";
+import { SidebarVersionFooter } from "./sidebar-version-footer";
+import {
+  SETTINGS_ABOUT_TAB,
+  SETTINGS_HELP_ITEM,
+  SETTINGS_NAV_GROUPS,
+  type SettingsNavItem,
+} from "@renderer/features/settings/lib/settings-nav";
 import { AccountSwitcher } from "./account-switcher";
 import { isLiveRecordingSession } from "@renderer/features/recording/lib/is-live-recording-session";
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
-import { OrgPermission, type AuthUser, type Folder, type RecordingState, type PermissionState, type StoredAccountSnapshot } from "@shared/types";
+import { type AuthUser, type Folder, type RecordingState, type PermissionState, type SettingsTabId, type StoredAccountSnapshot } from "@shared/types";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
 import {
   shouldShowAppEnvironmentBadge,
@@ -87,21 +88,6 @@ type ActiveView =
   | "inbox"
   | "insights"
   | "settings";
-type SettingsTab =
-  | "profile"
-  | "dictation"
-  | "ai-behavior"
-  | "notifications"
-  | "team"
-  | "refer"
-  | "billing"
-  | "organization"
-  | "integrations"
-  | "communication-agent"
-  | "mcp"
-  | "about"
-  | "support"
-  | "support-requests";
 
 interface SidebarMinimalProps {
   user: AuthUser | null;
@@ -110,25 +96,9 @@ interface SidebarMinimalProps {
   onAddAccount?: () => void;
   onLogout?: () => void;
   activeView: ActiveView;
-  activeSettingsTab?: SettingsTab;
+  activeSettingsTab?: SettingsTabId;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: (
-    tab?:
-      | "profile"
-      | "dictation"
-      | "ai-behavior"
-      | "notifications"
-      | "integrations"
-      | "communication-agent"
-      | "mcp"
-      | "team"
-      | "refer"
-      | "billing"
-      | "organization"
-      | "about"
-      | "support"
-      | "support-requests"
-  ) => void;
+  onSettingsClick: (tab?: SettingsTabId) => void;
   onInviteClick?: () => void;
   activeHomeSessionId?: string | null;
   onNewChat?: () => void;
@@ -234,8 +204,6 @@ export const SidebarMinimal = memo(function SidebarMinimal({
   const isOrgUser = Boolean(
     user?.organizationId || permissions?.organizationId
   );
-  const canViewOrg =
-    permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
   const canManageOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
   // Linear is available on Starter.
@@ -338,7 +306,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
     onViewChange(view);
   };
 
-  const handleSettingsNavClick = (tab: SettingsTab) => {
+  const handleSettingsNavClick = (tab: SettingsTabId) => {
     trackMouseInteraction("CLICKED", {
       feature: "settings",
       target: `settings-nav-${tab}`,
@@ -399,38 +367,6 @@ export const SidebarMinimal = memo(function SidebarMinimal({
     { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
     { id: "schedules", icon: RotateClockwiseIcon, label: "Routines" },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
-  ];
-  const settingsNavItems: Array<{
-    id: SettingsTab;
-    icon: IconSvgElement;
-    label: string;
-  }> = [
-    { id: "profile", icon: User02Icon, label: "Profile" },
-    { id: "dictation", icon: Mic02Icon, label: "Dictation" },
-    { id: "ai-behavior", icon: SparklesIcon, label: "AI Behavior" },
-    { id: "notifications", icon: Notification01Icon, label: "Notifications" },
-    { id: "integrations", icon: Plug01Icon, label: "Connectors" },
-    {
-      id: "communication-agent",
-      icon: Chat01Icon,
-      label: "Sidekick",
-    },
-    { id: "mcp", icon: SquareArrowUp01Icon, label: "MCP" },
-    { id: "team", icon: User02Icon, label: "Team" },
-    { id: "refer", icon: GiftIcon, label: "Refer" },
-    { id: "billing", icon: CreditCardIcon, label: "Billing" },
-    ...(canViewOrg
-      ? [
-          {
-            id: "organization",
-            icon: Building01Icon,
-            label: "Organization",
-          } as const,
-        ]
-      : []),
-    { id: "support", icon: CustomerSupportIcon, label: "Support" },
-    { id: "support-requests", icon: BubbleChatQuestionIcon, label: "My requests" },
-    { id: "about", icon: RotateClockwiseIcon, label: "Update" },
   ];
 
   const getTotalCount = (folder: Folder): number => {
@@ -706,6 +642,30 @@ export const SidebarMinimal = memo(function SidebarMinimal({
   const showUtilityActions =
     !isSettingsView && (onNewChat || onOpenHomeChatSession);
 
+  const renderSettingsNavItem = ({ label, icon, tabs }: SettingsNavItem) => {
+    const isActive = tabs.some((tab) => tab.id === activeSettingsTab);
+    return (
+      <button
+        key={label}
+        type="button"
+        onClick={() => handleSettingsNavClick(tabs[0].id)}
+        className={cn(sidebarRowClass, isActive && "sidebar-glass-active")}
+        title={isCompact ? label : undefined}
+      >
+        <HugeiconsIcon
+          icon={icon}
+          size={16}
+          className={sidebarItemTextClass(isActive)}
+        />
+        {!isCompact && (
+          <span className={cn("flex-1 text-left", sidebarItemTextClass(isActive))}>
+            {label}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   return (
     <>
       <motion.aside
@@ -858,37 +818,18 @@ export const SidebarMinimal = memo(function SidebarMinimal({
             />
           )}
           {isSettingsView
-            ? settingsNavItems.map(({ id, icon, label }) => {
-                const isActive = activeSettingsTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleSettingsNavClick(id)}
-                    className={cn(
-                      sidebarRowClass,
-                      isActive && "sidebar-glass-active"
-                    )}
-                    title={isCompact ? label : undefined}
-                  >
-                    <HugeiconsIcon
-                      icon={icon}
-                      size={16}
-                      className={sidebarItemTextClass(isActive)}
-                    />
-                    {!isCompact && (
-                      <span
-                        className={cn(
-                          "flex-1 text-left",
-                          sidebarItemTextClass(isActive)
-                        )}
-                      >
-                        {label}
-                      </span>
-                    )}
-                  </button>
-                );
-              })
+            ? SETTINGS_NAV_GROUPS.map((group, index) => (
+                <div key={group.label} className={cn(index > 0 && "pt-5")}>
+                  {!isCompact && (
+                    <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+                      {group.label}
+                    </p>
+                  )}
+                  <div className={cn("space-y-0.5", !isCompact && "pl-3")}>
+                    {group.items.map(renderSettingsNavItem)}
+                  </div>
+                </div>
+              ))
             : navItems.map(({ id, icon, label, badge }) => {
                 const isActive = activeView === id && !selectedFolderId;
                 return (
@@ -1462,8 +1403,21 @@ export const SidebarMinimal = memo(function SidebarMinimal({
           </div>
         )}
 
+        {isSettingsView && (
+          <div className="mt-auto shrink-0 space-y-0.5 px-2 py-2">
+            <div className="mx-3 mb-2 border-t border-sidebar-border" />
+            {renderSettingsNavItem(SETTINGS_HELP_ITEM)}
+            <SidebarVersionFooter
+              isCompact={isCompact}
+              isActive={activeSettingsTab === SETTINGS_ABOUT_TAB}
+              onClick={() => handleSettingsNavClick(SETTINGS_ABOUT_TAB)}
+            />
+          </div>
+        )}
+
         {!isSettingsView && (
           <div className="relative z-20 shrink-0 px-2 py-2">
+            <SidebarUpdateButton isCompact={isCompact} />
             <div
               className={cn(
                 "flex items-center",
