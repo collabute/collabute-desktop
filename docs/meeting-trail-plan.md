@@ -53,9 +53,9 @@ When a follow-up or action comes from the same moment as a decision, it joins th
 
 | Service | Change |
 |---|---|
-| task-service | On approve, pass the suggestion's meeting, id, segment and time into `cacheProviderTask`, and write `executed_at` and `execution_result` (id, key, url). Add the missing `/internal/tasks` route for smart actions, accepting `source_action_id`. |
-| meeting-service | Dispatch stores `result` and `executed_at`. Send message resolves the channel before calling communication-service. |
-| communication-service | Manual Share to Slack/Teams inserts a `meeting_shares` row (channel, ts, permalink). |
+| task-service (**done**) | On approve, pass the suggestion's meeting, id, segment and time into `cacheProviderTask`, and write `executed_at` and `execution_result` (id, key, url). Add the missing `/internal/tasks` route for smart actions, accepting `source_action_id`. |
+| meeting-service (**done**) | Dispatch stores `result` and `executed_at`, and returns the stored result instead of running an executed action twice. Send message resolves the action's channel or person to a Slack channel, Slack user or Teams channel, and refuses to guess between two matches. Create task calls the new `/internal/tasks`. |
+| communication-service (**done**) | Manual Share to Slack/Teams inserts a `meeting_shares` row: recipient label, `channel:ts` or `conversation:message` ref, and a Slack permalink. Best effort; proactive sends aren't recorded twice. |
 | gateway (**done**) | **Merges, checked three ways** (decided): every `pull_request` webhook, including `closed`, updates the PR snapshot on all runs sharing that `pr_url`; the 5-minute status poller re-checks open PRs from the last 30 days; and opening a trail re-checks open PRs older than 60 seconds. `getPullRequest` also returns `number`, `state`, `merged` and `merged_at`. Snapshot writes leave `updated_at` alone because the review flow relies on it. `task_id` is not normalised: the trail matches a run by ticket id, provider id or key, which avoids touching the launch paths. |
 
 ### Read API
@@ -105,7 +105,7 @@ The assembler (rows in, threads out) is a pure function with its own unit tests.
 ## Rollout
 
 1. Gateway (**done** on `feat/meeting-trail`): migrations and backfill, PR tracking, the `/trail` endpoint. It deploys first.
-2. task-service, meeting-service, communication-service: writers and bug fixes.
+2. task-service, meeting-service, communication-service (**done**): writers and bug fixes. Deploy task-service before meeting-service so Create task finds `/internal/tasks`.
 3. Desktop: panel behind the 404-safe check.
 
 Checks: typecheck, lint and build per service, plus CI. No local Jest runs in the backend repos. The desktop gets a preview fixture and screenshots, as the other redesign pages do.
