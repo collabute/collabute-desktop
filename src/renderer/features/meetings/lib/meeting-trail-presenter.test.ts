@@ -113,6 +113,20 @@ describe("meeting trail presenter", () => {
     });
   });
 
+  it("words Gmail drafts and copied links honestly", () => {
+    const at = "2026-10-07T09:30:00.000Z";
+    expect(stepNode({ type: "message", at, channel: "email", target: "dana@acme.com", url: null }, 0)).toMatchObject({
+      label: "Gmail",
+      title: "Gmail draft to dana@acme.com",
+      logo: "gmail",
+    });
+    expect(stepNode({ type: "message", at, channel: "link", target: "Private link", url: null }, 0)).toMatchObject({
+      label: "Link",
+      title: "Shared a private link",
+      icon: "link",
+    });
+  });
+
   it("shows a run as live and a failed run in rose", () => {
     const run = thread.steps[1];
     if (run.type !== "agent_run") throw new Error("fixture");

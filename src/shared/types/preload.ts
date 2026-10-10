@@ -863,6 +863,14 @@ export interface CollabuteAPI {
      * (offline, signed out, or a gateway without the endpoint yet).
      */
     get: (meetingId: string) => Promise<MeetingTrailResponse | null>;
+    /**
+     * Note a share the server can't see (a Gmail draft opened from the app).
+     * Best effort: resolves false instead of throwing.
+     */
+    recordShare: (
+      meetingId: string,
+      share: { channel: "email"; target: string }
+    ) => Promise<boolean>;
   };
 
   externalTasks: {

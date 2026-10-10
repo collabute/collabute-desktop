@@ -99,6 +99,7 @@ export {
 } from "@renderer/features/meetings/hooks/use-meeting-actions";
 export {
   useMeetingTrail,
+  useRecordMeetingShare,
   meetingTrailKeys,
 } from "@renderer/features/meetings/hooks/use-meeting-trail";
 

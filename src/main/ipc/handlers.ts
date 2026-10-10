@@ -1,6 +1,6 @@
 import { registerDocumentHandlers } from "./documents";
 import { readPrepReportResponse } from "./prep-report-fetch";
-import { fetchMeetingTrail } from "./meeting-trail-fetch";
+import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -5049,6 +5049,24 @@ export function registerIpcHandlers(
         serverUrl: storageService.getResolvedApiUrl(),
         accessToken: tokens.accessToken,
         meetingId,
+      });
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_TRAIL_RECORD_SHARE,
+    async (
+      _,
+      meetingId: string,
+      share: { channel: "email"; target: string }
+    ): Promise<boolean> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken || isOffline()) return false;
+      return recordMeetingShare({
+        serverUrl: storageService.getResolvedApiUrl(),
+        accessToken: tokens.accessToken,
+        meetingId,
+        share,
       });
     }
   );

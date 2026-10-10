@@ -81,6 +81,7 @@ import {
   useLinearStatus,
   useTeamMembers,
   useMeetingTrail,
+  useRecordMeetingShare,
 } from "@renderer/hooks";
 import {
   useJiraStatus,
@@ -305,6 +306,7 @@ export const MeetingDetail = memo(
     const { data: transcript, isLoading: isTranscriptLoading } =
       useMeetingTranscript(meetingId, meeting);
     const { data: trail } = useMeetingTrail(meetingId);
+    const recordShare = useRecordMeetingShare(meetingId);
     const liveSegments = useLiveMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const [askQuote, setAskQuote] = useState({ text: "", nonce: 0 });
@@ -1677,6 +1679,7 @@ export const MeetingDetail = memo(
 
         // Open in OS browser using shell.openExternal
         void window.collabute.shell.openExternal(gmailUrl);
+        recordShare.mutate({ channel: "email", target: recipientEmail });
 
         trackEvent("Email_Generated", {
           meetingId,
@@ -1685,7 +1688,7 @@ export const MeetingDetail = memo(
           actionItemCount: actionItems.length,
         });
       },
-      [meetingId, meeting?.title, displayBrief]
+      [meetingId, meeting?.title, displayBrief, recordShare]
     );
 
     // Copy shareable link

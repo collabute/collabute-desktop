@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ShareLinkInfo } from "@shared/types";
+import { meetingTrailKeys } from "@renderer/features/meetings/hooks/use-meeting-trail";
 
 const shareLinkKeys = {
   all: ["share-link"] as const,
@@ -33,6 +34,10 @@ export function useCreateShareLink() {
           shareLinkKeys.detail(meetingId),
           data
         );
+        // A new link is a step on the meeting trail.
+        void queryClient.invalidateQueries({
+          queryKey: meetingTrailKeys.detail(meetingId),
+        });
       }
     },
   });

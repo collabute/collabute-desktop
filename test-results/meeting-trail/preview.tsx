@@ -130,7 +130,11 @@ const trailFor = (s: string | null) => {
   return {
     meetingId: "m1",
     threads,
-    meetingSteps: s === "single" ? [] : [{ type: "message", at: iso(35), channel: "slack", target: "#launch", url: "https://acme.slack.com/archives/C2/p2" }],
+    meetingSteps: s === "single" ? [] : [
+      { type: "message", at: iso(35), channel: "slack", target: "#launch", url: "https://acme.slack.com/archives/C2/p2" },
+      { type: "message", at: iso(38), channel: "email", target: "dana@acme.com", url: null },
+      { type: "message", at: iso(41), channel: "link", target: "Private link", url: null },
+    ],
     decisionsAvailable: s !== "nograph",
     generatedAt: iso(60),
   };

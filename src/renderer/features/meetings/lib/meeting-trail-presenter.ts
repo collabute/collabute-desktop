@@ -1,4 +1,5 @@
 import type {
+  MeetingTrailMessageStep,
   MeetingTrailOrigin,
   MeetingTrailResponse,
   MeetingTrailStep,
@@ -18,6 +19,7 @@ export type TrailIcon =
   | "action"
   | "ticket"
   | "message"
+  | "link"
   | "schedule"
   | "agent"
   | "pr_open"
@@ -164,19 +166,7 @@ export function stepNode(step: MeetingTrailStep, index: number): TrailNode {
         taskId: step.taskId,
       };
     case "message":
-      return {
-        key,
-        label: step.channel === "slack" ? "Slack" : "Teams",
-        when: null,
-        title: step.target.startsWith("#")
-          ? `Posted to ${step.target}`
-          : `Sent to ${step.target}`,
-        meta: null,
-        tone: "lavender",
-        icon: "message",
-        logo: step.channel,
-        href: step.url,
-      };
+      return messageNode(step, key);
     case "schedule":
       return {
         key,
@@ -215,6 +205,32 @@ export function stepNode(step: MeetingTrailStep, index: number): TrailNode {
         tone: step.state === "merged" ? "mint" : step.state === "closed" ? "muted" : "lavender",
         icon:
           step.state === "merged" ? "pr_merged" : step.state === "closed" ? "pr_closed" : "pr_open",
+        href: step.url,
+      };
+  }
+}
+
+const MESSAGE_LABEL: Record<MeetingTrailMessageStep["channel"], string> = {
+  slack: "Slack",
+  teams: "Teams",
+  email: "Gmail",
+  link: "Link",
+};
+
+function messageNode(step: MeetingTrailMessageStep, key: string): TrailNode {
+  const base = { key, label: MESSAGE_LABEL[step.channel], when: null, meta: null, tone: "lavender" as const };
+  switch (step.channel) {
+    case "email":
+      // The app opens a Gmail draft; whether it was sent isn't known.
+      return { ...base, title: `Gmail draft to ${step.target}`, icon: "message", logo: "gmail", href: null };
+    case "link":
+      return { ...base, title: `Shared a ${step.target.toLowerCase()}`, icon: "link", logo: null, href: null };
+    default:
+      return {
+        ...base,
+        title: step.target.startsWith("#") ? `Posted to ${step.target}` : `Sent to ${step.target}`,
+        icon: "message",
+        logo: step.channel,
         href: step.url,
       };
   }

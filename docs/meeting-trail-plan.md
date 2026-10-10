@@ -44,7 +44,7 @@ When a follow-up or action comes from the same moment as a decision, it joins th
 - `external_tasks`: `source_meeting_id`, `source_suggestion_id`, `source_action_id`, `source_segment_id`, `source_start_time real`; index `(organization_id, source_meeting_id)`.
 - `meeting_detected_actions`: `result jsonb`, `executed_at timestamptz`.
 - `implementation_runs`: `pr_number int`, `pr_state text` (open, closed, merged), `pr_merged_at timestamptz`, `pr_head_sha`, `pr_additions int`, `pr_deletions int`, `pr_changed_files int`, `pr_checked_at timestamptz`; index on `pr_url`.
-- New `meeting_shares`: `id`, `organization_id`, `meeting_id`, `shared_by_user_id`, `channel` (slack, teams, email, link), `target_label`, `external_ref`, `url`, `created_at`. The channel list includes email and link from the start, but v1 only writes and shows Slack and Teams (decided). Adding email and copied links later is a writer and a UI change, with no migration.
+- New `meeting_share_events` (not `meeting_shares`, which is meeting-service's existing share-link table; a migration spec now blocks a second CREATE of any table): `id`, `organization_id`, `meeting_id`, `shared_by_user_id`, `channel` (slack, teams, email, link), `target_label`, `external_ref`, `url`, `created_at`. The channel list includes email and link from the start, but v1 only writes and shows Slack and Teams (decided). Adding email and copied links later is a writer and a UI change, with no migration.
 - Backfill migration (UPDATE, not destructive): copy `metadata.result.internalTaskId` from `suggestion_audit_log` into `external_tasks.source_*` via `task_suggestions.source_meeting_id`, so existing meetings get a trail on day one.
 
 `task_suggestions` isn't in the gateway's TypeScript schema any more; nothing here adds columns to it. We only start writing its existing `executed_at` and `execution_result`.
@@ -55,7 +55,7 @@ When a follow-up or action comes from the same moment as a decision, it joins th
 |---|---|
 | task-service (**done**) | On approve, pass the suggestion's meeting, id, segment and time into `cacheProviderTask`, and write `executed_at` and `execution_result` (id, key, url). Add the missing `/internal/tasks` route for smart actions, accepting `source_action_id`. |
 | meeting-service (**done**) | Dispatch stores `result` and `executed_at`, and returns the stored result instead of running an executed action twice. Send message resolves the action's channel or person to a Slack channel, Slack user or Teams channel, and refuses to guess between two matches. Create task calls the new `/internal/tasks`. |
-| communication-service (**done**) | Manual Share to Slack/Teams inserts a `meeting_shares` row: recipient label, `channel:ts` or `conversation:message` ref, and a Slack permalink. Best effort; proactive sends aren't recorded twice. |
+| communication-service (**done**) | Manual Share to Slack/Teams inserts a `meeting_share_events` row: recipient label, `channel:ts` or `conversation:message` ref, and a Slack permalink. Best effort; proactive sends aren't recorded twice. |
 | gateway (**done**) | **Merges, checked three ways** (decided): every `pull_request` webhook, including `closed`, updates the PR snapshot on all runs sharing that `pr_url`; the 5-minute status poller re-checks open PRs from the last 30 days; and opening a trail re-checks open PRs older than 60 seconds. `getPullRequest` also returns `number`, `state`, `merged` and `merged_at`. Snapshot writes leave `updated_at` alone because the review flow relies on it. `task_id` is not normalised: the trail matches a run by ticket id, provider id or key, which avoids touching the launch paths. |
 
 ### Read API
@@ -64,7 +64,7 @@ When a follow-up or action comes from the same moment as a decision, it joins th
 
 - **Decisions** come from `(:Decision {organizationId, sourceId: meetingId})`. If the graph is down, the trail still returns follow-up and action threads, with `decisionsAvailable: false`.
 - **Fresh PR state:** open PRs checked more than 60 seconds ago are re-checked with GitHub, within a 2.5s budget. If GitHub is slower, the stored snapshot is returned and the check finishes in the background.
-- **Meeting steps:** proactive follow-ups sent to Slack or Teams (`slack_suggestions` / `teams_suggestions` with status `sent`, linked with a Slack permalink), shared summaries (`meeting_shares`), and schedules not created by a specific action.
+- **Meeting steps:** proactive follow-ups sent to Slack or Teams (`slack_suggestions` / `teams_suggestions` with status `sent`, linked with a Slack permalink), shared summaries (`meeting_share_events`), and schedules not created by a specific action.
 
 The response shape is `MeetingTrailResponse` in the gateway's `meeting-trail.types.ts`, which the desktop mirrors:
 
@@ -120,3 +120,14 @@ Checks: typecheck, lint and build per service, plus CI. No local Jest runs in th
 
 - Graph decisions have a TTL (`expiresAt`). Old meetings may lose their decision origin, leaving their follow-up threads in place. Option: copy the decision's id, quote and time onto the trail rows when the link is written.
 - `task_suggestions` isn't in the gateway's TypeScript schema; the writes go through task-service, which still defines it.
+
+## Coverage added after v1 (done)
+
+- **One ticket per action:** meeting-service claims the action (`DISPATCHING`) before any side effect, and a stale claim (2 min) can be retaken. Gateway migration 0123 adds a partial unique index on `external_tasks (organization_id, source_action_id)` as a backstop, and task-service returns the winning ticket if it hits it.
+- **Teams DMs:** Send message also matches people in the Teams directory and DMs them by Microsoft id. Teams requires them to have the app; otherwise the action stays pending with that reason. When someone is in both Slack and Teams, Slack wins because its messages can be linked.
+- **Slack DM links:** the internal send returns the real DM conversation and Slack's permalink.
+- **Assignee by name:** `/internal/tasks` matches a spoken name to the Linear default team with the follow-up resolver, using confident matches only and never fuzzy ones; otherwise the ticket is filed unassigned.
+- **Email and links:** a Gmail draft opened from the app is recorded through `POST /api/meetings/:id/share-events` and shown as "Gmail draft to …", since we can't know whether it was sent. Share links come straight from meeting-service's `meeting_shares` (token never read) as "Shared a private/public link".
+- **Desktop panel:** done (`test-results/meeting-trail`).
+
+Still open: link open counts (share links don't record views yet), Teams DMs to people without the app, Jira assignee matching, and Asana/Monday ticket creation.

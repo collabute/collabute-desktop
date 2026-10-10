@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MeetingTrailResponse } from "@shared/types";
 import { isTrailActive } from "@renderer/features/meetings/lib/meeting-trail-presenter";
 
@@ -25,5 +25,19 @@ export function useMeetingTrail(meetingId: string | null) {
     refetchOnWindowFocus: true,
     refetchInterval: (query) => (isTrailActive(query.state.data) ? ACTIVE_REFETCH_MS : false),
     refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * Note a share the server can't see (a Gmail draft opened from the app), then
+ * refresh the trail. Best effort; the share itself already happened.
+ */
+export function useRecordMeetingShare(meetingId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (share: { channel: "email"; target: string }) =>
+      meetingId ? window.collabute.meetingTrail.recordShare(meetingId, share) : false,
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: meetingTrailKeys.detail(meetingId) }),
   });
 }

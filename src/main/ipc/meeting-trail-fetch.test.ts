@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
-import { fetchMeetingTrail } from "./meeting-trail-fetch";
+import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
 
 const trail = {
   meetingId: "meeting_1",
@@ -36,5 +36,27 @@ describe("fetchMeetingTrail", () => {
       throw new Error("offline");
     });
     await expect(fetchMeetingTrail({ ...base, fetchImpl: failing })).resolves.toBeNull();
+  });
+});
+
+describe("recordMeetingShare", () => {
+  const base = { serverUrl: "https://api.test", accessToken: "token", meetingId: "m1" };
+  const share = { channel: "email" as const, target: "dana@acme.com" };
+
+  it("posts the share and reports success", async () => {
+    const fetchImpl = mock(async () => new Response(null, { status: 204 }));
+    await expect(recordMeetingShare({ ...base, share, fetchImpl })).resolves.toBe(true);
+    expect(fetchImpl).toHaveBeenCalledWith("https://api.test/api/meetings/m1/share-events", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify(share),
+    });
+  });
+
+  it("never throws", async () => {
+    const failing = mock(async () => {
+      throw new Error("offline");
+    });
+    await expect(recordMeetingShare({ ...base, share, fetchImpl: failing })).resolves.toBe(false);
   });
 });

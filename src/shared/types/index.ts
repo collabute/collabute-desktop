@@ -1733,6 +1733,7 @@ export const IPC_CHANNELS = {
   MEETING_ACTIONS_DISPATCH: "meeting-actions:dispatch",
   MEETING_ACTIONS_SET_STATUS: "meeting-actions:set-status",
   MEETING_TRAIL_GET: "meeting-trail:get",
+  MEETING_TRAIL_RECORD_SHARE: "meeting-trail:record-share",
 
   // Slack Channel Monitors
   SLACK_MONITORS_LIST: "slack:monitors:list",
@@ -2604,11 +2605,13 @@ export interface MeetingTrailTicketStep {
   assignee: string | null;
 }
 
+export type MeetingTrailMessageChannel = "slack" | "teams" | "email" | "link";
+
 export interface MeetingTrailMessageStep {
   type: "message";
   at: string;
-  channel: "slack" | "teams";
-  /** "#launch", "Sara Chen". */
+  channel: MeetingTrailMessageChannel;
+  /** "#launch", "Sara Chen", "dana@acme.com", "Private link". */
   target: string;
   url: string | null;
 }
