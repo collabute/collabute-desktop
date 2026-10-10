@@ -21,10 +21,10 @@ interface ScheduleRowProps {
 }
 
 const STATUS_PILL: Record<Schedule["status"], string> = {
-  active: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+  active: "bg-[var(--tone-mint)]/15 text-[var(--tone-mint)]",
   paused: "bg-muted text-muted-foreground",
-  completed: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
-  failed: "bg-red-500/15 text-red-600 dark:text-red-400",
+  completed: "bg-[var(--tone-sky)]/15 text-[var(--tone-sky)]",
+  failed: "bg-[var(--tone-rose)]/15 text-[var(--tone-rose)]",
 };
 
 function SourceIcon({ source }: { source: Schedule["source"] }) {

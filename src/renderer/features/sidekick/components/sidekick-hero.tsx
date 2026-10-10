@@ -94,7 +94,7 @@ export function SidekickStatusHero({
         />
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-semibold text-foreground">
-            Your sidekick just texted you back 🎉
+            Your sidekick just texted you back.
           </p>
           <p className="text-xs leading-relaxed text-muted-foreground">
             Check Messages and say hi. From here on it has you covered before,

@@ -18,10 +18,10 @@ interface ScheduleRunHistoryProps {
 
 const RUN_STATUS_PILL: Record<ScheduleRun["status"], string> = {
   pending: "bg-muted text-muted-foreground",
-  running: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-  completed: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-  failed: "bg-red-500/15 text-red-600 dark:text-red-400",
-  partial: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+  running: "bg-[var(--tone-sand)]/15 text-[var(--tone-sand)]",
+  completed: "bg-[var(--tone-mint)]/15 text-[var(--tone-mint)]",
+  failed: "bg-[var(--tone-rose)]/15 text-[var(--tone-rose)]",
+  partial: "bg-[var(--tone-sky)]/15 text-[var(--tone-sky)]",
 };
 
 function runDurationLabel(run: ScheduleRun): string | null {
@@ -110,7 +110,7 @@ export function ScheduleRunHistory({
             ref={isHighlight ? highlightRef : undefined}
             className={cn(
               "rounded-lg border border-border/60",
-              isHighlight && "ring-1 ring-amber-400/50"
+              isHighlight && "ring-1 ring-[var(--tone-sand)]/50"
             )}
           >
             <button

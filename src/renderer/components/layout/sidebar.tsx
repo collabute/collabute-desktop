@@ -35,6 +35,7 @@ import type {
   PermissionState,
   SettingsTabId,
 } from "@shared/types";
+import { folderDisplayColor } from "@renderer/features/folders/lib/folder-colors";
 
 type ActiveView =
   | "home"
@@ -362,7 +363,7 @@ export function Sidebar({
                       <HugeiconsIcon
                         icon={Folder01Icon}
                         className="w-4 h-4"
-                        style={{ color: folder.color }}
+                        style={{ color: folderDisplayColor(folder.color) }}
                       />
                       <span className="truncate">{folder.name}</span>
                     </div>

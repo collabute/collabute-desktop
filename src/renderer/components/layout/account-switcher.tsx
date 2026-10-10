@@ -141,7 +141,7 @@ export function AccountSwitcher({
               {isActive ? (
                 <HugeiconsIcon
                   icon={CheckmarkCircle01Icon}
-                  className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                  className="h-3.5 w-3.5 shrink-0 text-[var(--tone-mint)]"
                 />
               ) : null}
             </button>
@@ -216,7 +216,7 @@ function MenuItem({
       className={cn(
         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] sidebar-row-hover",
         variant === "danger"
-          ? "text-red-400 hover:bg-red-500/10"
+          ? "text-destructive hover:bg-destructive/10"
           : "text-muted-foreground hover:text-foreground",
         disabled && "cursor-not-allowed opacity-50"
       )}

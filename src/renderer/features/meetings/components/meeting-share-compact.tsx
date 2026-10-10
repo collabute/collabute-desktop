@@ -432,7 +432,7 @@ export function MeetingShareCompact({
                 "hover:bg-muted/80 transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
                 "disabled:cursor-not-allowed",
-                isLinkCopied && "text-emerald-400"
+                isLinkCopied && "text-[var(--tone-mint)]"
               )}
               aria-label={
                 isLinkCopied ? "Link copied" : "Copy private share link"
@@ -732,7 +732,7 @@ export function MeetingShareCompact({
                             "w-full py-2 rounded-lg text-sm font-medium transition-colors",
                             "disabled:opacity-50 disabled:cursor-not-allowed",
                             isShared
-                              ? "bg-emerald-500/20 text-emerald-400"
+                              ? "bg-[var(--tone-mint)]/20 text-[var(--tone-mint)]"
                               : "bg-accent/15 hover:bg-accent/25 text-accent"
                           )}
                         >
@@ -882,7 +882,7 @@ export function MeetingShareCompact({
                               "w-full py-2 rounded-lg text-sm font-medium transition-colors",
                               "disabled:opacity-50 disabled:cursor-not-allowed",
                               isSharedTeams
-                                ? "bg-emerald-500/20 text-emerald-400"
+                                ? "bg-[var(--tone-mint)]/20 text-[var(--tone-mint)]"
                                 : "bg-accent/15 hover:bg-accent/25 text-accent"
                             )}
                           >

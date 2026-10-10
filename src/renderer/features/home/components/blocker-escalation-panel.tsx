@@ -412,7 +412,7 @@ export function BlockerEscalationPanel({
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         {ticket ? (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-300">
+          <div className="rounded-xl border border-[var(--tone-mint)]/30 bg-[var(--tone-mint)]/10 px-3 py-2.5 text-sm text-[var(--tone-mint)]">
             <div className="flex items-center gap-2 font-medium">
               <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} />
               {ticket.key} created

@@ -25,21 +25,21 @@ export function DuplicateWarning({
     <div
       className={cn(
         "mt-4 rounded-md p-3",
-        "bg-amber-500/10 border border-amber-500/30"
+        "bg-[var(--tone-sand)]/10 border border-[var(--tone-sand)]/30"
       )}
     >
       <div className="flex items-start gap-2">
-        <HugeiconsIcon icon={UserWarning01Icon} size={16} weight="fill" className="text-amber-500 shrink-0 mt-0.5" />
+        <HugeiconsIcon icon={UserWarning01Icon} size={16} weight="fill" className="text-[var(--tone-sand)] shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium text-amber-400">
+          <p className="text-xs font-medium text-[var(--tone-sand)]">
             Possible duplicate of{" "}
             <span className="font-semibold">{indicator.matchingIssueKey}</span>
-            <span className="text-amber-500/70 ml-1">
+            <span className="text-[var(--tone-sand)]/70 ml-1">
               ({matchPercentage}% match)
             </span>
           </p>
           {indicator.matchingIssueTitle && (
-            <p className="text-[11px] text-amber-500/60 mt-0.5 truncate">
+            <p className="text-[11px] text-[var(--tone-sand)]/60 mt-0.5 truncate">
               "{indicator.matchingIssueTitle}"
             </p>
           )}
@@ -55,9 +55,9 @@ export function DuplicateWarning({
               disabled={isTransforming}
               className={cn(
                 "h-7 text-[11px] gap-1.5",
-                "border-amber-500/30 hover:border-amber-500/50",
-                "text-amber-400 hover:text-amber-300",
-                "bg-transparent hover:bg-amber-500/10"
+                "border-[var(--tone-sand)]/30 hover:border-[var(--tone-sand)]/50",
+                "text-[var(--tone-sand)] hover:text-[var(--tone-sand)]",
+                "bg-transparent hover:bg-[var(--tone-sand)]/10"
               )}
             >
               {isTransforming ? (

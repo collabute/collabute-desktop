@@ -7,6 +7,13 @@ const themes = {
   dark: css.slice(css.search(/ {2}:root[\s,{]/), lightStart),
   light: css.slice(lightStart, css.indexOf("\n  *,", lightStart)),
 };
+function declarations(block: string): Record<string, string> {
+  return Object.fromEntries(
+    [...block.matchAll(/--([\w-]+):\s*(#[\da-f]{6}\b|var\(--[\w-]+\))/gi)].map(
+      (match) => [match[1], match[2]]
+    )
+  );
+}
 function luminance(hex: string) {
   const channels = [1, 3, 5].map(
     (offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255
@@ -22,11 +29,21 @@ function contrast(a: string, b: string) {
 }
 for (const [theme, block] of Object.entries(themes)) {
   describe(`${theme} theme legibility`, () => {
+    // Paper sets its own values on the same root element, so it inherits
+    // every declaration from the base theme and overrides some of them.
+    const declared = {
+      ...(theme === "light" ? declarations(themes.dark) : {}),
+      ...declarations(block),
+    };
+    // Follow var() references within the theme so aliases like
+    // `--success: var(--tone-mint)` are checked with their real color.
+    const resolve = (name: string, depth = 0): string | undefined => {
+      const value = declared[name];
+      const alias = value?.match(/^var\(--([\w-]+)\)$/)?.[1];
+      return alias && depth < 5 ? resolve(alias, depth + 1) : value;
+    };
     const tokens = Object.fromEntries(
-      [...block.matchAll(/--([\w-]+):\s*(#[\da-f]{6})\b/gi)].map((match) => [
-        match[1],
-        match[2],
-      ])
+      Object.keys(declared).map((name) => [name, resolve(name)])
     );
     for (const [foreground, background] of [
       ["foreground", "background"],

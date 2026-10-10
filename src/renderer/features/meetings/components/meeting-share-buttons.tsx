@@ -256,7 +256,7 @@ export function MeetingShareButtons({
                   "w-full py-2 rounded-lg text-sm font-medium transition-colors",
                   "disabled:opacity-50 disabled:cursor-not-allowed",
                   isShared
-                    ? "bg-emerald-500/20 text-emerald-400"
+                    ? "bg-[var(--tone-mint)]/20 text-[var(--tone-mint)]"
                     : "bg-accent/15 hover:bg-accent/25 text-accent"
                 )}
               >

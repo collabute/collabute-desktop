@@ -78,6 +78,7 @@ import {
   type AppEnvironmentInfo,
 } from "@shared/lib/release-environment";
 import { useHomeChatSessions } from "@renderer/features/chat/hooks/use-home-chat-sessions";
+import { folderDisplayColor } from "@renderer/features/folders/lib/folder-colors";
 
 type ActiveView =
   | "home"
@@ -737,7 +738,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                         className={cn(
                           "shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-[0.08em]",
                           appEnvironment.isConfigurationConsistent
-                            ? "bg-amber-500/15 text-amber-500"
+                            ? "bg-[var(--tone-sand)]/15 text-[var(--tone-sand)]"
                             : "bg-destructive/15 text-destructive"
                         )}
                         title={
@@ -958,7 +959,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                         <HugeiconsIcon
                           icon={Folder01Icon}
                           size={16}
-                          style={{ color: folder.color }}
+                          style={{ color: folderDisplayColor(folder.color) }}
                         />
                         {!isCompact && (
                           <>
@@ -1181,7 +1182,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                                         icon={CheckmarkCircle01Icon}
                                         size={13}
                                         weight="fill"
-                                        className="text-emerald-400"
+                                        className="text-[var(--tone-mint)]"
                                       />
                                     ) : (
                                       <HugeiconsIcon
@@ -1312,7 +1313,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     className={cn(
                       "h-2 w-2 rounded-full shrink-0",
                       recordingStatus === "paused"
-                        ? "bg-amber-400"
+                        ? "bg-[var(--tone-sand)]"
                         : recordingStatus === "stopping"
                           ? "bg-muted-foreground"
                           : "bg-destructive animate-pulse"

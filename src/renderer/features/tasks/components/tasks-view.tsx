@@ -14,7 +14,7 @@ import { cn } from "@renderer/lib/utils";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { PAGE_CONTENT_CLASS } from "@renderer/components/layout/page-container";
 import { Tabs, type TabItem } from "@renderer/components/ui/tabs";
-import { TasksAiBar } from "./tasks-ai-bar";
+import { FloatingAskBar } from "@renderer/features/chat/components/floating-ask-bar";
 import { TasksActionItemsPanel } from "./tasks-action-items-panel";
 import {
   useExternalTasksInfinite,
@@ -568,7 +568,8 @@ export function TasksView({
       </div>
 
       {/* ── Bottom: AI Chat Bar ────────────────────────── */}
-      <TasksAiBar
+      <FloatingAskBar
+        placeholder="Ask AI about your tasks…"
         onRedirectToHomeChat={onRedirectToHomeChat}
         recording={recording}
         onStartRecording={onStartRecording}

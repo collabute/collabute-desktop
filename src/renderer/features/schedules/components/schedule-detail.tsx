@@ -60,7 +60,7 @@ import {
 import { DeleteScheduleDialog } from "./delete-schedule-dialog";
 import { RoutineBrief } from "./routine-brief";
 import { RoutineStatusCard } from "./routine-status-card";
-import { ScheduleDetailAiBar } from "./schedule-detail-ai-bar";
+import { FloatingAskBar } from "@renderer/features/chat/components/floating-ask-bar";
 
 interface ScheduleDetailProps {
   scheduleId: string;
@@ -245,6 +245,17 @@ export function ScheduleDetail({
   const timing = formatScheduleTiming(schedule);
   const channels = getDeliveryChannels(schedule.delivery);
   const configExpanded = runs.length === 0 || configOpen;
+  // Questions asked here open in Home chat, tied to this routine.
+  const askAboutRoutine: RedirectToHomeChatHandler = (message, attachments, options) => {
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    void onRedirectToHomeChat(
+      `Regarding my routine "${schedule.name}": ${trimmed}`,
+      attachments,
+      options,
+      { scheduleId: schedule.id }
+    );
+  };
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-background">
@@ -512,10 +523,9 @@ export function ScheduleDetail({
         </TaskDetailPageContent>
       </div>
 
-      <ScheduleDetailAiBar
-        scheduleId={schedule.id}
-        scheduleName={schedule.name}
-        onRedirectToHomeChat={onRedirectToHomeChat}
+      <FloatingAskBar
+        placeholder="Ask about this routine…"
+        onRedirectToHomeChat={askAboutRoutine}
         recording={recording}
         onStartRecording={onStartRecording}
         onStopRecording={onStopRecording}

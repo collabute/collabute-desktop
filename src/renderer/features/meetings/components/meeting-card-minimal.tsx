@@ -143,7 +143,7 @@ export function MeetingCardMinimal({
           <div className="flex-1 min-w-0 space-y-1">
             <div className="flex items-center gap-2 min-w-0">
               <h3 className="flex-1 min-w-0 truncate text-[12px] font-medium text-foreground">
-                {meeting.title ?? "Untitled Meeting"}
+                {meeting.title ?? "Untitled meeting"}
               </h3>
               {titleAccessory ? (
                 <div className="shrink-0">{titleAccessory}</div>
@@ -155,7 +155,7 @@ export function MeetingCardMinimal({
                 <span
                   className={cn(
                     "inline-flex items-center gap-1.5",
-                    meeting.status === "COMPLETED" && "text-emerald-500",
+                    meeting.status === "COMPLETED" && "text-[var(--tone-mint)]",
                     meeting.status === "TRANSCRIPT_READY" && "text-accent",
                     meeting.status === "PROCESSING" && "text-accent",
                     meeting.status === "FAILED" && "text-destructive"

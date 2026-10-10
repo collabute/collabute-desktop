@@ -64,9 +64,9 @@ const TrendIcon = ({
   trend?: "increasing" | "stable" | "decreasing";
 }) => {
   if (trend === "increasing")
-    return <TrendUpIcon className="w-4 h-4 text-green-400" />;
+    return <TrendUpIcon className="w-4 h-4 text-[var(--tone-mint)]" />;
   if (trend === "decreasing")
-    return <HugeiconsIcon icon={TradeDownIcon} className="w-4 h-4 text-red-400" />;
+    return <HugeiconsIcon icon={TradeDownIcon} className="w-4 h-4 text-[var(--tone-rose)]" />;
   return <HugeiconsIcon icon={CallMinus02Icon} className="w-4 h-4 text-muted-foreground" />;
 };
 
@@ -237,15 +237,15 @@ function OverviewTab({
         </div>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-green-400" />
+            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-[var(--tone-mint)]" />
             <span className="text-foreground">{data.sentiment.positive}</span>
           </div>
           <div className="flex items-center gap-2">
-            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-yellow-400" />
+            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-[var(--tone-sand)]" />
             <span className="text-foreground">{data.sentiment.neutral}</span>
           </div>
           <div className="flex items-center gap-2">
-            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-red-400" />
+            <HugeiconsIcon icon={SmileIcon} className="w-5 h-5 text-[var(--tone-rose)]" />
             <span className="text-foreground">{data.sentiment.negative}</span>
           </div>
         </div>
@@ -253,19 +253,19 @@ function OverviewTab({
           <div className="mt-3">
             <div className="h-2 rounded-full bg-muted overflow-hidden flex">
               <div
-                className="bg-green-500"
+                className="bg-[var(--tone-mint)]"
                 style={{
                   width: `${(data.sentiment.positive / sentimentTotal) * 100}%`,
                 }}
               />
               <div
-                className="bg-yellow-500"
+                className="bg-[var(--tone-sand)]"
                 style={{
                   width: `${(data.sentiment.neutral / sentimentTotal) * 100}%`,
                 }}
               />
               <div
-                className="bg-red-500"
+                className="bg-[var(--tone-rose)]"
                 style={{
                   width: `${(data.sentiment.negative / sentimentTotal) * 100}%`,
                 }}
@@ -281,7 +281,7 @@ function OverviewTab({
           onClick={() => setActiveTab("pain-points")}
           className="flex items-center gap-2 mb-3 w-full text-left hover:opacity-80"
         >
-          <HugeiconsIcon icon={UserWarning01Icon} className="w-5 h-5 text-orange-400" />
+          <HugeiconsIcon icon={UserWarning01Icon} className="w-5 h-5 text-[var(--tone-peach)]" />
           <h3 className="font-medium text-foreground">Top Pain Points</h3>
         </button>
         <div className="flex flex-col gap-2">
@@ -308,7 +308,7 @@ function OverviewTab({
           onClick={() => setActiveTab("features")}
           className="flex items-center gap-2 mb-3 w-full text-left hover:opacity-80"
         >
-          <HugeiconsIcon icon={BulbIcon} className="w-5 h-5 text-yellow-400" />
+          <HugeiconsIcon icon={BulbIcon} className="w-5 h-5 text-[var(--tone-sand)]" />
           <h3 className="font-medium text-foreground">Top Feature Requests</h3>
         </button>
         <div className="flex flex-col gap-2">
@@ -347,7 +347,7 @@ function InsightsListTab({
       {trending.length > 0 && (
         <div>
           <h3 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-2">
-            <TrendUpIcon className="w-4 h-4 text-green-400" />
+            <TrendUpIcon className="w-4 h-4 text-[var(--tone-mint)]" />
             Trending
           </h3>
           <div className="grid gap-3">
@@ -388,9 +388,9 @@ function InsightCard({
         <div className="flex-1">
           <div className="flex items-center gap-2">
             {type === "pain_point" ? (
-              <HugeiconsIcon icon={UserWarning01Icon} className="w-4 h-4 text-orange-400 flex-shrink-0" />
+              <HugeiconsIcon icon={UserWarning01Icon} className="w-4 h-4 text-[var(--tone-peach)] flex-shrink-0" />
             ) : (
-              <HugeiconsIcon icon={BulbIcon} className="w-4 h-4 text-yellow-400 flex-shrink-0" />
+              <HugeiconsIcon icon={BulbIcon} className="w-4 h-4 text-[var(--tone-sand)] flex-shrink-0" />
             )}
             <h4 className="font-medium text-foreground">{item.title}</h4>
           </div>

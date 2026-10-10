@@ -244,7 +244,7 @@ export function SuggestionEditorPanel({
             </p>
           </div>
           {aiClarification ? (
-            <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
+            <p className="rounded-md bg-[var(--tone-sand)]/10 px-3 py-2 text-xs text-[var(--tone-sand)]">
               {aiClarification}
             </p>
           ) : null}

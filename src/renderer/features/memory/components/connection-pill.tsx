@@ -28,7 +28,7 @@ export function ConnectionPill({
       onMouseEnter={() => setIsExpanded(true)}
       onMouseLeave={() => setIsExpanded(false)}
       className={cn(
-        "inline-flex flex-col rounded-none border border-border",
+        "inline-flex flex-col rounded-[14px] border border-border",
         "bg-popover overflow-hidden transition-colors",
         isExpanded && "bg-muted"
       )}
@@ -37,7 +37,7 @@ export function ConnectionPill({
         <motion.span
           animate={{ opacity: [0.3, 0.8, 0.3] }}
           transition={{ duration: 3, repeat: Infinity }}
-          className="w-1.5 h-1.5 rounded-full bg-blue-500"
+          className="w-1.5 h-1.5 rounded-full bg-[var(--lavender)]"
         />
         <span className="text-[11px] text-muted-foreground">
           {connections.length} connection{connections.length !== 1 ? "s" : ""}
@@ -71,7 +71,7 @@ export function ConnectionPill({
                     transition={{ delay: i * 0.05 }}
                     onClick={() => onNavigate?.(conn.id, conn.type)}
                     className={cn(
-                      "flex items-center gap-2 w-full rounded-none px-1.5 py-1",
+                      "flex items-center gap-2 w-full rounded-lg px-1.5 py-1",
                       "hover:bg-muted transition-colors text-left"
                     )}
                   >

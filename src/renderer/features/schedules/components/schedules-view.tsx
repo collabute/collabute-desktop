@@ -15,7 +15,7 @@ import { formatNextRunLabel } from "@renderer/features/schedules/lib/schedule-di
 import { RoutineGallery } from "./routine-gallery";
 import { RoutineSheet } from "./routine-sheet";
 import { ScheduleListRow } from "./schedule-list-row";
-import { SchedulesAiBar } from "./schedules-ai-bar";
+import { FloatingAskBar } from "@renderer/features/chat/components/floating-ask-bar";
 
 type RoutinesTab = "discover" | "yours";
 
@@ -228,7 +228,8 @@ export function SchedulesView({
         />
       </PageScrollLayout>
       {onRedirectToHomeChat ? (
-        <SchedulesAiBar
+        <FloatingAskBar
+          placeholder="Describe a routine, e.g. every Monday brief me on open work…"
           onRedirectToHomeChat={onRedirectToHomeChat}
           recording={recording}
           onStartRecording={onStartRecording}

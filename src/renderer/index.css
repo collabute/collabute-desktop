@@ -88,9 +88,10 @@
     --destructive-foreground: #321511;
     --recording: #ef4444;
     --recording-foreground: #f8fafc;
-    --success: #4ade80;
+    /* Success and warning are the mint and sand tones, so status reads the same everywhere. */
+    --success: var(--tone-mint);
     --success-foreground: #0f1f15;
-    --warning: #f59e0b;
+    --warning: var(--tone-sand);
     --warning-foreground: #121212;
     --border: #26252a;
     --input: #6e6976;
@@ -184,9 +185,9 @@
     --destructive-foreground: #ffffff;
     --recording: #dc2626;
     --recording-foreground: #ffffff;
-    --success: #1a7a43;
+    --success: var(--tone-mint);
     --success-foreground: #ffffff;
-    --warning: #966100;
+    --warning: var(--tone-sand);
     --warning-foreground: #ffffff;
     --border: #e2dae6;
     --input: #8a7f94;

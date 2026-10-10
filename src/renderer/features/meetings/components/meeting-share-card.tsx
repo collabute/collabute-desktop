@@ -264,10 +264,10 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                         className={cn(
                           "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-border",
                           recipient.matchConfidence === "high" &&
-                            "bg-emerald-500",
+                            "bg-[var(--tone-mint)]",
                           recipient.matchConfidence === "medium" &&
-                            "bg-amber-500",
-                          recipient.matchConfidence === "low" && "bg-orange-500"
+                            "bg-[var(--tone-sand)]",
+                          recipient.matchConfidence === "low" && "bg-[var(--tone-peach)]"
                         )}
                       />
                     )}
@@ -347,7 +347,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               "disabled:cursor-not-allowed",
               isShared
-                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                ? "bg-[var(--tone-mint)]/20 text-[var(--tone-mint)] border border-[var(--tone-mint)]/30"
                 : "bg-accent/15 hover:bg-accent/25 text-accent border border-accent/30 hover:border-accent/50 disabled:opacity-50"
             )}
           >

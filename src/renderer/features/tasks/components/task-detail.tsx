@@ -68,7 +68,7 @@ import {
   TaskDetailImplementToolbarButton,
   useTaskDetailImplementation,
 } from "@renderer/features/implementations/components/task-detail-implement";
-import { TaskDetailAiBar } from "./task-detail-ai-bar";
+import { FloatingAskBar } from "@renderer/features/chat/components/floating-ask-bar";
 import {
   TaskDetailChecklistCard,
   TaskDetailPageContent,
@@ -912,7 +912,8 @@ export function TaskDetail({
       </div>
 
       {(isLinear || isJira) && (
-        <TaskDetailAiBar
+        <FloatingAskBar
+          placeholder="Ask about this task…"
           onRedirectToHomeChat={onRedirectToHomeChat}
           recording={recording}
           onStartRecording={onStartRecording}

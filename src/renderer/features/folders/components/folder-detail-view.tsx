@@ -265,13 +265,13 @@ function FolderItemCard({
 
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
-    PENDING: "bg-yellow-500/20 text-yellow-700 dark:text-yellow-400",
-    IN_PROGRESS: "bg-amber-500/20 text-amber-700 dark:text-amber-400",
-    COMPLETED: "bg-green-500/20 text-green-700 dark:text-green-400",
+    PENDING: "bg-[var(--tone-sand)]/20 text-[var(--tone-sand)]",
+    IN_PROGRESS: "bg-[var(--tone-sand)]/20 text-[var(--tone-sand)]",
+    COMPLETED: "bg-[var(--tone-mint)]/20 text-[var(--tone-mint)]",
     CANCELLED: "bg-gray-500/20 text-gray-700 dark:text-gray-400",
-    SCHEDULED: "bg-purple-500/20 text-purple-700 dark:text-purple-400",
-    PROCESSING: "bg-orange-500/20 text-orange-700 dark:text-orange-400",
-    FAILED: "bg-red-500/20 text-red-700 dark:text-red-400",
+    SCHEDULED: "bg-[var(--tone-lilac)]/20 text-[var(--tone-lilac)]",
+    PROCESSING: "bg-[var(--tone-peach)]/20 text-[var(--tone-peach)]",
+    FAILED: "bg-[var(--tone-rose)]/20 text-[var(--tone-rose)]",
   };
 
   const colorClass = colors[status] || "bg-gray-500/20 text-gray-700";
@@ -287,9 +287,9 @@ function StatusBadge({ status }: { status: string }) {
 
 function PriorityBadge({ priority }: { priority: string }) {
   const colors: Record<string, string> = {
-    HIGH: "text-red-600",
-    MEDIUM: "text-yellow-600",
-    LOW: "text-green-600",
+    HIGH: "text-[var(--tone-rose)]",
+    MEDIUM: "text-[var(--tone-sand)]",
+    LOW: "text-[var(--tone-mint)]",
   };
 
   const colorClass = colors[priority] || "text-gray-600";

@@ -127,7 +127,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                 key={monitor.id}
                 className={cn(
                   "flex items-center justify-between px-3 py-2 rounded-md border border-border bg-muted/30",
-                  !isReadable && "border-amber-500/40 bg-amber-500/10"
+                  !isReadable && "border-[var(--tone-sand)]/40 bg-[var(--tone-sand)]/10"
                 )}
               >
                 <div className="flex items-center gap-2">
@@ -145,7 +145,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                       </span>
                     )}
                   {!isReadable && (
-                    <span className="text-xs text-amber-500">
+                    <span className="text-xs text-[var(--tone-sand)]">
                       Invite bot first
                     </span>
                   )}
@@ -226,7 +226,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                         </span>
                       ) : null}
                       {!isReadable ? (
-                        <span className="ml-auto shrink-0 text-xs text-amber-500">
+                        <span className="ml-auto shrink-0 text-xs text-[var(--tone-sand)]">
                           Invite bot first
                         </span>
                       ) : null}

@@ -154,7 +154,7 @@ export function SearchCommandDialog({
                 : meeting.createdAt
                   ? formatRelativeTime(meeting.createdAt)
                   : "";
-              const title = meeting.title ?? "Untitled Meeting";
+              const title = meeting.title ?? "Untitled meeting";
 
               return (
                 <CommandItem

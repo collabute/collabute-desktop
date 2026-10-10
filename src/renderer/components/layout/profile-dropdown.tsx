@@ -135,7 +135,7 @@ export function ProfileDropdown({
             </span>
           </div>
           <span className="flex-1 text-foreground text-left">{orgName}</span>
-          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-3.5 h-3.5 text-emerald-400" />
+          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-3.5 h-3.5 text-[var(--tone-mint)]" />
         </button>
       </div>
 
@@ -189,7 +189,7 @@ function MenuItem({
       onClick={onClick}
       className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors text-[13px] ${
         variant === "danger"
-          ? "text-red-400 hover:bg-red-500/10"
+          ? "text-destructive hover:bg-destructive/10"
           : "text-muted-foreground hover:bg-muted"
       }`}
     >

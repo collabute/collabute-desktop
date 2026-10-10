@@ -114,7 +114,7 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
           <div className="flex-1 min-w-0 space-y-1">
             <div className="min-w-0">
               <h3 className="text-[12px] font-medium text-foreground truncate">
-                {meeting.title ?? "Untitled Meeting"}
+                {meeting.title ?? "Untitled meeting"}
               </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                 {(startTimeLabel || timeAgo) && (

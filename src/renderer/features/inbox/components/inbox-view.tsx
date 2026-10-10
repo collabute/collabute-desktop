@@ -85,7 +85,7 @@ function getNotificationIcon(
         size={size}
         weight="fill"
         className={
-          kind === "schedule_run_failed" ? "text-red-500" : "text-amber-500"
+          kind === "schedule_run_failed" ? "text-[var(--tone-rose)]" : "text-[var(--tone-sand)]"
         }
       />
     );
@@ -98,7 +98,7 @@ function getNotificationIcon(
           icon={File01Icon}
           size={size}
           weight="fill"
-          className="text-emerald-500"
+          className="text-[var(--tone-mint)]"
         />
       );
     case "MEETING_COMPLETED":
@@ -107,7 +107,7 @@ function getNotificationIcon(
           icon={Video02Icon}
           size={size}
           weight="fill"
-          className="text-sky-500"
+          className="text-[var(--tone-sky)]"
         />
       );
     case "TASK_CREATED":
@@ -118,7 +118,7 @@ function getNotificationIcon(
           icon={CheckmarkCircle01Icon}
           size={size}
           weight="fill"
-          className="text-amber-500"
+          className="text-[var(--tone-sand)]"
         />
       );
     case "SYNC_COMPLETED":
@@ -127,7 +127,7 @@ function getNotificationIcon(
           icon={RotateClockwiseIcon}
           size={size}
           weight="fill"
-          className="text-teal-500"
+          className="text-[var(--tone-mint)]"
         />
       );
     case "VERCEL_DEPLOY_FAILED":
@@ -137,7 +137,7 @@ function getNotificationIcon(
           icon={NineCircleIcon}
           size={size}
           weight="fill"
-          className="text-orange-500"
+          className="text-[var(--tone-peach)]"
         />
       );
     default:
@@ -302,7 +302,7 @@ function NotificationRow({
       <div className="flex items-center gap-1.5 shrink-0">
         {!notification.read && (
           <span
-            className="h-2 w-2 shrink-0 rounded-full bg-sky-500"
+            className="h-2 w-2 shrink-0 rounded-full bg-[var(--tone-sky)]"
             aria-hidden="true"
           />
         )}

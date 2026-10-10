@@ -105,7 +105,7 @@ export function MeetingLibraryRow({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`Open ${meeting.title?.trim() || "Untitled Meeting"}`}
+      aria-label={`Open ${meeting.title?.trim() || "Untitled meeting"}`}
       onClick={onClick}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -178,7 +178,7 @@ export function MeetingLibraryRow({
             <button
               ref={actionButtonRef}
               type="button"
-              aria-label={`Actions for ${meeting.title?.trim() || "Untitled Meeting"}`}
+              aria-label={`Actions for ${meeting.title?.trim() || "Untitled meeting"}`}
               onClick={(event) => event.stopPropagation()}
               className={cn(
                 "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/50 group-hover:opacity-100 group-focus-within:opacity-100",

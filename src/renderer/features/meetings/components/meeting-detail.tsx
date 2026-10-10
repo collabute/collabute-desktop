@@ -2772,7 +2772,7 @@ function FailedState({ onRetry }: { onRetry: () => void }) {
           "text-sm text-foreground",
           "bg-muted hover:bg-muted/80",
           "transition-colors duration-150",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tone-sand)]/50"
         )}
       >
         <HugeiconsIcon
@@ -3176,7 +3176,7 @@ const MeetingChatRow = memo(
             </span>
             {msg.role === "assistant" &&
               msg.retrievalSummary?.fallback.used && (
-                <span className="mb-1 inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                <span className="mb-1 inline-flex items-center rounded border border-[var(--tone-sand)]/30 bg-[var(--tone-sand)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--tone-sand)]">
                   Fallback used
                 </span>
               )}
