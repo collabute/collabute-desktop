@@ -530,7 +530,7 @@ describe("HomeChatThread catch-up meeting evidence", () => {
     expect(html).not.toContain("matches");
     expect(html).not.toContain("Google Meet");
     expect(html).toContain("Found your meetings");
-    expect(html).toContain("Meeting Summary");
+    expect(html).toContain("Meeting summary");
     expect(html).toContain("Subscription Plan V1 Finalization");
   });
 

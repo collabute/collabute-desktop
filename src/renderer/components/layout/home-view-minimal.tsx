@@ -1,3 +1,4 @@
+import { ChatPendingBar } from "@renderer/features/chat/components/chat-pending-bar";
 import { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence } from "framer-motion";
@@ -20,17 +21,13 @@ import {
   type LinearTeamMember,
 } from "@shared/types";
 import type {
-  BulkRetryRequest,
   ChatMessage,
   ConnectPromptArtifactData,
 } from "@renderer/features/chat/components/types";
 import {
-  ChatActionTray,
   getLatestPendingChatAction,
-  type ChatActionSubmission,
+  getPendingChatActions,
 } from "@renderer/features/chat/components/action-tray";
-import { confirmChatActionOrThrow } from "@renderer/features/chat/lib/chat-confirmation";
-import { serializeBulkRetryPrompt } from "@renderer/features/tasks/lib/linear-task-review";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import { ProactiveDeck } from "@renderer/features/home/components/morning-briefing-card";
 import {
@@ -441,6 +438,10 @@ export const HomeViewMinimal = memo(
       () => getLatestPendingChatAction(messages),
       [messages]
     );
+    const pendingChatActions = useMemo(
+      () => getPendingChatActions(messages),
+      [messages]
+    );
     const followUpSuggestions = useMemo(
       () =>
         selectVisibleFollowUpSuggestions({
@@ -678,83 +679,13 @@ export const HomeViewMinimal = memo(
       [onSendMessage]
     );
 
-    const handleConfirmChatAction = useCallback(
-      (
-        pendingId: string,
-        confirmed: boolean,
-        modifications?: Record<string, unknown>
-      ) =>
-        confirmChatActionOrThrow(
-          onConfirmAction,
-          pendingId,
-          confirmed,
-          modifications
-        ),
-      [onConfirmAction]
-    );
-
-    const handleRetryFailed = useCallback(
-      (payload: BulkRetryRequest) =>
-        handleSendMessage(serializeBulkRetryPrompt(payload)),
-      [handleSendMessage]
-    );
-
-    const handleActionSubmit = useCallback(
-      async (submission: ChatActionSubmission) => {
-        if (submission.kind === "single_select") {
-          if (!onSubmitSelection) {
-            throw new Error("This interaction is not available.");
-          }
-
-          await onSubmitSelection(
-            submission.pendingId,
-            submission.optionId,
-            submission.optionLabel
-          );
-          return;
-        }
-
-        if (submission.kind === "confirm") {
-          await handleConfirmChatAction(
-            submission.pendingId,
-            submission.confirmed
-          );
-          return;
-        }
-
-        if (submission.kind === "connect") {
-          await handleConnectIntegrationFromChat(
-            submission.integrationType,
-            submission.data
-          );
-          return;
-        }
-
-        throw new Error("Unsupported interaction.");
-      },
-      [
-        handleConfirmChatAction,
-        handleConnectIntegrationFromChat,
-        onSubmitSelection,
-      ]
-    );
-
     // Idle state — chat-focused when a thread is active.
     // Recording start navigates to the live transcript as soon as meetingId
     // arrives; keep home interactive (no full-screen starting spinner).
     const threadOpen = messages.length > 0;
     const composerTopContent =
-      onSubmitSelection && activeChatAction ? (
-        <ChatActionTray
-          action={activeChatAction}
-          disabled={isLoading}
-          teamMembers={teamMembers}
-          onSubmit={handleActionSubmit}
-          onConfirmAction={handleConfirmChatAction}
-          onConnectIntegration={handleConnectIntegrationFromChat}
-          onSkipConnect={handleSkipConnectFromChat}
-          onRetryFailed={handleRetryFailed}
-        />
+      pendingChatActions.length > 0 ? (
+        <ChatPendingBar actions={pendingChatActions} />
       ) : threadOpen ? (
         <FollowUpChips
           suggestions={followUpSuggestions}
@@ -777,6 +708,11 @@ export const HomeViewMinimal = memo(
             onOpenSettings={onOpenSettings}
             onConnectIntegration={handleConnectIntegrationFromChat}
             onSkipConnect={handleSkipConnectFromChat}
+            onDisambiguationSelect={
+              onSubmitSelection
+                ? (pendingId, optionId) => onSubmitSelection(pendingId, optionId)
+                : undefined
+            }
           />
         ) : (
           <div className="flex-1 overflow-y-auto">

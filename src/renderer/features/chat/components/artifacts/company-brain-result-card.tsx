@@ -1,13 +1,14 @@
-import {
-  Cancel01Icon,
-  CheckmarkCircle01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { motion, useReducedMotion } from "framer-motion";
-import { Card, CardContent } from "@renderer/components/ui/card";
+import { Brain02Icon } from "@hugeicons/core-free-icons";
+import { ApprovalCard } from "./approval-card";
+import { ActionStateCard, type ActionHeaderInfo } from "./action-card-states";
 
 interface CompanyBrainResultCardProps {
   data: Record<string, unknown>;
+  onConfirm?: (
+    pendingId: string,
+    confirmed: boolean,
+    modifications?: Record<string, unknown>
+  ) => Promise<{ success: boolean; error?: string }>;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -16,8 +17,10 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-export function CompanyBrainResultCard({ data }: CompanyBrainResultCardProps) {
-  const shouldReduceMotion = useReducedMotion();
+/**
+ * Company brain changes: the approval, then the outcome, in one card.
+ */
+export function CompanyBrainResultCard({ data, onConfirm }: CompanyBrainResultCardProps) {
   const state =
     typeof data.confirmationState === "string"
       ? data.confirmationState
@@ -38,6 +41,50 @@ export function CompanyBrainResultCard({ data }: CompanyBrainResultCardProps) {
       : data.action === "correct" || data.action === "remove"
         ? data.action
         : "ingest";
+  const pendingId = typeof data.pendingId === "string" ? data.pendingId : undefined;
+  const header: ActionHeaderInfo = {
+    icon: Brain02Icon,
+    verb:
+      action === "remove"
+        ? "Remove source"
+        : action === "correct"
+          ? "Apply correction"
+          : "Add source",
+    target: "Company brain",
+  };
+
+  if ((state === undefined || state === "pending") && pendingId && onConfirm) {
+    return (
+      <ApprovalCard
+        header={header}
+        pendingId={pendingId}
+        title={
+          action === "remove"
+            ? "Remove source from the company brain?"
+            : action === "correct"
+              ? "Apply this company brain correction?"
+              : "Add this source to the company brain?"
+        }
+        description={sourceTitle}
+        approveLabel={header.verb}
+        tone={action === "remove" || data.destructive === true ? "destructive" : "default"}
+        onApprove={() => void onConfirm(pendingId, true)}
+        onCancel={() => void onConfirm(pendingId, false)}
+      />
+    );
+  }
+
+  if (state === "executing") {
+    return (
+      <ActionStateCard
+        header={header}
+        state="executing"
+        title={sourceTitle}
+        message="Applying company brain change…"
+      />
+    );
+  }
+
   const cancelled = state === "cancelled";
   const failed = continuation?.state === "failed";
   const canonicalMessage =
@@ -60,52 +107,25 @@ export function CompanyBrainResultCard({ data }: CompanyBrainResultCardProps) {
     : cancelled
       ? "No organization memory was changed."
       : sourceTitle;
-  const outcome = failed ? "failed" : cancelled ? "cancelled" : "succeeded";
+
+  if (failed) {
+    return (
+      <ActionStateCard
+        header={header}
+        state="failed"
+        title={heading}
+        message={detail ?? "The change could not be applied."}
+      />
+    );
+  }
 
   return (
-    <motion.div
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-      data-confirmation-state={outcome}
-      initial={shouldReduceMotion ? false : { opacity: 0, y: 6, scale: 0.995 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{
-        duration: shouldReduceMotion ? 0 : 0.2,
-        ease: "easeOut",
-      }}
-      className="motion-reduce:transform-none motion-reduce:transition-none"
-    >
-      <Card
-        className={
-          failed
-            ? "overflow-hidden border-destructive/30 bg-destructive/10 py-0"
-            : cancelled
-              ? "overflow-hidden border-border/70 py-0"
-              : "overflow-hidden border-success/30 bg-success/10 py-0"
-        }
-      >
-        <CardContent className="flex items-start gap-3 p-4">
-          <HugeiconsIcon
-            icon={cancelled || failed ? Cancel01Icon : CheckmarkCircle01Icon}
-            className={
-              failed
-                ? "mt-0.5 shrink-0 text-destructive"
-                : cancelled
-                  ? "mt-0.5 shrink-0 text-muted-foreground"
-                  : "mt-0.5 shrink-0 text-success"
-            }
-          />
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-foreground">{heading}</p>
-            {detail ? (
-              <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
-                {detail}
-              </p>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-    </motion.div>
+    <ActionStateCard
+      header={header}
+      state={cancelled ? "cancelled" : "succeeded"}
+      title={sourceTitle && sourceTitle !== detail ? sourceTitle : undefined}
+      message={heading}
+      detail={detail}
+    />
   );
 }

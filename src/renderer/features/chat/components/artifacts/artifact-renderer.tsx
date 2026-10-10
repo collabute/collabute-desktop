@@ -47,6 +47,8 @@ import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 import { ImplementationPreview } from "./implementation-preview";
 import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { getToolLabel } from "./types";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { ActionStateCard } from "./action-card-states";
 import { shouldHideArtifact } from "@renderer/features/chat/lib/artifact-filter";
 import { normalizeConnectPromptData } from "@renderer/features/integrations/lib/integration-requirements";
 import { withChosenConnectProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
@@ -272,14 +274,11 @@ export function ArtifactRenderer({
   // tool call leaves no trace in the conversation.
   if (artifact.status === "error") {
     return (
-      <div className="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-        <span className="font-medium">
-          {getToolLabel(artifact.toolName, "error")}
-        </span>
-        {artifact.error ? (
-          <span className="text-destructive/80"> — {artifact.error}</span>
-        ) : null}
-      </div>
+      <ActionStateCard
+        header={{ icon: AlertCircleIcon, verb: getToolLabel(artifact.toolName, "error") }}
+        state="failed"
+        message={artifact.error ?? "Something went wrong."}
+      />
     );
   }
 
@@ -303,13 +302,12 @@ export function ArtifactRenderer({
       artifact.type !== "company_brain_preview"
     ) {
       return (
-        <div className="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          <span className="font-medium">Action could not be completed</span>
-          <span className="text-destructive/80">
-            {" "}
-            — {terminalConfirmationError}
-          </span>
-        </div>
+        <ActionStateCard
+          header={{ icon: AlertCircleIcon, verb: getToolLabel(artifact.toolName, "complete") }}
+          state="failed"
+          title="Action could not be completed"
+          message={terminalConfirmationError}
+        />
       );
     }
 
@@ -330,9 +328,9 @@ export function ArtifactRenderer({
 
         if (!meeting || !meeting.id) {
           return (
-            <div className="text-xs text-muted-foreground bg-muted/60 rounded-xl px-3 py-2">
+            <p className="text-[13px] leading-5 text-muted-foreground">
               No meeting found.
-            </div>
+            </p>
           );
         }
 
@@ -526,13 +524,12 @@ export function ArtifactRenderer({
 
       case "company_brain_preview": {
         const companyBrainData = artifact.data as Record<string, unknown>;
-        if (
-          companyBrainData.confirmationState !== "done" &&
-          companyBrainData.confirmationState !== "cancelled"
-        ) {
-          return null;
-        }
-        return <CompanyBrainResultCard data={companyBrainData} />;
+        return (
+          <CompanyBrainResultCard
+            data={companyBrainData}
+            onConfirm={onConfirmAction}
+          />
+        );
       }
 
       case "disambiguation_prompt": {

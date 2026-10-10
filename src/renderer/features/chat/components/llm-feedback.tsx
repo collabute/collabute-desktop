@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Airplane01Icon, ThumbsDownIcon, ThumbsUpIcon } from "@hugeicons/core-free-icons";
+import { ThumbsDownIcon, ThumbsUpIcon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ADVANCED_FEATURE_EVENTS,
@@ -201,7 +201,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
   }, [completeSurvey, followUpSubmitted, response, submissionId, traceId]);
 
   return (
-    <div className={cn("!mt-4 rounded-md` py-2", className)}>
+    <div className={cn("!mt-1 py-1", className)}>
       <div className="flex items-center justify-start gap-3">
         <div className="flex items-center gap-1">
           <button
@@ -211,10 +211,10 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
             aria-label="Mark response as helpful"
             aria-pressed={response === "up"}
             className={cn(
-              "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors",
-              "hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60",
-              response === "up" &&
-                "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+              "inline-flex h-7 w-7 items-center justify-center rounded-lg text-chat-faint transition-colors",
+              "hover:bg-chat-raised hover:text-foreground disabled:cursor-default",
+              response === "up" && "bg-success/10 text-success",
+              response && response !== "up" && "opacity-40"
             )}
           >
             <HugeiconsIcon icon={ThumbsUpIcon} size={14} weight={response === "up" ? "fill" : "regular"} />
@@ -226,10 +226,10 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
             aria-label="Mark response as unhelpful"
             aria-pressed={response === "down"}
             className={cn(
-              "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors",
-              "hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60",
-              response === "down" &&
-                "border-red-500/40 bg-red-500/15 text-red-300"
+              "inline-flex h-7 w-7 items-center justify-center rounded-lg text-chat-faint transition-colors",
+              "hover:bg-chat-raised hover:text-foreground disabled:cursor-default",
+              response === "down" && "bg-destructive/10 text-destructive",
+              response && response !== "down" && "opacity-40"
             )}
           >
             <HugeiconsIcon icon={ThumbsDownIcon} size={14} weight={response === "down" ? "fill" : "regular"} />
@@ -238,25 +238,28 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
       </div>
 
       {response === "up" && (
-        <p className="mt-2 text-[11px] text-muted-foreground">
+        <p className="mt-1.5 text-xs text-chat-faint">
           Thanks for the feedback.
         </p>
       )}
 
       {response === "down" && !followUpSubmitted && (
-        <div className="mt-2 space-y-2">
+        <div className="mt-2 max-w-md space-y-2 rounded-[14px] border border-border bg-card p-3 shadow-chat">
+          <p className="text-[13px] font-medium leading-5 text-foreground">
+            What went wrong?
+          </p>
           <textarea
             value={followUpText}
             onChange={(event) => setFollowUpText(event.target.value)}
-            placeholder="What went wrong?"
-            className="w-full resize-y rounded-md border border-border/60 bg-background px-2 py-1.5 text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-accent"
+            placeholder="Tell us more"
+            className="min-h-16 w-full resize-y rounded-lg border border-border bg-chat-inset px-2.5 py-2 text-[13px] leading-5 text-foreground outline-none placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20"
             rows={3}
           />
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={skipFollowUp}
-              className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              className="h-[30px] rounded-lg px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-chat-raised hover:text-foreground"
             >
               Skip
             </button>
@@ -264,17 +267,16 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
               type="button"
               onClick={submitFollowUp}
               disabled={!followUpText.trim()}
-              className="inline-flex items-center gap-1 rounded-md border border-border/70 px-2 py-1 text-[11px] text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-[30px] rounded-lg bg-foreground px-3 text-[13px] font-medium text-background transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <HugeiconsIcon icon={Airplane01Icon} size={12} />
-              Send
+              Send feedback
             </button>
           </div>
         </div>
       )}
 
       {response === "down" && followUpSubmitted && (
-        <p className="mt-2 text-[11px] text-muted-foreground">
+        <p className="mt-1.5 text-xs text-chat-faint">
           Thanks for the details.
         </p>
       )}

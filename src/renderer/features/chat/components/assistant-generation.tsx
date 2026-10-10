@@ -25,7 +25,7 @@ import { ToolWorkRow } from "./tool-work-row";
 import type { Artifact, AssistantMessagePart, ChatMessage } from "./types";
 
 export const CHAT_MARKDOWN_CLASS =
-  "chat-markdown max-w-none space-y-0 text-[14px] leading-[22px] tracking-[-0.25px] text-foreground";
+  "chat-markdown max-w-none space-y-0 text-[14px] leading-[22px] text-foreground";
 
 type ArtifactRendererProps = Pick<
   Parameters<typeof ArtifactRenderer>[0],
@@ -62,7 +62,7 @@ export type AssistantGenerationMessage = Pick<
 export function ThinkingShimmer({ children }: { children: string }) {
   return (
     <div
-      className="thinking-shimmer inline-flex px-1.5 py-1 text-[14px] leading-5 tracking-[-0.25px]"
+      className="thinking-shimmer inline-flex min-h-[22px] items-center text-[13px] leading-5"
       role="status"
       aria-live="polite"
     >
@@ -78,19 +78,19 @@ function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
   const traces = summary.memory.traces.slice(0, 2);
 
   return (
-    <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+    <div className="rounded-[10px] border border-border bg-chat-inset px-3 py-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-foreground/80">
+        <span className="text-xs leading-4 text-chat-faint">
           Memory used
         </span>
-        <span className="text-[10px] text-muted-foreground">
+        <span className="text-xs tabular-nums text-chat-faint">
           max {summary.memory.maxScore.toFixed(2)}
         </span>
       </div>
       {memoryItems.length > 0 ? (
         <div className="mt-1.5 space-y-1">
           {memoryItems.map((item) => (
-            <div key={item.id} className="text-[11px] text-muted-foreground">
+            <div key={item.id} className="text-xs leading-5 text-muted-foreground">
               <span className="font-medium text-foreground/80">
                 {item.source}
               </span>{" "}
@@ -99,16 +99,16 @@ function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
           ))}
         </div>
       ) : (
-        <div className="mt-1.5 text-[11px] text-muted-foreground">
+        <div className="mt-1.5 text-xs text-chat-faint">
           No memory evidence matched.
         </div>
       )}
       {traces.length > 0 ? (
-        <div className="mt-2 space-y-1 border-t border-border/40 pt-2">
+        <div className="mt-2 space-y-1 border-t border-border pt-2">
           {traces.map((trace) => (
             <div
               key={trace.nodeId}
-              className="text-[10px] text-muted-foreground"
+              className="text-[11px] text-chat-faint"
             >
               <span className="font-medium text-foreground/80">Trace:</span>{" "}
               {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
@@ -271,6 +271,7 @@ export function AssistantGeneration({
 
   return (
     <div className={cn("min-w-0 w-full", hasConnectCard ? "space-y-6" : "space-y-2")}>
+      {toolGroup ? <ToolWorkRow group={toolGroup} /> : null}
       {showThinking ? <ThinkingShimmer>Thinking</ThinkingShimmer> : null}
       {reasoning ? (
         <ThinkingPanel
@@ -347,13 +348,13 @@ export function AssistantGeneration({
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="flex cursor-pointer items-center rounded-md p-1 text-muted-foreground transition-[color,transform] duration-150 ease-out hover:text-foreground focus-visible:text-foreground focus-visible:outline-none active:scale-[0.96]"
+              className="grid size-7 cursor-pointer place-items-center rounded-lg text-chat-faint transition-[color,background-color] duration-150 ease-out hover:bg-chat-raised hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               aria-label="Copy message"
             >
               <HugeiconsIcon icon={Copy01Icon} size={15} />
             </button>
             {copied || typeof message.timestamp === "number" ? (
-              <span className="px-1 font-mono text-[11px] leading-4 text-muted-foreground">
+              <span className="px-1 text-xs tabular-nums leading-4 text-chat-faint">
                 {copied
                   ? "Copied"
                   : typeof message.timestamp === "number"
@@ -365,14 +366,14 @@ export function AssistantGeneration({
         ) : null}
       </div>
 
-      {toolGroup ? (
-        <div className="space-y-1">
-          <ToolWorkRow group={toolGroup} />
-        </div>
-      ) : null}
-
       {message.error ? (
-        <p className="mt-2 text-xs text-red-400">{message.error}</p>
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-lg bg-destructive/10 px-2.5 py-2 text-[13px] leading-5 text-foreground"
+        >
+          <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-destructive" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{message.error}</span>
+        </p>
       ) : null}
 
       {showActions ? footer : null}

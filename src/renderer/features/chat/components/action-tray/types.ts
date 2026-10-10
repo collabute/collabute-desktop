@@ -376,21 +376,39 @@ export function getLatestPendingChatAction(
   return null;
 }
 
-export function shouldSuppressInlineChatActionArtifact(artifact: {
+/** Every action still waiting on the user, oldest first. */
+export function getPendingChatActions(
+  messages: MessageWithArtifacts[]
+): ChatAction[] {
+  const actions: ChatAction[] = [];
+  const seen = new Set<string>();
+  for (const message of messages) {
+    if (message.role !== "assistant" || !message.artifacts?.length) continue;
+    for (const artifact of message.artifacts) {
+      const action = toChatAction(artifact);
+      if (!action || seen.has(action.pendingId)) continue;
+      const state = (artifact.data as { confirmationState?: string } | undefined)
+        ?.confirmationState;
+      if (state && state !== "pending") continue;
+      seen.add(action.pendingId);
+      actions.push(action);
+    }
+  }
+  return actions;
+}
+
+/**
+ * Approvals used to be pulled out of the thread into a tray above the
+ * composer. They now stay inline where the agent proposed them (the composer
+ * only shows a pointer), so nothing is suppressed.
+ */
+export function shouldSuppressInlineChatActionArtifact(_artifact: {
   type: string;
   toolName: string;
   status?: Artifact["status"];
   data?: Artifact["data"];
 }): boolean {
-  return (
-    toChatAction({
-      id: "inline-chat-action",
-      type: artifact.type as Artifact["type"],
-      status: artifact.status ?? "complete",
-      toolName: artifact.toolName,
-      data: artifact.data,
-    }) !== null
-  );
+  return false;
 }
 
 const REVIEW_ARTIFACT_TYPES = new Set<string>([
