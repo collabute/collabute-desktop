@@ -299,6 +299,17 @@ export function ParticipantAvatarStack({
   );
 }
 
+/** Soft tints from the brand palette; ink stays dark on every one. */
+const LIBRARY_AVATAR_TINTS = ["#d8ccf7", "#cde9d6", "#f6e3c8", "#cfe0f2", "#f2d4df"];
+
+function libraryAvatarTint(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return LIBRARY_AVATAR_TINTS[Math.abs(hash) % LIBRARY_AVATAR_TINTS.length];
+}
+
 function LibraryParticipantAvatarStack({
   participants,
   totalCount,
@@ -338,7 +349,7 @@ function LibraryParticipantAvatarStack({
             className
           )}
         >
-          <span className="flex -space-x-2">
+          <span className="flex -space-x-1">
             {visibleParticipants.map((participant, index) => {
               const displayName = getDisplayName(participant, index + 1);
               return (
@@ -346,7 +357,7 @@ function LibraryParticipantAvatarStack({
                   key={getParticipantKey(participant, index)}
                   size={avatarSize}
                   className={cn(
-                    "ring-1 ring-border/90 bg-muted",
+                    "ring-2 ring-background",
                     size === "md" && "size-7",
                     size === "sm" && "size-6",
                     size === "xs" && "size-4"
@@ -359,7 +370,15 @@ function LibraryParticipantAvatarStack({
                     />
                   ) : null}
                   <AvatarFallback
-                    className={cn(size === "xs" ? "text-[8px]" : "text-[10px]")}
+                    className={cn(
+                      "font-semibold text-[#2b2333]",
+                      size === "xs" ? "text-[8px]" : "text-[9.5px]"
+                    )}
+                    style={{
+                      backgroundColor: libraryAvatarTint(
+                        participant.email ?? displayName
+                      ),
+                    }}
                   >
                     {getInitials(displayName)}
                   </AvatarFallback>
@@ -369,7 +388,7 @@ function LibraryParticipantAvatarStack({
             {hiddenCount > 0 ? (
               <span
                 className={cn(
-                  "relative inline-flex items-center justify-center rounded-full border border-border bg-muted text-[9px] font-medium leading-none text-muted-foreground ring-1 ring-border/90",
+                  "relative inline-flex items-center justify-center rounded-full bg-muted font-mono text-[9px] leading-none text-muted-foreground ring-2 ring-background",
                   size === "md" && "size-7",
                   size === "sm" && "size-6",
                   size === "xs" && "size-4"

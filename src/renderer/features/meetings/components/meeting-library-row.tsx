@@ -1,13 +1,11 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { HugeiconsIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
 import {
   Delete02Icon,
   EllipsisIcon,
   Folder01Icon,
-  TaskDaily02Icon,
   Video02Icon,
 } from "@hugeicons/core-free-icons";
 import { useRef, useState } from "react";
-import { DateBadge } from "@renderer/components/ui/date-badge";
 import {
   Popover,
   PopoverContent,
@@ -21,15 +19,19 @@ import {
   useToggleItemFolder,
 } from "@renderer/features/folders/hooks/use-folder-queries";
 import type { MeetingListItem } from "@shared/types";
-import { MeetingSharedByBadge } from "./meeting-shared-by-badge";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 
 export const MEETING_LIBRARY_GRID_CLASS =
-  "grid grid-cols-[40px_minmax(0,1fr)_112px_32px] items-center gap-x-8 gap-y-1 @[720px]/page:grid-cols-[40px_minmax(0,1fr)_128px_88px_minmax(120px,160px)_32px] @[980px]/page:grid-cols-[40px_minmax(180px,1.4fr)_140px_120px_88px_minmax(132px,168px)_32px]";
+  "grid grid-cols-[48px_minmax(0,1fr)_28px] items-center gap-x-5 @[720px]/page:grid-cols-[48px_minmax(0,1fr)_148px_132px_28px] @[980px]/page:grid-cols-[48px_minmax(200px,1fr)_140px_148px_56px_124px_28px]";
 
 interface MeetingLibraryRowProps {
   meeting: MeetingListItem;
   isTaskCountKnown?: boolean;
+  /** Softly highlight the row (the next upcoming meeting). */
+  highlighted?: boolean;
+  /** False for later rows on the same day, so the date reads once per day. */
+  showDate?: boolean;
+  nowMs?: number;
   onClick: () => void;
   onDelete?: () => void;
 }
@@ -40,15 +42,15 @@ export function MeetingLibraryGridHeader() {
       aria-hidden="true"
       className={cn(
         MEETING_LIBRARY_GRID_CLASS,
-        "mb-2 px-2 text-[12px] font-medium uppercase tracking-wide text-muted-foreground"
+        "text-eyebrow border-b border-border px-3 pb-2.5 text-[10px]"
       )}
     >
       <span />
       <span>Meeting</span>
-      <span>People</span>
+      <span className="hidden @[720px]/page:block">People</span>
       <span className="hidden @[980px]/page:block">Source</span>
-      <span className="hidden @[720px]/page:block">Tasks</span>
-      <span className="hidden @[720px]/page:block">Shared</span>
+      <span className="hidden @[980px]/page:block">Length</span>
+      <span className="hidden @[720px]/page:block">Outcome</span>
       <span />
     </div>
   );
@@ -57,6 +59,9 @@ export function MeetingLibraryGridHeader() {
 export function MeetingLibraryRow({
   meeting,
   isTaskCountKnown = true,
+  highlighted = false,
+  showDate = true,
+  nowMs,
   onClick,
   onDelete,
 }: MeetingLibraryRowProps) {
@@ -73,9 +78,6 @@ export function MeetingLibraryRow({
 
   const meetingDate =
     meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
-  const startTimeLabel = formatMeetingTime(
-    meeting.actualStart || meeting.scheduledStart
-  );
   const duration = formatDuration(meeting.actualStart, meeting.actualEnd);
   const participantPreview = meeting.participantsPreview ?? [];
   const sourceLabel = formatMeetingSource(meeting.source);
@@ -115,38 +117,26 @@ export function MeetingLibraryRow({
       }}
       className={cn(
         MEETING_LIBRARY_GRID_CLASS,
-        "group rounded-lg p-2 text-left card-glass-hover cursor-pointer outline-none focus-visible:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring/50"
+        "group relative cursor-pointer border-b border-border px-3 py-3 text-left outline-none transition-colors duration-[var(--motion-fast)] last:border-b-0 hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:ring-1 focus-visible:ring-ring/50",
+        highlighted &&
+          "rounded-[14px] border-b-transparent bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_11%,transparent),transparent_70%)] hover:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_15%,transparent),transparent_70%)]"
       )}
     >
-      <DateBadge date={meetingDate} className="rounded-[4px]" />
+      {showDate ? <MeetingDateMark date={meetingDate} /> : <span />}
 
       <div className="min-w-0">
-        <h3 className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground">
-          <span className="truncate">{meeting.title ?? "Untitled Meeting"}</span>
-          {meeting.prep ? (
-            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Prep
-            </span>
-          ) : null}
+        <h3 className="truncate text-[14px] font-medium leading-5 tracking-[-0.005em] text-foreground">
+          {meeting.title?.trim() || "Untitled meeting"}
         </h3>
-        <div className="mt-0.5 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-[12px] text-muted-foreground">
-          {startTimeLabel ? <span>{startTimeLabel}</span> : null}
-          {duration ? (
-            <span className="shrink-0">
-              {startTimeLabel ? `· ${duration}` : duration}
-            </span>
-          ) : null}
-          <span className="truncate @[980px]/page:hidden">
-            {(startTimeLabel || duration) && "· "}
-            {sourceLabel}
-          </span>
-          <span className="shrink-0 @[720px]/page:hidden">
-            · {formatCompactMeta(meeting, isTaskCountKnown)}
-          </span>
-        </div>
+        <MeetingStatusLine
+          meeting={meeting}
+          nowMs={nowMs}
+          isTaskCountKnown={isTaskCountKnown}
+          sourceLabel={sourceLabel}
+        />
       </div>
 
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="hidden min-w-0 items-center gap-2 @[720px]/page:flex">
         {meeting.participantCount > 0 && participantPreview.length > 0 ? (
           <ParticipantAvatarStack
             participants={participantPreview}
@@ -156,32 +146,30 @@ export function MeetingLibraryRow({
             variant="library"
           />
         ) : null}
-        <span
-          className={cn(
-            "truncate text-[12px] text-muted-foreground",
-            meeting.participantCount === 0 && "italic text-muted-foreground"
-          )}
-        >
+        <span className="truncate text-[12.5px] text-muted-foreground">
           {meeting.participantCount === 0
-            ? "None"
-            : `${meeting.participantCount} ${meeting.participantCount === 1 ? "person" : "people"}`}
+            ? "Just you"
+            : participantPreview.length > 0
+              ? null
+              : pluralize(meeting.participantCount, "person", "people")}
         </span>
       </div>
 
-      <div className="hidden min-w-0 items-center gap-2 text-[12px] text-muted-foreground @[980px]/page:flex">
+      <div className="hidden min-w-0 items-center gap-2 text-[12.5px] text-muted-foreground @[980px]/page:flex">
         <MeetingSourceIcon source={meeting.source} />
         <span className="truncate">{sourceLabel}</span>
       </div>
 
-      <div className="hidden min-w-0 items-center @[720px]/page:flex">
-        <TaskOutcome
-          taskCount={meeting.taskCount}
-          isTaskCountKnown={isTaskCountKnown}
-        />
+      <div className="hidden font-mono text-xs tabular-nums text-muted-foreground @[980px]/page:block">
+        {duration || "—"}
       </div>
 
       <div className="hidden min-w-0 items-center @[720px]/page:flex">
-        <MeetingSharedByBadge meeting={meeting} className="max-w-full" />
+        <TaskOutcome
+          status={meeting.status}
+          taskCount={meeting.taskCount}
+          isTaskCountKnown={isTaskCountKnown}
+        />
       </div>
 
       <div className="flex justify-end">
@@ -263,41 +251,174 @@ export function MeetingLibraryRow({
   );
 }
 
-function TaskOutcome({
-  taskCount,
-  isTaskCountKnown,
-}: {
-  taskCount: number;
-  isTaskCountKnown: boolean;
-}) {
-  if (!isTaskCountKnown) {
-    return <span className="text-[12px] text-muted-foreground">— tasks</span>;
-  }
+const WEEKDAY = new Intl.DateTimeFormat([], { weekday: "short" });
 
-  if (taskCount === 0) {
-    return <span className="text-[12px] text-muted-foreground">0 tasks</span>;
-  }
-
+/** Weekday over a serif day number — the calendar page, not a badge. */
+function MeetingDateMark({ date }: { date: string }) {
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return <span />;
   return (
-    <span className="inline-flex items-center gap-1 text-[12px] font-medium text-foreground">
-      <HugeiconsIcon icon={TaskDaily02Icon} className="h-3 w-3 shrink-0" />
-      {pluralize(taskCount, "task")}
+    <span className="flex flex-col leading-none" aria-hidden="true">
+      <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+        {WEEKDAY.format(parsed)}
+      </span>
+      <span className="font-display mt-1 text-[22px] leading-none tracking-[-0.02em] text-foreground">
+        {parsed.getDate()}
+      </span>
     </span>
   );
 }
 
-function formatCompactMeta(
-  meeting: MeetingListItem,
-  isTaskCountKnown: boolean
-): string {
-  const parts: string[] = [];
-  if (meeting.viewerAccess.kind !== "participant") parts.push("Shared");
-  if (!isTaskCountKnown) {
-    parts.push("— tasks");
-  } else {
-    parts.push(pluralize(meeting.taskCount, "task"));
+function MeetingStatusLine({
+  meeting,
+  nowMs,
+  isTaskCountKnown,
+  sourceLabel,
+}: {
+  meeting: MeetingListItem;
+  nowMs?: number;
+  isTaskCountKnown: boolean;
+  sourceLabel: string;
+}) {
+  const time = formatMeetingTime(meeting.actualStart || meeting.scheduledStart);
+  const parts: React.ReactNode[] = [];
+
+  if (meeting.status === "IN_PROGRESS") {
+    parts.push(
+      <span key="live" className="flex items-center gap-1.5 text-foreground">
+        <span
+          className="size-1.5 rounded-full bg-recording"
+          aria-hidden="true"
+        />
+        Live now
+      </span>
+    );
+  } else if (meeting.status === "PROCESSING") {
+    parts.push(
+      <span key="processing" className="flex items-center gap-1.5">
+        <SpinnerGapIcon
+          className="size-3 animate-spin"
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
+        Writing up the notes
+      </span>
+    );
+  } else if (meeting.status === "FAILED") {
+    parts.push(
+      <span key="failed" className="text-destructive">
+        Couldn't process
+      </span>
+    );
+  } else if (time) {
+    parts.push(<span key="time">{time}</span>);
   }
-  return parts.join(" · ");
+
+  if (meeting.status === "SCHEDULED") {
+    const startsIn = formatStartsIn(meeting.scheduledStart, nowMs);
+    if (startsIn) parts.push(<span key="in">{startsIn}</span>);
+  }
+
+  if (meeting.prep) {
+    parts.push(
+      <span key="prep" className="text-lavender">
+        Prep is ready
+      </span>
+    );
+  }
+
+  if (meeting.viewerAccess.kind !== "participant") {
+    const sharer =
+      meeting.viewerAccess.sharedBy?.name?.trim() ||
+      meeting.viewerAccess.sharedBy?.email?.trim();
+    parts.push(
+      <span key="shared" className="truncate text-lavender">
+        {sharer ? `Shared by ${sharer}` : "Shared with you"}
+      </span>
+    );
+  }
+
+  // Narrow rows have no columns, so carry the essentials here.
+  const compact = [
+    sourceLabel,
+    isTaskCountKnown && meeting.taskCount > 0
+      ? `${meeting.taskCount} to review`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12px] leading-[18px] text-muted-foreground">
+      {parts.map((part, index) => (
+        <span key={index} className="flex min-w-0 items-center gap-1.5">
+          {index > 0 ? (
+            <span aria-hidden="true" className="text-muted-foreground/50">
+              ·
+            </span>
+          ) : null}
+          {part}
+        </span>
+      ))}
+      <span className="flex shrink-0 items-center gap-1.5 @[720px]/page:hidden">
+        {parts.length > 0 ? (
+          <span aria-hidden="true" className="text-muted-foreground/50">
+            ·
+          </span>
+        ) : null}
+        {compact}
+      </span>
+    </div>
+  );
+}
+
+function TaskOutcome({
+  status,
+  taskCount,
+  isTaskCountKnown,
+}: {
+  status: MeetingListItem["status"];
+  taskCount: number;
+  isTaskCountKnown: boolean;
+}) {
+  if (
+    status === "SCHEDULED" ||
+    status === "IN_PROGRESS" ||
+    status === "PROCESSING" ||
+    status === "FAILED"
+  ) {
+    return <span className="text-[12.5px] text-muted-foreground/70">—</span>;
+  }
+
+  if (!isTaskCountKnown) {
+    return <span className="text-[12.5px] text-muted-foreground/70">—</span>;
+  }
+
+  if (taskCount === 0) {
+    return (
+      <span className="text-[12.5px] text-muted-foreground">All clear</span>
+    );
+  }
+
+  return (
+    <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-foreground">
+      <span className="size-1.5 rounded-full bg-lavender" aria-hidden="true" />
+      {taskCount} to review
+    </span>
+  );
+}
+
+function formatStartsIn(start: string | null, nowMs?: number): string | null {
+  if (!start || nowMs === undefined) return null;
+  const minutes = Math.round((Date.parse(start) - nowMs) / 60000);
+  if (!Number.isFinite(minutes) || minutes < 1) return null;
+  if (minutes < 60) return `in ${minutes}m`;
+  if (minutes < 24 * 60) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest ? `in ${hours}h ${rest}m` : `in ${hours}h`;
+  }
+  return null;
 }
 
 function formatMeetingSource(source: MeetingListItem["source"]): string {
@@ -309,25 +430,29 @@ function formatMeetingSource(source: MeetingListItem["source"]): string {
 function MeetingSourceIcon({ source }: { source: MeetingListItem["source"] }) {
   if (source === "GOOGLE_MEET" || source === "ZOOM") {
     return (
-      <img
-        src={
-          source === "GOOGLE_MEET"
-            ? "/google-meet-logo.svg"
-            : "/zoom-meeting-logo.svg"
-        }
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        className="h-3.5 w-3.5 shrink-0 object-contain"
-      />
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-[#f6f3f8] ring-1 ring-black/5">
+        <img
+          src={
+            source === "GOOGLE_MEET"
+              ? "/google-meet-logo.svg"
+              : "/zoom-meeting-logo.svg"
+          }
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="h-3.5 w-3.5 shrink-0 object-contain"
+        />
+      </span>
     );
   }
 
   return (
-    <HugeiconsIcon
-      icon={Video02Icon}
-      className="h-3.5 w-3.5 shrink-0 opacity-60"
-    />
+    <span className="flex size-6 shrink-0 items-center justify-center rounded-[7px] border border-border bg-muted/70">
+      <HugeiconsIcon
+        icon={Video02Icon}
+        className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+      />
+    </span>
   );
 }
 
@@ -350,12 +475,12 @@ function formatDuration(
 function formatMeetingTime(dateStr: string | null): string {
   if (!dateStr) return "";
 
-  return new Date(dateStr).toLocaleTimeString("en-US", {
+  return new Date(dateStr).toLocaleTimeString([], {
     hour: "numeric",
     minute: "2-digit",
   });
 }
 
-function pluralize(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+function pluralize(count: number, noun: string, plural = `${noun}s`): string {
+  return `${count} ${count === 1 ? noun : plural}`;
 }

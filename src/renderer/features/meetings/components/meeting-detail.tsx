@@ -1,14 +1,11 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  Calendar01Icon,
   Delete02Icon,
   File01Icon,
-  Home01Icon,
   LayoutGridIcon,
   Refresh01Icon,
   LinerIcon,
   SquareArrowUp01Icon,
-  SparklesIcon,
   User02Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
@@ -16,7 +13,6 @@ import { flushSync } from "react-dom";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
-import { useTheme } from "@renderer/lib/theme/theme-provider";
 import { cn } from "@renderer/lib/utils";
 import {
   buildTranscriptFocusFromSuggestion,
@@ -25,7 +21,6 @@ import {
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { Tabs } from "@renderer/components/ui/tabs";
 import { MeetingRoutineOffer } from "@renderer/features/meetings/components/meeting-routine-offer";
-import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
@@ -219,7 +214,7 @@ const MEETING_DETAIL_VIEWPORT_CLASS =
 const MEETING_DETAIL_PANEL_CLASS = "flex h-full min-h-0 w-full flex-col";
 const MEETING_DETAIL_SHELL_CLASS = "w-full";
 const MEETING_DETAIL_CONTENT_CLASS = "w-full";
-const MEETING_DETAIL_READING_CLASS = "w-full max-w-[75rem]";
+const MEETING_DETAIL_READING_CLASS = "w-full max-w-[46rem]";
 
 interface MeetingDetailProps {
   meetingId: string;
@@ -299,7 +294,6 @@ export const MeetingDetail = memo(
       useMeetingTranscript(meetingId, meeting);
     const liveSegments = useLiveMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
-    const { resolvedTheme } = useTheme();
     const [askQuote, setAskQuote] = useState({ text: "", nonce: 0 });
     const [askMeetingId, setAskMeetingId] = useState(meetingId);
     if (askMeetingId !== meetingId) {
@@ -2005,20 +1999,20 @@ export const MeetingDetail = memo(
                   <div className="flex items-start justify-between gap-6">
                     <div className="min-w-0 flex-1">
                       <h1
-                        className="text-xl font-semibold text-foreground leading-tight min-w-0 truncate"
+                        className="font-display line-clamp-2 min-w-0 max-w-[48rem] text-[34px] leading-[1.06] tracking-[-0.028em] text-foreground xl:text-[40px]"
                         style={{ textWrap: "balance" }}
                       >
-                        {meeting.title ?? "Untitled Meeting"}
+                        {meeting.title ?? "Untitled meeting"}
                       </h1>
                       {meeting.mode === "MEETING_ROOM" && (
                         <span
-                          className="shrink-0 inline-flex items-center rounded-md border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                          className="mt-3 inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-[11px] font-medium text-muted-foreground"
                           title="Single-device room mode — speaker labels are not assigned."
                         >
                           Meeting Room
                         </span>
                       )}
-                      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
                         <MeetingDetailTabInlineMeta
                           formattedDate={formattedDate}
                           formattedTime={formattedTime}
@@ -2032,19 +2026,20 @@ export const MeetingDetail = memo(
                       </div>
 
                       {(meeting.qualityScore || sharedByLabel) && (
-                        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                           {meeting.qualityScore && (
                             <MeetingQualityIndicator
                               score={meeting.qualityScore}
                             />
                           )}
                           {sharedByLabel && (
-                            <Badge
-                              variant="outline"
-                              className="rounded-full border-accent/30 bg-accent/5 text-accent"
-                            >
+                            <span className="inline-flex items-center gap-1.5 text-lavender">
+                              <span
+                                className="size-1.5 rounded-full bg-lavender"
+                                aria-hidden="true"
+                              />
                               Shared by {sharedByLabel}
-                            </Badge>
+                            </span>
                           )}
                         </div>
                       )}
@@ -2103,13 +2098,12 @@ export const MeetingDetail = memo(
                         }
                         aria-haspopup="listbox"
                         className={cn(
-                          "inline-flex items-center rounded-full",
-                          "bg-muted/60 hover:bg-muted",
-                          "transition-all duration-150",
-                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                          "inline-flex h-8 items-center rounded-full border border-border",
+                          "transition-colors duration-[var(--motion-fast)] hover:border-foreground/25 hover:bg-foreground/[0.03]",
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                           isInFolder
-                            ? "h-7 max-w-44 gap-1.5 px-2.5 text-xs font-medium text-muted-foreground"
-                            : "h-7 w-7 justify-center text-accent hover:text-accent/90"
+                            ? "max-w-44 gap-1.5 px-3 text-xs font-medium text-muted-foreground"
+                            : "w-8 justify-center text-muted-foreground hover:text-foreground"
                         )}
                         style={
                           isInFolder && firstFolder
@@ -2132,7 +2126,7 @@ export const MeetingDetail = memo(
                           onClick={() => setShowDeleteDialog(true)}
                           aria-label="Delete meeting"
                           title="Delete meeting"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
                         >
                           <HugeiconsIcon
                             icon={Delete02Icon}
@@ -2170,7 +2164,7 @@ export const MeetingDetail = memo(
                 />
 
                 {/* Section navigation occupies its own row below the meeting header. */}
-                <div className="mb-10 mt-10">
+                <div className="mb-9 mt-8">
                   <div className="min-w-0">
                     <Tabs
                       tabs={[
@@ -2179,42 +2173,18 @@ export const MeetingDetail = memo(
                               {
                                 id: "overview" as const,
                                 label: "Overview",
-                                icon: (
-                                  <HugeiconsIcon
-                                    icon={LayoutGridIcon}
-                                    weight="fill"
-                                    className="w-4 h-4"
-                                    aria-hidden="true"
-                                  />
-                                ),
                               },
                             ]
                           : []),
                         {
                           id: "notes" as const,
                           label: "Notes",
-                          icon: (
-                            <HugeiconsIcon
-                              icon={Home01Icon}
-                              weight="fill"
-                              className="w-4 h-4"
-                              aria-hidden="true"
-                            />
-                          ),
                         },
                         ...(showAiTab
                           ? [
                               {
                                 id: "ai" as const,
-                                label: "AI",
-                                icon: (
-                                  <HugeiconsIcon
-                                    icon={SparklesIcon}
-                                    weight="fill"
-                                    className="w-4 h-4"
-                                    aria-hidden="true"
-                                  />
-                                ),
+                                label: "Ask",
                               },
                             ]
                           : []),
@@ -2223,14 +2193,6 @@ export const MeetingDetail = memo(
                               {
                                 id: "transcript" as const,
                                 label: "Transcript",
-                                icon: (
-                                  <HugeiconsIcon
-                                    icon={File01Icon}
-                                    weight="fill"
-                                    className="w-4 h-4"
-                                    aria-hidden="true"
-                                  />
-                                ),
                               },
                             ]
                           : []),
@@ -2282,15 +2244,16 @@ export const MeetingDetail = memo(
                       }}
                       ariaLabel="Meeting sections"
                       className="w-max [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                      variant="pill"
                       showTrack={false}
                     />
                   </div>
 
                   {/* Processing progress bar */}
                   {meeting.status === "PROCESSING" && (
-                    <div className="mt-3 h-1 w-full rounded-full bg-muted/40 overflow-hidden">
+                    <div className="mt-4 h-px w-full overflow-hidden rounded-full bg-border">
                       <motion.div
-                        className="h-full rounded-full bg-gradient-to-r from-primary/60 via-primary to-primary/60"
+                        className="h-full rounded-full bg-gradient-to-r from-transparent via-accent to-transparent"
                         initial={{ x: "-100%" }}
                         animate={{ x: "100%" }}
                         transition={{
@@ -2336,6 +2299,7 @@ export const MeetingDetail = memo(
                     {activeTab === "overview" && (
                       <div className="space-y-5">
                         <div className={MEETING_DETAIL_READING_CLASS}>
+                          <h2 className="text-eyebrow mb-4">The short version</h2>
                           <MeetingPrepGoalRecap
                             meetingId={meetingId}
                             calendarEventId={
@@ -2347,7 +2311,7 @@ export const MeetingDetail = memo(
                           {overviewPresentation === "streaming-brief" &&
                           displayBrief ? (
                             <>
-                              <article className={cn("prose prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed", resolvedTheme === "dark" && "prose-invert")}>
+                              <article className="meeting-brief">
                                 <Streamdown
                                   mode="streaming"
                                   plugins={{ code }}
@@ -2426,7 +2390,7 @@ export const MeetingDetail = memo(
                             )
                           ) : displayBrief ? (
                             <>
-                              <article className={cn("prose prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed", resolvedTheme === "dark" && "prose-invert")}>
+                              <article className="meeting-brief">
                                 <Streamdown
                                   mode={
                                     isOverviewStreaming ? "streaming" : "static"
@@ -2526,11 +2490,14 @@ export const MeetingDetail = memo(
                                 onRetryFailed={handleRetryFailed}
                               />
                             ) : (
-                              <div className="py-4 text-center">
-                                <p className="text-sm text-muted-foreground mb-4">
-                                  Ask about this meeting
+                              <div className="py-10 text-center">
+                                <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
+                                  Ask about <em className="font-light">this meeting.</em>
                                 </p>
-                                <div className="flex flex-wrap justify-center gap-2">
+                                <p className="mt-2 text-[13px] text-muted-foreground">
+                                  Answers come from what was actually said.
+                                </p>
+                                <div className="mt-5 flex flex-wrap justify-center gap-2">
                                   {[
                                     "What were the main decisions?",
                                     "Summarize the action items",
@@ -2540,7 +2507,7 @@ export const MeetingDetail = memo(
                                       key={suggestion}
                                       type="button"
                                       onClick={() => handleSend(suggestion)}
-                                      className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors border border-border/40"
+                                      className="h-8 rounded-full border border-border px-3.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/25 hover:bg-foreground/[0.03]"
                                     >
                                       {suggestion}
                                     </button>
@@ -2864,58 +2831,54 @@ function MeetingDetailTabInlineMeta({
   onJoinMeeting: () => void;
   transcriptStats: TranscriptDisplayStats | null;
 }) {
-  const chipTextClass = "text-[10px] font-medium leading-none";
-  const chipShellClass = cn(
-    "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-muted/40 px-2",
-    chipTextClass
-  );
+  const stats = [
+    transcriptStats?.wordCount != null
+      ? `${transcriptStats.wordCount.toLocaleString()} words`
+      : null,
+    transcriptStats != null && transcriptStats.speakerCount > 0
+      ? `${transcriptStats.speakerCount} ${transcriptStats.speakerCount === 1 ? "speaker" : "speakers"}`
+      : null,
+    !duration && transcriptStats?.durationSeconds != null
+      ? formatTranscriptTimestamp(transcriptStats.durationSeconds)
+      : null,
+  ].filter(Boolean);
+  const when = [formattedDate, formattedTime, duration].filter(Boolean);
 
   return (
     <>
-      {formattedDate && (
-        <span
-          className={cn(
-            chipShellClass,
-            "max-w-[10rem] gap-1 text-foreground xl:max-w-[14rem]"
-          )}
-        >
-          <HugeiconsIcon
-            icon={Calendar01Icon}
-            weight="fill"
-            className="size-3 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <span className="truncate">
-            {formattedDate}
-            {formattedTime ? ` · ${formattedTime}` : ""}
-            {duration ? ` · ${duration}` : ""}
-          </span>
+      {when.length > 0 && (
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          {when.join(" · ")}
         </span>
       )}
 
       {participantCount > 0 && (
-        <span
-          className={cn(chipShellClass, "gap-1.5 text-foreground xl:gap-2")}
-        >
+        <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
           {participantPreview.length > 0 ? (
             <ParticipantAvatarStack
               participants={participantPreview}
               totalCount={participantCount}
               size="sm"
-              maxVisible={3}
-              tooltipPlacement="top"
+              maxVisible={4}
+              variant="library"
             />
           ) : (
             <HugeiconsIcon
               icon={User02Icon}
               weight="fill"
-              className="size-3 shrink-0 text-muted-foreground"
+              className="size-3 shrink-0"
               aria-hidden="true"
             />
           )}
           <span>
-            {participantCount} participant{participantCount === 1 ? "" : "s"}
+            {participantCount} {participantCount === 1 ? "person" : "people"}
           </span>
+        </span>
+      )}
+
+      {stats.length > 0 && (
+        <span className="text-xs text-muted-foreground/80">
+          {stats.join(" · ")}
         </span>
       )}
 
@@ -2925,10 +2888,7 @@ function MeetingDetailTabInlineMeta({
           variant="outline"
           size="sm"
           onClick={onJoinMeeting}
-          className={cn(
-            "h-6 shrink-0 rounded-full border-accent/30 bg-accent/5 px-2.5 text-accent hover:bg-accent/10 hover:text-accent",
-            chipTextClass
-          )}
+          className="h-7 shrink-0 gap-1.5 rounded-full border-accent/40 bg-accent/10 px-3 text-xs font-medium text-lavender hover:bg-accent/15 hover:text-lavender"
         >
           <HugeiconsIcon
             icon={SquareArrowUp01Icon}
@@ -2937,38 +2897,6 @@ function MeetingDetailTabInlineMeta({
           />
           <span>Join</span>
         </Button>
-      )}
-
-      {transcriptStats?.wordCount != null && (
-        <span
-          className={cn(
-            chipShellClass,
-            "border border-border/80 uppercase tracking-wider text-muted-foreground"
-          )}
-        >
-          {transcriptStats.wordCount.toLocaleString()} words
-        </span>
-      )}
-      {transcriptStats?.durationSeconds != null && (
-        <span
-          className={cn(
-            chipShellClass,
-            "border border-border/80 font-mono uppercase tracking-wider tabular-nums text-muted-foreground"
-          )}
-        >
-          {formatTranscriptTimestamp(transcriptStats.durationSeconds)} duration
-        </span>
-      )}
-      {transcriptStats != null && transcriptStats.speakerCount > 0 && (
-        <span
-          className={cn(
-            chipShellClass,
-            "border border-border/80 uppercase tracking-wider text-muted-foreground"
-          )}
-        >
-          {transcriptStats.speakerCount} speaker
-          {transcriptStats.speakerCount === 1 ? "" : "s"}
-        </span>
       )}
     </>
   );
@@ -2982,18 +2910,18 @@ function MeetingQualityIndicator({
   const config = {
     productive: {
       label: "Productive",
-      color: "text-emerald-400",
-      dot: "bg-emerald-400",
+      color: "text-success",
+      dot: "bg-success",
     },
     moderate: {
       label: "Moderate",
-      color: "text-amber-400",
-      dot: "bg-amber-400",
+      color: "text-warning",
+      dot: "bg-warning",
     },
     "needs-attention": {
-      label: "Needs Attention",
-      color: "text-red-400",
-      dot: "bg-red-400",
+      label: "Needs attention",
+      color: "text-destructive",
+      dot: "bg-destructive",
     },
   }[score];
 

@@ -1,24 +1,23 @@
 /** Shared speaker color palette and utilities for transcript views */
 
+// Brand-tuned speaker tones; each token has a dark and a light value in index.css.
 const SPEAKER_IDENTIFIER_COLORS = [
-  { text: "text-sky-400", dot: "bg-sky-400" },
-  { text: "text-emerald-400", dot: "bg-emerald-400" },
-  { text: "text-violet-400", dot: "bg-violet-400" },
-  { text: "text-rose-400", dot: "bg-rose-400" },
-  { text: "text-cyan-400", dot: "bg-cyan-400" },
-  { text: "text-orange-400", dot: "bg-orange-400" },
-  { text: "text-fuchsia-400", dot: "bg-fuchsia-400" },
-  { text: "text-lime-400", dot: "bg-lime-400" },
-  { text: "text-indigo-400", dot: "bg-indigo-400" },
-  { text: "text-pink-400", dot: "bg-pink-400" },
+  { text: "text-[var(--speaker-1)]", dot: "bg-[var(--speaker-1)]" },
+  { text: "text-[var(--speaker-2)]", dot: "bg-[var(--speaker-2)]" },
+  { text: "text-[var(--speaker-3)]", dot: "bg-[var(--speaker-3)]" },
+  { text: "text-[var(--speaker-4)]", dot: "bg-[var(--speaker-4)]" },
+  { text: "text-[var(--speaker-5)]", dot: "bg-[var(--speaker-5)]" },
+  { text: "text-[var(--speaker-6)]", dot: "bg-[var(--speaker-6)]" },
+  { text: "text-[var(--speaker-7)]", dot: "bg-[var(--speaker-7)]" },
+  { text: "text-[var(--speaker-8)]", dot: "bg-[var(--speaker-8)]" },
 ] as const;
 
 const SPEAKER_COLORS = SPEAKER_IDENTIFIER_COLORS.map((entry) => entry.text);
 
 /** Color for the current user ("You" / "me") */
 const SELF_IDENTIFIER = {
-  text: "text-amber-400",
-  dot: "bg-amber-400",
+  text: "text-[var(--speaker-self)]",
+  dot: "bg-[var(--speaker-self)]",
 } as const;
 
 const SELF_COLOR = SELF_IDENTIFIER.text;

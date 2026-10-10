@@ -1,9 +1,15 @@
 import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
+import {
+  Cancel01Icon,
+  SlidersHorizontalIcon,
+} from "@hugeicons/core-free-icons";
 import type { RefObject } from "react";
 import { cn } from "@renderer/lib/utils";
-import { Button } from "@renderer/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@renderer/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@renderer/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -28,8 +34,6 @@ interface MeetingsListControlsProps {
   participantOptions: MeetingFilterOption[];
   localSearch: string;
   onLocalSearchChange: (value: string) => void;
-  isSearchExpanded: boolean;
-  onSearchExpandedChange: (expanded: boolean) => void;
   searchInputRef: RefObject<HTMLInputElement>;
 }
 
@@ -64,6 +68,13 @@ const TASK_OPTIONS: { value: MeetingTaskFilter; label: string }[] = [
   { value: "without_tasks", label: "Without tasks" },
 ];
 
+/** Pill chip shared by the quick filters, sort and filter triggers. */
+const CHIP_CLASS =
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-medium outline-none transition-colors duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring/50";
+const CHIP_IDLE =
+  "border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground";
+const CHIP_ACTIVE = "border-transparent bg-primary text-primary-foreground";
+
 function toggleInList(values: string[], value: string): string[] {
   if (values.includes(value)) return values.filter((item) => item !== value);
   return [...values, value];
@@ -85,19 +96,21 @@ function CheckboxRow({
   return (
     <label
       htmlFor={id}
-      className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted"
+      className="flex cursor-pointer items-center justify-between rounded-[8px] px-2 py-1.5 hover:bg-muted"
     >
       <span className="text-xs text-foreground">{label}</span>
       <span className="ml-3 flex items-center gap-2">
         {typeof count === "number" && (
-          <span className="text-[10px] text-muted-foreground">{count}</span>
+          <span className="font-mono text-[10.5px] text-muted-foreground">
+            {count}
+          </span>
         )}
         <input
           id={id}
           type="checkbox"
           checked={checked}
           onChange={onChange}
-          className="h-3.5 w-3.5 rounded border-border bg-transparent"
+          className="h-3.5 w-3.5 rounded border-border bg-transparent accent-[var(--accent)]"
         />
       </span>
     </label>
@@ -120,8 +133,6 @@ export function MeetingsListControls({
   participantOptions,
   localSearch,
   onLocalSearchChange,
-  isSearchExpanded,
-  onSearchExpandedChange,
   searchInputRef,
 }: MeetingsListControlsProps) {
   const activeFilterCount = countActiveFilters(filters);
@@ -129,259 +140,219 @@ export function MeetingsListControls({
   const isWithTasksActive = filters.task === "with_tasks";
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="default"
-          onClick={() =>
-            onFiltersChange({
-              ...filters,
-              date: isTodayActive ? "all" : "today",
-            })
-          }
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() =>
+          onFiltersChange({
+            ...filters,
+            date: isTodayActive ? "all" : "today",
+          })
+        }
+        className={cn(CHIP_CLASS, isTodayActive ? CHIP_ACTIVE : CHIP_IDLE)}
+        aria-label="Filter meetings for today"
+        aria-pressed={isTodayActive}
+      >
+        Today
+      </button>
+
+      <button
+        type="button"
+        onClick={() =>
+          onFiltersChange({
+            ...filters,
+            task: isWithTasksActive ? "all" : "with_tasks",
+          })
+        }
+        className={cn(CHIP_CLASS, isWithTasksActive ? CHIP_ACTIVE : CHIP_IDLE)}
+        aria-label="Filter meetings with tasks"
+        aria-pressed={isWithTasksActive}
+      >
+        With tasks
+      </button>
+
+      <Select
+        value={sort}
+        onValueChange={(value) => onSortChange(value as MeetingSortOption)}
+      >
+        <SelectTrigger
+          aria-label="Sort meetings"
           className={cn(
-            "transition-colors",
-            isTodayActive
-              ? "border-primary/40 bg-primary/10 text-primary"
-              : "text-muted-foreground"
+            CHIP_CLASS,
+            CHIP_IDLE,
+            "w-auto justify-start gap-1.5 bg-transparent py-0 pr-2.5 text-foreground"
           )}
-          aria-label="Filter meetings for today"
-          aria-pressed={isTodayActive}
         >
-          Today
-        </Button>
+          <span className="text-muted-foreground">Sort</span>
+          <SelectValue placeholder="Smart" />
+        </SelectTrigger>
+        <SelectContent align="start">
+          {SORT_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="default"
-          onClick={() =>
-            onFiltersChange({
-              ...filters,
-              task: isWithTasksActive ? "all" : "with_tasks",
-            })
-          }
-          className={cn(
-            "transition-colors",
-            isWithTasksActive
-              ? "border-primary/40 bg-primary/10 text-primary"
-              : "text-muted-foreground"
-          )}
-          aria-label="Filter meetings with tasks"
-          aria-pressed={isWithTasksActive}
-        >
-          With tasks
-        </Button>
-
-        <div className="w-[118px]">
-          <Select
-            value={sort}
-            onValueChange={(value) => onSortChange(value as MeetingSortOption)}
-          >
-            <SelectTrigger aria-label="Sort meetings">
-              <SelectValue placeholder="Sort" />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {SORT_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="default"
-              aria-label="Meeting filters"
-              className="gap-1"
-            >
-              <HugeiconsIcon icon={SlidersHorizontalIcon} size={12} />
-              Filters
-              {activeFilterCount > 0 && (
-                <span className="ml-0.5 rounded-full bg-muted px-1.5 py-0 text-[10px]">
-                  {activeFilterCount}
-                </span>
-              )}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-[360px] p-3">
-            <div className="space-y-3">
-              <section className="grid grid-cols-2 gap-2">
-                <div>
-                  <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-                    Date
-                  </p>
-                  <Select
-                    value={filters.date}
-                    onValueChange={(value) =>
-                      onFiltersChange({
-                        ...filters,
-                        date: value as MeetingDateFilter,
-                      })
-                    }
-                  >
-                    <SelectTrigger aria-label="Date filter">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent align="start">
-                      {DATE_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-                    Tasks
-                  </p>
-                  <Select
-                    value={filters.task}
-                    onValueChange={(value) =>
-                      onFiltersChange({
-                        ...filters,
-                        task: value as MeetingTaskFilter,
-                      })
-                    }
-                  >
-                    <SelectTrigger aria-label="Task presence filter">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent align="start">
-                      {TASK_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </section>
-
-              <section>
-                <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-                  Labels
-                </p>
-                <div className="max-h-32 space-y-0.5 overflow-y-auto">
-                  {labelOptions.length === 0 ? (
-                    <p className="px-2 py-1 text-xs text-muted-foreground">
-                      No labels found
-                    </p>
-                  ) : (
-                    labelOptions.map((option) => (
-                      <CheckboxRow
-                        key={option.value}
-                        id={`meeting-label-${option.value}`}
-                        label={option.label}
-                        count={option.count}
-                        checked={filters.labels.includes(option.value)}
-                        onChange={() =>
-                          onFiltersChange({
-                            ...filters,
-                            labels: toggleInList(filters.labels, option.value),
-                          })
-                        }
-                      />
-                    ))
-                  )}
-                </div>
-              </section>
-
-              <section>
-                <p className="mb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-                  Participants
-                </p>
-                <div className="max-h-32 space-y-0.5 overflow-y-auto">
-                  {participantOptions.length === 0 ? (
-                    <p className="px-2 py-1 text-xs text-muted-foreground">
-                      No participants found
-                    </p>
-                  ) : (
-                    participantOptions.map((option) => (
-                      <CheckboxRow
-                        key={option.value}
-                        id={`meeting-participant-${option.value}`}
-                        label={option.label}
-                        count={option.count}
-                        checked={filters.participants.includes(option.value)}
-                        onChange={() =>
-                          onFiltersChange({
-                            ...filters,
-                            participants: toggleInList(
-                              filters.participants,
-                              option.value
-                            ),
-                          })
-                        }
-                      />
-                    ))
-                  )}
-                </div>
-              </section>
-            </div>
-          </PopoverContent>
-        </Popover>
-
-        <div
-          className={cn(
-            "relative h-8 overflow-hidden transition-all duration-300 ease-out",
-            isSearchExpanded ? "w-56" : "w-8"
-          )}
-          onMouseEnter={() => {
-            onSearchExpandedChange(true);
-            searchInputRef.current?.focus();
-          }}
-          onMouseLeave={() => {
-            if (localSearch.length === 0) {
-              searchInputRef.current?.blur();
-              onSearchExpandedChange(false);
-            }
-          }}
-        >
-          <label
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label="Meeting filters"
             className={cn(
-              "flex h-full w-full items-center rounded-md border border-border/70 px-2",
-              "transition-colors duration-200",
-              isSearchExpanded
-                ? "border-border bg-card"
-                : "cursor-pointer border-transparent bg-card/70 hover:border-border/50 hover:bg-card"
+              CHIP_CLASS,
+              activeFilterCount > 0
+                ? "border-foreground/30 text-foreground"
+                : CHIP_IDLE
             )}
           >
-            <MagnifyingGlassIcon
-              size={14}
-              className="shrink-0 text-muted-foreground"
-            />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={localSearch}
-              onChange={(event) => onLocalSearchChange(event.target.value)}
-              onFocus={() => onSearchExpandedChange(true)}
-              onBlur={() => {
-                if (localSearch.length === 0) onSearchExpandedChange(false);
-              }}
-              placeholder="Search meetings..."
-              className={cn(
-                "ml-2 h-full min-w-0 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/70",
-                "outline-none transition-opacity duration-200",
-                isSearchExpanded
-                  ? "opacity-100"
-                  : "pointer-events-none opacity-0"
-              )}
-              aria-label="Search meetings by keyword"
-            />
-          </label>
-        </div>
-      </div>
+            <HugeiconsIcon icon={SlidersHorizontalIcon} size={13} />
+            Filters
+            {activeFilterCount > 0 && (
+              <span className="-mr-1 flex size-[18px] items-center justify-center rounded-full bg-primary font-mono text-[10px] text-primary-foreground">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[360px] p-3.5">
+          <div className="space-y-4">
+            <section className="grid grid-cols-2 gap-2.5">
+              <div>
+                <p className="text-eyebrow mb-2">Date</p>
+                <Select
+                  value={filters.date}
+                  onValueChange={(value) =>
+                    onFiltersChange({
+                      ...filters,
+                      date: value as MeetingDateFilter,
+                    })
+                  }
+                >
+                  <SelectTrigger aria-label="Date filter">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {DATE_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <p className="text-eyebrow mb-2">Tasks</p>
+                <Select
+                  value={filters.task}
+                  onValueChange={(value) =>
+                    onFiltersChange({
+                      ...filters,
+                      task: value as MeetingTaskFilter,
+                    })
+                  }
+                >
+                  <SelectTrigger aria-label="Task presence filter">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {TASK_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </section>
+
+            <section>
+              <p className="text-eyebrow mb-1.5">Labels</p>
+              <div className="max-h-32 space-y-0.5 overflow-y-auto">
+                {labelOptions.length === 0 ? (
+                  <p className="px-2 py-1 text-xs text-muted-foreground">
+                    No labels yet
+                  </p>
+                ) : (
+                  labelOptions.map((option) => (
+                    <CheckboxRow
+                      key={option.value}
+                      id={`meeting-label-${option.value}`}
+                      label={option.label}
+                      count={option.count}
+                      checked={filters.labels.includes(option.value)}
+                      onChange={() =>
+                        onFiltersChange({
+                          ...filters,
+                          labels: toggleInList(filters.labels, option.value),
+                        })
+                      }
+                    />
+                  ))
+                )}
+              </div>
+            </section>
+
+            <section>
+              <p className="text-eyebrow mb-1.5">People</p>
+              <div className="max-h-32 space-y-0.5 overflow-y-auto">
+                {participantOptions.length === 0 ? (
+                  <p className="px-2 py-1 text-xs text-muted-foreground">
+                    No people yet
+                  </p>
+                ) : (
+                  participantOptions.map((option) => (
+                    <CheckboxRow
+                      key={option.value}
+                      id={`meeting-participant-${option.value}`}
+                      label={option.label}
+                      count={option.count}
+                      checked={filters.participants.includes(option.value)}
+                      onChange={() =>
+                        onFiltersChange({
+                          ...filters,
+                          participants: toggleInList(
+                            filters.participants,
+                            option.value
+                          ),
+                        })
+                      }
+                    />
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      <label className="group ml-auto flex h-8 w-full min-w-0 items-center gap-2 rounded-full border border-border px-3.5 transition-colors duration-[var(--motion-fast)] focus-within:border-foreground/30 hover:border-foreground/20 @[720px]/page:w-[260px]">
+        <MagnifyingGlassIcon
+          size={14}
+          className="shrink-0 text-muted-foreground"
+        />
+        <input
+          ref={searchInputRef}
+          type="text"
+          value={localSearch}
+          onChange={(event) => onLocalSearchChange(event.target.value)}
+          placeholder="Search meetings"
+          className="h-full min-w-0 flex-1 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground/80"
+          aria-label="Search meetings by keyword"
+        />
+        {localSearch ? (
+          <button
+            type="button"
+            onClick={() => onLocalSearchChange("")}
+            aria-label="Clear search"
+            className="-mr-1.5 flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <HugeiconsIcon icon={Cancel01Icon} size={11} />
+          </button>
+        ) : null}
+      </label>
     </div>
   );
 }
@@ -400,7 +371,7 @@ export function MeetingsActiveFilterPills({
             key={pill.key}
             type="button"
             onClick={pill.onRemove}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-[11px] text-foreground hover:bg-muted/80"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/60 pl-3 pr-2 text-[11.5px] text-foreground transition-colors hover:border-foreground/25"
             aria-label={`Remove ${pill.label} filter`}
           >
             <span>{pill.label}</span>
@@ -411,7 +382,7 @@ export function MeetingsActiveFilterPills({
       <button
         type="button"
         onClick={onClearAll}
-        className="text-[11px] text-muted-foreground hover:text-foreground"
+        className="text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
         Clear all
       </button>

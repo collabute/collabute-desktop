@@ -1,5 +1,3 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
 import type {
   LinearTeamMember,
@@ -18,7 +16,6 @@ import {
 import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
 import { trackTicketAction } from "@renderer/lib/analytics/helpers";
 import { getTaskProviderDisplay } from "@renderer/features/tasks/lib/task-provider-display";
-import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { SuggestionCard } from "@renderer/features/tasks/components/suggestion-card";
 import { shouldRenderMeetingTaskSuggestions } from "./meeting-task-suggestions-state";
@@ -171,7 +168,7 @@ export function MeetingTaskSuggestions({
     suggestions.length === 0
   ) {
     return (
-      <section className="space-y-3 border-t border-border/60 pt-5">
+      <section className="space-y-4 border-t border-border pt-7">
         <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
           <h3 className="text-sm font-medium text-foreground">
             Failed to load suggested tasks
@@ -199,25 +196,22 @@ export function MeetingTaskSuggestions({
   }
 
   return (
-    <section className="space-y-3 border-t border-border/60 pt-5">
-      <div className="flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <HugeiconsIcon icon={CheckmarkCircle01Icon} size={24} weight="fill" />
-        </div>
+    <section className="space-y-4 border-t border-border pt-7">
+      <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium text-foreground">
-            Suggested tasks
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Action items extracted from this meeting.
+          <div className="flex items-baseline gap-2.5">
+            <h3 className="text-eyebrow text-foreground">Follow-ups</h3>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {suggestions.length}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Tasks drafted from what was said. Approve the ones that are right.
           </p>
         </div>
-        <Badge
-          variant="outline"
-          className="ml-auto h-5 shrink-0 rounded border-border/70 bg-muted/35 px-2 py-0 text-[10px] font-medium text-muted-foreground"
-        >
-          {suggestions.length}
-        </Badge>
+        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-accent/12 px-2 text-[10px] font-medium uppercase tracking-[0.08em] text-lavender">
+          Drafted by Collabute
+        </span>
       </div>
 
       <div className="space-y-3">
