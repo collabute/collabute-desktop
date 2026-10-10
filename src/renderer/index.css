@@ -135,6 +135,8 @@
     --tone-sand: var(--speaker-6);
     --tone-sky: var(--speaker-4);
     --tone-rose: var(--speaker-5);
+    --tone-peach: var(--speaker-3);
+    --tone-lilac: var(--speaker-7);
 
     /* Type: Geist for UI, Fraunces for display moments, Geist Mono for times and IDs. */
     --font-ui: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -362,8 +364,10 @@
   .task-description-document h1,
   .task-description-editor h1 {
     margin: 1.75rem 0 0.75rem;
-    font-size: 1.5rem;
-    font-weight: 650;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    font-weight: 400;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
     letter-spacing: -0.025em;
     line-height: 2rem;
   }
@@ -371,9 +375,11 @@
   .task-description-document h2,
   .task-description-editor h2 {
     margin: 1.5rem 0 0.625rem;
-    font-size: 1.2rem;
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 400;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
+    letter-spacing: -0.02em;
     line-height: 1.75rem;
   }
 
@@ -430,9 +436,12 @@
   .task-description-document blockquote,
   .task-description-editor blockquote {
     margin: 0 0 0.75rem;
-    border-left: 2px solid var(--border);
+    border-left: 2px solid var(--lavender);
     padding-left: 0.9rem;
-    color: var(--muted-foreground);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
+    color: var(--foreground);
   }
 
   .task-description-document pre,

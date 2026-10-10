@@ -19,16 +19,23 @@ export type SuggestionBadgeTone =
   | "success";
 
 const BADGE_TONE_CLASSNAMES: Record<SuggestionBadgeTone, string> = {
-  accent: "border-accent/30 bg-accent/5 text-accent",
-  bug: "border-red-500/30 bg-red-500/5 text-red-400",
-  feature: "border-blue-500/30 bg-blue-500/5 text-blue-400",
-  muted: "border-border/70 bg-muted/35 text-muted-foreground",
-  "priority-high": "border-orange-500/30 bg-orange-500/5 text-orange-400",
-  "priority-low": "border-green-500/30 bg-green-500/5 text-green-400",
-  "priority-medium": "border-amber-500/30 bg-amber-500/5 text-amber-400",
-  "priority-urgent": "border-red-500/30 bg-red-500/5 text-red-400",
-  refactor: "border-purple-500/30 bg-purple-500/5 text-purple-400",
-  success: "border-emerald-500/30 bg-emerald-500/5 text-emerald-400",
+  accent:
+    "border-[color-mix(in_srgb,var(--tone-lavender)_32%,transparent)] bg-[color-mix(in_srgb,var(--tone-lavender)_10%,transparent)] text-[var(--tone-lavender)]",
+  bug: "border-[color-mix(in_srgb,var(--tone-rose)_32%,transparent)] bg-[color-mix(in_srgb,var(--tone-rose)_10%,transparent)] text-[var(--tone-rose)]",
+  feature:
+    "border-[color-mix(in_srgb,var(--tone-sky)_32%,transparent)] bg-[color-mix(in_srgb,var(--tone-sky)_10%,transparent)] text-[var(--tone-sky)]",
+  muted: "border-border bg-muted/50 text-muted-foreground",
+  "priority-high":
+    "border-[color-mix(in_srgb,var(--tone-peach)_32%,transparent)] bg-[color-mix(in_srgb,var(--tone-peach)_10%,transparent)] text-[var(--tone-peach)]",
+  "priority-low":
+    "border-[color-mix(in_srgb,var(--tone-mint)_32%,transparent)] bg-[color-mix(in_srgb,var(--tone-mint)_10%,transparent)] text-[var(--tone-mint)]",
+  "priority-medium":
+    "border-[color-mix(in_srgb,var(--tone-sand)_32%,transparent)] bg-[color-mix(in_srgb,var(--tone-sand)_10%,transparent)] text-[var(--tone-sand)]",
+  "priority-urgent": "border-destructive/35 bg-destructive/10 text-destructive",
+  refactor:
+    "border-[color-mix(in_srgb,var(--tone-lilac)_32%,transparent)] bg-[color-mix(in_srgb,var(--tone-lilac)_10%,transparent)] text-[var(--tone-lilac)]",
+  success:
+    "border-[color-mix(in_srgb,var(--tone-mint)_32%,transparent)] bg-[color-mix(in_srgb,var(--tone-mint)_10%,transparent)] text-[var(--tone-mint)]",
 };
 
 export { BADGE_TONE_CLASSNAMES };
@@ -54,7 +61,10 @@ export function getSuggestionPriorityTone(
   return "muted";
 }
 
-const TASK_STATUS_BADGE_TONES: Record<NormalizedTaskStatus, SuggestionBadgeTone> = {
+const TASK_STATUS_BADGE_TONES: Record<
+  NormalizedTaskStatus,
+  SuggestionBadgeTone
+> = {
   BACKLOG: "muted",
   TODO: "feature",
   IN_PROGRESS: "priority-medium",
@@ -92,7 +102,7 @@ export function SuggestionBadge({
     <Badge
       variant="outline"
       className={cn(
-        "h-5 rounded border px-2 py-0 text-[10px] font-medium",
+        "h-5 rounded-full border px-2 py-0 text-[10.5px] font-medium",
         BADGE_TONE_CLASSNAMES[tone],
         className
       )}
@@ -135,9 +145,7 @@ export function SuggestionSection({
 }) {
   return (
     <section className={cn("space-y-1.5", className)}>
-      <p className="text-[10px] font-medium uppercase tracking-[0.05em] text-muted-foreground/60">
-        {title}
-      </p>
+      <p className="text-eyebrow text-[10px]">{title}</p>
       {children}
     </section>
   );

@@ -9,8 +9,14 @@ import {
 import type { LinearTeamMember } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@renderer/components/ui/avatar";
+import { AVATAR_TINT_INK, avatarTint } from "@renderer/lib/ui/avatar-tint";
 import { Command, CommandInput, CommandItem, CommandList } from "@renderer/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@renderer/components/ui/popover";
+
+const tintStyle = (name: string) => ({
+  backgroundColor: avatarTint(name),
+  color: AVATAR_TINT_INK,
+});
 
 interface LinearAssigneePickerProps {
   members: LinearTeamMember[];
@@ -138,14 +144,14 @@ export function LinearAssigneePicker({
                   className={isChip ? "rounded-md" : undefined}
                 >
                   <AvatarImage src={selectedAvatarUrl} />
-                  <AvatarFallback>{getInitials(selectedLabel)}</AvatarFallback>
+                  <AvatarFallback className="font-semibold" style={tintStyle(selectedLabel)}>{getInitials(selectedLabel)}</AvatarFallback>
                 </Avatar>
               ) : (
                 <Avatar
                   size={isChip ? "sm" : isToolbar ? "xs" : "sm"}
                   className={isChip ? "rounded-md" : undefined}
                 >
-                  <AvatarFallback>{getInitials(selectedLabel)}</AvatarFallback>
+                  <AvatarFallback className="font-semibold" style={tintStyle(selectedLabel)}>{getInitials(selectedLabel)}</AvatarFallback>
                 </Avatar>
               )}
             </span>
@@ -220,7 +226,7 @@ export function LinearAssigneePicker({
                         {member.avatarUrl ? (
                           <AvatarImage src={member.avatarUrl} />
                         ) : null}
-                        <AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+                        <AvatarFallback className="font-semibold" style={tintStyle(displayName)}>{getInitials(displayName)}</AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
                         <div className="truncate font-medium text-foreground">

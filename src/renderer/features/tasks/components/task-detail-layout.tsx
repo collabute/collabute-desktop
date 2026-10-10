@@ -99,7 +99,7 @@ export function TaskDetailSection({
 }) {
   return (
     <section className={cn(TASK_DETAIL_LAYOUT.sectionGap, className)}>
-      <h2 className="text-sm font-medium text-foreground">{title}</h2>
+      <h2 className="text-eyebrow">{title}</h2>
       {children}
     </section>
   );
@@ -115,9 +115,9 @@ export function TaskDetailAccentBlock({
   return (
     <div
       className={cn(
-        "rounded-xl bg-muted/15 px-5 py-4",
-        "ring-1 ring-inset ring-border/60",
-        "border-l-[3px] border-l-accent/80",
+        "rounded-[14px] bg-card px-5 py-4",
+        "ring-1 ring-inset ring-border",
+        "border-l-2 border-l-lavender",
         className
       )}
     >
@@ -147,11 +147,11 @@ export function TaskDetailToolbar({
 
 const STATUS_ICON_TONES: Record<NormalizedTaskStatus, string> = {
   BACKLOG: "[&>svg:first-child]:text-muted-foreground",
-  TODO: "[&>svg:first-child]:text-accent",
-  IN_PROGRESS: "[&>svg:first-child]:text-warning",
-  IN_REVIEW: "[&>svg:first-child]:text-accent",
-  DONE: "[&>svg:first-child]:text-success",
-  CANCELLED: "[&>svg:first-child]:text-muted-foreground",
+  TODO: "[&>svg:first-child]:text-[var(--tone-sky)]",
+  IN_PROGRESS: "[&>svg:first-child]:text-[var(--tone-sand)]",
+  IN_REVIEW: "[&>svg:first-child]:text-[var(--tone-lilac)]",
+  DONE: "[&>svg:first-child]:text-[var(--tone-mint)]",
+  CANCELLED: "[&>svg:first-child]:text-[var(--tone-rose)]",
 };
 
 export function getTaskStatusToneClassName(
@@ -166,7 +166,7 @@ export function getTaskPriorityToneClassName(
   return priority === "URGENT"
     ? "text-destructive"
     : priority === "HIGH"
-      ? "text-warning"
+      ? "text-[var(--tone-peach)]"
       : "text-foreground";
 }
 

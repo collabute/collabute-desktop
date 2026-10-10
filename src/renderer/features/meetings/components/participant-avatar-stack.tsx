@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { MeetingParticipantPreview } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
+import { avatarTint } from "@renderer/lib/ui/avatar-tint";
 import {
   Avatar,
   AvatarFallback,
@@ -299,17 +300,6 @@ export function ParticipantAvatarStack({
   );
 }
 
-/** Soft tints from the brand palette; ink stays dark on every one. */
-const LIBRARY_AVATAR_TINTS = ["#d8ccf7", "#cde9d6", "#f6e3c8", "#cfe0f2", "#f2d4df"];
-
-function libraryAvatarTint(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
-  }
-  return LIBRARY_AVATAR_TINTS[Math.abs(hash) % LIBRARY_AVATAR_TINTS.length];
-}
-
 function LibraryParticipantAvatarStack({
   participants,
   totalCount,
@@ -375,7 +365,7 @@ function LibraryParticipantAvatarStack({
                       size === "xs" ? "text-[8px]" : "text-[9.5px]"
                     )}
                     style={{
-                      backgroundColor: libraryAvatarTint(
+                      backgroundColor: avatarTint(
                         participant.email ?? displayName
                       ),
                     }}

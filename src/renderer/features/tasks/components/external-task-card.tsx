@@ -8,12 +8,12 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { cn } from "@renderer/lib/utils";
+import { AVATAR_TINT_INK, avatarTint } from "@renderer/lib/ui/avatar-tint";
 import {
   Avatar,
   AvatarFallback,
   AvatarImage,
 } from "@renderer/components/ui/avatar";
-import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { AutoAssignRow } from "./auto-assign-row";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -85,7 +85,9 @@ function formatRelativeTime(dateStr: string): string {
   return `${diffDays}d ago`;
 }
 
-function normalizeDescription(value: string | null | undefined): string | undefined {
+function normalizeDescription(
+  value: string | null | undefined
+): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
 }
@@ -119,21 +121,31 @@ export function ExternalTaskCard({
   const hasAssignee = Boolean(assignedId || task.assigneeExternalId);
   const badgeItems = [
     aiAssigned ? (
-      <span key="key" className="relative inline-flex shrink-0 group/ai-tooltip">
+      <span
+        key="key"
+        className="relative inline-flex shrink-0 group/ai-tooltip"
+      >
         <SuggestionBadge tone="accent" className="font-mono tabular-nums">
-          {task.externalKey}
+          <span>{task.externalKey}</span>
         </SuggestionBadge>
         <span className="pointer-events-none absolute top-full left-1/2 z-50 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded border border-border bg-popover px-2 py-1 text-[11px] font-medium text-popover-foreground opacity-0 shadow-lg transition-opacity group-hover/ai-tooltip:opacity-100">
           Assigned with AI
         </span>
       </span>
     ) : (
-      <SuggestionBadge key="key" tone="muted" className="font-mono tabular-nums">
-        {task.externalKey}
+      <SuggestionBadge
+        key="key"
+        tone="muted"
+        className="font-mono tabular-nums"
+      >
+        <span>{task.externalKey}</span>
       </SuggestionBadge>
     ),
     task.priority !== "NONE" ? (
-      <SuggestionBadge key="priority" tone={getSuggestionPriorityTone(task.priority)}>
+      <SuggestionBadge
+        key="priority"
+        tone={getSuggestionPriorityTone(task.priority)}
+      >
         {task.priority}
       </SuggestionBadge>
     ) : null,
@@ -226,14 +238,14 @@ export function ExternalTaskCard({
       onClick={onClick ? handleCardClick : undefined}
       onKeyDown={onClick ? handleCardKeyDown : undefined}
       className={cn(
-        "card-glass-hover relative overflow-hidden rounded-xl border border-border bg-card p-4",
+        "group relative border-b border-border px-[18px] py-3 outline-none transition-colors duration-[var(--motion-fast)] last:border-b-0 hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04]",
         onClick && "cursor-pointer"
       )}
     >
-      <div className="min-w-0 space-y-2">
+      <div className="min-w-0 space-y-1.5">
         <div className="w-full text-left">
           <div className="flex items-start justify-between gap-3">
-            <h3 className="min-w-0 flex-1 text-sm font-semibold tracking-tight text-foreground">
+            <h3 className="min-w-0 flex-1 text-[14px] font-medium leading-5 tracking-[-0.005em] text-foreground">
               {task.title}
             </h3>
 
@@ -245,21 +257,27 @@ export function ExternalTaskCard({
           </div>
 
           {description ? (
-            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-1 line-clamp-1 text-[12.5px] leading-5 text-muted-foreground">
               {description}
             </p>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-3 text-left text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 text-left text-xs text-muted-foreground">
             {hasAssignee && displayAssigneeName ? (
               <span className="flex min-w-0 items-center gap-1.5">
-                <Avatar size="xs" className="shrink-0">
+                <Avatar size="xs" className="size-5 shrink-0">
                   {displayAssigneeAvatar ? (
                     <AvatarImage src={displayAssigneeAvatar} />
                   ) : null}
-                  <AvatarFallback className="text-[9px]">
+                  <AvatarFallback
+                    className="text-[8.5px] font-semibold"
+                    style={{
+                      backgroundColor: avatarTint(displayAssigneeName),
+                      color: AVATAR_TINT_INK,
+                    }}
+                  >
                     {getInitials(displayAssigneeName)}
                   </AvatarFallback>
                 </Avatar>
@@ -290,7 +308,8 @@ export function ExternalTaskCard({
                   size={11}
                   className="text-muted-foreground"
                 />
-                {new Date(task.dueDate).toLocaleDateString("en-US", {
+                Due{" "}
+                {new Date(task.dueDate).toLocaleDateString([], {
                   month: "short",
                   day: "numeric",
                 })}
@@ -310,29 +329,25 @@ export function ExternalTaskCard({
             onKeyDown={(event) => event.stopPropagation()}
           >
             {task.externalUrl && !isNativeTask ? (
-              <Button
-                variant="ghost"
-                size="sm"
+              <button
+                type="button"
                 onClick={handleOpenExternal}
-                className="h-7 px-2.5 text-muted-foreground hover:text-foreground"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
               >
                 <HugeiconsIcon icon={Link01Icon} size={12} />
-                <span className="text-[11px]">Open</span>
-              </Button>
+                Open
+              </button>
             ) : null}
             {showAutoAssignButton ? (
-              <Button
-                variant="ghost"
-                size="sm"
+              <button
+                type="button"
                 onClick={handleAutoAssign}
                 disabled={isFetching}
-                className="h-7 px-2.5 text-muted-foreground hover:text-foreground"
+                className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium text-lavender transition-colors hover:bg-accent/10 disabled:opacity-60"
               >
                 <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
-                <span className="text-[11px]">
-                  {isFetching ? "Finding..." : "Auto Assign"}
-                </span>
-              </Button>
+                {isFetching ? "Finding someone…" : "Auto assign"}
+              </button>
             ) : null}
           </div>
         </div>
@@ -343,14 +358,14 @@ export function ExternalTaskCard({
           className="mt-3 overflow-hidden border-t border-border pt-4"
           onClick={(event) => event.stopPropagation()}
         >
-            <AutoAssignRow
-              suggestions={suggestions ?? []}
-              isLoading={isFetching}
-              assignedId={assignedId}
-              assignedName={assignedName}
-              isAssigning={assignMutation.isPending}
-              onSelect={handleSelectAssignee}
-            />
+          <AutoAssignRow
+            suggestions={suggestions ?? []}
+            isLoading={isFetching}
+            assignedId={assignedId}
+            assignedName={assignedName}
+            isAssigning={assignMutation.isPending}
+            onSelect={handleSelectAssignee}
+          />
         </div>
       ) : null}
 
