@@ -139,6 +139,8 @@ export interface PaywallPlan {
 
 // Feature lists mirror the entitlement gates enforced by the gateway:
 // meetings/AI quotas, recording, premium connectors, reserved team size.
+// Wording follows collabute.ai/pricing (collabute-landing
+// components/marketing/pricing-cards.tsx), which is the source of truth.
 export const PAYWALL_PLANS: PaywallPlan[] = [
   {
     tier: "starter",
@@ -148,7 +150,7 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
     features: [
       "30 meetings a month",
       "100 AI actions a month",
-      "2,000 dictation words",
+      "2,000 dictation words a month",
       "Google Calendar & Notion",
     ],
   },
@@ -159,9 +161,9 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
     featuresHeading: "Everything in Free, plus",
     features: [
       "Unlimited meetings, AI actions & dictation",
-      "Tasks and follow-ups from every meeting",
-      "Slack, Linear, Jira, Teams & Vercel",
-      "Sidekick on iMessage",
+      "Tasks and follow-ups drafted from every meeting",
+      "Slack, Linear, Jira & Microsoft Teams",
+      "Vercel & iMessage",
     ],
   },
   {
@@ -171,7 +173,7 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
     featuresHeading: "Everything in Pro, plus",
     features: [
       "Priority support",
-      "SSO (SAML) for your workspace",
+      "SSO (SAML) set up for your workspace",
       "Security review & DPA",
       "Invoice billing on annual plans",
     ],

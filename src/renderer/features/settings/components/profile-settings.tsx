@@ -5,7 +5,7 @@ import {
   Logout03Icon,
   SquareArrowUp01Icon,
 } from "@hugeicons/core-free-icons";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import type {
   AuthUser,
   PermissionState,
@@ -398,7 +398,113 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
           onRequest={() => handleRequestPermission("notifications")}
         />
       </SettingsSection>
+
+      <SettingsSection label="Privacy">
+        <SettingsRow
+          title="Zero data retention"
+          description={RETENTION_DESCRIPTION}
+          control={<ZeroRetentionSwitch />}
+        />
+      </SettingsSection>
     </div>
+  );
+}
+
+// Copy from collabute.ai's security panel (collabute-landing
+// components/marketing/enterprise-ready-section.tsx). Don't claim more here.
+const RETENTION_DESCRIPTION =
+  "Your data stays under your control and is never used to train external models.";
+const RETENTION_REFUSAL = "Sorry, we don’t do that here.";
+const RETENTION_NUDGE_MS = 320;
+const RETENTION_NOTICE_MS = 2600;
+
+/** A small head-shake, replayable on every try. Skipped under reduced motion. */
+function wiggle(element: HTMLElement | null) {
+  if (!element || typeof element.animate !== "function") return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const easing =
+    getComputedStyle(element).getPropertyValue("--ease-overshoot").trim() ||
+    "ease-out";
+  element.animate(
+    [
+      { translate: "0 0" },
+      { translate: "-3px 0", offset: 0.25 },
+      { translate: "2px 0", offset: 0.55 },
+      { translate: "-1px 0", offset: 0.8 },
+      { translate: "0 0" },
+    ],
+    { duration: 420, easing }
+  );
+}
+
+/**
+ * Zero retention is locked on. Trying to turn it off gives a little, springs
+ * back, and says why; the switch never reports itself as off.
+ */
+function ZeroRetentionSwitch() {
+  const [nudged, setNudged] = useState(false);
+  const [noticeVisible, setNoticeVisible] = useState(false);
+  const switchRef = useRef<HTMLButtonElement>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
+
+  const refuse = () => {
+    timers.current.forEach(clearTimeout);
+    setNudged(true);
+    setNoticeVisible(true);
+    wiggle(switchRef.current);
+    timers.current = [
+      setTimeout(() => setNudged(false), RETENTION_NUDGE_MS),
+      setTimeout(() => setNoticeVisible(false), RETENTION_NOTICE_MS),
+    ];
+  };
+
+  return (
+    <span className="flex items-center gap-2.5">
+      {/* The card clips overflow, so the refusal replaces the label in place. */}
+      <span
+        key={noticeVisible ? "refused" : "on"}
+        aria-hidden="true"
+        className={cn(
+          "animate-fade-in whitespace-nowrap text-[13px]",
+          noticeVisible ? "font-medium text-foreground" : "text-muted-foreground"
+        )}
+      >
+        {noticeVisible ? RETENTION_REFUSAL : "Always on"}
+      </span>
+      <button
+        ref={switchRef}
+        type="button"
+        role="switch"
+        aria-checked="true"
+        aria-label="Zero data retention"
+        aria-describedby="zero-retention-why"
+        onClick={refuse}
+        className={cn(
+          "inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
+          nudged ? "bg-input" : "bg-primary"
+        )}
+      >
+        <span
+          className={cn(
+            "pointer-events-none block size-4 rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none",
+            nudged
+              ? "translate-x-1.5 duration-150 ease-out"
+              : "translate-x-4 duration-300 ease-overshoot"
+          )}
+        />
+      </button>
+      <span id="zero-retention-why" className="sr-only">
+        Zero retention can’t be turned off.
+      </span>
+      <span role="status" className="sr-only">
+        {noticeVisible ? `${RETENTION_REFUSAL} Zero retention stays on.` : ""}
+      </span>
+    </span>
   );
 }
 

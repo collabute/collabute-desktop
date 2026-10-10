@@ -78,14 +78,11 @@ export function SchedulesView({
   const header = (
     <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       <div>
-        <h1 className="home-rise font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
+        <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
           Routines.
           <em className="block font-light italic">Briefs that run themselves.</em>
         </h1>
-        <p
-          className="home-rise mt-3 max-w-lg text-[13.5px] text-muted-foreground"
-          style={{ "--home-rise-delay": "140ms" } as CSSProperties}
-        >
+        <p className="headline-arrive-sub mt-3 max-w-lg text-[13.5px] text-muted-foreground">
           {headline}
         </p>
       </div>

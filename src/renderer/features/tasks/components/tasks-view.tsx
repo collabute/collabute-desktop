@@ -374,17 +374,14 @@ export function TasksView({
           )}
         >
           <header>
-            <h1 className="home-rise font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
+            <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
               Tasks.
               <em className="block font-light italic">
                 Nothing falls through.
               </em>
             </h1>
             {headline ? (
-              <p
-                className="home-rise mt-3 text-[13.5px] text-muted-foreground"
-                style={{ "--home-rise-delay": "140ms" } as CSSProperties}
-              >
+              <p className="headline-arrive-sub mt-3 text-[13.5px] text-muted-foreground">
                 {headline}
               </p>
             ) : null}

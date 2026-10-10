@@ -45,13 +45,19 @@ import { forwardRef } from "react";
 
 type IconWeight = "thin" | "light" | "regular" | "bold" | "fill" | "duotone";
 
+/**
+ * One stroke app-wide: 1.75 on the 24px grid sits between Geist's regular and
+ * medium weights, so icons next to 13–15px text don't look thinner than it.
+ */
+export const DEFAULT_ICON_STROKE_WIDTH = 1.75;
+
 const WEIGHT_TO_STROKE_WIDTH: Record<IconWeight, number> = {
   thin: 1,
   light: 1.25,
-  regular: 1.5,
+  regular: DEFAULT_ICON_STROKE_WIDTH,
   bold: 2,
   fill: 2.25,
-  duotone: 1.75,
+  duotone: DEFAULT_ICON_STROKE_WIDTH,
 };
 
 export type HugeiconsIconProps = BaseHugeiconsIconProps & {
@@ -76,7 +82,8 @@ export const HugeiconsIcon = forwardRef<SVGSVGElement, HugeiconsIconProps>(
       icon={normalizeLoadingIcon(icon, className)}
       className={className}
       strokeWidth={
-        strokeWidth ?? (weight ? WEIGHT_TO_STROKE_WIDTH[weight] : undefined)
+        strokeWidth ??
+        (weight ? WEIGHT_TO_STROKE_WIDTH[weight] : DEFAULT_ICON_STROKE_WIDTH)
       }
       {...props}
     />

@@ -17,6 +17,32 @@ type UpdateBadgeConfig = {
   icon?: React.ReactNode;
 };
 
+/** Adapted from collabute.ai/about ("Why I started it."), in Behrooz's words. */
+function FounderNote() {
+  return (
+    <figure className="px-6 pb-6 pt-6">
+      <h3 className="font-display text-[26px] leading-[1.05] tracking-[-0.025em] text-foreground">
+        Why I <em className="font-light italic">started it.</em>
+      </h3>
+      <blockquote className="mt-4 max-w-[34rem] space-y-3 text-[14px] leading-[1.65] text-muted-foreground">
+        <p>
+          I started Collabute because I was tired of watching great ideas get
+          lost between meetings. Decisions were made and context was shared,
+          but by the time anyone sat down to act on it, half the detail had
+          slipped away.
+        </p>
+        <p>
+          I wanted a teammate with a memory, so nobody has to retell the
+          meeting. Thank you for giving it a try.
+        </p>
+      </blockquote>
+      <figcaption className="font-display mt-5 text-[22px] italic leading-none tracking-[-0.02em] text-foreground">
+        — Behrooz
+      </figcaption>
+    </figure>
+  );
+}
+
 export function AboutSettings() {
   const version = useAppVersion() ?? "—";
   const [isChecking, setIsChecking] = useState(false);
@@ -197,6 +223,10 @@ export function AboutSettings() {
             }
           />
         ) : null}
+      </SettingsSection>
+
+      <SettingsSection label="From the founder">
+        <FounderNote />
       </SettingsSection>
 
       <SettingsSection label="Credits">

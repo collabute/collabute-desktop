@@ -19,7 +19,7 @@ export function SettingsHeadline({
   return (
     <h1
       className={cn(
-        "font-display text-[44px] leading-[1.02] tracking-[-0.03em] text-foreground",
+        "headline-arrive font-display text-[44px] leading-[1.02] tracking-[-0.03em] text-foreground",
         className
       )}
     >

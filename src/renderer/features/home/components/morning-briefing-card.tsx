@@ -13,6 +13,7 @@ import { HomeLandscape, landscapeInkStyle } from "./home-landscape";
 import { buildMeetingRows, HomeMeetingsCard } from "./home-meetings-card";
 import { NeedsYouCard } from "./needs-you-card";
 import { getSourceType } from "./source-icon";
+import { WeeklyReceiptCard } from "./weekly-receipt-card";
 
 const formatClock = (date: Date) =>
   date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -90,14 +91,11 @@ export function ProactiveDeck({
           className="pt-12 @[720px]/home:pt-14"
           style={landscapeInkStyle(phase)}
         >
-          <h1 className="home-rise font-display text-[36px] leading-[1.02] tracking-[-0.03em] text-[var(--hero-ink)] @[720px]/home:text-[44px]">
+          <h1 className="headline-arrive font-display text-[36px] leading-[1.02] tracking-[-0.03em] text-[var(--hero-ink)] @[720px]/home:text-[44px]">
             {getGreeting(now)}, {firstName}.
             <em className="block font-light italic">{summary.turn}</em>
           </h1>
-          <p
-            className="home-rise mt-3.5 max-w-xl text-[14.5px] font-[450] leading-6 text-[var(--hero-ink-muted)]"
-            style={{ "--home-rise-delay": "180ms" } as CSSProperties}
-          >
+          <p className="headline-arrive-sub mt-3.5 max-w-xl text-[14.5px] font-[450] leading-6 text-[var(--hero-ink-muted)]">
             {summary.lede}
           </p>
         </header>
@@ -128,6 +126,13 @@ export function ProactiveDeck({
             onOpen={onMeetingOpen}
           />
         </div>
+
+        <WeeklyReceiptCard
+          now={now}
+          name={firstName === "there" ? undefined : firstName}
+          className="home-rise mt-4"
+          style={{ "--home-rise-delay": "560ms" } as CSSProperties}
+        />
       </div>
     </section>
   );

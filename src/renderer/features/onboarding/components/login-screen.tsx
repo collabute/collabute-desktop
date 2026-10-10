@@ -50,11 +50,11 @@ export function LoginScreen({ authError }: { authError: string | null }) {
       </header>
 
       <main className="relative z-10 flex flex-1 flex-col items-center px-8 pt-[13vh] text-center">
-        <h1 className="home-rise font-display text-[52px] leading-[1.02] tracking-[-0.03em] text-[var(--hero-ink)] sm:text-[64px]">
+        <h1 className="headline-arrive font-display text-[52px] leading-[1.02] tracking-[-0.03em] text-[var(--hero-ink)] sm:text-[64px]">
           Stay on
           <em className="block font-light italic">the same page</em>
         </h1>
-        <p className="home-rise mt-5 max-w-[26rem] text-[15.5px] font-[450] leading-6 text-[var(--hero-ink-muted)] [--home-rise-delay:180ms]">
+        <p className="headline-arrive-sub mt-5 max-w-[26rem] text-[15.5px] font-[450] leading-6 text-[var(--hero-ink-muted)]">
           A teammate with a memory. Sign in and pick up where your team left
           off.
         </p>

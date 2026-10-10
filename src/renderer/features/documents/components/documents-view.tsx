@@ -6,7 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@renderer/components/ui/select";
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   PlusSignIcon,
@@ -167,16 +167,13 @@ export function DocumentsView({
         <div className="mx-auto flex h-full min-h-0 w-full max-w-[1120px] flex-col">
           <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 pb-7 pt-10 @[720px]/document-list:px-8 @[720px]/document-list:pt-12">
             <div>
-              <h1 className="home-rise font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
+              <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
                 Documents.
                 <em className="block font-light italic">
                   Everything your AI can read.
                 </em>
               </h1>
-              <p
-                className="home-rise mt-3 text-[13.5px] text-muted-foreground"
-                style={{ "--home-rise-delay": "140ms" } as CSSProperties}
-              >
+              <p className="headline-arrive-sub mt-3 text-[13.5px] text-muted-foreground">
                 {documents.length > 0
                   ? `${documents.length} ${documents.length === 1 ? "document" : "documents"} · ${availableCount} available to AI`
                   : "Files you keep here are there in every conversation."}

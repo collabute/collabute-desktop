@@ -121,4 +121,33 @@ describe("PAYWALL_PLANS", () => {
     ]);
     expect(PAYWALL_PLANS.map((plan) => plan.seats)).toEqual([1, 3, 5]);
   });
+
+  // collabute.ai/pricing is the source of truth for plan wording.
+  const features = (tier: string) =>
+    PAYWALL_PLANS.find((plan) => plan.tier === tier)?.features ?? [];
+
+  it("names integrations the way the website does", () => {
+    expect(features("teams")).toContain(
+      "Slack, Linear, Jira & Microsoft Teams"
+    );
+    expect(features("teams")).toContain("Vercel & iMessage");
+    expect(features("teams").join(" ")).not.toContain("Sidekick");
+  });
+
+  it("states the Free dictation allowance per month", () => {
+    expect(features("starter")).toContain("2,000 dictation words a month");
+  });
+
+  it("keeps the Business minimum at five seats, as on the website", () => {
+    expect(
+      PAYWALL_PLANS.find((plan) => plan.tier === "businesses")?.seats
+    ).toBe(5);
+    expect(
+      getPaywallHeadline({
+        reason: "BUSINESSES_PLAN_REQUIRED",
+        requiredTier: "businesses",
+        variant: "upgrade",
+      }).description
+    ).toContain("5-seat minimum");
+  });
 });

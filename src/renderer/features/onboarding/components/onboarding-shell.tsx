@@ -135,12 +135,12 @@ export function OnboardingHeadline({
 }) {
   return (
     <div>
-      <h1 className="home-rise font-display text-[40px] leading-[1.03] tracking-[-0.03em] text-foreground">
+      <h1 className="headline-arrive font-display text-[40px] leading-[1.03] tracking-[-0.03em] text-foreground">
         {title}
         <em className="block font-light italic">{turn}</em>
       </h1>
       {lede ? (
-        <p className="home-rise mt-4 max-w-sm text-[14px] leading-6 text-muted-foreground [--home-rise-delay:140ms]">
+        <p className="headline-arrive-sub mt-4 max-w-sm text-[14px] leading-6 text-muted-foreground">
           {lede}
         </p>
       ) : null}

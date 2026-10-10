@@ -213,7 +213,7 @@ function ProductOnboardingTooltip({
       {...tooltipProps}
       aria-describedby={contentId}
       aria-labelledby={titleId}
-      className="react-joyride__tooltip overflow-hidden rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-[0_18px_54px_-18px_rgba(15,23,42,0.38)] outline-none"
+      className="react-joyride__tooltip overflow-hidden rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-[var(--shadow-floating)] outline-none"
       data-joyride-step={index}
       style={{
         maxWidth: "calc(100vw - 32px)",
