@@ -40,6 +40,7 @@ import {
   FolderPicker,
 } from "@renderer/features/folders/components";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
+import { useReasoningBuffer } from "@renderer/features/chat/hooks/use-reasoning-buffer";
 import { MessageContent } from "@renderer/features/chat/components/message";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -522,6 +523,8 @@ export const MeetingDetail = memo(
       options?: ChatSendOptions;
     } | null>(null);
     const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+    const { pushReasoning, flushReasoning } =
+      useReasoningBuffer(setChatMessages);
     const { connect: runIntegrationConnect } = useIntegrationConnectAction({
       onOpenSettings: () => onConnectIntegration?.(),
     });
@@ -1065,8 +1068,12 @@ export const MeetingDetail = memo(
                 );
               }
               break;
+            case "reasoning":
+              if (event.content) pushReasoning(assistantId, event.content);
+              break;
             case "done":
               flushPendingAssistantText(assistantId);
+              flushReasoning();
               setChatMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantId ? { ...msg, isStreaming: false } : msg
@@ -1078,6 +1085,7 @@ export const MeetingDetail = memo(
               break;
             case "error":
               flushPendingAssistantText(assistantId);
+              flushReasoning();
               setChatMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantId
@@ -1096,6 +1104,8 @@ export const MeetingDetail = memo(
     }, [
       appendAssistantPart,
       flushPendingAssistantText,
+      flushReasoning,
+      pushReasoning,
       schedulePendingAssistantTextFlush,
       upsertTraceStep,
     ]);

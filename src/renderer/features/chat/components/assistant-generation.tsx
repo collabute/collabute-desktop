@@ -20,6 +20,7 @@ import { buildToolWorkGroup } from "@renderer/features/chat/lib/tool-work-group"
 import { stripConnectNudgeCopy } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { ArtifactRenderer } from "./artifacts";
 import { MessageResponse } from "./message";
+import { ThinkingPanel } from "./thinking-panel";
 import { ToolWorkRow } from "./tool-work-row";
 import type { Artifact, AssistantMessagePart, ChatMessage } from "./types";
 
@@ -51,6 +52,9 @@ export type AssistantGenerationMessage = Pick<
   | "error"
   | "assistantParts"
   | "artifacts"
+  | "reasoning"
+  | "reasoningStartedAt"
+  | "reasoningUpdatedAt"
 > & {
   timestamp?: number;
 };
@@ -231,8 +235,16 @@ export function AssistantGeneration({
 
   const hasText = timelineItems.some((item) => item.kind === "text");
   const visibleText = collectVisibleText(timelineItems, fallbackText);
+  const reasoning = message.reasoning?.trim() ? message.reasoning : "";
+  const thinkingActive =
+    Boolean(message.isStreaming) &&
+    Boolean(reasoning) &&
+    !hasText &&
+    !fallbackText &&
+    !hasConnectCard;
   const showThinking =
     Boolean(message.isStreaming) &&
+    !reasoning &&
     !hasText &&
     !fallbackText &&
     !toolGroup &&
@@ -260,6 +272,15 @@ export function AssistantGeneration({
   return (
     <div className={cn("min-w-0 w-full", hasConnectCard ? "space-y-6" : "space-y-2")}>
       {showThinking ? <ThinkingShimmer>Thinking</ThinkingShimmer> : null}
+      {reasoning ? (
+        <ThinkingPanel
+          reasoning={reasoning}
+          active={thinkingActive}
+          durationMs={
+            (message.reasoningUpdatedAt ?? 0) - (message.reasoningStartedAt ?? 0)
+          }
+        />
+      ) : null}
 
       <div
         className={cn(

@@ -598,6 +598,10 @@ export interface ChatMessage {
   traces?: MemoryTrace[];
   retrievalSummary?: RetrievalSummaryPayload;
   followUpSuggestions?: string[];
+  /** Model thinking streamed live for this turn. UI-only, never persisted. */
+  reasoning?: string;
+  reasoningStartedAt?: number;
+  reasoningUpdatedAt?: number;
 }
 
 export interface ChatState {
