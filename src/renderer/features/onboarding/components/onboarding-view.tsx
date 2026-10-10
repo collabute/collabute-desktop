@@ -1,6 +1,11 @@
 import { useState, useCallback } from "react";
 import { OnboardingForm } from "./onboarding-form";
-import { OnboardingGraph } from "./onboarding-graph";
+import { MemoryPreviewCard } from "./memory-preview-card";
+import {
+  OnboardingHeadline,
+  OnboardingShell,
+  SceneNote,
+} from "./onboarding-shell";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import type { OnboardingCompletionResult } from "@shared/lib/onboarding";
@@ -113,55 +118,59 @@ export function OnboardingView({
     }
   };
 
+  const firstName = formData.name.trim().split(/\s+/)[0];
+
   return (
-    <div className="flex h-screen w-full bg-background">
-      {/* Left side - Form / Steps */}
-      <div className="w-[40%] flex flex-col justify-center overflow-y-auto min-h-0 px-12 py-8">
-        {/* Progress indicator */}
-        <div className="absolute top-8 left-12">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="text-foreground font-medium">Profile Setup</span>
-          </div>
-        </div>
-        <div className="max-w-md mx-auto w-full">
-          <div className="mb-8">
-            <h1 className="text-2xl font-semibold text-foreground mb-2">
-              Welcome to {organizationName ?? "Collabute"}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {isPersonalOnboarding
-                ? "You've been invited to join the team. Let's set up your profile."
-                : "Let's set up your workspace. This helps us personalize your experience."}
-            </p>
-          </div>
-
-          {error && (
-            <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded">
-              {error}
-            </div>
-          )}
-
-          <OnboardingForm
-            initialName={userName ?? ""}
-            organizationName={
-              isPersonalOnboarding ? organizationName : undefined
-            }
-            onSubmit={handleSubmit}
-            onFieldChange={handleFieldChange}
-            isSubmitting={isSubmitting}
+    <OnboardingShell
+      step="profile"
+      aside={
+        <>
+          <MemoryPreviewCard
+            name={formData.name}
+            companyName={formData.companyName}
+            role={formData.role}
+            acceptedLegal={formData.acceptedLegal}
           />
-        </div>
-      </div>
+          <SceneNote className="max-w-[340px]">
+            <p className="font-display text-[22px] font-light italic leading-snug tracking-[-0.01em]">
+              “A teammate with a memory. It picks up what the team drops.”
+            </p>
+          </SceneNote>
+        </>
+      }
+    >
+      <OnboardingHeadline
+        title={`Welcome${firstName ? `, ${firstName}` : ""}.`}
+        turn={
+          isPersonalOnboarding
+            ? `${organizationName ?? "Your team"} is waiting.`
+            : "Let's set up your desk."
+        }
+        lede={
+          isPersonalOnboarding
+            ? "A couple of details, so your teammates' Collabute knows who you are."
+            : "Three quick details, so your teammate knows who it's working with."
+        }
+      />
 
-      {/* Right side - profile completion visual */}
-      <div className="w-[60%] p-4">
-        <OnboardingGraph
-          userName={formData.name}
-          companyName={formData.companyName}
-          role={formData.role}
-          acceptedLegal={formData.acceptedLegal}
+      {error && (
+        <div
+          role="alert"
+          className="mt-6 rounded-[12px] border border-destructive/25 bg-destructive/10 px-4 py-3 text-[13px] text-destructive"
+        >
+          {error}
+        </div>
+      )}
+
+      <div className="mt-9">
+        <OnboardingForm
+          initialName={userName ?? ""}
+          organizationName={isPersonalOnboarding ? organizationName : undefined}
+          onSubmit={handleSubmit}
+          onFieldChange={handleFieldChange}
+          isSubmitting={isSubmitting}
         />
       </div>
-    </div>
+    </OnboardingShell>
   );
 }

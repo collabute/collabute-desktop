@@ -64,8 +64,11 @@ import {
 import { CreateFolderModal } from "@renderer/features/folders/components";
 import { FolderDetailView } from "@renderer/features/folders/components/folder-detail-view";
 import {
+  LoginScreen,
+  OnboardingShell,
   OnboardingView,
   PermissionsSetupStep,
+  SceneNote,
 } from "@renderer/features/onboarding/components";
 import { ProductOnboardingTour } from "@renderer/features/onboarding/components/product-onboarding-tour";
 import {
@@ -2776,41 +2779,29 @@ export function App() {
 
   if (needsPermissions) {
     return withOfflineOverlay(
-      <div className="flex h-screen w-full bg-background">
-        {/* Left side - Permissions setup */}
-        <div className="w-[40%] flex flex-col justify-center px-12 py-8">
-          {/* Progress indicator */}
-          <div className="absolute top-8 left-12">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="text-foreground font-medium">Permissions</span>
-              <span className="text-muted-foreground">•</span>
-              <span>
-                {permissionsContext === "recording"
-                  ? "Required for recording"
-                  : "Complete onboarding step"}
-              </span>
-            </div>
-          </div>
-
-          <PermissionsSetupStep
-            context={permissionsContext}
-            onComplete={async () => {
-              setNeedsPermissions(false);
-              setPermissionsContext("initial"); // Reset for next time
-              await checkSubscriptionRequired();
-            }}
-          />
-        </div>
-
-        {/* Right side - permissions splash image */}
-        <div className="w-[60%] overflow-hidden">
-          <img
-            src="/onboarding/permissions-splash.png"
-            alt="Collabute connectors"
-            className="h-full w-full object-cover"
-          />
-        </div>
-      </div>
+      <OnboardingShell
+        step="permissions"
+        aside={
+          <SceneNote eyebrow="How it listens" className="mt-auto max-w-[360px]">
+            <p className="font-display text-[22px] font-light italic leading-snug tracking-[-0.01em]">
+              No bot joins your calls.
+            </p>
+            <p className="mt-2 text-[13px] leading-5 text-white/75">
+              Collabute listens on your Mac while you record, and you can stop
+              it any time from the menu bar.
+            </p>
+          </SceneNote>
+        }
+      >
+        <PermissionsSetupStep
+          context={permissionsContext}
+          onComplete={async () => {
+            setNeedsPermissions(false);
+            setPermissionsContext("initial"); // Reset for next time
+            await checkSubscriptionRequired();
+          }}
+        />
+      </OnboardingShell>
     );
   }
 
@@ -3269,73 +3260,3 @@ export function App() {
   );
 }
 
-function LoginScreen({ authError }: { authError: string | null }) {
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-
-  const handleLogin = async () => {
-    setIsLoggingIn(true);
-    try {
-      await window.collabute.auth.login();
-    } catch (error) {
-      console.error("Login failed:", error);
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
-
-  return (
-    <div className="relative flex h-screen bg-background">
-      {/* Invisible draggable header overlay (doesn't consume layout height) */}
-      <div className="absolute inset-x-0 top-0 h-8 drag-region z-20" />
-
-      <div className="flex flex-1">
-        {/* Left side - Content */}
-        <div className="flex flex-1 flex-col items-center justify-center px-12 py-16">
-          <div className="w-full max-w-md space-y-9">
-            <div className="space-y-4">
-              <h1 className="text-3xl font-semibold leading-tight text-foreground">
-                Proactive AI teammate for product teams
-              </h1>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Sign in with any email account to create or access your
-                Collabute account.
-              </p>
-            </div>
-
-            {/* Error message */}
-            {authError && (
-              <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                {authError}
-              </div>
-            )}
-
-            {/* Login button */}
-            <button
-              onClick={handleLogin}
-              disabled={isLoggingIn}
-              className="w-full flex items-center justify-center gap-2 rounded-lg border border-transparent bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              {isLoggingIn ? (
-                <>
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground" />
-                  <span>Opening browser...</span>
-                </>
-              ) : (
-                <span>Login with Collabute</span>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Right side - full-height splash image */}
-        <div className="hidden w-1/2 overflow-hidden lg:block">
-          <img
-            src="/onboarding/login-splash.png"
-            alt="Collabute splash"
-            className="h-full w-full object-cover"
-          />
-        </div>
-      </div>
-    </div>
-  );
-}

@@ -54,6 +54,8 @@ export function landscapeInkStyle(phase: DayPhase): CSSProperties {
   return {
     "--hero-ink": art.ink,
     "--hero-ink-muted": art.inkMuted,
+    /** Text on a button filled with the ink colour. */
+    "--hero-on-ink": phase === "night" ? "#0d0d0d" : "#f6efe6",
   } as CSSProperties;
 }
 
@@ -68,9 +70,12 @@ const decodedScenes = new Set<DayPhase>();
 export function HomeLandscape({
   phase,
   className,
+  fade = true,
 }: {
   phase: DayPhase;
   className?: string;
+  /** Melt the bottom of the scene into the page. */
+  fade?: boolean;
 }) {
   const [layers, setLayers] = useState<DayPhase[]>([phase]);
   const [loaded, setLoaded] = useState<Partial<Record<DayPhase, boolean>>>(() =>
@@ -96,7 +101,8 @@ export function HomeLandscape({
     <div
       aria-hidden="true"
       className={cn(
-        "home-landscape pointer-events-none select-none",
+        "pointer-events-none select-none",
+        fade && "home-landscape",
         className
       )}
     >

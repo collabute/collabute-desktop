@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { Button } from "@renderer/components/ui/button";
-import { Input } from "@renderer/components/ui/input";
 import { cn } from "@renderer/lib/utils";
+
+const LABEL_CLASS =
+  "text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground";
+const FIELD_CLASS =
+  "block w-full border-0 border-b border-border bg-transparent px-0 pb-2.5 pt-1.5 text-[16px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-foreground";
 
 const ROLE_OPTIONS = [
   "CEO",
@@ -101,30 +104,27 @@ export function OnboardingForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-      <div className="space-y-4">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-8">
+      <div className="space-y-7">
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label
-              htmlFor="name"
-              className="text-sm font-medium text-foreground"
-            >
+            <label htmlFor="name" className={LABEL_CLASS}>
               Your name
             </label>
             {touched.name && name.length > 0 && (
-              <span className="text-xs text-muted-foreground">
+              <span className="font-mono text-[10.5px] text-muted-foreground">
                 {name.length}/100
               </span>
             )}
           </div>
-          <Input
+          <input
             id="name"
             value={name}
             onChange={(e) => handleNameChange(e.target.value)}
             onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
-            placeholder="Enter your name"
+            placeholder="Your full name"
             autoFocus
-            className={cn(nameError && "border-destructive")}
+            className={cn(FIELD_CLASS, nameError && "border-destructive")}
           />
           {nameError && (
             <p className="text-xs text-destructive">
@@ -135,34 +135,31 @@ export function OnboardingForm({
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label
-              htmlFor="company"
-              className="text-sm font-medium text-foreground"
-            >
-              Company name
+            <label htmlFor="company" className={LABEL_CLASS}>
+              Company
             </label>
             {!organizationName &&
               touched.companyName &&
               companyName.length > 0 && (
-                <span className="text-xs text-muted-foreground">
+                <span className="font-mono text-[10.5px] text-muted-foreground">
                   {companyName.length}/100
                 </span>
               )}
           </div>
           {organizationName ? (
-            <div className="px-3 py-2 bg-muted/50 border border-border rounded-[var(--radius-control)] text-sm text-muted-foreground">
+            <div className="border-b border-border pb-2.5 pt-1.5 text-[16px] text-muted-foreground">
               {organizationName}
             </div>
           ) : (
-            <Input
+            <input
               id="company"
               value={companyName}
               onChange={(e) => handleCompanyChange(e.target.value)}
               onBlur={() =>
                 setTouched((prev) => ({ ...prev, companyName: true }))
               }
-              placeholder="Enter your company name"
-              className={cn(companyError && "border-destructive")}
+              placeholder="Where you work"
+              className={cn(FIELD_CLASS, companyError && "border-destructive")}
             />
           )}
           {!organizationName && companyError && (
@@ -172,21 +169,20 @@ export function OnboardingForm({
           )}
         </div>
 
-        <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground">
-            Your role
-          </label>
+        <div className="space-y-3">
+          <label className={LABEL_CLASS}>Your role</label>
           <div className="flex flex-wrap gap-2">
             {ROLE_OPTIONS.map((role) => (
               <button
                 key={role}
                 type="button"
                 onClick={() => handleRoleSelect(role)}
+                aria-pressed={selectedRole === role}
                 className={cn(
-                  "px-3 py-1.5 text-xs rounded-none border transition-colors",
+                  "h-8 rounded-full border px-3.5 text-[12.5px] font-medium transition-colors duration-[var(--motion-fast)]",
                   selectedRole === role
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background border-border hover:bg-muted"
+                    ? "border-transparent bg-primary text-primary-foreground"
+                    : "border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                 )}
               >
                 {role}
@@ -196,12 +192,17 @@ export function OnboardingForm({
 
           {selectedRole === "Other" && (
             <div>
-              <Input
+              <input
                 value={customRole}
                 onChange={(e) => handleCustomRoleChange(e.target.value)}
                 onBlur={() => setTouched((prev) => ({ ...prev, role: true }))}
-                placeholder="Enter your role"
-                className={cn("mt-2", roleError && "border-destructive")}
+                placeholder="What you do"
+                autoFocus
+                className={cn(
+                  FIELD_CLASS,
+                  "mt-2",
+                  roleError && "border-destructive"
+                )}
               />
               {touched.role && customRole.length > 0 && (
                 <span className="text-xs text-muted-foreground mt-1 block">
@@ -220,7 +221,7 @@ export function OnboardingForm({
       </div>
 
       <div className="space-y-2">
-        <label className="flex items-start gap-2 text-xs text-muted-foreground">
+        <label className="flex items-start gap-2.5 text-[12.5px] leading-5 text-muted-foreground">
           <input
             type="checkbox"
             checked={acceptedLegal}
@@ -232,7 +233,7 @@ export function OnboardingForm({
             }}
             onBlur={() => setTouched((prev) => ({ ...prev, legal: true }))}
             className={cn(
-              "mt-0.5 h-4 w-4 rounded border border-border bg-background",
+              "mt-0.5 h-4 w-4 rounded border border-border bg-background accent-[var(--primary)]",
               legalError && "border-destructive"
             )}
           />
@@ -246,7 +247,7 @@ export function OnboardingForm({
                   "https://collabute.ai/terms-and-conditions"
                 )
               }
-              className="text-foreground underline underline-offset-2 hover:text-primary"
+              className="text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
             >
               Terms and Conditions
             </a>{" "}
@@ -256,7 +257,7 @@ export function OnboardingForm({
               onClick={(e) =>
                 handleOpenExternalLink(e, "https://collabute.ai/privacy-policy")
               }
-              className="text-foreground underline underline-offset-2 hover:text-primary"
+              className="text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
             >
               Privacy Policy
             </a>
@@ -270,13 +271,18 @@ export function OnboardingForm({
         )}
       </div>
 
-      <Button
-        type="submit"
-        disabled={!isValid || isSubmitting}
-        className="w-full"
-      >
-        {isSubmitting ? "Setting up..." : "Continue"}
-      </Button>
+      <div className="flex items-center gap-4">
+        <button
+          type="submit"
+          disabled={!isValid || isSubmitting}
+          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {isSubmitting ? "Setting up…" : "Continue"}
+        </button>
+        <span className="text-[12.5px] text-muted-foreground">
+          Takes about a minute
+        </span>
+      </div>
     </form>
   );
 }

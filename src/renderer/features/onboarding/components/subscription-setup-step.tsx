@@ -1,12 +1,14 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   CreditCardIcon,
-  SparklesIcon,
   SquareArrowUp01Icon,
 } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button } from "@renderer/components/ui/button";
-import { Badge } from "@renderer/components/ui/badge";
+import {
+  OnboardingHeadline,
+  OnboardingShell,
+  SceneNote,
+} from "./onboarding-shell";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   useBillingEntitlement,
@@ -219,16 +221,6 @@ export function SubscriptionSetupStep({
     targetTier,
   ]);
 
-  const cardTitle = useMemo(() => {
-    if (isPastDue) {
-      return "Update payment to continue";
-    }
-    if (currentTier === "starter") {
-      return `Start your ${targetTierLabel} trial`;
-    }
-    return `Upgrade to ${targetTierLabel}`;
-  }, [currentTier, isPastDue, targetTierLabel]);
-
   const cardDescription = useMemo(() => {
     if (isPastDue) {
       return "Your team billing is past due. Update your payment method to restore access.";
@@ -246,66 +238,85 @@ export function SubscriptionSetupStep({
         ? `${TRIAL_DAYS} days free before billing starts. Seats are billed per active member plus pending invites.`
         : "Billing changes will apply through your Stripe customer portal.";
 
+  const headline = isPastDue
+    ? { title: "Update payment.", turn: "Keep the team going." }
+    : currentTier === "starter"
+      ? {
+          title: "Start your trial.",
+          turn: `${TRIAL_DAYS} days of ${targetTierLabel}, on us.`,
+        }
+      : { title: `Move to ${targetTierLabel}.`, turn: "Your team has grown." };
+  const primaryLabel =
+    isPastDue || currentTier !== "starter"
+      ? isPastDue
+        ? "Update payment"
+        : `Upgrade to ${targetTierLabel}`
+      : `Start ${TRIAL_DAYS}-day ${targetTierLabel} trial`;
+
   return (
-    <div className="flex h-screen w-full bg-background">
-      <div className="w-[40%] flex flex-col justify-center px-12 py-8">
-        <div className="absolute top-8 left-12">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="text-foreground font-medium">Billing</span>
-            <span className="text-muted-foreground">•</span>
-            <span>Required to continue</span>
+    <OnboardingShell
+      step="plan"
+      aside={
+        <SceneNote eyebrow="Pricing" className="mt-auto max-w-[360px]">
+          <p className="font-display text-[24px] leading-tight tracking-[-0.02em]">
+            Start free.
+            <em className="block font-light italic">Pay as the team grows.</em>
+          </p>
+          <p className="mt-2 text-[13px] leading-5 text-white/75">
+            One seat is free. Seats are added as you invite people, and you can
+            cancel any time.
+          </p>
+        </SceneNote>
+      }
+    >
+      <div className="w-full space-y-6">
+        <OnboardingHeadline
+          title={headline.title}
+          turn={headline.turn}
+          lede={cardDescription}
+        />
+
+        <div className="space-y-2">
+          <div className="inline-flex rounded-full border border-border p-1">
+            {(["monthly", "annual"] as const).map((interval) => (
+              <button
+                key={interval}
+                type="button"
+                aria-pressed={billingInterval === interval}
+                onClick={() => setBillingInterval(interval)}
+                className={
+                  billingInterval === interval
+                    ? "h-8 rounded-full bg-primary px-4 text-[12.5px] font-medium text-primary-foreground"
+                    : "h-8 rounded-full px-4 text-[12.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                }
+              >
+                {getBillingIntervalLabel(interval)}
+              </button>
+            ))}
           </div>
+          <p className="text-xs leading-5 text-muted-foreground">{trialMeta}</p>
+          <p className="text-xs leading-5 text-muted-foreground">
+            Seats count active members and pending invites.
+          </p>
         </div>
 
-        <div className="max-w-md mx-auto w-full space-y-5">
+        {billingFeedback ? (
+          <InlineNotice tone={billingFeedback.tone}>
+            {billingFeedback.message}
+          </InlineNotice>
+        ) : null}
+
+        {isLoading ? (
           <div className="space-y-3">
-            <Badge className="bg-primary/15 text-primary border-0 gap-1.5">
-              <HugeiconsIcon icon={SparklesIcon} className="h-3 w-3" />
-              {TRIAL_DAYS} days free
-            </Badge>
-            <h1 className="text-2xl font-semibold text-foreground">
-              {cardTitle}
-            </h1>
-            <p className="text-sm text-muted-foreground">{cardDescription}</p>
-            <p className="text-xs text-muted-foreground">{trialMeta}</p>
-            <p className="text-xs text-muted-foreground">
-              Reserved team size includes active members and pending invites.
-            </p>
-            <div className="flex gap-2 pt-2">
-              {(["monthly", "annual"] as const).map((interval) => (
-                <Button
-                  key={interval}
-                  type="button"
-                  size="sm"
-                  variant={billingInterval === interval ? "default" : "outline"}
-                  className="flex-1"
-                  onClick={() => setBillingInterval(interval)}
-                >
-                  {getBillingIntervalLabel(interval)}
-                </Button>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {getBillingIntervalLabel(billingInterval)} billing will be used
-              for this plan change.
-            </p>
+            <div className="h-11 w-56 rounded-full ui-skeleton" />
+            <div className="h-3 w-2/3 rounded-full ui-skeleton" />
           </div>
-
-          {billingFeedback ? (
-            <InlineNotice tone={billingFeedback.tone}>
-              {billingFeedback.message}
-            </InlineNotice>
-          ) : null}
-
-          {isLoading ? (
-            <div className="space-y-3">
-              <div className="h-11 rounded-md bg-muted animate-pulse" />
-              <div className="h-4 w-2/3 rounded bg-muted animate-pulse" />
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <Button
-                className="w-full gap-2"
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                 onClick={
                   isPastDue || currentTier !== "starter"
                     ? handleUpdatePayment
@@ -322,61 +333,48 @@ export function SubscriptionSetupStep({
                     : undefined
                 }
               >
-                {isPastDue || currentTier !== "starter" ? (
-                  <>
-                    <HugeiconsIcon
-                      icon={SquareArrowUp01Icon}
-                      className="h-4 w-4"
-                    />
-                    {isPastDue
-                      ? "Update payment"
-                      : `Upgrade to ${targetTierLabel}`}
-                  </>
-                ) : (
-                  <>
-                    <HugeiconsIcon icon={CreditCardIcon} className="h-4 w-4" />
-                    {`Start ${targetTierLabel} trial`}
-                  </>
-                )}
-              </Button>
-
-              {isBillingAccessDenied && (
-                <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
-                  Ask your organization admin/owner to update billing, then
-                  refresh after the workspace plan changes.
-                </div>
-              )}
-
-              {isPermissionsError && billingAccessState === "unknown" && (
-                <div className="rounded-lg border border-border bg-card/60 p-3 text-xs text-muted-foreground">
-                  Could not verify your org role yet. You can still try the
-                  billing action and we&apos;ll show a permission error if you
-                  are not allowed.
-                </div>
-              )}
-
+                <HugeiconsIcon
+                  icon={
+                    isPastDue || currentTier !== "starter"
+                      ? SquareArrowUp01Icon
+                      : CreditCardIcon
+                  }
+                  className="h-4 w-4"
+                />
+                {primaryLabel}
+              </button>
               <button
                 type="button"
                 onClick={() =>
                   void Promise.all([refetch(), refetchEntitlement()])
                 }
                 disabled={isRefetching}
-                className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline disabled:opacity-50"
+                className="text-[12.5px] font-medium text-muted-foreground underline-offset-[3px] transition-colors hover:text-foreground hover:underline disabled:opacity-50"
               >
-                {isRefetching ? "Checking status..." : "I've updated billing"}
+                {isRefetching ? "Checking…" : "I've updated billing"}
               </button>
             </div>
-          )}
-        </div>
-      </div>
 
-      <div className="w-[60%] overflow-hidden">
-        <img
-          src="/app-splash.jpg"
-          alt="Collabute"
-          className="h-full w-full object-cover"
-        />
+            {isBillingAccessDenied && (
+              <div className="rounded-[14px] border border-border bg-card px-4 py-3 text-xs leading-5 text-muted-foreground">
+                Ask your organization admin or owner to update billing, then
+                refresh once the workspace plan changes.
+              </div>
+            )}
+
+            {isPermissionsError && billingAccessState === "unknown" && (
+              <div className="rounded-[14px] border border-border bg-card px-4 py-3 text-xs leading-5 text-muted-foreground">
+                We couldn't check your role yet. You can still try, and
+                we&apos;ll say so if you&apos;re not allowed to manage billing.
+              </div>
+            )}
+
+            <p className="text-[11.5px] text-muted-foreground">
+              Stripe handles billing securely. Cancel any time.
+            </p>
+          </div>
+        )}
       </div>
-    </div>
+    </OnboardingShell>
   );
 }
