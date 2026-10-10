@@ -7,59 +7,232 @@ import {
 } from "framer-motion";
 import {
   AlertCircleIcon,
-  Download04Icon,
-  RefreshIcon,
+  ArrowDown02Icon,
+  Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
+import { formatByteProgress, formatBytes } from "@renderer/lib/format-bytes";
 import { useElementHeight } from "@renderer/hooks/use-element-height";
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 import { useIsRecording } from "@renderer/features/recording/hooks/use-is-recording";
-import {
-  UpdateProgress,
-  getDownloadPercent,
-} from "@renderer/features/settings/components/update-progress";
+import { getDownloadPercent } from "@renderer/features/settings/components/update-progress";
 import type { UpdateStatus } from "@shared/types";
 
 /* ─────────────────────────────────────────────────────────
  * ANIMATION STORYBOARD (matches --motion-* / --ease-settle)
  *
- *    0ms   update found: container grows from 0 to row height
- *  240ms   row settled, fully opaque
- *  click   row fades out (120ms), progress fades/rises in (180ms)
- *          while the container morphs to the new height (240ms)
- *  tick    progress fill eases to each new value (240ms)
+ *    0ms   update found: card grows from 0 to its height, fades in
+ *  240ms   card settled
+ *  phase   one card for every phase, so only its contents move:
+ *          text and action crossfade with a 3px lift (180ms)
+ *  tick    progress ring eases to each new value (240ms)
+ *  done    glyph fills with ink and swaps to a check (180ms)
  * ───────────────────────────────────────────────────────── */
 
 const EASE_SETTLE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const MOTION = { fast: 0.12, normal: 0.18, slow: 0.24 };
 
-// Inset: the collapsing container clips anything drawn outside the row.
-const INTERACTIVE_FOCUS =
-  "outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/50";
-const RECORDING_BLOCKED_HINT = "Available after your recording ends";
+const RING_SIZE = 28;
+const RING_STROKE = 2;
+const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-function isVisibleInSidebar(status: UpdateStatus): boolean {
-  switch (status.status) {
-    case "available":
-    case "downloading":
-    case "downloaded":
-      return true;
-    case "error":
-      return status.failedAction !== "check";
-    default:
-      return false;
-  }
+const INTERACTIVE_FOCUS =
+  "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50";
+const RECORDING_BLOCKED_HINT = "After your recording ends";
+
+type UpdatePhase =
+  | "available"
+  | "downloading"
+  | "downloaded"
+  | "restarting"
+  | "error";
+
+interface UpdateCardContent {
+  phase: UpdatePhase;
+  title: string;
+  detail: string;
+  /** Short trailing label: a pill when actionable, plain text otherwise. */
+  trailing?: string;
+  action?: () => void;
+  actionDisabled?: boolean;
+  /** 0–1 for a determinate ring, `null` for an indeterminate spin. */
+  progress: number | null;
 }
 
 function formatVersion(version: string | undefined): string {
-  return version ? `v${version}` : "update";
+  return version ? `Version ${version}` : "New version";
 }
 
-export function SidebarUpdateButton() {
+function getCardContent(
+  status: UpdateStatus,
+  {
+    isRecording,
+    isRestarting,
+    download,
+    restart,
+  }: {
+    isRecording: boolean;
+    isRestarting: boolean;
+    download: () => void;
+    restart: () => void;
+  }
+): UpdateCardContent | null {
+  switch (status.status) {
+    case "available":
+      return {
+        phase: "available",
+        title: "Update available",
+        detail: formatVersion(status.version),
+        trailing: "Update",
+        action: download,
+        progress: 0,
+      };
+    case "downloading": {
+      const hasTotal = status.totalBytes > 0;
+      const speed =
+        status.bytesPerSecond > 0
+          ? ` · ${formatBytes(status.bytesPerSecond)}/s`
+          : "";
+      return {
+        phase: "downloading",
+        title: "Downloading update",
+        detail: hasTotal
+          ? `${formatByteProgress(status.transferredBytes, status.totalBytes)}${speed}`
+          : "Starting…",
+        trailing: hasTotal ? `${getDownloadPercent(status)}%` : undefined,
+        progress: hasTotal ? getDownloadPercent(status) / 100 : null,
+      };
+    }
+    case "downloaded":
+      if (isRestarting) {
+        return {
+          phase: "restarting",
+          title: "Restarting…",
+          detail: formatVersion(status.version),
+          progress: null,
+        };
+      }
+      return {
+        phase: "downloaded",
+        title: "Ready to install",
+        detail: isRecording
+          ? RECORDING_BLOCKED_HINT
+          : formatVersion(status.version),
+        trailing: "Restart",
+        action: restart,
+        actionDisabled: isRecording,
+        progress: 1,
+      };
+    case "error":
+      if (status.failedAction === "check") return null;
+      return {
+        phase: "error",
+        title: "Update failed",
+        detail: status.error.message,
+        trailing: "Retry",
+        action: status.failedAction === "install" ? restart : download,
+        actionDisabled: status.failedAction === "install" && isRecording,
+        progress: 0,
+      };
+    default:
+      return null;
+  }
+}
+
+function UpdateGlyph({
+  phase,
+  progress,
+  reduceMotion,
+}: {
+  phase: UpdatePhase;
+  progress: number | null;
+  reduceMotion: boolean;
+}) {
+  const isError = phase === "error";
+  const isDone = phase === "downloaded";
+  const isIndeterminate = progress === null;
+  const arcLength = isIndeterminate ? 0.28 : progress;
+  const icon = isError ? AlertCircleIcon : isDone ? Tick02Icon : ArrowDown02Icon;
+
+  return (
+    <span
+      className={cn(
+        "relative grid shrink-0 place-items-center rounded-full",
+        isDone ? "bg-primary text-primary-foreground" : "text-foreground",
+        "transition-colors duration-[var(--motion-normal)]"
+      )}
+      style={{ width: RING_SIZE, height: RING_SIZE }}
+    >
+      {!isError && !isDone && (
+        <svg
+          aria-hidden
+          width={RING_SIZE}
+          height={RING_SIZE}
+          viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+          className={cn(
+            "absolute inset-0 -rotate-90",
+            isIndeterminate &&
+              !reduceMotion &&
+              "animate-spin [animation-duration:900ms]"
+          )}
+        >
+          <circle
+            cx={RING_SIZE / 2}
+            cy={RING_SIZE / 2}
+            r={RING_RADIUS}
+            fill="none"
+            strokeWidth={RING_STROKE}
+            className="stroke-foreground/10"
+          />
+          <circle
+            cx={RING_SIZE / 2}
+            cy={RING_SIZE / 2}
+            r={RING_RADIUS}
+            fill="none"
+            strokeWidth={RING_STROKE}
+            strokeLinecap="round"
+            strokeDasharray={RING_CIRCUMFERENCE}
+            strokeDashoffset={RING_CIRCUMFERENCE * (1 - arcLength)}
+            className="stroke-foreground transition-[stroke-dashoffset] duration-[var(--motion-slow)] ease-[var(--ease-settle)] motion-reduce:transition-none"
+          />
+        </svg>
+      )}
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={isError ? "error" : isDone ? "done" : "arrow"}
+          className={cn("grid place-items-center", isError && "text-destructive")}
+          initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.6 }}
+          transition={{
+            duration: reduceMotion ? 0 : MOTION.normal,
+            ease: EASE_SETTLE,
+          }}
+        >
+          <HugeiconsIcon
+            icon={icon}
+            size={isError ? 18 : 14}
+            weight={isDone ? "bold" : undefined}
+          />
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+interface SidebarUpdateButtonProps {
+  /** Icon-only rendering for the collapsed sidebar. */
+  isCompact?: boolean;
+}
+
+export function SidebarUpdateButton({
+  isCompact = false,
+}: SidebarUpdateButtonProps) {
   const { status, download, install } = useUpdateStatus();
   const isRecording = useIsRecording();
-  const shouldReduceMotion = useReducedMotion() ?? false;
+  const reduceMotion = useReducedMotion() ?? false;
   const [contentRef, contentHeight] = useElementHeight<HTMLDivElement>();
   const [isRestarting, setIsRestarting] = useState(false);
 
@@ -75,21 +248,31 @@ export function SidebarUpdateButton() {
     if (!result.success) setIsRestarting(false);
   }, [install]);
 
-  const containerTransition: Transition = shouldReduceMotion
+  const content = getCardContent(status, {
+    isRecording,
+    isRestarting,
+    download: () => void download(),
+    restart: () => void handleRestart(),
+  });
+
+  const containerTransition: Transition = reduceMotion
     ? { duration: 0 }
     : {
         height: { duration: MOTION.slow, ease: EASE_SETTLE },
         opacity: { duration: MOTION.normal, ease: "easeOut" },
       };
-
-  const stateTransition: Transition = {
-    duration: shouldReduceMotion ? 0 : MOTION.normal,
+  const swapTransition: Transition = {
+    duration: reduceMotion ? 0 : MOTION.normal,
     ease: EASE_SETTLE,
   };
+  const lift = reduceMotion ? 0 : 3;
+
+  const isActionable = Boolean(content?.action && !content.actionDisabled);
+  const label = content ? `${content.title}. ${content.detail}` : undefined;
 
   return (
     <AnimatePresence initial={false}>
-      {isVisibleInSidebar(status) && (
+      {content && (
         <motion.div
           key="sidebar-update"
           className="overflow-hidden"
@@ -98,137 +281,80 @@ export function SidebarUpdateButton() {
           exit={{ height: 0, opacity: 0 }}
           transition={containerTransition}
         >
-          {/* Bottom padding lives inside so the gap collapses with the row. */}
-          <div ref={contentRef} className="pb-3">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={status.status}
-                initial={{ opacity: 0, y: shouldReduceMotion ? 0 : 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{
-                  opacity: 0,
-                  transition: { duration: shouldReduceMotion ? 0 : MOTION.fast },
-                }}
-                transition={stateTransition}
-              >
-                {status.status === "available" && (
-                  <button
-                    type="button"
-                    onClick={() => void download()}
-                    aria-label={`Download Collabute ${formatVersion(status.version)}`}
-                    className={cn(
-                      "group w-full flex items-center gap-2 px-2 py-1.5 rounded-lg",
-                      "text-base text-muted-foreground hover:text-foreground transition-colors",
-                      INTERACTIVE_FOCUS
-                    )}
-                  >
-                    <HugeiconsIcon icon={Download04Icon} className="w-4 h-4 shrink-0" />
-                    <span className="truncate">New version</span>
-                    <span
-                      className={cn(
-                        "ml-auto shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium",
-                        "bg-accent text-accent-foreground shadow-sm",
-                        "transition-[filter,transform] duration-[var(--motion-fast)]",
-                        "group-hover:brightness-110 group-active:scale-95"
-                      )}
-                    >
-                      Update
-                    </span>
-                  </button>
-                )}
+          {/* Bottom padding lives inside so the gap collapses with the card. */}
+          <div ref={contentRef} className="pb-2">
+            <button
+              type="button"
+              onClick={content.action}
+              disabled={!isActionable}
+              aria-label={label}
+              title={isCompact ? label : content.detail}
+              className={cn(
+                "group relative flex w-full items-center rounded-2xl bg-card text-left",
+                "transition-[background-color,transform] duration-[var(--motion-fast)]",
+                isActionable && "hover:bg-card/70 active:scale-[0.99]",
+                "disabled:cursor-default",
+                isCompact ? "justify-center p-1.5" : "gap-3 py-2.5 pl-2.5 pr-3",
+                INTERACTIVE_FOCUS
+              )}
+            >
+              <UpdateGlyph
+                phase={content.phase}
+                progress={content.progress}
+                reduceMotion={reduceMotion}
+              />
 
-                {status.status === "downloading" && (
-                  <div className="px-2 py-1.5 space-y-2">
-                    <div className="flex items-center gap-2 text-base text-sidebar-foreground">
-                      <HugeiconsIcon
-                        icon={Download04Icon}
-                        className="w-4 h-4 shrink-0 text-accent"
-                      />
-                      <span className="truncate">
-                        Downloading {formatVersion(status.version)}
-                      </span>
-                      {status.totalBytes > 0 && (
-                        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-                          {getDownloadPercent(status)}%
+              {!isCompact && (
+                <>
+                  <span className="relative min-w-0 flex-1">
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      <motion.span
+                        key={content.phase}
+                        className="flex flex-col leading-tight"
+                        initial={{ opacity: 0, y: lift }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -lift }}
+                        transition={swapTransition}
+                      >
+                        <span className="truncate text-[13px] font-medium text-foreground">
+                          {content.title}
                         </span>
-                      )}
-                    </div>
-                    <UpdateProgress status={status} />
-                  </div>
-                )}
+                        <span className="truncate text-[11px] tabular-nums text-muted-foreground">
+                          {content.detail}
+                        </span>
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
 
-                {status.status === "downloaded" && (
-                  <div className="space-y-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleRestart()}
-                      disabled={isRecording || isRestarting}
-                      aria-describedby="sidebar-update-hint"
-                      className={cn(
-                        "w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg",
-                        "text-base font-medium bg-accent text-accent-foreground shadow-sm",
-                        "hover:brightness-110 active:scale-[0.98]",
-                        "transition-[filter,transform,opacity] duration-[var(--motion-fast)]",
-                        "disabled:pointer-events-none disabled:opacity-50",
-                        INTERACTIVE_FOCUS
-                      )}
-                    >
-                      <HugeiconsIcon
-                        icon={RefreshIcon}
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {content.trailing && (
+                      <motion.span
+                        key={`${content.phase}-trailing`}
+                        initial={{ opacity: 0, y: lift }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -lift }}
+                        transition={swapTransition}
                         className={cn(
-                          "w-4 h-4",
-                          isRestarting && "animate-spin motion-reduce:animate-none"
+                          "shrink-0 tabular-nums",
+                          content.action
+                            ? cn(
+                                "inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-medium",
+                                "transition-[filter,opacity] duration-[var(--motion-fast)]",
+                                content.phase === "error"
+                                  ? "bg-background text-foreground ring-1 ring-border"
+                                  : "bg-primary text-primary-foreground group-hover:brightness-110",
+                                content.actionDisabled && "opacity-40"
+                              )
+                            : "text-[12px] text-muted-foreground"
                         )}
-                      />
-                      {isRestarting ? "Restarting…" : "Restart to update"}
-                    </button>
-                    <p
-                      id="sidebar-update-hint"
-                      className="px-2 text-xs text-muted-foreground truncate"
-                    >
-                      {isRecording
-                        ? RECORDING_BLOCKED_HINT
-                        : `${formatVersion(status.version)} is ready to install`}
-                    </p>
-                  </div>
-                )}
-
-                {status.status === "error" && (
-                  <div
-                    role="alert"
-                    className="flex items-center gap-2 px-2 py-1.5 text-base text-destructive"
-                  >
-                    <HugeiconsIcon icon={AlertCircleIcon} className="w-4 h-4 shrink-0" />
-                    <span className="truncate" title={status.error.message}>
-                      Update failed
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void (status.failedAction === "install"
-                          ? handleRestart()
-                          : download())
-                      }
-                      disabled={status.failedAction === "install" && isRecording}
-                      title={
-                        status.failedAction === "install" && isRecording
-                          ? RECORDING_BLOCKED_HINT
-                          : status.error.message
-                      }
-                      className={cn(
-                        "ml-auto shrink-0 rounded-full border border-border px-2.5 py-0.5",
-                        "text-xs font-medium text-sidebar-foreground",
-                        "hover:bg-sidebar-accent transition-colors duration-[var(--motion-fast)]",
-                        "disabled:pointer-events-none disabled:opacity-50",
-                        INTERACTIVE_FOCUS
-                      )}
-                    >
-                      Retry
-                    </button>
-                  </div>
-                )}
-              </motion.div>
-            </AnimatePresence>
+                      >
+                        {content.trailing}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </>
+              )}
+            </button>
           </div>
         </motion.div>
       )}
