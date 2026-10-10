@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { subscribeToPaywall, openPaywall, type PaywallRequest } from "../lib/paywall-bus";
+import {
+  subscribeToPaywall,
+  openPaywall,
+  type PaywallRequest,
+} from "../lib/paywall-bus";
 import { PricingPaywallModal } from "./pricing-paywall-modal";
 
 /**

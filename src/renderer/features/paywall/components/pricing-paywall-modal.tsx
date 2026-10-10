@@ -1,17 +1,13 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  CheckmarkCircle01Icon,
-  SquareArrowUp01Icon,
-} from "@hugeicons/core-free-icons";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useState } from "react";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
-import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   useBillingEntitlement,
@@ -26,7 +22,6 @@ import { deepLinkUrl } from "@shared/deep-link";
 import {
   compareBillingTiers,
   getPaidBillingTier,
-  isBillingTierSufficient,
   TRIAL_DAYS,
 } from "@shared/lib/billing";
 import { OrgPermission, type BillingTier } from "@shared/types";
@@ -67,7 +62,7 @@ export function PricingPaywallModal({
     message: string;
   } | null>(null);
 
-  const headline = getPaywallHeadline(request);
+  const headline = getPaywallHeadline(request, { entitlement });
   const currentTier =
     status?.currentTier ?? entitlement?.currentTier ?? "starter";
   const isPastDue =
@@ -211,231 +206,267 @@ export function PricingPaywallModal({
     createPortal.isPending ||
     requestUpgrade.isPending;
 
+  // The card that gets the lift: the plan this gate needs, else Pro.
+  const featuredTier: BillingTier =
+    request.requiredTier === "businesses" ? "businesses" : "teams";
+  const savingsLabel = getAnnualSavingsLabel(
+    getPaidBillingTier(request.requiredTier)
+  );
+
   return (
     <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[860px]">
-        <DialogHeader className="items-center pb-1 pt-2 text-center">
-          <DialogTitle className="text-xl font-semibold tracking-tight">
-            {headline.title}
-          </DialogTitle>
-          <DialogDescription className="max-w-md text-center text-sm leading-relaxed">
-            {headline.description}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        className="max-h-[calc(100dvh-2rem)] rounded-[28px] border-border bg-background px-6 pb-6 pt-8 sm:max-w-[1000px] sm:px-10 [&>button]:hidden"
+      >
+        <div>
+          <DialogClose
+            className="absolute right-5 top-5 flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            aria-label="Close"
+          >
+            <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+          </DialogClose>
 
-        {feedback ? (
-          <InlineNotice tone={feedback.tone}>{feedback.message}</InlineNotice>
-        ) : null}
+          <header className="mx-auto max-w-[640px] text-center">
+            {headline.eyebrow ? (
+              <p className="text-eyebrow mb-4">{headline.eyebrow}</p>
+            ) : null}
+            <DialogTitle className="font-display text-[34px] font-normal leading-[1.06] tracking-[-0.028em] text-foreground sm:text-[40px]">
+              {headline.title}
+              <em className="block font-light italic">{headline.turn}</em>
+            </DialogTitle>
+            <DialogDescription className="mx-auto mt-4 max-w-[480px] text-[14px] leading-6 text-muted-foreground">
+              {headline.description}
+            </DialogDescription>
+          </header>
 
-        {isPastDue ? (
-          <PastDuePanel
-            canManageBilling={canManageBilling}
-            isBusy={isBusy}
-            onUpdatePayment={() => void handlePortal()}
-          />
-        ) : (
-          <>
-            <div className="flex justify-center py-3">
-              <div className="flex items-center rounded-md border border-border/50 bg-background p-0.5">
-                {(["monthly", "annual"] as const).map((interval) => {
-                  const isSelected = billingInterval === interval;
+          {feedback ? (
+            <div className="mx-auto mt-6 max-w-[560px]">
+              <InlineNotice tone={feedback.tone}>
+                {feedback.message}
+              </InlineNotice>
+            </div>
+          ) : null}
+
+          {isPastDue ? (
+            <PastDuePanel
+              canManageBilling={canManageBilling}
+              isBusy={isBusy}
+              onUpdatePayment={() => void handlePortal()}
+            />
+          ) : (
+            <>
+              <div className="mt-7 flex justify-center">
+                <div className="inline-flex rounded-full border border-border p-1">
+                  {(["monthly", "annual"] as const).map((interval) => {
+                    const isSelected = billingInterval === interval;
+                    return (
+                      <button
+                        key={interval}
+                        type="button"
+                        aria-pressed={isSelected}
+                        className={cn(
+                          "flex h-9 items-center gap-2 rounded-full px-5 text-[13.5px] font-medium transition-colors duration-[var(--motion-fast)]",
+                          isSelected
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                        onClick={() => setBillingInterval(interval)}
+                      >
+                        {interval === "annual" ? "Annual" : "Monthly"}
+                        {interval === "annual" && (
+                          <span
+                            className={cn(
+                              "text-[12.5px] font-medium",
+                              isSelected ? "text-[#6b3fa0]" : "text-lavender"
+                            )}
+                          >
+                            {savingsLabel}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-7 grid grid-cols-1 items-start gap-4 md:grid-cols-3">
+                {PAYWALL_PLANS.map((plan) => {
+                  const isCurrent = plan.tier === currentTier;
+                  const isFeatured = plan.tier === featuredTier && !isCurrent;
+                  const isDowngrade =
+                    compareBillingTiers(plan.tier, currentTier) < 0;
+                  const isRequested = requestedTiers.includes(plan.tier);
+                  const priceParts =
+                    plan.tier === "starter"
+                      ? { amount: "$0", cadence: "", note: "One seat, forever" }
+                      : getPlanPriceParts(
+                          getPaidBillingTier(plan.tier),
+                          billingInterval
+                        );
+
+                  let cta: {
+                    label: string;
+                    onClick?: () => void;
+                    disabled?: boolean;
+                  } | null = null;
+                  if (isCurrent) {
+                    cta =
+                      plan.tier === "starter"
+                        ? { label: "Your plan", disabled: true }
+                        : {
+                            label: "Manage plan",
+                            onClick: () => void handlePortal(),
+                            disabled: isBusy || !canManageBilling,
+                          };
+                  } else if (plan.tier !== "starter" && !isDowngrade) {
+                    cta = canManageBilling
+                      ? {
+                          label:
+                            currentTier === "starter"
+                              ? `Start ${TRIAL_DAYS}-day free trial`
+                              : `Upgrade to ${plan.name}`,
+                          onClick: () =>
+                            currentTier === "starter"
+                              ? void handleCheckout(plan.tier)
+                              : void handlePortal(plan.tier),
+                          disabled: isBusy,
+                        }
+                      : {
+                          label: isRequested ? "Requested ✓" : "Ask your admin",
+                          onClick: () => void handleRequestUpgrade(plan.tier),
+                          disabled: isBusy || isRequested,
+                        };
+                  }
+
                   return (
-                    <button
-                      key={interval}
-                      type="button"
+                    <section
+                      key={plan.tier}
+                      aria-label={`${plan.name} plan`}
                       className={cn(
-                        "flex h-7 items-center gap-1.5 rounded-[calc(var(--radius)-8px)] px-3.5 text-xs font-medium transition-all",
-                        isSelected
-                          ? "bg-muted text-foreground"
-                          : "text-muted-foreground hover:text-foreground"
+                        "relative flex flex-col rounded-[24px] border px-6 pb-4 pt-6 transition-transform duration-[var(--motion-normal)]",
+                        isFeatured
+                          ? "border-accent/35 bg-[radial-gradient(120%_60%_at_50%_0%,color-mix(in_srgb,var(--accent)_16%,transparent),transparent_70%),var(--card)] shadow-[0_30px_60px_-30px_color-mix(in_srgb,var(--accent)_45%,transparent),inset_0_1px_0_rgb(255_255_255/0.06)] md:-translate-y-3"
+                          : "border-border bg-card"
                       )}
-                      onClick={() => setBillingInterval(interval)}
                     >
-                      {interval === "annual" ? "Yearly" : "Monthly"}
-                      {interval === "annual" && (
-                        <span className="rounded-sm bg-emerald-500/10 px-1 py-0.5 text-[10px] font-semibold text-emerald-500">
-                          {getAnnualSavingsLabel(
-                            getPaidBillingTier(request.requiredTier)
-                          )}
+                      <span
+                        className="flex h-3 items-center gap-1.5"
+                        aria-hidden="true"
+                      >
+                        {Array.from({ length: plan.seats }, (_, index) => (
+                          <span
+                            key={index}
+                            className={cn(
+                              "size-[9px] rounded-full",
+                              isFeatured
+                                ? "bg-lavender"
+                                : "bg-muted-foreground/55"
+                            )}
+                          />
+                        ))}
+                      </span>
+
+                      <div className="mt-5 flex min-h-6 items-center justify-between gap-2">
+                        <h3 className="text-eyebrow text-foreground">
+                          {plan.name}
+                        </h3>
+                        {isCurrent ? (
+                          <span className="rounded-full bg-muted px-2.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                            Current
+                          </span>
+                        ) : plan.tier === "teams" ? (
+                          <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-lavender">
+                            Most teams
+                          </span>
+                        ) : plan.tier === "businesses" ? (
+                          <span className="text-xs text-muted-foreground">
+                            {plan.seats}-seat minimum
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <p className="mt-3 flex items-baseline gap-1.5">
+                        <span className="font-display text-[46px] leading-none tracking-[-0.04em] text-foreground">
+                          {priceParts.amount}
                         </span>
+                        {priceParts.cadence ? (
+                          <span className="font-display text-[16px] font-light italic text-muted-foreground">
+                            {priceParts.cadence}
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="mt-2 text-[12.5px] text-muted-foreground">
+                        {priceParts.note}
+                      </p>
+
+                      {cta ? (
+                        <button
+                          type="button"
+                          onClick={cta.onClick}
+                          disabled={cta.disabled}
+                          className={cn(
+                            "mt-5 inline-flex h-11 w-full items-center justify-center rounded-full text-[14px] font-medium transition-[opacity,background-color,border-color] duration-[var(--motion-fast)] disabled:cursor-not-allowed",
+                            isFeatured
+                              ? "bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                              : "border border-border text-foreground hover:border-foreground/25 disabled:text-muted-foreground disabled:hover:border-border"
+                          )}
+                        >
+                          {cta.label}
+                        </button>
+                      ) : (
+                        <div className="mt-5 h-11" />
                       )}
-                    </button>
+
+                      <p
+                        className={cn(
+                          "text-eyebrow mt-6 border-b border-border pb-2.5 text-[10px]",
+                          isFeatured && "text-lavender"
+                        )}
+                      >
+                        {plan.featuresHeading}
+                      </p>
+                      <ul>
+                        {plan.features.map((feature) => (
+                          <li
+                            key={feature}
+                            className="border-b border-border py-2 text-[13px] leading-5 text-foreground/85 last:border-b-0"
+                          >
+                            {feature}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   );
                 })}
               </div>
-            </div>
+            </>
+          )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {PAYWALL_PLANS.map((plan) => {
-                const isCurrent = plan.tier === currentTier;
-                const isRequired =
-                  plan.tier !== "starter" &&
-                  plan.tier === request.requiredTier &&
-                  !isBillingTierSufficient(currentTier, plan.tier);
-                const isDowngrade =
-                  compareBillingTiers(plan.tier, currentTier) < 0;
-                const priceParts =
-                  plan.tier === "starter"
-                    ? null
-                    : getPlanPriceParts(
-                        getPaidBillingTier(plan.tier),
-                        billingInterval
-                      );
-                const isRequested = requestedTiers.includes(plan.tier);
-
-                let cta: React.ReactNode = null;
-                if (plan.tier !== "starter" && !isDowngrade && !isCurrent) {
-                  if (canManageBilling) {
-                    const label =
-                      currentTier === "starter"
-                        ? `Start ${TRIAL_DAYS}-day ${plan.name} trial`
-                        : `Upgrade to ${plan.name}`;
-                    cta = (
-                      <Button
-                        className="h-9 w-full text-xs font-semibold"
-                        variant={isRequired ? "default" : "outline"}
-                        disabled={isBusy}
-                        onClick={() =>
-                          currentTier === "starter"
-                            ? void handleCheckout(plan.tier)
-                            : void handlePortal(plan.tier)
-                        }
-                      >
-                        {label}
-                      </Button>
-                    );
-                  } else {
-                    cta = (
-                      <Button
-                        className="h-9 w-full text-xs font-semibold"
-                        variant={isRequired ? "default" : "outline"}
-                        disabled={isBusy || isRequested}
-                        onClick={() => void handleRequestUpgrade(plan.tier)}
-                      >
-                        {isRequested ? "Requested ✓" : "Request upgrade"}
-                      </Button>
-                    );
-                  }
-                } else if (isCurrent && plan.tier !== "starter") {
-                  cta = (
-                    <Button
-                      className="h-9 w-full text-xs font-semibold"
-                      variant="outline"
-                      disabled={isBusy || !canManageBilling}
-                      onClick={() => void handlePortal()}
-                    >
-                      Manage plan
-                    </Button>
-                  );
-                }
-
-                return (
-                  <div
-                    key={plan.tier}
-                    className={cn(
-                      "flex flex-col gap-4 rounded-xl border p-4",
-                      isRequired
-                        ? "border-primary/60 bg-primary/[0.04] shadow-[0_0_0_1px_theme(colors.primary/20%)]"
-                        : "border-border bg-muted/20"
-                    )}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-foreground">
-                          {plan.name}
-                        </p>
-                        {isCurrent && (
-                          <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                            Current plan
-                          </span>
-                        )}
-                        {isRequired && !isCurrent && (
-                          <span className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
-                            Required
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        {plan.tagline}
-                      </p>
-                    </div>
-
-                    <div className="flex items-baseline gap-1">
-                      {priceParts ? (
-                        <>
-                          <span className="text-2xl font-semibold tracking-tight text-foreground">
-                            {priceParts.amount}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {priceParts.cadence}
-                          </span>
-                          {priceParts.note && (
-                            <span className="ml-1 text-[10px] text-muted-foreground/70">
-                              {priceParts.note}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-2xl font-semibold tracking-tight text-foreground">
-                          Free
-                        </span>
-                      )}
-                    </div>
-
-                    <ul className="flex-1 space-y-2">
-                      {plan.features.map((feature) => (
-                        <li
-                          key={feature}
-                          className="flex items-start gap-2 text-[11px] leading-snug text-muted-foreground"
-                        >
-                          <HugeiconsIcon
-                            icon={CheckmarkCircle01Icon}
-                            className={cn(
-                              "mt-0.5 h-3.5 w-3.5 shrink-0",
-                              isRequired
-                                ? "text-primary"
-                                : "text-muted-foreground/60"
-                            )}
-                          />
-                          <span>{feature}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {cta}
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-
-        <div className="flex items-center justify-between gap-3 border-t border-border/40 pt-3">
-          <p className="text-xs text-muted-foreground">
-            Stripe handles billing securely.
-          </p>
-          {!canManageBilling ? (
-            <p className="text-[11px] text-muted-foreground/80">
-              Only workspace admins can manage billing.
+          <footer className="mt-7 flex flex-col items-center gap-2 text-center">
+            <p className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span>Encrypted in transit and at rest</span>
+              <span aria-hidden="true">·</span>
+              <span>No bot joins your calls</span>
+              <span aria-hidden="true">·</span>
+              <span>Stripe handles billing</span>
             </p>
-          ) : (
-            currentTier !== "starter" &&
-            !isPastDue && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="gap-1.5 text-xs"
+            {!canManageBilling ? (
+              <p className="text-xs text-muted-foreground/80">
+                Only workspace admins can change the plan. Asking sends them a
+                note.
+              </p>
+            ) : currentTier !== "starter" && !isPastDue ? (
+              <button
+                type="button"
                 onClick={() => void handlePortal()}
                 disabled={createPortal.isPending}
+                className="text-xs font-medium text-muted-foreground underline-offset-[3px] hover:text-foreground hover:underline"
               >
-                <HugeiconsIcon
-                  icon={SquareArrowUp01Icon}
-                  className="h-3.5 w-3.5"
-                />
-                Billing portal
-              </Button>
-            )
-          )}
+                Open billing portal
+              </button>
+            ) : null}
+          </footer>
         </div>
       </DialogContent>
     </Dialog>
@@ -452,22 +483,23 @@ function PastDuePanel({
   onUpdatePayment: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-4 rounded-xl border border-destructive/30 bg-destructive/5 px-6 py-8 text-center">
-      <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+    <div className="mx-auto mt-8 flex max-w-[560px] flex-col items-center gap-5 rounded-[24px] border border-destructive/30 bg-destructive/[0.06] px-8 py-8 text-center">
+      <p className="text-[13px] leading-6 text-muted-foreground">
         Premium features stay locked until the workspace payment method is
-        updated. This usually takes less than a minute in the Stripe billing
+        updated. It usually takes less than a minute in the Stripe billing
         portal.
       </p>
       {canManageBilling ? (
-        <Button
-          className="h-9 px-6 text-xs font-semibold"
+        <button
+          type="button"
           disabled={isBusy}
           onClick={onUpdatePayment}
+          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           Update payment
-        </Button>
+        </button>
       ) : (
-        <p className="text-xs font-medium text-foreground">
+        <p className="text-[13px] font-medium text-foreground">
           Ask your workspace admin to update the payment method.
         </p>
       )}
