@@ -1732,6 +1732,7 @@ export const IPC_CHANNELS = {
   MEETING_ACTIONS_DETECT_SELECTION: "meeting-actions:detect-selection",
   MEETING_ACTIONS_DISPATCH: "meeting-actions:dispatch",
   MEETING_ACTIONS_SET_STATUS: "meeting-actions:set-status",
+  MEETING_TRAIL_GET: "meeting-trail:get",
 
   // Slack Channel Monitors
   SLACK_MONITORS_LIST: "slack:monitors:list",
@@ -2463,6 +2464,8 @@ export type DetectedActionStatus =
   | "PENDING"
   | "APPROVED"
   | "DISMISSED"
+  /** Claimed by a dispatch that is running now. */
+  | "DISPATCHING"
   | "EXECUTED";
 
 /** Anchors the action to a place in the transcript. */
@@ -2562,6 +2565,112 @@ export interface RecordingPillBounds {
   height: number;
 }
 
+// ============================================
+// Meeting trail: what happened because of a meeting.
+// Mirrors collabute-gateway src/product/meeting-trail/meeting-trail.types.ts.
+// ============================================
+
+export type MeetingTrailOriginKind = "decision" | "follow_up" | "action";
+
+export interface MeetingTrailOrigin {
+  kind: MeetingTrailOriginKind;
+  /** Decision, follow-up or detected action id. */
+  sourceId: string;
+  title: string;
+  quote: string | null;
+  speaker: string | null;
+  segmentId: string | null;
+  /** Seconds from the start of the meeting. */
+  startTime: number | null;
+}
+
+export type MeetingTrailTicketProvider =
+  | "LINEAR"
+  | "JIRA"
+  | "ASANA"
+  | "MONDAY"
+  | "COLLABUTE";
+
+export interface MeetingTrailTicketStep {
+  type: "ticket";
+  at: string;
+  /** external_tasks.id; opens task detail. */
+  taskId: string;
+  provider: MeetingTrailTicketProvider;
+  key: string;
+  title: string;
+  url: string | null;
+  status: string;
+  assignee: string | null;
+}
+
+export interface MeetingTrailMessageStep {
+  type: "message";
+  at: string;
+  channel: "slack" | "teams";
+  /** "#launch", "Sara Chen". */
+  target: string;
+  url: string | null;
+}
+
+export interface MeetingTrailScheduleStep {
+  type: "schedule";
+  at: string;
+  scheduleId: string;
+  name: string;
+}
+
+export interface MeetingTrailAgentRunStep {
+  type: "agent_run";
+  at: string;
+  runId: string;
+  taskId: string;
+  provider: string;
+  /** queued, running, in_review, delivered, failed… */
+  status: string;
+  branch: string | null;
+  agentUrl: string | null;
+  repoFullName: string;
+}
+
+export interface MeetingTrailPullRequestStep {
+  type: "pull_request";
+  at: string;
+  runId: string;
+  number: number | null;
+  url: string;
+  state: "open" | "closed" | "merged";
+  mergedAt: string | null;
+  additions: number | null;
+  deletions: number | null;
+  changedFiles: number | null;
+}
+
+export type MeetingTrailStep =
+  | MeetingTrailTicketStep
+  | MeetingTrailMessageStep
+  | MeetingTrailScheduleStep
+  | MeetingTrailAgentRunStep
+  | MeetingTrailPullRequestStep;
+
+export interface MeetingTrailThread {
+  id: string;
+  origin: MeetingTrailOrigin;
+  /** Ticket, messages, run, PR, in the order things happened downstream. */
+  steps: MeetingTrailStep[];
+}
+
+export interface MeetingTrailResponse {
+  meetingId: string;
+  /** Furthest along first. */
+  threads: MeetingTrailThread[];
+  /** Sent about the meeting as a whole, oldest first. */
+  meetingSteps: Array<MeetingTrailMessageStep | MeetingTrailScheduleStep>;
+  /** False when the memory graph was unreachable; decisions may be missing. */
+  decisionsAvailable: boolean;
+  generatedAt: string;
+}
+
 /** Result of dispatching an approved action to its destination pipeline. */
 export interface DetectedActionDispatchResponse {
   success: boolean;
@@ -2572,6 +2681,8 @@ export interface DetectedActionDispatchResponse {
   externalTaskUrl?: string;
   /** Set when a Slack/Teams message was sent (SEND_MESSAGE). */
   messageUrl?: string;
+  /** Where the message went: "#launch", "Maya Ross". */
+  messageTarget?: string;
   /** Set when a note/decision was saved (SAVE_NOTE / LOG_DECISION). */
   noteId?: string;
   /** For CHAT-routed actions: a pre-seeded chat prompt the UI should open. */

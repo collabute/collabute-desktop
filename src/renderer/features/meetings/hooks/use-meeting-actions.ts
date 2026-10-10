@@ -8,6 +8,7 @@ import type {
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ADVANCED_FEATURE_EVENTS } from "@renderer/lib/analytics/events";
 import { scheduleKeys } from "@renderer/features/schedules/hooks/use-schedule-queries";
+import { meetingTrailKeys } from "@renderer/features/meetings/hooks/use-meeting-trail";
 
 // Query keys
 export const meetingActionKeys = {
@@ -95,9 +96,10 @@ function patchActionStatus(
 
 /**
  * Approve → dispatch an action to its destination pipeline (task / Slack /
- * note / decision / chat). Optimistically marks EXECUTED, reverts on failure.
- * The dispatch response carries kind-specific results (e.g. `chatPrompt` for
- * ASK_AI) — react to those in the caller's `onSuccess`.
+ * note / decision / chat). Shows the action as running while the request is
+ * in flight, then done, or back where it was on failure. The dispatch
+ * response carries kind-specific results (e.g. `chatPrompt` for ASK_AI) —
+ * react to those in the caller's `onSuccess`.
  */
 export function useDispatchMeetingAction(meetingId: string | null) {
   const queryClient = useQueryClient();
@@ -108,14 +110,28 @@ export function useDispatchMeetingAction(meetingId: string | null) {
       return window.collabute.meetingActions.dispatch(meetingId ?? "", action);
     },
     onMutate: (action) => {
-      patchActionStatus(queryClient, meetingId, action.id, "EXECUTED");
+      patchActionStatus(queryClient, meetingId, action.id, "DISPATCHING");
+      return { previousStatus: action.status };
     },
-    onError: (_error, action) => {
-      patchActionStatus(queryClient, meetingId, action.id, "PENDING");
+    onError: (_error, action, context) => {
+      patchActionStatus(
+        queryClient,
+        meetingId,
+        action.id,
+        context?.previousStatus ?? "PENDING"
+      );
     },
-    onSuccess: (result, action) => {
+    onSuccess: (result, action, context) => {
       if (!result.success) {
-        patchActionStatus(queryClient, meetingId, action.id, "PENDING");
+        // "Already running" keeps the running state; anything else reverts.
+        patchActionStatus(
+          queryClient,
+          meetingId,
+          action.id,
+          result.status === "DISPATCHING"
+            ? "DISPATCHING"
+            : (context?.previousStatus ?? "PENDING")
+        );
         if (
           action.proposal.kind === "CREATE_SCHEDULE" ||
           action.proposal.kind === "CREATE_CALENDAR_EVENT"
@@ -128,6 +144,12 @@ export function useDispatchMeetingAction(meetingId: string | null) {
         }
         return;
       }
+
+      patchActionStatus(queryClient, meetingId, action.id, "EXECUTED");
+      // A ticket, message or routine is a new step on the meeting trail.
+      void queryClient.invalidateQueries({
+        queryKey: meetingTrailKeys.detail(meetingId),
+      });
 
       if (
         action.proposal.kind === "CREATE_SCHEDULE" ||

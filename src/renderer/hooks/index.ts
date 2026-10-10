@@ -97,6 +97,10 @@ export {
   useDetectSelectionAction,
   useDispatchMeetingAction,
 } from "@renderer/features/meetings/hooks/use-meeting-actions";
+export {
+  useMeetingTrail,
+  meetingTrailKeys,
+} from "@renderer/features/meetings/hooks/use-meeting-trail";
 
 // External task queries
 export {

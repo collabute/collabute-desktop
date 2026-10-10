@@ -2957,6 +2957,7 @@ export function App() {
                             ? sharePayload
                             : null
                         }
+                        onViewTask={handleViewTask}
                       />
                     </Suspense>
                   ) : (
@@ -3055,6 +3056,7 @@ export function App() {
                                 ? sharePayload
                                 : null
                             }
+                            onViewTask={handleViewTask}
                           />
                         </Suspense>
                       ) : (

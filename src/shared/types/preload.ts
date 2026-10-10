@@ -75,6 +75,7 @@ import type {
   PendingSuggestionCountsByMeeting,
   TaskSuggestion,
   MeetingActionsResponse,
+  MeetingTrailResponse,
   DetectedAction,
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
@@ -854,6 +855,14 @@ export interface CollabuteAPI {
       actionId: string,
       status: DetectedActionStatus
     ) => Promise<{ success: boolean; error?: string }>;
+  };
+
+  meetingTrail: {
+    /**
+     * What happened because of a meeting. Null when the trail can't be loaded
+     * (offline, signed out, or a gateway without the endpoint yet).
+     */
+    get: (meetingId: string) => Promise<MeetingTrailResponse | null>;
   };
 
   externalTasks: {

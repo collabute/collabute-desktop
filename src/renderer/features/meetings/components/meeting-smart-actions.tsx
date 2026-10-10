@@ -140,9 +140,12 @@ export function MeetingSmartActions({
           if (!display) return null;
           const isDone =
             action.status === "EXECUTED" || action.status === "APPROVED";
+          const isRunning = action.status === "DISPATCHING";
           const statusLabel = isDone
             ? (meetingActionSuccessLabel(action.proposal.kind) ?? "Done")
-            : display.label;
+            : isRunning
+              ? "Working on it…"
+              : display.label;
           const feedback =
             actionFeedback?.actionId === action.id
               ? actionFeedback.feedback
@@ -208,7 +211,7 @@ export function MeetingSmartActions({
                   )}
                 </div>
 
-                {!isDone && (
+                {!isDone && !isRunning && (
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Button
                       size="sm"

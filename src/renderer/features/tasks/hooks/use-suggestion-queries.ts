@@ -11,6 +11,7 @@ import type {
 import type { QueryClient } from "@tanstack/react-query";
 import { inboxKeys } from "@renderer/features/inbox/hooks/use-inbox-queries";
 import { externalTaskKeys } from "@renderer/features/tasks/hooks/use-external-task-queries";
+import { meetingTrailKeys } from "@renderer/features/meetings/hooks/use-meeting-trail";
 
 // Query keys
 export const suggestionKeys = {
@@ -145,6 +146,8 @@ export function useApproveSuggestion() {
       queryClient.invalidateQueries({ queryKey: suggestionKeys.all });
       queryClient.invalidateQueries({ queryKey: inboxKeys.all });
       queryClient.invalidateQueries({ queryKey: externalTaskKeys.all });
+      // The new ticket is a step on its meeting's trail.
+      queryClient.invalidateQueries({ queryKey: meetingTrailKeys.all });
     },
   });
 }

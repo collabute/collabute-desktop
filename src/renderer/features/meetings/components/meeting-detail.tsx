@@ -51,6 +51,8 @@ import { MeetingPrepSlot } from "./meeting-prep-slot";
 import { MeetingPrepGoalRecap } from "./meeting-prep-goal-recap";
 import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import { MeetingSmartActions } from "./meeting-smart-actions";
+import { MeetingTrail } from "./meeting-trail";
+import { hasTrail } from "../lib/meeting-trail-presenter";
 import { DeleteMeetingDialog } from "./delete-meeting-dialog";
 import {
   handleMeetingDetailTabChange,
@@ -78,6 +80,7 @@ import {
   useLinearTeamMembers,
   useLinearStatus,
   useTeamMembers,
+  useMeetingTrail,
 } from "@renderer/hooks";
 import {
   useJiraStatus,
@@ -98,6 +101,7 @@ import type {
   SuggestionModifications,
   TaskSuggestion,
   DetectedAction,
+  MeetingTrailOrigin,
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
@@ -253,6 +257,8 @@ interface MeetingDetailProps {
   onConnectIntegration?: () => void;
   onDeleted?: () => void;
   shareReadyPayload?: MeetingShareReadyPayload | null;
+  /** Open a task's detail (from the meeting trail). */
+  onViewTask?: (taskId: string) => void;
 }
 
 interface ChatMessage {
@@ -288,6 +294,7 @@ export const MeetingDetail = memo(
     onConnectIntegration,
     onDeleted,
     shareReadyPayload,
+    onViewTask,
   }: MeetingDetailProps) {
     // Use cached meeting data with stale-while-revalidate
     const {
@@ -297,6 +304,7 @@ export const MeetingDetail = memo(
     } = useMeeting(meetingId);
     const { data: transcript, isLoading: isTranscriptLoading } =
       useMeetingTranscript(meetingId, meeting);
+    const { data: trail } = useMeetingTrail(meetingId);
     const liveSegments = useLiveMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const [askQuote, setAskQuote] = useState({ text: "", nonce: 0 });
@@ -830,6 +838,22 @@ export const MeetingDetail = memo(
           sourceStartTime: action.span.startTime,
           sourceEndTime: action.span.endTime,
           sourceContext: action.span.quote,
+        });
+        if (!focus) return;
+        setActiveTranscriptFocus(focus);
+        setActiveTab("transcript");
+      },
+      []
+    );
+
+    const handleViewTrailMoment = useCallback(
+      (origin: MeetingTrailOrigin) => {
+        const focus = buildTranscriptFocusFromSuggestion({
+          suggestionId: origin.sourceId,
+          sourceSegmentId: origin.segmentId,
+          sourceStartTime: origin.startTime,
+          sourceEndTime: null,
+          sourceContext: origin.quote,
         });
         if (!focus) return;
         setActiveTranscriptFocus(focus);
@@ -1768,6 +1792,7 @@ export const MeetingDetail = memo(
       null;
     const meetingEndAt =
       meeting.actualEnd ?? activeUpcomingContext?.endTime ?? null;
+    const showTrail = hasTrail(trail);
     const meetingDate = meetingStartAt ? new Date(meetingStartAt) : null;
     const formattedDate = meetingDate
       ? new Intl.DateTimeFormat("en-US", {
@@ -2315,7 +2340,13 @@ export const MeetingDetail = memo(
                 ) : (
                   <>
                     {activeTab === "overview" && (
-                      <div className="space-y-5">
+                      <div
+                        className={cn(
+                          showTrail &&
+                            "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)] xl:gap-10"
+                        )}
+                      >
+                      <div className="min-w-0 space-y-5">
                         <div className={MEETING_DETAIL_READING_CLASS}>
                           <h2 className="text-eyebrow mb-4">The short version</h2>
                           <MeetingPrepGoalRecap
@@ -2464,6 +2495,17 @@ export const MeetingDetail = memo(
                             </div>
                           ) : null}
                         </div>
+                      </div>
+                      {showTrail ? (
+                        <aside className="mt-10 max-w-[46rem] xl:sticky xl:top-6 xl:mt-0 xl:max-w-none xl:self-start">
+                          <MeetingTrail
+                            trail={trail}
+                            meetingStartAt={meetingStartAt}
+                            onViewMoment={handleViewTrailMoment}
+                            onViewTask={onViewTask}
+                          />
+                        </aside>
+                      ) : null}
                       </div>
                     )}
 

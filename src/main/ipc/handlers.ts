@@ -1,5 +1,6 @@
 import { registerDocumentHandlers } from "./documents";
 import { readPrepReportResponse } from "./prep-report-fetch";
+import { fetchMeetingTrail } from "./meeting-trail-fetch";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -66,6 +67,7 @@ import type {
   InferredLabel,
   TaskSuggestion,
   MeetingActionsResponse,
+  MeetingTrailResponse,
   DetectedAction,
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
@@ -5035,6 +5037,19 @@ export function registerIpcHandlers(
             error instanceof Error ? error.message : "Status update failed",
         };
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_TRAIL_GET,
+    async (_, meetingId: string): Promise<MeetingTrailResponse | null> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken || isOffline()) return null;
+      return fetchMeetingTrail({
+        serverUrl: storageService.getResolvedApiUrl(),
+        accessToken: tokens.accessToken,
+        meetingId,
+      });
     }
   );
 
