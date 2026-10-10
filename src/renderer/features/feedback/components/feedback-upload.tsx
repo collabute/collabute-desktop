@@ -126,7 +126,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
               className={cn(
                 "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
                 sourceType === type.value
-                  ? "bg-accent text-white"
+                  ? "bg-accent text-accent-foreground"
                   : "bg-muted text-muted-foreground hover:bg-muted/80"
               )}
             >

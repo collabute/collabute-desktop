@@ -23,6 +23,7 @@ import {
 import { NetworkOfflineError } from "@renderer/lib/api";
 import { QUERY_CACHE_STORAGE_KEY } from "@renderer/lib/cache-keys";
 import "streamdown/styles.css";
+import "./fonts";
 import "./index.css";
 
 const overlayMode = new URLSearchParams(window.location.search).get("overlay");

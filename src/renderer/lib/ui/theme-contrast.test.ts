@@ -4,7 +4,7 @@ import { describe, expect, it } from "bun:test";
 const css = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
 const lightStart = css.indexOf('  [data-theme="light"] {');
 const themes = {
-  dark: css.slice(css.indexOf("  :root {"), lightStart),
+  dark: css.slice(css.search(/ {2}:root[\s,{]/), lightStart),
   light: css.slice(lightStart, css.indexOf("\n  *,", lightStart)),
 };
 function luminance(hex: string) {

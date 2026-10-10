@@ -492,7 +492,9 @@ export function RecordingPillOverlay() {
   const openHeight = vertical && !showCatchUp ? 88 : pillSize.open.height;
 
   return (
+    // The capsule is always dark, so its tokens are too, whatever the app theme.
     <div
+      data-theme="dark"
       className={cn(
         "flex h-full w-full overflow-visible",
         shellAlign(edge)

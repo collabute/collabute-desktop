@@ -163,7 +163,7 @@ export function InsightsDashboard({
             className={cn(
               "px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
               activeTab === tab.id
-                ? "bg-accent text-white"
+                ? "bg-accent text-accent-foreground"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >

@@ -185,7 +185,7 @@ export function BuildRecommendationsView({
               className={cn(
                 "px-3 py-1.5 text-xs font-medium rounded-md transition-colors capitalize",
                 statusFilter === status
-                  ? "bg-accent text-white"
+                  ? "bg-accent text-accent-foreground"
                   : "bg-muted text-muted-foreground hover:bg-muted/80"
               )}
             >

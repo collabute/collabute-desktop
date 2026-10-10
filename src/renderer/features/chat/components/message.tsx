@@ -99,7 +99,7 @@ export function MessageContent({
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
-          ? "rounded-[24px] rounded-br-lg bg-accent px-4 py-2.5 text-[14px] leading-[22px] tracking-[-0.25px] text-white shadow-sm"
+          ? "rounded-[24px] rounded-br-lg bg-accent px-4 py-2.5 text-[14px] leading-[22px] tracking-[-0.25px] text-accent-foreground shadow-sm"
           : "text-foreground",
         className
       )}
