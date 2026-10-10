@@ -82,6 +82,7 @@ import {
 import { useLinearStatus } from "@renderer/features/tasks/hooks/use-external-task-queries";
 import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
+import { useReasoningBuffer } from "./use-reasoning-buffer";
 import { OPENMOJI_RESPONSE_STYLE_HINT } from "@renderer/features/chat/lib/openmoji";
 import { buildRequestWithPastedText } from "@renderer/features/chat/lib/pasted-text";
 import {
@@ -196,6 +197,7 @@ export function useChat({
   >(new Map());
   const pendingAssistantTextRef = useRef<Record<string, string>>({});
   const pendingAssistantTextFlushTimerRef = useRef<number | null>(null);
+  const { pushReasoning, flushReasoning } = useReasoningBuffer(setMessages);
   const streamWatchdogTimerRef = useRef<number | null>(null);
   const sendGenerationRef = useRef(0);
   const currentResumeContextRef = useRef<{
@@ -366,6 +368,7 @@ export function useChat({
       const assistantId = currentAssistantIdRef.current;
       if (assistantId) {
         flushPendingAssistantText(assistantId);
+        flushReasoning();
         setMessages((previous) =>
           finalizeChatMessages({
             messages: previous,
@@ -391,7 +394,7 @@ export function useChat({
 
       return assistantId;
     },
-    [clearStreamWatchdog, flushPendingAssistantText]
+    [clearStreamWatchdog, flushPendingAssistantText, flushReasoning]
   );
 
   const cancelActiveStream = useCallback(
@@ -825,6 +828,12 @@ export function useChat({
           }
           break;
 
+        case "reasoning":
+          if (typeof event.content === "string") {
+            pushReasoning(assistantId, event.content);
+          }
+          break;
+
         case "follow_up_suggestions":
           flushPendingAssistantText(assistantId);
           if (event.suggestions?.length) {
@@ -869,6 +878,7 @@ export function useChat({
       invalidateHomeChatSessions,
       meetingId,
       persistHomeChatSessionToServer,
+      pushReasoning,
       schedulePendingAssistantTextFlush,
       upsertTraceStep,
     ]
