@@ -9,6 +9,7 @@ import {
 } from "../../shared/types";
 import { timerRegistry } from "../utils/timer-registry";
 import { shouldDispatchTrayPress } from "./tray-interaction";
+import { trayIconDirectories, trayIconSpec } from "./tray-icons";
 import {
   buildNativeTrayMenuTemplate,
   getNativeTrayMenuSignature,
@@ -18,14 +19,13 @@ import {
 
 export type { TrayMenuContext } from "./native-tray-menu";
 
-const ICON_SIZE = 22;
 const IS_MAC = process.platform === "darwin";
 
 export class TrayManager {
   private tray: Tray | null = null;
   private state: TrayStateInfo = { state: "idle", tooltip: "Collabute" };
-  private animationInterval: NodeJS.Timeout | null = null;
-  private animationFrame = 0;
+  /** setState runs on every recording tick; decode each icon once. */
+  private icons = new Map<TrayState, Electron.NativeImage>();
   private onTrayPressed: () => void;
   private onOpenApp?: () => void;
   private nativeMenu: Menu | null = null;
@@ -97,57 +97,43 @@ export class TrayManager {
     this.tray.setContextMenu(menu);
   }
 
-  private getIconPath(iconName: string): string {
-    const isDev = process.env.NODE_ENV === "development";
-    const base = isDev ? app.getAppPath() : process.resourcesPath;
-    return path.join(base, "assets", "icons", `${iconName}.png`);
-  }
-
-  private createTrayIcon(state: TrayState): Electron.NativeImage {
-    const iconMap: Record<TrayState, string> = {
-      idle: "tray-idle",
-      "meeting-soon": "tray-meeting-soon",
-      recording: "tray-recording",
-      processing: "tray-processing",
-      error: "tray-error",
-    };
-
-    const iconPath = this.getIconPath(iconMap[state]);
-    const icon = nativeImage.createFromPath(iconPath);
-    if (icon.isEmpty()) {
-      return this.createFallbackIcon(state);
-    }
-
-    const baseName = iconMap[state];
-    const path2x = this.getIconPath(`${baseName}@2x`);
-    if (fs.existsSync(path2x)) {
-      const buffer = fs.readFileSync(path2x);
-      icon.addRepresentation({ scaleFactor: 2, buffer });
-    }
-
-    const resized = icon.resize({ width: ICON_SIZE, height: ICON_SIZE });
-    if (IS_MAC) {
-      resized.setTemplateImage(true);
-    }
-    return resized;
-  }
-
-  private createFallbackIcon(state: TrayState): Electron.NativeImage {
-    const fill = state === "idle" ? "#666666" : "#000000";
-    const size = ICON_SIZE * 2;
-    const svg = `<svg width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 3}" fill="${fill}"/></svg>`;
-    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    const icon = nativeImage
-      .createFromDataURL(dataUrl)
-      .resize({ width: ICON_SIZE, height: ICON_SIZE });
-    if (IS_MAC) {
-      icon.setTemplateImage(true);
-    }
+  private getTrayIcon(state: TrayState): Electron.NativeImage {
+    const cached = this.icons.get(state);
+    if (cached) return cached;
+    const icon = this.loadTrayIcon(state);
+    this.icons.set(state, icon);
     return icon;
   }
 
+  private loadTrayIcon(state: TrayState): Electron.NativeImage {
+    const spec = trayIconSpec(state, process.platform);
+    const directories = trayIconDirectories({
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    });
+
+    for (const directory of directories) {
+      const iconPath = path.join(directory, spec.file);
+      if (!fs.existsSync(iconPath)) continue;
+      // createFromPath also loads the sibling @2x file for Retina menu bars.
+      let icon = nativeImage.createFromPath(iconPath);
+      if (icon.isEmpty()) continue;
+      const { width, height } = icon.getSize();
+      if (spec.size && (width !== spec.size.width || height !== spec.size.height)) {
+        icon = icon.resize(spec.size);
+      }
+      if (IS_MAC) icon.setTemplateImage(spec.template);
+      return icon;
+    }
+
+    console.warn(
+      `[Tray] Missing ${spec.file} in ${directories.join(", ")}; the tray has no icon.`
+    );
+    return nativeImage.createEmpty();
+  }
+
   private createTray(): void {
-    const icon = this.createTrayIcon("idle");
+    const icon = this.getTrayIcon("idle");
     this.tray = new Tray(icon);
     this.tray.setToolTip("Collabute");
 
@@ -190,15 +176,11 @@ export class TrayManager {
       return;
     }
 
-    const icon = this.createTrayIcon(stateInfo.state);
-    this.tray.setImage(icon);
-    this.tray.setToolTip(stateInfo.tooltip);
-
-    if (stateInfo.state === "recording" && previousState !== "recording") {
-      this.startRecordingAnimation();
-    } else if (stateInfo.state !== "recording" && previousState === "recording") {
-      this.stopRecordingAnimation();
+    // Recording calls this every tick; only swap the image when the state moves.
+    if (stateInfo.state !== previousState) {
+      this.tray.setImage(this.getTrayIcon(stateInfo.state));
     }
+    this.tray.setToolTip(stateInfo.tooltip);
 
     this.emitTrayEvent({
       type: "state-changed",
@@ -226,41 +208,12 @@ export class TrayManager {
   }
 
   destroy(): void {
-    this.stopRecordingAnimation();
-
     if (this.tray) {
       this.nativeMenu = null;
       this.nativeMenuSignature = null;
       this.tray.destroy();
       this.tray = null;
     }
-  }
-
-  private startRecordingAnimation(): void {
-    if (this.animationInterval) {
-      return;
-    }
-
-    this.animationInterval = timerRegistry.setInterval(() => {
-      this.animationFrame = (this.animationFrame + 1) % 4;
-      this.updateRecordingIcon();
-    }, 500);
-  }
-
-  private stopRecordingAnimation(): void {
-    if (this.animationInterval) {
-      timerRegistry.clearInterval(this.animationInterval);
-      this.animationInterval = null;
-    }
-    this.animationFrame = 0;
-  }
-
-  private updateRecordingIcon(): void {
-    if (!this.tray) {
-      return;
-    }
-
-    this.tray.setImage(this.createTrayIcon("recording"));
   }
 
   private emitTrayEvent(event: TrayAnalyticsEvent): void {

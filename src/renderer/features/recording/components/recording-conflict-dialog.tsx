@@ -32,12 +32,12 @@ export function RecordingConflictDialog({
   const label = meetingName || "Current meeting";
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-xl p-6">
+      <DialogContent className="max-w-lg rounded-[22px] p-6">
         <DialogHeader>
           <DialogTitle>A meeting is already being recorded</DialogTitle>
           <DialogDescription className="mt-1 text-sm">
             {label} is still active at{" "}
-            <span className="font-medium text-foreground">
+            <span className="font-mono font-medium tabular-nums text-foreground">
               {formatRecordingDuration(elapsedSeconds)}
             </span>
             . Continue this meeting or stop it and start a new one.
@@ -52,7 +52,10 @@ export function RecordingConflictDialog({
           <Button variant="destructive" onClick={onStopAndStartNew}>
             Stop &amp; start new
           </Button>
-          <Button onClick={onContinueCurrent}>Continue current meeting</Button>
+          {/* Focus the safe choice so Enter never ends a live recording. */}
+          <Button autoFocus onClick={onContinueCurrent}>
+            Continue current meeting
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

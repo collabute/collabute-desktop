@@ -11,262 +11,245 @@ interface OAuthCallbackResult {
   state?: string;
 }
 
+/** Which account the browser just signed in to. Drives the page copy. */
+export type OAuthCallbackProvider = "google" | "microsoft";
+
+export interface OAuthCallbackServerOptions {
+  /** Leave unset and the pages stay neutral rather than guess a provider. */
+  provider?: OAuthCallbackProvider;
+}
+
+interface ProviderCopy {
+  /** "Signed in with …" */
+  account: string | null;
+  /** Eyebrow and body: the thing being connected. */
+  calendar: string;
+}
+
+const PROVIDER_COPY: Record<OAuthCallbackProvider | "unknown", ProviderCopy> = {
+  google: { account: "Google", calendar: "Google Calendar" },
+  microsoft: { account: "Microsoft", calendar: "Outlook Calendar" },
+  unknown: { account: null, calendar: "Calendar" },
+};
+
 /* ─────────────────────────────────────────────────────────
- * OAUTH CALLBACK PAGES — Design tokens (matches app index.css)
+ * OAUTH CALLBACK PAGES
  *
- * Animation storyboard:
- *    0ms   card initial: opacity 0, scale 0.96
- *  150ms   card visible: opacity 1, scale 1 (ease-out)
+ * A plain browser tab, so no app CSS and no network fonts: the Night palette
+ * from index.css, the Fraunces stack falling back to New York / Georgia, and
+ * a hand-drawn night landscape inlined as SVG to keep the page a few KB.
+ *
+ *    0ms   copy: opacity 0, 8px down
+ *  420ms   copy settled (ease-settle); none under reduced motion
  * ───────────────────────────────────────────────────────── */
 const OAUTH_TOKENS = {
-  bg: "#121212",
-  card: "#1b1c1d",
-  border: "#2a2a2a",
-  muted: "#1e1e1e",
-  fg: "#f5f5f5",
-  mutedFg: "#a3a3a3",
-  hintFg: "#737373",
-  success: "#22c55e",
-  successBg: "rgba(34, 197, 94, 0.15)",
-  successBorder: "rgba(34, 197, 94, 0.3)",
-  error: "#ef4444",
-  errorBg: "rgba(239, 68, 68, 0.15)",
-  errorBorder: "rgba(239, 68, 68, 0.3)",
-  radius: "0.5rem",
-  radiusSm: "0.375rem",
-  cardAppearMs: 150,
+  bg: "#0d0d0d",
+  fg: "#efe8f2",
+  mutedFg: "#a39ea6",
+  lavender: "#b4a5f5",
+  rose: "#f0a3bf",
+  border: "#26252a",
+  card: "#141414",
+  display: `"Fraunces", "New York", Georgia, serif`,
+  ui: `-apple-system, BlinkMacSystemFont, "Geist", "Segoe UI", Roboto, sans-serif`,
+  mono: `ui-monospace, "SF Mono", Menlo, Consolas, monospace`,
+  ease: "cubic-bezier(0.22, 1, 0.36, 1)",
 } as const;
 
-const successPage = `
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connected to Collabute</title>
-    <style>
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        background: ${OAUTH_TOKENS.bg};
-        min-height: 100vh;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        color: ${OAUTH_TOKENS.fg};
-        -webkit-font-smoothing: antialiased;
-      }
-      .page { width: 100%; max-width: 420px; padding: 1.5rem; }
-      .card {
-        background: ${OAUTH_TOKENS.card};
-        border: 1px solid ${OAUTH_TOKENS.border};
-        border-radius: ${OAUTH_TOKENS.radius};
-        overflow: hidden;
-        animation: cardAppear ${OAUTH_TOKENS.cardAppearMs}ms ease-out forwards;
-      }
-      @keyframes cardAppear {
-        from { opacity: 0; transform: scale(0.96); }
-        to { opacity: 1; transform: scale(1); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .card { animation: none; }
-      }
-      .card-inner {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 1rem 1.25rem;
-        gap: 1rem;
-      }
-      .card-left { display: flex; align-items: center; gap: 1rem; }
-      .icon-wrap {
-        width: 2.5rem; height: 2.5rem;
-        border-radius: 50%;
-        display: flex; align-items: center; justify-content: center;
-        flex-shrink: 0;
-        font-size: 1.25rem; font-weight: 500;
-        background: ${OAUTH_TOKENS.successBg};
-        color: ${OAUTH_TOKENS.success};
-        border: 1px solid ${OAUTH_TOKENS.successBorder};
-      }
-      .card-text { display: flex; flex-direction: column; gap: 0.125rem; }
-      .card-title { font-size: 0.875rem; font-weight: 500; color: ${OAUTH_TOKENS.fg}; }
-      .card-desc { font-size: 0.75rem; color: ${OAUTH_TOKENS.mutedFg}; line-height: 1.4; }
-      .status-badge {
-        font-size: 0.75rem; font-weight: 500;
-        padding: 0.25rem 0.5rem;
-        border-radius: ${OAUTH_TOKENS.radiusSm};
-        background: ${OAUTH_TOKENS.successBg};
-        color: ${OAUTH_TOKENS.success};
-        border: 1px solid ${OAUTH_TOKENS.successBorder};
-      }
-      .hint {
-        font-size: 0.8125rem;
-        color: ${OAUTH_TOKENS.hintFg};
-        padding: 0.875rem 1rem;
-        background: ${OAUTH_TOKENS.muted};
-        border-top: 1px solid ${OAUTH_TOKENS.border};
-      }
-      .actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
-      .btn {
-        display: inline-flex; align-items: center; justify-content: center;
-        padding: 0.5rem 1rem;
-        border-radius: ${OAUTH_TOKENS.radius};
-        font-size: 0.875rem; font-weight: 500;
-        cursor: pointer;
-        transition: background 0.15s ease, color 0.15s ease;
-        text-decoration: none; border: none; width: 100%;
-      }
-      .btn-primary { background: #ffffff; color: #121212; }
-      .btn-primary:hover { background: rgba(255, 255, 255, 0.9); }
-    </style>
-  </head>
-  <body>
-    <div class="page">
-      <div class="card">
-        <div class="card-inner">
-          <div class="card-left">
-            <div class="icon-wrap">✓</div>
-            <div class="card-text">
-              <span class="card-title">Google</span>
-              <span class="card-desc">Google Calendar connected to your account.</span>
-            </div>
-          </div>
-          <span class="status-badge">Connected</span>
-        </div>
-        <div class="hint">You can close this window and return to the app.</div>
-      </div>
-      <div class="actions">
-        <button class="btn btn-primary" onclick="window.close()">Close Window</button>
-      </div>
-    </div>
-  </body>
-</html>
-`;
+/** Collabute mark: three quarters of a disc and a tab with one soft corner. */
+const MARK_SVG = `<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2H22V7A5 5 0 0 1 17 12H22A10 10 0 1 1 12 2Z" fill="currentColor"/></svg>`;
 
-const errorPage = (errorMessage: string) => {
-  const safeError = errorMessage
+/** Rolling hills under a night sky, with the pearl from the Home scene. */
+const LANDSCAPE_SVG = `<svg class="land" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <radialGradient id="pearl" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#f6f1f8"/>
+      <stop offset="1" stop-color="#8f86a0"/>
+    </radialGradient>
+    <linearGradient id="meadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2244"/>
+      <stop offset="1" stop-color="#0f0e13"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 214C140 196 250 204 380 192S600 170 760 196 1060 210 1220 188 1380 192 1440 198V420H0Z" fill="#1f1a2c"/>
+  <path d="M0 262C200 236 380 232 560 248S900 286 1120 262 1360 232 1440 238V420H0Z" fill="#251e37"/>
+  <circle cx="1120" cy="248" r="16" fill="url(#pearl)"/>
+  <path d="M0 318C240 284 470 282 700 300S1120 334 1440 296V420H0Z" fill="url(#meadow)"/>
+</svg>`;
+
+function escapeHtml(value: string): string {
+  return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-  return `
-<!DOCTYPE html>
+}
+
+function renderPage(input: {
+  documentTitle: string;
+  tone: "success" | "error";
+  eyebrow: string;
+  headline: string;
+  turn: string;
+  body: string;
+  detail?: string;
+}): string {
+  const accent =
+    input.tone === "error" ? OAUTH_TOKENS.rose : OAUTH_TOKENS.lavender;
+  const detail = input.detail
+    ? `<p class="detail">${escapeHtml(input.detail)}</p>`
+    : "";
+
+  return `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Connection Failed - Collabute</title>
+    <meta name="color-scheme" content="dark">
+    <title>${escapeHtml(input.documentTitle)}</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
+      html { background: ${OAUTH_TOKENS.bg}; }
       body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        background: ${OAUTH_TOKENS.bg};
         min-height: 100vh;
         display: flex;
-        justify-content: center;
         align-items: center;
+        justify-content: center;
+        padding: 48px 24px 30vh;
+        font-family: ${OAUTH_TOKENS.ui};
         color: ${OAUTH_TOKENS.fg};
+        background:
+          radial-gradient(70% 38% at 62% 74%, rgb(180 165 245 / 0.16), transparent 70%),
+          radial-gradient(120% 60% at 50% 100%, #2c2246 0%, #17131f 48%, ${OAUTH_TOKENS.bg} 78%);
         -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
       }
-      .page { width: 100%; max-width: 420px; padding: 1.5rem; }
-      .card {
-        background: ${OAUTH_TOKENS.card};
-        border: 1px solid ${OAUTH_TOKENS.border};
-        border-radius: ${OAUTH_TOKENS.radius};
-        overflow: hidden;
-        animation: cardAppear ${OAUTH_TOKENS.cardAppearMs}ms ease-out forwards;
+      .land {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 34vh;
+        min-height: 180px;
+        pointer-events: none;
       }
-      @keyframes cardAppear {
-        from { opacity: 0; transform: scale(0.96); }
-        to { opacity: 1; transform: scale(1); }
+      main {
+        position: relative;
+        width: 100%;
+        max-width: 540px;
+        animation: settle 420ms ${OAUTH_TOKENS.ease} both;
+      }
+      @keyframes settle {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: none; }
       }
       @media (prefers-reduced-motion: reduce) {
-        .card { animation: none; }
+        main { animation: none; }
       }
-      .card-inner {
+      .eyebrow {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: 1rem 1.25rem;
-        gap: 1rem;
+        gap: 10px;
+        font-size: 10.5px;
+        line-height: 1;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: ${accent};
       }
-      .card-left { display: flex; align-items: center; gap: 1rem; }
-      .icon-wrap {
-        width: 2.5rem; height: 2.5rem;
+      .moon {
+        position: fixed;
+        top: 12vh;
+        right: 14vw;
+        width: 22px;
+        height: 22px;
         border-radius: 50%;
-        display: flex; align-items: center; justify-content: center;
-        flex-shrink: 0;
-        font-size: 1.25rem; font-weight: 500;
-        background: ${OAUTH_TOKENS.errorBg};
-        color: ${OAUTH_TOKENS.error};
-        border: 1px solid ${OAUTH_TOKENS.errorBorder};
+        box-shadow: inset -6px 3px 0 0 #e6dfeb;
+        transform: rotate(-20deg);
+        opacity: 0.9;
+        pointer-events: none;
       }
-      .card-text { display: flex; flex-direction: column; gap: 0.125rem; }
-      .card-title { font-size: 0.875rem; font-weight: 500; color: ${OAUTH_TOKENS.fg}; }
-      .card-desc { font-size: 0.75rem; color: ${OAUTH_TOKENS.mutedFg}; line-height: 1.4; }
-      .status-badge {
-        font-size: 0.75rem; font-weight: 500;
-        padding: 0.25rem 0.5rem;
-        border-radius: ${OAUTH_TOKENS.radiusSm};
-        background: ${OAUTH_TOKENS.errorBg};
-        color: ${OAUTH_TOKENS.error};
-        border: 1px solid ${OAUTH_TOKENS.errorBorder};
+      .mark { width: 18px; height: 18px; color: ${OAUTH_TOKENS.fg}; }
+      h1 {
+        margin-top: 22px;
+        font-family: ${OAUTH_TOKENS.display};
+        font-weight: 400;
+        font-size: 44px;
+        line-height: 1.04;
+        letter-spacing: -0.025em;
       }
-      .hint {
-        font-size: 0.8125rem;
-        color: ${OAUTH_TOKENS.hintFg};
-        padding: 0.875rem 1rem;
-        background: ${OAUTH_TOKENS.muted};
-        border-top: 1px solid ${OAUTH_TOKENS.border};
+      h1 em { display: block; font-style: italic; color: rgb(239 232 242 / 0.86); }
+      .body {
+        margin-top: 18px;
+        max-width: 400px;
+        font-size: 15px;
+        line-height: 1.6;
+        color: ${OAUTH_TOKENS.mutedFg};
       }
-      .error-detail {
-        font-size: 0.75rem;
-        color: #fca5a5;
-        padding: 0.5rem 0.75rem;
-        background: rgba(239, 68, 68, 0.1);
-        border: 1px solid rgba(239, 68, 68, 0.2);
-        border-radius: ${OAUTH_TOKENS.radiusSm};
-        margin: 0 1rem 0.875rem;
+      .detail {
+        display: inline-block;
+        margin-top: 18px;
+        padding: 6px 12px;
+        border: 1px solid ${OAUTH_TOKENS.border};
+        border-radius: 999px;
+        background: ${OAUTH_TOKENS.card};
+        font-family: ${OAUTH_TOKENS.mono};
+        font-size: 12px;
+        color: ${OAUTH_TOKENS.mutedFg};
       }
-      .actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
-      .btn {
-        display: inline-flex; align-items: center; justify-content: center;
-        padding: 0.5rem 1rem;
-        border-radius: ${OAUTH_TOKENS.radius};
-        font-size: 0.875rem; font-weight: 500;
-        cursor: pointer;
-        transition: background 0.15s ease, color 0.15s ease;
-        text-decoration: none; border: none; width: 100%;
-      }
-      .btn-primary { background: #ffffff; color: #121212; }
-      .btn-primary:hover { background: rgba(255, 255, 255, 0.9); }
     </style>
   </head>
   <body>
-    <div class="page">
-      <div class="card">
-        <div class="card-inner">
-          <div class="card-left">
-            <div class="icon-wrap">✕</div>
-            <div class="card-text">
-              <span class="card-title">Google</span>
-              <span class="card-desc">We couldn't connect your account.</span>
-            </div>
-          </div>
-          <span class="status-badge">Failed</span>
-        </div>
-        <div class="error-detail">${safeError}</div>
-        <div class="hint">Please close this window and try again from the app.</div>
-      </div>
-      <div class="actions">
-        <button class="btn btn-primary" onclick="window.close()">Close Window</button>
-      </div>
-    </div>
+    <div class="moon" aria-hidden="true"></div>
+    ${LANDSCAPE_SVG}
+    <main>
+      <p class="eyebrow">${MARK_SVG}<span>${escapeHtml(input.eyebrow)}</span></p>
+      <h1>${escapeHtml(input.headline)}<em>${escapeHtml(input.turn)}</em></h1>
+      <p class="body">${escapeHtml(input.body)}</p>
+      ${detail}
+    </main>
   </body>
 </html>
 `;
-};
+}
+
+export function renderOAuthSuccessPage(
+  provider: OAuthCallbackProvider | undefined
+): string {
+  const copy = PROVIDER_COPY[provider ?? "unknown"];
+  const calendar = provider ? copy.calendar : "your calendar";
+  return renderPage({
+    documentTitle: "Signed in · Collabute",
+    tone: "success",
+    eyebrow: copy.calendar,
+    headline: copy.account ? `Signed in with ${copy.account}.` : "Signed in.",
+    turn: "Back to Collabute.",
+    // The code exchange still runs in the app, so don't claim it's connected.
+    body: `Collabute is finishing the connection to ${calendar}. You can close this tab and head back to the app.`,
+  });
+}
+
+export function renderOAuthErrorPage(
+  provider: OAuthCallbackProvider | undefined,
+  error: string
+): string {
+  const copy = PROVIDER_COPY[provider ?? "unknown"];
+  const calendar = provider ? `your ${copy.calendar}` : "your calendar";
+  const declined = error === "access_denied";
+  const body = declined
+    ? `You chose not to give Collabute access to ${calendar}. To connect it later, start again from Collabute.`
+    : `${copy.account ?? "The sign-in page"} didn’t give Collabute access to ${calendar}. Close this tab and try again from Collabute.`;
+  return renderPage({
+    documentTitle: "Couldn’t connect · Collabute",
+    tone: "error",
+    eyebrow: copy.calendar,
+    headline: declined ? "Access declined." : "That didn’t work.",
+    turn: "Nothing was connected.",
+    body,
+    detail: declined ? undefined : error,
+  });
+}
 
 /**
  * Local HTTP server for receiving desktop OAuth callbacks (Google + Microsoft
@@ -278,6 +261,11 @@ const errorPage = (errorMessage: string) => {
 export class OAuthCallbackServer {
   private server: Server | null = null;
   private port: number | null = null;
+  private readonly provider: OAuthCallbackProvider | undefined;
+
+  constructor(options: OAuthCallbackServerOptions = {}) {
+    this.provider = options.provider;
+  }
 
   /**
    * Start the callback server on a random available port
@@ -341,7 +329,7 @@ export class OAuthCallbackServer {
           res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
 
           if (error) {
-            res.end(errorPage(error));
+            res.end(renderOAuthErrorPage(this.provider, error));
             clearTimeout(timeout);
             this.stop();
             reject(new Error(`OAuth error: ${error}`));
@@ -349,7 +337,12 @@ export class OAuthCallbackServer {
           }
 
           if (!code) {
-            res.end(errorPage("No authorization code received"));
+            res.end(
+              renderOAuthErrorPage(
+                this.provider,
+                "No authorization code received"
+              )
+            );
             clearTimeout(timeout);
             this.stop();
             reject(new Error("No authorization code received"));
@@ -357,7 +350,7 @@ export class OAuthCallbackServer {
           }
 
           // Success
-          res.end(successPage);
+          res.end(renderOAuthSuccessPage(this.provider));
           clearTimeout(timeout);
           this.stop();
           resolve({ code, state });

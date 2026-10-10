@@ -3650,7 +3650,7 @@ export function registerIpcHandlers(
         return { success: false, error: "Offline" };
       }
 
-      const oauthServer = new OAuthCallbackServer();
+      const oauthServer = new OAuthCallbackServer({ provider: "google" });
 
       try {
         // Start local callback server

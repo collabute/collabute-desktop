@@ -64,13 +64,13 @@ bun run generate:feature-intro-image -- <id> <slide> "<scene: 2-6 labeled nodes 
 # writes src/renderer/assets/feature-intros/<id>-<slide>.png
 ```
 
-Reads `OPENROUTER_API_KEY` from the environment or local `.env` (gitignored). Put the key in `.env` only — never commit it, never add it to CI or the packaged app. Get a key at [openrouter.ai](https://openrouter.ai). Script uses `openai/gpt-image-1` and a locked prompt plus [`scripts/feature-intro/style-reference.jpg`](../../../scripts/feature-intro/style-reference.jpg).
+Reads `OPENROUTER_API_KEY` from the environment or local `.env` (gitignored). Put the key in `.env` only — never commit it, never add it to CI or the packaged app. Get a key at [openrouter.ai](https://openrouter.ai). Script uses `openai/gpt-image-1` and a locked prompt plus [`scripts/feature-intro/style-reference.jpg`](../../../scripts/feature-intro/style-reference.jpg), which is drawn by `scripts/brand/generate-feature-intro-reference.ts` (re-run it if the palette changes).
 
 Pass only the **scene** (nodes + flow). Do not rewrite the style prompt.
 
-**Must look like:** light paper background, white rounded pills, thin grey arrows, tiny icons, 2–6 labels, lots of whitespace.
+**Must look like:** lavender-grey paper (`#f4f0f6`), near-white capsule pills with a hairline border, plum ink labels in sentence case, thin soft-plum connector lines with small open arrowheads, tiny line icons, 2–6 labels, lots of whitespace. At most one deep violet (`#6b3fa0`) pill for the step Collabute does. The modal frames the image as a card in both Night and Paper, so keep the paper background edge to edge.
 
-**Forbidden:** photorealism, people/faces, 3D gloss, neon, decorative gradients, real-app screenshots, text walls, mascots, isometric cities.
+**Forbidden:** photorealism, people/faces, 3D gloss, neon, decorative gradients, blue accents, title case, real-app screenshots, text walls, mascots, isometric cities.
 
 Open the PNG. Regenerate if it looks like AI slop. Humans review the image in the PR.
 

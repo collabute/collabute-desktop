@@ -750,7 +750,7 @@
     color: var(--chat-faint);
   }
   [data-streamdown="table-cell"] {
-    @apply whitespace-nowrap px-3 py-2 text-[13px] text-foreground;
+    @apply whitespace-nowrap px-3 py-2 text-small text-foreground;
   }
   [data-streamdown="table-row"] {
     @apply border-b last:border-0;

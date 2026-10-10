@@ -26,13 +26,13 @@ function loadDotEnv(path: string): void {
 const OPENROUTER_IMAGES_URL = "https://openrouter.ai/api/v1/images";
 const MODEL = "openai/gpt-image-1";
 
-const STYLE_PROMPT = `Product UI schematic on a light grey paper/canvas background with subtle grain. Flat 2D only.
+const STYLE_PROMPT = `Product UI schematic on lavender-grey paper (#f4f0f6) with a very faint grain. Flat 2D only. Match the attached style reference.
 
-Composition: 2 to 6 white rounded-rectangle pills (soft 16px corners), each with a tiny simple icon and a short label. Connect pills with thin medium-grey arrows. Generous whitespace. Centered. No chrome, no window frame, no sidebar.
+Composition: 2 to 6 capsule-shaped pills (fully rounded ends), near-white fill (#fbf9fc) with a 1px hairline border (#e2dae6). Each pill holds one tiny thin-line icon and a 1-4 word sentence-case label in plum ink (#2b2333), set in a clean geometric sans. Connect pills with thin soft-plum lines (#b6abc0) ending in small open arrowheads. At most one pill uses the deep violet accent (#6b3fa0, label and icon) to mark what Collabute does. Generous whitespace. Centered. No chrome, no window frame, no sidebar.
 
-Allowed: white pills, light grey arrows, small monochrome or two-color brand-like glyphs, 1-4 word labels.
+Allowed: capsule pills, hairline borders, thin connector lines, small monochrome or two-color brand-like glyphs, short labels.
 
-Forbidden: photorealism, people, faces, hands, 3D, gloss, neon, decorative gradients, drop shadows heavier than 4%, screenshots of real apps, paragraphs of text, mascots, isometric scenes, landscapes, pagination dots, carousel chrome, textures other than paper grain.`;
+Forbidden: photorealism, people, faces, hands, 3D, gloss, neon, decorative gradients, drop shadows heavier than 5%, screenshots of real apps, paragraphs of text, title case, mascots, isometric scenes, landscapes, pagination dots, carousel chrome, blue accents, textures other than faint paper grain.`;
 
 function usage(): never {
   console.error(
