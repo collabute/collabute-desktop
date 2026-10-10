@@ -75,6 +75,7 @@ export function RoutineCtas({
       </p>
       <Button
         type="button"
+        className="h-10 w-full rounded-full"
         onClick={() => void handleKeepRunning()}
         disabled={busy}
         aria-busy={busy}

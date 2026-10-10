@@ -250,18 +250,18 @@ export function ScheduleDetail({
     <div className="relative flex h-full min-h-0 flex-col bg-background">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <TaskDetailPageContent withAiBar>
-        <div className="space-y-4 border-b border-border/60 pb-8">
+        <div className="space-y-5 border-b border-border pb-8">
           <button
             type="button"
             onClick={onBack}
-            className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            className="text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
             ← Routines
           </button>
 
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted/80">
+              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-muted/80">
                 <img
                   src={cover}
                   alt=""
@@ -269,33 +269,38 @@ export function ScheduleDetail({
                 />
               </div>
               <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-lg font-semibold text-foreground">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1 className="font-display text-[30px] leading-[1.08] tracking-[-0.025em] text-foreground">
                     {schedule.name}
                   </h1>
                   <Badge
                     variant="outline"
-                    className={getScheduleStatusToneClass(health)}
+                    className={cn(
+                      "rounded-full",
+                      getScheduleStatusToneClass(health)
+                    )}
                   >
                     {getScheduleStatusLabel(health)}
                   </Badge>
                 </div>
-                <p className="text-sm text-muted-foreground">{timing}</p>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {timing}
+                </p>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-muted-foreground">Delivers to</span>
+                  <span className="text-eyebrow mr-1">Delivers to</span>
                   {channels.map((channel) =>
                     channel === "Inbox" && onOpenInbox ? (
                       <button
                         key={channel}
                         type="button"
                         onClick={onOpenInbox}
-                        className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                        className="inline-flex h-6 items-center gap-1 rounded-full border border-border px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
                       >
                         <HugeiconsIcon icon={InboxIcon} size={12} aria-hidden="true" />
                         {channel}
                       </button>
                     ) : (
-                      <Badge key={channel} variant="outline">
+                      <Badge key={channel} variant="outline" className="rounded-full">
                         {channel}
                       </Badge>
                     )
@@ -308,6 +313,7 @@ export function ScheduleDetail({
               <Button
                 size="sm"
                 variant="outline"
+                className="rounded-full"
                 disabled={
                   routineStatus === "queuing" || routineStatus === "preparing"
                 }
@@ -318,6 +324,7 @@ export function ScheduleDetail({
               <Button
                 size="sm"
                 variant="outline"
+                className="rounded-full"
                 disabled={updateSchedule.isPending}
                 onClick={handleTogglePause}
               >
@@ -331,7 +338,7 @@ export function ScheduleDetail({
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-destructive hover:text-destructive"
+                className="rounded-full text-destructive hover:text-destructive"
                 onClick={() => setDeleteOpen(true)}
               >
                 <HugeiconsIcon icon={Delete02Icon} size={14} className="mr-1.5" />
