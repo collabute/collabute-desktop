@@ -21,6 +21,11 @@ import {
   REFERRAL_EVENTS,
 } from "@renderer/lib/analytics/events";
 import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
+import { Tabs } from "@renderer/components/ui/tabs";
+import {
+  getSettingsNavItem,
+  getVisibleSettingsTabs,
+} from "@renderer/features/settings/lib/settings-nav";
 
 type TabId = SettingsTabId;
 
@@ -39,7 +44,11 @@ export function SettingsView({
   const canViewOrg =
     permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
   const activeTab: TabId =
-    initialTab === "organization" && !canViewOrg ? "profile" : initialTab;
+    initialTab === "organization" && !canViewOrg ? "team" : initialTab;
+  const navItem = getSettingsNavItem(activeTab);
+  const subTabs = navItem
+    ? getVisibleSettingsTabs(navItem, { canViewOrg })
+    : [];
 
   // Track settings opened
   useEffect(() => {
@@ -83,6 +92,15 @@ export function SettingsView({
         aria-labelledby={`settings-tab-${activeTab}`}
       >
         <div className="mx-auto w-full max-w-2xl px-4 py-5 sm:p-6 lg:py-8">
+          {navItem && subTabs.length > 1 && (
+            <Tabs
+              tabs={subTabs}
+              activeTab={activeTab}
+              onChange={(tab) => onTabChange?.(tab)}
+              ariaLabel={navItem.label}
+              className="mb-6"
+            />
+          )}
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "dictation" && <DictationSettings />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}

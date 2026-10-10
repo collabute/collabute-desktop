@@ -20,12 +20,20 @@ import { useFolders } from "@renderer/features/folders/hooks/use-folder-queries"
 import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-queries";
 import { SearchDropdown } from "./search-dropdown";
 import { SidebarUpdateButton } from "./sidebar-update-button";
+import { SidebarVersionFooter } from "./sidebar-version-footer";
+import {
+  SETTINGS_ABOUT_TAB,
+  SETTINGS_HELP_ITEM,
+  SETTINGS_NAV_GROUPS,
+  type SettingsNavItem,
+} from "@renderer/features/settings/lib/settings-nav";
 import { trackSearchAction } from "@renderer/lib/analytics/helpers";
 import type {
   AuthUser,
   Folder,
   RecordingState,
   PermissionState,
+  SettingsTabId,
 } from "@shared/types";
 
 type ActiveView =
@@ -45,39 +53,9 @@ interface SidebarProps {
   onAddAccount?: () => void;
   onLogout?: () => void;
   activeView: ActiveView;
-  activeSettingsTab?:
-    | "profile"
-    | "dictation"
-    | "ai-behavior"
-    | "notifications"
-    | "team"
-    | "refer"
-    | "billing"
-    | "organization"
-    | "integrations"
-    | "communication-agent"
-    | "mcp"
-    | "about"
-    | "support"
-    | "support-requests";
+  activeSettingsTab?: SettingsTabId;
   onViewChange: (view: ActiveView) => void;
-  onSettingsClick: (
-    tab?:
-      | "profile"
-      | "dictation"
-      | "ai-behavior"
-      | "notifications"
-      | "integrations"
-      | "communication-agent"
-      | "mcp"
-      | "team"
-      | "refer"
-      | "billing"
-      | "organization"
-      | "about"
-      | "support"
-      | "support-requests"
-  ) => void;
+  onSettingsClick: (tab?: SettingsTabId) => void;
   onNewChat: () => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
@@ -150,39 +128,20 @@ export function Sidebar({
   };
 
   if (activeView === "settings") {
-    const settingsTabs: Array<{
-      id:
-        | "profile"
-        | "dictation"
-        | "ai-behavior"
-        | "notifications"
-        | "team"
-        | "refer"
-        | "billing"
-        | "organization"
-        | "integrations"
-        | "communication-agent"
-        | "mcp"
-        | "about"
-        | "support"
-        | "support-requests";
-      label: string;
-    }> = [
-      { id: "profile", label: "Profile" },
-      { id: "dictation", label: "Dictation" },
-      { id: "ai-behavior", label: "AI Behavior" },
-      { id: "notifications", label: "Notifications" },
-      { id: "integrations", label: "Connectors" },
-      { id: "communication-agent", label: "Sidekick" },
-      { id: "mcp", label: "MCP" },
-      { id: "team", label: "Team" },
-      { id: "refer", label: "Refer" },
-      { id: "billing", label: "Billing" },
-      { id: "organization", label: "Organization" },
-      { id: "about", label: "Update" },
-      { id: "support", label: "Support" },
-      { id: "support-requests", label: "My requests" },
-    ];
+    const renderSettingsNavItem = ({ label, tabs }: SettingsNavItem) => (
+      <button
+        key={label}
+        onClick={() => onSettingsClick(tabs[0].id)}
+        className={cn(
+          "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-base transition-colors",
+          tabs.some((tab) => tab.id === activeSettingsTab)
+            ? "bg-primary/15 text-primary"
+            : "text-muted-foreground hover:text-foreground"
+        )}
+      >
+        {label}
+      </button>
+    );
 
     return (
       <aside className="sidebar-glass w-[220px] flex flex-col h-full">
@@ -196,22 +155,24 @@ export function Sidebar({
             Back to Home
           </button>
         </div>
-        <nav className="px-3 py-2 space-y-1">
-          {settingsTabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => onSettingsClick(tab.id)}
-              className={cn(
-                "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-base transition-colors",
-                activeSettingsTab === tab.id
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {tab.label}
-            </button>
+        <nav className="px-3 py-2 space-y-4">
+          {SETTINGS_NAV_GROUPS.map((group) => (
+            <div key={group.label} className="space-y-1">
+              <p className="px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {group.label}
+              </p>
+              {group.items.map(renderSettingsNavItem)}
+            </div>
           ))}
         </nav>
+        <div className="mt-auto px-3 py-2 space-y-1">
+          {renderSettingsNavItem(SETTINGS_HELP_ITEM)}
+          <SidebarVersionFooter
+            isCompact={false}
+            isActive={activeSettingsTab === SETTINGS_ABOUT_TAB}
+            onClick={() => onSettingsClick(SETTINGS_ABOUT_TAB)}
+          />
+        </div>
       </aside>
     );
   }

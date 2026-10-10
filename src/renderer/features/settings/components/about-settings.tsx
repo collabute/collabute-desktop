@@ -1,11 +1,12 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { AlertCircleIcon, ArrowDown01Icon, ArrowUp01Icon, CheckmarkCircle01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { Badge } from "@renderer/components/ui/badge";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { cn } from "@renderer/lib/utils";
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
+import { useAppVersion } from "@renderer/features/settings/hooks/use-app-version";
 import { useIsRecording } from "@renderer/features/recording/hooks/use-is-recording";
 import { UpdateProgress, getDownloadPercent } from "./update-progress";
 
@@ -18,31 +19,10 @@ type UpdateBadgeConfig = {
 };
 
 export function AboutSettings() {
-  const [version, setVersion] = useState<string>("—");
+  const version = useAppVersion() ?? "—";
   const [isChecking, setIsChecking] = useState(false);
   const { status, check, download, install } = useUpdateStatus();
   const isRecording = useIsRecording();
-
-  useEffect(() => {
-    let isMounted = true;
-
-    window.collabute.app
-      .getVersion()
-      .then((appVersion) => {
-        if (isMounted) {
-          setVersion(appVersion);
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setVersion("Unknown");
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   const badgeConfig = useMemo<UpdateBadgeConfig>(() => {
     switch (status.status) {
