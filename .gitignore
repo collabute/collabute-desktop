@@ -148,3 +148,6 @@ resources/helpers/CollabuteSpeechHelper.app/Contents/MacOS/collabute-audio
 
 # ShipStudio metadata
 .shipstudio/
+
+# Graphify knowledge graph (rebuilt by git hooks)
+graphify-out/
