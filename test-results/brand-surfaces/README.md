@@ -14,6 +14,6 @@ Preview: `bun x vite --config test-results/brand-surfaces/vite.config.ts --port 
 
 Generators need Playwright: `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs bun run scripts/brand/<script>.ts`.
 
-**App icon (Liquid Glass):** `assets/icons/AppIcon.icon` splits the logo into two glass layers, the grainy disc and the white tab (cut from `public/logo.png` by `scripts/brand/build-app-icon-layers.py`), on a Night fill. `scripts/brand/build-app-icon.sh` compiles it with Xcode's actool into `assets/icons/mac/Assets.car`, which Forge and electron-builder ship with `CFBundleIconName`, so CI doesn't need Xcode 26. macOS 26+ shows the glass icon; older macOS keeps `app-icon.icns`. [As macOS renders it](app-icon.png) · [Before and after](app-icon-before-after.png)
+**App icon (Liquid Glass):** `assets/icons/AppIcon.icon` is the logo as one glass layer (cut from `public/logo.png` by `scripts/brand/build-app-icon-layers.py`) on a Night fill. Two layers, disc and tab, drew a grey seam where the tab meets the white of the disc. `scripts/brand/build-app-icon.sh` compiles it with Xcode's actool into `assets/icons/mac/Assets.car`, which Forge and electron-builder ship with `CFBundleIconName`, so CI doesn't need Xcode 26. macOS 26+ shows the glass icon; older macOS keeps `app-icon.icns`. [As macOS renders it](app-icon.png) · [Before and after](app-icon-before-after.png)
 
 **Feature intro images:** regenerated with `google/gemini-3-pro-image` (zero-data-retention endpoint) from the updated style. [Night](feature-intro.png) · [Paper](feature-intro-paper.png)
