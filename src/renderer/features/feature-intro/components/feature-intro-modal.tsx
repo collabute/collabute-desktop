@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -80,7 +80,7 @@ export function FeatureIntroModal({
     <Dialog open onOpenChange={(open) => !open && handleDismiss()}>
       <DialogContent
         className={cn(
-          "flex h-[min(560px,82vh)] max-w-[920px] overflow-hidden rounded-[28px] border-border bg-background p-0 sm:max-w-[920px]",
+          "flex h-[min(600px,86vh)] max-w-[920px] overflow-hidden rounded-[28px] border-border bg-background p-0 sm:max-w-[920px]",
           "[&>button]:hidden"
         )}
         // Opened unprompted at launch: hold focus on the dialog itself rather
@@ -104,7 +104,7 @@ export function FeatureIntroModal({
             {intro.description}
           </p>
 
-          <div className="mt-8 min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="mt-6 min-h-0 flex-1 overflow-y-auto pr-1">
             <FeatureIntroRail
               intro={intro}
               slideIndex={slideIndex}
@@ -180,6 +180,12 @@ function FeatureIntroRail({
   slideIndex: number;
   onSelectSlide: (index: number) => void;
 }) {
+  // On short windows the rail scrolls; keep the current step in view.
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [slideIndex]);
+
   if (intro.railStyle === "title-description") {
     return null;
   }
@@ -223,6 +229,7 @@ function FeatureIntroRail({
           return (
             <button
               key={item.title}
+              ref={isActive ? activeRef : undefined}
               type="button"
               onClick={() => onSelectSlide(index)}
               aria-current={isActive ? "step" : undefined}

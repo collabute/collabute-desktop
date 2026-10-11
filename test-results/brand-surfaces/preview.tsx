@@ -248,7 +248,7 @@ function Preview() {
   return (
     <div className="fixed inset-0 bg-background">
       <FeatureIntroModal
-        intro={FEATURE_INTROS[0]}
+        intro={FEATURE_INTROS[FEATURE_INTROS.length - 1]}
         onDismiss={() => {}}
         onComplete={() => {}}
       />
