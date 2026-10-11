@@ -13,3 +13,7 @@ The surfaces outside the main window, moved to the Night / Paper language.
 Preview: `bun x vite --config test-results/brand-surfaces/vite.config.ts --port 5182`, then `/test-results/brand-surfaces/index.html?view=<pill|pill-left|pill-paused|pill-cue|dictation|dictation-saved|prompts|conflict|intro>`, plus `&edge=top|left|right`, `&theme=light`, `&bounds=1`. The config swaps in `voice-mock.ts` for the microphone hook. Static pages: `oauth/render.ts` writes the OAuth HTML; `dmg-preview.html` and `tray-preview.html` open directly.
 
 Generators need Playwright: `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs bun run scripts/brand/<script>.ts`.
+
+**App icon (Liquid Glass):** `assets/icons/AppIcon.icon` splits the logo into two glass layers, the grainy disc and the white tab (cut from `public/logo.png` by `scripts/brand/build-app-icon-layers.py`), on a Night fill. `scripts/brand/build-app-icon.sh` compiles it with Xcode's actool into `assets/icons/mac/Assets.car`, which Forge and electron-builder ship with `CFBundleIconName`, so CI doesn't need Xcode 26. macOS 26+ shows the glass icon; older macOS keeps `app-icon.icns`. [As macOS renders it](app-icon.png) · [Before and after](app-icon-before-after.png)
+
+**Feature intro images:** regenerated with `google/gemini-3-pro-image` (zero-data-retention endpoint) from the updated style. [Night](feature-intro.png) · [Paper](feature-intro-paper.png)

@@ -23,8 +23,11 @@ function loadDotEnv(path: string): void {
   }
 }
 
-const OPENROUTER_IMAGES_URL = "https://openrouter.ai/api/v1/images";
-const MODEL = "openai/gpt-image-1";
+// Collabute's OpenRouter workspace only allows zero-data-retention endpoints,
+// so the model must have one (openai/gpt-image-1 does not). Gemini image models
+// generate through chat completions and take the style reference as an input.
+const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
+const MODEL = process.env.FEATURE_INTRO_IMAGE_MODEL?.trim() || "google/gemini-3-pro-image";
 
 const STYLE_PROMPT = `Product UI schematic on lavender-grey paper (#f4f0f6) with a very faint grain. Flat 2D only. Match the attached style reference.
 
@@ -65,32 +68,16 @@ function toDataUrl(path: string, mime: string): string {
 }
 
 function decodeImagePayload(payload: unknown): Buffer {
-  if (payload === null || typeof payload !== "object") {
-    throw new Error("OpenRouter response is not an object");
+  const message = (payload as {
+    choices?: { message?: { images?: { image_url?: { url?: unknown } }[] } }[];
+  })?.choices?.[0]?.message;
+  const url = message?.images?.[0]?.image_url?.url;
+  if (typeof url !== "string" || !url.startsWith("data:")) {
+    throw new Error("OpenRouter response has no image");
   }
-
-  const data = (payload as { data?: unknown }).data;
-  if (!Array.isArray(data) || data.length === 0) {
-    throw new Error("OpenRouter response has no image data");
-  }
-
-  const first = data[0];
-  if (first === null || typeof first !== "object") {
-    throw new Error("OpenRouter image entry is invalid");
-  }
-
-  const entry = first as { b64_json?: unknown; url?: unknown };
-  if (typeof entry.b64_json === "string" && entry.b64_json.length > 0) {
-    return Buffer.from(entry.b64_json, "base64");
-  }
-
-  if (typeof entry.url === "string" && entry.url.startsWith("data:")) {
-    const comma = entry.url.indexOf(",");
-    if (comma === -1) throw new Error("Invalid data URL from OpenRouter");
-    return Buffer.from(entry.url.slice(comma + 1), "base64");
-  }
-
-  throw new Error("OpenRouter image entry has neither b64_json nor data URL");
+  const comma = url.indexOf(",");
+  if (comma === -1) throw new Error("Invalid data URL from OpenRouter");
+  return Buffer.from(url.slice(comma + 1), "base64");
 }
 
 async function generateImage(
@@ -104,7 +91,7 @@ async function generateImage(
     );
   }
 
-  const response = await fetch(OPENROUTER_IMAGES_URL, {
+  const response = await fetch(OPENROUTER_CHAT_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -112,16 +99,19 @@ async function generateImage(
     },
     body: JSON.stringify({
       model: MODEL,
-      prompt,
-      aspect_ratio: "3:2",
-      quality: "high",
-      output_format: "png",
-      input_references: [
+      modalities: ["image", "text"],
+      image_config: { aspect_ratio: "3:2" },
+      provider: { zdr: true },
+      messages: [
         {
-          type: "image_url",
-          image_url: {
-            url: toDataUrl(referencePath, "image/jpeg"),
-          },
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            {
+              type: "image_url",
+              image_url: { url: toDataUrl(referencePath, "image/jpeg") },
+            },
+          ],
         },
       ],
     }),

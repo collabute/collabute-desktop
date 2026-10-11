@@ -106,6 +106,7 @@ module.exports = {
     extendInfo: {
       CFBundleName: productName,
       CFBundleDisplayName: productName,
+      CFBundleIconName: "AppIcon",
       NSMicrophoneUsageDescription:
         "Collabute needs microphone access to record meetings and to turn your speech into text.",
       NSScreenCaptureUsageDescription:
@@ -115,6 +116,8 @@ module.exports = {
       LSUIElement: false,
     },
     extraResources: [
+      // Liquid Glass app icon for macOS 26+ (scripts/brand/build-app-icon.sh).
+      { from: "assets/icons/mac/Assets.car", to: "Assets.car" },
       {
         from: path.join("resources", "bin", "collabute-audio"),
         to: path.join("bin", "collabute-audio"),

@@ -64,7 +64,7 @@ bun run generate:feature-intro-image -- <id> <slide> "<scene: 2-6 labeled nodes 
 # writes src/renderer/assets/feature-intros/<id>-<slide>.png
 ```
 
-Reads `OPENROUTER_API_KEY` from the environment or local `.env` (gitignored). Put the key in `.env` only — never commit it, never add it to CI or the packaged app. Get a key at [openrouter.ai](https://openrouter.ai). Script uses `openai/gpt-image-1` and a locked prompt plus [`scripts/feature-intro/style-reference.jpg`](../../../scripts/feature-intro/style-reference.jpg), which is drawn by `scripts/brand/generate-feature-intro-reference.ts` (re-run it if the palette changes).
+Reads `OPENROUTER_API_KEY` from the environment or local `.env` (gitignored). Put the key in `.env` or export it for the one command — never commit it, never add it to CI or the packaged app. Collabute's OpenRouter workspace only allows zero-data-retention endpoints, so the script uses `google/gemini-3-pro-image` (it has one; `openai/gpt-image-1` does not) through chat completions with `provider.zdr` set. Override with `FEATURE_INTRO_IMAGE_MODEL` only for another ZDR-capable image model. The script sends a locked prompt plus [`scripts/feature-intro/style-reference.jpg`](../../../scripts/feature-intro/style-reference.jpg), which is drawn by `scripts/brand/generate-feature-intro-reference.ts` (re-run it if the palette changes).
 
 Pass only the **scene** (nodes + flow). Do not rewrite the style prompt.
 

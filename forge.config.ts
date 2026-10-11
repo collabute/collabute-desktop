@@ -33,6 +33,9 @@ const hasAppleCredentials = !!(
 const extraResources = ["./assets"];
 
 if (process.platform === "darwin") {
+  // Liquid Glass app icon for macOS 26+ (scripts/brand/build-app-icon.sh);
+  // older macOS keeps app-icon.icns.
+  extraResources.push("./assets/icons/mac/Assets.car");
   extraResources.push("./resources/bin/collabute-audio");
   extraResources.push("./resources/helpers/CollabuteSpeechHelper.app");
   extraResources.push("./node_modules/koffi");
@@ -81,6 +84,7 @@ const config: ForgeConfig = {
     extendInfo: {
       CFBundleName: productName,
       CFBundleDisplayName: productName,
+      CFBundleIconName: "AppIcon",
       NSMicrophoneUsageDescription:
         "Collabute needs microphone access to record meetings and to turn your speech into text.",
       NSSpeechRecognitionUsageDescription:
