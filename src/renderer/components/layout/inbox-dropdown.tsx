@@ -105,7 +105,7 @@ export function InboxDropdown({
             type="button"
             onClick={handleMarkAllRead}
             disabled={markAllAsRead.isPending}
-            className="text-xs text-amber-400 hover:text-amber-300 transition-colors disabled:opacity-50"
+            className="text-xs text-[var(--tone-sand)] hover:text-[var(--tone-sand)] transition-colors disabled:opacity-50"
           >
             Mark all as read
           </button>
@@ -184,7 +184,7 @@ function NotificationItem({
           size={16}
           weight="fill"
           className={
-            kind === "schedule_run_failed" ? "text-red-400" : "text-amber-400"
+            kind === "schedule_run_failed" ? "text-[var(--tone-rose)]" : "text-[var(--tone-sand)]"
           }
         />
       );
@@ -197,7 +197,7 @@ function NotificationItem({
             icon={File01Icon}
             size={16}
             weight="fill"
-            className="text-emerald-400"
+            className="text-[var(--tone-mint)]"
           />
         );
       case "MEETING_COMPLETED":
@@ -206,7 +206,7 @@ function NotificationItem({
             icon={Video02Icon}
             size={16}
             weight="fill"
-            className="text-sky-400"
+            className="text-[var(--tone-sky)]"
           />
         );
       case "TASK_CREATED":
@@ -217,7 +217,7 @@ function NotificationItem({
             icon={CheckmarkCircle01Icon}
             size={16}
             weight="fill"
-            className="text-amber-400"
+            className="text-[var(--tone-sand)]"
           />
         );
       case "SYNC_COMPLETED":
@@ -226,7 +226,7 @@ function NotificationItem({
             icon={RotateClockwiseIcon}
             size={16}
             weight="fill"
-            className="text-teal-400"
+            className="text-[var(--tone-mint)]"
           />
         );
       case "VERCEL_DEPLOY_FAILED":
@@ -236,7 +236,7 @@ function NotificationItem({
             icon={NineCircleIcon}
             size={16}
             weight="fill"
-            className="text-orange-400"
+            className="text-[var(--tone-peach)]"
           />
         );
       default:
@@ -292,12 +292,12 @@ function NotificationItem({
             {notification.description}
           </p>
         )}
-        <p className="text-[11px] text-muted-foreground mt-1">
+        <p className="text-caption text-muted-foreground mt-1">
           {formatTime(notification.createdAt)}
         </p>
       </div>
       {!notification.read && (
-        <div className="w-2 h-2 rounded-full bg-amber-500 shrink-0 mt-1.5" />
+        <div className="w-2 h-2 rounded-full bg-[var(--tone-sand)] shrink-0 mt-1.5" />
       )}
     </button>
   );

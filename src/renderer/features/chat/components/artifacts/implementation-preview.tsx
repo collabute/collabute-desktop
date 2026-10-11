@@ -6,6 +6,18 @@ import { useImplementationPanel } from "@renderer/features/implementations/hooks
 import { isActiveImplementationStatus } from "@renderer/features/implementations/hooks/use-implementation-queries";
 import { formatImplementationReviewMeta } from "@shared/lib/implementation";
 import { cn } from "@renderer/lib/utils";
+import type { ReactNode } from "react";
+import {
+  ChatCard,
+  ChatCardBody,
+  ChatCardHeader,
+  ChatCardNotice,
+  ChatCardTitle,
+  ServiceLogo,
+  StatusPill,
+  type ChatCardState,
+  type ChatStatusTone,
+} from "@renderer/features/chat/components/chat-card";
 
 function ChatImplementNote({
   children,
@@ -17,12 +29,45 @@ function ChatImplementNote({
   return (
     <p
       className={cn(
-        "border-t border-border/50 pt-3 text-[12px] leading-4",
+        "text-small leading-5",
         tone === "error" ? "text-destructive" : "text-muted-foreground"
       )}
     >
       {children}
     </p>
+  );
+}
+
+function runPill(status: string): { tone: ChatStatusTone; label: string; state: ChatCardState } {
+  if (isActiveImplementationStatus(status as never)) {
+    return { tone: "running", label: "Working", state: "running" };
+  }
+  if (status === "failed") return { tone: "danger", label: "Failed", state: "failed" };
+  if (status === "cancelled") return { tone: "neutral", label: "Stopped", state: "cancelled" };
+  if (status === "delivered") return { tone: "success", label: "Done", state: "done" };
+  return { tone: "pending", label: "Your review", state: "pending" };
+}
+
+/** The coding-agent card in chat: same shell as every other action. */
+function ImplementationShell({
+  state = "idle",
+  pill,
+  children,
+}: {
+  state?: ChatCardState;
+  pill?: { tone: ChatStatusTone; label: string } | null;
+  children: ReactNode;
+}) {
+  return (
+    <ChatCard state={state}>
+      <ChatCardHeader
+        logo={<ServiceLogo provider="github" />}
+        verb="Implement"
+        target="Coding agent"
+        status={pill ? <StatusPill tone={pill.tone}>{pill.label}</StatusPill> : null}
+      />
+      <ChatCardBody>{children}</ChatCardBody>
+    </ChatCard>
   );
 }
 
@@ -49,12 +94,18 @@ export function ImplementationPreview({
   });
 
   if (prepareError) {
-    return <ChatImplementNote tone="error">{prepareError}</ChatImplementNote>;
+    return (
+      <ImplementationShell state="failed" pill={{ tone: "danger", label: "Couldn’t prepare" }}>
+        <ChatImplementNote tone="error">{prepareError}</ChatImplementNote>
+      </ImplementationShell>
+    );
   }
 
   if (!taskId) {
     return (
-      <ChatImplementNote>Couldn't prepare implementation.</ChatImplementNote>
+      <ImplementationShell state="failed" pill={{ tone: "danger", label: "Missing task" }}>
+        <ChatImplementNote>Couldn't prepare implementation.</ChatImplementNote>
+      </ImplementationShell>
     );
   }
 
@@ -66,8 +117,10 @@ export function ImplementationPreview({
       isActiveImplementationStatus(latestRun.status));
 
   if (showRun && latestRun) {
+    const pill = runPill(latestRun.status);
     return (
-      <>
+      <ImplementationShell state={pill.state} pill={pill}>
+        {data?.title ? <ChatCardTitle className="mb-1.5">{data.title}</ChatCardTitle> : null}
         <ImplementationRunRow
           status={latestRun.status}
           provider={latestRun.provider}
@@ -119,24 +172,23 @@ export function ImplementationPreview({
           busyReview={panel.busyReview}
         />
         {panel.error ? (
-          <p
-            role="alert"
-            className="mt-1 text-[11px] leading-4 text-destructive"
-          >
+          <ChatCardNotice tone="danger" role="alert">
             {panel.error}
-          </p>
+          </ChatCardNotice>
         ) : null}
-      </>
+      </ImplementationShell>
     );
   }
 
   if (panel.phase === "run" && panel.provider && panel.repo) {
     return (
-      <ImplementationRunRow
-        status="queued"
-        provider={panel.provider}
-        repoFullName={panel.repo}
-      />
+      <ImplementationShell state="running" pill={{ tone: "running", label: "Working" }}>
+        <ImplementationRunRow
+          status="queued"
+          provider={panel.provider}
+          repoFullName={panel.repo}
+        />
+      </ImplementationShell>
     );
   }
 
@@ -146,14 +198,18 @@ export function ImplementationPreview({
 
   if (!panel.canUse) {
     return (
-      <ChatImplementNote>
-        Implement isn't enabled for your role.
-      </ChatImplementNote>
+      <ImplementationShell pill={{ tone: "warning", label: "No access" }}>
+        <ChatImplementNote>Implement isn't enabled for your role.</ChatImplementNote>
+      </ImplementationShell>
     );
   }
 
   if (panel.isResolving) {
-    return <ChatImplementNote>{panel.title}</ChatImplementNote>;
+    return (
+      <ImplementationShell state="preparing" pill={{ tone: "neutral", label: "Checking" }}>
+        <ChatImplementNote>{panel.title}</ChatImplementNote>
+      </ImplementationShell>
+    );
   }
 
   if (panel.phase === "confirming" || panel.phase === "approving") {
@@ -194,15 +250,16 @@ export function ImplementationPreview({
   }
 
   return (
-    <>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+    <ImplementationShell state="cancelled" pill={{ tone: "neutral", label: "Cancelled" }}>
+      {data?.title ? <ChatCardTitle>{data.title}</ChatCardTitle> : null}
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <ChatImplementNote>Cancelled</ChatImplementNote>
         {panel.canUse ? (
           <Button
             type="button"
-            variant="ghost"
-            size="xs"
-            className="h-auto px-0 text-[12px] text-foreground"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2.5 text-small"
             onClick={panel.openStrip}
           >
             {panel.hasPendingApproval ? "Approve" : "Implement"}
@@ -210,10 +267,10 @@ export function ImplementationPreview({
         ) : null}
       </div>
       {panel.error ? (
-        <p role="alert" className="mt-1 text-[11px] leading-4 text-destructive">
+        <ChatCardNotice tone="danger" role="alert">
           {panel.error}
-        </p>
+        </ChatCardNotice>
       ) : null}
-    </>
+    </ImplementationShell>
   );
 }

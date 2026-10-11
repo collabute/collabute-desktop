@@ -42,6 +42,16 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-lavender: var(--lavender);
+  --font-sans: var(--font-ui);
+  --font-serif: var(--font-display);
+  --font-mono: var(--font-code);
+  /* Small UI sizes, replacing one-off text-[10–13px] values. No line height,
+     so swapping one in keeps the line it sits on. Body stays text-sm. */
+  --text-micro: 0.625rem; /* 10px: badges, counts */
+  --text-caption: 0.6875rem; /* 11px: captions, timestamps, chips */
+  --text-meta: 0.75rem; /* 12px: secondary lines, metadata */
+  --text-small: 0.8125rem; /* 13px: dense lists, controls */
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -52,111 +62,168 @@
   --animate-slide-in-left: slideInFromLeft 0.2s ease-out;
   --animate-scale-in: scaleIn 0.2s ease-out;
   --animate-bounce: bounce 0.6s ease-in-out;
+  --color-chat-raised: var(--chat-raised);
+  --color-chat-inset: var(--chat-inset);
+  --color-chat-border-strong: var(--chat-border-strong);
+  --color-chat-faint: var(--chat-faint);
+  --shadow-chat: var(--chat-shadow);
 }
 
 @layer base {
-  :root {
-    /* Warm neutrals; semantic colors retain their meaning across both themes. */
-    --background: #1c1b19;
-    --foreground: #eeeae3;
-    --card: #24221f;
-    --card-foreground: #eeeae3;
-    --popover: #2c2925;
-    --popover-foreground: #eeeae3;
-    --primary: #eeeae3;
-    --primary-foreground: #24221f;
-    --secondary: #322e29;
-    --secondary-foreground: #eeeae3;
-    --muted: #322e29;
-    --muted-foreground: #b3aba0;
-    --accent: #6f9fdf;
-    --accent-foreground: #182638;
+  :root,
+  [data-theme="dark"] {
+    /* Night: near-black canvas, pearl ink, lavender accent (matches collabute.ai). */
+    --background: #0d0d0d;
+    --foreground: #efe8f2;
+    --card: #141414;
+    --card-foreground: #efe8f2;
+    --popover: #1a191d;
+    --popover-foreground: #efe8f2;
+    --primary: #efe8f2;
+    --primary-foreground: #0d0d0d;
+    --secondary: #1c1b20;
+    --secondary-foreground: #efe8f2;
+    --muted: #1c1b20;
+    --muted-foreground: #a39ea6;
+    --accent: #b4a5f5;
+    --accent-foreground: #17122a;
+    /* Lavender as text: links, eyebrows, "Collabute did this" marks. */
+    --lavender: #b4a5f5;
     /* Semantic colors: accent=primary CTAs only; destructive=stop/remove; success=completion; recording=record indicator */
     --destructive: #f07872;
     --destructive-foreground: #321511;
     --recording: #ef4444;
     --recording-foreground: #f8fafc;
-    --success: #22c55e;
-    --success-foreground: #132619;
-    --warning: #f59e0b;
+    /* Success and warning are the mint and sand tones, so status reads the same everywhere. */
+    --success: var(--tone-mint);
+    --success-foreground: #0f1f15;
+    --warning: var(--tone-sand);
     --warning-foreground: #121212;
-    --border: #403b34;
-    --input: #766c60;
-    --ring: #6f9fdf;
+    --border: #26252a;
+    --input: #6e6976;
+    --ring: #b4a5f5;
     --radius: 0.875rem;
-    --streaming-indicator-dot: rgba(231, 231, 231, 0.92);
-    --streaming-indicator-glow: rgba(231, 231, 231, 0.2);
+    --streaming-indicator-dot: rgba(239, 232, 242, 0.92);
+    --streaming-indicator-glow: rgba(239, 232, 242, 0.2);
 
     /* AI conversation card shadow (uses accent) */
     --ai-card-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
 
     /* Sidebar specific */
-    --sidebar: #171614;
-    --sidebar-foreground: #eeeae3;
-    --sidebar-primary: #6f9fdf;
-    --sidebar-primary-foreground: #182638;
-    --sidebar-accent: #2c2925;
-    --sidebar-accent-foreground: #eeeae3;
-    --sidebar-border: #35312c;
-    --sidebar-ring: #6f9fdf;
+    --sidebar: #111111;
+    --sidebar-foreground: #efe8f2;
+    --sidebar-primary: #b4a5f5;
+    --sidebar-primary-foreground: #17122a;
+    --sidebar-accent: #1f1e23;
+    --sidebar-accent-foreground: #efe8f2;
+    --sidebar-border: #1e1d22;
+    --sidebar-ring: #b4a5f5;
     --sidebar-glass-background: var(--sidebar);
-    --sidebar-glass-edge: rgba(238, 234, 227, 0.08);
-    --sidebar-glass-highlight: rgba(238, 234, 227, 0.025);
+    --sidebar-glass-edge: rgba(239, 232, 242, 0.07);
+    --sidebar-glass-highlight: rgba(239, 232, 242, 0.02);
     --radius-control: 0.625rem;
     --radius-small: 0.5rem;
     --radius-panel: 0.875rem;
     --radius-dialog: 1.125rem;
-    --shadow-floating: 0 12px 40px -12px rgb(0 0 0 / 0.4), 0 2px 8px rgb(0 0 0 / 0.16);
+    --shadow-floating: 0 24px 60px -20px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.25);
     --motion-fast: 120ms;
     --motion-normal: 180ms;
     --motion-slow: 240ms;
     --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Transcript speakers */
+    --speaker-self: #f6efe6;
+    --speaker-1: #b4a5f5;
+    --speaker-2: #86d6a8;
+    --speaker-3: #f3b88a;
+    --speaker-4: #9cc4ee;
+    --speaker-5: #f0a3bf;
+    --speaker-6: #e6cf8f;
+    --speaker-7: #d6a8f0;
+    --speaker-8: #8fd3cf;
+    /* Intent tones for detected actions, sharing the speaker palette. */
+    --tone-lavender: var(--speaker-1);
+    --tone-mint: var(--speaker-2);
+    --tone-sand: var(--speaker-6);
+    --tone-sky: var(--speaker-4);
+    --tone-rose: var(--speaker-5);
+    --tone-peach: var(--speaker-3);
+    --tone-lilac: var(--speaker-7);
+
+    /* Type: Geist for UI, Fraunces for display moments, Geist Mono for times and IDs. */
+    --font-ui: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-display: "Fraunces Variable", "New York", Georgia, serif;
+    --font-code: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+    /* Chat surfaces (collabute-landing plans/chat-redesign). Derived from the
+       palette so both themes follow; mirrored in the web app. */
+    --chat-raised: color-mix(in srgb, var(--foreground) 7%, var(--card));
+    --chat-inset: color-mix(in srgb, var(--background) 55%, var(--card));
+    --chat-border-strong: color-mix(in srgb, var(--foreground) 14%, var(--border));
+    --chat-faint: color-mix(in srgb, var(--muted-foreground) 72%, var(--background));
+    --chat-shadow:
+      0 1px 0 color-mix(in srgb, var(--foreground) 3%, transparent) inset,
+      0 8px 24px -14px rgb(0 0 0 / 0.45);
     color-scheme: dark;
   }
 
   [data-theme="light"] {
-    --background: #f7f5f1;
-    --foreground: #292621;
-    --card: #fdfcfa;
-    --card-foreground: #292621;
+    --chat-shadow:
+      0 1px 2px rgb(43 35 51 / 0.04),
+      0 8px 24px -14px rgb(43 35 51 / 0.18);
+    /* Paper: lavender-grey paper, plum ink, deep violet accent. */
+    --background: #f4f0f6;
+    --foreground: #2b2333;
+    --card: #fbf9fc;
+    --card-foreground: #2b2333;
     --popover: #ffffff;
-    --popover-foreground: #292621;
-    --primary: #292621;
-    --primary-foreground: #fdfcfa;
-    --secondary: #ebe7e0;
-    --secondary-foreground: #292621;
-    --muted: #ebe7e0;
-    --muted-foreground: #716a61;
-    --accent: #1d68c3;
+    --popover-foreground: #2b2333;
+    --primary: #3d3446;
+    --primary-foreground: #faf6fc;
+    --secondary: #ebe5ee;
+    --secondary-foreground: #2b2333;
+    --muted: #ebe5ee;
+    --muted-foreground: #6f6577;
+    --accent: #6b3fa0;
     --accent-foreground: #ffffff;
+    --lavender: #6b3fa0;
     --destructive: #c23930;
     --destructive-foreground: #ffffff;
     --recording: #dc2626;
     --recording-foreground: #ffffff;
-    --success: #267246;
+    --success: var(--tone-mint);
     --success-foreground: #ffffff;
-    --warning: #966100;
+    --warning: var(--tone-sand);
     --warning-foreground: #ffffff;
-    --border: #ded8cf;
-    --input: #93897e;
-    --ring: #1d68c3;
-    --streaming-indicator-dot: rgba(15, 23, 42, 0.88);
-    --streaming-indicator-glow: rgba(15, 23, 42, 0.16);
+    --border: #e2dae6;
+    --input: #8a7f94;
+    --ring: #6b3fa0;
+    --streaming-indicator-dot: rgba(43, 35, 51, 0.88);
+    --streaming-indicator-glow: rgba(43, 35, 51, 0.16);
 
     --ai-card-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
 
-    --sidebar: #f0ede7;
-    --sidebar-foreground: #292621;
-    --sidebar-primary: #1d68c3;
+    --sidebar: #ece6ef;
+    --sidebar-foreground: #2b2333;
+    --sidebar-primary: #6b3fa0;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #e5dfd5;
-    --sidebar-accent-foreground: #292621;
-    --sidebar-border: #ded8cf;
-    --sidebar-ring: #1d68c3;
+    --sidebar-accent: #e0d8e5;
+    --sidebar-accent-foreground: #2b2333;
+    --sidebar-border: #e0d8e4;
+    --sidebar-ring: #6b3fa0;
     --sidebar-glass-background: var(--sidebar);
-    --sidebar-glass-edge: rgba(41, 38, 33, 0.08);
+    --sidebar-glass-edge: rgba(43, 35, 51, 0.08);
     --sidebar-glass-highlight: rgba(255, 255, 255, 0.5);
-    --shadow-floating: 0 12px 40px -12px rgb(54 43 28 / 0.16), 0 2px 8px rgb(54 43 28 / 0.06);
+    --shadow-floating: 0 12px 40px -12px rgb(61 52 70 / 0.18), 0 2px 8px rgb(61 52 70 / 0.06);
+    --speaker-self: #3d3446;
+    --speaker-1: #6b3fa0;
+    --speaker-2: #1f7a4a;
+    --speaker-3: #a8551c;
+    --speaker-4: #2b5f99;
+    --speaker-5: #a83a63;
+    --speaker-6: #85681a;
+    --speaker-7: #8a3fb0;
+    --speaker-8: #1e7470;
     color-scheme: light;
   }
 
@@ -184,9 +251,7 @@
     @apply antialiased text-foreground;
     font-size: 14px;
     line-height: 1.5;
-    font-family:
-      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
-      sans-serif;
+    font-family: var(--font-ui);
   }
 
   #root {
@@ -228,6 +293,80 @@
     @apply text-[22px] leading-7 font-medium tracking-tight;
   }
 
+  /* Display type: the soft, non-wonky Fraunces cut used on collabute.ai.
+     Reserve it for moments (greetings, page titles, empty states), never controls. */
+  .font-display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
+    font-optical-sizing: auto;
+  }
+
+  /* Section kicker: one tracking value app-wide. */
+  .text-eyebrow {
+    font-size: 10.5px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  /* Home landscape: photo melts into the page with an eased ramp. */
+  .home-landscape {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 40%,
+      rgb(0 0 0 / 0.9) 50%,
+      rgb(0 0 0 / 0.7) 60%,
+      rgb(0 0 0 / 0.46) 70%,
+      rgb(0 0 0 / 0.24) 80%,
+      rgb(0 0 0 / 0.09) 90%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 40%,
+      rgb(0 0 0 / 0.9) 50%,
+      rgb(0 0 0 / 0.7) 60%,
+      rgb(0 0 0 / 0.46) 70%,
+      rgb(0 0 0 / 0.24) 80%,
+      rgb(0 0 0 / 0.09) 90%,
+      transparent 100%
+    );
+  }
+
+  .home-landscape-image {
+    transition: opacity 1.8s var(--ease-settle);
+  }
+
+  .home-rise {
+    animation: home-rise 1.1s var(--ease-settle) both;
+    animation-delay: var(--home-rise-delay, 0ms);
+  }
+
+  @keyframes home-rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.6rem);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .home-rise {
+      animation: none;
+    }
+    .home-landscape-image {
+      transition: none;
+    }
+  }
+
   /* Linear-style issue documents: quiet canvas, document typography, and no card chrome. */
   .task-description-document > :first-child,
   .task-description-editor > :first-child {
@@ -250,8 +389,10 @@
   .task-description-document h1,
   .task-description-editor h1 {
     margin: 1.75rem 0 0.75rem;
-    font-size: 1.5rem;
-    font-weight: 650;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    font-weight: 400;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
     letter-spacing: -0.025em;
     line-height: 2rem;
   }
@@ -259,9 +400,11 @@
   .task-description-document h2,
   .task-description-editor h2 {
     margin: 1.5rem 0 0.625rem;
-    font-size: 1.2rem;
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 400;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
+    letter-spacing: -0.02em;
     line-height: 1.75rem;
   }
 
@@ -318,9 +461,12 @@
   .task-description-document blockquote,
   .task-description-editor blockquote {
     margin: 0 0 0.75rem;
-    border-left: 2px solid var(--border);
+    border-left: 2px solid var(--lavender);
     padding-left: 0.9rem;
-    color: var(--muted-foreground);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
+    color: var(--foreground);
   }
 
   .task-description-document pre,
@@ -331,7 +477,7 @@
     border-radius: 0.5rem;
     background: color-mix(in srgb, var(--muted) 70%, transparent);
     padding: 0.75rem 0.9rem;
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-family: var(--font-code);
     font-size: 0.8125rem;
     line-height: 1.4rem;
   }
@@ -341,7 +487,7 @@
     border-radius: 0.25rem;
     background: color-mix(in srgb, var(--muted) 85%, transparent);
     padding: 0.08rem 0.25rem;
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-family: var(--font-code);
     font-size: 0.85em;
   }
 
@@ -516,26 +662,67 @@
   }
 
   [data-streamdown="inline-code"] {
-    @apply rounded bg-muted px-1.5 py-0.5 text-xs font-mono;
-    color: color-mix(in srgb, var(--accent) 80%, transparent);
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--chat-raised);
+    padding: 0.0625rem 0.3125rem;
+    font-size: 0.8125rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--foreground);
   }
 
   [data-streamdown="code-block"] {
-    @apply mb-2 overflow-hidden rounded-lg;
+    @apply mb-2 overflow-hidden;
+    content-visibility: visible !important;
+    gap: 0;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--chat-inset);
+  }
+  [data-streamdown="code-block-header"] {
+    height: 2rem;
+    padding: 0 0.5rem 0 0.875rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.75rem;
+    color: var(--chat-faint);
+  }
+  [data-streamdown="code-block-body"] {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 0.75rem 0.875rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 20px;
+  }
+  [data-streamdown="code-block-body"] pre {
+    background: transparent !important;
+  }
+  [data-streamdown="code-block-actions"] {
+    border-color: transparent;
+    background: transparent;
   }
   [data-streamdown="code-block"]:last-child {
     @apply mb-0;
   }
 
   [data-streamdown="blockquote"] {
-    @apply border-l-2 border-border pl-3 italic text-muted-foreground;
+    @apply pl-3.5 text-muted-foreground;
+    margin: 0.75rem 0;
+    border-left: 2px solid var(--chat-border-strong);
   }
 
   [data-streamdown="link"] {
     @apply cursor-pointer text-accent underline underline-offset-2 transition-colors;
+    text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
   }
   [data-streamdown="link"]:hover {
-    color: color-mix(in srgb, var(--accent) 80%, transparent);
+    text-decoration-color: currentColor;
+  }
+
+  [data-streamdown="list-item"]::marker {
+    color: var(--chat-faint);
   }
 
   [data-streamdown="heading-1"] {
@@ -556,13 +743,14 @@
     @apply mb-2 block w-full overflow-x-auto rounded-lg border border-border;
   }
   [data-streamdown="table-header"] {
-    background-color: color-mix(in srgb, var(--muted) 60%, transparent);
+    background-color: var(--chat-inset);
   }
   [data-streamdown="table-header-cell"] {
-    @apply whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-foreground;
+    @apply whitespace-nowrap px-3 py-1.5 text-left text-xs font-medium;
+    color: var(--chat-faint);
   }
   [data-streamdown="table-cell"] {
-    @apply whitespace-nowrap px-3 py-2 text-xs text-muted-foreground;
+    @apply whitespace-nowrap px-3 py-2 text-small text-foreground;
   }
   [data-streamdown="table-row"] {
     @apply border-b last:border-0;
@@ -592,10 +780,9 @@
   }
 
   .chat-markdown [data-streamdown="paragraph"] {
-    margin: 0.4em 0;
-    font-size: 15px;
-    line-height: 24px;
-    letter-spacing: -0.1px;
+    margin: 0 0 0.625rem;
+    font-size: 14px;
+    line-height: 22px;
   }
 
   .chat-markdown [data-streamdown="paragraph"]:first-child {
@@ -616,8 +803,14 @@
     padding-left: 1.125rem;
   }
 
+  .chat-markdown [data-streamdown="unordered-list"],
+  .chat-markdown [data-streamdown="ordered-list"] {
+    padding-left: 1.25rem;
+    font-size: 14px;
+  }
+
   .chat-markdown [data-streamdown="list-item"] {
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.1875rem;
     line-height: 1.375rem;
   }
 
@@ -669,9 +862,9 @@
   .chat-markdown [data-streamdown="table-wrapper"] > div {
     width: 100%;
     overflow-x: auto;
-    border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
-    border-radius: 0.75rem;
-    background: color-mix(in srgb, var(--card) 35%, transparent);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: transparent;
   }
 
   .chat-markdown [data-streamdown="table"] {
@@ -689,8 +882,92 @@
   }
 
   .chat-markdown [data-streamdown="table-header-cell"] {
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
     font-size: 0.75rem;
     line-height: 1rem;
+  }
+
+  /* Markdown inside chat cards reads as secondary copy (13/20, muted). */
+  .chat-card-markdown,
+  .chat-card-markdown [data-streamdown="paragraph"],
+  .chat-card-markdown [data-streamdown="unordered-list"],
+  .chat-card-markdown [data-streamdown="ordered-list"],
+  .chat-card-markdown [data-streamdown="list-item"] {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--muted-foreground);
+  }
+  .chat-card-markdown [data-streamdown="paragraph"] {
+    margin: 0 0 0.375rem;
+  }
+  .chat-card-markdown [data-streamdown="strong"] {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+  .chat-card-markdown [data-streamdown="heading-1"],
+  .chat-card-markdown [data-streamdown="heading-2"],
+  .chat-card-markdown [data-streamdown="heading-3"],
+  .chat-card-markdown [data-streamdown="heading-4"] {
+    margin: 0 0 0.125rem;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--foreground);
+  }
+
+  [data-slot="chat-card"][data-attention="true"] {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
+      var(--chat-shadow);
+  }
+
+  /* Chat cards: running hairline + loading skeleton */
+  .chat-card-progress {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .chat-card-progress::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 35%;
+    border-radius: 2px;
+    background: var(--accent);
+    animation: chat-card-progress 1.1s var(--ease-settle) infinite;
+  }
+  @keyframes chat-card-progress {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
+  .chat-skeleton {
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      var(--chat-raised) 0%,
+      var(--border) 50%,
+      var(--chat-raised) 100%
+    );
+    background-size: 200% 100%;
+    animation: thinking-shimmer 1.6s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chat-card-progress::after {
+      animation: none;
+      width: 100%;
+      opacity: 0.6;
+    }
+    .chat-skeleton {
+      animation: none;
+    }
   }
 
   .chat-markdown [data-streamdown="table-cell"] {
@@ -837,43 +1114,6 @@
     transform: scale(1);
     animation: streamingIndicatorWave 1080ms linear infinite;
     will-change: opacity, transform, box-shadow;
-  }
-
-  /* Animated sweeping highlight for the inline chat status label. */
-  .chat-status-label {
-    background-image: linear-gradient(
-      100deg,
-      color-mix(in srgb, var(--muted-foreground) 78%, transparent) 0%,
-      color-mix(in srgb, var(--muted-foreground) 78%, transparent) 38%,
-      var(--foreground) 50%,
-      color-mix(in srgb, var(--muted-foreground) 78%, transparent) 62%,
-      color-mix(in srgb, var(--muted-foreground) 78%, transparent) 100%
-    );
-    background-size: 220% 100%;
-    background-clip: text;
-    -webkit-background-clip: text;
-    color: transparent;
-    -webkit-text-fill-color: transparent;
-    animation: chatStatusShimmer 2.4s linear infinite;
-    will-change: background-position;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .chat-status-label {
-      animation: none;
-      background: none;
-      color: var(--muted-foreground);
-      -webkit-text-fill-color: var(--muted-foreground);
-    }
-  }
-
-  @keyframes chatStatusShimmer {
-    0% {
-      background-position: 180% 0;
-    }
-    100% {
-      background-position: -80% 0;
-    }
   }
 
   .ai-assigned-key-gradient {
@@ -1150,4 +1390,235 @@
   @keyframes ui-fade-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes ui-fade-out { from { opacity: 1; } to { opacity: 0; } }
   @keyframes ui-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+}
+
+/* Meeting brief: editorial reading type. Unlayered so it outranks the
+   utility classes Streamdown puts on each element. */
+.meeting-brief {
+  font-size: 15px;
+  line-height: 1.7;
+  color: color-mix(in srgb, var(--foreground) 86%, transparent);
+}
+.meeting-brief :is([data-streamdown="heading-1"], [data-streamdown="heading-2"]) {
+  margin: 2.1rem 0 0.7rem;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  font-variation-settings: "SOFT" 100, "WONK" 0;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+.meeting-brief :is([data-streamdown="heading-3"], [data-streamdown="heading-4"], [data-streamdown="heading-5"], [data-streamdown="heading-6"]) {
+  margin: 1.9rem 0 0.65rem;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.meeting-brief > :first-child,
+.meeting-brief > div > :first-child {
+  margin-top: 0;
+}
+.meeting-brief p {
+  margin: 0 0 0.9rem;
+}
+.meeting-brief [data-streamdown="strong"] {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.meeting-brief [data-streamdown="link"] {
+  color: var(--lavender);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--lavender) 40%, transparent);
+  text-underline-offset: 3px;
+}
+.meeting-brief :is([data-streamdown="unordered-list"], [data-streamdown="ordered-list"]) {
+  margin: 0 0 1rem;
+  padding-left: 1.15rem;
+}
+.meeting-brief [data-streamdown="list-item"] {
+  margin: 0.35rem 0;
+  padding-left: 0.2rem;
+}
+.meeting-brief [data-streamdown="list-item"]::marker {
+  color: var(--muted-foreground);
+}
+.meeting-brief [data-streamdown="blockquote"] {
+  margin: 1.4rem 0;
+  border-left: 2px solid var(--lavender);
+  padding: 0.15rem 0 0.15rem 1.15rem;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-style: italic;
+  font-weight: 350;
+  font-variation-settings: "SOFT" 100, "WONK" 0;
+  line-height: 1.45;
+  color: var(--foreground);
+}
+.meeting-brief [data-streamdown="blockquote"] p {
+  margin: 0;
+}
+.meeting-brief [data-streamdown="inline-code"] {
+  border-radius: 0.3rem;
+  background: var(--muted);
+  padding: 0.1rem 0.3rem;
+  font-family: var(--font-code);
+  font-size: 0.86em;
+}
+.meeting-brief [data-streamdown="horizontal-rule"] {
+  margin: 1.9rem 0;
+  border-color: var(--border);
+}
+.meeting-brief [data-streamdown="list-item"] > p {
+  margin: 0;
+}
+
+/* ─── System polish: elevation, landing motion, empty-state tiles ───────
+   Elevation and the headline entrance come from collabute.ai (the security
+   panel's lift; the hero's slow arrival). Exported by
+   scripts/export-design-tokens.ts; see docs/design-tokens.md. */
+@layer base {
+  :root,
+  [data-theme="dark"] {
+    /* A surface lifted off the page: a top highlight and a long, soft drop. */
+    --shadow-elevated:
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      0 34px 80px rgb(0 0 0 / 0.55);
+    /* Settles just past the mark: for "it landed" moments (saved, sent). */
+    --ease-overshoot: cubic-bezier(0.34, 1.56, 0.64, 1);
+    /* Page headlines arrive slowly; the line under them follows. */
+    --motion-headline: 1.35s;
+    --motion-headline-follow: 0.28s;
+  }
+
+  [data-theme="light"] {
+    --shadow-elevated:
+      inset 0 1px 0 rgb(255 255 255 / 0.7),
+      0 30px 70px -24px rgb(43 35 51 / 0.24),
+      0 2px 8px rgb(43 35 51 / 0.05);
+  }
+}
+
+@utility shadow-elevated {
+  box-shadow: var(--shadow-elevated);
+}
+
+@utility ease-overshoot {
+  transition-timing-function: var(--ease-overshoot);
+  animation-timing-function: var(--ease-overshoot);
+}
+
+@layer components {
+  /* Headline entrance: fade and rise over 1.35s. Put .headline-arrive-sub on
+     the line under the headline so it follows 0.28s later. */
+  .headline-arrive,
+  .headline-arrive-sub {
+    animation: headline-arrive var(--motion-headline) var(--ease-settle) both;
+  }
+
+  .headline-arrive-sub {
+    animation-delay: var(--motion-headline-follow);
+  }
+
+  @keyframes headline-arrive {
+    from {
+      opacity: 0;
+      translate: 0 0.65rem;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  /* Empty states: a small crop of the Home landscape, Night or Paper lit. */
+  .empty-tile {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    flex: none;
+  }
+
+  .empty-tile img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* Zoom in, then move the focus point to the middle of the tile. */
+    transform: translate(
+        calc((50% - var(--empty-tile-x, 50%)) * var(--empty-tile-zoom, 2)),
+        calc((50% - var(--empty-tile-y, 70%)) * var(--empty-tile-zoom, 2))
+      )
+      scale(var(--empty-tile-zoom, 2));
+  }
+
+  .empty-tile::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    pointer-events: none;
+  }
+
+  .empty-tile-paper,
+  [data-theme="light"] .empty-tile-night {
+    display: none;
+  }
+
+  [data-theme="light"] .empty-tile-paper {
+    display: block;
+  }
+
+  [data-theme="light"] .empty-tile::after {
+    box-shadow: inset 0 0 0 1px rgb(43 35 51 / 0.08);
+  }
+
+  /* Weekly receipt: a torn zigzag edge hung below the paper, so the paper's
+     own elevated shadow still shows (a mask would clip it). */
+  .weekly-receipt::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 9px;
+    /* Each 18px tile holds one downward tooth: a 90° wedge from its
+       bottom-centre up to both top corners. */
+    background: conic-gradient(
+        from -45deg at 50% 100%,
+        #efe8f2 0deg 90deg,
+        transparent 90deg
+      )
+      50% 0 / 18px 100%;
+  }
+
+  /* "It landed": a confirmation mark pops in with the overshoot ease. */
+  .animate-landed {
+    animation: landed 0.36s var(--ease-overshoot) both;
+  }
+
+  @keyframes landed {
+    from {
+      opacity: 0;
+      scale: 0.6;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .headline-arrive,
+    .headline-arrive-sub,
+    .animate-landed {
+      animation: none;
+    }
+  }
 }

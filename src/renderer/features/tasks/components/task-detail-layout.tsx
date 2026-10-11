@@ -99,7 +99,7 @@ export function TaskDetailSection({
 }) {
   return (
     <section className={cn(TASK_DETAIL_LAYOUT.sectionGap, className)}>
-      <h2 className="text-sm font-medium text-foreground">{title}</h2>
+      <h2 className="text-eyebrow">{title}</h2>
       {children}
     </section>
   );
@@ -115,9 +115,9 @@ export function TaskDetailAccentBlock({
   return (
     <div
       className={cn(
-        "rounded-xl bg-muted/15 px-5 py-4",
-        "ring-1 ring-inset ring-border/60",
-        "border-l-[3px] border-l-accent/80",
+        "rounded-[14px] bg-card px-5 py-4",
+        "ring-1 ring-inset ring-border",
+        "border-l-2 border-l-lavender",
         className
       )}
     >
@@ -147,11 +147,11 @@ export function TaskDetailToolbar({
 
 const STATUS_ICON_TONES: Record<NormalizedTaskStatus, string> = {
   BACKLOG: "[&>svg:first-child]:text-muted-foreground",
-  TODO: "[&>svg:first-child]:text-accent",
-  IN_PROGRESS: "[&>svg:first-child]:text-warning",
-  IN_REVIEW: "[&>svg:first-child]:text-accent",
-  DONE: "[&>svg:first-child]:text-success",
-  CANCELLED: "[&>svg:first-child]:text-muted-foreground",
+  TODO: "[&>svg:first-child]:text-[var(--tone-sky)]",
+  IN_PROGRESS: "[&>svg:first-child]:text-[var(--tone-sand)]",
+  IN_REVIEW: "[&>svg:first-child]:text-[var(--tone-lilac)]",
+  DONE: "[&>svg:first-child]:text-[var(--tone-mint)]",
+  CANCELLED: "[&>svg:first-child]:text-[var(--tone-rose)]",
 };
 
 export function getTaskStatusToneClassName(
@@ -166,19 +166,19 @@ export function getTaskPriorityToneClassName(
   return priority === "URGENT"
     ? "text-destructive"
     : priority === "HIGH"
-      ? "text-warning"
+      ? "text-[var(--tone-peach)]"
       : "text-foreground";
 }
 
 /** Quiet controls gain a surface on hover, focus, and open. */
 export const taskDetailTonePillTriggerClassName =
-  "!h-8 !min-w-0 !w-full justify-start gap-1.5 !rounded-lg !border-transparent !bg-transparent px-2 text-[13px] font-normal shadow-none transition-colors hover:!bg-muted/60 focus-visible:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:!bg-muted/60 [&>svg:last-child]:ml-auto [&>svg:last-child]:h-3 [&>svg:last-child]:w-3 [&>svg:last-child]:opacity-40";
+  "!h-8 !min-w-0 !w-full justify-start gap-1.5 !rounded-lg !border-transparent !bg-transparent px-2 text-small font-normal shadow-none transition-colors hover:!bg-muted/60 focus-visible:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:!bg-muted/60 [&>svg:last-child]:ml-auto [&>svg:last-child]:h-3 [&>svg:last-child]:w-3 [&>svg:last-child]:opacity-40";
 
 export const taskDetailAssigneeTriggerClassName =
-  "inline-flex h-8 min-w-0 w-full items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-left text-[13px] font-normal text-foreground shadow-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-8 min-w-0 w-full items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-left text-small font-normal text-foreground shadow-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const taskDetailDateTriggerClassName =
-  "!h-8 !min-w-0 !w-full justify-start !rounded-lg !border-transparent !bg-transparent !px-2 !py-0 !text-[13px] !font-normal shadow-none hover:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-muted-foreground";
+  "!h-8 !min-w-0 !w-full justify-start !rounded-lg !border-transparent !bg-transparent !px-2 !py-0 !text-small !font-normal shadow-none hover:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-muted-foreground";
 
 export type TaskChecklistItem = {
   text: string;

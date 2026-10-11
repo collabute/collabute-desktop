@@ -49,7 +49,7 @@ export function SidebarChats({
           aria-label="Start a new chat"
           title={`New chat (${usesMacShortcuts() ? "⌘⇧O" : "Ctrl+Shift+O"})`}
           className={cn(
-            "ui-button flex h-9 w-full items-center gap-2 rounded-[10px] border border-border/60 bg-sidebar-accent/60 text-[13px] font-medium text-foreground hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            "ui-button flex h-9 w-full items-center gap-2 rounded-[10px] border border-border/60 bg-sidebar-accent/60 text-small font-medium text-foreground hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             compact ? "justify-center" : "px-3"
           )}
         >
@@ -59,7 +59,7 @@ export function SidebarChats({
               <span className="flex-1 text-left">New chat</span>
               <kbd
                 aria-hidden="true"
-                className="font-sans text-[11px] font-normal text-muted-foreground"
+                className="font-sans text-caption font-normal text-muted-foreground"
               >
                 {usesMacShortcuts() ? "⌘⇧O" : "Ctrl ⇧ O"}
               </kbd>
@@ -226,7 +226,7 @@ const RecentChatRow = memo(
         aria-label={title}
         title={[title, updated].filter(Boolean).join("\n")}
         className={cn(
-          "h-full min-w-0 flex-1 rounded-lg text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          "h-full min-w-0 flex-1 rounded-lg text-left text-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           active
             ? "text-foreground"
             : "text-muted-foreground hover:text-foreground",
@@ -280,14 +280,14 @@ const RecentChatRow = memo(
                 <span className="block break-words text-xs font-medium">
                   {title}
                 </span>
-                <span className="mt-1 block text-[11px] font-normal text-muted-foreground">
+                <span className="mt-1 block text-caption font-normal text-muted-foreground">
                   {updated}
                 </span>
               </Menu.Label>
               <Menu.Separator className="my-1 h-px bg-border" />
               <Menu.Item
                 onSelect={openChat}
-                className="cursor-default rounded-lg px-2 py-2 text-[13px] outline-none data-[highlighted]:bg-muted"
+                className="cursor-default rounded-lg px-2 py-2 text-small outline-none data-[highlighted]:bg-muted"
               >
                 Open chat
               </Menu.Item>
@@ -299,7 +299,7 @@ const RecentChatRow = memo(
                     () => setCopyStatus("Could not copy title. Try again.")
                   );
                 }}
-                className="cursor-default rounded-lg px-2 py-2 text-[13px] outline-none data-[highlighted]:bg-muted"
+                className="cursor-default rounded-lg px-2 py-2 text-small outline-none data-[highlighted]:bg-muted"
               >
                 Copy title
               </Menu.Item>

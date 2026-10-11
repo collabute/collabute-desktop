@@ -222,10 +222,10 @@ function FolderItemCard({
           <HugeiconsIcon icon={CheckmarkSquare01Icon} weight="fill" className="h-[18px] w-[18px] text-primary" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-[12px] font-medium text-foreground truncate">
+          <p className="text-meta font-medium text-foreground truncate">
             {item.title}
           </p>
-          <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+          <div className="mt-0.5 flex items-center gap-2 text-micro text-muted-foreground">
             <StatusBadge status={item.status} />
             <span>{new Date(item.createdAt).toLocaleDateString()}</span>
           </div>
@@ -246,14 +246,14 @@ function FolderItemCard({
         <HugeiconsIcon icon={Calendar01Icon} weight="fill" className="h-[18px] w-[18px] text-primary" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-[12px] font-medium text-foreground truncate">
+        <p className="text-meta font-medium text-foreground truncate">
           {item.title}
         </p>
-        <p className="mt-0.5 text-[10px] text-muted-foreground">
+        <p className="mt-0.5 text-micro text-muted-foreground">
           {new Date(item.startTime).toLocaleString()}
         </p>
         {item.attendees && item.attendees.length > 0 && (
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
+          <p className="mt-0.5 text-micro text-muted-foreground">
             {item.attendees.length} attendee
             {item.attendees.length === 1 ? "" : "s"}
           </p>
@@ -265,20 +265,20 @@ function FolderItemCard({
 
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
-    PENDING: "bg-yellow-500/20 text-yellow-700 dark:text-yellow-400",
-    IN_PROGRESS: "bg-amber-500/20 text-amber-700 dark:text-amber-400",
-    COMPLETED: "bg-green-500/20 text-green-700 dark:text-green-400",
+    PENDING: "bg-[var(--tone-sand)]/20 text-[var(--tone-sand)]",
+    IN_PROGRESS: "bg-[var(--tone-sand)]/20 text-[var(--tone-sand)]",
+    COMPLETED: "bg-[var(--tone-mint)]/20 text-[var(--tone-mint)]",
     CANCELLED: "bg-gray-500/20 text-gray-700 dark:text-gray-400",
-    SCHEDULED: "bg-purple-500/20 text-purple-700 dark:text-purple-400",
-    PROCESSING: "bg-orange-500/20 text-orange-700 dark:text-orange-400",
-    FAILED: "bg-red-500/20 text-red-700 dark:text-red-400",
+    SCHEDULED: "bg-[var(--tone-lilac)]/20 text-[var(--tone-lilac)]",
+    PROCESSING: "bg-[var(--tone-peach)]/20 text-[var(--tone-peach)]",
+    FAILED: "bg-[var(--tone-rose)]/20 text-[var(--tone-rose)]",
   };
 
   const colorClass = colors[status] || "bg-gray-500/20 text-gray-700";
 
   return (
     <span
-      className={`rounded px-2 py-0.5 text-[10px] font-medium ${colorClass}`}
+      className={`rounded px-2 py-0.5 text-micro font-medium ${colorClass}`}
     >
       {(status ?? "unknown").toLowerCase().replace("_", " ")}
     </span>
@@ -287,15 +287,15 @@ function StatusBadge({ status }: { status: string }) {
 
 function PriorityBadge({ priority }: { priority: string }) {
   const colors: Record<string, string> = {
-    HIGH: "text-red-600",
-    MEDIUM: "text-yellow-600",
-    LOW: "text-green-600",
+    HIGH: "text-[var(--tone-rose)]",
+    MEDIUM: "text-[var(--tone-sand)]",
+    LOW: "text-[var(--tone-mint)]",
   };
 
   const colorClass = colors[priority] || "text-gray-600";
 
   return (
-    <span className={`text-[10px] font-medium uppercase ${colorClass}`}>
+    <span className={`text-micro font-medium uppercase ${colorClass}`}>
       {priority}
     </span>
   );

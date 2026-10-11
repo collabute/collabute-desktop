@@ -119,7 +119,7 @@ function TimeColumn<T extends string | number>({
               tabIndex={-1}
               onClick={() => onChange(item)}
               className={cn(
-                "rounded-[10px] px-2.5 py-1.5 text-center text-[13px] tabular-nums transition-colors",
+                "rounded-[10px] px-2.5 py-1.5 text-center text-small tabular-nums transition-colors",
                 selected
                   ? "bg-muted font-medium text-foreground"
                   : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"

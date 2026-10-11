@@ -113,10 +113,10 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
           {/* Content */}
           <div className="flex-1 min-w-0 space-y-1">
             <div className="min-w-0">
-              <h3 className="text-[12px] font-medium text-foreground truncate">
-                {meeting.title ?? "Untitled Meeting"}
+              <h3 className="text-meta font-medium text-foreground truncate">
+                {meeting.title ?? "Untitled meeting"}
               </h3>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-muted-foreground">
                 {(startTimeLabel || timeAgo) && (
                   <span className="flex items-center gap-1">
                     <HugeiconsIcon icon={Clock01Icon} className="w-3 h-3" />
@@ -145,7 +145,7 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
             type="button"
             onClick={handleFolderClick}
             className={cn(
-              "flex items-center gap-1.5 rounded shrink-0 text-[10px] transition-opacity mr-2",
+              "flex items-center gap-1.5 rounded shrink-0 text-micro transition-opacity mr-2",
               isInFolder
                 ? "opacity-100 text-muted-foreground"
                 : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"

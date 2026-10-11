@@ -8,10 +8,7 @@ import {
   Calendar01Icon,
   Clock01Icon,
 } from "@hugeicons/core-free-icons";
-import type {
-  DetectedActionIntent,
-  DetectedActionKind,
-} from "@shared/types";
+import type { DetectedActionIntent, DetectedActionKind } from "@shared/types";
 
 type IconType = typeof SparklesIcon;
 
@@ -29,40 +26,45 @@ export interface ActionTone {
 // Stock Tailwind palette per intent until dedicated intent tokens exist.
 export const INTENT_TONE: Record<DetectedActionIntent, ActionTone> = {
   COMMITMENT: {
-    dot: "bg-emerald-400",
-    border: "border-emerald-500/40",
-    text: "text-emerald-400",
-    chipBg: "bg-emerald-500/10 text-emerald-400",
+    dot: "bg-[var(--tone-mint)]",
+    border: "border-[color-mix(in_srgb,var(--tone-mint)_40%,transparent)]",
+    text: "text-[var(--tone-mint)]",
+    chipBg:
+      "bg-[color-mix(in_srgb,var(--tone-mint)_12%,transparent)] text-[var(--tone-mint)]",
   },
   DECISION: {
-    dot: "bg-blue-400",
-    border: "border-blue-500/40",
-    text: "text-blue-400",
-    chipBg: "bg-blue-500/10 text-blue-400",
+    dot: "bg-[var(--tone-lavender)]",
+    border: "border-[color-mix(in_srgb,var(--tone-lavender)_40%,transparent)]",
+    text: "text-[var(--tone-lavender)]",
+    chipBg:
+      "bg-[color-mix(in_srgb,var(--tone-lavender)_12%,transparent)] text-[var(--tone-lavender)]",
   },
   OPEN_QUESTION: {
-    dot: "bg-amber-400",
-    border: "border-amber-500/40",
-    text: "text-amber-400",
-    chipBg: "bg-amber-500/10 text-amber-400",
+    dot: "bg-[var(--tone-sand)]",
+    border: "border-[color-mix(in_srgb,var(--tone-sand)_40%,transparent)]",
+    text: "text-[var(--tone-sand)]",
+    chipBg:
+      "bg-[color-mix(in_srgb,var(--tone-sand)_12%,transparent)] text-[var(--tone-sand)]",
   },
   FOLLOW_UP: {
-    dot: "bg-violet-400",
-    border: "border-violet-500/40",
-    text: "text-violet-400",
-    chipBg: "bg-violet-500/10 text-violet-400",
+    dot: "bg-[var(--tone-rose)]",
+    border: "border-[color-mix(in_srgb,var(--tone-rose)_40%,transparent)]",
+    text: "text-[var(--tone-rose)]",
+    chipBg:
+      "bg-[color-mix(in_srgb,var(--tone-rose)_12%,transparent)] text-[var(--tone-rose)]",
   },
   REFERENCE: {
-    dot: "bg-slate-400",
-    border: "border-slate-500/40",
-    text: "text-slate-400",
-    chipBg: "bg-slate-500/10 text-slate-400",
+    dot: "bg-muted-foreground",
+    border: "border-border",
+    text: "text-muted-foreground",
+    chipBg: "bg-muted text-muted-foreground",
   },
   SCHEDULE: {
-    dot: "bg-cyan-400",
-    border: "border-cyan-500/40",
-    text: "text-cyan-400",
-    chipBg: "bg-cyan-500/10 text-cyan-400",
+    dot: "bg-[var(--tone-sky)]",
+    border: "border-[color-mix(in_srgb,var(--tone-sky)_40%,transparent)]",
+    text: "text-[var(--tone-sky)]",
+    chipBg:
+      "bg-[color-mix(in_srgb,var(--tone-sky)_12%,transparent)] text-[var(--tone-sky)]",
   },
 };
 
@@ -99,14 +101,14 @@ export const KIND_DISPLAY: Record<DetectedActionKind, KindDisplay> = {
     label: "Create task",
     icon: CheckmarkCircle01Icon,
     buttonClass:
-      "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20",
+      "border-[color-mix(in_srgb,var(--tone-mint)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-mint)_12%,transparent)] text-[var(--tone-mint)] hover:bg-[color-mix(in_srgb,var(--tone-mint)_20%,transparent)]",
     verb: "Create",
   },
   LOG_DECISION: {
     label: "Log decision",
     icon: Target01Icon,
     buttonClass:
-      "border-blue-500/30 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20",
+      "border-[color-mix(in_srgb,var(--tone-lavender)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-lavender)_12%,transparent)] text-[var(--tone-lavender)] hover:bg-[color-mix(in_srgb,var(--tone-lavender)_20%,transparent)]",
     verb: "Log",
   },
   ASK_AI: {
@@ -120,28 +122,28 @@ export const KIND_DISPLAY: Record<DetectedActionKind, KindDisplay> = {
     label: "Send message",
     icon: SentIcon,
     buttonClass:
-      "border-violet-500/30 bg-violet-500/10 text-violet-400 hover:bg-violet-500/20",
+      "border-[color-mix(in_srgb,var(--tone-rose)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-rose)_12%,transparent)] text-[var(--tone-rose)] hover:bg-[color-mix(in_srgb,var(--tone-rose)_20%,transparent)]",
     verb: "Send",
   },
   SAVE_NOTE: {
     label: "Save as note",
     icon: NoteIcon,
     buttonClass:
-      "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20",
+      "border-[color-mix(in_srgb,var(--tone-mint)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-mint)_12%,transparent)] text-[var(--tone-mint)] hover:bg-[color-mix(in_srgb,var(--tone-mint)_20%,transparent)]",
     verb: "Save",
   },
   CREATE_CALENDAR_EVENT: {
     label: "Create calendar event",
     icon: Calendar01Icon,
     buttonClass:
-      "border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20",
+      "border-[color-mix(in_srgb,var(--tone-sky)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-sky)_12%,transparent)] text-[var(--tone-sky)] hover:bg-[color-mix(in_srgb,var(--tone-sky)_20%,transparent)]",
     verb: "Schedule",
   },
   CREATE_SCHEDULE: {
     label: "Start routine",
     icon: Clock01Icon,
     buttonClass:
-      "border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20",
+      "border-[color-mix(in_srgb,var(--tone-sky)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-sky)_12%,transparent)] text-[var(--tone-sky)] hover:bg-[color-mix(in_srgb,var(--tone-sky)_20%,transparent)]",
     verb: "Start",
   },
 };

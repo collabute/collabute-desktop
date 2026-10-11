@@ -126,7 +126,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
               className={cn(
                 "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
                 sourceType === type.value
-                  ? "bg-accent text-white"
+                  ? "bg-accent text-accent-foreground"
                   : "bg-muted text-muted-foreground hover:bg-muted/80"
               )}
             >
@@ -222,9 +222,9 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
 
       {/* Success Message */}
       {uploadStatus === "success" && (
-        <div className="flex items-center gap-2 p-3 rounded-md bg-green-500/10 border border-green-500/30">
-          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4 text-green-600 dark:text-green-400" />
-          <span className="text-sm text-green-600 dark:text-green-400">
+        <div className="flex items-center gap-2 p-3 rounded-md bg-[var(--tone-mint)]/10 border border-[var(--tone-mint)]/30">
+          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4 text-[var(--tone-mint)]" />
+          <span className="text-sm text-[var(--tone-mint)]">
             Feedback uploaded successfully! Processing will begin shortly.
           </span>
         </div>

@@ -48,7 +48,7 @@ import { isScheduleNotification } from "@renderer/features/schedules/lib/schedul
  * INBOX LAYOUT – centered column aligned with Home/Meetings
  *
  * Structure: filters + list in one scroll column (space-y-6)
- * Typography: text-label (section headers), text-[12px] (row title), text-[10px] (meta)
+ * Typography: text-label (section headers), text-meta (row title), text-micro (meta)
  * Row: px-3 py-2.5, space-y-0.5 (matches MeetingCardMinimal)
  * ───────────────────────────────────────────────────────── */
 
@@ -85,7 +85,7 @@ function getNotificationIcon(
         size={size}
         weight="fill"
         className={
-          kind === "schedule_run_failed" ? "text-red-500" : "text-amber-500"
+          kind === "schedule_run_failed" ? "text-[var(--tone-rose)]" : "text-[var(--tone-sand)]"
         }
       />
     );
@@ -98,7 +98,7 @@ function getNotificationIcon(
           icon={File01Icon}
           size={size}
           weight="fill"
-          className="text-emerald-500"
+          className="text-[var(--tone-mint)]"
         />
       );
     case "MEETING_COMPLETED":
@@ -107,7 +107,7 @@ function getNotificationIcon(
           icon={Video02Icon}
           size={size}
           weight="fill"
-          className="text-sky-500"
+          className="text-[var(--tone-sky)]"
         />
       );
     case "TASK_CREATED":
@@ -118,7 +118,7 @@ function getNotificationIcon(
           icon={CheckmarkCircle01Icon}
           size={size}
           weight="fill"
-          className="text-amber-500"
+          className="text-[var(--tone-sand)]"
         />
       );
     case "SYNC_COMPLETED":
@@ -127,7 +127,7 @@ function getNotificationIcon(
           icon={RotateClockwiseIcon}
           size={size}
           weight="fill"
-          className="text-teal-500"
+          className="text-[var(--tone-mint)]"
         />
       );
     case "VERCEL_DEPLOY_FAILED":
@@ -137,7 +137,7 @@ function getNotificationIcon(
           icon={NineCircleIcon}
           size={size}
           weight="fill"
-          className="text-orange-500"
+          className="text-[var(--tone-peach)]"
         />
       );
     default:
@@ -284,7 +284,7 @@ function NotificationRow({
       <div className="flex-1 min-w-0">
         <p
           className={cn(
-            "text-[12px] leading-snug",
+            "text-meta leading-snug",
             notification.read
               ? "text-muted-foreground"
               : "text-foreground font-semibold"
@@ -292,7 +292,7 @@ function NotificationRow({
         >
           {notification.title}
         </p>
-        <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-1">
+        <p className="text-micro text-muted-foreground mt-0.5 line-clamp-1">
           {notification.description && (
             <span>{notification.description} · </span>
           )}
@@ -302,7 +302,7 @@ function NotificationRow({
       <div className="flex items-center gap-1.5 shrink-0">
         {!notification.read && (
           <span
-            className="h-2 w-2 shrink-0 rounded-full bg-sky-500"
+            className="h-2 w-2 shrink-0 rounded-full bg-[var(--tone-sky)]"
             aria-hidden="true"
           />
         )}
@@ -517,7 +517,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                           </span>
                         </p>
                         {suggestion.proactiveType && (
-                          <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          <span className="text-micro uppercase tracking-wide text-muted-foreground">
                             {suggestion.proactiveType.replaceAll("_", " ")}
                           </span>
                         )}
@@ -724,7 +724,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                         </span>
                       </p>
                       {suggestion.suggestionType && (
-                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        <span className="text-micro uppercase tracking-wide text-muted-foreground">
                           {suggestion.suggestionType.replaceAll("_", " ")}
                         </span>
                       )}

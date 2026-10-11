@@ -1,10 +1,5 @@
-import { HugeiconsIcon, SpinnerIcon } from "@renderer/lib/hugeicons";
-import {
-  Cancel01Icon,
-  CheckmarkCircle01Icon,
-  NineCircleIcon,
-  RotateClockwiseIcon,
-} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { Cancel01Icon, RotateClockwiseIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
 import type {
   SuggestionModifications,
@@ -21,8 +16,6 @@ import {
 import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
 import { trackTicketAction } from "@renderer/lib/analytics/helpers";
 import { getTaskProviderDisplay } from "@renderer/features/tasks/lib/task-provider-display";
-import { Button } from "@renderer/components/ui/button";
-import { EmptyState } from "@renderer/components/ui/empty-state";
 import { SuggestionCard } from "./suggestion-card";
 
 type TasksActionItemsPanelProps = {
@@ -55,8 +48,9 @@ function TasksIntegrationBanner({
       >
         <HugeiconsIcon icon={Cancel01Icon} size={14} />
       </button>
-      Your organization sends approved action items to {destinationLabel}. Connect{" "}
-      {destinationLabel} in Settings to sync them there instead of Collabute.
+      Your organization sends approved action items to {destinationLabel}.
+      Connect {destinationLabel} in Settings to sync them there instead of
+      Collabute.
       {onSettingsClick ? (
         <button
           type="button"
@@ -92,9 +86,8 @@ export function TasksActionItemsPanel({
   } = useActiveTaskProvider();
   const [integrationBannerDismissed, setIntegrationBannerDismissed] =
     useState(false);
-  const [integrationBannerStorageKey, setIntegrationBannerStorageKey] = useState(
-    () => getIntegrationBannerStorageKey(null)
-  );
+  const [integrationBannerStorageKey, setIntegrationBannerStorageKey] =
+    useState(() => getIntegrationBannerStorageKey(null));
 
   useEffect(() => {
     let cancelled = false;
@@ -129,7 +122,8 @@ export function TasksActionItemsPanel({
     () =>
       [...suggestions].sort(
         (left, right) =>
-          new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+          new Date(right.createdAt).getTime() -
+          new Date(left.createdAt).getTime()
       ),
     [suggestions]
   );
@@ -237,51 +231,53 @@ export function TasksActionItemsPanel({
 
   if (isLoading && suggestions.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <SpinnerIcon size={24} className="animate-spin text-muted-foreground" />
-        <p className="mt-3 text-base text-muted-foreground">
-          Loading action items...
-        </p>
+      <div aria-label="Loading action items" className="space-y-3">
+        {[0, 1, 2].map((row) => (
+          <div
+            key={row}
+            className="space-y-2.5 rounded-[16px] border border-border bg-card p-4"
+          >
+            <span className="block h-3 w-1/2 rounded-full ui-skeleton" />
+            <span className="block h-2.5 w-4/5 rounded-full ui-skeleton" />
+            <span className="block h-2.5 w-1/4 rounded-full ui-skeleton" />
+          </div>
+        ))}
       </div>
     );
   }
 
   if (isError && suggestions.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-          <HugeiconsIcon
-            icon={NineCircleIcon}
-            size={24}
-            className="text-destructive"
-          />
-        </div>
-        <h3 className="text-base font-medium text-foreground">
-          Failed to load action items
-        </h3>
-        <p className="mt-1 max-w-sm text-center text-sm text-muted-foreground">
+      <div className="flex flex-col items-center px-6 py-20 text-center">
+        <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
+          Couldn't load action items.
+        </p>
+        <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
           {error instanceof Error ? error.message : "Please try again."}
         </p>
-        <Button
-          variant="outline"
-          size="sm"
+        <button
+          type="button"
           onClick={() => refetch()}
-          className="mt-4 gap-1.5"
+          className="mt-5 inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
         >
-          <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
-          Retry
-        </Button>
+          <HugeiconsIcon icon={RotateClockwiseIcon} size={13} />
+          Try again
+        </button>
       </div>
     );
   }
 
   if (sortedSuggestions.length === 0) {
     return (
-      <EmptyState
-        icon={CheckmarkCircle01Icon}
-        title="No action items"
-        description="Action items extracted from meetings and context will appear here for review."
-      />
+      <div className="flex flex-col items-center px-6 py-20 text-center">
+        <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
+          All caught <em className="font-light">up.</em>
+        </p>
+        <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
+          When a meeting or thread turns up something to do, it lands here for
+          you to approve.
+        </p>
+      </div>
     );
   }
 
@@ -297,10 +293,17 @@ export function TasksActionItemsPanel({
         />
       ) : null}
 
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {sortedSuggestions.length} action item
-        {sortedSuggestions.length === 1 ? "" : "s"} to review
-      </p>
+      <div className="flex items-center justify-between gap-3 px-1">
+        <p className="flex items-baseline gap-2.5" aria-live="polite">
+          <span className="text-eyebrow text-foreground">To review</span>
+          <span className="font-mono text-caption text-muted-foreground">
+            {sortedSuggestions.length}
+          </span>
+        </p>
+        <span className="inline-flex h-5 items-center rounded-full bg-accent/12 px-2 text-micro font-medium uppercase tracking-[0.08em] text-lavender">
+          Drafted by Collabute
+        </span>
+      </div>
 
       <div className="space-y-3">
         {sortedSuggestions.map((suggestion) => (

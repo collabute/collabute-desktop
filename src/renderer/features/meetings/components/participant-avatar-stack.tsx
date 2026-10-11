@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { MeetingParticipantPreview } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
+import { avatarTint } from "@renderer/lib/ui/avatar-tint";
 import {
   Avatar,
   AvatarFallback,
@@ -204,7 +205,7 @@ export function ParticipantAvatarStack({
                   <AvatarImage src={participant.avatarUrl} alt={displayName} />
                 ) : null}
                 <AvatarFallback
-                  className={cn(size === "xs" ? "text-[8px]" : "text-[10px]")}
+                  className={cn(size === "xs" ? "text-[8px]" : "text-micro")}
                 >
                   {getInitials(displayName)}
                 </AvatarFallback>
@@ -242,7 +243,7 @@ export function ParticipantAvatarStack({
                       ease: "easeOut",
                     }}
                     className={cn(
-                      "pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-[10px] font-medium text-popover-foreground shadow-lg",
+                      "pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-micro font-medium text-popover-foreground shadow-lg",
                       tooltipPlacement === "top"
                         ? "bottom-full left-1/2 -translate-x-1/2 mb-1.5"
                         : "left-full top-1/2 -translate-y-1/2 ml-1.5"
@@ -338,7 +339,7 @@ function LibraryParticipantAvatarStack({
             className
           )}
         >
-          <span className="flex -space-x-2">
+          <span className="flex -space-x-1">
             {visibleParticipants.map((participant, index) => {
               const displayName = getDisplayName(participant, index + 1);
               return (
@@ -346,7 +347,7 @@ function LibraryParticipantAvatarStack({
                   key={getParticipantKey(participant, index)}
                   size={avatarSize}
                   className={cn(
-                    "ring-1 ring-border/90 bg-muted",
+                    "ring-2 ring-background",
                     size === "md" && "size-7",
                     size === "sm" && "size-6",
                     size === "xs" && "size-4"
@@ -359,7 +360,15 @@ function LibraryParticipantAvatarStack({
                     />
                   ) : null}
                   <AvatarFallback
-                    className={cn(size === "xs" ? "text-[8px]" : "text-[10px]")}
+                    className={cn(
+                      "font-semibold text-[#2b2333]",
+                      size === "xs" ? "text-[8px]" : "text-[9.5px]"
+                    )}
+                    style={{
+                      backgroundColor: avatarTint(
+                        participant.email ?? displayName
+                      ),
+                    }}
                   >
                     {getInitials(displayName)}
                   </AvatarFallback>
@@ -369,7 +378,7 @@ function LibraryParticipantAvatarStack({
             {hiddenCount > 0 ? (
               <span
                 className={cn(
-                  "relative inline-flex items-center justify-center rounded-full border border-border bg-muted text-[9px] font-medium leading-none text-muted-foreground ring-1 ring-border/90",
+                  "relative inline-flex items-center justify-center rounded-full bg-muted font-mono text-[9px] leading-none text-muted-foreground ring-2 ring-background",
                   size === "md" && "size-7",
                   size === "sm" && "size-6",
                   size === "xs" && "size-4"
@@ -411,7 +420,7 @@ function LibraryParticipantAvatarStack({
                   </AvatarFallback>
                 </Avatar>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-medium text-popover-foreground">
+                  <span className="block truncate text-caption font-medium text-popover-foreground">
                     {displayName}
                   </span>
                   {email && email !== displayName ? (

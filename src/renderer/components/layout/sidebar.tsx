@@ -35,6 +35,7 @@ import type {
   PermissionState,
   SettingsTabId,
 } from "@shared/types";
+import { folderDisplayColor } from "@renderer/features/folders/lib/folder-colors";
 
 type ActiveView =
   | "home"
@@ -201,7 +202,7 @@ export function Sidebar({
                 placeholder="Search"
                 className="w-full h-8 pl-9 pr-8 rounded-lg bg-sidebar-accent/60 text-base text-sidebar-foreground placeholder:text-muted-foreground focus:outline-none focus:bg-sidebar-accent focus:ring-1 focus:ring-sidebar-border transition-colors"
               />
-              <kbd className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground font-mono">
+              <kbd className="absolute right-3 top-1/2 -translate-y-1/2 text-meta text-muted-foreground font-mono">
                 ⌘K
               </kbd>
               <SearchDropdown
@@ -230,7 +231,7 @@ export function Sidebar({
 
         {/* Main Navigation */}
         <nav className="px-3 py-2 space-y-1">
-          <div className="px-3 mb-2 text-[13px] font-medium text-muted-foreground uppercase tracking-wide">
+          <div className="px-3 mb-2 text-small font-medium text-muted-foreground uppercase tracking-wide">
             Main
           </div>
           <button
@@ -313,7 +314,7 @@ export function Sidebar({
             <HugeiconsIcon icon={TramIcon} className="w-4 h-4" />
             Inbox
             {inboxUnreadCount > 0 && (
-              <span className="ml-auto text-[13px] text-muted-foreground tabular-nums">
+              <span className="ml-auto text-small text-muted-foreground tabular-nums">
                 {inboxUnreadCount > 99 ? "99+" : inboxUnreadCount}
               </span>
             )}
@@ -330,7 +331,7 @@ export function Sidebar({
         <div className="px-3 py-2 border-t border-sidebar-border">
           <button
             onClick={() => setFoldersExpanded(!foldersExpanded)}
-            className="w-full flex items-center justify-between px-3 py-1.5 text-[13px] font-medium text-muted-foreground uppercase tracking-wide hover:text-foreground transition-colors"
+            className="w-full flex items-center justify-between px-3 py-1.5 text-small font-medium text-muted-foreground uppercase tracking-wide hover:text-foreground transition-colors"
           >
             <span>Folders</span>
             <HugeiconsIcon
@@ -362,7 +363,7 @@ export function Sidebar({
                       <HugeiconsIcon
                         icon={Folder01Icon}
                         className="w-4 h-4"
-                        style={{ color: folder.color }}
+                        style={{ color: folderDisplayColor(folder.color) }}
                       />
                       <span className="truncate">{folder.name}</span>
                     </div>

@@ -24,9 +24,9 @@ export function FollowUpChips({
           key={text}
           type="button"
           onClick={() => onSelect(text)}
-          className="rounded-full border border-border/70 bg-muted/40 px-3 py-1 text-xs text-foreground/90 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+          className="inline-flex h-[30px] max-w-full items-center rounded-full border border-border px-3 text-small text-muted-foreground transition-colors hover:border-chat-border-strong hover:bg-chat-inset hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          {text}
+          <span className="truncate">{text}</span>
         </button>
       ))}
     </div>

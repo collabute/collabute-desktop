@@ -552,12 +552,10 @@ function SpeakerLegendBar({
   if (speakers.length === 0) return null;
 
   return (
-    <div className="sticky top-0 z-20 mb-4 w-full border-b border-border/30 bg-background/95 py-2.5 backdrop-blur-md">
+    <div className="sticky top-0 z-20 mb-5 w-full border-b border-border bg-background/95 py-3 backdrop-blur-md">
       <div className="flex items-center gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <span className="mr-1 shrink-0 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-          Filter speakers
-        </span>
-        <div className="flex shrink-0 items-center gap-2">
+        <span className="text-eyebrow mr-1 shrink-0">Speakers</span>
+        <div className="flex shrink-0 items-center gap-1.5">
           {speakers.map(({ speaker, colorClass }) => {
             const isActive = activeSpeaker === speaker;
             return (
@@ -567,15 +565,15 @@ function SpeakerLegendBar({
                 aria-pressed={isActive}
                 onClick={() => onToggleSpeaker(speaker)}
                 className={cn(
-                  "flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all active:scale-95",
+                  "flex h-7 shrink-0 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors active:scale-[0.97]",
                   isActive
-                    ? "border-accent/40 bg-muted text-foreground"
-                    : "border-border/80 bg-muted/40 text-foreground hover:border-border hover:bg-muted"
+                    ? "border-transparent bg-foreground/[0.1] text-foreground"
+                    : "border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                 )}
               >
                 <span
                   className={cn(
-                    "size-2 rounded-full",
+                    "size-1.5 rounded-full",
                     speakerColorToDotClass(colorClass)
                   )}
                 />
@@ -615,26 +613,29 @@ function TranscriptTimelineCard({
       className={cn(
         "group relative pl-9",
         isHighlighted &&
-          "rounded-xl ring-2 ring-accent/40 ring-offset-2 ring-offset-background"
+          "rounded-[14px] ring-2 ring-accent/40 ring-offset-2 ring-offset-background"
       )}
       data-transcript-block-id={block.id}
     >
       <div
         className={cn(
-          "absolute left-2.5 top-6 z-10 size-1.5 rounded-full ring-[6px] ring-background transition-transform duration-200 group-hover:scale-125",
+          "absolute left-2.5 z-10 size-1.5 rounded-full ring-[6px] ring-background transition-transform duration-200 group-hover:scale-125",
+          action ? "top-6" : "top-[19px]",
           tone ? tone.dot : speakerColorToDotClass(block.colorClass)
         )}
       />
       <div
         className={cn(
-          "rounded-xl border bg-card p-4 transition-all duration-200 hover:border-accent/40 hover:bg-muted/10",
-          tone ? tone.border : "border-border"
+          "transition-colors duration-200",
+          action
+            ? cn("rounded-[16px] border bg-card p-4", tone?.border)
+            : "rounded-[12px] px-4 py-3 hover:bg-foreground/[0.025]"
         )}
       >
-        <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
           <span
             className={cn(
-              "text-xs font-semibold tracking-wide",
+              "text-[12.5px] font-semibold",
               block.colorClass
             )}
           >
@@ -644,7 +645,7 @@ function TranscriptTimelineCard({
             {action && tone ? (
               <span
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-micro font-semibold uppercase tracking-wide",
                   tone.border,
                   tone.chipBg
                 )}
@@ -653,17 +654,17 @@ function TranscriptTimelineCard({
                 {INTENT_LABEL[action.intent]}
               </span>
             ) : null}
-            <span className="text-[11px] tabular-nums text-muted-foreground">
+            <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
               {block.timestampLabel}
             </span>
           </div>
         </div>
-        <div className="text-sm leading-relaxed text-foreground/90">
+        <div className="text-[14.5px] leading-[1.65] text-foreground/88">
           {block.content}
         </div>
 
         {action && kindDisplay && (onActionApprove || onActionDismiss) ? (
-          <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+          <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
             <Button
               size="sm"
               variant="outline"
@@ -675,7 +676,7 @@ function TranscriptTimelineCard({
               ) : null}
               {kindDisplay.verb}
             </Button>
-            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
               {action.proposal.title}
             </span>
             <Button
@@ -718,10 +719,8 @@ function TranscriptJumpSidebar({
   if (markers.length === 0) return null;
 
   return (
-    <aside className="sticky top-6 hidden h-fit border-l border-border/40 pl-6 pt-14 xl:block">
-      <div className="mb-6 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-        Timeline
-      </div>
+    <aside className="sticky top-6 hidden h-fit border-l border-border pl-6 pt-16 xl:block">
+      <div className="text-eyebrow mb-6">Timeline</div>
       <div className="space-y-6">
         {markers.map((seconds) => (
           <button
@@ -730,10 +729,10 @@ function TranscriptJumpSidebar({
             onClick={() => onJump(seconds)}
             className="group block w-full text-left"
           >
-            <div className="font-mono text-[11px] text-muted-foreground transition-colors group-hover:text-accent">
+            <div className="font-mono text-caption text-muted-foreground transition-colors group-hover:text-lavender">
               {formatTranscriptBlockTimestamp(seconds, meetingStartAt)}
             </div>
-            <div className="mt-1.5 h-px w-4 bg-border/60 transition-all duration-300 group-hover:w-full group-hover:bg-accent/40" />
+            <div className="mt-1.5 h-px w-4 bg-border transition-all duration-300 group-hover:w-full group-hover:bg-accent/50" />
           </button>
         ))}
       </div>
@@ -850,9 +849,9 @@ function TranscriptTimelineView({
           }
         />
 
-        <div className="relative space-y-6">
+        <div className="relative space-y-2">
           {visibleBlocks.length > 0 && (
-            <div className="absolute bottom-6 left-[13px] top-6 w-px bg-border/40" />
+            <div className="absolute bottom-6 left-[13px] top-6 w-px bg-border" />
           )}
 
           {animateEntries ? (

@@ -89,7 +89,7 @@ export function TaskDetailImplementSlot({
     if (panel.isResolving) {
       return (
         <ImplementSlotFrame>
-          <p className="text-pretty text-[13px] font-medium leading-5 text-foreground">
+          <p className="text-pretty text-small font-medium leading-5 text-foreground">
             {panel.title}
           </p>
         </ImplementSlotFrame>
@@ -191,7 +191,7 @@ export function TaskDetailImplementSlot({
           busyReview={panel.busyReview}
         />
         {panel.error ? (
-          <p role="alert" className="mt-1 text-[11px] leading-4 text-destructive">
+          <p role="alert" className="mt-1 text-caption leading-4 text-destructive">
             {panel.error}
           </p>
         ) : null}

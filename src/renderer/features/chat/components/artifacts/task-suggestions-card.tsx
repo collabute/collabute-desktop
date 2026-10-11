@@ -1,6 +1,13 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckCircle } from "@hugeicons/core-free-icons";
-import { motion } from "framer-motion";
+import { CheckListIcon } from "@hugeicons/core-free-icons";
+import {
+  ChatCard,
+  ChatCardBody,
+  ChatCardDescription,
+  ChatCardRows,
+  ChatCardTitle,
+  StatusPill,
+} from "@renderer/features/chat/components/chat-card";
+import { ActionCardHeader } from "./action-card-states";
 import type {
   TaskSuggestion,
   SuggestionModifications,
@@ -45,68 +52,43 @@ export function TaskSuggestionsCard({
       error: "Modify not configured",
     }));
 
-  if (suggestions.length === 0) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 10, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className="rounded-xl border border-border bg-card p-4"
-      >
-        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-          <HugeiconsIcon
-            icon={CheckCircle}
-            className="shrink-0 transition-colors"
-          />
-          <span>Action Items</span>
-        </div>
-        <p className="text-sm text-muted-foreground">No action items found.</p>
-      </motion.div>
-    );
-  }
-
-  const headerText = meetingTitle
-    ? `${suggestions.length} action item${suggestions.length !== 1 ? "s" : ""} from "${meetingTitle}"`
-    : `${suggestions.length} action item${suggestions.length !== 1 ? "s" : ""}`;
+  const headerText = `${suggestions.length} action item${suggestions.length !== 1 ? "s" : ""}`;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className="rounded-xl border border-border bg-card p-4"
-    >
-      {/* Header */}
-      <div className="mb-4 flex items-center gap-2 text-xs text-muted-foreground">
-        <HugeiconsIcon
-          icon={CheckCircle}
-          className="shrink-0 transition-colors"
-        />
-        <span className="truncate font-medium">{headerText}</span>
-        <span className="ml-auto h-5 shrink-0 rounded border border-border/70 bg-muted/35 px-2 py-0 text-[10px] font-medium text-muted-foreground">
-          {suggestions.length}
-        </span>
-      </div>
-
-      {/* Suggestions list */}
-      <div className="space-y-2">
-        {suggestions.map((suggestion, index) => (
-          <motion.div
-            key={suggestion.id}
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.2, delay: index * 0.05 }}
-          >
-            <TaskSuggestionItem
-              suggestion={suggestion}
-              teamMembers={teamMembers}
-              onApprove={handleApprove}
-              onModify={handleModify}
-              onReject={handleReject}
-            />
-          </motion.div>
-        ))}
-      </div>
-    </motion.div>
+    <ChatCard state={suggestions.length > 0 ? "pending" : "idle"}>
+      <ActionCardHeader
+        header={{
+          icon: CheckListIcon,
+          verb: "Suggested tasks",
+          target: meetingTitle ?? undefined,
+        }}
+        status={
+          suggestions.length > 0 ? (
+            <StatusPill tone="pending">{suggestions.length} to review</StatusPill>
+          ) : null
+        }
+      />
+      <ChatCardBody>
+        {suggestions.length === 0 ? (
+          <ChatCardDescription className="mt-0">No action items found.</ChatCardDescription>
+        ) : (
+          <>
+            <ChatCardTitle>{headerText}</ChatCardTitle>
+            <ChatCardRows className="mb-[-14px]">
+              {suggestions.map((suggestion) => (
+                <TaskSuggestionItem
+                  key={suggestion.id}
+                  suggestion={suggestion}
+                  teamMembers={teamMembers}
+                  onApprove={handleApprove}
+                  onModify={handleModify}
+                  onReject={handleReject}
+                />
+              ))}
+            </ChatCardRows>
+          </>
+        )}
+      </ChatCardBody>
+    </ChatCard>
   );
 }

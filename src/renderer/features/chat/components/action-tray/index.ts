@@ -1,4 +1,3 @@
-export { ChatActionTray } from "./chat-action-tray";
 export type {
   ChatAction,
   ChatActionOption,
@@ -10,6 +9,7 @@ export type {
 } from "./types";
 export {
   getLatestPendingChatAction,
+  getPendingChatActions,
   isResolvedReviewArtifact,
   shouldSuppressInlineChatActionArtifact,
 } from "./types";

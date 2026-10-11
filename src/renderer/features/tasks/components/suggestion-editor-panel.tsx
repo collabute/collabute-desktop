@@ -42,14 +42,14 @@ const PRIORITY_OPTIONS: NormalizedTaskPriority[] = [
 ];
 
 const EDITOR_LABEL_CLASS =
-  "mb-1.5 block text-[10px] font-medium uppercase tracking-[0.05em] text-muted-foreground/60";
+  "mb-1.5 block text-micro font-medium uppercase tracking-[0.05em] text-muted-foreground/60";
 
 const EDITOR_FIELD_CLASS =
   "w-full rounded-md border border-transparent bg-background/70 px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-accent/40";
 
 function editorModeButtonClass(isActive: boolean): string {
   return cn(
-    "inline-flex h-6 items-center gap-1 rounded border px-2 text-[10px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
+    "inline-flex h-6 items-center gap-1 rounded border px-2 text-micro font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
     isActive
       ? "border-accent/30 bg-accent/5 text-accent"
       : "border-border/60 bg-muted/20 text-muted-foreground hover:bg-muted/40 hover:text-foreground"
@@ -178,7 +178,7 @@ export function SuggestionEditorPanel({
     <div className="rounded-xl bg-muted/15 p-3">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[10px] font-medium uppercase tracking-[0.05em] text-muted-foreground/60">
+          <p className="text-micro font-medium uppercase tracking-[0.05em] text-muted-foreground/60">
             Edit suggestion
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -238,13 +238,13 @@ export function SuggestionEditorPanel({
                 "min-h-[76px] resize-none leading-5"
               )}
             />
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
+            <p className="mt-1.5 text-caption text-muted-foreground">
               The suggestion stays pending. You can review it again before
               approving.
             </p>
           </div>
           {aiClarification ? (
-            <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
+            <p className="rounded-md bg-[var(--tone-sand)]/10 px-3 py-2 text-xs text-[var(--tone-sand)]">
               {aiClarification}
             </p>
           ) : null}

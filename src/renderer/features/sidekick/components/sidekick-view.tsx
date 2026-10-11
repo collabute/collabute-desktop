@@ -20,6 +20,11 @@ import {
 } from "./sidekick-hero";
 import { SidekickSetupCard } from "./sidekick-setup-card";
 import { SidekickBehaviorSettings } from "./sidekick-behavior-settings";
+import {
+  SettingsCard,
+  SettingsRow,
+  SettingsSection,
+} from "@renderer/features/settings/components/settings-ui";
 
 function TurnOffRow({
   onTurnOff,
@@ -29,26 +34,24 @@ function TurnOffRow({
   isPending: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-4">
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-foreground">
-          Turn off your sidekick
-        </p>
-        <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
-          It stops texting immediately. You can set it up again anytime.
-        </p>
-      </div>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-        onClick={onTurnOff}
-        disabled={isPending}
-      >
-        {isPending ? "Turning off…" : "Turn off"}
-      </Button>
-    </div>
+    <SettingsCard>
+      <SettingsRow
+        title="Turn off your sidekick"
+        description="It stops texting right away. You can set it up again anytime."
+        control={
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={onTurnOff}
+            disabled={isPending}
+          >
+            {isPending ? "Turning off…" : "Turn off"}
+          </Button>
+        }
+      />
+    </SettingsCard>
   );
 }
 
@@ -136,48 +139,44 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
 
   if (statusGate) {
     return (
-      <div className="flex max-w-xl flex-col gap-6">
-        <div className="flex flex-col gap-1">
-          <h3 className="text-label">Sidekick</h3>
-          <p className="text-xs text-muted-foreground">
-            Your meeting sidekick, over iMessage.
-          </p>
-        </div>
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-muted/20 p-4">
-          <p className="text-xs font-medium text-foreground">
-            Sidekick is a paid feature
-          </p>
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            Upgrade your workspace to text with your meeting sidekick over
-            iMessage.
-          </p>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => openPaywall({ ...statusGate, source: "sidekick" })}
-          >
-            View plans
-          </Button>
-        </div>
-      </div>
+      <SettingsSection label="Your sidekick">
+        <SettingsRow
+          title="Sidekick is on paid plans"
+          description="Upgrade your workspace to text with your meeting sidekick over iMessage."
+          control={
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-full"
+              onClick={() => openPaywall({ ...statusGate, source: "sidekick" })}
+            >
+              View plans
+            </Button>
+          }
+        />
+      </SettingsSection>
     );
   }
 
   if (statusError && !status) {
     return (
-      <div className="flex flex-col items-start gap-3 py-4">
-        <p className="text-sm text-muted-foreground">
-          Couldn't check on your sidekick.
-        </p>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => void refetchStatus()}
-        >
-          Try again
-        </Button>
-      </div>
+      <SettingsSection label="Your sidekick">
+        <SettingsRow
+          title="Couldn’t check on your sidekick"
+          description="It may still be running. Try again in a moment."
+          control={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="rounded-full"
+              onClick={() => void refetchStatus()}
+            >
+              Try again
+            </Button>
+          }
+        />
+      </SettingsSection>
     );
   }
 
@@ -191,13 +190,7 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
   }
 
   return (
-    <div className="flex max-w-xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-label">Sidekick</h3>
-        <p className="text-xs text-muted-foreground">
-          Your meeting sidekick, over iMessage.
-        </p>
-      </div>
+    <div className="space-y-10">
 
       {actionError ? (
         <InlineNotice tone="error">{actionError}</InlineNotice>
@@ -206,6 +199,7 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
         <InlineNotice tone="error">{setup.error}</InlineNotice>
       ) : null}
 
+      <SettingsSection label="Your sidekick" bare>
       {phase === "not_set_up" ? (
         <SidekickPitch
           onSetUp={setup.generate}
@@ -236,6 +230,7 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
       {phase === "active" ? (
         <SidekickStatusHero status={status} justConnected={justConnected} />
       ) : null}
+      </SettingsSection>
 
       {phase === "active" || phase === "needs_attention" ? (
         <>

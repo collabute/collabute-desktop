@@ -7,6 +7,7 @@ import {
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@renderer/lib/utils";
 import type { Folder } from "@shared/types";
+import { folderDisplayColor } from "@renderer/features/folders/lib/folder-colors";
 
 interface FolderPickerProps {
   folders: Folder[];
@@ -140,7 +141,7 @@ export function FolderPicker({
                     </svg>
                   )}
                 </div>
-                <HugeiconsIcon icon={Folder01Icon} className="w-4 h-4" style={{ color: folder.color }} />
+                <HugeiconsIcon icon={Folder01Icon} className="w-4 h-4" style={{ color: folderDisplayColor(folder.color) }} />
                 <span className="truncate flex-1 text-left">{folder.name}</span>
               </button>
             );
@@ -189,7 +190,7 @@ export function FolderTags({
           key={folder.id}
           className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium bg-muted hover:bg-muted/80 transition-colors group"
         >
-          <HugeiconsIcon icon={Folder01Icon} className="w-3 h-3" style={{ color: folder.color }} />
+          <HugeiconsIcon icon={Folder01Icon} className="w-3 h-3" style={{ color: folderDisplayColor(folder.color) }} />
           {folder.name}
           <button
             onClick={() => onRemoveFromFolder(folder.id)}

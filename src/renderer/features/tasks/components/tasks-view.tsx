@@ -1,18 +1,20 @@
 import { LoadingState as ContentLoadingState } from "@renderer/components/ui/loading-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { RotateClockwiseIcon } from "@hugeicons/core-free-icons";
 import {
-  CheckmarkCircle01Icon,
-  NineCircleIcon,
-  RotateClockwiseIcon,
-} from "@hugeicons/core-free-icons";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { cn } from "@renderer/lib/utils";
-import { Button } from "@renderer/components/ui/button";
-import { EmptyState } from "@renderer/components/ui/empty-state";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { PAGE_CONTENT_CLASS } from "@renderer/components/layout/page-container";
 import { Tabs, type TabItem } from "@renderer/components/ui/tabs";
-import { TasksAiBar } from "./tasks-ai-bar";
+import { FloatingAskBar } from "@renderer/features/chat/components/floating-ask-bar";
 import { TasksActionItemsPanel } from "./tasks-action-items-panel";
 import {
   useExternalTasksInfinite,
@@ -108,7 +110,6 @@ export function TasksView({
   const [todayOnly, setTodayOnly] = useState(false);
   const [filters, setFilters] = useState<UnifiedFilters>(EMPTY_UNIFIED_FILTERS);
   const [search, setSearch] = useState("");
-  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [manualSyncError, setManualSyncError] = useState<string | null>(null);
   const deferredSearch = useDeferredValue(search);
 
@@ -344,7 +345,19 @@ export function TasksView({
   };
 
   // ── Computed flags ───────────────────────────────────────────
-  const countSummary = `Showing ${visibleTasks.length} of ${taskTotal} tasks`;
+  const countSummary =
+    visibleTasks.length === taskTotal
+      ? `${taskTotal} ${taskTotal === 1 ? "task" : "tasks"}`
+      : `${visibleTasks.length} of ${taskTotal}`;
+  const headline = [
+    pendingSuggestionCount > 0
+      ? `${pendingSuggestionCount} ${pendingSuggestionCount === 1 ? "action item" : "action items"} to review`
+      : null,
+    taskTotal > 0 ? `${taskTotal} ${taskTotal === 1 ? "task" : "tasks"}` : null,
+    isNativeTasks ? null : `Synced with ${taskProviderLabel}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   // ── Determine what to show ───────────────────────────────────
   const showLoadingState = tasksLoading && tasks.length === 0;
@@ -354,14 +367,37 @@ export function TasksView({
   return (
     <div className="ui-page-enter relative flex h-full min-h-0 min-w-0 flex-col bg-background">
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className={cn(PAGE_CONTENT_CLASS, "pb-20")}>
-          <div className="mb-4 flex justify-center">
+        <div
+          className={cn(
+            PAGE_CONTENT_CLASS,
+            "max-w-[1000px] space-y-0 pb-28 pt-10 sm:pt-12"
+          )}
+        >
+          <header>
+            <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
+              Tasks.
+              <em className="block font-light italic">
+                Nothing falls through.
+              </em>
+            </h1>
+            {headline ? (
+              <p className="headline-arrive-sub mt-3 text-[13.5px] text-muted-foreground">
+                {headline}
+              </p>
+            ) : null}
+          </header>
+
+          <div
+            className="home-rise mb-6 mt-7"
+            style={{ "--home-rise-delay": "220ms" } as CSSProperties}
+          >
             <Tabs
               tabs={taskTabs}
               activeTab={activeTab}
               onChange={setActiveTab}
               ariaLabel="Tasks sections"
-              variant="segmented"
+              variant="pill"
+              showTrack={false}
             />
           </div>
 
@@ -371,7 +407,7 @@ export function TasksView({
               onSettingsClick={() => onSettingsClick?.("integrations")}
             />
           ) : (
-            <div className="space-y-3">
+            <div className="mb-6 space-y-3">
               {needsExternalIntegration ? (
                 <InlineNotice tone="warning">
                   Your organization prefers{" "}
@@ -380,37 +416,6 @@ export function TasksView({
                   instead of Collabute.
                 </InlineNotice>
               ) : null}
-              {!isNativeTasks ? (
-                <div className="flex items-center justify-end gap-2">
-                  {(lastSyncedLabel || syncErrorMessage) && (
-                    <span
-                      className={cn(
-                        "hidden text-xs sm:inline",
-                        syncErrorMessage
-                          ? "text-destructive"
-                          : "text-muted-foreground"
-                      )}
-                    >
-                      {syncErrorMessage ?? lastSyncedLabel}
-                    </span>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleSync}
-                    disabled={isSyncing}
-                    className="gap-1.5"
-                  >
-                    <HugeiconsIcon
-                      icon={RotateClockwiseIcon}
-                      size={14}
-                      className={cn(isSyncing && "animate-spin")}
-                    />
-                    {isSyncing ? "Syncing..." : "Sync"}
-                  </Button>
-                </div>
-              ) : null}
-
               <UnifiedTaskControls
                 sort={sort}
                 onSortChange={setSort}
@@ -421,17 +426,49 @@ export function TasksView({
                 assigneeOptions={taskAssigneeOptions}
                 search={search}
                 onSearchChange={setSearch}
-                isSearchExpanded={isSearchExpanded}
-                onSearchExpandedChange={setIsSearchExpanded}
                 searchInputRef={searchInputRef}
               />
               <ActiveFilterPills
                 pills={activePills}
                 onClearAll={clearAllFilters}
               />
-              <p className="text-xs text-muted-foreground" aria-live="polite">
-                {countSummary}
-              </p>
+              <div className="flex items-center justify-between gap-3 px-1 pt-1">
+                <p
+                  className="font-mono text-caption text-muted-foreground"
+                  aria-live="polite"
+                >
+                  {countSummary}
+                </p>
+                {!isNativeTasks ? (
+                  <div className="flex items-center gap-2.5">
+                    {(lastSyncedLabel || syncErrorMessage) && (
+                      <span
+                        className={cn(
+                          "hidden text-xs sm:inline",
+                          syncErrorMessage
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                        )}
+                      >
+                        {syncErrorMessage ?? lastSyncedLabel}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSync}
+                      disabled={isSyncing}
+                      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-[11.5px] font-medium text-foreground transition-colors hover:border-foreground/25 disabled:opacity-60"
+                    >
+                      <HugeiconsIcon
+                        icon={RotateClockwiseIcon}
+                        size={12}
+                        className={cn(isSyncing && "animate-spin")}
+                      />
+                      {isSyncing ? "Syncing…" : "Sync"}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </div>
           )}
 
@@ -452,7 +489,7 @@ export function TasksView({
           ) : null}
 
           {activeTab === "tasks" ? (
-            <div className="w-full space-y-2">
+            <div className="w-full">
               {showLoadingState ? (
                 <LoadingState message="Loading your tasks…" />
               ) : showProviderLoading ? (
@@ -474,29 +511,30 @@ export function TasksView({
                 />
               ) : tasks.length === 0 ? (
                 isNativeTasks ? (
-                  <TasksEmptyState
-                    icon={CheckmarkCircle01Icon}
-                    title="No tasks yet"
-                    description="Approved action items will appear here."
+                  <TasksMessage
+                    title={
+                      <>
+                        No tasks <em className="font-light">yet.</em>
+                      </>
+                    }
+                    body="Approve an action item and it lands here."
                   />
                 ) : isSyncing ||
                   (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
                   <TasksSyncingSkeleton />
                 ) : (
-                  <TasksEmptyState
-                    icon={CheckmarkCircle01Icon}
-                    title="No tasks found"
-                    description={
+                  <TasksMessage
+                    title="Nothing synced yet."
+                    body={
                       syncErrorMessage ??
-                      `Tasks from ${taskProviderLabel} will appear here after syncing`
+                      `Tasks from ${taskProviderLabel} show up here after the next sync.`
                     }
                   />
                 )
               ) : visibleTasks.length === 0 ? (
-                <TasksEmptyState
-                  icon={CheckmarkCircle01Icon}
-                  title="No matching tasks"
-                  description="Try changing filters or search keywords"
+                <TasksMessage
+                  title="No tasks fit these filters."
+                  body="Clear a filter or try another word."
                 />
               ) : (
                 <>
@@ -508,17 +546,15 @@ export function TasksView({
                     onSettingsClick={onSettingsClick}
                   />
                   {hasMoreTasksToLoad ? (
-                    <div className="flex justify-center pt-4">
-                      <Button
-                        variant="outline"
-                        size="sm"
+                    <div className="flex justify-center pt-5">
+                      <button
+                        type="button"
                         onClick={() => fetchNextPage()}
                         disabled={isFetchingNextPage}
+                        className="inline-flex h-8 items-center rounded-full border border-border px-4 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground disabled:opacity-60"
                       >
-                        {isFetchingNextPage
-                          ? "Loading more tasks…"
-                          : "Load more tasks"}
-                      </Button>
+                        {isFetchingNextPage ? "Loading…" : "Load more"}
+                      </button>
                     </div>
                   ) : null}
                 </>
@@ -529,7 +565,8 @@ export function TasksView({
       </div>
 
       {/* ── Bottom: AI Chat Bar ────────────────────────── */}
-      <TasksAiBar
+      <FloatingAskBar
+        placeholder="Ask AI about your tasks…"
         onRedirectToHomeChat={onRedirectToHomeChat}
         recording={recording}
         onStartRecording={onStartRecording}
@@ -545,32 +582,43 @@ function LoadingState({ message }: { message: string }) {
   return <ContentLoadingState label={message} />;
 }
 
-function TasksEmptyState({
-  icon: Icon,
+function TasksMessage({
   title,
-  description,
+  body,
+  action,
 }: {
-  icon: typeof CheckmarkCircle01Icon;
-  title: string;
-  description: string;
+  title: ReactNode;
+  body: string;
+  action?: ReactNode;
 }) {
-  return <EmptyState icon={Icon} title={title} description={description} />;
+  return (
+    <div className="flex flex-col items-center px-6 py-20 text-center">
+      <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
+        {title}
+      </p>
+      <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
+        {body}
+      </p>
+      {action}
+    </div>
+  );
 }
 
 function TasksGatedState({ onViewPlans }: { onViewPlans: () => void }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <h3 className="text-base font-medium text-foreground">
-        Tasks need a paid plan
-      </h3>
-      <p className="mt-1 max-w-sm text-center text-sm text-muted-foreground">
-        Your workspace plan no longer includes task sync. Upgrade to keep
-        working with Linear and Jira tasks.
-      </p>
-      <Button size="sm" onClick={onViewPlans} className="mt-4">
-        View plans
-      </Button>
-    </div>
+    <TasksMessage
+      title="Tasks are part of Pro."
+      body="Your workspace plan no longer includes task sync. Upgrade to keep working with Linear and Jira tasks."
+      action={
+        <button
+          type="button"
+          onClick={onViewPlans}
+          className="mt-5 inline-flex h-9 items-center rounded-full bg-primary px-4 text-[12.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        >
+          See plans
+        </button>
+      }
+    />
   );
 }
 
@@ -582,29 +630,19 @@ function TasksErrorState({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-        <HugeiconsIcon
-          icon={NineCircleIcon}
-          size={24}
-          className="text-destructive"
-        />
-      </div>
-      <h3 className="text-base font-medium text-foreground">
-        Failed to load tasks
-      </h3>
-      <p className="mt-1 max-w-sm text-center text-sm text-muted-foreground">
-        {message}
-      </p>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onRetry}
-        className="mt-4 gap-1.5"
-      >
-        <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
-        Retry
-      </Button>
-    </div>
+    <TasksMessage
+      title="Couldn't load your tasks."
+      body={message}
+      action={
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-5 inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
+        >
+          <HugeiconsIcon icon={RotateClockwiseIcon} size={13} />
+          Try again
+        </button>
+      }
+    />
   );
 }

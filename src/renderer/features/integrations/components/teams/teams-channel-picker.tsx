@@ -253,7 +253,7 @@ export function TeamsChannelPicker({ compact }: TeamsChannelPickerProps) {
                               </span>
                             ) : null}
                             {!installable ? (
-                              <span className="ml-auto shrink-0 text-xs text-amber-500">
+                              <span className="ml-auto shrink-0 text-xs text-[var(--tone-sand)]">
                                 Install app in team first
                               </span>
                             ) : null}

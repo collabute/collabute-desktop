@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 import type { DictationOverlayCommand } from "@shared/types";
+import { cn } from "@renderer/lib/utils";
 
 const SPRING = {
   type: "spring" as const,
@@ -15,6 +16,9 @@ const SPRING = {
 const NOTICE_HOLD_MS = 1_400;
 const EASE = [0.22, 1, 0.36, 1] as const;
 const SAVED_SCALE = [1, 1.02, 1];
+const SAVED_TO_MEMORY = "Saved to memory";
+const CARD_SHADOW =
+  "shadow-[0_10px_28px_rgb(0_0_0/0.35),inset_0_0_0_1px_rgb(255_255_255/0.07)]";
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -74,7 +78,7 @@ export function DictationOverlay() {
     finishingRef.current = false;
     setRouting(false);
     if (result.action === "memory") {
-      setNotice("Saved to memory");
+      setNotice(SAVED_TO_MEMORY);
       holdThenLeaveRef.current();
     }
   }
@@ -130,6 +134,7 @@ export function DictationOverlay() {
   const message = notice ?? voice.error;
   const checking = !message && (routing || voice.isFinalizing);
   const caption = message ? "Dictation" : checking ? "Checking" : "Listening";
+  const saved = message === SAVED_TO_MEMORY;
   const body =
     message ??
     (voice.transcript || (checking ? "Finishing…" : "Start speaking"));
@@ -138,7 +143,11 @@ export function DictationOverlay() {
     : { duration: 0.34, ease: EASE };
 
   return (
-    <div className="flex h-full w-full items-end justify-center px-4 pb-3">
+    // Always the dark card, whatever the app theme, like the recording pill.
+    <div
+      data-theme="dark"
+      className="flex h-full w-full items-end justify-center px-4 pb-3"
+    >
       <motion.div
         className="flex w-full max-w-[420px] flex-col items-center gap-2"
         initial={reduceMotion ? false : { opacity: 0, y: 8, filter: "blur(6px)", scale: 0.98 }}
@@ -168,7 +177,10 @@ export function DictationOverlay() {
         }}
       >
         <div
-          className="w-full overflow-hidden rounded-[22px] bg-[#111] px-4 py-3 text-center text-white shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+          className={cn(
+            "w-full overflow-hidden rounded-[22px] bg-card px-4 py-3 text-center text-foreground",
+            CARD_SHADOW
+          )}
           role="status"
           aria-live="polite"
         >
@@ -181,14 +193,21 @@ export function DictationOverlay() {
                 exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: "blur(6px)" }}
                 transition={crossfade}
               >
-                <p className="text-[11px] font-medium text-white/50">{caption}</p>
-                {body === "Saved to memory" ? (
-                  <p className="mt-1 flex items-center justify-center gap-2 text-[13px] font-medium leading-snug">
+                <p
+                  className={cn(
+                    "text-caption font-medium",
+                    saved ? "text-lavender" : "text-muted-foreground"
+                  )}
+                >
+                  {caption}
+                </p>
+                {saved ? (
+                  <p className="mt-1 flex items-center justify-center gap-2 text-small font-medium leading-snug">
                     <SavedCheck />
                     {body}
                   </p>
                 ) : (
-                  <p className="mt-1 line-clamp-3 text-[13px] font-medium leading-snug">
+                  <p className="mt-1 line-clamp-3 text-small font-medium leading-snug">
                     {body}
                   </p>
                 )}
@@ -201,11 +220,18 @@ export function DictationOverlay() {
                 exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: "blur(6px)" }}
                 transition={crossfade}
               >
-                <p className="text-[11px] font-medium text-white/50">{caption}</p>
-                <p className="mt-1 line-clamp-3 text-[13px] font-medium leading-snug">
+                <p
+                  className={cn(
+                    "text-caption font-medium",
+                    checking ? "text-muted-foreground" : "text-lavender"
+                  )}
+                >
+                  {caption}
+                </p>
+                <p className="mt-1 line-clamp-3 text-small font-medium leading-snug">
                   {body}
                 </p>
-                <p className="mt-1 text-[11px] text-white/45">{finishHint}</p>
+                <p className="mt-1 text-caption text-muted-foreground">{finishHint}</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -215,7 +241,10 @@ export function DictationOverlay() {
           {message ? null : (
             <motion.div
               key="controls"
-              className="flex items-center gap-2 rounded-full bg-[#111] px-3 py-2 text-white shadow-[0_10px_28px_rgba(0,0,0,0.35)]"
+              className={cn(
+                "flex items-center gap-2 rounded-full bg-card px-3 py-2 text-foreground",
+                CARD_SHADOW
+              )}
               initial={false}
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, filter: "blur(6px)" }}
               transition={crossfade}
@@ -223,7 +252,7 @@ export function DictationOverlay() {
             <Waveform levels={voice.levels} active={voice.isListening} />
             <button
               type="button"
-              className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full bg-white text-[#111] disabled:opacity-40"
+              className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background disabled:opacity-40"
               title="Finish"
               aria-label="Finish dictation"
               disabled={voice.isFinalizing || routing}
@@ -235,7 +264,7 @@ export function DictationOverlay() {
             </button>
             <button
               type="button"
-              className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-40"
+              className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full text-foreground/80 hover:bg-foreground/10 hover:text-foreground disabled:opacity-40"
               title="Discard"
               aria-label="Discard dictation"
               disabled={voice.isFinalizing || routing}
@@ -257,7 +286,7 @@ export function DictationOverlay() {
 function SavedCheck() {
   return (
     <span
-      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#34C759] text-white"
+      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-lavender text-accent-foreground"
       aria-hidden="true"
     >
       <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none">
@@ -291,7 +320,10 @@ function Waveform({
       {samples.map((level, index) => (
         <span
           key={index}
-          className={active ? "w-[2px] rounded-full bg-white" : "w-[2px] rounded-full bg-white/35"}
+          className={cn(
+            "w-[2px] rounded-full",
+            active ? "bg-foreground" : "bg-foreground/35"
+          )}
           style={{ height: `${Math.round(4 + level * 12)}px` }}
         />
       ))}

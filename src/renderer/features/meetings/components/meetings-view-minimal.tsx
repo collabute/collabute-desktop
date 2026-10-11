@@ -1,9 +1,13 @@
-import { LoadingState } from "@renderer/components/ui/loading-state";
-import { Calendar01Icon } from "@hugeicons/core-free-icons";
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { EmptyState } from "@renderer/components/ui/empty-state";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { PageScrollLayout } from "@renderer/components/layout/page-container";
-import { Button } from "@renderer/components/ui/button";
 import {
   useMeetings,
   usePendingSuggestionCountsByMeeting,
@@ -75,7 +79,6 @@ export function MeetingsViewMinimal({
     EMPTY_MEETING_FILTERS
   );
   const [localSearch, setLocalSearch] = useState("");
-  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [meetingPendingDeletion, setMeetingPendingDeletion] =
     useState<MeetingListItem | null>(null);
@@ -143,6 +146,11 @@ export function MeetingsViewMinimal({
       window.clearInterval(intervalId);
     };
   }, []);
+
+  const headline = useMemo(
+    () => summarizeMeetings(allMeetings, nowMs),
+    [allMeetings, nowMs]
+  );
 
   const labelOptions = useMemo(
     () => buildMeetingLabelOptions(meetingsWithPendingSuggestionCounts),
@@ -247,9 +255,63 @@ export function MeetingsViewMinimal({
     });
   };
 
+  const countSummary = shouldShowCountSummary
+    ? `${visibleCount} of ${listing.total}`
+    : null;
+  const nextUpcomingId = visibleUpcoming[0]?.id;
+
+  const renderRows = (
+    meetings: MeetingListItem[],
+    section: "upcoming" | "recent" | "sorted"
+  ) =>
+    meetings.map((meeting, index) => (
+      <MeetingLibraryRow
+        key={meeting.id}
+        meeting={enrichMeeting(meeting)}
+        isTaskCountKnown={pendingSuggestionCounts !== undefined}
+        highlighted={section === "upcoming" && meeting.id === nextUpcomingId}
+        showDate={
+          index === 0 ||
+          localDayKey(meetings[index - 1]) !== localDayKey(meeting)
+        }
+        nowMs={nowMs}
+        onDelete={
+          meeting.viewerAccess.canDelete
+            ? () => setMeetingPendingDeletion(meeting)
+            : undefined
+        }
+        onClick={() => {
+          trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
+            meetingId: meeting.id,
+            section,
+          });
+          onSelectMeeting(meeting.id);
+        }}
+      />
+    ));
+
   return (
-    <PageScrollLayout contentClassName="max-w-7xl">
-      <div className="space-y-3">
+    <PageScrollLayout contentClassName="max-w-[1120px] pt-10 sm:pt-12 space-y-0 pb-16">
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+        <div>
+          <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
+            Meetings.
+            <em className="block font-light italic">
+              Everything that was said.
+            </em>
+          </h1>
+          {headline ? (
+            <p className="headline-arrive-sub mt-3 text-[13.5px] text-muted-foreground">
+              {headline}
+            </p>
+          ) : null}
+        </div>
+      </header>
+
+      <div
+        className="home-rise mt-8 space-y-3"
+        style={{ "--home-rise-delay": "220ms" } as CSSProperties}
+      >
         <MeetingsListControls
           sort={sort}
           onSortChange={setSort}
@@ -259,8 +321,6 @@ export function MeetingsViewMinimal({
           participantOptions={participantOptions}
           localSearch={localSearch}
           onLocalSearchChange={setLocalSearch}
-          isSearchExpanded={isSearchExpanded}
-          onSearchExpandedChange={setIsSearchExpanded}
           searchInputRef={localSearchInputRef}
         />
         <MeetingsActiveFilterPills
@@ -269,170 +329,77 @@ export function MeetingsViewMinimal({
         />
       </div>
 
-      <div>
+      <div
+        className="home-rise mt-9"
+        style={{ "--home-rise-delay": "300ms" } as CSSProperties}
+      >
         {isLoading ? (
-          <LoadingState label="Loading your meetings…" />
+          <MeetingsSkeleton />
         ) : isError && allMeetings.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16">
-            <p className="text-sm text-muted-foreground">
-              Your meetings could not be loaded. Try again.
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-3"
-              onClick={() => void refetch()}
-            >
-              Retry
-            </Button>
-          </div>
+          <MeetingsMessage
+            title="Couldn't load your meetings."
+            body="Check your connection, then try again."
+            action={
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="mt-5 inline-flex h-8 items-center rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
+              >
+                Try again
+              </button>
+            }
+          />
         ) : listing.total === 0 ? (
-          <MeetingsEmptyState searchQuery={combinedSearchQuery} />
+          <MeetingsEmptyState
+            searchQuery={combinedSearchQuery}
+            hasMeetings={allMeetings.length > 0}
+          />
         ) : listing.mode === "smart" ? (
-          <div className="w-full space-y-8">
+          <div className="w-full space-y-10">
             {visibleUpcoming.length > 0 && (
-              <section>
-                <div className="mb-3 flex items-baseline justify-between">
-                  <h2 className="text-label">Upcoming</h2>
-                  {visibleRecent.length === 0 && shouldShowCountSummary && (
-                    <span
-                      className="text-[11px] text-muted-foreground"
-                      aria-live="polite"
-                    >
-                      Showing {visibleCount} of {listing.total} meetings
-                    </span>
-                  )}
-                </div>
-                <MeetingLibraryGridHeader />
-                <div className="space-y-0.5">
-                  {visibleUpcoming.map((meeting) => (
-                    <MeetingLibraryRow
-                      key={meeting.id}
-                      meeting={enrichMeeting(meeting)}
-                      isTaskCountKnown={pendingSuggestionCounts !== undefined}
-                      onDelete={
-                        meeting.viewerAccess.canDelete
-                          ? () => setMeetingPendingDeletion(meeting)
-                          : undefined
-                      }
-                      onClick={() => {
-                        trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
-                          meetingId: meeting.id,
-                          section: "upcoming",
-                        });
-                        onSelectMeeting(meeting.id);
-                      }}
-                    />
-                  ))}
-                </div>
-                {hasMoreUpcoming && (
-                  <button
-                    type="button"
-                    onClick={() => setUpcomingLimit(listing.upcoming.length)}
-                    className="mt-3 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    Show all ({listing.upcoming.length - visibleUpcoming.length}{" "}
-                    remaining)
-                  </button>
-                )}
-              </section>
+              <MeetingsSection
+                title="Up next"
+                count={listing.upcoming.length}
+                summary={visibleRecent.length === 0 ? countSummary : null}
+                remaining={
+                  hasMoreUpcoming
+                    ? listing.upcoming.length - visibleUpcoming.length
+                    : 0
+                }
+                onShowAll={() => setUpcomingLimit(listing.upcoming.length)}
+              >
+                {renderRows(visibleUpcoming, "upcoming")}
+              </MeetingsSection>
             )}
 
             {visibleRecent.length > 0 && (
-              <section>
-                <div className="mb-3 flex items-baseline justify-between">
-                  <h2 className="text-label">Recent</h2>
-                  {shouldShowCountSummary && (
-                    <span
-                      className="text-[11px] text-muted-foreground"
-                      aria-live="polite"
-                    >
-                      Showing {visibleCount} of {listing.total} meetings
-                    </span>
-                  )}
-                </div>
-                <MeetingLibraryGridHeader />
-                <div className="space-y-0.5">
-                  {visibleRecent.map((meeting) => (
-                    <MeetingLibraryRow
-                      key={meeting.id}
-                      meeting={enrichMeeting(meeting)}
-                      isTaskCountKnown={pendingSuggestionCounts !== undefined}
-                      onDelete={
-                        meeting.viewerAccess.canDelete
-                          ? () => setMeetingPendingDeletion(meeting)
-                          : undefined
-                      }
-                      onClick={() => {
-                        trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
-                          meetingId: meeting.id,
-                          section: "recent",
-                        });
-                        onSelectMeeting(meeting.id);
-                      }}
-                    />
-                  ))}
-                </div>
-                {hasMoreRecent && (
-                  <button
-                    type="button"
-                    onClick={() => setRecentLimit(listing.recent.length)}
-                    className="mt-3 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    Show all ({listing.recent.length - visibleRecent.length}{" "}
-                    remaining)
-                  </button>
-                )}
-              </section>
+              <MeetingsSection
+                title="Recent"
+                count={listing.recent.length}
+                summary={countSummary}
+                remaining={
+                  hasMoreRecent
+                    ? listing.recent.length - visibleRecent.length
+                    : 0
+                }
+                onShowAll={() => setRecentLimit(listing.recent.length)}
+              >
+                {renderRows(visibleRecent, "recent")}
+              </MeetingsSection>
             )}
           </div>
         ) : (
-          <section className="w-full">
-            <div className="mb-3 flex items-baseline justify-between">
-              <h2 className="text-label">
-                {sort === "newest" ? "Newest first" : "Oldest first"}
-              </h2>
-              {shouldShowCountSummary && (
-                <span
-                  className="text-[11px] text-muted-foreground"
-                  aria-live="polite"
-                >
-                  Showing {visibleCount} of {listing.total} meetings
-                </span>
-              )}
-            </div>
-            <MeetingLibraryGridHeader />
-            <div className="space-y-0.5">
-              {visibleFlat.map((meeting) => (
-                <MeetingLibraryRow
-                  key={meeting.id}
-                  meeting={enrichMeeting(meeting)}
-                  isTaskCountKnown={pendingSuggestionCounts !== undefined}
-                  onDelete={
-                    meeting.viewerAccess.canDelete
-                      ? () => setMeetingPendingDeletion(meeting)
-                      : undefined
-                  }
-                  onClick={() => {
-                    trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
-                      meetingId: meeting.id,
-                      section: "sorted",
-                    });
-                    onSelectMeeting(meeting.id);
-                  }}
-                />
-              ))}
-            </div>
-            {hasMoreFlat && (
-              <button
-                type="button"
-                onClick={() => setFlatLimit(listing.flat.length)}
-                className="mt-3 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
-                Show all ({listing.flat.length - visibleFlat.length} remaining)
-              </button>
-            )}
-          </section>
+          <MeetingsSection
+            title={sort === "newest" ? "Newest first" : "Oldest first"}
+            count={listing.total}
+            summary={countSummary}
+            remaining={
+              hasMoreFlat ? listing.flat.length - visibleFlat.length : 0
+            }
+            onShowAll={() => setFlatLimit(listing.flat.length)}
+          >
+            {renderRows(visibleFlat, "sorted")}
+          </MeetingsSection>
         )}
       </div>
 
@@ -450,16 +417,170 @@ export function MeetingsViewMinimal({
   );
 }
 
-function MeetingsEmptyState({ searchQuery }: { searchQuery: string }) {
-  const description = searchQuery.trim()
-    ? `No meetings found for "${searchQuery}"`
-    : "No meetings yet. Start a recording to create your first meeting.";
+function MeetingsSection({
+  title,
+  count,
+  summary,
+  remaining,
+  onShowAll,
+  children,
+}: {
+  title: string;
+  count: number;
+  summary: string | null;
+  remaining: number;
+  onShowAll: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title}>
+      <div className="mb-3 flex items-baseline justify-between px-3">
+        <h2 className="text-eyebrow text-foreground">{title}</h2>
+        <span
+          className="font-mono text-caption text-muted-foreground"
+          aria-live="polite"
+        >
+          {summary ?? count}
+        </span>
+      </div>
+      <MeetingLibraryGridHeader />
+      <div>{children}</div>
+      {remaining > 0 && (
+        <div className="mt-4 flex justify-center">
+          <button
+            type="button"
+            onClick={onShowAll}
+            className="inline-flex h-8 items-center rounded-full border border-border px-4 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
+          >
+            Show {remaining} more
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MeetingsSkeleton() {
+  return (
+    <div aria-label="Loading your meetings" className="space-y-1">
+      <div className="mb-5 h-2.5 w-24 rounded-full ui-skeleton" />
+      {[0, 1, 2, 3, 4].map((row) => (
+        <div
+          key={row}
+          className="flex items-center gap-5 border-b border-border px-3 py-3.5"
+        >
+          <span className="h-9 w-8 rounded-[8px] ui-skeleton" />
+          <span className="flex-1 space-y-2">
+            <span className="block h-3 w-2/5 rounded-full ui-skeleton" />
+            <span className="block h-2.5 w-1/4 rounded-full ui-skeleton" />
+          </span>
+          <span className="hidden h-6 w-24 rounded-full ui-skeleton md:block" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MeetingsMessage({
+  title,
+  body,
+  action,
+}: {
+  title: ReactNode;
+  body: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center px-6 py-20 text-center">
+      <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
+        {title}
+      </p>
+      <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
+        {body}
+      </p>
+      {action}
+    </div>
+  );
+}
+
+function localDayKey(meeting: MeetingListItem): string {
+  const date = new Date(
+    meeting.actualStart || meeting.scheduledStart || meeting.createdAt
+  );
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+const MONTH_NAME = new Intl.DateTimeFormat("en-US", { month: "long" });
+
+/** "142 meetings · 38 hours remembered this month", from recorded time only. */
+export function summarizeMeetings(
+  meetings: MeetingListItem[],
+  nowMs: number
+): string | null {
+  if (meetings.length === 0) return null;
+  const now = new Date(nowMs);
+  let minutes = 0;
+  for (const meeting of meetings) {
+    if (!meeting.actualStart || !meeting.actualEnd) continue;
+    const start = new Date(meeting.actualStart);
+    if (
+      start.getFullYear() !== now.getFullYear() ||
+      start.getMonth() !== now.getMonth()
+    ) {
+      continue;
+    }
+    const span = Date.parse(meeting.actualEnd) - start.getTime();
+    if (span > 0) minutes += span / 60000;
+  }
+
+  const total = `${meetings.length} ${meetings.length === 1 ? "meeting" : "meetings"}`;
+  if (minutes < 1) return total;
+  const hours = Math.round(minutes / 60);
+  const recorded =
+    hours >= 1
+      ? `${hours} ${hours === 1 ? "hour" : "hours"}`
+      : `${Math.round(minutes)} minutes`;
+  return `${total} · ${recorded} remembered in ${MONTH_NAME.format(now)}`;
+}
+
+function MeetingsEmptyState({
+  searchQuery,
+  hasMeetings,
+}: {
+  searchQuery: string;
+  hasMeetings: boolean;
+}) {
+  if (searchQuery.trim()) {
+    return (
+      <MeetingsMessage
+        title={
+          <>
+            Nothing matches{" "}
+            <em className="font-light">“{searchQuery.trim()}”.</em>
+          </>
+        }
+        body="Try a name, a company or a word someone said."
+      />
+    );
+  }
+
+  if (hasMeetings) {
+    return (
+      <MeetingsMessage
+        title="No meetings fit these filters."
+        body="Clear a filter or two to see more."
+      />
+    );
+  }
 
   return (
-    <EmptyState
-      icon={Calendar01Icon}
-      title="No meetings"
-      description={description}
+    <MeetingsMessage
+      title={
+        <>
+          Nothing recorded <em className="font-light">yet.</em>
+        </>
+      }
+      body="Start a recording on your next call. Notes, decisions and follow-ups land here when it ends."
     />
   );
 }

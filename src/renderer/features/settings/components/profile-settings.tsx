@@ -1,43 +1,33 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  AiBrain04Icon,
-  CheckmarkSquare02Icon,
+  CheckmarkCircle01Icon,
   Refresh01Icon,
-  LaptopIcon,
   Logout03Icon,
-  Moon01Icon,
   SquareArrowUp01Icon,
-  Sun01Icon,
 } from "@hugeicons/core-free-icons";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import type {
   AuthUser,
-  BehaviorAdaptationProfile,
   PermissionState,
   PermissionStatus,
 } from "@shared/types";
 import { Button } from "@renderer/components/ui/button";
-import { Card, CardContent } from "@renderer/components/ui/card";
-import { Badge } from "@renderer/components/ui/badge";
 import { Switch } from "@renderer/components/ui/switch";
 import { UserAvatar } from "@renderer/components/user-avatar";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { useTheme, type ThemeMode } from "@renderer/lib/theme/theme-provider";
+import { SettingsRow, SettingsSection } from "./settings-ui";
+import { ThemePreviewCards, type ThemeChoice } from "./theme-preview-cards";
 import { cn } from "@renderer/lib/utils";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
 import { isMacPlatform, isWindowsPlatform } from "@renderer/lib/platform";
-import {
-  formatTrustHeading,
-  formatTrustPolicy,
-  getTrustReasonLines,
-} from "@renderer/features/settings/lib/trust-profile";
 
 interface ProfileSettingsProps {
   user: AuthUser | null;
 }
 
-interface PermissionItemProps {
+interface PermissionRowProps {
   label: string;
   description: string;
   status: PermissionStatus;
@@ -45,47 +35,33 @@ interface PermissionItemProps {
   opensSystemPrefs?: boolean;
 }
 
-function PermissionItem({
+function PermissionRow({
   label,
   description,
   status,
   onRequest,
   opensSystemPrefs,
-}: PermissionItemProps) {
-  const isGranted = status === "granted";
-
+}: PermissionRowProps) {
   return (
-    <div className="flex items-center justify-between py-3">
-      <div className="flex flex-col gap-0.5">
-        <span className="text-sm font-medium text-foreground">{label}</span>
-        <span className="text-xs text-muted-foreground">{description}</span>
-      </div>
-      {isGranted ? (
-        <Badge
-          variant="secondary"
-          className="bg-success/15 text-success border-0 gap-1"
-        >
-          <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-3 w-3" />
-          Granted
-        </Badge>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onRequest}
-          className="gap-1.5"
-        >
-          {opensSystemPrefs && (
-            <HugeiconsIcon
-              icon={SquareArrowUp01Icon}
-              weight="regular"
-              className="h-3 w-3"
-            />
-          )}
-          {opensSystemPrefs ? "Open Settings" : "Enable"}
-        </Button>
-      )}
-    </div>
+    <SettingsRow
+      title={label}
+      description={description}
+      control={
+        status === "granted" ? (
+          <span className="inline-flex items-center gap-1.5 text-small text-[var(--tone-mint)]">
+            <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-4" />
+            Allowed
+          </span>
+        ) : (
+          <Button variant="outline" size="sm" onClick={onRequest} className="gap-1.5 rounded-full">
+            {opensSystemPrefs ? (
+              <HugeiconsIcon icon={SquareArrowUp01Icon} weight="regular" className="size-3" />
+            ) : null}
+            {opensSystemPrefs ? "Open System Settings" : "Allow"}
+          </Button>
+        )
+      }
+    />
   );
 }
 
@@ -107,9 +83,6 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
     useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [behaviorProfile, setBehaviorProfile] =
-    useState<BehaviorAdaptationProfile | null>(null);
-  const [isTrustLoading, setIsTrustLoading] = useState(true);
   const { mode, setMode } = useTheme();
   const isMac = isMacPlatform();
   const isWindows = isWindowsPlatform();
@@ -204,32 +177,6 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
     }
   };
 
-  useEffect(() => {
-    let mounted = true;
-    setIsTrustLoading(true);
-    void window.collabute.behavior
-      .getProfile()
-      .then((profile) => {
-        if (mounted) {
-          setBehaviorProfile(profile);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setBehaviorProfile(null);
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setIsTrustLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [user?.id]);
-
   const handleRefreshPermissions = useCallback(async () => {
     setIsRefreshing(true);
     await loadPermissions();
@@ -295,39 +242,12 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
     }
   };
 
-  const themeOptions: Array<{
-    id: ThemeMode;
-    label: string;
-    description: string;
-    icon: React.ReactNode;
-  }> = [
-    {
-      id: "system",
-      label: "System",
-      description: "Match macOS appearance",
-      icon: (
-        <HugeiconsIcon icon={LaptopIcon} weight="regular" className="h-4 w-4" />
-      ),
-    },
-    {
-      id: "light",
-      label: "Light",
-      description: "Bright and clear",
-      icon: (
-        <HugeiconsIcon icon={Sun01Icon} weight="regular" className="h-4 w-4" />
-      ),
-    },
-    {
-      id: "dark",
-      label: "Dark",
-      description: "Dim and focused",
-      icon: (
-        <HugeiconsIcon icon={Moon01Icon} weight="regular" className="h-4 w-4" />
-      ),
-    },
+  const themeChoices: ThemeChoice[] = [
+    { id: "dark", label: "Night" },
+    { id: "light", label: "Paper" },
+    { id: "system", label: isWindows ? "Match Windows" : "Match macOS" },
   ];
-  const trust = behaviorProfile?.trust ?? null;
-  const trustReasons = trust ? getTrustReasonLines(trust) : [];
+  const roleLabel = user?.jobTitle?.trim() || formatRole(user?.role);
 
   if (!user) {
     return (
@@ -338,325 +258,257 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* User Info */}
-      <div className="flex flex-col gap-3">
-        <h3 className="text-label">Account</h3>
-        <Card className="border-border py-0">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-4">
+    <div className="space-y-10">
+      <SettingsSection label="Account">
+        <SettingsRow
+          className="py-5"
+          title={
+            <span className="flex items-center gap-4">
               <UserAvatar
                 name={user.name}
                 email={user.email}
                 image={profileImage}
-                className="h-14 w-14"
-                fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-xl font-semibold"
+                className="size-14"
+                fallbackClassName="bg-gradient-to-br from-lavender to-accent text-[18px] font-semibold text-white"
               />
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-foreground">
-                    {user.name || "No name set"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">
-                    {user.email}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* AI Autonomy */}
-      <div className="flex flex-col gap-3">
-        <h3 className="text-label">AI Autonomy</h3>
-        <Card className="border-border py-0">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <HugeiconsIcon
-                  icon={AiBrain04Icon}
-                  weight="regular"
-                  className="h-5 w-5"
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-foreground">
-                  {trust
-                    ? formatTrustHeading(trust)
-                    : "Collabute's confidence with you: Learning — here's why."}
-                </div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  {trust
-                    ? `${trust.score}/100 · ${formatTrustPolicy(trust.policy)}`
-                    : isTrustLoading
-                      ? "Loading your review history."
-                      : "Review suggestions in chat and task previews to build a score."}
-                </div>
-              </div>
-              {trust && (
-                <Badge variant="secondary" className="shrink-0 border-0">
-                  {trust.level}
-                </Badge>
-              )}
-            </div>
-
-            {trust && (
-              <>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <div className="text-xs text-muted-foreground">
-                      Accepted
-                    </div>
-                    <div className="text-sm font-medium text-foreground">
-                      {trust.outcomes.accepted}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <div className="text-xs text-muted-foreground">Edited</div>
-                    <div className="text-sm font-medium text-foreground">
-                      {trust.outcomes.edited}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-                    <div className="text-xs text-muted-foreground">
-                      Dismissed
-                    </div>
-                    <div className="text-sm font-medium text-foreground">
-                      {trust.outcomes.dismissed}
-                    </div>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  {trustReasons.map((reason) => (
-                    <div
-                      key={reason}
-                      className="flex gap-2 text-xs text-muted-foreground"
-                    >
-                      <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-muted-foreground/60" />
-                      <span>{reason}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Appearance */}
-      <div className="flex flex-col gap-3">
-        <h3 className="text-label">Appearance</h3>
-        <Card className="border-border py-0">
-          <CardContent className="p-4 space-y-4">
-            <div>
-              <div className="text-sm font-medium text-foreground">Theme</div>
-              <div className="text-xs text-muted-foreground">
-                Choose how Collabute looks on this device.
-              </div>
-            </div>
-            <div
-              className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-muted/40 p-1"
-              role="radiogroup"
-              aria-label="Theme preference"
+              <span className="min-w-0">
+                <span className="block truncate text-[16px] text-foreground">
+                  {user.name || "No name set"}
+                </span>
+                <span className="mt-0.5 block truncate text-small text-muted-foreground">
+                  {[user.email, roleLabel].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+            </span>
+          }
+          control={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="rounded-full hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
             >
-              {themeOptions.map((option) => {
-                const isActive = mode === option.id;
+              <HugeiconsIcon icon={Logout03Icon} weight="regular" className="size-3.5" />
+              {isLoggingOut ? "Signing out…" : "Sign out"}
+            </Button>
+          }
+        />
+      </SettingsSection>
 
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={isActive}
-                    onClick={() => handleThemeChange(option.id)}
-                    className={cn(
-                      "rounded-lg border px-3 py-2.5 text-left transition-all",
-                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                      isActive
-                        ? "border-transparent bg-foreground text-background shadow-sm"
-                        : "border-transparent text-muted-foreground hover:border-border/70 hover:bg-background/70 hover:text-foreground"
-                    )}
-                  >
-                    <div className="flex items-center gap-2">
-                      {option.icon}
-                      <span className="text-sm font-medium">
-                        {option.label}
-                      </span>
-                    </div>
-                    <span
-                      className={cn(
-                        "mt-0.5 block text-[11px]",
-                        isActive
-                          ? "text-background/70"
-                          : "text-muted-foreground"
-                      )}
-                    >
-                      {option.description}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <SettingsSection label="Appearance">
+        <div className="p-4">
+          <ThemePreviewCards choices={themeChoices} value={mode} onChange={handleThemeChange} />
+        </div>
+      </SettingsSection>
 
-      {/* Recording */}
-      <div className="flex flex-col gap-3">
-        <h3 className="text-label">Recording</h3>
-        <Card className="border-border py-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-foreground">
-                  Automatically use meeting bots
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Send Collabute's notetaker to eligible Google Meet and Zoom
-                  events on your connected calendar. Desktop audio recording
-                  stays off while this is enabled.
-                </span>
-                {meetingBotAutomationError && (
-                  <span className="text-xs text-destructive">
-                    {meetingBotAutomationError}
-                  </span>
-                )}
-              </div>
-              <Switch
-                checked={meetingBotAutoCaptureEnabled}
-                onCheckedChange={handleMeetingBotAutomationToggle}
-                disabled={isUpdatingMeetingBotPreference}
-                aria-label="Toggle automatic meeting bots"
-              />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border py-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex flex-col">
-                <span className="text-sm font-medium text-foreground">
-                  Auto-start recording
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {meetingBotAutoCaptureEnabled
-                    ? "Disabled while automatic meeting bots are enabled."
-                    : "Start recording automatically when a meeting begins, without asking."}
-                </span>
-              </div>
-              <Switch
-                checked={autoStartRecordingEnabled}
-                onCheckedChange={handleAutoStartRecordingToggle}
-                disabled={
-                  isUpdatingAutoStartPreference || meetingBotAutoCaptureEnabled
-                }
-                aria-label="Toggle auto-start recording"
-              />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border py-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex flex-col">
-                <span className="text-sm font-medium text-foreground">
-                  Floating recording pill
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Show a draggable macOS overlay while a meeting is recording.
-                </span>
-              </div>
-              <Switch
-                checked={recordingPillEnabled}
-                onCheckedChange={handleRecordingPillToggle}
-                disabled={isUpdatingPillPreference}
-                aria-label="Toggle floating recording pill"
-              />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <SettingsSection label="Recording">
+        <SettingsRow
+          title="Automatically use meeting bots"
+          description="Send Collabute’s notetaker to eligible Google Meet and Zoom events on your connected calendar. Desktop audio recording stays off while this is on."
+          control={
+            <Switch
+              checked={meetingBotAutoCaptureEnabled}
+              onCheckedChange={handleMeetingBotAutomationToggle}
+              disabled={isUpdatingMeetingBotPreference}
+              aria-label="Automatically use meeting bots"
+            />
+          }
+        >
+          {meetingBotAutomationError ? (
+            <p className="mt-2 text-small text-destructive">{meetingBotAutomationError}</p>
+          ) : null}
+        </SettingsRow>
+        <SettingsRow
+          title="Auto-start recording"
+          description={
+            meetingBotAutoCaptureEnabled
+              ? "Off while meeting bots are on."
+              : "Start recording when a meeting begins, without asking."
+          }
+          control={
+            <Switch
+              checked={autoStartRecordingEnabled}
+              onCheckedChange={handleAutoStartRecordingToggle}
+              disabled={isUpdatingAutoStartPreference || meetingBotAutoCaptureEnabled}
+              aria-label="Auto-start recording"
+            />
+          }
+        />
+        <SettingsRow
+          title="Floating recording pill"
+          description="A small overlay you can drag around while a meeting records."
+          control={
+            <Switch
+              checked={recordingPillEnabled}
+              onCheckedChange={handleRecordingPillToggle}
+              disabled={isUpdatingPillPreference}
+              aria-label="Floating recording pill"
+            />
+          }
+        />
+      </SettingsSection>
 
-      {/* Permissions */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-label">Permissions</h3>
+      <SettingsSection
+        label="Permissions"
+        description={
+          isMac && permissions?.screen !== "granted"
+            ? "Turn Collabute on under Screen Recording in System Settings, then refresh."
+            : undefined
+        }
+        action={
           <Button
             variant="ghost"
             size="xs"
             onClick={handleRefreshPermissions}
             disabled={isRefreshing}
-            className="gap-1.5 text-muted-foreground"
+            className="gap-1.5 rounded-full text-muted-foreground"
             aria-label="Refresh permission status"
           >
             <HugeiconsIcon
               icon={Refresh01Icon}
               weight="regular"
-              className={cn("h-3 w-3", isRefreshing && "animate-spin")}
+              className={cn("size-3", isRefreshing && "animate-spin")}
             />
             Refresh
           </Button>
-        </div>
-        <Card className="border-border py-0">
-          <CardContent className="p-0 divide-y divide-border">
-            <div className="px-4">
-              <PermissionItem
-                label="Microphone"
-                description="Required to capture your voice during meetings"
-                status={permissions?.microphone ?? "not-determined"}
-                onRequest={() => handleRequestPermission("microphone")}
-              />
-            </div>
-            <div className="px-4">
-              <PermissionItem
-                label="Screen Recording"
-                description={
-                  isWindows
-                    ? "Desktop session audio is requested when a recording starts"
-                    : "Required to capture meeting audio from your system"
-                }
-                status={permissions?.screen ?? "not-determined"}
-                onRequest={() => handleRequestPermission("screen")}
-                opensSystemPrefs={isMac && permissions?.screen !== "granted"}
-              />
-            </div>
-            <div className="px-4">
-              <PermissionItem
-                label="Notifications"
-                description="Get reminders before your meetings start"
-                status={permissions?.notifications ?? "not-determined"}
-                onRequest={() => handleRequestPermission("notifications")}
-              />
-            </div>
-          </CardContent>
-        </Card>
-        {isMac && permissions?.screen !== "granted" && (
-          <p className="text-xs text-muted-foreground">
-            Open Settings to enable Collabute in Screen Recording, then click
-            Refresh.
-          </p>
-        )}
-      </div>
+        }
+      >
+        <PermissionRow
+          label="Microphone"
+          description="Captures your voice during meetings."
+          status={permissions?.microphone ?? "not-determined"}
+          onRequest={() => handleRequestPermission("microphone")}
+        />
+        <PermissionRow
+          label="Screen recording"
+          description={
+            isWindows
+              ? "Desktop session audio is requested when a recording starts."
+              : "Captures meeting audio from your system."
+          }
+          status={permissions?.screen ?? "not-determined"}
+          onRequest={() => handleRequestPermission("screen")}
+          opensSystemPrefs={isMac && permissions?.screen !== "granted"}
+        />
+        <PermissionRow
+          label="Notifications"
+          description="Reminders before your meetings start."
+          status={permissions?.notifications ?? "not-determined"}
+          onRequest={() => handleRequestPermission("notifications")}
+        />
+      </SettingsSection>
 
-      {/* Logout */}
-      <div className="pt-2 mt-2">
-        <Button
-          variant="outline"
-          onClick={handleLogout}
-          disabled={isLoggingOut}
-          className="w-full gap-2 hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-        >
-          <HugeiconsIcon
-            icon={Logout03Icon}
-            weight="regular"
-            className="h-4 w-4"
-          />
-          {isLoggingOut ? "Signing out..." : "Sign out"}
-        </Button>
-      </div>
+      <SettingsSection label="Privacy">
+        <SettingsRow
+          title="Zero data retention"
+          description={RETENTION_DESCRIPTION}
+          control={<ZeroRetentionSwitch />}
+        />
+      </SettingsSection>
     </div>
   );
+}
+
+// Copy from collabute.ai's security panel (collabute-landing
+// components/marketing/enterprise-ready-section.tsx). Don't claim more here.
+const RETENTION_DESCRIPTION =
+  "Your data stays under your control and is never used to train external models.";
+const RETENTION_REFUSAL = "Sorry, we don’t do that here.";
+const RETENTION_NUDGE_MS = 320;
+const RETENTION_NOTICE_MS = 2600;
+
+/** A small head-shake, replayable on every try. Skipped under reduced motion. */
+function wiggle(element: HTMLElement | null) {
+  if (!element || typeof element.animate !== "function") return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const easing =
+    getComputedStyle(element).getPropertyValue("--ease-overshoot").trim() ||
+    "ease-out";
+  element.animate(
+    [
+      { translate: "0 0" },
+      { translate: "-3px 0", offset: 0.25 },
+      { translate: "2px 0", offset: 0.55 },
+      { translate: "-1px 0", offset: 0.8 },
+      { translate: "0 0" },
+    ],
+    { duration: 420, easing }
+  );
+}
+
+/**
+ * Zero retention is locked on. Trying to turn it off gives a little, springs
+ * back, and says why; the switch never reports itself as off.
+ */
+function ZeroRetentionSwitch() {
+  const [nudged, setNudged] = useState(false);
+  const [noticeVisible, setNoticeVisible] = useState(false);
+  const switchRef = useRef<HTMLButtonElement>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
+
+  const refuse = () => {
+    timers.current.forEach(clearTimeout);
+    setNudged(true);
+    setNoticeVisible(true);
+    wiggle(switchRef.current);
+    timers.current = [
+      setTimeout(() => setNudged(false), RETENTION_NUDGE_MS),
+      setTimeout(() => setNoticeVisible(false), RETENTION_NOTICE_MS),
+    ];
+  };
+
+  return (
+    <span className="flex items-center gap-2.5">
+      {/* The card clips overflow, so the refusal replaces the label in place. */}
+      <span
+        key={noticeVisible ? "refused" : "on"}
+        aria-hidden="true"
+        className={cn(
+          "animate-fade-in whitespace-nowrap text-small",
+          noticeVisible ? "font-medium text-foreground" : "text-muted-foreground"
+        )}
+      >
+        {noticeVisible ? RETENTION_REFUSAL : "Always on"}
+      </span>
+      <button
+        ref={switchRef}
+        type="button"
+        role="switch"
+        aria-checked="true"
+        aria-label="Zero data retention"
+        aria-describedby="zero-retention-why"
+        onClick={refuse}
+        className={cn(
+          "inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none",
+          nudged ? "bg-input" : "bg-primary"
+        )}
+      >
+        <span
+          className={cn(
+            "pointer-events-none block size-4 rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none",
+            nudged
+              ? "translate-x-1.5 duration-150 ease-out"
+              : "translate-x-4 duration-300 ease-overshoot"
+          )}
+        />
+      </button>
+      <span id="zero-retention-why" className="sr-only">
+        Zero retention can’t be turned off.
+      </span>
+      <span role="status" className="sr-only">
+        {noticeVisible ? `${RETENTION_REFUSAL} Zero retention stays on.` : ""}
+      </span>
+    </span>
+  );
+}
+
+function formatRole(role: string | undefined): string | null {
+  if (!role) return null;
+  return role.charAt(0).toUpperCase() + role.slice(1).toLowerCase();
 }

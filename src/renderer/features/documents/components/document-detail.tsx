@@ -9,11 +9,8 @@ import {
   DialogDescription,
 } from "@renderer/components/ui/dialog";
 import type { SavedDocument, DocumentUpdate } from "@shared/types/documents";
-import {
-  documentAvailability,
-  documentKeys,
-  useDocumentDetail,
-} from "../lib/use-documents";
+import { documentKeys, useDocumentDetail } from "../lib/use-documents";
+import { DocumentAvailability, DocumentTypeTile } from "./document-marks";
 
 export function DeleteDocumentsDialog({
   documents,
@@ -145,11 +142,16 @@ export function DocumentDetailPanel({
       className="flex h-full min-h-0 flex-col bg-background"
       aria-label="Document preview"
     >
-      <div className="flex items-center justify-between border-b border-border p-4">
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          Back to documents
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="rounded-full"
+          onClick={onClose}
+        >
+          ← Documents
         </Button>
-        <span className="text-xs text-muted-foreground">Preview</span>
+        <span className="text-eyebrow">Preview</span>
       </div>
       {query.isPending ? (
         <p className="p-5 text-sm text-muted-foreground" role="status">
@@ -166,20 +168,26 @@ export function DocumentDetailPanel({
         </div>
       ) : (
         <>
-          <div className="space-y-4 border-b border-border p-5">
-            <div>
-              <h2 className="break-words text-lg font-medium">{doc.name}</h2>
-              <p className="mt-1 text-xs text-muted-foreground">
+          <div className="space-y-5 border-b border-border p-5">
+            <div className="flex items-start gap-3.5">
+              <DocumentTypeTile name={doc.name} size="lg" />
+              <div className="min-w-0">
+              <h2 className="font-display break-words text-[22px] leading-tight tracking-[-0.02em]">
+                {doc.name}
+              </h2>
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
                 {doc.ownerName} · {Math.max(1, Math.round(doc.size / 1024))} KB
                 · Uploaded {doc.origin === "chat" ? "in chat" : "to Documents"}
-                <span className="block mt-1">
+                <span className="mt-0.5 block font-mono text-caption">
                   Updated {new Date(doc.updatedAt).toLocaleString()}
                 </span>
               </p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {onAsk && (
                 <Button
+                  className="rounded-full"
                   disabled={doc.status !== "ready"}
                   onClick={() => onAsk([doc])}
                 >
@@ -188,6 +196,7 @@ export function DocumentDetailPanel({
               )}
               <Button
                 variant="outline"
+                className="rounded-full"
                 disabled={busy || doc.status === "deleting"}
                 onClick={() =>
                   void window.collabute.documents
@@ -204,12 +213,12 @@ export function DocumentDetailPanel({
               {doc.canManage && (
                 <details className="relative">
                   <summary
-                    className="cursor-pointer rounded-md px-3 py-1.5 text-xs hover:bg-muted"
+                    className="cursor-pointer list-none rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
                     aria-label="Document actions"
                   >
                     More
                   </summary>
-                  <div className="absolute right-0 z-10 mt-1 grid w-40 gap-1 rounded-lg border bg-popover p-1 shadow-md">
+                  <div className="absolute right-0 z-10 mt-1 grid w-44 gap-1 rounded-[14px] border bg-popover p-1.5 shadow-[var(--shadow-floating)]">
                     <Button
                       variant="ghost"
                       onClick={() => {
@@ -236,15 +245,15 @@ export function DocumentDetailPanel({
                 </details>
               )}
             </div>
-            <div className="rounded-xl bg-muted/40 p-3 text-xs">
+            <div className="rounded-[14px] border border-border bg-card p-4 text-xs">
               <div className="flex items-center justify-between">
-                <span>Access</span>
+                <span className="text-muted-foreground">Access</span>
                 <span className="font-medium">
                   {doc.access === "private" ? "Only you" : "Workspace"}
                 </span>
               </div>
               <label className="mt-3 flex items-center justify-between gap-3">
-                <span>Available to AI</span>
+                <span className="text-muted-foreground">Available to AI</span>
                 <Switch
                   checked={doc.availableToAi}
                   disabled={!doc.canManage || busy || doc.status === "deleting"}
@@ -258,7 +267,9 @@ export function DocumentDetailPanel({
                 your questions. Turning this off keeps the file for deliberate
                 selection.
               </p>
-              <p className="mt-2 font-medium">{documentAvailability(doc)}</p>
+              <div className="mt-3">
+                <DocumentAvailability doc={doc} />
+              </div>
             </div>
             {undo && (
               <p role="status" className="text-xs">
@@ -280,7 +291,7 @@ export function DocumentDetailPanel({
             {doc.warning && (
               <p
                 role="status"
-                className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
+                className="rounded-[12px] border border-warning/25 bg-warning/10 p-3 text-xs text-warning"
               >
                 {doc.warning}
               </p>
@@ -289,6 +300,7 @@ export function DocumentDetailPanel({
               (doc.status === "failed" || doc.status === "processing") && (
                 <Button
                   variant="outline"
+                  className="rounded-full"
                   disabled={busy}
                   onClick={async () => {
                     setBusy(true);
@@ -322,12 +334,10 @@ export function DocumentDetailPanel({
               <section
                 key={s.index}
                 data-document-section={s.index}
-                className={`mb-6 rounded-lg p-3 ${section === s.index ? "bg-primary/10 ring-1 ring-primary/30" : ""}`}
+                className={`mb-6 rounded-[12px] p-3 ${section === s.index ? "bg-accent/[0.08] ring-1 ring-accent/30" : ""}`}
               >
-                <h3 className="mb-2 text-xs font-medium text-muted-foreground">
-                  {s.label}
-                </h3>
-                <p className="whitespace-pre-wrap break-words text-sm leading-7">
+                <h3 className="text-eyebrow mb-2.5">{s.label}</h3>
+                <p className="whitespace-pre-wrap break-words text-[14px] leading-7 text-foreground/90">
                   {s.content}
                 </p>
               </section>

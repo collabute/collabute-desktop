@@ -4,7 +4,7 @@ import {
   ROUTINE_SCOPE_LABEL,
   buildTryNowPrompt,
 } from "@renderer/features/schedules/lib/routines";
-import { getRoutineThumbSrc } from "@renderer/features/schedules/lib/routine-covers";
+import { getRoutineCoverSrc } from "@renderer/features/schedules/lib/routine-covers";
 import { formatScheduleSpec } from "@renderer/features/schedules/lib/schedule-display";
 import { useRoutinePreview } from "@renderer/features/schedules/hooks/use-routine-preview";
 import { RoutineBrief } from "./routine-brief";
@@ -58,31 +58,33 @@ export function RoutineSheet({
         onOpenChange(nextOpen);
       }}
     >
-      <DialogContent className="max-h-[85vh] max-w-[480px] overflow-y-auto p-0">
-        <div className="space-y-4 p-5">
-          <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted/80">
-              <img
-                src={getRoutineThumbSrc(routine.id)}
-                alt=""
-                className="h-full w-full object-cover"
-              />
-            </div>
-            <DialogHeader className="min-w-0 space-y-1">
-              <DialogTitle>{routine.name}</DialogTitle>
-              <DialogDescription>{routine.job}</DialogDescription>
-            </DialogHeader>
-          </div>
-
-          <p className="text-[12px] text-muted-foreground">
-            {ROUTINE_SCOPE_LABEL[routine.scope]} · {cadence}
-          </p>
+      <DialogContent className="max-h-[85vh] max-w-[500px] overflow-y-auto p-0">
+        <div className="relative aspect-[16/8] overflow-hidden bg-muted/40">
+          <img
+            src={getRoutineCoverSrc(routine.id)}
+            alt=""
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-b from-transparent to-[var(--popover)]" />
+        </div>
+        <div className="-mt-6 space-y-4 px-6 pb-6">
+          <DialogHeader className="relative min-w-0 space-y-1.5 text-left">
+            <p className="text-eyebrow">
+              {ROUTINE_SCOPE_LABEL[routine.scope]} · {cadence}
+            </p>
+            <DialogTitle className="font-display text-[26px] font-normal leading-tight tracking-[-0.02em]">
+              {routine.name}
+            </DialogTitle>
+            <DialogDescription className="text-small leading-5">
+              {routine.job}
+            </DialogDescription>
+          </DialogHeader>
 
           {preview.status === "error" ? (
             <InlineNotice tone="error">{preview.error}</InlineNotice>
           ) : null}
 
-          <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
+          <div className="rounded-[14px] border border-border bg-card px-4 py-3.5">
             {hasPreview ? (
               preview.text ? (
                 <RoutineBrief
@@ -90,16 +92,14 @@ export function RoutineSheet({
                   streaming={preview.status === "running"}
                 />
               ) : (
-                <p className="text-[12px] text-muted-foreground">
+                <p className="text-meta text-muted-foreground">
                   Reading your meetings and tasks…
                 </p>
               )
             ) : (
               <>
-                <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Sample
-                </p>
-                <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-foreground/90">
+                <p className="text-eyebrow mb-2">Sample brief</p>
+                <p className="whitespace-pre-wrap text-small leading-[1.6] text-foreground/90">
                   {routine.sampleBrief}
                 </p>
               </>
@@ -116,6 +116,7 @@ export function RoutineSheet({
           ) : (
             <Button
               type="button"
+              className="h-10 w-full rounded-full"
               onClick={() =>
                 void preview.run(
                   buildTryNowPrompt(routine, { meetingId, meetingTitle }),

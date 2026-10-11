@@ -1,18 +1,23 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
-import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { useState, useRef } from "react";
 import type { CalendarEventPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
 import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
-import { cn } from "@renderer/lib/utils";
 import { TaskExecutionProgress } from "./task-execution-progress";
-import { CalendarEventSuccessCard } from "./calendar-event-success-card";
+import {
+  CalendarEventSuccessCard,
+  calendarHeader,
+} from "./calendar-event-success-card";
 import { CalendarEventErrorCard } from "./calendar-event-error-card";
 import { CalendarEventCancelledCard } from "./calendar-event-cancelled-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
-import { useConfirmationHotkeys } from "./use-confirmation-hotkeys";
-import { Card, CardContent } from "@renderer/components/ui/card";
-import { Button } from "@renderer/components/ui/button";
+import { ApprovalCard } from "./approval-card";
+import {
+  ChatField,
+  ChatFieldGrid,
+  PropChip,
+  PropList,
+  chatInputClass,
+  chatTextareaClass,
+} from "@renderer/features/chat/components/chat-card";
 import { Input } from "@renderer/components/ui/input";
 
 function toDatetimeLocalValue(iso: string): string {
@@ -34,12 +39,6 @@ function fromDatetimeLocalToISO(value: string): string {
 
 interface CalendarEventPreviewCardProps {
   data: CalendarEventPreviewArtifactData;
-  autoSubmitNonce?: number;
-  autoCancelNonce?: number;
-  embeddedInTray?: boolean;
-  onStateChange?: (
-    state: "pending" | "executing" | "done" | "cancelled" | "failed"
-  ) => void;
   onConfirm: (
     pendingId: string,
     confirmed: boolean,
@@ -59,10 +58,6 @@ interface CalendarEventPreviewCardProps {
 
 export function CalendarEventPreviewCard({
   data,
-  autoSubmitNonce = 0,
-  autoCancelNonce = 0,
-  embeddedInTray = false,
-  onStateChange,
   onConfirm,
   onConnectIntegration,
   onSkipConnect,
@@ -146,31 +141,20 @@ export function CalendarEventPreviewCard({
   const handleCancelRef = useRef(handleCancel);
   handleConfirmRef.current = handleConfirm;
   handleCancelRef.current = handleCancel;
-  useEffect(() => {
-    onStateChange?.(state);
-  }, [onStateChange, state]);
 
-  useEffect(() => {
-    if (!autoSubmitNonce || state !== "pending") return;
-    void handleConfirmRef.current();
-  }, [autoSubmitNonce, state]);
 
-  useEffect(() => {
-    if (!autoCancelNonce || state !== "pending") return;
-    void handleCancelRef.current();
-  }, [autoCancelNonce, state]);
 
-  useConfirmationHotkeys(
-    state === "pending",
-    () => {
-      if (!editTitle.trim()) return;
-      handleConfirmRef.current();
-    },
-    () => handleCancelRef.current()
-  );
+
+  const [editing, setEditing] = useState(false);
 
   if (data.error) {
-    return <CalendarEventErrorCard message={data.error} />;
+    return (
+      <CalendarEventErrorCard
+        message={data.error}
+        provider={data.provider}
+        action={data.action === "update" ? "update" : "create"}
+      />
+    );
   }
 
   if (data.notConnected) {
@@ -204,6 +188,8 @@ export function CalendarEventPreviewCard({
     const isUpdate = data.action === "update";
     return (
       <TaskExecutionProgress
+        header={calendarHeader(data.provider, isUpdate ? "update" : "create")}
+        title={editTitle || event?.title}
         message={
           isUpdate ? "Updating calendar event..." : "Creating calendar event..."
         }
@@ -225,134 +211,137 @@ export function CalendarEventPreviewCard({
       | "create"
       | "update"
       | undefined;
-    return <CalendarEventSuccessCard event={ev} action={action} provider={data.provider} />;
+    return (
+      <CalendarEventSuccessCard
+        event={ev}
+        title={editTitle || event?.title}
+        action={action}
+        provider={data.provider}
+      />
+    );
   }
 
   if (state === "cancelled") {
-    return <CalendarEventCancelledCard />;
+    return (
+      <CalendarEventCancelledCard
+        title={editTitle || event?.title}
+        provider={data.provider}
+        action={data.action === "update" ? "update" : "create"}
+      />
+    );
   }
 
-  return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <Card className="border-border py-0 overflow-hidden">
-        <CardContent className="p-4 space-y-3">
-          <div className="space-y-2">
-            <div className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-              {providerLabel}
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Title
-              </label>
-              <Input
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                placeholder="Event title"
-                className="h-7"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                  Start
-                </label>
-                <Input
-                  type="datetime-local"
-                  value={editStartTime}
-                  onChange={(e) => setEditStartTime(e.target.value)}
-                  className={cn(
-                    "h-7 text-xs",
-                    !editStartTime && "text-muted-foreground"
-                  )}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                  End
-                </label>
-                <Input
-                  type="datetime-local"
-                  value={editEndTime}
-                  onChange={(e) => setEditEndTime(e.target.value)}
-                  className={cn(
-                    "h-7 text-xs",
-                    !editEndTime && "text-muted-foreground"
-                  )}
-                />
-              </div>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Attendees (comma-separated emails)
-              </label>
-              <Input
-                value={editAttendees}
-                onChange={(e) => setEditAttendees(e.target.value)}
-                placeholder="email@example.com, other@example.com"
-                className="h-7"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Location (optional)
-              </label>
-              <Input
-                value={editLocation}
-                onChange={(e) => setEditLocation(e.target.value)}
-                placeholder="Meeting room or address"
-                className="h-7"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">
-                Description (optional)
-              </label>
-              <textarea
-                value={editDescription}
-                onChange={(e) => setEditDescription(e.target.value)}
-                placeholder="Add details..."
-                rows={2}
-                className={cn(
-                  "w-full px-2.5 py-1.5 text-xs rounded-[var(--radius)] border border-border bg-transparent",
-                  "focus:outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground resize-none"
-                )}
-              />
-            </div>
-          </div>
-
-          {error && <p className="text-xs text-destructive">{error}</p>}
-
-          {!embeddedInTray ? (
-            <div className="flex gap-2 pt-1">
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleConfirm}
-              disabled={
-                state !== "pending" ||
-                !editTitle.trim() ||
-                !editStartTime ||
-                !editEndTime
-              }
-              className="flex-1"
-            >
-              <HugeiconsIcon icon={CheckmarkCircle01Icon} />
-              Confirm
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCancel}
-              disabled={state !== "pending"}
-              className="flex-1"
-            >
-              <HugeiconsIcon icon={Cancel01Icon} />
-              Cancel
-            </Button>
-          </div>
-          ) : null}
-        </CardContent>
-      </Card>
-    </motion.div>
+  const whenLabel = formatWhen(
+    fromDatetimeLocalToISO(editStartTime),
+    fromDatetimeLocalToISO(editEndTime)
   );
+  const attendees = editAttendees
+    .split(/[,;]/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  return (
+    <ApprovalCard
+      header={calendarHeader(data.provider, data.action === "update" ? "update" : "create")}
+      pendingId={data.pendingId}
+      title={editTitle.trim() || "Untitled event"}
+      description={whenLabel ?? "Choose a start and end time"}
+      editing={editing}
+      onToggleEdit={() => setEditing((current) => !current)}
+      error={error}
+      approveLabel={data.action === "update" ? "Update event" : "Create event"}
+      approveDisabled={
+        state !== "pending" || !editTitle.trim() || !editStartTime || !editEndTime
+      }
+      busy={state !== "pending"}
+      onApprove={() => void handleConfirm()}
+      onCancel={() => void handleCancel()}
+      editor={
+        <ChatFieldGrid>
+          <ChatField label="Title" full>
+            <Input
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              placeholder="Event title"
+              className={chatInputClass}
+            />
+          </ChatField>
+          <ChatField label="Start">
+            <Input
+              type="datetime-local"
+              value={editStartTime}
+              onChange={(e) => setEditStartTime(e.target.value)}
+              className={chatInputClass}
+            />
+          </ChatField>
+          <ChatField label="End">
+            <Input
+              type="datetime-local"
+              value={editEndTime}
+              onChange={(e) => setEditEndTime(e.target.value)}
+              className={chatInputClass}
+            />
+          </ChatField>
+          <ChatField label="Attendees (comma-separated emails)" full>
+            <Input
+              value={editAttendees}
+              onChange={(e) => setEditAttendees(e.target.value)}
+              placeholder="email@example.com, other@example.com"
+              className={chatInputClass}
+            />
+          </ChatField>
+          <ChatField label="Location">
+            <Input
+              value={editLocation}
+              onChange={(e) => setEditLocation(e.target.value)}
+              placeholder="Meeting room or address"
+              className={chatInputClass}
+            />
+          </ChatField>
+          <ChatField label="Description" full>
+            <textarea
+              value={editDescription}
+              onChange={(e) => setEditDescription(e.target.value)}
+              placeholder="Add details..."
+              rows={2}
+              className={chatTextareaClass}
+            />
+          </ChatField>
+        </ChatFieldGrid>
+      }
+    >
+      {!editing && (editLocation || editDescription) ? (
+        <p className="mt-2 line-clamp-2 text-small leading-5 text-muted-foreground">
+          {[editLocation, editDescription].filter(Boolean).join(" · ")}
+        </p>
+      ) : null}
+      {!editing && attendees.length > 0 ? (
+        <PropList>
+          {attendees.slice(0, 4).map((attendee) => (
+            <PropChip key={attendee}>{attendee}</PropChip>
+          ))}
+          {attendees.length > 4 ? <PropChip>+{attendees.length - 4} more</PropChip> : null}
+        </PropList>
+      ) : null}
+    </ApprovalCard>
+  );
+}
+
+function formatWhen(startISO: string, endISO: string): string | null {
+  if (!startISO) return null;
+  const start = new Date(startISO);
+  if (isNaN(start.getTime())) return null;
+  const startLabel = start.toLocaleString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const end = endISO ? new Date(endISO) : null;
+  if (!end || isNaN(end.getTime())) return startLabel;
+  return `${startLabel} – ${end.toLocaleString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  })}`;
 }

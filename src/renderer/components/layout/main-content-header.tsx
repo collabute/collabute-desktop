@@ -101,7 +101,7 @@ export function MainContentHeader({
                 <HugeiconsIcon icon={StopIcon} size={12} />
               </button>
               <span
-                className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-[10px] font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity"
+                className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 text-micro font-medium text-popover-foreground bg-popover border border-border rounded shadow-lg whitespace-nowrap opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity"
                 style={{ zIndex: 1001 }}
               >
                 Stop recording

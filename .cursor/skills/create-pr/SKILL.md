@@ -15,9 +15,13 @@ Never add a feature intro on a PR into `develop`.
 ## Release PRs (`develop` → `master`)
 
 1. Add **exactly one** label: `release:major` | `release:minor` | `release:patch` | `release:skip`
-2. Decide if this release deserves an in-app feature intro (user-visible capability, not chores/refactors/patches/`release:skip`)
-3. If yes, read [../feature-intro/SKILL.md](../feature-intro/SKILL.md) and add the catalog entry + image in this same PR
-4. If no, leave the catalog unchanged and say so in the PR body
+2. `release:minor` and `release:major` ship something new, so they **must** add a feature intro in the same PR. Read [../feature-intro/SKILL.md](../feature-intro/SKILL.md) and add the catalog entry and images before asking for review.
+   - Several features? Don't stop for a product call: feature the most user-visible ones (up to four) as `numbered-features`, in order of how many people will notice them.
+   - Check the catalog for earlier releases that shipped something without an intro, and include it (Flow shipped in #156 with the intro "skipped for now" and was never announced).
+   - Never write "skipped for now": the next release won't come back for it.
+   - Images generate with the OpenRouter key (zero-data-retention model; see the feature-intro skill). A missing key is a reason to ask for it, not to skip.
+3. To skip an intro on a minor/major release on purpose, apply the `intro:none` label and say why in the PR body. The **Feature intro** check fails without either.
+4. `release:patch` and `release:skip` don't get intros; leave the catalog unchanged and say so in the PR body.
 
 ## PR body
 

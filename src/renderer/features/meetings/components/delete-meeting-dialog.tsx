@@ -61,7 +61,7 @@ export function DeleteMeetingDialog({
     }
   };
 
-  const displayTitle = meetingTitle?.trim() || "Untitled Meeting";
+  const displayTitle = meetingTitle?.trim() || "Untitled meeting";
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

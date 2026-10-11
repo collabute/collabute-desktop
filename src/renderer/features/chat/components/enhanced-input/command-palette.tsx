@@ -147,7 +147,7 @@ export function CommandPalette({
               ([category, commands]) => (
                 <div key={category} className="pb-0.5">
                   <div className="sticky top-0 z-[1] bg-popover/95 px-2 pb-1 pt-1.5 backdrop-blur-xl">
-                    <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground/55">
+                    <span className="text-micro font-medium uppercase tracking-[0.08em] text-muted-foreground/55">
                       {category}
                     </span>
                   </div>
@@ -197,11 +197,11 @@ export function CommandPalette({
                           </span>
 
                           <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                            <span className="shrink-0 text-[13px] font-medium text-foreground">
+                            <span className="shrink-0 text-small font-medium text-foreground">
                               /{command.name}
                             </span>
                             {argsLabel ? (
-                              <span className="shrink-0 font-mono text-[10px] text-muted-foreground/75">
+                              <span className="shrink-0 font-mono text-micro text-muted-foreground/75">
                                 {argsLabel}
                               </span>
                             ) : null}
@@ -214,7 +214,7 @@ export function CommandPalette({
                           <button
                             type="button"
                             onClick={() => onKeepGoing(command)}
-                            className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                            className="shrink-0 rounded-md px-1.5 py-0.5 text-micro text-muted-foreground hover:bg-muted hover:text-foreground"
                           >
                             Keep going
                           </button>

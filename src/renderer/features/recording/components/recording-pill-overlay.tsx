@@ -22,16 +22,14 @@ import type {
   RecordingPillEdge,
   RecordingState,
 } from "@shared/types";
-import {
-  INTENT_TONE,
-  KIND_DISPLAY,
-} from "@renderer/features/meetings/lib/meeting-action-display";
+import { KIND_DISPLAY } from "@renderer/features/meetings/lib/meeting-action-display";
 import {
   isVerticalRecordingPillEdge,
   liveCueSuccessLabel,
   visibleCueQuote,
 } from "@shared/lib/live-cues";
 import { cn } from "@renderer/lib/utils";
+import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
 
 const DRAG_THRESHOLD_PX = 5;
 const HOVER_LEAVE_MS = 160;
@@ -43,21 +41,27 @@ const EMPTY_CUE_STATE: LiveCueViewState = {
   edge: "bottom",
 };
 
-const PILL_ROOM = {
-  horizontal: { width: 156, height: 64 },
-  vertical: { width: 64, height: 128 },
+/** Status row height (top/bottom edges) and status column width (left/right). */
+const STATUS_THICKNESS = 30;
+/** Controls row height, or controls column width on a side edge. */
+const CONTROLS_TRACK = 26;
+const TRACK_GAP = 4;
+const OPEN_THICKNESS = STATUS_THICKNESS + TRACK_GAP + CONTROLS_TRACK;
+/** Open length along the edge; the status sets it when it's longer. */
+const OPEN_LENGTH = { horizontal: 140, vertical: 88, verticalWithCatchUp: 112 };
+const STATUS_FALLBACK = {
+  horizontal: { width: 112, height: STATUS_THICKNESS },
+  vertical: { width: STATUS_THICKNESS, height: 56 },
 } as const;
 
-const PILL_SIZE = {
-  horizontal: {
-    closed: { width: 56, height: 30 },
-    open: { width: 140, height: 60 },
-  },
-  vertical: {
-    closed: { width: 30, height: 56 },
-    open: { width: 60, height: 112 },
-  },
-} as const;
+/**
+ * The window is transparent and sized to the surface, so the surface carries
+ * padding for the capsule's shadow (which falls down) to render unclipped.
+ */
+const SHADOW_ROOM = { x: 12, top: 8, bottom: 20 };
+const SHADOW_ROOM_CLASS = "px-3 pt-2 pb-5";
+const FLOATING_SHADOW =
+  "shadow-[0_8px_20px_-8px_rgb(0_0_0/0.55),0_1px_3px_rgb(0_0_0/0.4),inset_0_0_0_1px_rgb(255_255_255/0.07)]";
 
 const PILL_SPRING = {
   type: "spring" as const,
@@ -67,7 +71,7 @@ const PILL_SPRING = {
 };
 
 const PILL_BUTTON =
-  "ui-button ui-focus-target flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-40";
+  "ui-button ui-focus-target flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-foreground/80 hover:bg-foreground/10 hover:text-foreground disabled:opacity-40";
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -162,38 +166,112 @@ function useReportedSurfaceSize(
 }
 
 
-function DragLine({
+/** Measures the status so the capsule can size itself around it. */
+function useElementSize(fallback: { width: number; height: number }) {
+  const [size, setSize] = useState(fallback);
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!element) return;
+    const measure = () => {
+      const width = Math.ceil(element.offsetWidth);
+      const height = Math.ceil(element.offsetHeight);
+      setSize((current) =>
+        current.width === width && current.height === height
+          ? current
+          : { width, height }
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+
+  return [size, setElement] as const;
+}
+
+/**
+ * Live dot, meeting name and timer ("● Standup 27:43"). Doubles as the drag
+ * handle. On a side edge it stacks: dot over minutes over seconds.
+ */
+function PillStatus({
+  recording,
   vertical,
+  measureRef,
   onPointerDown,
   onPointerMove,
   onPointerUp,
 }: {
+  recording: RecordingState;
   vertical: boolean;
+  measureRef: (element: HTMLDivElement | null) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
+  const name = recording.meetingName?.trim() || "Recording";
+  const time = formatRecordingDuration(recording.elapsedSeconds);
+  const state =
+    recording.status === "paused"
+      ? "Paused"
+      : recording.status === "starting"
+        ? "Starting"
+        : "Recording";
+
   return (
     <div
+      ref={measureRef}
+      role="timer"
+      aria-label={`${state}: ${name}, ${time}`}
+      title={`${state} · ${name}`}
       className={cn(
-        "relative shrink-0",
-        vertical ? "h-9 w-[2px]" : "h-[2px] w-9"
+        "flex shrink-0 cursor-grab touch-none select-none items-center active:cursor-grabbing",
+        vertical
+          ? "w-[30px] flex-col gap-1.5 py-2.5"
+          : "h-[30px] w-max gap-[7px] pl-3 pr-3.5"
       )}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
     >
       <span
-        className="block h-full w-full rounded-full bg-white shadow-[0_0_0_1px_#111]"
         aria-hidden="true"
-      />
-      <span
         className={cn(
-          "absolute cursor-grab active:cursor-grabbing",
-          vertical ? "-inset-x-2 inset-y-0" : "inset-x-0 -inset-y-2"
+          "size-1.5 shrink-0 rounded-full",
+          state === "Recording"
+            ? "bg-recording motion-safe:animate-pulse"
+            : state === "Paused"
+              ? "bg-[var(--tone-sand)]"
+              : "bg-foreground/35"
         )}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
       />
+      {vertical ? (
+        <span
+          aria-hidden="true"
+          className="flex flex-col items-center font-mono text-micro leading-3 tabular-nums text-foreground/70"
+        >
+          {time.split(":").map((part, index) => (
+            <span key={index}>{part}</span>
+          ))}
+        </span>
+      ) : (
+        <>
+          <span
+            aria-hidden="true"
+            className="max-w-[128px] truncate text-meta font-medium leading-none text-foreground"
+          >
+            {name}
+          </span>
+          <span
+            aria-hidden="true"
+            className="font-mono text-meta leading-none tabular-nums text-foreground/60"
+          >
+            {time}
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -277,8 +355,32 @@ export function RecordingPillOverlay() {
   const edge = cueState.edge;
   const vertical = isVerticalRecordingPillEdge(edge);
   const reduceMotion = prefersReducedMotion();
+  const [statusSize, statusRef] = useElementSize(
+    vertical ? STATUS_FALLBACK.vertical : STATUS_FALLBACK.horizontal
+  );
+  const showCatchUp = cueState.canRequestCatchUp && !cue;
+  const closedSize = vertical
+    ? { width: STATUS_THICKNESS, height: statusSize.height }
+    : { width: statusSize.width, height: STATUS_THICKNESS };
+  const openSize = vertical
+    ? {
+        width: OPEN_THICKNESS,
+        height: Math.max(
+          statusSize.height,
+          showCatchUp ? OPEN_LENGTH.verticalWithCatchUp : OPEN_LENGTH.vertical
+        ),
+      }
+    : {
+        width: Math.max(statusSize.width, OPEN_LENGTH.horizontal),
+        height: OPEN_THICKNESS,
+      };
   const surfaceRef = useReportedSurfaceSize(
-    room ? (vertical ? PILL_ROOM.vertical : PILL_ROOM.horizontal) : null
+    room
+      ? {
+          width: openSize.width + SHADOW_ROOM.x * 2,
+          height: openSize.height + SHADOW_ROOM.top + SHADOW_ROOM.bottom,
+        }
+      : null
   );
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -482,206 +584,195 @@ export function RecordingPillOverlay() {
     }
   };
 
-  if (!isVisible) {
+  if (!isVisible || !recording) {
     return null;
   }
 
   const feedback = localFeedback ?? cueState.feedback;
-  const showCatchUp = cueState.canRequestCatchUp && !cue;
-  const pillSize = vertical ? PILL_SIZE.vertical : PILL_SIZE.horizontal;
-  const openHeight = vertical && !showCatchUp ? 88 : pillSize.open.height;
+  const controlTransition = reduceMotion ? { duration: 0 } : PILL_SPRING;
 
   return (
+    // The capsule is always dark, so its tokens are too, whatever the app theme.
     <div
+      data-theme="dark"
       className={cn(
         "flex h-full w-full overflow-visible",
         shellAlign(edge)
       )}
     >
-      <div
-        ref={surfaceRef}
-        className={cn("inline-flex w-max shrink-0 gap-2", stackAlign(edge))}
-        onPointerEnter={() => {
-          if (cue) setCollapseHeld(true);
-          openHover();
-        }}
-        onPointerLeave={() => {
-          setCollapseHeld(false);
-          closeHoverSoon();
-        }}
-      >
-        <motion.div
-          className={cn(
-            "flex items-center overflow-hidden bg-[#111] text-white",
-            vertical ? "justify-start" : "justify-center",
-            edge === "right"
-              ? "flex-row-reverse"
-              : edge === "left"
-                ? "flex-row"
-                : edge === "bottom"
-                  ? "flex-col-reverse"
-                  : "flex-col"
-          )}
-          initial={false}
-          animate={{
-            width: hovered ? pillSize.open.width : pillSize.closed.width,
-            height: hovered ? openHeight : pillSize.closed.height,
-            borderRadius: hovered ? 20 : 15,
-            paddingLeft:
-              edge === "left" ? (hovered ? 10 : 14) : 0,
-            paddingRight:
-              edge === "right" ? (hovered ? 10 : 14) : 0,
+      <div ref={surfaceRef} className={cn("flex shrink-0", SHADOW_ROOM_CLASS)}>
+        <div
+          className={cn("inline-flex w-max shrink-0 gap-2", stackAlign(edge))}
+          onPointerEnter={() => {
+            if (cue) setCollapseHeld(true);
+            openHover();
           }}
-          transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
+          onPointerLeave={() => {
+            setCollapseHeld(false);
+            closeHoverSoon();
+          }}
         >
-          <DragLine
-            vertical={vertical}
-            onPointerDown={onCapsulePointerDown}
-            onPointerMove={onCapsulePointerMove}
-            onPointerUp={onCapsulePointerUp}
-          />
-
-          <motion.div
-            className="shrink-0"
-            aria-hidden="true"
-            initial={false}
-            animate={
-              vertical
-                ? { width: hovered ? 10 : 0, height: 1 }
-                : { width: 1, height: hovered ? 10 : 0 }
-            }
-            transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
-          />
-
+          {/* Clips a box laid out at the open size, anchored to the screen
+              edge, so opening reveals the controls without reflowing. */}
           <motion.div
             className={cn(
-              "flex shrink-0 items-center justify-center overflow-hidden",
-              vertical ? "h-full" : "w-full"
+              "flex shrink-0 overflow-hidden bg-card text-foreground",
+              FLOATING_SHADOW,
+              vertical ? "flex-row items-center" : "flex-col items-center",
+              edge === "bottom" && "justify-end",
+              edge === "top" && "justify-start",
+              edge === "left" && "justify-start",
+              edge === "right" && "justify-end"
             )}
             initial={false}
             animate={{
-              width: vertical
-                ? hovered
-                  ? 20
-                  : 0
-                : pillSize.open.width,
-              height: vertical
-                ? openHeight
-                : hovered
-                  ? 28
-                  : 0,
+              width: hovered ? openSize.width : closedSize.width,
+              height: hovered ? openSize.height : closedSize.height,
+              borderRadius: hovered ? 20 : STATUS_THICKNESS / 2,
             }}
-            transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
+            transition={controlTransition}
           >
             <div
               className={cn(
-                "flex shrink-0 items-center justify-center gap-1",
-                vertical ? "flex-col" : "flex-row py-1"
+                "flex shrink-0 items-center",
+                edge === "bottom" && "flex-col-reverse",
+                edge === "top" && "flex-col",
+                edge === "left" && "flex-row",
+                edge === "right" && "flex-row-reverse"
               )}
+              style={{
+                width: openSize.width,
+                height: openSize.height,
+                gap: TRACK_GAP,
+              }}
             >
-              {showCatchUp ? (
+              <PillStatus
+                recording={recording}
+                vertical={vertical}
+                measureRef={statusRef}
+                onPointerDown={onCapsulePointerDown}
+                onPointerMove={onCapsulePointerMove}
+                onPointerUp={onCapsulePointerUp}
+              />
+
+              <div
+                className={cn(
+                  "flex shrink-0 items-center justify-center gap-1",
+                  vertical ? "flex-col" : "flex-row"
+                )}
+                style={
+                  vertical
+                    ? { width: CONTROLS_TRACK }
+                    : { height: CONTROLS_TRACK }
+                }
+              >
+                {showCatchUp ? (
+                  <PillControl
+                    index={0}
+                    open={hovered}
+                    reduceMotion={reduceMotion}
+                    fromBelow={!vertical}
+                    title="What you missed"
+                    ariaLabel="What you missed"
+                    onClick={() => {
+                      void handleCatchUp();
+                    }}
+                  >
+                    <HugeiconsIcon icon={BubbleChatQuestionIcon} className="h-3 w-3" />
+                  </PillControl>
+                ) : null}
                 <PillControl
-                  index={0}
+                  index={showCatchUp ? 1 : 0}
                   open={hovered}
                   reduceMotion={reduceMotion}
                   fromBelow={!vertical}
-                  title="What you missed"
-                  ariaLabel="What you missed"
-                  onClick={() => {
-                    void handleCatchUp();
-                  }}
+                  title={isPaused ? "Resume recording" : "Pause recording"}
+                  onClick={handlePauseResume}
+                  disabled={chromeBusy || recording.status === "starting"}
                 >
-                  <HugeiconsIcon icon={BubbleChatQuestionIcon} className="h-3 w-3" />
+                  {isPaused ? (
+                    <HugeiconsIcon icon={PlayIcon} className="h-3 w-3" weight="fill" />
+                  ) : (
+                    <HugeiconsIcon icon={PauseIcon} className="h-3 w-3" weight="fill" />
+                  )}
                 </PillControl>
-              ) : null}
-              <PillControl
-                index={showCatchUp ? 1 : 0}
-                open={hovered}
-                reduceMotion={reduceMotion}
-                fromBelow={!vertical}
-                title={isPaused ? "Resume recording" : "Pause recording"}
-                onClick={handlePauseResume}
-                disabled={chromeBusy || recording?.status === "starting"}
-              >
-                {isPaused ? (
-                  <HugeiconsIcon icon={PlayIcon} className="h-3 w-3" weight="fill" />
-                ) : (
-                  <HugeiconsIcon icon={PauseIcon} className="h-3 w-3" weight="fill" />
-                )}
-              </PillControl>
-              <PillControl
-                index={showCatchUp ? 2 : 1}
-                open={hovered}
-                reduceMotion={reduceMotion}
-                fromBelow={!vertical}
-                className="text-red-400 hover:text-red-300"
-                title="Stop recording"
-                onClick={handleStop}
-                disabled={chromeBusy}
-              >
-                <HugeiconsIcon icon={StopIcon} className="h-3 w-3" weight="fill" />
-              </PillControl>
-              <PillControl
-                index={showCatchUp ? 3 : 2}
-                open={hovered}
-                reduceMotion={reduceMotion}
-                fromBelow={!vertical}
-                title="Hide pill for this recording"
-                ariaLabel="Hide pill for this recording"
-                onClick={handleDismissPill}
-              >
-                <HugeiconsIcon icon={Cancel01Icon} className="h-2.5 w-2.5" weight="bold" />
-              </PillControl>
+                <PillControl
+                  index={showCatchUp ? 2 : 1}
+                  open={hovered}
+                  reduceMotion={reduceMotion}
+                  fromBelow={!vertical}
+                  className="text-recording hover:bg-recording/15 hover:text-recording"
+                  title="Stop recording"
+                  onClick={handleStop}
+                  disabled={chromeBusy}
+                >
+                  <HugeiconsIcon icon={StopIcon} className="h-3 w-3" weight="fill" />
+                </PillControl>
+                <PillControl
+                  index={showCatchUp ? 3 : 2}
+                  open={hovered}
+                  reduceMotion={reduceMotion}
+                  fromBelow={!vertical}
+                  title="Hide pill for this recording"
+                  ariaLabel="Hide pill for this recording"
+                  onClick={handleDismissPill}
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} className="h-2.5 w-2.5" weight="bold" />
+                </PillControl>
+              </div>
             </div>
           </motion.div>
-        </motion.div>
 
-        <AnimatePresence>
-          {cue ? (
-            <motion.div
-              key={cue.id}
-              className="max-w-[280px] whitespace-normal rounded-[22px] bg-[#111] px-4 py-2.5 text-white"
-              role="status"
-              aria-live="polite"
-              aria-label={cueStatusLabel(cue)}
-              initial={
-                reduceMotion
-                  ? false
-                  : {
-                      opacity: 0,
-                      filter: "blur(6px)",
-                      scale: 0.94,
-                      ...(edge === "left"
-                        ? { x: -8 }
-                        : edge === "right"
-                          ? { x: 8 }
-                          : edge === "top"
-                            ? { y: -8 }
-                            : { y: 8 }),
-                    }
-              }
-              animate={{ opacity: 1, filter: "blur(0px)", scale: 1, x: 0, y: 0 }}
-              exit={
-                reduceMotion
-                  ? undefined
-                  : { opacity: 0, filter: "blur(4px)", scale: 0.97 }
-              }
-              transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
-            >
-              <LiveCueBody
-                cue={cue}
-                feedback={feedback}
-                isSubmitting={cueBusy}
-                onDispatch={() => {
-                  void handleDispatch();
-                }}
-                onDismiss={() => {
-                  void handleDismissCue();
-                }}
-              />
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+          <AnimatePresence>
+            {cue ? (
+              <motion.div
+                key={cue.id}
+                className={cn(
+                  "max-w-[280px] whitespace-normal rounded-[22px] bg-card px-4 py-2.5 text-foreground",
+                  FLOATING_SHADOW
+                )}
+                role="status"
+                aria-live="polite"
+                aria-label={cueStatusLabel(cue)}
+                initial={
+                  reduceMotion
+                    ? false
+                    : {
+                        opacity: 0,
+                        filter: "blur(6px)",
+                        scale: 0.94,
+                        ...(edge === "left"
+                          ? { x: -8 }
+                          : edge === "right"
+                            ? { x: 8 }
+                            : edge === "top"
+                              ? { y: -8 }
+                              : { y: 8 }),
+                      }
+                }
+                animate={{ opacity: 1, filter: "blur(0px)", scale: 1, x: 0, y: 0 }}
+                exit={
+                  reduceMotion
+                    ? undefined
+                    : { opacity: 0, filter: "blur(4px)", scale: 0.97 }
+                }
+                transition={controlTransition}
+              >
+                <LiveCueBody
+                  cue={cue}
+                  feedback={feedback}
+                  isSubmitting={cueBusy}
+                  onDispatch={() => {
+                    void handleDispatch();
+                  }}
+                  onDismiss={() => {
+                    void handleDismissCue();
+                  }}
+                />
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </div>
       </div>
     </div>
   );
@@ -706,25 +797,26 @@ function LiveCueBody({
   const kindDisplay = cue.action
     ? KIND_DISPLAY[cue.action.proposal.kind]
     : null;
-  const tone = cue.action ? INTENT_TONE[cue.action.intent] : null;
   const lines = (cue.lines ?? []).filter(Boolean);
   const extra = [quote, ...lines, cue.footnote].filter(Boolean);
 
   return (
     <div className="flex flex-col items-center gap-1.5 text-center">
-      <p className="line-clamp-2 text-[13px] font-medium leading-snug text-white">
+      <p className="line-clamp-2 text-small font-medium leading-snug text-foreground">
         {cue.title}
       </p>
       {extra.length > 0 ? (
-        <p className="line-clamp-2 text-[11px] leading-snug text-white/55">
+        <p className="line-clamp-2 text-caption leading-snug text-muted-foreground">
           {extra[0]}
         </p>
       ) : null}
       {feedback ? (
         <p
           className={cn(
-            "text-[10px]",
-            feedback.tone === "error" ? "text-red-400" : "text-emerald-400"
+            "text-micro",
+            feedback.tone === "error"
+              ? "text-[var(--tone-rose)]"
+              : "text-[var(--tone-mint)]"
           )}
         >
           {feedback.message}
@@ -736,10 +828,7 @@ function LiveCueBody({
             <button
               type="button"
               className={cn(
-                "ui-button ui-focus-target inline-flex h-6 items-center rounded-full border px-2.5 text-[11px] font-semibold text-white disabled:opacity-70",
-                tone
-                  ? "border-white/20 bg-white/10 hover:bg-white/15"
-                  : "border-white/20 bg-white/10 hover:bg-white/15",
+                "ui-button ui-focus-target inline-flex h-6 items-center rounded-full border border-foreground/20 bg-foreground/10 px-2.5 text-caption font-semibold text-foreground hover:bg-foreground/15 disabled:opacity-70",
                 kindDisplay?.buttonClass
               )}
               onClick={onDispatch}
@@ -750,7 +839,7 @@ function LiveCueBody({
           ) : null}
           <button
             type="button"
-            className="ui-button ui-focus-target inline-flex h-6 items-center rounded-full border border-white/15 bg-transparent px-2.5 text-[11px] font-medium text-white/80 hover:bg-white/10"
+            className="ui-button ui-focus-target inline-flex h-6 items-center rounded-full border border-foreground/15 bg-transparent px-2.5 text-caption font-medium text-foreground/80 hover:bg-foreground/10"
             onClick={onDismiss}
             disabled={isSubmitting}
           >

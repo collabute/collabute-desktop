@@ -53,7 +53,7 @@ export function SidebarVersionFooter({
       type="button"
       onClick={onClick}
       className={cn(
-        "group relative flex items-center rounded-md text-[12px] sidebar-row-hover",
+        "group relative flex items-center rounded-md text-meta sidebar-row-hover",
         isCompact ? "justify-center p-2" : "w-full gap-2 px-3 py-1.5",
         isActive && "sidebar-glass-active"
       )}

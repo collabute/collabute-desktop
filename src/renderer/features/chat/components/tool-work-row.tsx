@@ -1,17 +1,17 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useState } from "react";
+import { cn } from "@renderer/lib/utils";
 import { getToolIcon, getToolLabel } from "./artifacts/types";
+import { ChatSpinner } from "./chat-card";
 import { formatToolArgsPreview } from "../lib/chat-tool-parts";
 import type { ToolWorkCall, ToolWorkGroup } from "../lib/tool-work-group";
 
 function DetailBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="space-y-1.5">
-      <span className="font-mono text-[11px] leading-4 uppercase tracking-[0.08em] text-muted-foreground">
-        {label}
-      </span>
-      <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-xl border border-border/70 bg-background p-3 font-mono text-[12px] leading-[18px] text-muted-foreground">
+    <div className="space-y-1">
+      <span className="text-xs leading-4 text-chat-faint">{label}</span>
+      <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-chat-inset px-2.5 py-2 font-mono text-xs leading-5 text-muted-foreground">
         {value}
       </pre>
     </div>
@@ -23,9 +23,9 @@ function WorkCallDetails({ call }: { call: ToolWorkCall }) {
   const output = call.resultPreview ?? null;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {call.error ? (
-        <pre className="whitespace-pre-wrap rounded-xl border border-destructive/20 bg-destructive/10 p-3 font-mono text-[12px] leading-[18px] text-destructive">
+        <pre className="whitespace-pre-wrap rounded-lg bg-destructive/10 px-2.5 py-2 font-mono text-xs leading-5 text-destructive">
           {call.error}
         </pre>
       ) : null}
@@ -34,10 +34,15 @@ function WorkCallDetails({ call }: { call: ToolWorkCall }) {
         <DetailBlock label="Output" value={output} />
       ) : null}
       {!input && !output && !call.error ? (
-        <p className="text-[12px] leading-4 text-muted-foreground">No details</p>
+        <p className="text-xs text-chat-faint">No details</p>
       ) : null}
     </div>
   );
+}
+
+function ToolIcon({ toolName, className }: { toolName: string; className?: string }) {
+  const { icon: Icon } = getToolIcon(toolName);
+  return <Icon className={cn("shrink-0 text-chat-faint", className)} />;
 }
 
 function NestedWorkCallRow({
@@ -50,7 +55,6 @@ function NestedWorkCallRow({
   onToggle: (key: string) => void;
 }) {
   const key = `call-${call.toolCallId}`;
-  const { icon: Icon } = getToolIcon(call.toolName);
   const state = call.status === "active" ? "active" : call.status;
 
   return (
@@ -58,23 +62,27 @@ function NestedWorkCallRow({
       <button
         type="button"
         onClick={() => onToggle(key)}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-1.5 py-1 text-left text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:text-foreground focus-visible:outline-none active:scale-[0.995]"
+        className="group/call flex w-full cursor-pointer items-center gap-2 rounded-md py-0.5 text-left text-small leading-5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         aria-expanded={open}
       >
-        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center">
-          <Icon className="h-[15px] w-[15px] text-muted-foreground" />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[14px] leading-5 tracking-[-0.25px]">
-          {getToolLabel(call.toolName, state)}
-        </span>
+        {call.status === "active" ? (
+          <ChatSpinner className="size-3" />
+        ) : call.status === "error" ? (
+          <HugeiconsIcon icon={AlertCircleIcon} className="size-3.5 shrink-0 text-destructive" />
+        ) : (
+          <ToolIcon toolName={call.toolName} className="size-3.5" />
+        )}
+        <span className="min-w-0 flex-1 truncate">{getToolLabel(call.toolName, state)}</span>
         <HugeiconsIcon
           icon={ArrowRight01Icon}
-          size={13}
-          className={`flex-shrink-0 text-muted-foreground/70 transition-transform duration-150 ease-out ${open ? "rotate-90" : ""}`}
+          className={cn(
+            "size-3 shrink-0 text-chat-faint opacity-0 transition-[transform,opacity] duration-150 ease-out group-hover/call:opacity-100 group-focus-visible/call:opacity-100",
+            open && "rotate-90 opacity-100"
+          )}
         />
       </button>
       {open ? (
-        <div className="ml-8 mt-1 rounded-2xl border border-border/70 bg-muted/45 p-3">
+        <div className="mb-2 ml-5 mt-1">
           <WorkCallDetails call={call} />
         </div>
       ) : null}
@@ -82,10 +90,14 @@ function NestedWorkCallRow({
   );
 }
 
+/**
+ * One quiet line above the answer that summarises the agent's tool work and
+ * expands into the individual steps.
+ */
 export function ToolWorkRow({ group }: { group: ToolWorkGroup }) {
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const open = expandedKeys.has(group.key);
-  const { icon: Icon } = getToolIcon(group.iconToolName);
+  const running = group.calls.some((call) => call.status === "active");
 
   const onToggle = useCallback((key: string) => {
     setExpandedKeys((current) => {
@@ -97,54 +109,58 @@ export function ToolWorkRow({ group }: { group: ToolWorkGroup }) {
   }, []);
 
   return (
-    <div className="group -ml-0.5" data-slot="tool-work-row">
+    <div className="min-w-0" data-slot="tool-work-row">
       <button
         type="button"
         onClick={() => onToggle(group.key)}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-1.5 py-1 text-left text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:text-foreground focus-visible:outline-none active:scale-[0.995]"
+        className="-ml-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-small leading-5 text-chat-faint transition-colors duration-150 ease-out hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         aria-expanded={open}
       >
-        <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center">
-          <Icon className="h-[15px] w-[15px] text-muted-foreground" />
+        {running ? (
+          <ChatSpinner className="size-3" />
+        ) : (
+          <ToolIcon toolName={group.iconToolName} className="size-3.5" />
+        )}
+        <span className={cn("min-w-0 truncate", running && "thinking-shimmer")}>
+          {group.label}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-center gap-2 text-[14px] leading-5 tracking-[-0.25px]">
-            <span className="min-w-0 truncate">{group.label}</span>
-            {group.hasError ? (
-              <span className="flex-shrink-0 rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.04em] text-destructive">
-                Error
-              </span>
-            ) : null}
-            <HugeiconsIcon
-              icon={ArrowRight01Icon}
-              size={13}
-              className={`flex-shrink-0 text-muted-foreground/70 transition-transform duration-150 ease-out ${open ? "rotate-90" : ""}`}
-            />
+        {group.calls.length > 1 ? (
+          <span className="shrink-0">· {group.calls.length} steps</span>
+        ) : null}
+        {group.hasError ? (
+          <span className="inline-flex shrink-0 items-center gap-1 text-destructive">
+            <HugeiconsIcon icon={AlertCircleIcon} className="size-3.5" />
+            Error
           </span>
-          {group.detailLines.length > 0 ? (
-            <span className="mt-1 block truncate font-mono text-[12px] leading-4 text-muted-foreground/70">
-              {group.detailLines.join(" · ")}
-            </span>
-          ) : null}
-        </span>
+        ) : null}
+        <HugeiconsIcon
+          icon={ArrowRight01Icon}
+          className={cn(
+            "size-3.5 shrink-0 transition-transform duration-200 ease-out",
+            open && "rotate-90"
+          )}
+        />
       </button>
       {open ? (
-        group.calls.length === 1 ? (
-          <div className="ml-8 mt-1 space-y-3 rounded-2xl border border-border/70 bg-muted/45 p-3">
+        <div className="ml-[5px] mt-1.5 space-y-1 border-l border-border pl-3.5">
+          {group.detailLines.length > 0 ? (
+            <p className="truncate text-xs leading-4 text-chat-faint">
+              {group.detailLines.join(" · ")}
+            </p>
+          ) : null}
+          {group.calls.length === 1 ? (
             <WorkCallDetails call={group.calls[0]} />
-          </div>
-        ) : (
-          <div className="ml-8 mt-1 space-y-1">
-            {group.calls.map((call) => (
+          ) : (
+            group.calls.map((call) => (
               <NestedWorkCallRow
                 key={call.toolCallId}
                 call={call}
                 open={expandedKeys.has(`call-${call.toolCallId}`)}
                 onToggle={onToggle}
               />
-            ))}
-          </div>
-        )
+            ))
+          )}
+        </div>
       ) : null}
     </div>
   );

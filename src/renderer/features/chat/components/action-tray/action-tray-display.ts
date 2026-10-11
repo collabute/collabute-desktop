@@ -8,6 +8,7 @@ import type {
   TaskPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
 import { formatScheduleSpec } from "@renderer/features/schedules/lib/schedule-display";
+import { getTaskActionProvider } from "@renderer/features/tasks/lib/task-provider-display";
 
 export interface ReviewArtifactPresentation {
   title: string;
@@ -34,6 +35,15 @@ function formatCalendarRange(start?: string, end?: string): string {
   } catch {
     return start;
   }
+}
+
+function taskBadge(
+  providerType: string | undefined,
+  noun: "task" | "tasks"
+): string {
+  const name = getTaskActionProvider(providerType).name;
+  if (name) return `${name} ${noun}`;
+  return noun === "task" ? "Task" : "Tasks";
 }
 
 export function getReviewArtifactPresentation(
@@ -72,7 +82,7 @@ export function getReviewArtifactPresentation(
       return {
         title,
         description: parts.join(" · "),
-        badge: "Linear task",
+        badge: taskBadge(data.providerType, "task"),
       };
     }
     case "bulk_task_preview": {
@@ -87,7 +97,7 @@ export function getReviewArtifactPresentation(
           data.action === "update"
             ? `${data.count} task updates`
             : `${data.count} new tasks`,
-        badge: "Linear tasks",
+        badge: taskBadge(data.providerType, "tasks"),
       };
     }
     case "calendar_event_preview": {

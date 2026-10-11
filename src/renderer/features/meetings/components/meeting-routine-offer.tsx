@@ -31,8 +31,8 @@ export function MeetingRoutineOffer({
   return (
     <section className="rounded-xl border border-border/60 bg-card/20 px-4 py-3.5">
       <div className="space-y-1">
-        <p className="text-[13px] font-medium text-foreground">{routine.name}</p>
-        <p className="text-[12px] leading-relaxed text-muted-foreground">
+        <p className="text-small font-medium text-foreground">{routine.name}</p>
+        <p className="text-meta leading-relaxed text-muted-foreground">
           {routine.job}
         </p>
       </div>
@@ -50,7 +50,7 @@ export function MeetingRoutineOffer({
           streaming={preview.status === "running"}
         />
       ) : preview.status === "running" ? (
-        <p className="mt-3 text-[12px] text-muted-foreground">
+        <p className="mt-3 text-meta text-muted-foreground">
           Reading last notes and open work…
         </p>
       ) : null}

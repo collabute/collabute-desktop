@@ -556,8 +556,8 @@ export function EnhancedChatInput({
         return;
       }
 
+      // Shift+Enter inserts a newline (default textarea behavior).
       if (e.key === "Enter" && e.shiftKey) {
-        e.preventDefault();
         return;
       }
 
@@ -719,6 +719,14 @@ export function EnhancedChatInput({
     onSyncOverlayScroll();
   }, [onSyncOverlayScroll]);
 
+  // Grow with the message up to 200px, then scroll.
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
+  }, [displayValue]);
+
   // Focus input on mount
   useEffect(() => {
     textareaRef.current?.focus();
@@ -868,49 +876,16 @@ export function EnhancedChatInput({
             )}
             <motion.div
               className={cn(
-                "relative flex min-w-0 flex-col overflow-hidden rounded-[24px] border border-border bg-card shadow-sm",
+                "relative flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-chat",
                 "transition-[border-color,box-shadow] duration-150",
-                "focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15",
+                "focus-within:border-chat-border-strong focus-within:ring-[3px] focus-within:ring-accent/14",
                 isDragActive && showAttachments && "border-accent/60"
               )}
               transition={{ duration: 0.15 }}
             >
-          {/* Main input row */}
-          <div className="flex items-center gap-1.5 px-2 py-2">
-            {/* Attachment button */}
-            {showAttachments && (
-              <button
-                type="button"
-                onClick={() => documentsEnabled ? setAttachmentMenuOpen(!attachmentMenuOpen) : handleAttachmentClick()}
-                disabled={inputBlocked || attachments.length >= 5}
-                className={cn(
-                  "p-1 rounded-full transition-colors shrink-0",
-                  "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-                  "disabled:opacity-40 disabled:cursor-not-allowed"
-                )}
-                aria-label="Add files or documents"
-                title="Attach file"
-              >
-                <HugeiconsIcon
-                  icon={PlusSignIcon}
-                  size={18}
-                  weight="regular"
-                />
-              </button>
-            )}
-
-            {/* Hidden file input */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={documentsEnabled ? ["image/*", "audio/*", ...(documentCapabilities.data?.extensions ?? [])].join(",") : "image/*,application/pdf,.doc,.docx,.txt,.md,audio/*"}
-              onChange={handleFileSelect}
-              className="hidden"
-            />
-
+          {/* Message field */}
             {/* Textarea */}
-            <div className="relative min-w-0 flex-1 overflow-hidden">
+            <div className="relative min-w-0 overflow-hidden">
               <IntegrationMentionInlineOverlay
                 value={displayValue}
                 mentions={mentionComposer.integrationMentions}
@@ -918,8 +893,7 @@ export function EnhancedChatInput({
                 active={inlineMentionOverlayActive}
                 scrollTop={mentionOverlayScroll.top}
                 scrollLeft={mentionOverlayScroll.left}
-                singleLine
-                className="px-0 py-1 text-sm leading-relaxed"
+                className="px-3.5 pb-1.5 pt-3 text-sm leading-[22px]"
               />
               <textarea
                 data-chat-composer
@@ -927,7 +901,7 @@ export function EnhancedChatInput({
                 ref={textareaRef}
                 value={displayValue}
                 onChange={(e) => {
-                  const nextValue = e.target.value.replace(/\r?\n/g, " ");
+                  const nextValue = e.target.value;
                   setInput(nextValue);
                   mentionComposer.updateTrigger(
                     nextValue,
@@ -944,10 +918,10 @@ export function EnhancedChatInput({
                 readOnly={speechReadOnly}
                 rows={1}
                 className={cn(
-                  "block w-full resize-none bg-transparent px-0 py-1 text-sm leading-relaxed",
-                  "text-foreground placeholder:text-muted-foreground",
+                  "block w-full resize-none bg-transparent px-3.5 pb-1.5 pt-3 text-sm leading-[22px]",
+                  "text-foreground placeholder:text-chat-faint",
                   "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-                  "h-8 min-h-8 max-h-8 overflow-x-auto overflow-y-hidden whitespace-nowrap transition-colors",
+                  "min-h-[46px] max-h-[200px] overflow-y-auto transition-colors",
                   inlineMentionOverlayActive &&
                     "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30",
                   showOverlay &&
@@ -964,6 +938,41 @@ export function EnhancedChatInput({
               )}
             </div>
 
+          {/* Toolbar */}
+          <div className="flex items-center gap-0.5 px-2 pb-2 pt-1">
+            {/* Attachment button */}
+            {showAttachments && (
+              <button
+                type="button"
+                onClick={() => documentsEnabled ? setAttachmentMenuOpen(!attachmentMenuOpen) : handleAttachmentClick()}
+                disabled={inputBlocked || attachments.length >= 5}
+                className={cn(
+                  "grid size-8 shrink-0 place-items-center rounded-lg transition-colors",
+                  "text-chat-faint hover:bg-chat-raised hover:text-foreground",
+                  "disabled:cursor-not-allowed disabled:opacity-40"
+                )}
+                aria-label="Add files or documents"
+                title="Attach file"
+              >
+                <HugeiconsIcon
+                  icon={PlusSignIcon}
+                  size={16}
+                  weight="regular"
+                />
+              </button>
+            )}
+
+            {/* Hidden file input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={documentsEnabled ? ["image/*", "audio/*", ...(documentCapabilities.data?.extensions ?? [])].join(",") : "image/*,application/pdf,.doc,.docx,.txt,.md,audio/*"}
+              onChange={handleFileSelect}
+              className="hidden"
+            />
+
+            <div className="flex-1" />
             {/* Action button — mic while dictating; else STT when empty, submit when typed */}
             <InputActionSlot
               showSubmit={
@@ -999,14 +1008,16 @@ export function EnhancedChatInput({
 
         {/* Footer row - floating hints below the input card */}
         {showFooterHints ? (
-        <div className="mt-2 flex items-center justify-between gap-4 px-1.5 text-xs text-muted-foreground">
+        <div className="mt-2 flex items-center justify-between gap-4 px-1.5 text-xs text-chat-faint">
           <div className="flex min-w-0 items-center gap-4">
             {showCommands && !isCommandMode && (
               <span className="flex items-center gap-1.5">
-                <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
                   /
                 </kbd>
                 <span>for commands</span>
+                <span aria-hidden="true">·</span>
+                <span>Shift + Enter for a new line</span>
               </span>
             )}
             {isCommandMode && suggestions.length > 0 && (
@@ -1017,11 +1028,11 @@ export function EnhancedChatInput({
             )}
             {showRecording && onStartRecording && !isCommandMode && (
               <span className="flex items-center gap-1.5">
-                <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
                   ⌃
                 </kbd>
                 <span>+</span>
-                <kbd className="px-1.5 py-0.5 bg-muted/60 rounded text-[10px] font-medium">
+                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
                   R
                 </kbd>
                 <span>to record</span>
@@ -1030,7 +1041,7 @@ export function EnhancedChatInput({
           </div>
           <span
             className={cn(
-              "min-w-0 truncate text-[10px]",
+              "min-w-0 truncate text-micro",
               speechState.status === "listening" && "text-accent"
             )}
           >
@@ -1060,7 +1071,7 @@ export function EnhancedChatInput({
             ) : (
               speechFeedback ||
               (isCommandMode
-                ? "↑↓ navigate • Enter select • Esc cancel"
+                ? "↑↓ navigate · Enter select · Esc cancel"
                 : "\u00A0")
             )}
           </span>
@@ -1083,18 +1094,18 @@ function PastedTextPreview({
   onRestore,
 }: PastedTextPreviewProps) {
   return (
-    <div className="flex min-w-0 max-w-full items-center gap-3 rounded-2xl border border-border bg-muted/40 p-2 pr-2.5 sm:w-[28rem]">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-background text-muted-foreground shadow-sm">
+    <div className="flex min-w-0 max-w-full items-center gap-2.5 rounded-[10px] border border-border bg-chat-inset p-1.5 pr-2 sm:w-[24rem]">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-chat-raised text-muted-foreground">
         <HugeiconsIcon icon={ScanIcon} size={24} weight="regular" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-foreground">
+        <p className="truncate text-small font-medium leading-5 text-foreground">
           {pastedText.label}
         </p>
         <button
           type="button"
           onClick={onRestore}
-          className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground underline decoration-muted-foreground/70 underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          className="inline-flex items-center gap-1 text-xs leading-4 text-chat-faint transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           Show in text field
           <HugeiconsIcon
@@ -1108,7 +1119,7 @@ function PastedTextPreview({
       <button
         type="button"
         onClick={onRemove}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-chat-faint transition-colors hover:bg-chat-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         aria-label={`Remove pasted text: ${pastedText.label}`}
         title="Remove pasted text"
       >
@@ -1274,12 +1285,12 @@ function SpeechInputButton({
         isError ? { duration: 0.28 } : { duration: 0.18, ease: "easeOut" }
       }
       className={cn(
-        "relative flex h-8 w-8 items-center justify-center rounded-full transition-colors shrink-0",
+        "relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors shrink-0",
         disabled
-          ? "cursor-not-allowed text-muted-foreground/50"
+          ? "cursor-not-allowed text-chat-faint/50"
           : isListening
-            ? "bg-accent/15 text-accent"
-            : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+            ? "bg-accent/12 text-accent"
+            : "text-chat-faint hover:bg-chat-raised hover:text-foreground"
       )}
       aria-label="Speech to text"
       title={disabled ? disabledReason : "Speech to text"}
@@ -1287,7 +1298,7 @@ function SpeechInputButton({
       <AnimatePresence>
         {isListening && (
           <motion.span
-            className="absolute inset-0 rounded-full border border-accent/30"
+            className="absolute inset-0 rounded-lg border border-accent/30"
             initial={{ opacity: 0.3, scale: 0.9 }}
             animate={{ opacity: [0.25, 0.7, 0.25], scale: [0.9, 1.12, 0.9] }}
             exit={{ opacity: 0, scale: 0.9 }}
@@ -1340,8 +1351,8 @@ function DictationOverlay({
       ref={overlayRef}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-0 overflow-x-auto overflow-y-hidden px-0 py-1 text-sm leading-relaxed",
-        "whitespace-nowrap text-foreground"
+        "pointer-events-none absolute inset-0 overflow-hidden px-3.5 pb-1.5 pt-3 text-sm leading-[22px]",
+        "whitespace-pre-wrap break-words text-foreground"
       )}
     >
       {!hasText ? (
@@ -1402,7 +1413,7 @@ function SubmitButton({
         onClick={onStop}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive transition-colors hover:bg-destructive/20"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-chat-raised text-foreground transition-colors hover:bg-chat-raised/70"
         aria-label="Stop generating"
         title="Stop generating"
       >
@@ -1418,10 +1429,10 @@ function SubmitButton({
       whileHover={disabled ? {} : { scale: 1.1 }}
       whileTap={disabled ? {} : { scale: 0.9 }}
       className={cn(
-        "flex h-8 w-8 items-center justify-center rounded-full transition-colors shrink-0",
+        "flex h-8 w-8 items-center justify-center rounded-lg transition-[background-color,opacity] shrink-0",
         disabled
-          ? "cursor-not-allowed text-muted-foreground"
-          : "bg-accent text-accent-foreground hover:bg-accent/90"
+          ? "cursor-not-allowed bg-foreground text-background opacity-25"
+          : "bg-foreground text-background hover:bg-foreground/85"
       )}
       aria-label="Send message"
     >
@@ -1483,28 +1494,28 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
   };
 
   return (
-    <div className="flex items-center gap-2 rounded-[var(--radius)] border border-border bg-muted/50 px-2 py-1.5 text-xs">
+    <div className="flex h-12 items-center gap-2.5 rounded-[10px] border border-border bg-chat-inset pl-1.5 pr-1.5 text-xs">
       {isImage && preview ? (
         <img
           src={preview}
           alt={file.name}
-          className="h-8 w-8 rounded object-cover"
+          className="h-9 w-9 rounded-lg object-cover"
         />
       ) : (
-        <div className="flex h-8 w-8 items-center justify-center rounded bg-muted">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-chat-raised text-muted-foreground">
           <HugeiconsIcon icon={Attachment01Icon} size={16} weight="regular" />
         </div>
       )}
       <div className="flex flex-col min-w-0">
-        <span className="truncate font-medium">{file.name}</span>
-        <span className="text-muted-foreground">
+        <span className="truncate text-small font-medium leading-5">{file.name}</span>
+        <span className="text-xs leading-4 text-chat-faint">
           {formatFileSize(file.size)}
         </span>
       </div>
       <button
         type="button"
         onClick={onRemove}
-        className="ml-1 rounded p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        className="ml-1 grid size-6 place-items-center rounded-md text-chat-faint transition-colors hover:bg-chat-raised hover:text-foreground"
         aria-label="Remove attachment"
       >
         <HugeiconsIcon icon={Cancel01Icon} size={14} weight="bold" />

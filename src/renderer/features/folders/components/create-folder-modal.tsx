@@ -16,6 +16,8 @@ import { Input } from "@renderer/components/ui/input";
 import { useCreateFolder } from "@renderer/features/folders/hooks/use-folder-queries";
 import {
   FOLDER_COLORS,
+  folderColorName,
+  folderDisplayColor,
   DEFAULT_FOLDER_COLOR,
   type FolderColor,
 } from "@renderer/features/folders/lib/folder-colors";
@@ -175,8 +177,8 @@ export function CreateFolderModal({
                       w-7 h-7 rounded-lg transition-all duration-150
                       ${color === c ? "ring-2 ring-offset-2 ring-offset-background ring-foreground/30" : "hover:opacity-90"}
                     `}
-                      style={{ backgroundColor: c }}
-                      aria-label={`Select color ${c}`}
+                      style={{ backgroundColor: folderDisplayColor(c) }}
+                      aria-label={`${folderColorName(c)} folder color`}
                       aria-pressed={color === c}
                     />
                   ))}

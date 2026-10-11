@@ -15,38 +15,14 @@ const STATUS_ORDER: NormalizedTaskStatus[] = [
 
 const STATUS_GROUP_CONFIG: Record<
   NormalizedTaskStatus,
-  { label: string; dotColor: string; textColor: string }
+  { label: string; dotColor: string }
 > = {
-  IN_PROGRESS: {
-    label: "In Progress",
-    dotColor: "bg-amber-400",
-    textColor: "text-amber-400",
-  },
-  IN_REVIEW: {
-    label: "In Review",
-    dotColor: "bg-purple-400",
-    textColor: "text-purple-400",
-  },
-  TODO: {
-    label: "To Do",
-    dotColor: "bg-blue-400",
-    textColor: "text-blue-400",
-  },
-  BACKLOG: {
-    label: "Backlog",
-    dotColor: "bg-muted-foreground",
-    textColor: "text-muted-foreground",
-  },
-  DONE: {
-    label: "Done",
-    dotColor: "bg-green-400",
-    textColor: "text-green-400",
-  },
-  CANCELLED: {
-    label: "Cancelled",
-    dotColor: "bg-red-400",
-    textColor: "text-red-400",
-  },
+  IN_PROGRESS: { label: "In progress", dotColor: "bg-[var(--tone-sand)]" },
+  IN_REVIEW: { label: "In review", dotColor: "bg-[var(--tone-lilac)]" },
+  TODO: { label: "To do", dotColor: "bg-[var(--tone-sky)]" },
+  BACKLOG: { label: "Backlog", dotColor: "bg-muted-foreground/60" },
+  DONE: { label: "Done", dotColor: "bg-[var(--tone-mint)]" },
+  CANCELLED: { label: "Cancelled", dotColor: "bg-[var(--tone-rose)]" },
 };
 
 interface GroupedTaskListProps {
@@ -75,7 +51,7 @@ export function GroupedTaskList({
   onSettingsClick,
 }: GroupedTaskListProps) {
   return (
-    <>
+    <div className="space-y-6">
       {STATUS_ORDER.map((status) => {
         const tasks = groupedTasks.get(status);
         if (!tasks?.length) return null;
@@ -84,48 +60,47 @@ export function GroupedTaskList({
         const isCollapsed = collapsedGroups.has(status);
 
         return (
-          <div key={status} className="space-y-3">
+          <section key={status} aria-label={config.label}>
             <button
               type="button"
               onClick={() => onToggleGroup(status)}
-              className="flex w-full items-center gap-2 pb-1 pt-3 cursor-pointer select-none"
+              className="group mb-2.5 flex w-full cursor-pointer select-none items-center gap-2.5 px-1 pt-2 outline-none"
               aria-expanded={!isCollapsed}
             >
               <span
                 className={cn(
-                  "h-2 w-2 shrink-0 rounded-full",
+                  "size-1.5 shrink-0 rounded-full",
                   config.dotColor
                 )}
+                aria-hidden="true"
               />
-              <span
-                className={cn(
-                  "text-sm font-semibold uppercase tracking-wider",
-                  config.textColor
-                )}
-              >
+              <span className="text-eyebrow text-foreground">
                 {config.label}
               </span>
-              <span className="text-xs text-muted-foreground">
-                ({tasks.length})
+              <span className="font-mono text-caption text-muted-foreground">
+                {tasks.length}
               </span>
               <HugeiconsIcon
                 icon={isCollapsed ? ArrowDown01Icon : ArrowUp01Icon}
                 size={12}
-                className="ml-auto text-muted-foreground"
+                className="ml-auto text-muted-foreground transition-colors group-hover:text-foreground"
               />
             </button>
-            {!isCollapsed &&
-              tasks.map((task) => (
-                <ExternalTaskCard
-                  key={task.id}
-                  task={task}
-                  onClick={() => onSelectTask?.(task.id)}
-                  onSettingsClick={onSettingsClick}
-                />
-              ))}
-          </div>
+            {!isCollapsed ? (
+              <div className="overflow-hidden rounded-[18px] border border-border bg-card">
+                {tasks.map((task) => (
+                  <ExternalTaskCard
+                    key={task.id}
+                    task={task}
+                    onClick={() => onSelectTask?.(task.id)}
+                    onSettingsClick={onSettingsClick}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </section>
         );
       })}
-    </>
+    </div>
   );
 }

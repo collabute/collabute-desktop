@@ -1,6 +1,7 @@
 /**
- * Dark mode pastel colors for folders.
- * Darker, muted tones that read well on dark backgrounds.
+ * The folder colors people can pick. These hex values are what the backend
+ * stores, so they're IDs as much as colors: render them with
+ * `folderDisplayColor`, which maps each one to the theme's palette.
  */
 export const FOLDER_COLORS = [
   "#5B83B8", // blue
@@ -19,4 +20,26 @@ export const DEFAULT_FOLDER_COLOR = FOLDER_COLORS[0];
 
 export function isValidFolderColor(hex: string): hex is FolderColor {
   return (FOLDER_COLORS as readonly string[]).includes(hex);
+}
+
+/** Each stored color as a palette color that follows Night and Paper. */
+const FOLDER_DISPLAY: Record<FolderColor, { token: string; name: string }> = {
+  "#5B83B8": { token: "var(--speaker-4)", name: "Sky" },
+  "#5B987B": { token: "var(--speaker-2)", name: "Mint" },
+  "#8A7799": { token: "var(--speaker-1)", name: "Lavender" },
+  "#A47575": { token: "var(--speaker-5)", name: "Rose" },
+  "#A48856": { token: "var(--speaker-6)", name: "Sand" },
+  "#4B95A9": { token: "var(--speaker-8)", name: "Teal" },
+  "#997A8D": { token: "var(--speaker-7)", name: "Lilac" },
+  "#6A6C99": { token: "var(--speaker-3)", name: "Peach" },
+};
+
+/** The color to draw a folder in. Unknown values are drawn as stored. */
+export function folderDisplayColor(stored: string | null | undefined): string {
+  if (!stored) return FOLDER_DISPLAY[DEFAULT_FOLDER_COLOR].token;
+  return isValidFolderColor(stored) ? FOLDER_DISPLAY[stored].token : stored;
+}
+
+export function folderColorName(stored: string): string {
+  return isValidFolderColor(stored) ? FOLDER_DISPLAY[stored].name : stored;
 }

@@ -75,7 +75,7 @@ export function DocumentSources({
           )}
           {hasUploads && (
             <>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-caption text-muted-foreground">
                 Saved to Documents · Only you · Available in future chats
               </p>
               <UploadStatus origin="chat" />

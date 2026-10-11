@@ -25,7 +25,9 @@ import { Tabs } from "@renderer/components/ui/tabs";
 import {
   getSettingsNavItem,
   getVisibleSettingsTabs,
+  SETTINGS_ABOUT_HEADLINE,
 } from "@renderer/features/settings/lib/settings-nav";
+import { SettingsHeadline } from "./settings-ui";
 
 type TabId = SettingsTabId;
 
@@ -49,6 +51,7 @@ export function SettingsView({
   const subTabs = navItem
     ? getVisibleSettingsTabs(navItem, { canViewOrg })
     : [];
+  const headline = navItem?.headline ?? SETTINGS_ABOUT_HEADLINE;
 
   // Track settings opened
   useEffect(() => {
@@ -91,16 +94,20 @@ export function SettingsView({
         id={`settings-panel-${activeTab}`}
         aria-labelledby={`settings-tab-${activeTab}`}
       >
-        <div className="mx-auto w-full max-w-2xl px-4 py-5 sm:p-6 lg:py-8">
-          {navItem && subTabs.length > 1 && (
-            <Tabs
-              tabs={subTabs}
-              activeTab={activeTab}
-              onChange={(tab) => onTabChange?.(tab)}
-              ariaLabel={navItem.label}
-              className="mb-6"
-            />
-          )}
+        <div className="w-full max-w-[54rem] px-6 pb-16 pt-10 md:px-10 xl:px-[60px] xl:pt-12">
+          <header className="mb-10">
+            <SettingsHeadline title={headline.title} turn={headline.turn} />
+            {navItem && subTabs.length > 1 && (
+              <Tabs
+                tabs={subTabs}
+                activeTab={activeTab}
+                onChange={(tab) => onTabChange?.(tab)}
+                ariaLabel={navItem.label}
+                variant="pill"
+                className="mt-7"
+              />
+            )}
+          </header>
           {activeTab === "profile" && <ProfileSettings user={user} />}
           {activeTab === "dictation" && <DictationSettings />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}

@@ -102,6 +102,76 @@ describe("OAuthCallbackServer", () => {
     expect(result.code).toBe("after-404");
   });
 
+  it("names Microsoft, not Google, on a Microsoft sign-in", async () => {
+    server = new OAuthCallbackServer({ provider: "microsoft" });
+    const redirectUri = await server.start();
+    const callback = server.waitForCallback(5_000);
+
+    const html = await (await fetch(`${redirectUri}?code=ms-code`)).text();
+    await callback;
+
+    expect(html).toContain("Signed in with Microsoft.");
+    expect(html).toContain("Outlook Calendar");
+    expect(html).not.toContain("Google");
+  });
+
+  it("names Microsoft on a failed Microsoft sign-in", async () => {
+    server = new OAuthCallbackServer({ provider: "microsoft" });
+    const redirectUri = await server.start();
+    const callback = server.waitForCallback(5_000).catch((e: unknown) => e);
+
+    const html = await (
+      await fetch(`${redirectUri}?error=server_error`)
+    ).text();
+    await callback;
+
+    expect(html).toContain("Microsoft didn’t give Collabute access");
+    expect(html).toContain("server_error");
+    expect(html).not.toContain("Google");
+  });
+
+  it("names Google on a Google sign-in", async () => {
+    server = new OAuthCallbackServer({ provider: "google" });
+    const redirectUri = await server.start();
+    const callback = server.waitForCallback(5_000);
+
+    const html = await (await fetch(`${redirectUri}?code=g-code`)).text();
+    await callback;
+
+    expect(html).toContain("Signed in with Google.");
+    expect(html).toContain("Google Calendar");
+    expect(html).not.toContain("Microsoft");
+  });
+
+  it("stays neutral when the provider is unknown", async () => {
+    server = new OAuthCallbackServer();
+    const redirectUri = await server.start();
+    const callback = server.waitForCallback(5_000);
+
+    const html = await (await fetch(`${redirectUri}?code=any`)).text();
+    await callback;
+
+    expect(html).toContain("Signed in.");
+    expect(html).not.toContain("Google");
+    expect(html).not.toContain("Microsoft");
+  });
+
+  it("escapes the provider's error before showing it", async () => {
+    server = new OAuthCallbackServer({ provider: "google" });
+    const redirectUri = await server.start();
+    const callback = server.waitForCallback(5_000).catch((e: unknown) => e);
+
+    const html = await (
+      await fetch(
+        `${redirectUri}?error=${encodeURIComponent("<script>x</script>")}`
+      )
+    ).text();
+    await callback;
+
+    expect(html).not.toContain("<script>x</script>");
+    expect(html).toContain("&lt;script&gt;x&lt;/script&gt;");
+  });
+
   it("times out when no callback arrives", async () => {
     server = new OAuthCallbackServer();
     await server.start();

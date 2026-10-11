@@ -45,17 +45,17 @@ type FilterStatus =
   | "rejected";
 
 const PRIORITY_COLORS: Record<string, string> = {
-  critical: "bg-red-500 text-white",
-  high: "bg-orange-500 text-white",
-  medium: "bg-yellow-500 text-black",
+  critical: "bg-[var(--tone-rose)] text-white",
+  high: "bg-[var(--tone-peach)] text-white",
+  medium: "bg-[var(--tone-sand)] text-black",
   low: "bg-muted text-foreground",
 };
 
 const TYPE_LABELS: Record<string, { label: string; color: string }> = {
   feature: { label: "Feature", color: "text-accent" },
-  improvement: { label: "Improvement", color: "text-blue-400" },
-  fix: { label: "Fix", color: "text-orange-400" },
-  integration: { label: "Integration", color: "text-green-400" },
+  improvement: { label: "Improvement", color: "text-[var(--tone-sky)]" },
+  fix: { label: "Fix", color: "text-[var(--tone-peach)]" },
+  integration: { label: "Integration", color: "text-[var(--tone-mint)]" },
 };
 
 const EFFORT_LABELS: Record<string, string> = {
@@ -185,7 +185,7 @@ export function BuildRecommendationsView({
               className={cn(
                 "px-3 py-1.5 text-xs font-medium rounded-md transition-colors capitalize",
                 statusFilter === status
-                  ? "bg-accent text-white"
+                  ? "bg-accent text-accent-foreground"
                   : "bg-muted text-muted-foreground hover:bg-muted/80"
               )}
             >
@@ -335,21 +335,21 @@ function RecommendationCard({
           {/* Scores */}
           <div className="flex items-center gap-4 mt-3 text-xs">
             <div className="flex items-center gap-1">
-              <HugeiconsIcon icon={CropIcon} className="w-3 h-3 text-yellow-400" />
+              <HugeiconsIcon icon={CropIcon} className="w-3 h-3 text-[var(--tone-sand)]" />
               <span className="text-muted-foreground">Demand:</span>
               <span className="text-foreground">
                 {Math.round(recommendation.demandScore * 100)}%
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <HugeiconsIcon icon={Target01Icon} className="w-3 h-3 text-blue-400" />
+              <HugeiconsIcon icon={Target01Icon} className="w-3 h-3 text-[var(--tone-sky)]" />
               <span className="text-muted-foreground">Impact:</span>
               <span className="text-foreground">
                 {Math.round(recommendation.impactScore * 100)}%
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <HugeiconsIcon icon={Rocket01Icon} className="w-3 h-3 text-green-400" />
+              <HugeiconsIcon icon={Rocket01Icon} className="w-3 h-3 text-[var(--tone-mint)]" />
               <span className="text-muted-foreground">Effort:</span>
               <span className="text-foreground">
                 {Math.round(recommendation.effortScore * 100)}%

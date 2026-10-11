@@ -46,7 +46,7 @@ export function MemoryTraceTooltip({
       transition={{ duration: 0.15, ease: "easeOut" }}
       className={cn(
         "absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50",
-        "bg-popover border border-border rounded-none",
+        "bg-popover border border-border rounded-[14px] shadow-lg",
         "px-3 py-2 max-w-[240px] pointer-events-auto"
       )}
       onClick={(e) => {
@@ -61,24 +61,24 @@ export function MemoryTraceTooltip({
           weight="bold"
           className="text-muted-foreground shrink-0"
         />
-        <span className="text-[12px] font-medium text-foreground truncate">
+        <span className="text-meta font-medium text-foreground truncate">
           {trace.title}
         </span>
       </div>
       {formattedDate && (
-        <p className="text-[11px] text-muted-foreground mt-0.5 ml-[22px]">
+        <p className="text-caption text-muted-foreground mt-0.5 ml-[22px]">
           {formattedDate}
         </p>
       )}
       {onNavigate && (
         <div className="flex items-center gap-1 mt-1.5 ml-[22px]">
-          <span className="text-[11px] text-blue-400 hover:text-blue-300 cursor-pointer">
+          <span className="text-caption text-lavender underline-offset-4 hover:underline cursor-pointer">
             View
           </span>
           <HugeiconsIcon
             icon={ArrowRight01Icon}
             size={10}
-            className="text-blue-400"
+            className="text-lavender"
           />
         </div>
       )}

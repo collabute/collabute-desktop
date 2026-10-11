@@ -1,20 +1,14 @@
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CovidInfoIcon } from "@hugeicons/core-free-icons";
-import { motion } from "framer-motion";
-import { Card, CardContent } from "@renderer/components/ui/card";
+import { ActionStateCard } from "./action-card-states";
+import { EMAIL_HEADER } from "./email-success-card";
 
-export function EmailCancelledCard() {
+export function EmailCancelledCard({ title }: { title?: string } = {}) {
   return (
-    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
-      <Card className="border-border py-0 overflow-hidden">
-        <CardContent className="p-4 space-y-1">
-          <div className="flex items-center gap-2 text-label">
-            <HugeiconsIcon icon={CovidInfoIcon} className="shrink-0 transition-colors" />
-            <span>Email cancelled</span>
-          </div>
-          <p className="text-xs text-muted-foreground">No email was sent.</p>
-        </CardContent>
-      </Card>
-    </motion.div>
+    <ActionStateCard
+      header={EMAIL_HEADER}
+      state="cancelled"
+      title={title}
+      message="Email cancelled"
+      detail="No email was sent."
+    />
   );
 }

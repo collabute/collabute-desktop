@@ -20,12 +20,12 @@ type ChipTone =
   | "muted";
 
 const CHIP_TONE_CLASSNAMES: Record<ChipTone, string> = {
-  neutral: "border-border/70 bg-background/70 text-foreground/85",
-  accent: "border-accent/25 bg-accent/10 text-accent",
-  warning: "border-amber-500/25 bg-amber-500/10 text-amber-300",
-  success: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
-  danger: "border-destructive/25 bg-destructive/10 text-destructive",
-  muted: "border-border/50 bg-muted/40 text-muted-foreground",
+  neutral: "border-border bg-chat-inset text-muted-foreground",
+  accent: "border-accent/30 bg-accent/10 text-accent",
+  warning: "border-transparent bg-warning/13 text-warning",
+  success: "border-transparent bg-success/13 text-success",
+  danger: "border-transparent bg-destructive/13 text-destructive",
+  muted: "border-border bg-chat-raised text-chat-faint",
 };
 
 export function LinearReviewCard({
@@ -38,7 +38,7 @@ export function LinearReviewCard({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-[20px] border border-border/70 bg-card/95 shadow-[0_12px_36px_rgba(0,0,0,0.12)] backdrop-blur-sm",
+        "overflow-hidden rounded-[14px] border border-border bg-card shadow-chat",
         className
       )}
     >
@@ -62,7 +62,7 @@ export function LinearReviewHeader({
     <div className="flex items-start justify-between gap-3 border-b border-border/60 px-4 py-3.5">
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground/80">
+          <p className="text-caption font-medium uppercase tracking-[0.14em] text-muted-foreground/80">
             {eyebrow}
           </p>
         ) : null}
@@ -91,7 +91,7 @@ export function LinearMetaChip({
     <Badge
       variant="outline"
       className={cn(
-        "h-5 rounded border px-2 py-0 text-[10px] font-medium",
+        "h-6 rounded-lg border px-2 py-0 text-xs font-normal",
         CHIP_TONE_CLASSNAMES[tone],
         className
       )}

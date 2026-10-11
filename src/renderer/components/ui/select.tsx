@@ -14,7 +14,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "group flex h-8 w-full items-center justify-between rounded-[var(--radius-control)] border border-input bg-card px-3 py-1 text-[13px] text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 data-[placeholder]:text-muted-foreground disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50",
+      "group flex h-8 w-full items-center justify-between rounded-[var(--radius-control)] border border-input bg-card px-3 py-1 text-small text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 data-[placeholder]:text-muted-foreground disabled:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -59,7 +59,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "flex min-h-[38px] w-full cursor-default select-none items-center overflow-hidden rounded-[12px] border border-transparent px-3 py-2 text-[13px] text-foreground outline-none",
+      "flex min-h-[38px] w-full cursor-default select-none items-center overflow-hidden rounded-[12px] border border-transparent px-3 py-2 text-small text-foreground outline-none",
       "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
       "hover:border-border/60 hover:bg-muted/60 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
       "focus:border-border/60 focus:bg-muted focus:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",

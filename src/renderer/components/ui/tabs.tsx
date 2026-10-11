@@ -7,7 +7,7 @@ export interface TabItem<T extends string = string> {
   badge?: number | string;
 }
 
-type TabsVariant = "segmented" | "underline";
+type TabsVariant = "segmented" | "underline" | "pill";
 
 interface TabsProps<T extends string> {
   tabs: TabItem<T>[];
@@ -49,6 +49,7 @@ export function Tabs<T extends string>({
   };
 
   const isSegmented = variant === "segmented";
+  const isPill = variant === "pill";
 
   return (
     <div
@@ -56,7 +57,7 @@ export function Tabs<T extends string>({
         isSegmented
           ? "inline-flex max-w-full rounded-xl bg-muted/70 p-1"
           : "min-w-0 max-w-full overflow-x-auto overflow-y-hidden",
-        !isSegmented && showTrack && "border-b border-border",
+        !isSegmented && !isPill && showTrack && "border-b border-border",
         className
       )}
     >
@@ -65,7 +66,11 @@ export function Tabs<T extends string>({
         aria-label={ariaLabel}
         className={cn(
           "flex",
-          isSegmented ? "gap-0.5 overflow-x-auto overflow-y-hidden" : "gap-4 sm:gap-6"
+          isSegmented
+            ? "gap-0.5 overflow-x-auto overflow-y-hidden"
+            : isPill
+              ? "gap-1"
+              : "gap-4 sm:gap-6"
         )}
         onKeyDown={handleKeyDown}
       >
@@ -81,9 +86,16 @@ export function Tabs<T extends string>({
               tabIndex={isActive ? 0 : -1}
               onClick={() => onChange(tab.id)}
               className={cn(
-                "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium transition-colors",
+                "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap text-small font-medium transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                isSegmented
+                isPill
+                  ? cn(
+                      "h-8 rounded-full px-3.5",
+                      isActive
+                        ? "bg-foreground/[0.08] text-foreground"
+                        : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
+                    )
+                  : isSegmented
                   ? cn(
                       "rounded-md px-3 py-1.5",
                       isActive

@@ -48,7 +48,7 @@ export function MeetingNotesPanel({
         ) : (
           <span />
         )}
-        <p className="text-[11px] text-muted-foreground" aria-live="polite">
+        <p className="text-caption text-muted-foreground" aria-live="polite">
           {saveLabel}
         </p>
       </div>

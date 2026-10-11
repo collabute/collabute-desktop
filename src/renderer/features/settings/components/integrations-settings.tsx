@@ -2227,7 +2227,7 @@ export function IntegrationsSettings({
                 <Badge
                   variant="outline"
                   className={cn(
-                    "text-[10px]",
+                    "text-micro",
                     vercelStatus.expiresAt &&
                       new Date(vercelStatus.expiresAt).getTime() <
                         Date.now() + 1000 * 60 * 60 * 24

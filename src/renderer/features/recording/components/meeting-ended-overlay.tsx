@@ -88,21 +88,26 @@ export function MeetingEndedOverlay() {
         />
 
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-semibold leading-tight">
+          <p className="text-meta font-semibold leading-tight">
             Meeting ended — stopping recording
           </p>
-          <p className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground">
+          <p className="mt-0.5 truncate text-caption leading-tight text-muted-foreground">
             {endReasonLabel(prompt.reason)}
             {prompt.sourceApp || prompt.title
               ? ` · ${prompt.sourceApp || prompt.title}`
               : ""}
-            {secondsLeft > 0 ? ` · ${secondsLeft}s` : ""}
+            {secondsLeft > 0 ? (
+              <>
+                {" · "}
+                <span className="font-mono tabular-nums">{secondsLeft}s</span>
+              </>
+            ) : null}
           </p>
         </div>
 
         <button
           type="button"
-          className="no-drag inline-flex h-[34px] items-center rounded-lg border border-border bg-muted/60 px-2.5 text-[11px] font-medium text-foreground transition hover:bg-muted"
+          className="no-drag inline-flex h-[34px] items-center rounded-full border border-border bg-muted/60 px-3 text-caption font-medium text-foreground transition hover:bg-muted"
           onClick={() => {
             void handleCancel();
           }}

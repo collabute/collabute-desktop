@@ -18,10 +18,10 @@ interface ScheduleRunHistoryProps {
 
 const RUN_STATUS_PILL: Record<ScheduleRun["status"], string> = {
   pending: "bg-muted text-muted-foreground",
-  running: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-  completed: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-  failed: "bg-red-500/15 text-red-600 dark:text-red-400",
-  partial: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+  running: "bg-[var(--tone-sand)]/15 text-[var(--tone-sand)]",
+  completed: "bg-[var(--tone-mint)]/15 text-[var(--tone-mint)]",
+  failed: "bg-[var(--tone-rose)]/15 text-[var(--tone-rose)]",
+  partial: "bg-[var(--tone-sky)]/15 text-[var(--tone-sky)]",
 };
 
 function runDurationLabel(run: ScheduleRun): string | null {
@@ -110,7 +110,7 @@ export function ScheduleRunHistory({
             ref={isHighlight ? highlightRef : undefined}
             className={cn(
               "rounded-lg border border-border/60",
-              isHighlight && "ring-1 ring-amber-400/50"
+              isHighlight && "ring-1 ring-[var(--tone-sand)]/50"
             )}
           >
             <button
@@ -122,22 +122,22 @@ export function ScheduleRunHistory({
             >
               <span
                 className={cn(
-                  "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium capitalize",
+                  "shrink-0 rounded-full px-1.5 py-0.5 text-micro font-medium capitalize",
                   RUN_STATUS_PILL[run.status]
                 )}
               >
                 {run.status}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[12px] text-foreground">
+                <div className="truncate text-meta text-foreground">
                   {formatAbsoluteTime(run.scheduledFor, timezone)}
                 </div>
-                <div className="text-[10px] text-muted-foreground">
+                <div className="text-micro text-muted-foreground">
                   {formatRelativeTime(run.scheduledFor)}
                   {duration ? ` · ${duration}` : ""}
                 </div>
               </div>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-caption text-muted-foreground">
                 {isExpanded ? "Hide" : "Details"}
               </span>
             </button>
@@ -150,7 +150,7 @@ export function ScheduleRunHistory({
                   </p>
                 )}
                 {report ? (
-                  <div className="prose prose-sm dark:prose-invert max-w-none text-[13px]">
+                  <div className="prose prose-sm dark:prose-invert max-w-none text-small">
                     <Streamdown>{report}</Streamdown>
                   </div>
                 ) : !run.error ? (
@@ -162,11 +162,11 @@ export function ScheduleRunHistory({
                 ) : null}
 
                 {Array.isArray(run.steps) && run.steps.length > 0 && (
-                  <details className="text-[11px] text-muted-foreground">
+                  <details className="text-caption text-muted-foreground">
                     <summary className="cursor-pointer select-none">
                       Tool steps ({run.steps.length})
                     </summary>
-                    <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/40 p-2 font-mono text-[10px]">
+                    <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/40 p-2 font-mono text-micro">
                       {JSON.stringify(run.steps, null, 2)}
                     </pre>
                   </details>

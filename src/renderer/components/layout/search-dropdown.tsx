@@ -161,7 +161,7 @@ export function SearchDropdown({
               <button
                 type="button"
                 onClick={handleViewAll}
-                className="w-full py-2 text-sm text-amber-400 hover:text-amber-300 transition-colors"
+                className="w-full py-2 text-sm text-[var(--tone-sand)] hover:text-[var(--tone-sand)] transition-colors"
               >
                 View all {totalResults} results
               </button>
@@ -201,10 +201,10 @@ function SearchResultItem({
       {meetingDate && <DateBadge date={meetingDate} className="w-8 h-8" />}
       <div className="flex-1 min-w-0">
         <p className="text-sm text-foreground truncate">
-          {meeting.title ?? "Untitled Meeting"}
+          {meeting.title ?? "Untitled meeting"}
         </p>
         {timeAgo && (
-          <p className="text-[11px] text-muted-foreground flex items-center gap-1">
+          <p className="text-caption text-muted-foreground flex items-center gap-1">
             <HugeiconsIcon icon={Clock01Icon} size={10} weight="bold" />
             {timeAgo}
           </p>

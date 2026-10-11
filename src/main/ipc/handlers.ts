@@ -1,5 +1,6 @@
 import { registerDocumentHandlers } from "./documents";
 import { readPrepReportResponse } from "./prep-report-fetch";
+import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -66,6 +67,7 @@ import type {
   InferredLabel,
   TaskSuggestion,
   MeetingActionsResponse,
+  MeetingTrailResponse,
   DetectedAction,
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
@@ -3648,7 +3650,7 @@ export function registerIpcHandlers(
         return { success: false, error: "Offline" };
       }
 
-      const oauthServer = new OAuthCallbackServer();
+      const oauthServer = new OAuthCallbackServer({ provider: "google" });
 
       try {
         // Start local callback server
@@ -5035,6 +5037,37 @@ export function registerIpcHandlers(
             error instanceof Error ? error.message : "Status update failed",
         };
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_TRAIL_GET,
+    async (_, meetingId: string): Promise<MeetingTrailResponse | null> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken || isOffline()) return null;
+      return fetchMeetingTrail({
+        serverUrl: storageService.getResolvedApiUrl(),
+        accessToken: tokens.accessToken,
+        meetingId,
+      });
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_TRAIL_RECORD_SHARE,
+    async (
+      _,
+      meetingId: string,
+      share: { channel: "email"; target: string }
+    ): Promise<boolean> => {
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken || isOffline()) return false;
+      return recordMeetingShare({
+        serverUrl: storageService.getResolvedApiUrl(),
+        accessToken: tokens.accessToken,
+        meetingId,
+        share,
+      });
     }
   );
 

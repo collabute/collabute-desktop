@@ -202,7 +202,7 @@ export function ScheduleCreateView({
                     onClick={() => setPreset(option.id)}
                     className={cn(
                       CONTROL_RADIUS,
-                      "px-2.5 py-1 text-[12px] transition-colors",
+                      "px-2.5 py-1 text-meta transition-colors",
                       preset === option.id
                         ? "bg-muted text-foreground"
                         : "text-muted-foreground hover:text-foreground"
@@ -254,7 +254,7 @@ export function ScheduleCreateView({
               ) : null}
             </fieldset>
 
-            <label className="flex items-start gap-2.5 text-[13px] text-foreground">
+            <label className="flex items-start gap-2.5 text-small text-foreground">
               <input
                 type="checkbox"
                 checked={reviewFirst}
@@ -263,7 +263,7 @@ export function ScheduleCreateView({
               />
               <span>
                 I’ll review each brief
-                <span className="mt-1.5 block text-[11px] text-muted-foreground">
+                <span className="mt-1.5 block text-caption text-muted-foreground">
                   Uncheck to let it land quietly in Inbox.
                 </span>
               </span>

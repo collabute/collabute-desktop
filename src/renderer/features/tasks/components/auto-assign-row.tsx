@@ -44,7 +44,7 @@ export function AutoAssignRow({
           className="flex items-center gap-3 pt-3 overflow-hidden"
         >
           <HugeiconsIcon icon={SparklesIcon} size={14} weight="fill" className="text-primary animate-pulse shrink-0" />
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-caption text-muted-foreground">
             Finding best match
           </span>
           <div className="flex items-center gap-1.5">
@@ -70,7 +70,7 @@ export function AutoAssignRow({
         >
           <div className="flex items-center gap-1.5">
             <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" className="text-primary/60 shrink-0" />
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-caption text-muted-foreground">
               Suggested assignees
             </span>
           </div>
@@ -118,7 +118,7 @@ export function AutoAssignRow({
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex flex-col items-start min-w-0 flex-1">
-                  <span className="text-[11px] font-medium text-foreground leading-tight truncate max-w-full">
+                  <span className="text-caption font-medium text-foreground leading-tight truncate max-w-full">
                     {suggestion.memberName}
                   </span>
                   <span className="text-[9px] text-muted-foreground leading-tight line-clamp-1 max-w-full">

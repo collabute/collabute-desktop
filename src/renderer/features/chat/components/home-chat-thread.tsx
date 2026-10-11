@@ -132,7 +132,7 @@ export function HomeChatThread({
           <MessageScrollerViewport>
             <MessageScrollerContent
               aria-busy={isLoading}
-              className="mx-auto w-full max-w-[860px] gap-5 px-4 py-4"
+              className="mx-auto w-full max-w-[46rem] gap-5 px-4 py-4"
             >
               {visibleMessages.map((message) => (
                 <MessageScrollerItem
@@ -220,27 +220,26 @@ function HomeChatEmptyState({
 
   return (
     <div className="flex flex-col items-center justify-center px-6 py-8">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-accent/20">
+      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-chat-raised">
         <HugeiconsIcon
           icon={SparklesIcon}
-          size={24}
-          weight="fill"
-          className="text-accent"
+          size={18}
+          className="text-muted-foreground"
         />
       </div>
-      <h3 className="mb-2 text-lg font-medium text-foreground">
+      <h3 className="text-[15px] font-medium leading-[22px] text-foreground">
         How can I help?
       </h3>
-      <p className="mb-6 max-w-sm text-center text-[13px] leading-5 text-muted-foreground">
+      <p className="mb-5 mt-1 max-w-sm text-center text-small leading-5 text-muted-foreground">
         Ask me about your schedule, meetings, or anything else.
       </p>
-      <div className="flex max-w-md flex-wrap justify-center gap-2">
+      <div className="flex max-w-md flex-wrap justify-center gap-1.5">
         {suggestions.map((suggestion) => (
           <button
             key={suggestion}
             type="button"
             onClick={() => onSuggestionClick(suggestion)}
-            className="rounded-md bg-muted px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
+            className="inline-flex h-[30px] items-center rounded-full border border-border px-3 text-small text-muted-foreground outline-none transition-colors hover:border-chat-border-strong hover:bg-chat-inset hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             {suggestion}
           </button>
@@ -290,7 +289,7 @@ function ChatFileAttachment({
           }
           size={16}
           weight="fill"
-          className={isPDF ? "text-red-300" : "text-muted-foreground"}
+          className={isPDF ? "text-destructive" : "text-muted-foreground"}
         />
       </AttachmentMedia>
       <AttachmentContent>
@@ -307,16 +306,16 @@ function ChatFileAttachment({
 
 function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
   return (
-    <details className="group w-full min-w-[15rem] max-w-[30rem] overflow-hidden rounded-xl border border-accent-foreground/15 bg-black/10">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-2.5 py-2 outline-none transition-colors hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-foreground/40 [&::-webkit-details-marker]:hidden">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black/10 text-accent-foreground/80">
+    <details className="group w-full min-w-[15rem] max-w-[30rem] overflow-hidden rounded-xl border border-border bg-card/70">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-2.5 py-2 outline-none transition-colors hover:bg-chat-inset focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-chat-raised text-muted-foreground">
           <HugeiconsIcon icon={ScanIcon} size={17} weight="regular" />
         </span>
         <span className="min-w-0 flex-1 text-left">
           <span className="block truncate text-xs font-medium">
             {part.label}
           </span>
-          <span className="block text-[10px] text-accent-foreground/65">
+          <span className="block text-xs leading-4 text-chat-faint">
             Show pasted text
           </span>
         </span>
@@ -324,12 +323,12 @@ function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
           icon={ArrowDown01Icon}
           size={14}
           weight="regular"
-          className="shrink-0 text-accent-foreground/65 transition-transform group-open:rotate-180"
+          className="shrink-0 text-chat-faint transition-transform group-open:rotate-180"
           aria-hidden="true"
         />
       </summary>
-      <div className="border-t border-accent-foreground/15 bg-black/10 px-3 py-2.5">
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-[11px] leading-4 text-accent-foreground/85">
+      <div className="border-t border-border px-3 py-2.5">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-5 text-muted-foreground">
           {part.text}
         </pre>
       </div>
@@ -451,9 +450,9 @@ const HomeChatBubble = memo(
                 </div>
               </BubbleContent>
             </Bubble>
-            <div className="mt-0.5 flex items-center justify-end gap-2 pr-1 text-[11px] leading-4 text-muted-foreground opacity-0 transition-opacity duration-150 ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100">
-              <span className="font-medium">{currentUserName}</span>
-              <span className="font-mono">{formatChatTime(message.timestamp)}</span>
+            <div className="mt-0.5 flex items-center justify-end gap-2 pr-1 text-xs leading-4 text-chat-faint opacity-0 transition-opacity duration-150 ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+              <span>{currentUserName}</span>
+              <span className="tabular-nums">{formatChatTime(message.timestamp)}</span>
             </div>
           </MessageContent>
         </Message>
@@ -475,7 +474,7 @@ const HomeChatBubble = memo(
       <Message align="start" data-chat-role="assistant">
         <MessageContent>
           {message.retrievalSummary?.fallback.used ? (
-            <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+            <span className="inline-flex h-5 items-center rounded-full bg-warning/13 px-2 text-caption font-medium text-warning">
               Fallback used
             </span>
           ) : null}

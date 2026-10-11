@@ -1,15 +1,6 @@
+import { Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  Cancel01Icon,
-  CheckmarkCircle01Icon,
-  LinerIcon,
-  NineCircleIcon,
-  PencilIcon,
-  SparklesIcon,
-  SquareArrowUp01Icon,
-} from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import type {
   LinearTeamMember,
   SuggestionApproveResponse,
@@ -19,20 +10,26 @@ import type {
 } from "@shared/types";
 import { getTaskProviderDisplay } from "@renderer/features/tasks/lib/task-provider-display";
 import { trackTicketAction } from "@renderer/lib/analytics/helpers";
-import {
-  AssigneeChip,
-  DueDateChip,
-  PriorityChip,
-  WarningChip,
-} from "./linear-review-primitives";
 import { ChatSuggestionEditor } from "./chat-suggestion-editor";
 import { Button } from "@renderer/components/ui/button";
+import {
+  ChatCardDisclosure,
+  ChatCardLink,
+  ChatCardMeta,
+  ChatCardNotice,
+  ChatSpinner,
+  PropChip,
+  PropList,
+} from "@renderer/features/chat/components/chat-card";
+import { humanizeEnum } from "@renderer/features/chat/lib/humanize-enum";
 
 type ItemState = "pending" | "editing" | "executing" | "approved" | "rejected";
 
 function toDateValue(value?: string | null): string | null {
   if (!value) return null;
-  return value;
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 export function TaskSuggestionItem({
@@ -227,159 +224,128 @@ export function TaskSuggestionItem({
     }
   };
 
+  const providerName = getTaskProviderDisplay(currentSuggestion.providerType).name;
+  const assigneeName =
+    displayedAssignee?.displayName ??
+    displayedAssignee?.name ??
+    currentSuggestion.suggestedAssigneeName;
+  const dueValue = toDateValue(displayedDueDate);
+
   if (state === "approved") {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3"
-      >
-        <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-emerald-500/25 bg-emerald-500/15 text-emerald-300">
-            <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} />
+      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 last:border-b-0">
+        <HugeiconsIcon icon={Tick02Icon} aria-hidden="true" className="size-4 shrink-0 text-success" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium text-foreground">{displayedTitle}</span>
+          <span className="block text-xs leading-4 text-chat-faint">
+            Task created in {providerName}
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-foreground">
-              {displayedTitle}
-            </p>
-            <p className="mt-1 text-xs text-emerald-200/90">
-              Task created in{" "}
-              {getTaskProviderDisplay(currentSuggestion.providerType).name}
-            </p>
-          </div>
-          {approvalResult?.externalTaskKey && approvalResult.externalTaskUrl ? (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="rounded-md text-emerald-200"
-              onClick={() =>
-                window.collabute.shell.openExternal(
-                  approvalResult.externalTaskUrl!
-                )
-              }
-            >
-              {approvalResult.externalTaskKey}
-              <HugeiconsIcon icon={SquareArrowUp01Icon} />
-            </Button>
-          ) : null}
-        </div>
-      </motion.div>
+        </span>
+        {approvalResult?.externalTaskKey && approvalResult.externalTaskUrl ? (
+          <ChatCardLink href={approvalResult.externalTaskUrl}>
+            {approvalResult.externalTaskKey}
+          </ChatCardLink>
+        ) : null}
+      </li>
     );
   }
 
   if (state === "rejected") {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 0.7 }}
-        className="rounded-xl border border-border/60 bg-muted/25 px-4 py-3"
-      >
-        <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border/60 bg-background/70 text-muted-foreground">
-            <HugeiconsIcon icon={Cancel01Icon} size={16} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm text-muted-foreground line-through">
-              {displayedTitle}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">Dismissed</p>
-          </div>
-        </div>
-      </motion.div>
+      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 opacity-60 last:border-b-0">
+        <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" className="size-4 shrink-0 text-chat-faint" />
+        <span className="min-w-0 flex-1 truncate text-muted-foreground line-through">
+          {displayedTitle}
+        </span>
+        <span className="shrink-0 text-xs text-chat-faint">Dismissed</span>
+      </li>
     );
   }
 
   if (state === "executing") {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="rounded-xl border border-border bg-card px-4 py-3"
-      >
-        <div className="flex items-center gap-3">
-          <HugeiconsIcon icon={LinerIcon} className="animate-spin shrink-0" />
-          <span className="text-sm text-muted-foreground">
-            {lastAction === "modify"
-              ? "Updating suggestion..."
-              : "Creating task..."}
-          </span>
-        </div>
-      </motion.div>
+      <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 last:border-b-0">
+        <ChatSpinner />
+        <span className="min-w-0 flex-1 truncate text-foreground">{displayedTitle}</span>
+        <span className="shrink-0 text-xs text-chat-faint">
+          {lastAction === "modify" ? "Updating suggestion…" : "Creating task…"}
+        </span>
+      </li>
     );
   }
 
+  const editing = state === "editing";
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="card-glass-hover overflow-hidden rounded-xl border border-border bg-card"
-    >
-      <div className="space-y-2 px-4 py-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[10px] font-medium uppercase tracking-[0.05em] text-muted-foreground/60">
-              {getTaskProviderDisplay(currentSuggestion.providerType).name}{" "}
-              suggestion
-            </p>
-            <p className="mt-1 truncate text-sm font-semibold tracking-tight text-foreground">
-              {displayedTitle}
-            </p>
-          </div>
-        </div>
-
-        {displayedDescription ? (
-          <p className="text-xs leading-5 text-muted-foreground">
-            {displayedDescription}
+    <li className="border-b border-border px-3.5 py-3 last:border-b-0">
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium leading-[22px] text-foreground [overflow-wrap:anywhere]">
+            {displayedTitle}
           </p>
-        ) : null}
-
-        <div className="flex flex-wrap gap-1.5">
-          <PriorityChip priority={displayedPriority} />
-          <DueDateChip dueDate={toDateValue(displayedDueDate)} />
-          <AssigneeChip
-            name={
-              displayedAssignee?.displayName ??
-              displayedAssignee?.name ??
-              currentSuggestion.suggestedAssigneeName
-            }
-            email={displayedAssignee?.email}
-            avatarUrl={displayedAssignee?.avatarUrl}
-          />
-          {stagedFieldLabels.map((label) => (
-            <WarningChip key={label}>{label} staged</WarningChip>
-          ))}
-        </div>
-
-        {currentSuggestion.lastModifiedAt ? (
-          <div className="rounded-md border border-accent/20 bg-accent/5 px-3 py-2">
-            <div className="flex items-center gap-2 text-[11px] font-medium text-accent">
-              <HugeiconsIcon icon={SparklesIcon} size={12} />
-              Updated from your prompt
-            </div>
-            {currentSuggestion.lastModificationPrompt ? (
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                "{currentSuggestion.lastModificationPrompt}"
-              </p>
+          {displayedDescription && !editing ? (
+            <p className="mt-0.5 line-clamp-2 text-small leading-5 text-muted-foreground">
+              {displayedDescription}
+            </p>
+          ) : null}
+          {currentSuggestion.sourceContext && !editing ? (
+            <p className="mt-1.5 line-clamp-2 border-l-2 border-chat-border-strong pl-2 text-xs leading-4 text-chat-faint">
+              {currentSuggestion.sourceContext}
+            </p>
+          ) : null}
+          <PropList className="mt-2">
+            {displayedPriority && displayedPriority !== "MEDIUM" ? (
+              <PropChip>{humanizeEnum(displayedPriority)}</PropChip>
             ) : null}
-          </div>
-        ) : null}
+            {dueValue ? <PropChip>Due {dueValue}</PropChip> : null}
+            {assigneeName ? <PropChip>{assigneeName}</PropChip> : null}
+            {stagedFieldLabels.map((label) => (
+              <PropChip key={label} tone="changed">
+                {label} edited
+              </PropChip>
+            ))}
+          </PropList>
+          {currentSuggestion.lastModifiedAt ? (
+            <ChatCardMeta>
+              Updated from your prompt
+              {currentSuggestion.lastModificationPrompt
+                ? `: “${currentSuggestion.lastModificationPrompt}”`
+                : ""}
+            </ChatCardMeta>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-small text-muted-foreground"
+            onClick={handleReject}
+          >
+            Reject
+          </Button>
+          <Button
+            size="sm"
+            className="h-7 px-2.5 text-small"
+            onClick={() => handleApprove(draftModifications)}
+          >
+            Approve
+          </Button>
+        </div>
+      </div>
 
-        {currentSuggestion.sourceContext ? (
-          <p className="text-[11px] italic leading-5 text-muted-foreground">
-            "{currentSuggestion.sourceContext}"
-          </p>
-        ) : null}
+      <ChatCardDisclosure
+        open={editing}
+        onToggle={() => {
+          setError(null);
+          setState((current) => (current === "editing" ? "pending" : "editing"));
+        }}
+        className="mt-1.5"
+      >
+        {editing ? "Hide details" : "Edit details"}
+      </ChatCardDisclosure>
 
-        {error ? (
-          <div className="rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-            <div className="flex items-center gap-2">
-              <HugeiconsIcon icon={NineCircleIcon} size={14} />
-              <span>{error}</span>
-            </div>
-          </div>
-        ) : null}
-
-        {state === "editing" ? (
+      {editing ? (
+        <div className="mt-2">
           <ChatSuggestionEditor
             suggestion={currentSuggestion}
             teamMembers={teamMembers}
@@ -392,48 +358,14 @@ export function TaskSuggestionItem({
             onResetDraft={() => setDraftModifications(undefined)}
             onClose={() => setState("pending")}
           />
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
-      <div className="flex items-center justify-between gap-3 border-t border-border/60 bg-muted/10 px-4 py-3">
-        <div className="text-[11px] text-muted-foreground">
-          {draftModifications
-            ? "Manual edits are staged locally. Approval will use this draft."
-            : "Edit first if you want to adjust the draft before approval."}
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="rounded-md text-muted-foreground"
-            onClick={handleReject}
-          >
-            Reject
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-md"
-            onClick={() => {
-              setError(null);
-              setState((current) =>
-                current === "editing" ? "pending" : "editing"
-              );
-            }}
-          >
-            <HugeiconsIcon icon={PencilIcon} />
-            {state === "editing" ? "Close editor" : "Edit"}
-          </Button>
-          <Button
-            size="sm"
-            className="rounded-md bg-accent text-accent-foreground hover:bg-accent/90"
-            onClick={() => handleApprove(draftModifications)}
-          >
-            <HugeiconsIcon icon={CheckmarkCircle01Icon} />
-            Approve
-          </Button>
-        </div>
-      </div>
-    </motion.div>
+      {error ? (
+        <ChatCardNotice tone="danger" role="alert">
+          {error}
+        </ChatCardNotice>
+      ) : null}
+    </li>
   );
 }

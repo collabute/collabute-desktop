@@ -135,7 +135,7 @@ export function TranscriptSelectionPopover({
       <span className="text-xs font-medium text-foreground">
         What can I do with this?
       </span>
-      <kbd className="rounded border border-border bg-muted px-1.5 text-[10px] text-muted-foreground">
+      <kbd className="rounded border border-border bg-muted px-1.5 text-micro text-muted-foreground">
         ⌘K
       </kbd>
     </button>

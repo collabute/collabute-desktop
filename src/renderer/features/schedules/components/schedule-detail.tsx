@@ -60,7 +60,7 @@ import {
 import { DeleteScheduleDialog } from "./delete-schedule-dialog";
 import { RoutineBrief } from "./routine-brief";
 import { RoutineStatusCard } from "./routine-status-card";
-import { ScheduleDetailAiBar } from "./schedule-detail-ai-bar";
+import { FloatingAskBar } from "@renderer/features/chat/components/floating-ask-bar";
 
 interface ScheduleDetailProps {
   scheduleId: string;
@@ -140,7 +140,7 @@ function RunHistoryRow({
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p
             className={cn(
-              "text-[13px] font-medium",
+              "text-small font-medium",
               getRunStatusToneClass(run.status, stale)
             )}
           >
@@ -149,18 +149,18 @@ function RunHistoryRow({
           <time
             dateTime={timestampIso}
             title={formatShortDateTime(timestampIso)}
-            className="text-[11px] tabular-nums text-muted-foreground"
+            className="text-caption tabular-nums text-muted-foreground"
           >
             {formatRelativeTime(timestampIso)}
           </time>
         </div>
         {preview ? (
-          <p className="line-clamp-2 whitespace-pre-wrap text-[12px] leading-relaxed text-muted-foreground">
+          <p className="line-clamp-2 whitespace-pre-wrap text-meta leading-relaxed text-muted-foreground">
             {preview}
           </p>
         ) : null}
         {run.error ? (
-          <p className="text-[12px] text-destructive">{run.error}</p>
+          <p className="text-meta text-destructive">{run.error}</p>
         ) : null}
       </div>
     </div>
@@ -245,23 +245,34 @@ export function ScheduleDetail({
   const timing = formatScheduleTiming(schedule);
   const channels = getDeliveryChannels(schedule.delivery);
   const configExpanded = runs.length === 0 || configOpen;
+  // Questions asked here open in Home chat, tied to this routine.
+  const askAboutRoutine: RedirectToHomeChatHandler = (message, attachments, options) => {
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    void onRedirectToHomeChat(
+      `Regarding my routine "${schedule.name}": ${trimmed}`,
+      attachments,
+      options,
+      { scheduleId: schedule.id }
+    );
+  };
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-background">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <TaskDetailPageContent withAiBar>
-        <div className="space-y-4 border-b border-border/60 pb-8">
+        <div className="space-y-5 border-b border-border pb-8">
           <button
             type="button"
             onClick={onBack}
-            className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            className="text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
             ← Routines
           </button>
 
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted/80">
+              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-muted/80">
                 <img
                   src={cover}
                   alt=""
@@ -269,33 +280,38 @@ export function ScheduleDetail({
                 />
               </div>
               <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-lg font-semibold text-foreground">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1 className="font-display text-[30px] leading-[1.08] tracking-[-0.025em] text-foreground">
                     {schedule.name}
                   </h1>
                   <Badge
                     variant="outline"
-                    className={getScheduleStatusToneClass(health)}
+                    className={cn(
+                      "rounded-full",
+                      getScheduleStatusToneClass(health)
+                    )}
                   >
                     {getScheduleStatusLabel(health)}
                   </Badge>
                 </div>
-                <p className="text-sm text-muted-foreground">{timing}</p>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {timing}
+                </p>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-muted-foreground">Delivers to</span>
+                  <span className="text-eyebrow mr-1">Delivers to</span>
                   {channels.map((channel) =>
                     channel === "Inbox" && onOpenInbox ? (
                       <button
                         key={channel}
                         type="button"
                         onClick={onOpenInbox}
-                        className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                        className="inline-flex h-6 items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-foreground transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
                       >
                         <HugeiconsIcon icon={InboxIcon} size={12} aria-hidden="true" />
                         {channel}
                       </button>
                     ) : (
-                      <Badge key={channel} variant="outline">
+                      <Badge key={channel} variant="outline" className="rounded-full">
                         {channel}
                       </Badge>
                     )
@@ -308,6 +324,7 @@ export function ScheduleDetail({
               <Button
                 size="sm"
                 variant="outline"
+                className="rounded-full"
                 disabled={
                   routineStatus === "queuing" || routineStatus === "preparing"
                 }
@@ -318,6 +335,7 @@ export function ScheduleDetail({
               <Button
                 size="sm"
                 variant="outline"
+                className="rounded-full"
                 disabled={updateSchedule.isPending}
                 onClick={handleTogglePause}
               >
@@ -331,7 +349,7 @@ export function ScheduleDetail({
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-destructive hover:text-destructive"
+                className="rounded-full text-destructive hover:text-destructive"
                 onClick={() => setDeleteOpen(true)}
               >
                 <HugeiconsIcon icon={Delete02Icon} size={14} className="mr-1.5" />
@@ -394,7 +412,7 @@ export function ScheduleDetail({
                     getRunTimestampIso(latestBrief.run),
                     schedule.timezone
                   )}
-                  className="mb-2 block text-[11px] text-muted-foreground"
+                  className="mb-2 block text-caption text-muted-foreground"
                 >
                   {formatRelativeTime(getRunTimestampIso(latestBrief.run))}
                 </time>
@@ -417,7 +435,7 @@ export function ScheduleDetail({
               <div className="space-y-4">
                 {groupedRuns.map((group) => (
                   <div key={group.label} className="space-y-2">
-                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-micro font-medium uppercase tracking-wide text-muted-foreground">
                       {group.label}
                     </p>
                     <div className="space-y-2">
@@ -489,7 +507,7 @@ export function ScheduleDetail({
                   </TaskDetailPropertyRow>
                 </TaskDetailPropertiesList>
                 <div className="space-y-2">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <p className="text-caption font-medium uppercase tracking-wide text-muted-foreground">
                     Agent prompt
                   </p>
                   <TaskDetailAccentBlock>
@@ -505,10 +523,9 @@ export function ScheduleDetail({
         </TaskDetailPageContent>
       </div>
 
-      <ScheduleDetailAiBar
-        scheduleId={schedule.id}
-        scheduleName={schedule.name}
-        onRedirectToHomeChat={onRedirectToHomeChat}
+      <FloatingAskBar
+        placeholder="Ask about this routine…"
+        onRedirectToHomeChat={askAboutRoutine}
         recording={recording}
         onStartRecording={onStartRecording}
         onStopRecording={onStopRecording}

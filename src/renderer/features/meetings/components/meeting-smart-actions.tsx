@@ -4,7 +4,6 @@ import {
   Cancel01Icon,
   CheckmarkCircle01Icon,
   HashtagIcon,
-  Brain03Icon,
 } from "@hugeicons/core-free-icons";
 import { useMemo, useState } from "react";
 import type { DetectedAction } from "@shared/types";
@@ -13,7 +12,6 @@ import {
   useSetMeetingActionStatus,
   useDispatchMeetingAction,
 } from "@renderer/hooks";
-import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
@@ -117,23 +115,22 @@ export function MeetingSmartActions({
   };
 
   return (
-    <section className="space-y-3 border-t border-border/60 pt-5">
-      <div className="flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <HugeiconsIcon icon={Brain03Icon} size={24} weight="fill" />
-        </div>
+    <section className="space-y-4 border-t border-border pt-7">
+      <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium text-foreground">Smart actions</h3>
-          <p className="text-xs text-muted-foreground">
-            Detected from this meeting — review and confirm.
+          <div className="flex items-baseline gap-2.5">
+            <h3 className="text-eyebrow text-foreground">Smart actions</h3>
+            <span className="font-mono text-caption text-muted-foreground">
+              {pendingCount}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Spotted in the conversation. Confirm to act on them.
           </p>
         </div>
-        <Badge
-          variant="outline"
-          className="ml-auto h-5 shrink-0 rounded border-border/70 bg-muted/35 px-2 py-0 text-[10px] font-medium text-muted-foreground"
-        >
-          {pendingCount}
-        </Badge>
+        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-accent/12 px-2 text-micro font-medium uppercase tracking-[0.08em] text-lavender">
+          Drafted by Collabute
+        </span>
       </div>
 
       <div className="space-y-3">
@@ -143,9 +140,12 @@ export function MeetingSmartActions({
           if (!display) return null;
           const isDone =
             action.status === "EXECUTED" || action.status === "APPROVED";
+          const isRunning = action.status === "DISPATCHING";
           const statusLabel = isDone
             ? (meetingActionSuccessLabel(action.proposal.kind) ?? "Done")
-            : display.label;
+            : isRunning
+              ? "Working on it…"
+              : display.label;
           const feedback =
             actionFeedback?.actionId === action.id
               ? actionFeedback.feedback
@@ -157,13 +157,13 @@ export function MeetingSmartActions({
           return (
             <div
               key={action.id}
-              className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-accent/40"
+              className="rounded-[16px] border border-border bg-card p-4 transition-colors hover:border-foreground/20"
             >
               <div className="flex items-start gap-3">
                 <div
                   className={cn(
                     "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-                    isDone ? "bg-emerald-500/10 text-emerald-400" : tone.chipBg
+                    isDone ? "bg-success/10 text-success" : tone.chipBg
                   )}
                 >
                   <HugeiconsIcon
@@ -176,14 +176,14 @@ export function MeetingSmartActions({
                   <div className="flex items-center gap-2">
                     <span
                       className={cn(
-                        "text-[10px] font-bold uppercase tracking-widest",
-                        isDone ? "text-emerald-400" : tone.text
+                        "text-micro font-bold uppercase tracking-widest",
+                        isDone ? "text-success" : tone.text
                       )}
                     >
                       {statusLabel}
                     </span>
                     {!isDone && (
-                      <span className="truncate text-[10px] text-muted-foreground">
+                      <span className="truncate text-micro text-muted-foreground">
                         {subtitleFor(action)}
                       </span>
                     )}
@@ -203,7 +203,7 @@ export function MeetingSmartActions({
                   )}
                   {action.proposal.channel && !isDone && (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex h-6 items-center gap-1 rounded-full bg-muted/40 px-2 text-[10px] font-medium text-muted-foreground">
+                      <span className="inline-flex h-6 items-center gap-1 rounded-full bg-muted/40 px-2 text-micro font-medium text-muted-foreground">
                         <HugeiconsIcon icon={HashtagIcon} size={11} />
                         {action.proposal.channel.replace(/^#/, "")}
                       </span>
@@ -211,7 +211,7 @@ export function MeetingSmartActions({
                   )}
                 </div>
 
-                {!isDone && (
+                {!isDone && !isRunning && (
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Button
                       size="sm"

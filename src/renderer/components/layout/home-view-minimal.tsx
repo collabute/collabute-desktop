@@ -1,9 +1,8 @@
+import { ChatPendingBar } from "@renderer/features/chat/components/chat-pending-bar";
 import { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence } from "framer-motion";
 import { HomeChatThread } from "@renderer/features/chat/components/home-chat-thread";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
-import { PAGE_CONTENT_CLASS } from "@renderer/components/layout/page-container";
 import {
   proactiveDeckKeys,
   useCalendarEvents,
@@ -20,17 +19,13 @@ import {
   type LinearTeamMember,
 } from "@shared/types";
 import type {
-  BulkRetryRequest,
   ChatMessage,
   ConnectPromptArtifactData,
 } from "@renderer/features/chat/components/types";
 import {
-  ChatActionTray,
   getLatestPendingChatAction,
-  type ChatActionSubmission,
+  getPendingChatActions,
 } from "@renderer/features/chat/components/action-tray";
-import { confirmChatActionOrThrow } from "@renderer/features/chat/lib/chat-confirmation";
-import { serializeBulkRetryPrompt } from "@renderer/features/tasks/lib/linear-task-review";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import { ProactiveDeck } from "@renderer/features/home/components/morning-briefing-card";
 import {
@@ -274,15 +269,15 @@ export const HomeViewMinimal = memo(
     const { data: members = [] } = useTeamMembers();
     const briefingProfile = user?.briefingProfile ?? null;
     const canLoadProactiveDeck = Boolean(user?.organizationId);
-    const { data: proactiveDeck } = useProactiveDeck({
-      enabled: canLoadProactiveDeck,
-      userId: user?.id,
-      profile: briefingProfile,
-    });
+    const { data: proactiveDeck, isLoading: proactiveDeckLoading } =
+      useProactiveDeck({
+        enabled: canLoadProactiveDeck,
+        userId: user?.id,
+        profile: briefingProfile,
+      });
     const { data: refreshedLastCompletedMeeting } = useMeeting(
       lastCompletedMeeting?.id ?? null
     );
-    const showProactiveDeck = canLoadProactiveDeck && Boolean(proactiveDeck);
     const briefingMeetings = useMemo<BriefingMeetingItem[]>(() => {
       const meetings: BriefingMeetingItem[] = upcomingEvents.map((event) => ({
         id: event.id,
@@ -290,6 +285,7 @@ export const HomeViewMinimal = memo(
         kind: "upcoming",
         provider: getBriefingMeetingProvider(event.meetingUrl),
         startTime: event.startTime,
+        endTime: event.endTime,
         prep: event.prep ?? null,
       }));
 
@@ -439,6 +435,10 @@ export const HomeViewMinimal = memo(
 
     const activeChatAction = useMemo(
       () => getLatestPendingChatAction(messages),
+      [messages]
+    );
+    const pendingChatActions = useMemo(
+      () => getPendingChatActions(messages),
       [messages]
     );
     const followUpSuggestions = useMemo(
@@ -678,83 +678,13 @@ export const HomeViewMinimal = memo(
       [onSendMessage]
     );
 
-    const handleConfirmChatAction = useCallback(
-      (
-        pendingId: string,
-        confirmed: boolean,
-        modifications?: Record<string, unknown>
-      ) =>
-        confirmChatActionOrThrow(
-          onConfirmAction,
-          pendingId,
-          confirmed,
-          modifications
-        ),
-      [onConfirmAction]
-    );
-
-    const handleRetryFailed = useCallback(
-      (payload: BulkRetryRequest) =>
-        handleSendMessage(serializeBulkRetryPrompt(payload)),
-      [handleSendMessage]
-    );
-
-    const handleActionSubmit = useCallback(
-      async (submission: ChatActionSubmission) => {
-        if (submission.kind === "single_select") {
-          if (!onSubmitSelection) {
-            throw new Error("This interaction is not available.");
-          }
-
-          await onSubmitSelection(
-            submission.pendingId,
-            submission.optionId,
-            submission.optionLabel
-          );
-          return;
-        }
-
-        if (submission.kind === "confirm") {
-          await handleConfirmChatAction(
-            submission.pendingId,
-            submission.confirmed
-          );
-          return;
-        }
-
-        if (submission.kind === "connect") {
-          await handleConnectIntegrationFromChat(
-            submission.integrationType,
-            submission.data
-          );
-          return;
-        }
-
-        throw new Error("Unsupported interaction.");
-      },
-      [
-        handleConfirmChatAction,
-        handleConnectIntegrationFromChat,
-        onSubmitSelection,
-      ]
-    );
-
     // Idle state — chat-focused when a thread is active.
     // Recording start navigates to the live transcript as soon as meetingId
     // arrives; keep home interactive (no full-screen starting spinner).
     const threadOpen = messages.length > 0;
     const composerTopContent =
-      onSubmitSelection && activeChatAction ? (
-        <ChatActionTray
-          action={activeChatAction}
-          disabled={isLoading}
-          teamMembers={teamMembers}
-          onSubmit={handleActionSubmit}
-          onConfirmAction={handleConfirmChatAction}
-          onConnectIntegration={handleConnectIntegrationFromChat}
-          onSkipConnect={handleSkipConnectFromChat}
-          onRetryFailed={handleRetryFailed}
-        />
+      pendingChatActions.length > 0 ? (
+        <ChatPendingBar actions={pendingChatActions} />
       ) : threadOpen ? (
         <FollowUpChips
           suggestions={followUpSuggestions}
@@ -777,32 +707,31 @@ export const HomeViewMinimal = memo(
             onOpenSettings={onOpenSettings}
             onConnectIntegration={handleConnectIntegrationFromChat}
             onSkipConnect={handleSkipConnectFromChat}
+            onDisambiguationSelect={
+              onSubmitSelection
+                ? (pendingId, optionId) => onSubmitSelection(pendingId, optionId)
+                : undefined
+            }
           />
         ) : (
-          <div className="flex-1 overflow-y-auto">
-            <div className={PAGE_CONTENT_CLASS}>
-              {navigationError ? (
-                <InlineNotice tone="error">{navigationError}</InlineNotice>
-              ) : null}
-              <AnimatePresence>
-                {showProactiveDeck || briefingMeetings.length > 0 ? (
-                  <ProactiveDeck
-                    deck={proactiveDeck}
-                    onCardOpen={handleProactiveDeckTarget}
-                    onEscalateBlocker={handleEscalateBlocker}
-                    onSuggestionClick={onSendMessage}
-                    userName={user?.name ?? undefined}
-                    upcomingMeetings={upcomingEvents.length}
-                    meetings={briefingMeetings}
-                    onMeetingOpen={handleBriefingMeetingOpen}
-                  />
-                ) : null}
-              </AnimatePresence>
-
-              {!showProactiveDeck && briefingMeetings.length === 0 ? (
-                <EmptyState onSuggestionClick={onSendMessage} />
-              ) : null}
-            </div>
+          <div className="flex-1 overflow-y-auto overscroll-contain">
+            <ProactiveDeck
+              deck={canLoadProactiveDeck ? proactiveDeck : null}
+              deckLoading={canLoadProactiveDeck && proactiveDeckLoading}
+              onCardOpen={handleProactiveDeckTarget}
+              onEscalateBlocker={handleEscalateBlocker}
+              onSuggestionClick={onSendMessage}
+              userName={currentUserProfile.displayName}
+              meetings={briefingMeetings}
+              onMeetingOpen={handleBriefingMeetingOpen}
+              events={upcomingEvents}
+              onEventOpen={(event) => void openUpcomingMeeting(event)}
+              notice={
+                navigationError ? (
+                  <InlineNotice tone="error">{navigationError}</InlineNotice>
+                ) : null
+              }
+            />
           </div>
         )}
 
@@ -874,32 +803,3 @@ export const HomeViewMinimal = memo(
     );
   }
 );
-
-// Empty state when no chat messages — suggestion chips only
-function EmptyState({
-  onSuggestionClick,
-}: {
-  onSuggestionClick: (suggestion: string) => void;
-}) {
-  const suggestions = ["What's on my schedule?", "Show my recent meetings"];
-
-  return (
-    <div className="flex flex-col items-center justify-center py-12">
-      <p className="text-muted-foreground text-sm mb-8 text-center max-w-md">
-        Start a conversation with AI or begin recording.
-      </p>
-      <div className="flex flex-wrap gap-2 justify-center max-w-md">
-        {suggestions.map((suggestion) => (
-          <button
-            key={suggestion}
-            type="button"
-            onClick={() => onSuggestionClick(suggestion)}
-            className="px-3 py-1.5 text-sm text-muted-foreground bg-muted rounded-md hover:bg-muted/80 hover:text-foreground transition-colors"
-          >
-            {suggestion}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}

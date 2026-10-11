@@ -1,7 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@renderer/lib/utils";
-import { Button } from "@renderer/components/ui/button";
 import type { Schedule } from "@shared/types";
 import { resolveScheduleCoverId } from "@renderer/features/schedules/lib/routines";
 import { getRoutineThumbSrc } from "@renderer/features/schedules/lib/routine-covers";
@@ -46,12 +45,12 @@ export function ScheduleListRow({
         }
       }}
       className={cn(
-        "group flex w-full items-center gap-3 rounded-lg px-3 py-3",
-        "cursor-pointer transition-colors",
-        "hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        "group flex w-full items-center gap-3.5 border-b border-border px-4 py-3.5 last:border-b-0",
+        "cursor-pointer transition-colors duration-[var(--motion-fast)]",
+        "hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:outline-none"
       )}
     >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/80">
+      <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-muted/80">
         <img
           src={iconUrl}
           alt=""
@@ -61,46 +60,45 @@ export function ScheduleListRow({
       </div>
 
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="truncate text-[13px] font-medium leading-snug text-foreground">
+        <p className="truncate text-[14px] font-medium leading-5 text-foreground">
           {schedule.name}
         </p>
-        <p className="truncate text-[11px] text-muted-foreground">
+        <p className="truncate font-mono text-caption text-muted-foreground">
           {[timing, nextRun].filter(Boolean).join(" · ")}
         </p>
         {failed ? (
-          <p className="text-[12px] text-red-400">
+          <p className="text-[12.5px] text-destructive">
             {lastRun.error?.trim() || "Last run failed"}
           </p>
         ) : preview ? (
-          <p className="line-clamp-2 text-[12px] leading-relaxed text-foreground/80">
+          <p className="line-clamp-2 text-[12.5px] leading-5 text-foreground/80">
             {preview}
           </p>
         ) : running ? null : (
-          <p className="text-[12px] text-muted-foreground">No brief yet</p>
+          <p className="text-[12.5px] text-muted-foreground">No brief yet</p>
         )}
       </div>
 
       {onRunNow ? (
         running ? (
           <span
-            className="inline-flex h-7 shrink-0 items-center rounded-[var(--radius)] border border-border bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground"
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-accent/10 px-3 text-[11.5px] font-medium text-lavender"
             aria-live="polite"
           >
+            <span className="size-1.5 animate-pulse rounded-full bg-lavender" />
             Running…
           </span>
         ) : (
-          <Button
+          <button
             type="button"
-            size="sm"
-            variant="outline"
-            className="shrink-0"
+            className="inline-flex h-7 shrink-0 items-center rounded-full border border-border px-3 text-[11.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
             onClick={(event) => {
               event.stopPropagation();
               onRunNow(schedule.id);
             }}
           >
             Run now
-          </Button>
+          </button>
         )
       ) : (
         <HugeiconsIcon

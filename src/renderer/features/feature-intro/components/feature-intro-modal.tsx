@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -21,9 +21,6 @@ interface FeatureIntroModalProps {
   onDismiss: () => void;
   onComplete: () => void;
 }
-
-const PAPER_TEXTURE =
-  "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E\")";
 
 export function FeatureIntroModal({
   intro,
@@ -83,24 +80,31 @@ export function FeatureIntroModal({
     <Dialog open onOpenChange={(open) => !open && handleDismiss()}>
       <DialogContent
         className={cn(
-          "flex h-[min(560px,82vh)] max-w-[920px] overflow-hidden border-0 p-0 shadow-2xl sm:max-w-[920px]",
+          "flex h-[min(600px,86vh)] max-w-[920px] overflow-hidden rounded-[28px] border-border bg-background p-0 sm:max-w-[920px]",
           "[&>button]:hidden"
         )}
+        // Opened unprompted at launch: hold focus on the dialog itself rather
+        // than ringing the first rail row. Tab still walks the controls.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
       >
         <DialogTitle className="sr-only">{intro.title}</DialogTitle>
         <DialogDescription className="sr-only">
           {intro.description}
         </DialogDescription>
 
-        <div className="flex h-full min-h-0 w-[38%] flex-col bg-[#141414] px-8 pb-6 pt-8 text-left">
-          <h2 className="text-[1.65rem] font-semibold leading-tight tracking-tight text-white">
+        <div className="flex h-full min-h-0 w-[38%] flex-col px-8 pb-6 pt-9 text-left">
+          <p className="text-eyebrow">What’s new</p>
+          <h2 className="mt-4 font-display text-[30px] leading-[1.08] tracking-[-0.025em] text-foreground">
             {intro.title}
           </h2>
-          <p className="mt-3 text-[13px] leading-relaxed text-white/50">
+          <p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">
             {intro.description}
           </p>
 
-          <div className="mt-8 min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="mt-6 min-h-0 flex-1 overflow-y-auto pr-1">
             <FeatureIntroRail
               intro={intro}
               slideIndex={slideIndex}
@@ -108,42 +112,40 @@ export function FeatureIntroModal({
             />
           </div>
 
-          <div className="mt-6 flex items-center justify-end gap-4">
+          <div className="mt-6 flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={handleDismiss}
-              className="text-[13px] text-white/45 transition-colors hover:text-white/75"
+              className="ui-focus-target h-9 rounded-full px-3.5 text-small text-muted-foreground transition-colors hover:text-foreground"
             >
               Maybe later
             </button>
             <button
               type="button"
               onClick={handlePrimary}
-              className="rounded-md bg-white px-3.5 py-1.5 text-[13px] font-medium text-[#141414] transition-opacity hover:opacity-90"
+              className="ui-focus-target h-9 rounded-full bg-primary px-4 text-small font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
               {isLastSlide ? "Got it" : "Next"}
             </button>
           </div>
         </div>
 
-        <div
-          className="relative flex min-w-0 flex-1 flex-col items-center justify-center px-8 py-10"
-          style={{
-            backgroundColor: "#ebe8e3",
-            backgroundImage: PAPER_TEXTURE,
-          }}
-        >
-          {imageSrc ? (
-            <img
-              src={imageSrc}
-              alt=""
-              className="max-h-full max-w-full object-contain"
-            />
-          ) : (
-            <div className="text-sm text-black/35">
-              Illustration coming soon
-            </div>
-          )}
+        {/* Illustrations are baked on light paper, so they sit as a framed
+            card on a muted panel that works in Night and Paper alike. */}
+        <div className="relative flex min-w-0 flex-1 flex-col border-l border-border bg-muted/60 px-8 pb-12 pt-10">
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            {imageSrc ? (
+              <img
+                src={imageSrc}
+                alt=""
+                className="max-h-full max-w-full rounded-[18px] shadow-[0_1px_2px_rgb(0_0_0/0.06),0_18px_40px_-20px_rgb(0_0_0/0.45)] ring-1 ring-black/5"
+              />
+            ) : (
+              <div className="text-sm text-muted-foreground">
+                Illustration coming soon
+              </div>
+            )}
+          </div>
 
           {slideCount > 1 ? (
             <div className="absolute bottom-5 left-0 right-0 flex items-center justify-center gap-1.5">
@@ -154,10 +156,10 @@ export function FeatureIntroModal({
                   aria-label={`Slide ${index + 1}`}
                   onClick={() => goToSlide(index)}
                   className={cn(
-                    "h-1.5 rounded-full transition-all",
+                    "ui-focus-target h-1.5 rounded-full transition-all duration-[var(--motion-normal)] ease-[var(--ease-settle)] motion-reduce:transition-none",
                     index === slideIndex
-                      ? "w-5 bg-[#1a1a1a]"
-                      : "w-1.5 bg-[#1a1a1a]/25 hover:bg-[#1a1a1a]/40"
+                      ? "w-5 bg-foreground"
+                      : "w-1.5 bg-foreground/25 hover:bg-foreground/45"
                   )}
                 />
               ))}
@@ -178,6 +180,12 @@ function FeatureIntroRail({
   slideIndex: number;
   onSelectSlide: (index: number) => void;
 }) {
+  // On short windows the rail scrolls; keep the current step in view.
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [slideIndex]);
+
   if (intro.railStyle === "title-description") {
     return null;
   }
@@ -189,19 +197,17 @@ function FeatureIntroRail({
     return (
       <div>
         {intro.eyebrow ? (
-          <p className="mb-3 text-[11px] font-medium uppercase tracking-wide text-white/35">
-            {intro.eyebrow}
-          </p>
+          <p className="text-eyebrow mb-3">{intro.eyebrow}</p>
         ) : null}
         <ul className="space-y-3">
           {items.map((item) => (
             <li key={item.title} className="flex gap-2.5">
-              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-white/35" />
+              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-lavender" />
               <div>
-                <p className="text-[13px] font-medium text-white">
+                <p className="text-small font-medium text-foreground">
                   {item.title}
                 </p>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-white/45">
+                <p className="mt-0.5 text-meta leading-relaxed text-muted-foreground">
                   {item.description}
                 </p>
               </div>
@@ -215,9 +221,7 @@ function FeatureIntroRail({
   return (
     <div>
       {intro.eyebrow ? (
-        <p className="mb-3 text-[11px] font-medium text-white/35">
-          {intro.eyebrow}
-        </p>
+        <p className="text-eyebrow mb-3 px-3">{intro.eyebrow}</p>
       ) : null}
       <div className="space-y-1">
         {items.map((item, index) => {
@@ -225,26 +229,28 @@ function FeatureIntroRail({
           return (
             <button
               key={item.title}
+              ref={isActive ? activeRef : undefined}
               type="button"
               onClick={() => onSelectSlide(index)}
+              aria-current={isActive ? "step" : undefined}
               className={cn(
-                "flex w-full gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
-                isActive ? "bg-[#1a2740]" : "hover:bg-white/5"
+                "ui-focus-target flex w-full gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors",
+                isActive ? "bg-foreground/[0.07]" : "hover:bg-foreground/[0.04]"
               )}
             >
               <span
                 className={cn(
-                  "mt-0.5 w-4 shrink-0 text-[12px]",
-                  isActive ? "text-white/50" : "text-white/30"
+                  "mt-[3px] w-4 shrink-0 font-mono text-caption tabular-nums",
+                  isActive ? "text-lavender" : "text-muted-foreground/70"
                 )}
               >
-                {index + 1}
+                {String(index + 1).padStart(2, "0")}
               </span>
               <div>
-                <p className="text-[13px] font-medium text-white">
+                <p className="text-small font-medium text-foreground">
                   {item.title}
                 </p>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-white/45">
+                <p className="mt-0.5 text-meta leading-relaxed text-muted-foreground">
                   {item.description}
                 </p>
               </div>

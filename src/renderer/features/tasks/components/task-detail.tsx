@@ -68,7 +68,7 @@ import {
   TaskDetailImplementToolbarButton,
   useTaskDetailImplementation,
 } from "@renderer/features/implementations/components/task-detail-implement";
-import { TaskDetailAiBar } from "./task-detail-ai-bar";
+import { FloatingAskBar } from "@renderer/features/chat/components/floating-ask-bar";
 import {
   TaskDetailChecklistCard,
   TaskDetailPageContent,
@@ -123,26 +123,26 @@ const STATUS_OPTIONS: Array<{
     label: "Backlog",
     className: "text-muted-foreground",
   },
-  { value: "TODO", label: "To Do", className: "text-blue-400" },
+  { value: "TODO", label: "To do", className: "text-[var(--tone-sky)]" },
   {
     value: "IN_PROGRESS",
-    label: "In Progress",
-    className: "text-amber-400",
+    label: "In progress",
+    className: "text-[var(--tone-sand)]",
   },
   {
     value: "IN_REVIEW",
-    label: "In Review",
-    className: "text-purple-400",
+    label: "In review",
+    className: "text-[var(--tone-lilac)]",
   },
   {
     value: "DONE",
     label: "Done",
-    className: "text-green-400",
+    className: "text-[var(--tone-mint)]",
   },
   {
     value: "CANCELLED",
     label: "Cancelled",
-    className: "text-red-400",
+    className: "text-[var(--tone-rose)]",
   },
 ];
 
@@ -152,10 +152,10 @@ const PRIORITY_OPTIONS: Array<{
   className: string;
 }> = [
   { value: "NONE", label: "No priority", className: "text-muted-foreground" },
-  { value: "LOW", label: "Low", className: "text-green-400" },
-  { value: "MEDIUM", label: "Medium", className: "text-amber-400" },
-  { value: "HIGH", label: "High", className: "text-orange-400" },
-  { value: "URGENT", label: "Urgent", className: "text-red-400" },
+  { value: "LOW", label: "Low", className: "text-[var(--tone-mint)]" },
+  { value: "MEDIUM", label: "Medium", className: "text-[var(--tone-sand)]" },
+  { value: "HIGH", label: "High", className: "text-[var(--tone-peach)]" },
+  { value: "URGENT", label: "Urgent", className: "text-destructive" },
 ];
 
 /* ─────────────────────────────────────────────────────────
@@ -604,8 +604,9 @@ export function TaskDetail({
                         },
                       }}
                       shouldReduceMotion={shouldReduceMotion}
-                      variant="ghost"
+                      variant="outline"
                       size="xs"
+                      className="h-7 rounded-full px-3"
                       onClick={() => void handleCopyKey()}
                       disabled={actionFeedback.copyKey.phase === "pending"}
                       aria-label="Copy task key"
@@ -658,8 +659,9 @@ export function TaskDetail({
                         },
                       }}
                       shouldReduceMotion={shouldReduceMotion}
-                      variant="ghost"
+                      variant="outline"
                       size="xs"
+                      className="h-7 rounded-full px-3"
                       onClick={() => void handleOpenExternal()}
                       disabled={
                         !task.externalUrl ||
@@ -726,11 +728,9 @@ export function TaskDetail({
             <div className="grid gap-7 @[860px]/task:grid-cols-[minmax(0,1fr)_224px] @[860px]/task:gap-8">
               <aside
                 aria-label="Task properties"
-                className="min-w-0 border-b border-border/60 pb-6 @[860px]/task:col-start-2 @[860px]/task:row-start-1 @[860px]/task:border-b-0 @[860px]/task:border-l @[860px]/task:pl-6 @[860px]/task:pb-0"
+                className="min-w-0 border-b border-border pb-6 @[860px]/task:col-start-2 @[860px]/task:row-start-1 @[860px]/task:border-b-0 @[860px]/task:border-l @[860px]/task:pl-6 @[860px]/task:pb-0"
               >
-                <h2 className="mb-3 text-xs font-medium text-muted-foreground">
-                  Properties
-                </h2>
+                <h2 className="text-eyebrow mb-3">Properties</h2>
                 <TaskDetailPropertiesList className="grid grid-cols-1 gap-x-6 gap-y-1 space-y-0 @[480px]/task:grid-cols-2 @[860px]/task:grid-cols-1">
                   <TaskDetailPropertyRow compact label="Status">
                     <Select
@@ -912,7 +912,8 @@ export function TaskDetail({
       </div>
 
       {(isLinear || isJira) && (
-        <TaskDetailAiBar
+        <FloatingAskBar
+          placeholder="Ask about this task…"
           onRedirectToHomeChat={onRedirectToHomeChat}
           recording={recording}
           onStartRecording={onStartRecording}
@@ -1144,7 +1145,7 @@ function LinearDescriptionEditor({
 
       {isFocused && showSlashMenu ? (
         <div className="absolute left-0 top-8 z-30 w-60 overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-xl">
-          <p className="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          <p className="px-2 py-1.5 text-caption font-medium uppercase tracking-wide text-muted-foreground">
             Format
           </p>
           {DESCRIPTION_COMMANDS.map((command) => (

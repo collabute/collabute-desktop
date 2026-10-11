@@ -133,14 +133,14 @@ export function MeetingDetectedOverlay() {
         />
 
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-semibold leading-tight">
+          <p className="text-meta font-semibold leading-tight">
             Meeting detected
           </p>
-          <p className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground">
+          <p className="mt-0.5 truncate text-caption leading-tight text-muted-foreground">
             {sourceContext}
           </p>
           {feedback ? (
-            <p className="mt-0.5 truncate text-[10px] leading-tight text-destructive">
+            <p className="mt-0.5 truncate text-micro leading-tight text-destructive">
               {feedback}
             </p>
           ) : null}
@@ -149,7 +149,7 @@ export function MeetingDetectedOverlay() {
         <div className="no-drag inline-flex items-center gap-1.5">
           <button
             type="button"
-            className="inline-flex h-[34px] items-center rounded-lg border border-border bg-muted/60 px-2.5 text-[11px] font-medium text-foreground transition hover:bg-muted"
+            className="inline-flex h-[34px] items-center rounded-full border border-border bg-muted/60 px-3 text-caption font-medium text-foreground transition hover:bg-muted"
             onClick={() => {
               void handleDismiss();
             }}
@@ -158,19 +158,19 @@ export function MeetingDetectedOverlay() {
             Not now
           </button>
 
-          <div className="inline-flex h-[46px] min-w-[170px] overflow-hidden rounded-xl border border-border bg-muted/60">
+          <div className="inline-flex h-[46px] min-w-[170px] overflow-hidden rounded-full border border-border bg-muted/60">
             <button
               type="button"
               onClick={() => void handleTakeNotes()}
               disabled={isSubmitting}
-              className="inline-flex flex-1 items-center gap-2 px-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+              className="inline-flex flex-1 items-center gap-2 pl-2 pr-3 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <img
                 src="/logo.png"
                 alt=""
-                className="h-6 w-6 rounded-lg border border-border object-cover"
+                className="h-7 w-7 rounded-full object-cover"
               />
-              <span className="text-[12px] font-semibold leading-none">
+              <span className="text-meta font-semibold leading-none">
                 {isSubmitting ? "Starting…" : "Take notes"}
               </span>
             </button>
@@ -180,7 +180,7 @@ export function MeetingDetectedOverlay() {
               aria-haspopup="menu"
               disabled={isSubmitting}
               onClick={() => void handleShowActions()}
-              className="inline-flex w-9 items-center justify-center border-l border-border text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:opacity-70"
+              className="inline-flex w-10 items-center justify-center border-l border-border pr-0.5 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:opacity-70"
             >
               {isSubmitting ? (
                 <HugeiconsIcon

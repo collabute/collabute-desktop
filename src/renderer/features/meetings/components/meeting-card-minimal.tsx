@@ -142,8 +142,8 @@ export function MeetingCardMinimal({
 
           <div className="flex-1 min-w-0 space-y-1">
             <div className="flex items-center gap-2 min-w-0">
-              <h3 className="flex-1 min-w-0 truncate text-[12px] font-medium text-foreground">
-                {meeting.title ?? "Untitled Meeting"}
+              <h3 className="flex-1 min-w-0 truncate text-meta font-medium text-foreground">
+                {meeting.title ?? "Untitled meeting"}
               </h3>
               {titleAccessory ? (
                 <div className="shrink-0">{titleAccessory}</div>
@@ -151,11 +151,11 @@ export function MeetingCardMinimal({
             </div>
 
             {showStatus && (
-              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <div className="flex items-center gap-2 text-caption text-muted-foreground">
                 <span
                   className={cn(
                     "inline-flex items-center gap-1.5",
-                    meeting.status === "COMPLETED" && "text-emerald-500",
+                    meeting.status === "COMPLETED" && "text-[var(--tone-mint)]",
                     meeting.status === "TRANSCRIPT_READY" && "text-accent",
                     meeting.status === "PROCESSING" && "text-accent",
                     meeting.status === "FAILED" && "text-destructive"
@@ -190,11 +190,11 @@ export function MeetingCardMinimal({
             )}
 
             {metadataOverride ? (
-              <div className="mt-0.5 text-[10px] text-muted-foreground">
+              <div className="mt-0.5 text-micro text-muted-foreground">
                 {metadataOverride}
               </div>
             ) : (
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-muted-foreground">
                 {(startTimeLabel || timeAgo) && !showStatus && (
                   <span className="flex items-center gap-1">
                     <HugeiconsIcon icon={Clock01Icon} className="w-3 h-3" />
@@ -214,7 +214,7 @@ export function MeetingCardMinimal({
                 <span>{pluralize(meeting.taskCount, "task")}</span>
                 {meeting.mode === "MEETING_ROOM" && (
                   <span
-                    className="inline-flex items-center rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                    className="inline-flex items-center rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-micro font-medium text-muted-foreground"
                     title="Single-device room mode — speaker labels are not assigned."
                   >
                     Meeting Room
@@ -238,7 +238,7 @@ export function MeetingCardMinimal({
                 type="button"
                 onClick={handleFolderClick}
                 className={cn(
-                  "flex items-center gap-1.5 rounded text-[10px] transition-opacity",
+                  "flex items-center gap-1.5 rounded text-micro transition-opacity",
                   isInFolder
                     ? "opacity-100 text-muted-foreground"
                     : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
@@ -286,7 +286,7 @@ export function MeetingCardMinimal({
                 <button
                   type="button"
                   onClick={onViewDetails}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-meta text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 >
                   <span>View details</span>
                   <HugeiconsIcon
@@ -305,7 +305,7 @@ export function MeetingCardMinimal({
                   onClick={onChatWithAI}
                   disabled={isChatWithAIDisabled}
                   className={cn(
-                    "flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[12px] transition-colors",
+                    "flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-meta transition-colors",
                     isChatWithAIDisabled
                       ? "text-muted-foreground/60 cursor-not-allowed"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/50"

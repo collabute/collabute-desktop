@@ -47,7 +47,7 @@ export function TaskTitleEditor({
         }
       }}
       className={cn(
-        "block min-h-11 w-full resize-none overflow-hidden rounded-lg border border-transparent bg-transparent px-0 py-1 text-[26px] font-semibold leading-[1.3] tracking-[-0.025em] text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:bg-muted/20 focus:border-border focus:bg-card/50 focus:ring-2 focus:ring-ring/30",
+        "font-display -mx-2 block min-h-11 w-[calc(100%+1rem)] resize-none overflow-hidden rounded-[12px] border border-transparent bg-transparent px-2 py-1 text-[34px] leading-[1.1] tracking-[-0.028em] text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:bg-foreground/[0.03] focus:border-border focus:bg-card/60 focus:ring-2 focus:ring-ring/30",
         invalid && "border-destructive/50 text-destructive"
       )}
     />

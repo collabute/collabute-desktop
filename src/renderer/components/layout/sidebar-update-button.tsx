@@ -316,10 +316,10 @@ export function SidebarUpdateButton({
                         exit={{ opacity: 0, y: -lift }}
                         transition={swapTransition}
                       >
-                        <span className="truncate text-[13px] font-medium text-foreground">
+                        <span className="truncate text-small font-medium text-foreground">
                           {content.title}
                         </span>
-                        <span className="truncate text-[11px] tabular-nums text-muted-foreground">
+                        <span className="truncate text-caption tabular-nums text-muted-foreground">
                           {content.detail}
                         </span>
                       </motion.span>
@@ -338,14 +338,14 @@ export function SidebarUpdateButton({
                           "shrink-0 tabular-nums",
                           content.action
                             ? cn(
-                                "inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-medium",
+                                "inline-flex h-6 items-center rounded-full px-2.5 text-meta font-medium",
                                 "transition-[filter,opacity] duration-[var(--motion-fast)]",
                                 content.phase === "error"
                                   ? "bg-background text-foreground ring-1 ring-border"
                                   : "bg-primary text-primary-foreground group-hover:brightness-110",
                                 content.actionDisabled && "opacity-40"
                               )
-                            : "text-[12px] text-muted-foreground"
+                            : "text-meta text-muted-foreground"
                         )}
                       >
                         {content.trailing}

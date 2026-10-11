@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>Signed in · Collabute</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html { background: #0d0d0d; }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 48px 24px 30vh;
+        font-family: -apple-system, BlinkMacSystemFont, "Geist", "Segoe UI", Roboto, sans-serif;
+        color: #efe8f2;
+        background:
+          radial-gradient(70% 38% at 62% 74%, rgb(180 165 245 / 0.16), transparent 70%),
+          radial-gradient(120% 60% at 50% 100%, #2c2246 0%, #17131f 48%, #0d0d0d 78%);
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      .land {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 34vh;
+        min-height: 180px;
+        pointer-events: none;
+      }
+      main {
+        position: relative;
+        width: 100%;
+        max-width: 540px;
+        animation: settle 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      @keyframes settle {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: none; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        main { animation: none; }
+      }
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 10.5px;
+        line-height: 1;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #b4a5f5;
+      }
+      .moon {
+        position: fixed;
+        top: 12vh;
+        right: 14vw;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        box-shadow: inset -6px 3px 0 0 #e6dfeb;
+        transform: rotate(-20deg);
+        opacity: 0.9;
+        pointer-events: none;
+      }
+      .mark { width: 18px; height: 18px; color: #efe8f2; }
+      h1 {
+        margin-top: 22px;
+        font-family: "Fraunces", "New York", Georgia, serif;
+        font-weight: 400;
+        font-size: 44px;
+        line-height: 1.04;
+        letter-spacing: -0.025em;
+      }
+      h1 em { display: block; font-style: italic; color: rgb(239 232 242 / 0.86); }
+      .body {
+        margin-top: 18px;
+        max-width: 400px;
+        font-size: 15px;
+        line-height: 1.6;
+        color: #a39ea6;
+      }
+      .detail {
+        display: inline-block;
+        margin-top: 18px;
+        padding: 6px 12px;
+        border: 1px solid #26252a;
+        border-radius: 999px;
+        background: #141414;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12px;
+        color: #a39ea6;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="moon" aria-hidden="true"></div>
+    <svg class="land" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <radialGradient id="pearl" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#f6f1f8"/>
+      <stop offset="1" stop-color="#8f86a0"/>
+    </radialGradient>
+    <linearGradient id="meadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2244"/>
+      <stop offset="1" stop-color="#0f0e13"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 214C140 196 250 204 380 192S600 170 760 196 1060 210 1220 188 1380 192 1440 198V420H0Z" fill="#1f1a2c"/>
+  <path d="M0 262C200 236 380 232 560 248S900 286 1120 262 1360 232 1440 238V420H0Z" fill="#251e37"/>
+  <circle cx="1120" cy="248" r="16" fill="url(#pearl)"/>
+  <path d="M0 318C240 284 470 282 700 300S1120 334 1440 296V420H0Z" fill="url(#meadow)"/>
+</svg>
+    <main>
+      <p class="eyebrow"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2H22V7A5 5 0 0 1 17 12H22A10 10 0 1 1 12 2Z" fill="currentColor"/></svg><span>Calendar</span></p>
+      <h1>Signed in.<em>Back to Collabute.</em></h1>
+      <p class="body">Collabute is finishing the connection to your calendar. You can close this tab and head back to the app.</p>
+      
+    </main>
+  </body>
+</html>

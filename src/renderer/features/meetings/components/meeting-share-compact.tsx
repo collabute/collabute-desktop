@@ -432,7 +432,7 @@ export function MeetingShareCompact({
                 "hover:bg-muted/80 transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
                 "disabled:cursor-not-allowed",
-                isLinkCopied && "text-emerald-400"
+                isLinkCopied && "text-[var(--tone-mint)]"
               )}
               aria-label={
                 isLinkCopied ? "Link copied" : "Copy private share link"
@@ -513,7 +513,7 @@ export function MeetingShareCompact({
                       delay: ANIMATION.iconStagger,
                     }}
                     className={cn(
-                      "flex h-7 shrink-0 items-center justify-center rounded-lg px-2 text-[10px] font-medium",
+                      "flex h-7 shrink-0 items-center justify-center rounded-lg px-2 text-micro font-medium",
                       "text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
                       "disabled:cursor-not-allowed"
@@ -702,7 +702,7 @@ export function MeetingShareCompact({
                                     aria-hidden
                                   />
                                 ) : (
-                                  <span className="text-[10px] text-muted-foreground shrink-0">
+                                  <span className="text-micro text-muted-foreground shrink-0">
                                     {showRecipientError
                                       ? "Match unavailable"
                                       : "Not on Slack"}
@@ -732,7 +732,7 @@ export function MeetingShareCompact({
                             "w-full py-2 rounded-lg text-sm font-medium transition-colors",
                             "disabled:opacity-50 disabled:cursor-not-allowed",
                             isShared
-                              ? "bg-emerald-500/20 text-emerald-400"
+                              ? "bg-[var(--tone-mint)]/20 text-[var(--tone-mint)]"
                               : "bg-accent/15 hover:bg-accent/25 text-accent"
                           )}
                         >
@@ -854,7 +854,7 @@ export function MeetingShareCompact({
                                       aria-hidden
                                     />
                                   ) : (
-                                    <span className="text-[10px] text-muted-foreground shrink-0">
+                                    <span className="text-micro text-muted-foreground shrink-0">
                                       Not on Teams
                                     </span>
                                   )}
@@ -882,7 +882,7 @@ export function MeetingShareCompact({
                               "w-full py-2 rounded-lg text-sm font-medium transition-colors",
                               "disabled:opacity-50 disabled:cursor-not-allowed",
                               isSharedTeams
-                                ? "bg-emerald-500/20 text-emerald-400"
+                                ? "bg-[var(--tone-mint)]/20 text-[var(--tone-mint)]"
                                 : "bg-accent/15 hover:bg-accent/25 text-accent"
                             )}
                           >
@@ -944,7 +944,7 @@ export function MeetingShareCompact({
                           <p className="text-sm font-medium text-foreground">
                             Share with team
                           </p>
-                          <p className="text-[10px] text-muted-foreground">
+                          <p className="text-micro text-muted-foreground">
                             Share directly with teammates or expose it to the
                             current organization snapshot.
                           </p>
@@ -1006,15 +1006,15 @@ export function MeetingShareCompact({
                                               aria-hidden
                                             />
                                           ) : (
-                                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground">
+                                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-micro font-semibold text-foreground">
                                               {initials}
                                             </div>
                                           )}
                                           <div className="min-w-0">
-                                            <p className="truncate text-[12px] font-medium leading-tight text-foreground">
+                                            <p className="truncate text-meta font-medium leading-tight text-foreground">
                                               {displayName}
                                             </p>
-                                            <p className="truncate text-[11px] leading-tight text-muted-foreground">
+                                            <p className="truncate text-caption leading-tight text-muted-foreground">
                                               {member.email}
                                             </p>
                                           </div>

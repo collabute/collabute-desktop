@@ -22,10 +22,10 @@ import {
 import { cn } from "@renderer/lib/utils";
 
 const quietControlClassName =
-  "h-7 min-w-0 max-w-[14rem] rounded-sm border-border/50 bg-transparent px-2 text-[12px] shadow-none";
+  "h-7 min-w-0 max-w-[14rem] rounded-sm border-border/50 bg-transparent px-2 text-meta shadow-none";
 
 const quietItemClassName =
-  "min-h-7 rounded-sm border-transparent px-2 py-1 text-[12px] shadow-none hover:border-transparent hover:bg-muted hover:shadow-none focus:border-transparent focus:bg-muted focus:shadow-none data-[highlighted]:border-transparent data-[highlighted]:bg-muted data-[highlighted]:shadow-none data-[state=checked]:border-transparent data-[state=checked]:bg-muted/80 data-[state=checked]:shadow-none";
+  "min-h-7 rounded-sm border-transparent px-2 py-1 text-meta shadow-none hover:border-transparent hover:bg-muted hover:shadow-none focus:border-transparent focus:bg-muted focus:shadow-none data-[highlighted]:border-transparent data-[highlighted]:bg-muted data-[highlighted]:shadow-none data-[state=checked]:border-transparent data-[state=checked]:bg-muted/80 data-[state=checked]:shadow-none";
 
 export function QuietSelect({
   value,
@@ -196,15 +196,15 @@ export function QuietSearchSelect({
             value={searchQuery}
             onValueChange={setSearchQuery}
             placeholder={searchPlaceholder ?? "Search…"}
-            className="h-9 py-2 text-[12px]"
+            className="h-9 py-2 text-meta"
           />
           <CommandList className="min-h-0 max-h-56 p-1">
             {loading && options.length === 0 ? (
-              <div className="px-2 py-3 text-[12px] text-muted-foreground">
+              <div className="px-2 py-3 text-meta text-muted-foreground">
                 {loadingMessage}
               </div>
             ) : filtered.length === 0 ? (
-              <CommandEmpty className="py-4 text-[12px]">
+              <CommandEmpty className="py-4 text-meta">
                 <span>{emptyCopy}</span>
                 {errorMessage && onRetry ? (
                   <button
@@ -212,7 +212,7 @@ export function QuietSearchSelect({
                     onClick={() => {
                       onRetry();
                     }}
-                    className="mt-1 block w-full text-[12px] font-medium text-foreground underline-offset-2 hover:underline"
+                    className="mt-1 block w-full text-meta font-medium text-foreground underline-offset-2 hover:underline"
                   >
                     Retry
                   </button>
@@ -235,7 +235,7 @@ export function QuietSearchSelect({
                 >
                   <span className="min-w-0 truncate">{option.label}</span>
                   {option.hint ? (
-                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                    <span className="shrink-0 text-micro text-muted-foreground">
                       {option.hint}
                     </span>
                   ) : null}

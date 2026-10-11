@@ -66,7 +66,7 @@ export function ThinkingPanel({
       {open ? (
         <div
           ref={bodyRef}
-          className="ml-[18px] mt-1 max-h-60 overflow-y-auto border-l border-border/70 py-0.5 pl-[19px] whitespace-pre-wrap text-[13px] leading-5 tracking-[-0.2px] text-muted-foreground"
+          className="ml-[18px] mt-1 max-h-60 overflow-y-auto border-l border-border/70 py-0.5 pl-[19px] whitespace-pre-wrap text-small leading-5 tracking-[-0.2px] text-muted-foreground"
         >
           {tidyReasoning(reasoning)}
         </div>

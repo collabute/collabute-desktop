@@ -102,3 +102,40 @@ export function getTaskActivityTimestamp(task: {
 
   return task.externalUpdatedAt ?? task.updatedAt ?? task.lastSyncedAt ?? null;
 }
+
+export interface TaskActionProvider {
+  /** "Linear", "Jira", "Collabute", or null when the preview didn't say */
+  name: string | null;
+  /** Logo key for chat card headers, or null when there's no brand mark */
+  logo: string | null;
+  /** What the provider calls a task in a header verb */
+  noun: "issue" | "task";
+  isLinear: boolean;
+}
+
+/**
+ * Labels for chat cards that write tasks. The agent writes to the org's task
+ * destination, which is native Collabute tasks unless Linear or Jira is chosen.
+ * Previews from before providerType shipped resolve to a neutral "task".
+ */
+export function getTaskActionProvider(
+  providerType: TaskProviderType | string | null | undefined
+): TaskActionProvider {
+  const upper = providerType?.toUpperCase();
+  if (upper === "LINEAR" || upper === "JIRA") {
+    const display = getTaskProviderDisplay(upper);
+    return {
+      name: display.name,
+      logo: display.analyticsKey,
+      noun: "issue",
+      isLinear: upper === "LINEAR",
+    };
+  }
+  const display = getTaskProviderDisplay(upper);
+  return {
+    name: display === DEFAULT_DISPLAY ? null : display.name,
+    logo: null,
+    noun: "task",
+    isLinear: false,
+  };
+}

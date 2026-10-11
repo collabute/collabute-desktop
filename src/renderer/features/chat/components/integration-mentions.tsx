@@ -260,7 +260,7 @@ export function IntegrationMentionChip({
         className
       )}
     >
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-white p-[2px]">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-white p-[2px] ring-1 ring-black/5">
         <img
           src={mention.iconSrc}
           alt=""
@@ -273,7 +273,7 @@ export function IntegrationMentionChip({
         <button
           type="button"
           onClick={onRemove}
-          className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
+          className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-chat-raised hover:text-foreground"
           aria-label={`Remove ${mention.label}`}
         >
           <HugeiconsIcon icon={Cancel01Icon} size={11} />
@@ -409,7 +409,7 @@ export function IntegrationMentionPicker({
           )}
         >
           <span className="integration-mention-glass flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
-            <span className="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] bg-white p-[2px]">
+            <span className="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] bg-white p-[2px] ring-1 ring-black/5">
               <img
                 src={option.iconSrc}
                 alt=""

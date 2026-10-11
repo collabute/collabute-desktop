@@ -9,8 +9,14 @@ import {
 import type { LinearTeamMember } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@renderer/components/ui/avatar";
+import { AVATAR_TINT_INK, avatarTint } from "@renderer/lib/ui/avatar-tint";
 import { Command, CommandInput, CommandItem, CommandList } from "@renderer/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@renderer/components/ui/popover";
+
+const tintStyle = (name: string) => ({
+  backgroundColor: avatarTint(name),
+  color: AVATAR_TINT_INK,
+});
 
 interface LinearAssigneePickerProps {
   members: LinearTeamMember[];
@@ -138,14 +144,14 @@ export function LinearAssigneePicker({
                   className={isChip ? "rounded-md" : undefined}
                 >
                   <AvatarImage src={selectedAvatarUrl} />
-                  <AvatarFallback>{getInitials(selectedLabel)}</AvatarFallback>
+                  <AvatarFallback className="font-semibold" style={tintStyle(selectedLabel)}>{getInitials(selectedLabel)}</AvatarFallback>
                 </Avatar>
               ) : (
                 <Avatar
                   size={isChip ? "sm" : isToolbar ? "xs" : "sm"}
                   className={isChip ? "rounded-md" : undefined}
                 >
-                  <AvatarFallback>{getInitials(selectedLabel)}</AvatarFallback>
+                  <AvatarFallback className="font-semibold" style={tintStyle(selectedLabel)}>{getInitials(selectedLabel)}</AvatarFallback>
                 </Avatar>
               )}
             </span>
@@ -156,7 +162,7 @@ export function LinearAssigneePicker({
                   ? "text-sm font-normal"
                   : isToolbar
                     ? "text-xs font-medium"
-                    : "text-[13px]"
+                    : "text-small"
               )}
             >
               {selectedLabel}
@@ -180,14 +186,14 @@ export function LinearAssigneePicker({
             value={searchQuery}
             onValueChange={setSearchQuery}
             placeholder="Search assignees..."
-            className="h-10 py-2 text-[13px]"
+            className="h-10 py-2 text-small"
           />
 
           <CommandList className="min-h-0 max-h-[320px] p-1.5">
             <CommandItem
               value={UNASSIGNED_VALUE}
               onSelect={() => handleSelect(null)}
-              className="min-h-[48px] gap-0 rounded-[14px] px-2 py-2 text-[13px] data-[selected=true]:bg-muted/60"
+              className="min-h-[48px] gap-0 rounded-[14px] px-2 py-2 text-small data-[selected=true]:bg-muted/60"
             >
               <SelectionGutter active={value === null} />
               <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -212,7 +218,7 @@ export function LinearAssigneePicker({
                     key={member.id}
                     value={memberValue}
                     onSelect={() => handleSelect(memberValue)}
-                    className="min-h-[52px] gap-0 rounded-[14px] px-2 py-2 text-[13px] data-[selected=true]:bg-muted/60"
+                    className="min-h-[52px] gap-0 rounded-[14px] px-2 py-2 text-small data-[selected=true]:bg-muted/60"
                   >
                     <SelectionGutter active={value === memberValue} />
                     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -220,14 +226,14 @@ export function LinearAssigneePicker({
                         {member.avatarUrl ? (
                           <AvatarImage src={member.avatarUrl} />
                         ) : null}
-                        <AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+                        <AvatarFallback className="font-semibold" style={tintStyle(displayName)}>{getInitials(displayName)}</AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
                         <div className="truncate font-medium text-foreground">
                           {displayName}
                         </div>
                         {member.email ? (
-                          <div className="truncate text-[11px] text-muted-foreground">
+                          <div className="truncate text-caption text-muted-foreground">
                             {member.email}
                           </div>
                         ) : null}
@@ -240,7 +246,7 @@ export function LinearAssigneePicker({
             {(errorMessage || filteredMembers.length === 0) && (
               <div
                 className={cn(
-                  "px-3 pb-3 pt-2 text-[11px] leading-5",
+                  "px-3 pb-3 pt-2 text-caption leading-5",
                   errorMessage ? "text-destructive" : "text-muted-foreground"
                 )}
               >

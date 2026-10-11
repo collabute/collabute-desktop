@@ -1,0 +1,46 @@
+name: Feature intro
+
+# A minor or major release ships something people should hear about, so its
+# release PR must add an in-app intro (see .cursor/skills/feature-intro).
+# Apply the `intro:none` label to skip it on purpose; "later" isn't an option,
+# because the next release won't come back for it.
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  intro:
+    name: Release has a feature intro
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Check the intro catalog
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case ",$LABELS," in
+            *,release:minor,*|*,release:major,*) ;;
+            *) echo "Not a minor or major release; no intro needed."; exit 0 ;;
+          esac
+          if [[ ",$LABELS," == *",intro:none,"* ]]; then
+            echo "intro:none is set; skipping the intro on purpose."
+            exit 0
+          fi
+          catalog="src/renderer/features/feature-intro/catalog/intros.ts"
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- "$catalog" | grep -q .; then
+            echo "The release adds to $catalog."
+            exit 0
+          fi
+          echo "::error file=$catalog::This minor/major release has no feature intro. Add one (see .cursor/skills/feature-intro/SKILL.md) or apply the intro:none label to skip it on purpose."
+          exit 1

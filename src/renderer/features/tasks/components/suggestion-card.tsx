@@ -22,15 +22,13 @@ import type {
   TaskSuggestion,
 } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
+import { AVATAR_TINT_INK, avatarTint } from "@renderer/lib/ui/avatar-tint";
 import { trackTicketAction } from "@renderer/lib/analytics/helpers";
 import {
   getProviderLogo as getProviderLogoFromType,
   getTaskProviderDisplay,
 } from "@renderer/features/tasks/lib/task-provider-display";
-import {
-  Avatar,
-  AvatarFallback,
-} from "@renderer/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@renderer/components/ui/avatar";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { MemoryTraceText } from "@renderer/features/memory/components";
@@ -354,9 +352,9 @@ export function SuggestionCard({
       }}
       transition={CARD_STATE_TRANSITION}
       className={cn(
-        "card-glass-hover relative overflow-hidden rounded-xl border border-border bg-card p-4",
+        "relative overflow-hidden rounded-[16px] border border-border bg-card p-4 transition-colors duration-[var(--motion-fast)] hover:border-foreground/20",
         isUpdating &&
-          "pointer-events-none cursor-progress border-primary/30 shadow-[0_0_0_1px_rgba(59,130,246,0.12)]"
+          "pointer-events-none cursor-progress border-accent/40 shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_12%,transparent)]"
       )}
     >
       <div className="min-w-0 space-y-2">
@@ -370,7 +368,7 @@ export function SuggestionCard({
           <div className="flex items-start justify-between gap-3">
             <h3
               className={cn(
-                "min-w-0 flex-1 text-sm font-semibold tracking-tight text-foreground",
+                "min-w-0 flex-1 text-[14px] font-medium leading-5 tracking-[-0.005em] text-foreground",
                 fieldHighlightClass("title", updatedFieldSet, "px-1 -mx-1")
               )}
             >
@@ -403,7 +401,11 @@ export function SuggestionCard({
                     tone="accent"
                     className={fieldHighlightClass("assignee", updatedFieldSet)}
                   >
-                    <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
+                    <HugeiconsIcon
+                      icon={SparklesIcon}
+                      size={10}
+                      weight="fill"
+                    />
                     Auto Assign
                   </SuggestionBadge>
                 ) : null}
@@ -423,7 +425,7 @@ export function SuggestionCard({
           {currentSuggestion.suggestedDescription ? (
             <p
               className={cn(
-                "mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground",
+                "mt-1.5 line-clamp-2 text-[12.5px] leading-5 text-muted-foreground",
                 fieldHighlightClass(
                   "description",
                   updatedFieldSet,
@@ -443,7 +445,7 @@ export function SuggestionCard({
             onClick={() => setExpanded((current) => !current)}
             aria-expanded={hasExpandedContent ? expanded : undefined}
             className={cn(
-              "flex min-w-0 flex-wrap items-center gap-3 text-left text-[11px] text-muted-foreground",
+              "flex min-w-0 flex-wrap items-center gap-3 text-left text-xs text-muted-foreground",
               summaryDisabledClassName
             )}
           >
@@ -454,8 +456,14 @@ export function SuggestionCard({
                   fieldHighlightClass("assignee", updatedFieldSet, "px-1 -mx-1")
                 )}
               >
-                <Avatar size="xs" className="shrink-0">
-                  <AvatarFallback className="text-[9px]">
+                <Avatar size="xs" className="size-5 shrink-0">
+                  <AvatarFallback
+                    className="text-[8.5px] font-semibold"
+                    style={{
+                      backgroundColor: avatarTint(displayAssigneeName),
+                      color: AVATAR_TINT_INK,
+                    }}
+                  >
                     {getInitials(displayAssigneeName)}
                   </AvatarFallback>
                 </Avatar>
@@ -496,7 +504,7 @@ export function SuggestionCard({
             {currentSuggestion.lastModifiedAt ? (
               <span
                 className={cn(
-                  "rounded border border-accent/20 bg-accent/5 px-2 py-0.5 text-[10px] font-medium text-accent",
+                  "rounded-full bg-accent/10 px-2 py-0.5 text-[10.5px] font-medium text-lavender",
                   fieldHighlightClass("revision", updatedFieldSet)
                 )}
               >
@@ -510,8 +518,8 @@ export function SuggestionCard({
             {isSuccess ? (
               <span
                 className={cn(
-                  "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-[11px] font-medium",
-                  "bg-emerald-500 text-white"
+                  "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-medium",
+                  "bg-success/12 text-success"
                 )}
               >
                 <HugeiconsIcon
@@ -532,10 +540,10 @@ export function SuggestionCard({
                     setShowEditor((current) => !current);
                   }}
                   disabled={isLoading}
-                  className="h-7 px-2.5 text-muted-foreground hover:text-foreground"
+                  className="h-7 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
                 >
                   <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
-                  <span className="text-[11px]">Edit</span>
+                  <span className="text-[11.5px]">Edit</span>
                 </Button>
                 <Button
                   variant="ghost"
@@ -545,7 +553,7 @@ export function SuggestionCard({
                     handleReject();
                   }}
                   disabled={isLoading}
-                  className="h-7 px-2.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  className="h-7 rounded-full px-2.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 >
                   {isRejecting ? (
                     <HugeiconsIcon
@@ -556,7 +564,7 @@ export function SuggestionCard({
                   ) : (
                     <HugeiconsIcon icon={CircleIcon} size={12} />
                   )}
-                  <span className="text-[11px]">Dismiss</span>
+                  <span className="text-[11.5px]">Dismiss</span>
                 </Button>
                 <Button
                   variant="default"
@@ -566,7 +574,7 @@ export function SuggestionCard({
                     handleApprove();
                   }}
                   disabled={isLoading}
-                  className="ml-1 h-7 gap-1 rounded-md bg-accent px-3 text-accent-foreground hover:bg-accent/90"
+                  className="ml-1 h-7 gap-1.5 rounded-full bg-accent px-3.5 text-accent-foreground hover:bg-accent/90"
                 >
                   {isApproving ? (
                     <HugeiconsIcon
@@ -581,7 +589,7 @@ export function SuggestionCard({
                       weight="fill"
                     />
                   )}
-                  <span className="text-[11px]">Approve Task</span>
+                  <span className="text-[11.5px]">Approve</span>
                 </Button>
               </>
             )}
@@ -636,10 +644,10 @@ export function SuggestionCard({
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={CARD_STATE_TRANSITION}
-            className="mt-4 rounded-md border border-accent/20 bg-accent/5 px-3 py-3"
+            className="mt-4 rounded-[12px] border border-accent/25 bg-accent/[0.06] px-3 py-3"
           >
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-sm font-medium text-primary">
+              <div className="flex items-center gap-2 text-sm font-medium text-lavender">
                 <HugeiconsIcon
                   icon={LinerIcon}
                   size={14}
@@ -647,7 +655,7 @@ export function SuggestionCard({
                 />
                 Updating suggestion…
               </div>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-caption text-muted-foreground">
                 Applying your prompt
               </span>
             </div>
@@ -659,7 +667,7 @@ export function SuggestionCard({
                 ease: "easeInOut",
                 repeat: Infinity,
               }}
-              className="mt-3 h-px origin-left bg-gradient-to-r from-primary/20 via-primary to-primary/20"
+              className="mt-3 h-px origin-left bg-gradient-to-r from-transparent via-accent to-transparent"
             />
           </motion.div>
         ) : null}
@@ -670,11 +678,11 @@ export function SuggestionCard({
           {currentSuggestion.lastModifiedAt ? (
             <div
               className={cn(
-                "rounded-md border border-accent/20 bg-accent/5 px-3 py-2",
+                "rounded-[12px] border border-accent/25 bg-accent/[0.06] px-3 py-2",
                 fieldHighlightClass("revision", updatedFieldSet)
               )}
             >
-              <div className="flex items-center gap-2 text-[11px] font-medium text-accent">
+              <div className="flex items-center gap-2 text-caption font-medium text-lavender">
                 <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
                 Updated from your prompt
                 <span className="text-muted-foreground">
@@ -706,7 +714,7 @@ export function SuggestionCard({
                     className="inline"
                   />
                   "
-                  <span className="mt-1 block text-[10px] font-medium not-italic text-accent">
+                  <span className="mt-1 block text-micro font-medium not-italic text-accent">
                     View in transcript
                   </span>
                 </button>
@@ -767,7 +775,7 @@ export function SuggestionCard({
                       if (baseUrl) window.open(baseUrl, "_blank");
                     }}
                     className={cn(
-                      "flex items-center gap-1 rounded border border-border/70 bg-muted/35 px-2 py-1 text-[11px] text-muted-foreground transition-colors",
+                      "flex items-center gap-1 rounded border border-border/70 bg-muted/35 px-2 py-1 text-caption text-muted-foreground transition-colors",
                       "hover:bg-muted/80 hover:text-foreground"
                     )}
                   >

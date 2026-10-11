@@ -9,6 +9,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@renderer/components/ui/button";
+import { OnboardingHeadline } from "./onboarding-shell";
 import type {
   PermissionState,
   PermissionStatus,
@@ -48,28 +49,34 @@ function PermissionRow({
   const isGranted = status === "granted";
 
   return (
-    <div className="flex items-center justify-between py-4 px-4 rounded-lg border border-border bg-card/50">
-      <div className="flex items-start gap-3">
+    <div className="flex items-center justify-between gap-4 px-4 py-4">
+      <div className="flex min-w-0 items-start gap-3.5">
         <div
-          className={`mt-0.5 ${isGranted ? "text-primary" : "text-muted-foreground"}`}
+          className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] border ${isGranted ? "border-success/30 bg-success/10 text-success" : "border-border bg-muted/60 text-muted-foreground"}`}
         >
           {icon}
         </div>
-        <div className="flex flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-foreground">{label}</span>
+            <span className="text-[14px] font-medium text-foreground">
+              {label}
+            </span>
             {!required && (
-              <span className="text-xs text-muted-foreground">(optional)</span>
+              <span className="rounded-full bg-muted px-1.5 py-px text-[10.5px] text-muted-foreground">
+                Optional
+              </span>
             )}
           </div>
-          <span className="text-xs text-muted-foreground">{description}</span>
+          <span className="text-[12.5px] leading-5 text-muted-foreground">
+            {description}
+          </span>
         </div>
       </div>
 
       {isGranted ? (
-        <div className="flex items-center gap-1.5 text-primary">
+        <div className="flex shrink-0 items-center gap-1.5 text-success">
           <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-4 w-4" />
-          <span className="text-xs font-medium">Granted</span>
+          <span className="text-xs font-medium">Allowed</span>
         </div>
       ) : (
         <Button
@@ -80,7 +87,7 @@ function PermissionRow({
             console.log("[PermissionRow] Button clicked for:", label);
             onRequest();
           }}
-          className="gap-1.5"
+          className="shrink-0 gap-1.5 rounded-full px-3.5"
         >
           {opensSystemPrefs && (
             <HugeiconsIcon icon={GearsIcon} className="h-3.5 w-3.5" />
@@ -102,12 +109,12 @@ export function MacScreenPermissionHint({
   onRecheck: () => void;
 }) {
   return (
-    <div className="px-4 py-3 rounded-lg border border-border/50 bg-muted/30 space-y-2">
-      <p className="text-xs text-muted-foreground">
-        macOS controls the permission above. Collabute will ask first, then
-        open System Settings only if you still need to enable it there.
+    <div className="mx-4 mb-4 space-y-2 rounded-[12px] border border-border bg-muted/40 px-4 py-3">
+      <p className="text-xs leading-5 text-muted-foreground">
+        macOS controls the permission above. Collabute will ask first, then open
+        System Settings only if you still need to enable it there.
       </p>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs leading-5 text-muted-foreground">
         If Collabute is not listed yet, click{" "}
         <span className="font-medium text-foreground">+</span> in Privacy &amp;
         Security and add it from your Applications folder.
@@ -115,6 +122,7 @@ export function MacScreenPermissionHint({
       <Button
         variant="outline"
         size="sm"
+        className="rounded-full"
         onClick={onRecheck}
         disabled={recheckState === "checking"}
       >
@@ -137,10 +145,10 @@ export function NotificationsPermissionHint({
   isDevBuild: boolean;
 }) {
   return (
-    <div className="px-4 py-3 rounded-lg border border-border/50 bg-muted/30 space-y-1">
+    <div className="mx-4 mb-4 space-y-1 rounded-[12px] border border-border bg-muted/40 px-4 py-3">
       <p className="text-xs text-muted-foreground">
-        macOS tracks notification permission per app. We opened System
-        Settings — turn on notifications for{" "}
+        macOS tracks notification permission per app. We opened System Settings
+        — turn on notifications for{" "}
         <span className="font-medium text-foreground">Collabute</span> there.
         This screen updates automatically once it&apos;s on.
       </p>
@@ -278,26 +286,28 @@ export function PermissionsSetupStep({
     (!isMac || permissions?.screen === "granted");
 
   return (
-    <div className="max-w-md mx-auto w-full">
-      <div className="mb-8">
-        {isRecordingContext && (
-          <div className="mb-4 p-3 bg-accent/10 border border-accent/20 text-accent rounded-lg text-sm">
-            To start recording, please grant the required permissions below.
-          </div>
-        )}
-        <h1 className="text-2xl font-semibold text-foreground mb-2">
-          {isRecordingContext
-            ? "Allow meeting audio on your Mac"
-            : "Set up recording permissions"}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {isRecordingContext
-            ? "Collabute needs these permissions to capture and transcribe audio from your meetings."
-            : "Collabute needs two permissions to record meeting audio and transcribe it for you."}
-        </p>
-      </div>
+    <div className="w-full">
+      {isRecordingContext && (
+        <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-accent/12 px-3 py-1.5 text-[12.5px] font-medium text-lavender">
+          <span className="size-1.5 rounded-full bg-recording" />
+          Allow these, then start your recording again.
+        </div>
+      )}
+      <OnboardingHeadline
+        title={
+          isRecordingContext ? "Allow meeting audio." : "Let Collabute listen."
+        }
+        turn={
+          isRecordingContext ? "Then press record." : "Only when you say so."
+        }
+        lede={
+          isRecordingContext
+            ? "Collabute needs these to capture and transcribe your meetings."
+            : "Two permissions so Collabute can hear your calls and write them up. No bot joins your meetings."
+        }
+      />
 
-      <div className="flex flex-col gap-3">
+      <div className="mt-8 divide-y divide-border overflow-hidden rounded-[18px] border border-border bg-card">
         <PermissionRow
           icon={
             <HugeiconsIcon
@@ -307,7 +317,7 @@ export function PermissionsSetupStep({
             />
           }
           label="Microphone"
-          description="Captures your voice during calls"
+          description="Hears your side of the call"
           status={permissions?.microphone ?? "not-determined"}
           required={true}
           onRequest={handleRequestMicrophone}
@@ -325,11 +335,11 @@ export function PermissionsSetupStep({
               weight="duotone"
             />
           }
-          label="System Voice Permission"
+          label="System audio"
           description={
             isWindows
               ? "Enable desktop session audio capture when recording starts"
-              : "Lets Collabute access audio from meeting apps like Zoom, Meet, and Teams"
+              : "Hears the other side of Zoom, Meet and Teams calls"
           }
           status={permissions?.screen ?? "not-determined"}
           required={isMac}
@@ -374,20 +384,20 @@ export function PermissionsSetupStep({
           )}
       </div>
 
-      <div className="mt-8">
-        <Button
+      <div className="mt-8 flex flex-wrap items-center gap-4">
+        <button
+          type="button"
           onClick={onComplete}
           disabled={!requiredGranted || requestingPermission !== null}
-          className="w-full gap-2"
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Continue
           <HugeiconsIcon icon={ArrowRight01Icon} className="h-4 w-4" />
-        </Button>
-
+        </button>
         {!requiredGranted && (
-          <p className="mt-3 text-center text-xs text-muted-foreground">
-            Please grant the required permissions to continue
-          </p>
+          <span className="text-[12.5px] text-muted-foreground">
+            Allow the microphone and system audio to continue
+          </span>
         )}
       </div>
     </div>

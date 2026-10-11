@@ -340,7 +340,7 @@ export function BlockerEscalationPanel({
 
             {meetingContext ? (
               <div className="border-t border-border/60 pt-3">
-                <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <div className="flex items-center gap-2 text-caption font-medium uppercase tracking-[0.12em] text-muted-foreground">
                   <HugeiconsIcon icon={Calendar01Icon} size={12} />
                   Meeting context
                 </div>
@@ -412,7 +412,7 @@ export function BlockerEscalationPanel({
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         {ticket ? (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-300">
+          <div className="rounded-xl border border-[var(--tone-mint)]/30 bg-[var(--tone-mint)]/10 px-3 py-2.5 text-sm text-[var(--tone-mint)]">
             <div className="flex items-center gap-2 font-medium">
               <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} />
               {ticket.key} created
@@ -432,7 +432,7 @@ export function BlockerEscalationPanel({
         ) : null}
 
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          <p className="text-caption font-medium uppercase tracking-[0.14em] text-muted-foreground">
             Step 2 of 2 · Notify team on Slack
           </p>
           <h3 className="mt-1 text-sm font-semibold text-foreground">

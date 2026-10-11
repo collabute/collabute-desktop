@@ -94,6 +94,7 @@ import type {
   PendingSuggestionCountsByMeeting,
   TaskSuggestion,
   MeetingActionsResponse,
+  MeetingTrailResponse,
   DetectedAction,
   DetectActionSelectionInput,
   DetectedActionDispatchResponse,
@@ -1628,6 +1629,16 @@ const collabuteAPI = {
         actionId,
         status
       ),
+  },
+
+  meetingTrail: {
+    get: (meetingId: string): Promise<MeetingTrailResponse | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_TRAIL_GET, meetingId),
+    recordShare: (
+      meetingId: string,
+      share: { channel: "email"; target: string }
+    ): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_TRAIL_RECORD_SHARE, meetingId, share),
   },
 
   externalTasks: {

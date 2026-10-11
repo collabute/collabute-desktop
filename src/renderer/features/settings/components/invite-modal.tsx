@@ -271,7 +271,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
 
           {error && <p className="text-xs text-destructive">{error}</p>}
           {success && (
-            <p className="text-xs text-green-500">Invitation sent!</p>
+            <p className="text-xs text-[var(--tone-mint)]">Invitation sent!</p>
           )}
           {pendingInviteAfterBilling && (
             <p className="text-xs text-muted-foreground">
