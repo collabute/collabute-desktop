@@ -148,6 +148,14 @@ export interface TaskSuggestionArtifactData {
   meetingTitle: string | null;
 }
 
+export interface ConnectPromptOption {
+  provider: IntegrationType;
+  name?: string;
+  /** False when the provider can't do this ask yet: shown, but not connectable. */
+  supported?: boolean;
+  note?: string;
+}
+
 export interface ConnectPromptArtifactData {
   type: "connect_prompt";
   notConnected: true;
@@ -165,6 +173,8 @@ export interface ConnectPromptArtifactData {
     organizationId?: string | null;
     organizationName?: string | null;
   }>;
+  /** Every provider that fits the ask, so the card can offer each one. */
+  options?: ConnectPromptOption[];
   skipped?: boolean;
   setup?: {
     providerConflictWith?: IntegrationMentionProvider;

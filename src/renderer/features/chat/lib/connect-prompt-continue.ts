@@ -4,7 +4,10 @@ import type {
   ConnectPromptArtifactData,
   IntegrationType,
 } from "@renderer/features/chat/components/types";
-import type { ChatProviderContext } from "@shared/types";
+import type {
+  ChatProviderContext,
+  IntegrationsStatusSnapshot,
+} from "@shared/types";
 import { getToolLabel } from "@renderer/features/chat/components/artifacts/types";
 import {
   getIntegrationProviderLabel,
@@ -121,25 +124,123 @@ export function isCalendarConnectProvider(
   );
 }
 
-export function calendarProvidersToOffer(status?: {
-  google?: boolean;
-  outlook?: boolean;
-} | null): Array<(typeof CALENDAR_CONNECT_PROVIDERS)[number]> {
-  if (!status) return [...CALENDAR_CONNECT_PROVIDERS];
-  const available: Array<(typeof CALENDAR_CONNECT_PROVIDERS)[number]> = [];
-  if (!status.google) available.push("google_calendar");
-  if (!status.outlook) available.push("outlook_calendar");
-  return available.length > 0 ? available : [...CALENDAR_CONNECT_PROVIDERS];
+export interface ConnectChoice {
+  provider: IntegrationType;
+  name: string;
+  /** False when the provider can't do this ask yet: shown, but not connectable. */
+  supported: boolean;
+  note?: string;
+}
+
+type ConnectChoiceSource = Pick<
+  ConnectPromptArtifactData,
+  "integrationType" | "integrationName" | "message" | "options" | "scope"
+> & { toolName?: string };
+
+const CALENDAR_WRITE_TOOLS = new Set([
+  "prepareCreateCalendarEvent",
+  "prepareUpdateCalendarEvent",
+  "calendar_event_preview",
+]);
+
+function isCalendarWrite(data: ConnectChoiceSource): boolean {
+  if (data.toolName && CALENDAR_WRITE_TOOLS.has(data.toolName)) return true;
+  const scopes = Array.isArray(data.scope) ? data.scope : [data.scope];
+  return scopes.includes("calendar.write");
+}
+
+function isGenericTaskProvider(data: ConnectChoiceSource): boolean {
+  return (
+    /linear\s+or\s+jira/i.test(data.integrationName ?? "") ||
+    /linear\s+or\s+jira/i.test(data.message ?? "")
+  );
+}
+
+function choice(
+  provider: IntegrationType,
+  extra?: Partial<Omit<ConnectChoice, "provider">>
+): ConnectChoice {
+  return {
+    provider,
+    name: extra?.name || getIntegrationProviderLabel(provider),
+    supported: extra?.supported ?? true,
+    ...(extra?.note ? { note: extra.note } : {}),
+  };
+}
+
+/**
+ * Every provider that can answer the ask. The gateway sends `options`; older
+ * prompts without them fall back to the known pairs. One or zero means the
+ * card shows the single requested provider.
+ */
+export function connectChoicesFor(data: ConnectChoiceSource): ConnectChoice[] {
+  if (data.options && data.options.length > 0) {
+    return data.options.map((option) => choice(option.provider, option));
+  }
+  if (isCalendarConnectProvider(data.integrationType)) {
+    return isCalendarWrite(data)
+      ? [
+          choice("outlook_calendar"),
+          choice("google_calendar", {
+            supported: false,
+            note: "Can't create events yet",
+          }),
+        ]
+      : [choice("google_calendar"), choice("outlook_calendar")];
+  }
+  if (isGenericTaskProvider(data)) {
+    return [choice("linear"), choice("jira")];
+  }
+  return [];
+}
+
+const SNAPSHOT_KEY: Partial<Record<string, keyof IntegrationsStatusSnapshot>> = {
+  google_calendar: "google",
+  outlook_calendar: "outlook",
+  linear: "linear",
+  jira: "jira",
+  slack: "slack",
+  microsoft_teams: "teams",
+  vercel: "vercel",
+  github: "github",
+  posthog: "posthog",
+  notion: "notion",
+};
+
+export function connectedInSnapshot(
+  snapshot: IntegrationsStatusSnapshot,
+  provider: string
+): boolean {
+  const key = SNAPSHOT_KEY[normalizeIntegrationProvider(provider) ?? provider];
+  if (!key) return false;
+  const status = snapshot[key] as { connected?: boolean } | undefined;
+  return Boolean(status?.connected);
+}
+
+export function connectChooserNoun(choices: ConnectChoice[]): string {
+  if (choices.every((option) => isCalendarConnectProvider(option.provider))) {
+    return "a calendar";
+  }
+  if (
+    choices.every(
+      (option) => option.provider === "linear" || option.provider === "jira"
+    )
+  ) {
+    return "a task tracker";
+  }
+  return "an app";
 }
 
 export function mergeSkippedIntegrations(
   existing: string[] | undefined,
-  integrationType: string
+  data: ConnectChoiceSource
 ): string[] {
   const next = [...(existing ?? [])];
-  const extras = isCalendarConnectProvider(integrationType)
-    ? [...CALENDAR_CONNECT_PROVIDERS]
-    : [integrationType];
+  const choices = connectChoicesFor(data);
+  const extras =
+    choices.length > 1
+      ? choices.map((option) => option.provider)
+      : [data.integrationType];
   for (const id of extras) {
     if (!next.includes(id)) next.push(id);
   }

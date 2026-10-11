@@ -377,7 +377,8 @@ describe("ArtifactRenderer incidental connect prompts", () => {
     expect(html).toContain("Outlook Calendar");
     expect(html).toContain("Connect");
     expect(html).toContain("Skip");
-    expect(html).toContain('aria-label="Connect Google Calendar"');
+    expect(html).not.toContain('aria-label="Connect Google Calendar"');
+    expect(html).toContain("Can&#x27;t create events yet");
     expect(html).toContain('aria-label="Connect Outlook Calendar"');
     expect(html).not.toContain("Connect Outlook Calendar</button>");
     expect(html).not.toContain("go connect");

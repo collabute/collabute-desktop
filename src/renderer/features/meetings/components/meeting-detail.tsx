@@ -1368,7 +1368,7 @@ export const MeetingDetail = memo(
             ...data.resume?.providerContext,
             skippedIntegrations: mergeSkippedIntegrations(
               data.resume?.providerContext?.skippedIntegrations,
-              data.integrationType
+              data
             ),
           },
         });
