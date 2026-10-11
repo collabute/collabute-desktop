@@ -1,3 +1,4 @@
+import { CheckListIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LinearTeamMember, NormalizedTaskStatus } from "@shared/types";
 import type { TaskPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
@@ -13,6 +14,7 @@ import {
   verifyLinearTaskWriteReady,
 } from "@renderer/features/tasks/lib/linear-task-review";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
+import { getTaskActionProvider } from "@renderer/features/tasks/lib/task-provider-display";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
@@ -132,6 +134,7 @@ export function TaskPreviewCard({
   onConfirm,
   onConnectIntegration,
 }: TaskPreviewCardProps) {
+  const taskProvider = getTaskActionProvider(data.providerType);
   const [localError, setLocalError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [editTitle, setEditTitle] = useState(data.task?.title ?? "");
@@ -245,7 +248,7 @@ export function TaskPreviewCard({
       return;
     }
 
-    if (data.action === "create") {
+    if (data.action === "create" && taskProvider.isLinear) {
       const preflightError = await verifyLinearTaskWriteReady();
       if (preflightError) {
         setLocalError(preflightError);
@@ -308,14 +311,18 @@ export function TaskPreviewCard({
 
 
   const header: ActionHeaderInfo = {
-    provider: "linear",
-    verb:
+    provider: taskProvider.logo,
+    icon: CheckListIcon,
+    verb: `${
       data.action === "create"
-        ? "Create issue"
+        ? "Create"
         : data.action === "assign"
-          ? "Assign issue"
-          : "Update issue",
-    target: data.taskIdentifier ? `Linear · ${data.taskIdentifier}` : "Linear",
+          ? "Assign"
+          : "Update"
+    } ${taskProvider.noun}`,
+    target:
+      [taskProvider.name, data.taskIdentifier].filter(Boolean).join(" · ") ||
+      undefined,
   };
   const connectLinear = onConnectIntegration
     ? () =>
@@ -366,11 +373,13 @@ export function TaskPreviewCard({
         header={header}
         title={title}
         message={
-          data.action === "create"
-            ? "Creating task in Linear..."
-            : data.action === "update"
-              ? "Updating task in Linear..."
-              : "Assigning task in Linear..."
+          `${
+            data.action === "create"
+              ? "Creating"
+              : data.action === "update"
+                ? "Updating"
+                : "Assigning"
+          } task${taskProvider.name ? ` in ${taskProvider.name}` : ""}...`
         }
       />
     );
@@ -391,6 +400,7 @@ export function TaskPreviewCard({
     return (
       <TaskSuccessCard
         header={header}
+        providerType={data.providerType}
         action={data.action}
         task={
           task

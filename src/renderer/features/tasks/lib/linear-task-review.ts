@@ -195,7 +195,7 @@ export function buildBulkRetryRequest(
 
 export function serializeBulkRetryPrompt(payload: BulkRetryRequest): string {
   const actionLabel =
-    payload.action === "update" ? "prepared Linear task updates" : "prepared Linear tasks";
+    payload.action === "update" ? "prepared task updates" : "prepared tasks";
 
   return [
     `Retry these ${actionLabel} using the exact structured payload below.`,

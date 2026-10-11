@@ -47,12 +47,13 @@ import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 import { ImplementationPreview } from "./implementation-preview";
 import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { getToolLabel } from "./types";
-import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, CheckListIcon } from "@hugeicons/core-free-icons";
 import { ActionStateCard } from "./action-card-states";
 import { shouldHideArtifact } from "@renderer/features/chat/lib/artifact-filter";
 import { normalizeConnectPromptData } from "@renderer/features/integrations/lib/integration-requirements";
 import { withChosenConnectProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
+import { getTaskActionProvider } from "@renderer/features/tasks/lib/task-provider-display";
 import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
 
 interface ArtifactRendererProps {
@@ -145,8 +146,15 @@ function renderTaskExecutionError(
   if (!error) return null;
 
   const parsed = parseTaskError(error, getTaskExecutionErrorCode(data));
+  const taskProvider = getTaskActionProvider(getExecutedProviderType(data));
   return (
     <TaskErrorCard
+      header={{
+        provider: taskProvider.logo,
+        icon: CheckListIcon,
+        verb: "Task",
+        target: taskProvider.name ?? undefined,
+      }}
       kind={parsed.kind}
       message={parsed.message}
       taskIdentifier={parsed.taskIdentifier}
@@ -217,6 +225,10 @@ function getExecutedBulkCount(value: unknown, fallback: number): number {
   if (typeof value === "number") return value;
   if (Array.isArray(value)) return value.length;
   return fallback;
+}
+
+function getExecutedProviderType(data: Record<string, unknown>): string | undefined {
+  return typeof data.providerType === "string" ? data.providerType : undefined;
 }
 
 export function ArtifactRenderer({
@@ -384,6 +396,7 @@ export function ArtifactRenderer({
                   typeof TaskSuccessCard
                 >[0]["task"]
               }
+              providerType={getExecutedProviderType(artifact.data)}
               subtitle="Completed automatically based on your trust setting."
             />
           );
@@ -424,6 +437,7 @@ export function ArtifactRenderer({
               tasks={tasks}
               created={created}
               failed={failed}
+              providerType={getExecutedProviderType(artifact.data)}
               subtitle="Completed automatically based on your trust setting."
               onRetryFailed={
                 onRetryFailed && tasks

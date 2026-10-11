@@ -1,4 +1,8 @@
-import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  AlertCircleIcon,
+  CheckListIcon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
 import { Button } from "@renderer/components/ui/button";
@@ -8,6 +12,7 @@ import {
   ChatCardRow,
   ChatCardRows,
 } from "@renderer/features/chat/components/chat-card";
+import { getTaskActionProvider } from "@renderer/features/tasks/lib/task-provider-display";
 import { ActionStateCard, type ActionHeaderInfo } from "./action-card-states";
 
 interface TaskInfo {
@@ -32,6 +37,8 @@ interface TaskSuccessCardProps {
   failed?: number;
   subtitle?: string;
   header?: ActionHeaderInfo;
+  /** The task provider written to; omitted on results from before it shipped */
+  providerType?: string | null;
   onRetryFailed?: (failedTitles: string[]) => void;
 }
 
@@ -47,9 +54,9 @@ function formatDueDate(d?: string): string {
 }
 
 const ACTION_VERB = {
-  create: "Create issue",
-  update: "Update issue",
-  assign: "Assign issue",
+  create: "Create",
+  update: "Update",
+  assign: "Assign",
 } as const;
 
 export function TaskSuccessCard({
@@ -60,8 +67,17 @@ export function TaskSuccessCard({
   failed = 0,
   subtitle,
   header,
+  providerType,
   onRetryFailed,
 }: TaskSuccessCardProps) {
+  const taskProvider = getTaskActionProvider(providerType);
+  const providerHeader = (verb: string): ActionHeaderInfo => ({
+    provider: taskProvider.logo,
+    icon: CheckListIcon,
+    verb,
+    target: taskProvider.name ?? undefined,
+  });
+  const viewLabel = taskProvider.name ? `View in ${taskProvider.name}` : "View task";
   const isBulk = tasks && tasks.length > 0;
   const isPartialSuccess = isBulk && failed > 0;
   const successTasks = tasks?.filter((t) => t.success && t.task) ?? [];
@@ -75,11 +91,10 @@ export function TaskSuccessCard({
     return (
       <ActionStateCard
         header={
-          header ?? {
-            provider: "linear",
-            verb: `Create ${tasks!.length} issues`,
-            target: "Linear",
-          }
+          header ??
+          providerHeader(
+            `Create ${tasks!.length} ${taskProvider.noun}${tasks!.length === 1 ? "" : "s"}`
+          )
         }
         state="succeeded"
         message={
@@ -91,7 +106,7 @@ export function TaskSuccessCard({
         actions={
           <>
             {firstUrl ? (
-              <ChatCardLink href={firstUrl}>View in Linear</ChatCardLink>
+              <ChatCardLink href={firstUrl}>{viewLabel}</ChatCardLink>
             ) : null}
             {isPartialSuccess && failedTitles.length > 0 && onRetryFailed ? (
               <Button
@@ -146,20 +161,20 @@ export function TaskSuccessCard({
     return (
       <ActionStateCard
         header={
-          header ?? { provider: "linear", verb: ACTION_VERB[action], target: "Linear" }
+          header ?? providerHeader(`${ACTION_VERB[action]} ${taskProvider.noun}`)
         }
         state="succeeded"
         title={task.title ?? "Task"}
         message={
           action === "create"
-            ? `Created${task.key ? ` ${task.key}` : ""} in Linear`
+            ? `Created${task.key ? ` ${task.key}` : ""}${taskProvider.name ? ` in ${taskProvider.name}` : ""}`
             : action === "update"
               ? `Updated${task.key ? ` ${task.key}` : ""}`
               : `Assigned${task.key ? ` ${task.key}` : ""}`
         }
         detail={subtitle}
         actions={
-          task.url ? <ChatCardLink href={task.url}>View in Linear</ChatCardLink> : null
+          task.url ? <ChatCardLink href={task.url}>{viewLabel}</ChatCardLink> : null
         }
       >
         {meta.length > 0 ? (

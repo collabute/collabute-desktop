@@ -1,4 +1,8 @@
-import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  AlertCircleIcon,
+  CheckListIcon,
+  Tick02Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LinearTeamMember, NormalizedTaskStatus } from "@shared/types";
@@ -24,6 +28,7 @@ import {
   verifyLinearTaskWriteReady,
 } from "@renderer/features/tasks/lib/linear-task-review";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
+import { getTaskActionProvider } from "@renderer/features/tasks/lib/task-provider-display";
 import { TaskErrorCard } from "./task-error-card";
 import { TaskCancelledCard } from "./task-cancelled-card";
 import {
@@ -389,6 +394,7 @@ export function BulkTaskPreviewCard({
   onConnectIntegration,
   onRetryFailed,
 }: BulkTaskPreviewCardProps) {
+  const taskProvider = getTaskActionProvider(data.providerType);
   const [localError, setLocalError] = useState<string | null>(null);
   const [rows, setRows] = useState<EditableBulkRow[]>(
     data.tasks.map((row) => toEditableRow(row, teamMembers))
@@ -569,7 +575,7 @@ export function BulkTaskPreviewCard({
       return;
     }
 
-    if (data.action === "create") {
+    if (data.action === "create" && taskProvider.isLinear) {
       const preflightError = await verifyLinearTaskWriteReady();
       if (preflightError) {
         setLocalError(preflightError);
@@ -649,9 +655,10 @@ export function BulkTaskPreviewCard({
   );
 
   const header: ActionHeaderInfo = {
-    provider: "linear",
-    verb: `${data.action === "update" ? "Update" : "Create"} ${data.count} issue${data.count === 1 ? "" : "s"}`,
-    target: "Linear",
+    provider: taskProvider.logo,
+    icon: CheckListIcon,
+    verb: `${data.action === "update" ? "Update" : "Create"} ${data.count} ${taskProvider.noun}${data.count === 1 ? "" : "s"}`,
+    target: taskProvider.name ?? undefined,
   };
   const connectLinear = onConnectIntegration
     ? () =>

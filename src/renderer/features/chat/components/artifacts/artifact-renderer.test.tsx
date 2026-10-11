@@ -121,6 +121,7 @@ describe("ArtifactRenderer task execution results", () => {
         type: "task_preview",
         action: "create",
         pendingId: "pending-task-executing",
+        providerType: "LINEAR",
         confirmationState: "executing",
         task: { title: "Persist meeting decisions" },
       },
@@ -139,6 +140,114 @@ describe("ArtifactRenderer task execution results", () => {
     expect(html).toContain('data-confirmation-state="executing"');
     expect(html).toContain("motion-reduce:animate-none");
     expect(html).toContain("Creating task in Linear...");
+  });
+
+  it("labels native Collabute task proposals without Linear branding", () => {
+    const artifact: Artifact = {
+      id: "tool-bulk-collabute",
+      type: "bulk_task_preview",
+      status: "complete",
+      toolName: "prepareBulkCreateTasks",
+      data: {
+        type: "bulk_task_preview",
+        action: "create",
+        pendingId: "pending-bulk-collabute",
+        providerType: "COLLABUTE",
+        tasks: [
+          { title: "Fix duplicated features on the landing page" },
+          { title: "Clarify waitlist availability" },
+        ],
+        count: 2,
+        requiresConfirmation: true,
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer
+        artifact={artifact}
+        onConfirmAction={async () => ({ success: true })}
+      />
+    );
+
+    expect(html).toContain("Create 2 tasks");
+    expect(html).toContain("Collabute");
+    expect(html).not.toContain("Linear");
+  });
+
+  it("keeps Linear branding on Linear task proposals", () => {
+    const artifact: Artifact = {
+      id: "tool-bulk-linear",
+      type: "bulk_task_preview",
+      status: "complete",
+      toolName: "prepareBulkCreateTasks",
+      data: {
+        type: "bulk_task_preview",
+        action: "create",
+        pendingId: "pending-bulk-linear",
+        providerType: "LINEAR",
+        tasks: [{ title: "Ship onboarding" }, { title: "Fix login" }],
+        count: 2,
+        requiresConfirmation: true,
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer
+        artifact={artifact}
+        onConfirmAction={async () => ({ success: true })}
+      />
+    );
+
+    expect(html).toContain("Create 2 issues");
+    expect(html).toContain("Linear");
+  });
+
+  it("uses neutral task wording when the preview has no provider", () => {
+    const artifact: Artifact = {
+      id: "tool-task-no-provider",
+      type: "task_preview",
+      status: "complete",
+      toolName: "prepareCreateTask",
+      data: {
+        type: "task_preview",
+        action: "create",
+        pendingId: "pending-task-no-provider",
+        task: { title: "Persist meeting decisions" },
+        requiresConfirmation: true,
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer
+        artifact={artifact}
+        onConfirmAction={async () => ({ success: true })}
+      />
+    );
+
+    expect(html).toContain("Create task");
+    expect(html).not.toContain("Linear");
+  });
+
+  it("labels an auto-executed Collabute task failure without Linear branding", () => {
+    const artifact: Artifact = {
+      id: "tool-task-auto-failed",
+      type: "task_preview",
+      status: "complete",
+      toolName: "prepareCreateTask",
+      data: {
+        type: "task_executed",
+        action: "create",
+        providerType: "COLLABUTE",
+        requiresConfirmation: false,
+        error: "Title is too long",
+        errorCode: "validation_error",
+      },
+    };
+
+    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+
+    expect(html).toContain("Collabute");
+    expect(html).not.toContain("Linear");
   });
 });
 
