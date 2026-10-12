@@ -1,5 +1,9 @@
+import { t } from "@renderer/lib/i18n";
 import { useState, useRef } from "react";
-import type { EmailPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import type {
+  EmailPreviewArtifactData,
+  ConnectPromptArtifactData,
+} from "@renderer/features/chat/components/types";
 import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { EMAIL_HEADER, EmailSuccessCard } from "./email-success-card";
@@ -79,10 +83,10 @@ export function EmailPreviewCard({
 
       const res = await onConfirm(data.pendingId, true, modifications);
       if (!res.success) {
-        setLocalError(res.error ?? "Failed to send email");
+        setLocalError(res.error ?? t("Failed to send email"));
       }
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "Unknown error");
+      setLocalError(err instanceof Error ? err.message : t("Unknown error"));
     }
   };
 
@@ -91,7 +95,7 @@ export function EmailPreviewCard({
     try {
       await onConfirm(data.pendingId, false);
     } catch {
-      setLocalError("Failed to cancel email action");
+      setLocalError(t("Failed to cancel email action"));
     }
   };
 
@@ -99,8 +103,6 @@ export function EmailPreviewCard({
   const handleCancelRef = useRef(handleCancel);
   handleConfirmRef.current = handleConfirm;
   handleCancelRef.current = handleCancel;
-
-
 
   const [editing, setEditing] = useState(false);
 
@@ -137,7 +139,7 @@ export function EmailPreviewCard({
       <TaskExecutionProgress
         header={EMAIL_HEADER}
         title={editSubject || undefined}
-        message="Sending email..."
+        message={t("Sending email…")}
       />
     );
   }
@@ -164,25 +166,33 @@ export function EmailPreviewCard({
     <ApprovalCard
       header={EMAIL_HEADER}
       pendingId={data.pendingId}
-      title={editSubject.trim() || "No subject"}
+      title={editSubject.trim() || t("No subject")}
       description={
         recipients.length > 0
-          ? `To ${recipients.slice(0, 3).join(", ")}${recipients.length > 3 ? ` +${recipients.length - 3}` : ""}`
-          : "Add at least one recipient"
+          ? recipients.length > 3
+            ? t("To {recipients} +{count}", {
+                recipients: recipients.slice(0, 3).join(", "),
+                count: recipients.length - 3,
+              })
+            : t("To {recipients}", { recipients: recipients.join(", ") })
+          : t("Add at least one recipient")
       }
       editing={editing}
       onToggleEdit={() => setEditing((current) => !current)}
       error={error}
-      approveLabel="Send email"
+      approveLabel={t("Send email")}
       approveDisabled={
-        state !== "pending" || !editTo.trim() || !editSubject.trim() || !editBody.trim()
+        state !== "pending" ||
+        !editTo.trim() ||
+        !editSubject.trim() ||
+        !editBody.trim()
       }
       busy={state !== "pending"}
       onApprove={() => void handleConfirm()}
       onCancel={() => void handleCancel()}
       editor={
         <ChatFieldGrid>
-          <ChatField label="To" full>
+          <ChatField label={t("To")} full>
             <Input
               value={editTo}
               onChange={(e) => setEditTo(e.target.value)}
@@ -190,19 +200,19 @@ export function EmailPreviewCard({
               className={chatInputClass}
             />
           </ChatField>
-          <ChatField label="Subject" full>
+          <ChatField label={t("Subject")} full>
             <Input
               value={editSubject}
               onChange={(e) => setEditSubject(e.target.value)}
-              placeholder="Email subject"
+              placeholder={t("Email subject")}
               className={chatInputClass}
             />
           </ChatField>
-          <ChatField label="Body" full>
+          <ChatField label={t("Body")} full>
             <textarea
               value={editBody}
               onChange={(e) => setEditBody(e.target.value)}
-              placeholder="Email body..."
+              placeholder={t("Email body…")}
               rows={5}
               className={chatTextareaClass}
             />
@@ -227,7 +237,10 @@ export function EmailPreviewCard({
       }
     >
       {!editing && editBody.trim() ? (
-        <p className="mt-2 line-clamp-4 whitespace-pre-line text-small leading-5 text-muted-foreground">
+        <p
+          dir="auto"
+          className="mt-2 line-clamp-4 whitespace-pre-line text-small leading-5 text-muted-foreground"
+        >
           {editBody.trim()}
         </p>
       ) : null}

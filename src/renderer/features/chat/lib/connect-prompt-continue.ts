@@ -13,6 +13,7 @@ import {
   getIntegrationProviderLabel,
   normalizeIntegrationProvider,
 } from "@renderer/features/integrations/lib/integration-requirements";
+import { t } from "@renderer/lib/i18n";
 
 export function buildSkipContinueMessage(
   integrationName: string,
@@ -80,7 +81,8 @@ export function providerContextAfterConnect(
   }
   return {
     ...existing,
-    mentionedIntegrations: mentioned as ChatProviderContext["mentionedIntegrations"],
+    mentionedIntegrations:
+      mentioned as ChatProviderContext["mentionedIntegrations"],
     skippedIntegrations: skipped.length > 0 ? skipped : undefined,
     ...(projectId ? { posthog: { projectId } } : {}),
   };
@@ -119,9 +121,7 @@ export function isCalendarConnectProvider(
   integrationType?: string | null
 ): boolean {
   const provider = normalizeIntegrationProvider(integrationType);
-  return (
-    provider === "google_calendar" || provider === "outlook_calendar"
-  );
+  return provider === "google_calendar" || provider === "outlook_calendar";
 }
 
 export interface ConnectChoice {
@@ -183,7 +183,7 @@ export function connectChoicesFor(data: ConnectChoiceSource): ConnectChoice[] {
           choice("outlook_calendar"),
           choice("google_calendar", {
             supported: false,
-            note: "Can't create events yet",
+            note: t("Can't create events yet"),
           }),
         ]
       : [choice("google_calendar"), choice("outlook_calendar")];
@@ -194,18 +194,19 @@ export function connectChoicesFor(data: ConnectChoiceSource): ConnectChoice[] {
   return [];
 }
 
-const SNAPSHOT_KEY: Partial<Record<string, keyof IntegrationsStatusSnapshot>> = {
-  google_calendar: "google",
-  outlook_calendar: "outlook",
-  linear: "linear",
-  jira: "jira",
-  slack: "slack",
-  microsoft_teams: "teams",
-  vercel: "vercel",
-  github: "github",
-  posthog: "posthog",
-  notion: "notion",
-};
+const SNAPSHOT_KEY: Partial<Record<string, keyof IntegrationsStatusSnapshot>> =
+  {
+    google_calendar: "google",
+    outlook_calendar: "outlook",
+    linear: "linear",
+    jira: "jira",
+    slack: "slack",
+    microsoft_teams: "teams",
+    vercel: "vercel",
+    github: "github",
+    posthog: "posthog",
+    notion: "notion",
+  };
 
 export function connectedInSnapshot(
   snapshot: IntegrationsStatusSnapshot,
@@ -253,7 +254,7 @@ export function connectPromptSubtitle(
 ): string {
   if (supportingCopy?.trim()) return supportingCopy.trim();
   if (toolName) return getToolLabel(toolName, "active");
-  return "Connect to continue";
+  return t("Connect to continue");
 }
 
 function isDisplayableConnectTarget(target: string): boolean {
@@ -363,9 +364,7 @@ export function dismissConnectPromptArtifacts<
     return {
       ...message,
       artifacts: message.artifacts.map((artifact) =>
-        artifact.id === artifactId
-          ? withSkippedConnectData(artifact)
-          : artifact
+        artifact.id === artifactId ? withSkippedConnectData(artifact) : artifact
       ),
     };
   });
@@ -386,9 +385,7 @@ export function isSkippedConnectResult(result: unknown): boolean {
   return (result as { skipped?: unknown }).skipped === true;
 }
 
-export function mentionedProviderForConnect(
-  result: unknown
-): string | null {
+export function mentionedProviderForConnect(result: unknown): string | null {
   if (!result || typeof result !== "object") return null;
   const record = result as {
     integrationType?: unknown;

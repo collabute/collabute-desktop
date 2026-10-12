@@ -1,3 +1,5 @@
+import { t } from "@renderer/lib/i18n";
+
 /** Shared speaker color palette and utilities for transcript views */
 
 // Brand-tuned speaker tones; each token has a dark and a light value in index.css.
@@ -28,9 +30,9 @@ type SpeakerColorClass =
 
 const SPEAKER_DOT_BY_TEXT: Record<SpeakerColorClass, string> = {
   [SELF_IDENTIFIER.text]: SELF_IDENTIFIER.dot,
-  ...Object.fromEntries(
+  ...(Object.fromEntries(
     SPEAKER_IDENTIFIER_COLORS.map((entry) => [entry.text, entry.dot])
-  ) as Record<(typeof SPEAKER_IDENTIFIER_COLORS)[number]["text"], string>,
+  ) as Record<(typeof SPEAKER_IDENTIFIER_COLORS)[number]["text"], string>),
 };
 
 const DEFAULT_SPEAKER_DOT = SPEAKER_IDENTIFIER_COLORS[0].dot;
@@ -41,6 +43,11 @@ const DEFAULT_SPEAKER_DOT = SPEAKER_IDENTIFIER_COLORS[0].dot;
  */
 function speakerColorToDotClass(colorClass: SpeakerColorClass): string {
   return SPEAKER_DOT_BY_TEXT[colorClass] ?? DEFAULT_SPEAKER_DOT;
+}
+
+/** "you"/"me", or the translated "You" label (already lowercased). */
+function isSelfLabel(label: string): boolean {
+  return label === "you" || label === "me" || label === t("You").toLowerCase();
 }
 
 /**
@@ -57,7 +64,7 @@ function createSpeakerColorMap(selfName?: string): {
   return {
     getColor(speaker: string): SpeakerColorClass {
       const key = speaker.toLowerCase();
-      if (key === "you" || key === "me" || (selfKey && key === selfKey)) {
+      if (isSelfLabel(key) || (selfKey && key === selfKey)) {
         return SELF_COLOR;
       }
 
@@ -77,7 +84,7 @@ function getSpeakerColor(
   speakerIndex: number
 ): SpeakerColorClass {
   const label = (speakerLabel ?? "").toLowerCase();
-  if (label === "you" || label === "me") return SELF_COLOR;
+  if (isSelfLabel(label)) return SELF_COLOR;
   return SPEAKER_COLORS[speakerIndex % SPEAKER_COLORS.length];
 }
 
@@ -97,10 +104,12 @@ function formatSpeaker(
 
   if (speaker.startsWith("them-")) {
     const num = parseInt(speaker.replace("them-", ""), 10);
-    return Number.isNaN(num) ? "Speaker" : `Speaker ${num + 1}`;
+    return Number.isNaN(num)
+      ? t("Speaker")
+      : t("Speaker {number}", { number: num + 1 });
   }
 
-  const self = selfName ?? "You";
+  const self = selfName ?? t("You");
   if (source === "microphone") return self;
 
   if (speaker === "me" || speaker === "0" || speaker === "speaker_0") {
@@ -109,22 +118,22 @@ function formatSpeaker(
 
   if (speaker.startsWith("speaker_")) {
     const num = parseInt(speaker.replace("speaker_", ""), 10);
-    return num === 0 ? self : `Speaker ${num}`;
+    return num === 0 ? self : t("Speaker {number}", { number: num });
   }
 
   const numeric = parseInt(speaker, 10);
   if (!isNaN(numeric)) {
-    return numeric === 0 ? self : `Speaker ${numeric}`;
+    return numeric === 0 ? self : t("Speaker {number}", { number: numeric });
   }
 
-  if (speaker === "unknown") return "Speaker";
+  if (speaker === "unknown") return t("Speaker");
 
   // Malformed segment IDs like "29504994:34"
   if (speaker.includes(":") && /^\d+:\d+$/.test(speaker)) {
-    return "Speaker";
+    return t("Speaker");
   }
 
-  return speaker || "Speaker";
+  return speaker || t("Speaker");
 }
 
 export {

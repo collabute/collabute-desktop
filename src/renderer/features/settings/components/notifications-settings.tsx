@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import type {
   NotificationCategory,
@@ -49,7 +50,7 @@ export function NotificationsSettings() {
   const initializedRef = useRef(false);
   const autosave = useSettingsAutosave<UpdateNotificationPreferencesInput>(
     (input) => updatePreferences.mutateAsync(input),
-    { fallbackError: "Failed to save notification preferences" }
+    { fallbackError: t("Failed to save notification preferences") }
   );
 
   useEffect(() => {
@@ -75,13 +76,17 @@ export function NotificationsSettings() {
 
       {isError ? (
         <InlineNotice tone="error">
-          {error instanceof Error ? error.message : "Unable to load notification preferences."}
+          {error instanceof Error
+            ? error.message
+            : t("Unable to load notification preferences.")}
         </InlineNotice>
       ) : null}
 
       <SettingsSection
-        label="Delivery"
-        description="Right away, gathered into a digest, or not at all. Applies to your inbox and digests."
+        label={t("Delivery")}
+        description={t(
+          "Right away, gathered into a digest, or not at all. Applies to your inbox and digests."
+        )}
       >
         {NOTIFICATION_CATEGORY_OPTIONS.map((category) => (
           <SettingsRow

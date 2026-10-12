@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@renderer/lib/utils";
@@ -12,7 +13,7 @@ interface BackButtonProps {
 
 export function BackButton({
   onClick,
-  "aria-label": ariaLabel = "Back",
+  "aria-label": ariaLabel = t("Back"),
   label,
   size = "default",
   className,
@@ -35,11 +36,19 @@ export function BackButton({
     >
       {label ? (
         <span className="flex items-center gap-2 text-muted-foreground hover:text-foreground">
-          <HugeiconsIcon icon={ArrowLeft01Icon} weight="regular" className={cn(iconClass, "shrink-0")} />
+          <HugeiconsIcon
+            icon={ArrowLeft01Icon}
+            weight="regular"
+            className={cn(iconClass, "shrink-0 rtl:-scale-x-100")}
+          />
           <span className="text-sm">{label}</span>
         </span>
       ) : (
-        <HugeiconsIcon icon={ArrowLeft01Icon} weight="regular" className={cn(iconClass, "text-muted-foreground")} />
+        <HugeiconsIcon
+          icon={ArrowLeft01Icon}
+          weight="regular"
+          className={cn(iconClass, "text-muted-foreground rtl:-scale-x-100")}
+        />
       )}
     </button>
   );

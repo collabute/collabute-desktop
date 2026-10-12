@@ -1,5 +1,9 @@
 import { SidebarChats } from "./sidebar-chats";
-import { resolveAppShortcut, hasOpenShortcutOverlay, usesMacShortcuts } from "@renderer/lib/ui/shortcuts";
+import {
+  resolveAppShortcut,
+  hasOpenShortcutOverlay,
+  usesMacShortcuts,
+} from "@renderer/lib/ui/shortcuts";
 import {
   HugeiconsIcon,
   MagnifyingGlassIcon,
@@ -32,6 +36,7 @@ import {
 import { memo, useState, useEffect, useRef, useMemo, useId } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
+import { t, isRtl } from "@renderer/lib/i18n";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { useFolders } from "@renderer/features/folders/hooks/use-folder-queries";
 import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-queries";
@@ -71,7 +76,14 @@ import {
 import { AccountSwitcher } from "./account-switcher";
 import { isLiveRecordingSession } from "@renderer/features/recording/lib/is-live-recording-session";
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
-import { type AuthUser, type Folder, type RecordingState, type PermissionState, type SettingsTabId, type StoredAccountSnapshot } from "@shared/types";
+import {
+  type AuthUser,
+  type Folder,
+  type RecordingState,
+  type PermissionState,
+  type SettingsTabId,
+  type StoredAccountSnapshot,
+} from "@shared/types";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
 import {
   shouldShowAppEnvironmentBadge,
@@ -322,7 +334,10 @@ export const SidebarMinimal = memo(function SidebarMinimal({
   useEffect(() => {
     if (!onSelectMeeting || !onViewAllResults) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (resolveAppShortcut(e, usesMacShortcuts()) === "search" && !hasOpenShortcutOverlay()) {
+      if (
+        resolveAppShortcut(e, usesMacShortcuts()) === "search" &&
+        !hasOpenShortcutOverlay()
+      ) {
         e.preventDefault();
         trackShortcutUsage("USED_OPEN_SEARCH", {
           feature: "search",
@@ -366,23 +381,26 @@ export const SidebarMinimal = memo(function SidebarMinimal({
     label: string;
     badge?: number;
   }[] = [
-    { id: "home", icon: Home01Icon, label: "Home" },
-    { id: "documents", icon: File01Icon, label: "Documents" },
-    { id: "meetings", icon: Video02Icon, label: "Meetings" },
-    { id: "tasks", icon: TaskDaily02Icon, label: "Tasks" },
-    { id: "schedules", icon: RotateClockwiseIcon, label: "Routines" },
+    { id: "home", icon: Home01Icon, label: t("Home") },
+    { id: "documents", icon: File01Icon, label: t("Documents") },
+    { id: "meetings", icon: Video02Icon, label: t("Meetings") },
+    { id: "tasks", icon: TaskDaily02Icon, label: t("Tasks") },
+    { id: "schedules", icon: RotateClockwiseIcon, label: t("Routines") },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
 
   const integrationStatusItems = useMemo(() => {
     const items: Array<{
       name: string;
+      /** Shown to the user; brand names stay as-is. */
+      label: string;
       logo: string;
       connected: boolean;
       requiredForStep: boolean;
     }> = [
       {
         name: "Calendar",
+        label: t("Calendar"),
         logo: "/google-calendar-logo.png",
         connected: calendarStatus.connected,
         requiredForStep: true,
@@ -405,24 +423,28 @@ export const SidebarMinimal = memo(function SidebarMinimal({
 
       items.push({
         name: "Linear",
+        label: "Linear",
         logo: "/linear-icon.png",
         connected: Boolean(linearStatus?.connected),
         requiredForStep: true,
       });
       items.push({
         name: "Slack",
+        label: "Slack",
         logo: "/slack-logo.png",
         connected: Boolean(slackStatus?.connected),
         requiredForStep: slackEnabledForOrg && canManageOrgIntegrations,
       });
       items.push({
         name: "Microsoft Teams",
+        label: "Microsoft Teams",
         logo: "/teams-logo.png",
         connected: Boolean(teamsStatus?.connected),
         requiredForStep: teamsEnabledForOrg && canManageOrgIntegrations,
       });
       items.push({
         name: "Vercel",
+        label: "Vercel",
         logo: "/vercel-logo.svg",
         connected: Boolean(vercelStatus?.connected),
         requiredForStep: false,
@@ -465,28 +487,28 @@ export const SidebarMinimal = memo(function SidebarMinimal({
     }> => [
       {
         id: "permissions",
-        label: "Enable audio permissions",
+        label: t("Enable audio permissions"),
         complete: hasAudioPermissions,
         icon: Video02Icon,
         onClick: () => onOpenPermissionsSetup?.(),
       },
       {
         id: "integrations",
-        label: "Set up connectors",
+        label: t("Set up connectors"),
         complete: hasConnectedIntegrations,
         icon: Plug01Icon,
         onClick: () => handleSettingsNavClick("integrations"),
       },
       {
         id: "mcp",
-        label: "Connect MCP to your tools",
+        label: t("Connect MCP to your tools"),
         complete: hasConnectedMcp,
         icon: SquareArrowUp01Icon,
         onClick: () => handleSettingsNavClick("mcp"),
       },
       {
         id: "first-task",
-        label: "Create your first task with AI",
+        label: t("Create your first task with AI"),
         complete: hasCreatedFirstTask,
         icon: SparklesIcon,
         onClick: () => onCreateFirstTaskWithAI?.(),
@@ -495,7 +517,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
         ? [
             {
               id: "invite-teammate",
-              label: "Invite your teammate",
+              label: t("Invite your teammate"),
               complete: hasInvitedTeammate,
               icon: User02Icon,
               onClick: () => handleSettingsNavClick("team"),
@@ -590,12 +612,12 @@ export const SidebarMinimal = memo(function SidebarMinimal({
   );
   const statusLabel =
     recordingStatus === "paused"
-      ? "Paused"
+      ? t("Paused")
       : recordingStatus === "starting"
-        ? "Starting"
+        ? t("Starting")
         : recordingStatus === "stopping"
-          ? "Stopping"
-          : "Recording";
+          ? t("Stopping")
+          : t("Recording");
 
   useEffect(() => {
     if (!showUpgradeCard || !entitlement || billingCardTrackedRef.current)
@@ -629,7 +651,9 @@ export const SidebarMinimal = memo(function SidebarMinimal({
     user?.image ??
     teamMembers.find((member) => member.userId === user?.id)?.image ??
     null;
-  const planLabel = `${getBillingTierLabel(entitlement?.currentTier ?? "starter")} Plan`;
+  const planLabel = t("{plan} Plan", {
+    plan: getBillingTierLabel(entitlement?.currentTier ?? "starter"),
+  });
 
   const sidebarItemTextClass = (isActive: boolean) =>
     isActive ? "text-foreground" : sidebarHoverTextClass;
@@ -659,7 +683,9 @@ export const SidebarMinimal = memo(function SidebarMinimal({
           className={sidebarItemTextClass(isActive)}
         />
         {!isCompact && (
-          <span className={cn("flex-1 text-left", sidebarItemTextClass(isActive))}>
+          <span
+            className={cn("flex-1 text-start", sidebarItemTextClass(isActive))}
+          >
             {label}
           </span>
         )}
@@ -694,16 +720,18 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                 sidebarRowClass,
                 isCompact ? "w-full" : "gap-2 px-2.5 py-1.5"
               )}
-              title={isCompact ? "Back to home" : undefined}
-              aria-label="Back to home"
+              title={isCompact ? t("Back to home") : undefined}
+              aria-label={t("Back to home")}
             >
               <HugeiconsIcon
                 icon={ArrowLeft01Icon}
                 size={16}
-                className={sidebarHoverTextClass}
+                className={cn(sidebarHoverTextClass, "rtl:-scale-x-100")}
               />
               {!isCompact && (
-                <span className={sidebarHoverTextClass}>Back to home</span>
+                <span className={sidebarHoverTextClass}>
+                  {t("Back to home")}
+                </span>
               )}
             </button>
           </div>
@@ -721,10 +749,12 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               onClick={() => handleNavClick("home")}
               className={cn(
                 "group flex items-center rounded-lg transition-colors",
-                isCompact ? "p-1.5" : "flex-1 min-w-0 gap-2 py-1 px-2 text-left"
+                isCompact
+                  ? "p-1.5"
+                  : "flex-1 min-w-0 gap-2 py-1 px-2 text-start"
               )}
-              title={isCompact ? orgName : "Go to home"}
-              aria-label="Go to home"
+              title={isCompact ? orgName : t("Go to home")}
+              aria-label={t("Go to home")}
             >
               <OrgLogo user={user} alt="" />
               {!isCompact && (
@@ -744,12 +774,20 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                         title={
                           appEnvironment.isConfigurationConsistent
                             ? `${appEnvironment.productName} · ${appEnvironment.apiOrigin}`
-                            : `Configuration mismatch: ${appEnvironment.productName} is connected to ${appEnvironment.apiOrigin}`
+                            : t(
+                                "Configuration mismatch: {product} is connected to {origin}",
+                                {
+                                  product: appEnvironment.productName,
+                                  origin: appEnvironment.apiOrigin,
+                                }
+                              )
                         }
                       >
                         {appEnvironment.isConfigurationConsistent
                           ? appEnvironment.label
-                          : `${appEnvironment.label} MISMATCH`}
+                          : t("{label} MISMATCH", {
+                              label: appEnvironment.label,
+                            })}
                       </span>
                     )}
                 </>
@@ -766,11 +804,11 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     !selectedFolderId &&
                     "sidebar-glass-active"
                 )}
-                title="Inbox"
+                title={t("Inbox")}
                 aria-label={
                   inboxUnreadCount > 0
-                    ? `Inbox, ${inboxUnreadCount} unread`
-                    : "Inbox"
+                    ? t("Inbox, {count} unread", { count: inboxUnreadCount })
+                    : t("Inbox")
                 }
               >
                 <HugeiconsIcon
@@ -781,7 +819,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   )}
                 />
                 {inboxUnreadCount > 0 && (
-                  <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
+                  <span className="absolute end-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
                 )}
               </button>
               {onSelectMeeting && onViewAllResults && (
@@ -792,8 +830,8 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     "group rounded-md sidebar-row-hover shrink-0",
                     isCompact ? "p-2" : "p-1.5"
                   )}
-                  aria-label="Search"
-                  title="Search"
+                  aria-label={t("Search")}
+                  title={t("Search")}
                 >
                   <MagnifyingGlassIcon
                     size={16}
@@ -813,7 +851,11 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               open={recentChatsOpen}
               onOpenChange={setRecentChatsOpen}
               sessions={homeChatSessions}
-              activeSessionId={activeView === "home" && !selectedFolderId ? activeHomeSessionId : null}
+              activeSessionId={
+                activeView === "home" && !selectedFolderId
+                  ? activeHomeSessionId
+                  : null
+              }
               onNewChat={onNewChat}
               onOpenSession={onOpenHomeChatSession}
             />
@@ -826,7 +868,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                       {group.label}
                     </p>
                   )}
-                  <div className={cn("space-y-0.5", !isCompact && "pl-3")}>
+                  <div className={cn("space-y-0.5", !isCompact && "ps-3")}>
                     {group.items.map(renderSettingsNavItem)}
                   </div>
                 </div>
@@ -850,7 +892,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                       <>
                         <span
                           className={cn(
-                            "flex-1 text-left",
+                            "flex-1 text-start",
                             sidebarItemTextClass(isActive)
                           )}
                         >
@@ -883,13 +925,13 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   onClick={() => setFoldersExpanded(!foldersExpanded)}
                   className="flex items-center gap-1 text-small font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  Folders
+                  {t("Folders")}
                   <HugeiconsIcon
                     icon={ArrowRight01Icon}
                     size={12}
                     className={cn(
                       "transition-transform",
-                      foldersExpanded && "rotate-90"
+                      foldersExpanded ? "rotate-90" : "rtl:-scale-x-100"
                     )}
                   />
                 </button>
@@ -901,7 +943,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                       onCreateFolder();
                     }}
                     className="group rounded p-1 transition-colors"
-                    aria-label="New folder"
+                    aria-label={t("New folder")}
                   >
                     <HugeiconsIcon
                       icon={Add01Icon}
@@ -927,7 +969,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                       type="button"
                       onClick={onCreateFolder}
                       className="group flex justify-center p-2 mx-auto rounded-md transition-colors"
-                      title="New folder"
+                      title={t("New folder")}
                     >
                       <HugeiconsIcon
                         icon={Folder01Icon}
@@ -938,9 +980,9 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   ) : (
                     <EmptyState
                       icon={Folder01Icon}
-                      title="Use folders to organize your meetings."
+                      title={t("Use folders to organize your meetings.")}
                       action={{
-                        label: "New folder",
+                        label: t("New folder"),
                         onClick: onCreateFolder ?? (() => {}),
                       }}
                       variant="compact"
@@ -984,26 +1026,28 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[15px] font-semibold text-foreground">
-                    Getting started
+                    {t("Getting started")}
                   </h3>
                   {onboardingHovered ? (
                     <button
                       type="button"
                       onClick={dismissOnboarding}
                       className="flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
-                      aria-label="Dismiss getting started"
+                      aria-label={t("Dismiss getting started")}
                     >
                       <HugeiconsIcon icon={Cancel01Icon} size={14} />
                     </button>
                   ) : (
                     <span className="text-small text-muted-foreground tabular-nums">
-                      {onboardingProgress}%
+                      {t("{percent}%", { percent: onboardingProgress })}
                     </span>
                   )}
                 </div>
                 <p className="mt-0.5 text-small text-muted-foreground">
-                  {completedOnboardingStepCount} of {onboardingSteps.length}{" "}
-                  complete
+                  {t("{completed} of {total} complete", {
+                    completed: completedOnboardingStepCount,
+                    total: onboardingSteps.length,
+                  })}
                 </p>
 
                 <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -1036,7 +1080,11 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                             exit={
                               reduceMotion
                                 ? undefined
-                                : { opacity: 0, x: 14, scale: 0.98 }
+                                : {
+                                    opacity: 0,
+                                    x: isRtl() ? -14 : 14,
+                                    scale: 0.98,
+                                  }
                             }
                             transition={
                               reduceMotion
@@ -1061,7 +1109,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                                   (current) => !current
                                 )
                               }
-                              className="group flex w-full items-center gap-2 py-1 text-left transition-colors"
+                              className="group flex w-full items-center gap-2 py-1 text-start transition-colors"
                               transition={
                                 reduceMotion
                                   ? { duration: 0 }
@@ -1091,6 +1139,10 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                                 <HugeiconsIcon
                                   icon={ArrowRight01Icon}
                                   size={12}
+                                  className={cn(
+                                    !integrationsStepExpanded &&
+                                      "rtl:-scale-x-100"
+                                  )}
                                 />
                               </motion.span>
                             </motion.button>
@@ -1143,13 +1195,13 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                                     onClick={() =>
                                       onSettingsClick("integrations")
                                     }
-                                    className="group flex w-full items-center gap-2 py-1 text-left transition-colors"
+                                    className="group flex w-full items-center gap-2 py-1 text-start transition-colors"
                                   >
                                     <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-neutral-800 dark:bg-white">
                                       {renderIntegrationStatusLogo(integration)}
                                     </div>
                                     <span className="flex-1 text-meta text-muted-foreground transition-colors group-hover:text-foreground">
-                                      {integration.name}
+                                      {integration.label}
                                     </span>
                                     {integration.connected ? (
                                       <HugeiconsIcon
@@ -1189,7 +1241,11 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                           exit={
                             reduceMotion
                               ? undefined
-                              : { opacity: 0, x: 14, scale: 0.98 }
+                              : {
+                                  opacity: 0,
+                                  x: isRtl() ? -14 : 14,
+                                  scale: 0.98,
+                                }
                           }
                           transition={
                             reduceMotion
@@ -1202,7 +1258,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                                   delay: index * 0.04,
                                 }
                           }
-                          className="group flex w-full items-center gap-2 py-1 text-left transition-colors"
+                          className="group flex w-full items-center gap-2 py-1 text-start transition-colors"
                         >
                           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-muted-foreground group-hover:text-foreground">
                             <HugeiconsIcon icon={icon} size={13} />
@@ -1245,24 +1301,34 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               )}
               title={
                 entitlement.currentTier === "starter"
-                  ? `Start ${getBillingTierLabel(targetBillingTier)} trial`
-                  : `Upgrade to ${getBillingTierLabel(targetBillingTier)}`
+                  ? t("Start {plan} trial", {
+                      plan: getBillingTierLabel(targetBillingTier),
+                    })
+                  : t("Upgrade to {plan}", {
+                      plan: getBillingTierLabel(targetBillingTier),
+                    })
               }
             >
               {isCompact ? (
-                <span>Upgrade</span>
+                <span>{t("Upgrade")}</span>
               ) : (
                 <>
-                  <div className="flex flex-col text-left leading-tight">
+                  <div className="flex flex-col text-start leading-tight">
                     <span className="text-small font-medium text-foreground">
                       {entitlement.currentTier === "starter"
-                        ? `Start ${getBillingTierLabel(targetBillingTier)} trial`
-                        : `Upgrade to ${getBillingTierLabel(targetBillingTier)}`}
+                        ? t("Start {plan} trial", {
+                            plan: getBillingTierLabel(targetBillingTier),
+                          })
+                        : t("Upgrade to {plan}", {
+                            plan: getBillingTierLabel(targetBillingTier),
+                          })}
                     </span>
                     <span className="text-caption text-muted-foreground">
                       {entitlement.currentTier === "starter"
-                        ? "Free plan"
-                        : `${getBillingTierLabel(targetBillingTier)} required for current team size`}
+                        ? t("Free plan")
+                        : t("{plan} required for current team size", {
+                            plan: getBillingTierLabel(targetBillingTier),
+                          })}
                     </span>
                   </div>
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-background text-foreground">
@@ -1303,7 +1369,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               </div>
 
               <div className="mt-2 text-[14px] text-foreground truncate">
-                {recording?.meetingName ?? "Current meeting"}
+                {recording?.meetingName ?? t("Current meeting")}
               </div>
 
               <div className="mt-2.5 flex items-center gap-1.5">
@@ -1312,8 +1378,8 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     type="button"
                     onClick={onPauseRecording}
                     className="group p-1.5 rounded-md transition-colors"
-                    aria-label="Pause recording"
-                    title="Pause recording"
+                    aria-label={t("Pause recording")}
+                    title={t("Pause recording")}
                   >
                     <HugeiconsIcon
                       icon={PauseIcon}
@@ -1327,8 +1393,8 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     type="button"
                     onClick={onResumeRecording}
                     className="group p-1.5 rounded-md transition-colors"
-                    aria-label="Resume recording"
-                    title="Resume recording"
+                    aria-label={t("Resume recording")}
+                    title={t("Resume recording")}
                   >
                     <HugeiconsIcon
                       icon={PlayIcon}
@@ -1344,8 +1410,8 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     onClick={onStopRecording}
                     disabled={!onStopRecording}
                     className="group p-1.5 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    aria-label="Stop recording"
-                    title="Stop recording"
+                    aria-label={t("Stop recording")}
+                    title={t("Stop recording")}
                   >
                     <HugeiconsIcon
                       icon={StopIcon}
@@ -1364,14 +1430,16 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     onOpenCurrentMeeting?.();
                   }}
                   disabled={!recording?.meetingId || !onOpenCurrentMeeting}
-                  className="group ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-small transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="group ms-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-small transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <HugeiconsIcon
                     icon={SquareArrowUp01Icon}
                     size={12}
                     className={sidebarHoverTextClass}
                   />
-                  <span className={sidebarHoverTextClass}>View current</span>
+                  <span className={sidebarHoverTextClass}>
+                    {t("View current")}
+                  </span>
                 </button>
               </div>
             </div>
@@ -1410,27 +1478,42 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     setAccountMenuOpen((open) => !open);
                   }}
                   className={cn(
-                    "sidebar-row-hover flex min-w-0 items-center rounded-md text-left",
+                    "sidebar-row-hover flex min-w-0 items-center rounded-md text-start",
                     isCompact ? "p-1" : "w-full min-w-0 flex-1 gap-2 py-1"
                   )}
                   title={isCompact ? planLabel : undefined}
                   aria-haspopup="menu"
                   aria-expanded={accountMenuOpen}
-                  aria-label={`${user?.name || "User"} · ${planLabel}. Switch account`}
+                  // Identity reads left to right (avatar, then name), like
+                  // the profile card, whatever the app language.
+                  dir="ltr"
+                  aria-label={t("{name} · {plan}. Switch account", {
+                    name: user?.name || t("User"),
+                    plan: planLabel,
+                  })}
                 >
                   <UserAvatar
                     name={user?.name}
                     email={user?.email ?? ""}
                     image={profileImage}
-                    className={cn("shrink-0", isCompact ? "h-7 w-7" : "h-8 w-8")}
+                    className={cn(
+                      "shrink-0",
+                      isCompact ? "h-7 w-7" : "h-8 w-8"
+                    )}
                     fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-xs"
                   />
                   {!isCompact && (
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-small font-medium text-foreground">
-                        {user?.name || "User"}
+                      <p
+                        dir="auto"
+                        className="truncate text-small font-medium text-foreground"
+                      >
+                        {user?.name || t("User")}
                       </p>
-                      <p className="truncate text-caption text-muted-foreground">
+                      <p
+                        dir="auto"
+                        className="truncate text-caption text-muted-foreground"
+                      >
                         {user?.organizationName || planLabel}
                       </p>
                     </div>
@@ -1446,7 +1529,9 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   onSettingsClick={() => onSettingsClick("profile")}
                   onLogout={() => onLogout?.()}
                   switchDisabled={isLiveRecordingSession(recording?.status)}
-                  switchDisabledReason="Finish recording before switching accounts."
+                  switchDisabledReason={t(
+                    "Finish recording before switching accounts."
+                  )}
                   closeRootRef={accountMenuRef}
                 />
               </div>
@@ -1463,8 +1548,8 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   "shrink-0 rounded-md p-1.5 text-muted-foreground sidebar-row-hover hover:text-foreground",
                   isCompact && "p-1"
                 )}
-                title="Support"
-                aria-label="Support"
+                title={t("Support")}
+                aria-label={t("Support")}
               >
                 <HugeiconsIcon icon={CustomerSupportIcon} size={16} />
               </button>

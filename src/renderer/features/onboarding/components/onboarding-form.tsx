@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
+import { renderSlots } from "../lib/render-slots";
 
 const LABEL_CLASS =
   "text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground";
@@ -16,6 +18,18 @@ const ROLE_OPTIONS = [
   "Designer",
   "Other",
 ] as const;
+
+/** Roles are stored in English; only the chip label is translated. */
+const ROLE_LABELS: Record<(typeof ROLE_OPTIONS)[number], string> = {
+  CEO: t("CEO"),
+  CTO: t("CTO"),
+  Founder: t("Founder"),
+  "Engineering Manager": t("Engineering Manager"),
+  "Product Manager": t("Product Manager"),
+  Engineer: t("Engineer"),
+  Designer: t("Designer"),
+  Other: t("Other"),
+};
 
 interface OnboardingFormProps {
   initialName?: string;
@@ -109,11 +123,11 @@ export function OnboardingForm({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label htmlFor="name" className={LABEL_CLASS}>
-              Your name
+              {t("Your name")}
             </label>
             {touched.name && name.length > 0 && (
               <span className="font-mono text-[10.5px] text-muted-foreground">
-                {name.length}/100
+                {t("{count}/{max}", { count: name.length, max: 100 })}
               </span>
             )}
           </div>
@@ -122,13 +136,13 @@ export function OnboardingForm({
             value={name}
             onChange={(e) => handleNameChange(e.target.value)}
             onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
-            placeholder="Your full name"
+            placeholder={t("Your full name")}
             autoFocus
             className={cn(FIELD_CLASS, nameError && "border-destructive")}
           />
           {nameError && (
             <p className="text-xs text-destructive">
-              Name must be at least 2 characters
+              {t("Name must be at least 2 characters")}
             </p>
           )}
         </div>
@@ -136,18 +150,21 @@ export function OnboardingForm({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <label htmlFor="company" className={LABEL_CLASS}>
-              Company
+              {t("Company")}
             </label>
             {!organizationName &&
               touched.companyName &&
               companyName.length > 0 && (
                 <span className="font-mono text-[10.5px] text-muted-foreground">
-                  {companyName.length}/100
+                  {t("{count}/{max}", { count: companyName.length, max: 100 })}
                 </span>
               )}
           </div>
           {organizationName ? (
-            <div className="border-b border-border pb-2.5 pt-1.5 text-[16px] text-muted-foreground">
+            <div
+              dir="auto"
+              className="border-b border-border pb-2.5 pt-1.5 text-[16px] text-muted-foreground"
+            >
               {organizationName}
             </div>
           ) : (
@@ -158,19 +175,19 @@ export function OnboardingForm({
               onBlur={() =>
                 setTouched((prev) => ({ ...prev, companyName: true }))
               }
-              placeholder="Where you work"
+              placeholder={t("Where you work")}
               className={cn(FIELD_CLASS, companyError && "border-destructive")}
             />
           )}
           {!organizationName && companyError && (
             <p className="text-xs text-destructive">
-              Company name must be at least 2 characters
+              {t("Company name must be at least 2 characters")}
             </p>
           )}
         </div>
 
         <div className="space-y-3">
-          <label className={LABEL_CLASS}>Your role</label>
+          <label className={LABEL_CLASS}>{t("Your role")}</label>
           <div className="flex flex-wrap gap-2">
             {ROLE_OPTIONS.map((role) => (
               <button
@@ -185,7 +202,7 @@ export function OnboardingForm({
                     : "border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                 )}
               >
-                {role}
+                {ROLE_LABELS[role]}
               </button>
             ))}
           </div>
@@ -196,7 +213,7 @@ export function OnboardingForm({
                 value={customRole}
                 onChange={(e) => handleCustomRoleChange(e.target.value)}
                 onBlur={() => setTouched((prev) => ({ ...prev, role: true }))}
-                placeholder="What you do"
+                placeholder={t("What you do")}
                 autoFocus
                 className={cn(
                   FIELD_CLASS,
@@ -206,7 +223,7 @@ export function OnboardingForm({
               />
               {touched.role && customRole.length > 0 && (
                 <span className="text-xs text-muted-foreground mt-1 block">
-                  {customRole.length}/100
+                  {t("{count}/{max}", { count: customRole.length, max: 100 })}
                 </span>
               )}
             </div>
@@ -214,7 +231,7 @@ export function OnboardingForm({
 
           {roleError && (
             <p className="text-xs text-destructive">
-              Please select or enter your role
+              {t("Please select or enter your role")}
             </p>
           )}
         </div>
@@ -238,35 +255,41 @@ export function OnboardingForm({
             )}
           />
           <span>
-            I agree to the{" "}
-            <a
-              href="https://collabute.ai/terms-and-conditions"
-              onClick={(e) =>
-                handleOpenExternalLink(
-                  e,
-                  "https://collabute.ai/terms-and-conditions"
-                )
-              }
-              className="text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
-            >
-              Terms and Conditions
-            </a>{" "}
-            and{" "}
-            <a
-              href="https://collabute.ai/privacy-policy"
-              onClick={(e) =>
-                handleOpenExternalLink(e, "https://collabute.ai/privacy-policy")
-              }
-              className="text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
-            >
-              Privacy Policy
-            </a>
-            .
+            {renderSlots(t("I agree to the {terms} and {privacy}."), {
+              terms: (
+                <a
+                  href="https://collabute.ai/terms-and-conditions"
+                  onClick={(e) =>
+                    handleOpenExternalLink(
+                      e,
+                      "https://collabute.ai/terms-and-conditions"
+                    )
+                  }
+                  className="text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
+                >
+                  {t("Terms and Conditions")}
+                </a>
+              ),
+              privacy: (
+                <a
+                  href="https://collabute.ai/privacy-policy"
+                  onClick={(e) =>
+                    handleOpenExternalLink(
+                      e,
+                      "https://collabute.ai/privacy-policy"
+                    )
+                  }
+                  className="text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
+                >
+                  {t("Privacy Policy")}
+                </a>
+              ),
+            })}
           </span>
         </label>
         {legalError && (
           <p className="text-xs text-destructive">
-            You must accept the Terms and Privacy Policy to continue.
+            {t("You must accept the Terms and Privacy Policy to continue.")}
           </p>
         )}
       </div>
@@ -277,10 +300,10 @@ export function OnboardingForm({
           disabled={!isValid || isSubmitting}
           className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {isSubmitting ? "Setting up…" : "Continue"}
+          {isSubmitting ? t("Setting up…") : t("Continue")}
         </button>
         <span className="text-[12.5px] text-muted-foreground">
-          Takes about a minute
+          {t("Takes about a minute")}
         </span>
       </div>
     </form>

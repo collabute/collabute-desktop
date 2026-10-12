@@ -54,6 +54,7 @@ import { MeetingDetectorService } from "./services/meeting-detector.service";
 import { MeetingEndSoftCancel } from "./services/meeting-end-soft-cancel";
 import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
 import { TrayManager } from "./tray/tray-manager";
+import { setMainLanguage, tMain } from "./i18n";
 import { updaterService } from "./services/updater";
 import {
   IPC_CHANNELS,
@@ -91,6 +92,10 @@ import {
 import { parseIntegrationOAuthCompletion } from "./lib/integration-oauth-completion";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
+import {
+  DEFAULT_APP_LANGUAGE,
+  normalizeAppLanguage,
+} from "../shared/i18n/languages";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -170,6 +175,7 @@ class CollabuteApp {
     hideToTrayOnClose: true,
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
     browserAgentEnabled: false,
+    language: DEFAULT_APP_LANGUAGE,
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -243,6 +249,7 @@ class CollabuteApp {
       this.recordingService
     );
     this.uiPreferences = this.loadUiPreferences();
+    setMainLanguage(this.uiPreferences.language);
     this.dictationHistory = this.loadDictationHistory();
     this.systemDictation = new SystemDictationController({
       isMeetingRecordingActive: () => {
@@ -267,7 +274,8 @@ class CollabuteApp {
       loadHistory: () => this.dictationHistory,
       saveHistory: (entries) => this.persistDictationHistory(entries),
       readAllowance: () => this.fetchDictationAllowance(),
-      recordTranscript: (transcript) => this.recordDictationTranscript(transcript),
+      recordTranscript: (transcript) =>
+        this.recordDictationTranscript(transcript),
       requestPaywall: (reason) => this.openDictationPaywall(reason),
       routeTranscript: (transcript) =>
         routeFinishedDictation({
@@ -1205,10 +1213,10 @@ class CollabuteApp {
       state.status === "stopping";
 
     if (isRecordingState) {
-      const meetingName = state.meetingName ?? "Meeting";
+      const meetingName = state.meetingName ?? tMain("Meeting");
       this.trayManager.setState({
         state: "recording",
-        tooltip: `Recording • ${meetingName}`,
+        tooltip: tMain("Recording • {name}", { name: meetingName }),
         meetingName,
         elapsedTime: state.elapsedSeconds,
       });
@@ -1245,7 +1253,7 @@ class CollabuteApp {
 
     this.trayManager.setState({
       state: "meeting-soon",
-      tooltip: `Meeting soon • ${meetingTitle}`,
+      tooltip: tMain("Meeting soon • {title}", { title: meetingTitle }),
       meetingName: meetingTitle,
     });
     this.syncTrayTitle();
@@ -1511,8 +1519,8 @@ class CollabuteApp {
       const origin = input?.captureOrigin ?? "PROMPT";
       this.hideMeetingPromptOverlay();
       this.notificationService.showNotification(
-        "Recording already in progress",
-        "Stop the current recording before starting another meeting.",
+        tMain("Recording already in progress"),
+        tMain("Stop the current recording before starting another meeting."),
         { silent: true }
       );
       return this.desktopCaptureOrchestrator.alreadyRecording({
@@ -1725,14 +1733,14 @@ class CollabuteApp {
       this.notificationService.showNotification(
         result.code === "CAPTURE_REAUTH_REQUIRED" ||
           result.code === "CAPTURE_AUTH_UNTRUSTED"
-          ? "Sign in again required"
+          ? tMain("Sign in again required")
           : input?.captureMode === "BOT"
-            ? "Couldn't send notetaker"
-            : "Couldn't start recording",
+            ? tMain("Couldn't send notetaker")
+            : tMain("Couldn't start recording"),
         result.error ??
           (input?.captureMode === "BOT"
-            ? "Open Collabute and try sending the notetaker again."
-            : "Open Collabute and start recording manually."),
+            ? tMain("Open Collabute and try sending the notetaker again.")
+            : tMain("Open Collabute and start recording manually.")),
         { silent: true }
       );
       return result;
@@ -1808,7 +1816,8 @@ class CollabuteApp {
       title: input.title,
       meetingUrl: input.meetingUrl,
       appName: input.sourceApp,
-      scheduledEnd: watched.scheduledEnd ?? this.recordingService.getScheduledEnd(),
+      scheduledEnd:
+        watched.scheduledEnd ?? this.recordingService.getScheduledEnd(),
     });
   }
 
@@ -2045,6 +2054,7 @@ class CollabuteApp {
         browserAgentEnabled:
           parsed.browserAgentEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.browserAgentEnabled,
+        language: normalizeAppLanguage(parsed.language),
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;
@@ -2071,7 +2081,9 @@ class CollabuteApp {
   }
 
   private loadDictationHistory(): DictationHistoryEntry[] {
-    const raw = this.storageService.getSecure(CollabuteApp.DICTATION_HISTORY_KEY);
+    const raw = this.storageService.getSecure(
+      CollabuteApp.DICTATION_HISTORY_KEY
+    );
     if (!raw) return [];
     try {
       return parseDictationHistory(JSON.parse(raw));
@@ -2109,12 +2121,18 @@ class CollabuteApp {
       ...this.dictationAuth(),
       transcript,
     });
-    if (!allowance || !this.mainWindow || this.mainWindow.isDestroyed()) return allowance;
-    this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_ALLOWANCE, allowance);
+    if (!allowance || !this.mainWindow || this.mainWindow.isDestroyed())
+      return allowance;
+    this.mainWindow.webContents.send(
+      IPC_CHANNELS.DICTATION_ALLOWANCE,
+      allowance
+    );
     return allowance;
   }
 
-  private openDictationPaywall(reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE"): void {
+  private openDictationPaywall(
+    reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE"
+  ): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     if (!this.mainWindow.isVisible()) this.mainWindow.show();
     this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_PAYWALL, reason);
@@ -2151,7 +2169,10 @@ class CollabuteApp {
   }
 
   /** Renderer measures its content; main pins that size to the docked edge. */
-  private setRecordingPillBounds(next: { width: number; height: number }): void {
+  private setRecordingPillBounds(next: {
+    width: number;
+    height: number;
+  }): void {
     this.recordingPillSize = clampRecordingPillBounds(next);
     if (this.recordingPillDragging) return;
     this.applyRecordingPillBounds();
@@ -2265,7 +2286,11 @@ class CollabuteApp {
     const action = persist ? this.liveCueEngine.getCurrentAction() : null;
     const view = this.liveCueEngine.dismissCurrent();
     if (action) {
-      void this.setMeetingActionStatus(action.meetingId, action.id, "DISMISSED");
+      void this.setMeetingActionStatus(
+        action.meetingId,
+        action.id,
+        "DISMISSED"
+      );
     }
     return view;
   }
@@ -2279,14 +2304,17 @@ class CollabuteApp {
     const tokens = this.authService.getTokens();
     if (!tokens?.accessToken) return;
     try {
-      await fetch(`${serverUrl}/api/meetings/${meetingId}/actions/${actionId}`, {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ status }),
-      });
+      await fetch(
+        `${serverUrl}/api/meetings/${meetingId}/actions/${actionId}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ status }),
+        }
+      );
     } catch (error) {
       console.warn("[LiveCue] Failed to persist dismiss:", error);
     }
@@ -2531,7 +2559,7 @@ class CollabuteApp {
     sourceApp?: string
   ): string {
     if (!meetingUrl) {
-      return sourceApp || "Meeting";
+      return sourceApp || tMain("Meeting");
     }
     try {
       const host = new URL(meetingUrl).hostname.toLowerCase();
@@ -2542,7 +2570,7 @@ class CollabuteApp {
       if (host.includes("slack")) return "Slack Huddle";
       return host.replace(/^www\./, "");
     } catch {
-      return sourceApp || "Meeting";
+      return sourceApp || tMain("Meeting");
     }
   }
 
@@ -2852,8 +2880,10 @@ class CollabuteApp {
     const tokens = this.authService.getTokens();
     if (!tokens?.accessToken) {
       this.notificationService.showNotification(
-        "Vercel link requires sign-in",
-        "Please sign in to Collabute, then retry linking your Vercel installation."
+        tMain("Vercel link requires sign-in"),
+        tMain(
+          "Please sign in to Collabute, then retry linking your Vercel installation."
+        )
       );
       if (this.mainWindow) {
         this.mainWindow.show();
@@ -2879,8 +2909,10 @@ class CollabuteApp {
         const errorText = await response.text().catch(() => "Unknown error");
         console.error("[Vercel] Failed to claim pending link:", errorText);
         this.notificationService.showNotification(
-          "Vercel link failed",
-          "We could not link this Vercel installation. Open settings and try again."
+          tMain("Vercel link failed"),
+          tMain(
+            "We could not link this Vercel installation. Open settings and try again."
+          )
         );
         if (this.mainWindow) {
           this.mainWindow.webContents.send(IPC_CHANNELS.INTEGRATION_CALLBACK, {
@@ -2906,15 +2938,15 @@ class CollabuteApp {
       }
 
       this.notificationService.showNotification(
-        "Vercel linked",
-        "Your Vercel installation is now connected to Collabute."
+        tMain("Vercel linked"),
+        tMain("Your Vercel installation is now connected to Collabute.")
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown error";
       console.error("[Vercel] Pending claim failed:", message);
       this.notificationService.showNotification(
-        "Vercel link failed",
-        "Network error while linking Vercel. Please try again."
+        tMain("Vercel link failed"),
+        tMain("Network error while linking Vercel. Please try again.")
       );
       if (this.mainWindow) {
         this.mainWindow.webContents.send(IPC_CHANNELS.INTEGRATION_CALLBACK, {
@@ -2949,6 +2981,9 @@ class CollabuteApp {
           this.systemDictation.useShortcut(preferences.dictationShortcut);
           if (!wasEnabled && preferences.recordingPillEnabled) {
             this.recordingPillDismissed = false;
+          }
+          if (setMainLanguage(preferences.language)) {
+            this.applyLanguageChange();
           }
           this.syncRecordingPillVisibility();
         },
@@ -3518,101 +3553,153 @@ class CollabuteApp {
     }
   }
 
+  /**
+   * The user picked another app language. The main window reloads itself;
+   * rebuild the native menus and refresh the overlay windows, which read the
+   * language once when their page loads.
+   */
+  private applyLanguageChange(): void {
+    this.setupApplicationMenu();
+    this.trayManager?.refreshLanguage();
+    // Re-derives the tray tooltip and rebuilds the tray menu.
+    this.syncTrayState(this.recordingService.getState());
+    this.systemDictation.refreshLanguage();
+
+    // Visible overlays reload in place and re-push their state when the page
+    // finishes loading. Hidden ones are dropped; every show path recreates
+    // them on demand.
+    const pill = this.recordingPillWindow;
+    if (pill && !pill.isDestroyed()) {
+      if (pill.isVisible()) {
+        pill.webContents.once("did-finish-load", () => {
+          this.syncRecordingPillCue(this.liveCueEngine.getViewState());
+        });
+        pill.webContents.reload();
+      } else {
+        pill.destroy();
+      }
+    }
+
+    for (const overlay of [
+      this.meetingPromptWindow,
+      this.meetingEndPromptWindow,
+    ]) {
+      if (!overlay || overlay.isDestroyed()) continue;
+      // Their did-finish-load handlers re-send the pending prompt and show it.
+      if (overlay.isVisible()) overlay.webContents.reload();
+      else overlay.destroy();
+    }
+  }
+
   private setupApplicationMenu(): void {
     const isMac = process.platform === "darwin";
+    const appName = app.name;
 
     const template: Electron.MenuItemConstructorOptions[] = [
       // App menu (macOS only)
       ...(isMac
         ? [
             {
-              label: app.name,
+              label: appName,
               submenu: [
-                { role: "about" as const },
+                {
+                  role: "about" as const,
+                  label: tMain("About {appName}", { appName }),
+                },
                 { type: "separator" as const },
                 {
-                  label: "Check for Updates...",
+                  label: tMain("Check for Updates…"),
                   click: () => this.checkForUpdatesManual(),
                 },
                 { type: "separator" as const },
-                { role: "services" as const },
+                { role: "services" as const, label: tMain("Services") },
                 { type: "separator" as const },
-                { role: "hide" as const },
-                { role: "hideOthers" as const },
-                { role: "unhide" as const },
+                {
+                  role: "hide" as const,
+                  label: tMain("Hide {appName}", { appName }),
+                },
+                { role: "hideOthers" as const, label: tMain("Hide Others") },
+                { role: "unhide" as const, label: tMain("Show All") },
                 { type: "separator" as const },
-                { role: "quit" as const },
+                {
+                  role: "quit" as const,
+                  label: tMain("Quit {appName}", { appName }),
+                },
               ],
             },
           ]
         : []),
       // Edit menu
       {
-        label: "Edit",
+        label: tMain("Edit"),
         submenu: [
-          { role: "undo" },
-          { role: "redo" },
+          { role: "undo", label: tMain("Undo") },
+          { role: "redo", label: tMain("Redo") },
           { type: "separator" },
-          { role: "cut" },
-          { role: "copy" },
-          { role: "paste" },
+          { role: "cut", label: tMain("Cut") },
+          { role: "copy", label: tMain("Copy") },
+          { role: "paste", label: tMain("Paste") },
           ...(isMac
             ? [
-                { role: "pasteAndMatchStyle" as const },
-                { role: "delete" as const },
-                { role: "selectAll" as const },
+                {
+                  role: "pasteAndMatchStyle" as const,
+                  label: tMain("Paste and Match Style"),
+                },
+                { role: "delete" as const, label: tMain("Delete") },
+                { role: "selectAll" as const, label: tMain("Select All") },
               ]
             : [
-                { role: "delete" as const },
+                { role: "delete" as const, label: tMain("Delete") },
                 { type: "separator" as const },
-                { role: "selectAll" as const },
+                { role: "selectAll" as const, label: tMain("Select All") },
               ]),
         ],
       },
       // View menu
       {
-        label: "View",
+        label: tMain("View"),
         submenu: [
-          { role: "reload" },
-          { role: "forceReload" },
-          { role: "toggleDevTools" },
+          { role: "reload", label: tMain("Reload") },
+          { role: "forceReload", label: tMain("Force Reload") },
+          { role: "toggleDevTools", label: tMain("Toggle Developer Tools") },
           { type: "separator" },
-          { role: "resetZoom" },
-          { role: "zoomIn" },
-          { role: "zoomOut" },
+          { role: "resetZoom", label: tMain("Actual Size") },
+          { role: "zoomIn", label: tMain("Zoom In") },
+          { role: "zoomOut", label: tMain("Zoom Out") },
           { type: "separator" },
-          { role: "togglefullscreen" },
+          { role: "togglefullscreen", label: tMain("Toggle Full Screen") },
         ],
       },
       // Window menu
       {
-        label: "Window",
+        label: tMain("Window"),
         submenu: [
-          { role: "minimize" },
-          { role: "zoom" },
+          { role: "minimize", label: tMain("Minimize") },
+          { role: "zoom", label: tMain("Zoom") },
           ...(isMac
             ? [
                 { type: "separator" as const },
-                { role: "front" as const },
+                { role: "front" as const, label: tMain("Bring All to Front") },
                 { type: "separator" as const },
-                { role: "window" as const },
+                { role: "window" as const, label: tMain("Window") },
               ]
-            : [{ role: "close" as const }]),
+            : [{ role: "close" as const, label: tMain("Close") }]),
         ],
       },
       // Help menu (non-Mac platforms get Check for Updates here)
       {
         role: "help",
+        label: tMain("Help"),
         submenu: [
           {
-            label: "Learn More",
+            label: tMain("Learn More"),
             click: () => shell.openExternal("https://collabute.com"),
           },
           ...(!isMac
             ? [
                 { type: "separator" as const },
                 {
-                  label: "Check for Updates...",
+                  label: tMain("Check for Updates…"),
                   click: () => this.checkForUpdatesManual(),
                 },
               ]
@@ -3632,7 +3719,8 @@ class CollabuteApp {
     }
 
     // Broadcast to the renderer; rebuild the tray only on transitions, not progress ticks.
-    let previousUpdateState: UpdateStatus["status"] = updaterService.getStatus().status;
+    let previousUpdateState: UpdateStatus["status"] =
+      updaterService.getStatus().status;
     updaterService.on("status-changed", (status: UpdateStatus) => {
       if (this.mainWindow && !this.mainWindow.isDestroyed()) {
         this.mainWindow.webContents.send(
@@ -3704,7 +3792,9 @@ class CollabuteApp {
     ) {
       event.preventDefault();
       this.quitWaitedForRefresh = true;
-      console.log("[Collabute] before-quit: waiting for in-flight token refresh");
+      console.log(
+        "[Collabute] before-quit: waiting for in-flight token refresh"
+      );
       void this.authService
         .waitForPendingRefresh(AUTH_REFRESH_QUIT_GRACE_MS)
         .finally(() => app.quit());

@@ -1,13 +1,11 @@
+import { t } from "@renderer/lib/i18n";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   ChatMessage,
   AssistantMessagePart,
 } from "@renderer/features/chat/components/types";
-import type {
-  TaskListChatStreamEvent,
-  TaskProviderType,
-} from "@shared/types";
+import type { TaskListChatStreamEvent, TaskProviderType } from "@shared/types";
 import {
   applyChatStreamEvent,
   toApplyResume,
@@ -452,7 +450,7 @@ export function useTaskListChat({
       } catch (err) {
         console.error("[useTaskListChat] Send error:", err);
         const errorMessage =
-          err instanceof Error ? err.message : "Unknown error";
+          err instanceof Error ? err.message : t("Unknown error");
         flushPendingAssistantText(assistantMessage.id);
         setMessages((prev) =>
           prev.map((msg) =>

@@ -2,6 +2,7 @@ import { CaretDownIcon, HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState } from "react";
 import type { MeetingDetectedPromptPayload } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 
 export function MeetingDetectedOverlay() {
   const [prompt, setPrompt] = useState<MeetingDetectedPromptPayload | null>(
@@ -10,7 +11,7 @@ export function MeetingDetectedOverlay() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const sourceContext =
-    prompt?.sourceApp?.trim() || prompt?.sourceLabel || "Meeting";
+    prompt?.sourceApp?.trim() || prompt?.sourceLabel || t("Meeting");
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -53,11 +54,11 @@ export function MeetingDetectedOverlay() {
         setPrompt(null);
       } else {
         setFeedback(
-          result.error ?? "Couldn't start note taking for this meeting."
+          result.error ?? t("Couldn't start note taking for this meeting.")
         );
       }
     } catch {
-      setFeedback("Could not start the notetaker. Please try again.");
+      setFeedback(t("Could not start the notetaker. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -82,10 +83,10 @@ export function MeetingDetectedOverlay() {
         await window.collabute.meetingPrompt.dismiss();
         setPrompt(null);
       } else {
-        setFeedback(result.error ?? "Couldn't send the meeting notetaker.");
+        setFeedback(result.error ?? t("Couldn't send the meeting notetaker."));
       }
     } catch {
-      setFeedback("Could not start the notetaker. Please try again.");
+      setFeedback(t("Could not start the notetaker. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -125,16 +126,16 @@ export function MeetingDetectedOverlay() {
         className="ui-page-enter no-drag relative flex h-full w-full items-center gap-2 overflow-hidden rounded-[14px] border border-border bg-popover px-2.5 text-foreground shadow-[var(--shadow-floating)]"
         role="dialog"
         aria-live="polite"
-        aria-label="Meeting detected"
+        aria-label={t("Meeting detected")}
       >
         <div
-          className="h-7 w-px rounded-full border-l border-dashed border-border"
+          className="h-7 w-px rounded-full border-s border-dashed border-border"
           aria-hidden="true"
         />
 
         <div className="min-w-0 flex-1">
           <p className="text-meta font-semibold leading-tight">
-            Meeting detected
+            {t("Meeting detected")}
           </p>
           <p className="mt-0.5 truncate text-caption leading-tight text-muted-foreground">
             {sourceContext}
@@ -155,7 +156,7 @@ export function MeetingDetectedOverlay() {
             }}
             disabled={isSubmitting}
           >
-            Not now
+            {t("Not now")}
           </button>
 
           <div className="inline-flex h-[46px] min-w-[170px] overflow-hidden rounded-full border border-border bg-muted/60">
@@ -163,7 +164,7 @@ export function MeetingDetectedOverlay() {
               type="button"
               onClick={() => void handleTakeNotes()}
               disabled={isSubmitting}
-              className="inline-flex flex-1 items-center gap-2 pl-2 pr-3 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+              className="inline-flex flex-1 items-center gap-2 ps-2 pe-3 text-start transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <img
                 src="/logo.png"
@@ -171,16 +172,16 @@ export function MeetingDetectedOverlay() {
                 className="h-7 w-7 rounded-full object-cover"
               />
               <span className="text-meta font-semibold leading-none">
-                {isSubmitting ? "Starting…" : "Take notes"}
+                {isSubmitting ? t("Starting…") : t("Take notes")}
               </span>
             </button>
             <button
               type="button"
-              aria-label="More recording options"
+              aria-label={t("More recording options")}
               aria-haspopup="menu"
               disabled={isSubmitting}
               onClick={() => void handleShowActions()}
-              className="inline-flex w-10 items-center justify-center border-l border-border pr-0.5 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:opacity-70"
+              className="inline-flex w-10 items-center justify-center border-s border-border pe-0.5 text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:opacity-70"
             >
               {isSubmitting ? (
                 <HugeiconsIcon

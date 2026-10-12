@@ -1,3 +1,4 @@
+import { getAppLanguage, t } from "@renderer/lib/i18n";
 import type { ReactNode } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
@@ -33,7 +34,7 @@ export function ApprovalCard({
   onToggleEdit,
   error,
   approveLabel,
-  cancelLabel = "Cancel",
+  cancelLabel = t("Cancel"),
   approveDisabled = false,
   busy = false,
   tone = "default",
@@ -64,7 +65,11 @@ export function ApprovalCard({
     onApprove,
     onCancel
   );
-  const approveVerb = `${approveLabel.charAt(0).toLowerCase()}${approveLabel.slice(1)}`;
+  // "to send email" reads well in English; other languages use a generic hint.
+  const approveHint =
+    getAppLanguage() === "en"
+      ? `to ${approveLabel.charAt(0).toLowerCase()}${approveLabel.slice(1)}`
+      : t("to approve");
 
   return (
     <ChatCard
@@ -76,22 +81,22 @@ export function ApprovalCard({
         header={header}
         status={
           busy ? (
-            <StatusPill tone="running">Working</StatusPill>
+            <StatusPill tone="running">{t("Working")}</StatusPill>
           ) : (
-            <StatusPill tone="pending">Needs approval</StatusPill>
+            <StatusPill tone="pending">{t("Needs approval")}</StatusPill>
           )
         }
       />
       <ChatCardBody>
-        <ChatCardTitle>{title}</ChatCardTitle>
+        <ChatCardTitle dir="auto">{title}</ChatCardTitle>
         {description ? (
-          <ChatCardDescription>{description}</ChatCardDescription>
+          <ChatCardDescription dir="auto">{description}</ChatCardDescription>
         ) : null}
         {children}
         {editing ? editor : null}
         {editor && onToggleEdit ? (
           <ChatCardDisclosure open={editing} onToggle={onToggleEdit}>
-            {editing ? "Hide details" : "Edit details"}
+            {editing ? t("Hide details") : t("Edit details")}
           </ChatCardDisclosure>
         ) : null}
         {error ? (
@@ -103,7 +108,7 @@ export function ApprovalCard({
       <ChatCardFooter
         hint={
           hotkeysActive ? (
-            <ConfirmHotkeyHint approveLabel={`to ${approveVerb}`} />
+            <ConfirmHotkeyHint approveLabel={approveHint} />
           ) : null
         }
       >

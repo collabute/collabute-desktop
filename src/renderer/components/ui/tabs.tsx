@@ -1,3 +1,4 @@
+import { isRtl } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 
 export interface TabItem<T extends string = string> {
@@ -34,9 +35,12 @@ export function Tabs<T extends string>({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || !tabs.length) return;
     let nextIndex: number;
-    if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+    // Left/right follow reading direction: in RTL the previous tab is on the right.
+    const previousKey = isRtl() ? "ArrowRight" : "ArrowLeft";
+    const nextKey = isRtl() ? "ArrowLeft" : "ArrowRight";
+    if (e.key === previousKey || e.key === "ArrowUp")
       nextIndex = (activeIndex - 1 + tabs.length) % tabs.length;
-    else if (e.key === "ArrowRight" || e.key === "ArrowDown")
+    else if (e.key === nextKey || e.key === "ArrowDown")
       nextIndex = (activeIndex + 1) % tabs.length;
     else if (e.key === "Home") nextIndex = 0;
     else if (e.key === "End") nextIndex = tabs.length - 1;
@@ -96,18 +100,18 @@ export function Tabs<T extends string>({
                         : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
                     )
                   : isSegmented
-                  ? cn(
-                      "rounded-md px-3 py-1.5",
-                      isActive
-                        ? "bg-background text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )
-                  : cn(
-                      "border-b-2 pb-2.5 pt-1",
-                      isActive
-                        ? "border-foreground text-foreground"
-                        : "border-transparent text-muted-foreground hover:text-foreground"
-                    )
+                    ? cn(
+                        "rounded-md px-3 py-1.5",
+                        isActive
+                          ? "bg-background text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      )
+                    : cn(
+                        "border-b-2 pb-2.5 pt-1",
+                        isActive
+                          ? "border-foreground text-foreground"
+                          : "border-transparent text-muted-foreground hover:text-foreground"
+                      )
               )}
             >
               {tab.icon && (

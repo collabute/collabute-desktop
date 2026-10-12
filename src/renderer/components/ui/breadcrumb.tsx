@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import * as React from "react";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -6,7 +7,7 @@ import { cn } from "@renderer/lib/utils";
 function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
   return (
     <nav
-      aria-label="breadcrumb"
+      aria-label={t("Breadcrumb")}
       data-slot="breadcrumb"
       className={cn(className)}
       {...props}
@@ -83,7 +84,7 @@ function BreadcrumbSeparator({
       {children ?? (
         <HugeiconsIcon
           icon={ArrowRight01Icon}
-          className="text-muted-foreground/60"
+          className="text-muted-foreground/60 rtl:-scale-x-100"
         />
       )}
     </li>

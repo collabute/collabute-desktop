@@ -12,6 +12,7 @@ import {
   formatRelativeTime,
   type RoutineStatusKind,
 } from "@renderer/features/schedules/lib/schedule-display";
+import { t } from "@renderer/lib/i18n";
 
 interface RoutineStatusCardProps {
   kind: RoutineStatusKind;
@@ -45,17 +46,18 @@ function resolveContent(
         icon: LinerIcon,
         spinning: true,
         tone: "neutral",
-        title: "Queuing a run",
-        description: "Hang on a second.",
+        title: t("Queuing a run"),
+        description: t("Hang on a second."),
       };
     case "preparing":
       return {
         icon: LinerIcon,
         spinning: true,
         tone: "neutral",
-        title: "Preparing your brief",
-        description:
-          "Usually takes a minute or two. It will appear here and in your Inbox.",
+        title: t("Preparing your brief"),
+        description: t(
+          "Usually takes a minute or two. It will appear here and in your Inbox."
+        ),
       };
     case "stuck": {
       const since = formatRelativeTime(run?.startedAt ?? run?.createdAt);
@@ -64,10 +66,18 @@ function resolveContent(
         icon: Clock01Icon,
         tone: "warning",
         title: started
-          ? "This run is taking longer than usual"
-          : "This run hasn't started",
-        description: `${started ? "Started" : "Queued"} ${since}. The service may be delayed. You can try again, or dismiss this run.`,
-        action: "Run again",
+          ? t("This run is taking longer than usual")
+          : t("This run hasn't started"),
+        description: started
+          ? t(
+              "Started {time}. The service may be delayed. You can try again, or dismiss this run.",
+              { time: since }
+            )
+          : t(
+              "Queued {time}. The service may be delayed. You can try again, or dismiss this run.",
+              { time: since }
+            ),
+        action: t("Run again"),
         dismissable: true,
       };
     }
@@ -75,18 +85,22 @@ function resolveContent(
       return {
         icon: AlertCircleIcon,
         tone: "error",
-        title: "Last run failed",
+        title: t("Last run failed"),
         description:
-          run?.error?.trim() || "Something went wrong while preparing this brief.",
-        action: "Run again",
+          run?.error?.trim() ||
+          t("Something went wrong while preparing this brief."),
+        action: t("Run again"),
       };
     case "empty":
       return {
         icon: InboxIcon,
         tone: "neutral",
-        title: "No briefs yet",
-        description: `Run it now for a first brief, or wait for the schedule (${timing.toLowerCase()}).`,
-        action: "Run now",
+        title: t("No briefs yet"),
+        description: t(
+          "Run it now for a first brief, or wait for the schedule ({timing}).",
+          { timing: timing.toLowerCase() }
+        ),
+        action: t("Run now"),
       };
   }
 }
@@ -141,11 +155,21 @@ export function RoutineStatusCard({
       {content.action ? (
         <div className="flex shrink-0 items-center gap-1">
           {content.dismissable && onDismiss ? (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={onDismiss}>
-              Dismiss
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={onDismiss}
+            >
+              {t("Dismiss")}
             </Button>
           ) : null}
-          <Button size="sm" variant="outline" disabled={busy} onClick={onRunNow}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={onRunNow}
+          >
             {content.action}
           </Button>
         </div>

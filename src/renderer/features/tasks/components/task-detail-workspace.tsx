@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 
 export function TaskTitleEditor({
   value,
@@ -34,11 +35,11 @@ export function TaskTitleEditor({
     <textarea
       ref={ref}
       rows={1}
-      aria-label="Task title"
+      aria-label={t("Task title")}
       aria-invalid={invalid}
       aria-describedby={invalid ? "task-title-error" : undefined}
       value={value}
-      placeholder="Untitled task"
+      placeholder={t("Untitled task")}
       onChange={(event) => onChange(event.target.value.replace(/\r?\n/g, " "))}
       onKeyDown={(event) => {
         if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -61,7 +62,7 @@ export function TaskDetailLoading() {
       aria-busy="true"
       className="@container/task h-full overflow-hidden bg-background"
     >
-      <span className="sr-only">Loading task details…</span>
+      <span className="sr-only">{t("Loading task details…")}</span>
       <div
         aria-hidden="true"
         className="mx-auto max-w-[1040px] px-5 pt-6 @[860px]/task:px-8 @[860px]/task:pt-8"

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { CheckListIcon } from "@hugeicons/core-free-icons";
 import {
   ChatCard,
@@ -41,7 +42,7 @@ export function TaskSuggestionsCard({
   const handleApprove =
     onApprove ||
     (async () => ({
-      result: { success: false, error: "Approval not configured" },
+      result: { success: false, error: t("Approval not configured") },
     }));
 
   const handleReject = onReject || (async () => ({ success: false }));
@@ -49,28 +50,35 @@ export function TaskSuggestionsCard({
     onModify ||
     (async () => ({
       success: false,
-      error: "Modify not configured",
+      error: t("Modify not configured"),
     }));
 
-  const headerText = `${suggestions.length} action item${suggestions.length !== 1 ? "s" : ""}`;
+  const headerText =
+    suggestions.length === 1
+      ? t("1 action item")
+      : t("{count} action items", { count: suggestions.length });
 
   return (
     <ChatCard state={suggestions.length > 0 ? "pending" : "idle"}>
       <ActionCardHeader
         header={{
           icon: CheckListIcon,
-          verb: "Suggested tasks",
+          verb: t("Suggested tasks"),
           target: meetingTitle ?? undefined,
         }}
         status={
           suggestions.length > 0 ? (
-            <StatusPill tone="pending">{suggestions.length} to review</StatusPill>
+            <StatusPill tone="pending">
+              {t("{count} to review", { count: suggestions.length })}
+            </StatusPill>
           ) : null
         }
       />
       <ChatCardBody>
         {suggestions.length === 0 ? (
-          <ChatCardDescription className="mt-0">No action items found.</ChatCardDescription>
+          <ChatCardDescription className="mt-0">
+            {t("No action items found.")}
+          </ChatCardDescription>
         ) : (
           <>
             <ChatCardTitle>{headerText}</ChatCardTitle>

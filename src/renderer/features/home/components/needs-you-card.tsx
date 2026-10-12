@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ProactiveCard, ProjectHealthSignal } from "@shared/types";
+import { formatNumber, t, translateServerLabel } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import { getMorningBriefingCardTitle } from "./morning-briefing-card-title";
 import { SourceIcon } from "./source-icon";
@@ -10,10 +11,10 @@ const HEALTH_LABELS: Record<
   ProjectHealthSignal,
   { label: string; className: string }
 > = {
-  on_track: { label: "On track", className: "bg-success/10 text-success" },
-  at_risk: { label: "At risk", className: "bg-warning/12 text-warning" },
+  on_track: { label: t("On track"), className: "bg-success/10 text-success" },
+  at_risk: { label: t("At risk"), className: "bg-warning/12 text-warning" },
   blocked: {
-    label: "Blocked",
+    label: t("Blocked"),
     className: "bg-destructive/12 text-destructive",
   },
 };
@@ -32,7 +33,8 @@ function NeedsYouRow({
 }) {
   const title = getMorningBriefingCardTitle(card);
   const body = card.body?.replace(/\s+/g, " ").trim();
-  const cta = card.cta?.label?.trim() || "Open";
+  const ctaLabel = card.cta?.label?.trim();
+  const cta = ctaLabel ? translateServerLabel(ctaLabel) : t("Open");
   const health = card.richContent?.projectTask?.health;
   const urgent = card.priority === "critical";
 
@@ -42,14 +44,17 @@ function NeedsYouRow({
         type="button"
         onClick={() => onOpen(card, card.cta ?? card.clickTarget)}
         aria-label={`${title}. ${cta}`}
-        className="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 px-[18px] py-3.5 text-left outline-none transition-colors duration-[var(--motion-fast)] hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04]"
+        className="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 px-[18px] py-3.5 text-start outline-none transition-colors duration-[var(--motion-fast)] hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04]"
       >
         <span className="flex size-8 items-center justify-center rounded-[10px] border border-border bg-muted/70 text-muted-foreground">
           <SourceIcon card={card} className="size-4" />
         </span>
         <span className="min-w-0">
           <span className="flex items-center gap-2">
-            <span className="line-clamp-2 text-[13.5px] font-medium leading-5 tracking-[-0.005em] text-foreground">
+            <span
+              dir="auto"
+              className="line-clamp-2 text-[13.5px] font-medium leading-5 tracking-[-0.005em] text-foreground"
+            >
               {title}
             </span>
           </span>
@@ -57,7 +62,7 @@ function NeedsYouRow({
             <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs leading-[18px] text-muted-foreground">
               {urgent ? (
                 <span className="shrink-0 rounded-full bg-destructive/12 px-1.5 py-px text-[10.5px] font-medium text-destructive">
-                  Urgent
+                  {t("Urgent")}
                 </span>
               ) : null}
               {health ? (
@@ -70,7 +75,11 @@ function NeedsYouRow({
                   {HEALTH_LABELS[health].label}
                 </span>
               ) : null}
-              {body ? <span className="truncate">{body}</span> : null}
+              {body ? (
+                <span dir="auto" className="truncate">
+                  {body}
+                </span>
+              ) : null}
             </span>
           ) : null}
         </span>
@@ -84,7 +93,7 @@ function NeedsYouRow({
 
 function NeedsYouSkeleton() {
   return (
-    <ul aria-label="Loading updates">
+    <ul aria-label={t("Loading updates")}>
       {[0, 1, 2].map((row) => (
         <li
           key={row}
@@ -101,20 +110,27 @@ function NeedsYouSkeleton() {
   );
 }
 
-const SUGGESTIONS = ["What's on my schedule?", "Show my recent meetings"];
+const SUGGESTIONS = [t("What's on my schedule?"), t("Show my recent meetings")];
 
 function NeedsYouEmpty({
   onSuggestionClick,
 }: {
   onSuggestionClick?: (suggestion: string) => void;
 }) {
+  const [beforeEmphasis, afterEmphasis = ""] = t(
+    "Nothing needs you {emphasis}"
+  ).split("{emphasis}");
   return (
     <div className="px-[18px] pb-5 pt-2">
       <p className="font-display text-[19px] leading-snug tracking-[-0.015em] text-foreground">
-        Nothing needs you <em className="font-light">right now.</em>
+        {beforeEmphasis}
+        <em className="font-light">{t("right now.")}</em>
+        {afterEmphasis}
       </p>
       <p className="mt-1.5 max-w-sm text-xs leading-5 text-muted-foreground">
-        When a meeting, Slack thread or ticket needs your call, it lands here.
+        {t(
+          "When a meeting, Slack thread or ticket needs your call, it lands here."
+        )}
       </p>
       {onSuggestionClick ? (
         <div className="mt-4 flex flex-wrap gap-2">
@@ -155,17 +171,17 @@ export function NeedsYouCard({
 
   return (
     <section
-      aria-label="Needs you"
+      aria-label={t("Needs you")}
       className={cn(
         "overflow-hidden rounded-[18px] border border-border bg-card",
         className
       )}
     >
       <header className="flex items-center justify-between px-[18px] pb-2 pt-4">
-        <h2 className="text-eyebrow">Needs you</h2>
+        <h2 className="text-eyebrow">{t("Needs you")}</h2>
         {cards.length > 0 ? (
           <span className="font-mono text-caption text-muted-foreground">
-            {cards.length}
+            {formatNumber(cards.length)}
           </span>
         ) : null}
       </header>
@@ -185,9 +201,11 @@ export function NeedsYouCard({
             <button
               type="button"
               onClick={() => setExpanded((value) => !value)}
-              className="w-full border-t border-border px-[18px] py-2.5 text-left text-xs font-medium text-muted-foreground outline-none transition-colors duration-[var(--motion-fast)] hover:text-foreground focus-visible:text-foreground"
+              className="w-full border-t border-border px-[18px] py-2.5 text-start text-xs font-medium text-muted-foreground outline-none transition-colors duration-[var(--motion-fast)] hover:text-foreground focus-visible:text-foreground"
             >
-              {expanded ? "Show less" : `${hiddenCount} more`}
+              {expanded
+                ? t("Show less")
+                : t("{count} more", { count: hiddenCount })}
             </button>
           ) : null}
         </>

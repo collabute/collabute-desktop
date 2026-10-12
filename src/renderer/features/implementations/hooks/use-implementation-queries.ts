@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   CreateImplementationInput,
@@ -28,7 +29,8 @@ export {
 
 export const implementationKeys = {
   all: ["implementations"] as const,
-  list: (taskId: string) => [...implementationKeys.all, "list", taskId] as const,
+  list: (taskId: string) =>
+    [...implementationKeys.all, "list", taskId] as const,
   optimistic: (taskId: string) =>
     [...implementationKeys.all, "optimistic", taskId] as const,
   repos: () => [...implementationKeys.all, "github-repos"] as const,
@@ -103,10 +105,7 @@ export function useGithubRepos(enabled = true) {
   });
 }
 
-export function useGithubBranches(
-  repoFullName: string | null,
-  enabled = true
-) {
+export function useGithubBranches(repoFullName: string | null, enabled = true) {
   const repo = repoFullName?.trim() ?? "";
   const valid = isRepoFullName(repo);
 
@@ -341,7 +340,7 @@ export function branchOptionsFromList(
     .map((branch) => ({
       value: branch.name,
       label: branch.name,
-      hint: fallback && branch.name === fallback ? "Default" : undefined,
+      hint: fallback && branch.name === fallback ? t("Default") : undefined,
     }))
     .sort((left, right) => {
       if (left.hint && !right.hint) return -1;

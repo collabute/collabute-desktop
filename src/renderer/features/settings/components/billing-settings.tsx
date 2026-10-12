@@ -18,12 +18,13 @@ import {
   OrgPermission,
   type AuthUser,
   type BillingInterval,
+  type BillingTier,
+  type BillingTierChange,
 } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
 import {
   getBillableSeats,
-  getBillingIntervalLabel,
   getBillingTierLabel,
   getDefaultPaidTier,
   getPaidBillingTier,
@@ -33,24 +34,64 @@ import {
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
 import { userFacingBillingError } from "@renderer/lib/ipc-error";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
 
 function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString("en-US", {
+  return new Date(dateStr).toLocaleDateString(getIntlLocale(), {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
 }
 
-const getBillingPageTierLabel = getBillingTierLabel;
+function formatNumber(value: number): string {
+  return new Intl.NumberFormat(getIntlLocale()).format(value);
+}
+
+// "Pro" and "Business" are product tier names and stay as they are; "Free" is a plain word.
+function getBillingPageTierLabel(tier: BillingTier): string {
+  const label = getBillingTierLabel(tier);
+  return label === "Free" ? t("Free") : label;
+}
+
+function formatUsd(amount: number): string {
+  const fractionDigits = Number.isInteger(amount) ? 0 : 2;
+  return new Intl.NumberFormat(getIntlLocale(), {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(amount);
+}
 
 function getBillingPagePriceLabel(
   tier: "teams" | "businesses",
   interval: BillingInterval
 ): string {
-  const price = getPaidTierPrice(tier, interval);
-  return interval === "annual" ? `$${price}/seat/yr` : `$${price}/seat/mo`;
+  const price = formatUsd(getPaidTierPrice(tier, interval));
+  return interval === "annual"
+    ? t("{price}/seat/yr", { price })
+    : t("{price}/seat/mo", { price });
+}
+
+function getPendingChangeText(change: BillingTierChange): string {
+  const plan = getBillingPageTierLabel(change.tier);
+  const move =
+    change.direction === "downgrade"
+      ? change.effectiveAt
+        ? t("Moves to {plan} on {date}.", {
+            plan,
+            date: formatDate(change.effectiveAt),
+          })
+        : t("Moves to {plan} on your next renewal.", { plan })
+      : t("Moving to {plan}.", { plan });
+  if (!change.billingInterval) return move;
+  const billed =
+    change.billingInterval === "annual"
+      ? t("Billed yearly.")
+      : t("Billed monthly.");
+  return `${move} ${billed}`;
 }
 
 export function BillingSettings() {
@@ -105,31 +146,43 @@ export function BillingSettings() {
   const billableSeats = getBillableSeats(pricingTier, billingTeamSize);
   const billedSeats = status?.seatQuantity ?? entitlement?.seats?.purchased;
   const ctaLabel = isPastDue
-    ? "Update billing"
+    ? t("Update billing")
     : currentTier === "starter"
-      ? `Start ${targetTierLabel} trial`
+      ? t("Start {plan} trial", { plan: targetTierLabel })
       : requiresPlanUpgrade && currentTier !== targetTier
-        ? `Upgrade to ${targetTierLabel}`
-        : "Manage plan";
+        ? t("Upgrade to {plan}", { plan: targetTierLabel })
+        : t("Manage plan");
   const ctaDescription =
     currentTier === "starter"
-      ? `Free plan · 1 seat · ${TRIAL_DAYS}-day ${targetTierLabel} trial · payment method required`
+      ? t(
+          "Free plan · 1 seat · {days}-day {plan} trial · payment method required",
+          { days: TRIAL_DAYS, plan: targetTierLabel }
+        )
       : status?.legacyPricing
-        ? "Legacy flat-rate plan · seats are not billed individually"
+        ? t("Legacy flat-rate plan · seats are not billed individually")
         : billedSeats
-          ? `Per seat · ${billedSeats} ${billedSeats === 1 ? "seat" : "seats"} billed · new members are added automatically`
-          : "Per seat · new members are added automatically";
+          ? billedSeats === 1
+            ? t(
+                "Per seat · 1 seat billed · new members are added automatically"
+              )
+            : t(
+                "Per seat · {count} seats billed · new members are added automatically",
+                { count: billedSeats }
+              )
+          : t("Per seat · new members are added automatically");
   const currentPlanIntervalLabel =
     currentTier === "starter"
-      ? "Choose monthly or yearly billing for your next plan."
+      ? t("Choose monthly or yearly billing for your next plan.")
       : currentPlanBillingInterval
-        ? `${getBillingIntervalLabel(currentPlanBillingInterval)} billing`
-        : "Billing interval unavailable";
+        ? currentPlanBillingInterval === "annual"
+          ? t("Annual billing")
+          : t("Monthly billing")
+        : t("Billing interval unavailable");
 
   useEffect(() => {
     const unsub = window.collabute.billing.onSuccess(() => {
       void refetch();
-      setBillingFeedback({ tone: "success", message: "Billing updated" });
+      setBillingFeedback({ tone: "success", message: t("Billing updated") });
     });
     return unsub;
   }, [refetch]);
@@ -154,7 +207,7 @@ export function BillingSettings() {
     if (!canManageBilling) {
       setBillingFeedback({
         tone: "error",
-        message: "Only organization admins or owners can manage billing.",
+        message: t("Only organization admins or owners can manage billing."),
       });
       return;
     }
@@ -175,9 +228,12 @@ export function BillingSettings() {
     } catch (err) {
       setBillingFeedback({
         tone: "error",
-        message: userFacingBillingError(
-          err,
-          "We couldn't open checkout. Try again."
+        // Safe server messages arrive in English; t() maps the known ones.
+        message: t(
+          userFacingBillingError(
+            err,
+            t("We couldn't open checkout. Try again.")
+          )
         ),
       });
     }
@@ -188,7 +244,7 @@ export function BillingSettings() {
     if (!canManageBilling) {
       setBillingFeedback({
         tone: "error",
-        message: "Only organization admins or owners can manage billing.",
+        message: t("Only organization admins or owners can manage billing."),
       });
       return;
     }
@@ -210,9 +266,8 @@ export function BillingSettings() {
     } catch (err) {
       setBillingFeedback({
         tone: "error",
-        message: userFacingBillingError(
-          err,
-          "We couldn't open billing. Try again."
+        message: t(
+          userFacingBillingError(err, t("We couldn't open billing. Try again."))
         ),
       });
     }
@@ -240,29 +295,19 @@ export function BillingSettings() {
   }
 
   const pendingChangeText = status?.pendingTierChange
-    ? `${
-        status.pendingTierChange.direction === "downgrade"
-          ? `Moves to ${getBillingPageTierLabel(status.pendingTierChange.tier)} on ${
-              status.pendingTierChange.effectiveAt
-                ? formatDate(status.pendingTierChange.effectiveAt)
-                : "your next renewal"
-            }`
-          : `Moving to ${getBillingPageTierLabel(status.pendingTierChange.tier)}`
-      }${
-        status.pendingTierChange.billingInterval
-          ? `, billed ${getBillingIntervalLabel(status.pendingTierChange.billingInterval).toLowerCase()}`
-          : ""
-      }.`
+    ? getPendingChangeText(status.pendingTierChange)
     : null;
 
   return (
     <div className="space-y-10">
       {billingFeedback ? (
-        <InlineNotice tone={billingFeedback.tone}>{billingFeedback.message}</InlineNotice>
+        <InlineNotice tone={billingFeedback.tone}>
+          {billingFeedback.message}
+        </InlineNotice>
       ) : null}
 
       <SettingsSection
-        label="Plan"
+        label={t("Plan")}
         action={
           <Button
             variant="ghost"
@@ -270,13 +315,13 @@ export function BillingSettings() {
             onClick={() => refetch()}
             disabled={isRefetching}
             className="gap-1.5 rounded-full text-muted-foreground"
-            title="Refresh billing status"
+            title={t("Refresh billing status")}
           >
             <HugeiconsIcon
               icon={RotateClockwiseIcon}
               className={cn("size-3", isRefetching && "animate-spin")}
             />
-            Refresh
+            {t("Refresh")}
           </Button>
         }
       >
@@ -288,7 +333,7 @@ export function BillingSettings() {
                 {planName}
               </span>
               <span className="rounded-full bg-lavender/15 px-2 py-0.5 text-micro font-semibold uppercase tracking-[0.12em] text-lavender">
-                Current
+                {t("Current")}
               </span>
             </span>
           }
@@ -298,7 +343,11 @@ export function BillingSettings() {
               <Button
                 onClick={ctaAction}
                 disabled={createCheckout.isPending || createPortal.isPending}
-                variant={currentTier === "starter" && !isPastDue ? "default" : "outline"}
+                variant={
+                  currentTier === "starter" && !isPastDue
+                    ? "default"
+                    : "outline"
+                }
                 className="rounded-full px-5"
               >
                 {ctaLabel}
@@ -309,33 +358,59 @@ export function BillingSettings() {
 
         {currentTier === "starter" ? (
           <SettingsRow
-            title="Billing for your next plan"
-            description={`${billableSeats} ${billableSeats === 1 ? "seat" : "seats"} · ${getBillingPagePriceLabel(pricingTier, billingInterval)}`}
+            title={t("Billing for your next plan")}
+            description={
+              billableSeats === 1
+                ? t("1 seat · {price}", {
+                    price: getBillingPagePriceLabel(
+                      pricingTier,
+                      billingInterval
+                    ),
+                  })
+                : t("{count} seats · {price}", {
+                    count: billableSeats,
+                    price: getBillingPagePriceLabel(
+                      pricingTier,
+                      billingInterval
+                    ),
+                  })
+            }
             control={
               <SettingsChoice
                 options={[
-                  { id: "monthly", label: "Monthly" },
-                  { id: "annual", label: "Yearly" },
+                  { id: "monthly", label: t("Monthly") },
+                  { id: "annual", label: t("Yearly") },
                 ]}
                 value={billingInterval}
                 onChange={setBillingInterval}
-                ariaLabel="Billing interval"
+                ariaLabel={t("Billing interval")}
               />
             }
           />
         ) : (
-          <SettingsRow title="Billing" description={currentPlanIntervalLabel} />
+          <SettingsRow
+            title={t("Billing")}
+            description={currentPlanIntervalLabel}
+          />
         )}
 
         {requiresPlanUpgrade || pendingChangeText ? (
           <SettingsRow
-            title={requiresPlanUpgrade ? `Your team size needs ${targetTierLabel}` : "Plan change scheduled"}
+            title={
+              requiresPlanUpgrade
+                ? t("Your team size needs {plan}", { plan: targetTierLabel })
+                : t("Plan change scheduled")
+            }
             description={pendingChangeText ?? undefined}
           />
         ) : null}
 
         <SettingsRow
-          title={<span className="text-small text-muted-foreground">Stripe handles billing.</span>}
+          title={
+            <span className="text-small text-muted-foreground">
+              {t("Stripe handles billing.")}
+            </span>
+          }
           control={
             canManageBilling && currentTier !== "starter" ? (
               <Button
@@ -345,39 +420,59 @@ export function BillingSettings() {
                 onClick={handleManageSubscription}
                 disabled={createPortal.isPending}
               >
-                <HugeiconsIcon icon={SquareArrowUp01Icon} className="size-3.5" />
-                Billing portal
+                <HugeiconsIcon
+                  icon={SquareArrowUp01Icon}
+                  className="size-3.5"
+                />
+                {t("Billing portal")}
               </Button>
             ) : !canManageBilling ? (
-              <span className="text-small text-muted-foreground">Your admin manages billing.</span>
+              <span className="text-small text-muted-foreground">
+                {t("Your admin manages billing.")}
+              </span>
             ) : undefined
           }
         />
       </SettingsSection>
 
-      <SettingsSection label="Seats" description="Counted from active members and pending invites.">
+      <SettingsSection
+        label={t("Seats")}
+        description={t("Counted from active members and pending invites.")}
+      >
         <div className="grid grid-cols-3 divide-x divide-border">
           {(
             [
-              ["Reserved", billingTeamSize],
-              ["Active", acceptedMemberCount],
-              ["Pending", pendingInviteCount],
+              [t("Reserved"), billingTeamSize],
+              [t("Active"), acceptedMemberCount],
+              [t("Pending"), pendingInviteCount],
             ] as const
           ).map(([label, value]) => (
             <div key={label} className="px-5 py-4">
               <div className="font-display text-[28px] leading-none tabular-nums text-foreground">
-                {value}
+                {formatNumber(value)}
               </div>
-              <div className="mt-1.5 text-meta text-muted-foreground">{label}</div>
+              <div className="mt-1.5 text-meta text-muted-foreground">
+                {label}
+              </div>
             </div>
           ))}
         </div>
       </SettingsSection>
 
       {currentTier === "starter" ? (
-        <SettingsSection label="Free plan usage">
-          <UsageRow label="Meetings" used={meetingsUsed} limit={meetingsLimit} pct={meetingsPct} />
-          <UsageRow label="AI actions" used={aiUsed} limit={aiLimit} pct={aiPct} />
+        <SettingsSection label={t("Free plan usage")}>
+          <UsageRow
+            label={t("Meetings")}
+            used={meetingsUsed}
+            limit={meetingsLimit}
+            pct={meetingsPct}
+          />
+          <UsageRow
+            label={t("AI actions")}
+            used={aiUsed}
+            limit={aiLimit}
+            pct={aiPct}
+          />
         </SettingsSection>
       ) : null}
     </div>
@@ -400,13 +495,16 @@ function UsageRow({
       title={label}
       control={
         <span className="font-mono text-meta tabular-nums text-muted-foreground">
-          {used} / {limit}
+          {t("{used} / {limit}", { used, limit })}
         </span>
       }
     >
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/[0.07]">
         <div
-          className={cn("h-full rounded-full", pct >= 90 ? "bg-[var(--tone-rose)]" : "bg-lavender")}
+          className={cn(
+            "h-full rounded-full",
+            pct >= 90 ? "bg-[var(--tone-rose)]" : "bg-lavender"
+          )}
           style={{ width: `${pct}%` }}
         />
       </div>

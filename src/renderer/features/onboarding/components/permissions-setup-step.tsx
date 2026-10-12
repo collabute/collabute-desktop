@@ -16,6 +16,8 @@ import type {
   PermissionType,
 } from "@shared/types";
 import { isMacPlatform, isWindowsPlatform } from "@renderer/lib/platform";
+import { t } from "@renderer/lib/i18n";
+import { renderSlots } from "../lib/render-slots";
 
 interface PermissionsSetupStepProps {
   onComplete: () => void;
@@ -63,7 +65,7 @@ function PermissionRow({
             </span>
             {!required && (
               <span className="rounded-full bg-muted px-1.5 py-px text-[10.5px] text-muted-foreground">
-                Optional
+                {t("Optional")}
               </span>
             )}
           </div>
@@ -76,7 +78,7 @@ function PermissionRow({
       {isGranted ? (
         <div className="flex shrink-0 items-center gap-1.5 text-success">
           <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-4 w-4" />
-          <span className="text-xs font-medium">Allowed</span>
+          <span className="text-xs font-medium">{t("Allowed")}</span>
         </div>
       ) : (
         <Button
@@ -92,7 +94,8 @@ function PermissionRow({
           {opensSystemPrefs && (
             <HugeiconsIcon icon={GearsIcon} className="h-3.5 w-3.5" />
           )}
-          {actionLabel ?? (opensSystemPrefs ? "Open Preferences" : "Enable")}
+          {actionLabel ??
+            (opensSystemPrefs ? t("Open Preferences") : t("Enable"))}
         </Button>
       )}
     </div>
@@ -111,13 +114,17 @@ export function MacScreenPermissionHint({
   return (
     <div className="mx-4 mb-4 space-y-2 rounded-[12px] border border-border bg-muted/40 px-4 py-3">
       <p className="text-xs leading-5 text-muted-foreground">
-        macOS controls the permission above. Collabute will ask first, then open
-        System Settings only if you still need to enable it there.
+        {t(
+          "macOS controls the permission above. Collabute will ask first, then open System Settings only if you still need to enable it there."
+        )}
       </p>
       <p className="text-xs leading-5 text-muted-foreground">
-        If Collabute is not listed yet, click{" "}
-        <span className="font-medium text-foreground">+</span> in Privacy &amp;
-        Security and add it from your Applications folder.
+        {renderSlots(
+          t(
+            "If Collabute is not listed yet, click {plus} in Privacy & Security and add it from your Applications folder."
+          ),
+          { plus: <span className="font-medium text-foreground">+</span> }
+        )}
       </p>
       <Button
         variant="outline"
@@ -126,13 +133,15 @@ export function MacScreenPermissionHint({
         onClick={onRecheck}
         disabled={recheckState === "checking"}
       >
-        {recheckState === "checking" ? "Checking…" : "I enabled it — re-check"}
+        {recheckState === "checking"
+          ? t("Checking…")
+          : t("I enabled it — re-check")}
       </Button>
       {recheckState === "still-missing" && (
         <p className="text-xs text-destructive">
-          Screen &amp; System Audio Recording is still off for Collabute in
-          System Settings. After turning it on, you may need to quit and reopen
-          Collabute.
+          {t(
+            "Screen & System Audio Recording is still off for Collabute in System Settings. After turning it on, you may need to quit and reopen Collabute."
+          )}
         </p>
       )}
     </div>
@@ -147,16 +156,20 @@ export function NotificationsPermissionHint({
   return (
     <div className="mx-4 mb-4 space-y-1 rounded-[12px] border border-border bg-muted/40 px-4 py-3">
       <p className="text-xs text-muted-foreground">
-        macOS tracks notification permission per app. We opened System Settings
-        — turn on notifications for{" "}
-        <span className="font-medium text-foreground">Collabute</span> there.
-        This screen updates automatically once it&apos;s on.
+        {renderSlots(
+          t(
+            "macOS tracks notification permission per app. We opened System Settings — turn on notifications for {app} there. This screen updates automatically once it's on."
+          ),
+          {
+            app: <span className="font-medium text-foreground">Collabute</span>,
+          }
+        )}
       </p>
       {isDevBuild && (
         <p className="text-xs text-muted-foreground">
-          Dev builds can&apos;t register with macOS for notifications, so this
-          stays off when running from source — use a packaged build to test
-          notifications.
+          {t(
+            "Dev builds can't register with macOS for notifications, so this stays off when running from source — use a packaged build to test notifications."
+          )}
         </p>
       )}
     </div>
@@ -290,20 +303,28 @@ export function PermissionsSetupStep({
       {isRecordingContext && (
         <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-accent/12 px-3 py-1.5 text-[12.5px] font-medium text-lavender">
           <span className="size-1.5 rounded-full bg-recording" />
-          Allow these, then start your recording again.
+          {t("Allow these, then start your recording again.")}
         </div>
       )}
       <OnboardingHeadline
         title={
-          isRecordingContext ? "Allow meeting audio." : "Let Collabute listen."
+          isRecordingContext
+            ? t("Allow meeting audio.")
+            : t("Let Collabute listen.")
         }
         turn={
-          isRecordingContext ? "Then press record." : "Only when you say so."
+          isRecordingContext
+            ? t("Then press record.")
+            : t("Only when you say so.")
         }
         lede={
           isRecordingContext
-            ? "Collabute needs these to capture and transcribe your meetings."
-            : "Two permissions so Collabute can hear your calls and write them up. No bot joins your meetings."
+            ? t(
+                "Collabute needs these to capture and transcribe your meetings."
+              )
+            : t(
+                "Two permissions so Collabute can hear your calls and write them up. No bot joins your meetings."
+              )
         }
       />
 
@@ -316,14 +337,14 @@ export function PermissionsSetupStep({
               weight="duotone"
             />
           }
-          label="Microphone"
-          description="Hears your side of the call"
+          label={t("Microphone")}
+          description={t("Hears your side of the call")}
           status={permissions?.microphone ?? "not-determined"}
           required={true}
           onRequest={handleRequestMicrophone}
           disabled={requestingPermission !== null}
           actionLabel={
-            requestingPermission === "microphone" ? "Checking..." : "Enable"
+            requestingPermission === "microphone" ? t("Checking…") : t("Enable")
           }
         />
 
@@ -335,18 +356,18 @@ export function PermissionsSetupStep({
               weight="duotone"
             />
           }
-          label="System audio"
+          label={t("System audio")}
           description={
             isWindows
-              ? "Enable desktop session audio capture when recording starts"
-              : "Hears the other side of Zoom, Meet and Teams calls"
+              ? t("Enable desktop session audio capture when recording starts")
+              : t("Hears the other side of Zoom, Meet and Teams calls")
           }
           status={permissions?.screen ?? "not-determined"}
           required={isMac}
           onRequest={handleRequestScreen}
           disabled={requestingPermission !== null}
           actionLabel={
-            requestingPermission === "screen" ? "Checking..." : "Continue"
+            requestingPermission === "screen" ? t("Checking…") : t("Continue")
           }
           opensSystemPrefs={isMac && permissions?.screen !== "granted"}
         />
@@ -366,14 +387,16 @@ export function PermissionsSetupStep({
               weight="duotone"
             />
           }
-          label="Notifications"
-          description="Get reminders before meetings start"
+          label={t("Notifications")}
+          description={t("Get reminders before meetings start")}
           status={permissions?.notifications ?? "not-determined"}
           required={false}
           onRequest={handleRequestNotifications}
           disabled={requestingPermission !== null}
           actionLabel={
-            requestingPermission === "notifications" ? "Checking..." : "Enable"
+            requestingPermission === "notifications"
+              ? t("Checking…")
+              : t("Enable")
           }
         />
 
@@ -391,12 +414,15 @@ export function PermissionsSetupStep({
           disabled={!requiredGranted || requestingPermission !== null}
           className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Continue
-          <HugeiconsIcon icon={ArrowRight01Icon} className="h-4 w-4" />
+          {t("Continue")}
+          <HugeiconsIcon
+            icon={ArrowRight01Icon}
+            className="h-4 w-4 rtl:-scale-x-100"
+          />
         </button>
         {!requiredGranted && (
           <span className="text-[12.5px] text-muted-foreground">
-            Allow the microphone and system audio to continue
+            {t("Allow the microphone and system audio to continue")}
           </span>
         )}
       </div>

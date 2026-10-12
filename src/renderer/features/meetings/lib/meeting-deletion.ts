@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { meetingKeys } from "@renderer/hooks/query-keys";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
@@ -55,7 +56,9 @@ export function getMeetingDeletionErrorMessage(error: unknown): string {
   const normalized = message.toLowerCase();
 
   if (normalized.includes("ownership-backed")) {
-    return "This meeting is still being finalized and can’t be deleted yet. Please try again shortly.";
+    return t(
+      "This meeting is still being finalized and can’t be deleted yet. Please try again shortly."
+    );
   }
 
   if (
@@ -63,14 +66,14 @@ export function getMeetingDeletionErrorMessage(error: unknown): string {
     normalized.includes("forbidden") ||
     normalized.includes("not authorized")
   ) {
-    return "You no longer have permission to delete this meeting.";
+    return t("You no longer have permission to delete this meeting.");
   }
 
   if (
     normalized.includes("offline") ||
     normalized.includes("connect to the internet")
   ) {
-    return "Connect to the internet, then try deleting this meeting again.";
+    return t("Connect to the internet, then try deleting this meeting again.");
   }
 
   if (
@@ -78,8 +81,12 @@ export function getMeetingDeletionErrorMessage(error: unknown): string {
     normalized.includes("failed to fetch") ||
     normalized.includes("connection")
   ) {
-    return "We couldn’t reach Collabute. The meeting is back in your list—please try again.";
+    return t(
+      "We couldn’t reach Collabute. The meeting is back in your list—please try again."
+    );
   }
 
-  return "We couldn’t delete this meeting. It’s back in your list. Please try again.";
+  return t(
+    "We couldn’t delete this meeting. It’s back in your list. Please try again."
+  );
 }

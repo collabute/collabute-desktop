@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildRetrievalConfig } from "@shared/retrieval-contract";
 
@@ -32,7 +33,7 @@ export function useRoutinePreview() {
       const chat = window.collabute?.chat;
       if (!chat) {
         setStatus("error");
-        setError("Chat is not ready yet. Try again in a moment.");
+        setError(t("Chat is not ready yet. Try again in a moment."));
         return;
       }
 
@@ -60,7 +61,7 @@ export function useRoutinePreview() {
 
         if (event.type === "error") {
           setStatus("error");
-          setError(event.error ?? "Couldn't run this");
+          setError(event.error ?? t("Couldn't run this"));
           detachStream();
         }
       });
@@ -84,7 +85,7 @@ export function useRoutinePreview() {
 
       if (!result.success) {
         setStatus("error");
-        setError(result.error ?? "Couldn't run this");
+        setError(result.error ?? t("Couldn't run this"));
         detachStream();
       }
     },

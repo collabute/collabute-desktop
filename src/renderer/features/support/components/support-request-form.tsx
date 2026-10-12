@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   AlertCircleIcon,
@@ -50,8 +51,8 @@ export function SupportRequestForm({
   );
   const canSubmit = message.trim().length >= 8 && submitState !== "submitting";
   const followUpCopy = user?.email
-    ? `We'll use ${user.email} for follow-up if needed.`
-    : "We'll follow up if we need more details.";
+    ? t("We'll use {email} for follow-up if needed.", { email: user.email })
+    : t("We'll follow up if we need more details.");
 
   useEffect(() => {
     let isMounted = true;
@@ -149,10 +150,12 @@ export function SupportRequestForm({
             />
             <div className="space-y-2 text-xs">
               <div className="space-y-1">
-                <p className="font-medium">Support request sent</p>
+                <p className="font-medium">{t("Support request sent")}</p>
                 <p className="text-success/80">
                   {followUpCopy}
-                  {ticketId ? ` Reference ID: ${ticketId}.` : ""}
+                  {ticketId
+                    ? ` ${t("Reference ID: {id}.", { id: ticketId })}`
+                    : ""}
                 </p>
               </div>
               {onViewRequests && (
@@ -163,7 +166,7 @@ export function SupportRequestForm({
                   className="border-success/30 bg-background/80 text-success hover:bg-success/10 hover:text-success"
                   onClick={onViewRequests}
                 >
-                  View in My requests
+                  {t("View in My requests")}
                 </Button>
               )}
             </div>
@@ -184,15 +187,18 @@ export function SupportRequestForm({
               type="button"
               onClick={() => setTopicId(topic.id)}
               className={cn(
-                "rounded-lg border p-3 text-left transition-colors",
+                "rounded-lg border p-3 text-start transition-colors",
                 topicId === topic.id
                   ? "border-primary/40 bg-primary/10 text-foreground"
                   : "border-border bg-background text-muted-foreground hover:border-border hover:bg-muted/40 hover:text-foreground"
               )}
             >
-              <span className="block text-sm font-medium">{topic.label}</span>
+              {/* Labels stay English in the request sent to support; shown translated. */}
+              <span className="block text-sm font-medium">
+                {t(topic.label)}
+              </span>
               <span className="mt-0.5 block text-xs leading-4">
-                {topic.description}
+                {t(topic.description)}
               </span>
             </button>
           ))}
@@ -200,13 +206,15 @@ export function SupportRequestForm({
 
         <label htmlFor="support-message" className="flex flex-col gap-3">
           <span className="text-sm font-medium text-foreground">
-            What happened?
+            {t("What happened?")}
           </span>
           <Textarea
             id="support-message"
             value={message}
             onChange={handleMessageChange}
-            placeholder="Tell us what you were trying to do and what went wrong."
+            placeholder={t(
+              "Tell us what you were trying to do and what went wrong."
+            )}
             className="min-h-[120px] resize-none text-sm leading-5"
             disabled={submitState === "submitting"}
           />
@@ -220,10 +228,12 @@ export function SupportRequestForm({
             />
             <div>
               <p className="text-sm font-medium text-foreground">
-                Include diagnostics
+                {t("Include diagnostics")}
               </p>
               <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                Adds app version, current area, session ID, and replay link.
+                {t(
+                  "Adds app version, current area, session ID, and replay link."
+                )}
               </p>
             </div>
           </div>
@@ -231,7 +241,7 @@ export function SupportRequestForm({
             checked={includeDiagnostics}
             onCheckedChange={setIncludeDiagnostics}
             disabled={submitState === "submitting"}
-            aria-label="Include diagnostics"
+            aria-label={t("Include diagnostics")}
           />
         </div>
 
@@ -242,7 +252,7 @@ export function SupportRequestForm({
             ) : (
               <HugeiconsIcon icon={CustomerSupportIcon} />
             )}
-            Send to support
+            {t("Send to support")}
           </Button>
         </div>
       </CardContent>

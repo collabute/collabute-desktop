@@ -18,6 +18,7 @@ import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-st
 import { useIsRecording } from "@renderer/features/recording/hooks/use-is-recording";
 import { getDownloadPercent } from "@renderer/features/settings/components/update-progress";
 import type { UpdateStatus } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 
 /* ─────────────────────────────────────────────────────────
  * ANIMATION STORYBOARD (matches --motion-* / --ease-settle)
@@ -40,7 +41,7 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 const INTERACTIVE_FOCUS =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50";
-const RECORDING_BLOCKED_HINT = "After your recording ends";
+const RECORDING_BLOCKED_HINT = t("After your recording ends");
 
 type UpdatePhase =
   | "available"
@@ -62,7 +63,7 @@ interface UpdateCardContent {
 }
 
 function formatVersion(version: string | undefined): string {
-  return version ? `Version ${version}` : "New version";
+  return version ? t("Version {version}", { version }) : t("New version");
 }
 
 function getCardContent(
@@ -83,9 +84,9 @@ function getCardContent(
     case "available":
       return {
         phase: "available",
-        title: "Update available",
+        title: t("Update available"),
         detail: formatVersion(status.version),
-        trailing: "Update",
+        trailing: t("Update"),
         action: download,
         progress: 0,
       };
@@ -93,15 +94,22 @@ function getCardContent(
       const hasTotal = status.totalBytes > 0;
       const speed =
         status.bytesPerSecond > 0
-          ? ` · ${formatBytes(status.bytesPerSecond)}/s`
-          : "";
+          ? t("{speed}/s", { speed: formatBytes(status.bytesPerSecond) })
+          : null;
       return {
         phase: "downloading",
-        title: "Downloading update",
+        title: t("Downloading update"),
         detail: hasTotal
-          ? `${formatByteProgress(status.transferredBytes, status.totalBytes)}${speed}`
-          : "Starting…",
-        trailing: hasTotal ? `${getDownloadPercent(status)}%` : undefined,
+          ? [
+              formatByteProgress(status.transferredBytes, status.totalBytes),
+              speed,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : t("Starting…"),
+        trailing: hasTotal
+          ? t("{percent}%", { percent: getDownloadPercent(status) })
+          : undefined,
         progress: hasTotal ? getDownloadPercent(status) / 100 : null,
       };
     }
@@ -109,18 +117,18 @@ function getCardContent(
       if (isRestarting) {
         return {
           phase: "restarting",
-          title: "Restarting…",
+          title: t("Restarting…"),
           detail: formatVersion(status.version),
           progress: null,
         };
       }
       return {
         phase: "downloaded",
-        title: "Ready to install",
+        title: t("Ready to install"),
         detail: isRecording
           ? RECORDING_BLOCKED_HINT
           : formatVersion(status.version),
-        trailing: "Restart",
+        trailing: t("Restart"),
         action: restart,
         actionDisabled: isRecording,
         progress: 1,
@@ -129,9 +137,9 @@ function getCardContent(
       if (status.failedAction === "check") return null;
       return {
         phase: "error",
-        title: "Update failed",
+        title: t("Update failed"),
         detail: status.error.message,
-        trailing: "Retry",
+        trailing: t("Retry"),
         action: status.failedAction === "install" ? restart : download,
         actionDisabled: status.failedAction === "install" && isRecording,
         progress: 0,
@@ -154,7 +162,11 @@ function UpdateGlyph({
   const isDone = phase === "downloaded";
   const isIndeterminate = progress === null;
   const arcLength = isIndeterminate ? 0.28 : progress;
-  const icon = isError ? AlertCircleIcon : isDone ? Tick02Icon : ArrowDown02Icon;
+  const icon = isError
+    ? AlertCircleIcon
+    : isDone
+      ? Tick02Icon
+      : ArrowDown02Icon;
 
   return (
     <span
@@ -202,7 +214,10 @@ function UpdateGlyph({
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={isError ? "error" : isDone ? "done" : "arrow"}
-          className={cn("grid place-items-center", isError && "text-destructive")}
+          className={cn(
+            "grid place-items-center",
+            isError && "text-destructive"
+          )}
           initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.6 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.6 }}
@@ -268,7 +283,9 @@ export function SidebarUpdateButton({
   const lift = reduceMotion ? 0 : 3;
 
   const isActionable = Boolean(content?.action && !content.actionDisabled);
-  const label = content ? `${content.title}. ${content.detail}` : undefined;
+  const label = content
+    ? t("{title}. {detail}", { title: content.title, detail: content.detail })
+    : undefined;
 
   return (
     <AnimatePresence initial={false}>
@@ -290,11 +307,11 @@ export function SidebarUpdateButton({
               aria-label={label}
               title={isCompact ? label : content.detail}
               className={cn(
-                "group relative flex w-full items-center rounded-2xl bg-card text-left",
+                "group relative flex w-full items-center rounded-2xl bg-card text-start",
                 "transition-[background-color,transform] duration-[var(--motion-fast)]",
                 isActionable && "hover:bg-card/70 active:scale-[0.99]",
                 "disabled:cursor-default",
-                isCompact ? "justify-center p-1.5" : "gap-3 py-2.5 pl-2.5 pr-3",
+                isCompact ? "justify-center p-1.5" : "gap-3 py-2.5 ps-2.5 pe-3",
                 INTERACTIVE_FOCUS
               )}
             >

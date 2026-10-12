@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type {
   ImessageAgentSetupResult,
   ImessageAgentStatus,
@@ -14,7 +15,9 @@ export type SidekickPhase =
   | "active"
   | "needs_attention";
 
-export function deriveSidekickPhase(status: ImessageAgentStatus): SidekickPhase {
+export function deriveSidekickPhase(
+  status: ImessageAgentStatus
+): SidekickPhase {
   if (status.status === "error") return "needs_attention";
   if (status.connected || status.status === "active") return "active";
   if (status.enabled || status.status === "pending_setup") {
@@ -59,10 +62,7 @@ export function toStoredSetup(
   };
 }
 
-export function isSetupExpired(
-  setup: StoredSidekickSetup,
-  now: Date
-): boolean {
+export function isSetupExpired(setup: StoredSidekickSetup, now: Date): boolean {
   if (!setup.expiresAt) return false;
   const expiry = new Date(setup.expiresAt).getTime();
   if (Number.isNaN(expiry)) return false;
@@ -168,16 +168,22 @@ export const SIDEKICK_PITCH_MESSAGES: Array<{
   text: string;
 }> = [
   {
-    moment: "Before your 10:00",
-    text: "Design review in 20. Sarah reworked the onboarding flow since last time — her Figma is in the invite if you want a quick skim.",
+    moment: t("Before your 10:00"),
+    text: t(
+      "Design review in 20. Sarah reworked the onboarding flow since last time — her Figma is in the invite if you want a quick skim."
+    ),
   },
   {
-    moment: "When something stalls",
-    text: "The pricing copy is still waiting on Alex. Want me to nudge him, or move the deadline?",
+    moment: t("When something stalls"),
+    text: t(
+      "The pricing copy is still waiting on Alex. Want me to nudge him, or move the deadline?"
+    ),
   },
   {
-    moment: "After the meeting",
-    text: "Recap from your 2:00 — 3 decisions, 2 action items, one of them yours. Full notes are in Collabute.",
+    moment: t("After the meeting"),
+    text: t(
+      "Recap from your 2:00 — 3 decisions, 2 action items, one of them yours. Full notes are in Collabute."
+    ),
   },
 ];
 

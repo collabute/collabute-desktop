@@ -1,6 +1,12 @@
 import { takeHomeSessionMessages } from "@renderer/features/chat/lib/home-session-message-cache";
-import { loadDocumentContext, resetDocumentContext } from "@renderer/features/documents/lib/document-state";
-import { resetDocumentUploads, detachChatUploads } from "@renderer/features/documents/lib/use-documents";
+import {
+  loadDocumentContext,
+  resetDocumentContext,
+} from "@renderer/features/documents/lib/document-state";
+import {
+  resetDocumentUploads,
+  detachChatUploads,
+} from "@renderer/features/documents/lib/use-documents";
 import { useState, useCallback, useEffect, useRef } from "react";
 import type {
   ChatMessage,
@@ -84,6 +90,7 @@ import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-qu
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
 import { useReasoningBuffer } from "./use-reasoning-buffer";
 import { OPENMOJI_RESPONSE_STYLE_HINT } from "@renderer/features/chat/lib/openmoji";
+import { getAgentLanguageHint, t } from "@renderer/lib/i18n";
 import { buildRequestWithPastedText } from "@renderer/features/chat/lib/pasted-text";
 import {
   finalizeChatMessages,
@@ -389,7 +396,7 @@ export function useChat({
       activeConversationContextRef.current = null;
 
       if (state === "error") {
-        setError(streamError ?? "The response could not be completed.");
+        setError(streamError ?? t("The response could not be completed."));
       }
 
       return assistantId;
@@ -432,7 +439,7 @@ export function useChat({
           errorType: "stream_timeout",
           errorMessage: HOME_CHAT_STREAM_TIMEOUT_MESSAGE,
         });
-        cancelActiveStream("error", HOME_CHAT_STREAM_TIMEOUT_MESSAGE);
+        cancelActiveStream("error", t(HOME_CHAT_STREAM_TIMEOUT_MESSAGE));
       }, HOME_CHAT_STREAM_TIMEOUT_MS);
     },
     [cancelActiveStream, clearStreamWatchdog, meetingId]
@@ -451,13 +458,14 @@ export function useChat({
         ? pendingFollowUpSuggestionsRef.current[activeAssistantId]
         : undefined;
       flushPendingAssistantText(activeAssistantId);
-      const messagesWithFollowUps = pendingFollowUps && activeAssistantId
-        ? applyFollowUpSuggestions(
-            messagesRef.current,
-            activeAssistantId,
-            pendingFollowUps
-          )
-        : messagesRef.current;
+      const messagesWithFollowUps =
+        pendingFollowUps && activeAssistantId
+          ? applyFollowUpSuggestions(
+              messagesRef.current,
+              activeAssistantId,
+              pendingFollowUps
+            )
+          : messagesRef.current;
       const persistableMessages = buildPersistableHomeChatMessages(
         messagesWithFollowUps,
         pendingAssistantTextSnapshot,
@@ -843,7 +851,11 @@ export function useChat({
             pendingFollowUpSuggestionsRef.current[assistantId] =
               event.suggestions;
             setMessages((prev) =>
-              applyFollowUpSuggestions(prev, assistantId, event.suggestions ?? [])
+              applyFollowUpSuggestions(
+                prev,
+                assistantId,
+                event.suggestions ?? []
+              )
             );
           }
           break;
@@ -980,6 +992,7 @@ export function useChat({
         getMeetingQueryEnhancements(trimmedQuestion);
       const meetingHistoryHint = meetingQueryEnhancements.hint;
       const assistantHint = options?.assistantHint?.trim();
+      const agentLanguageHint = getAgentLanguageHint();
       const augmentedMessageForApi = [
         messageForApi,
         meetingHistoryHint
@@ -989,6 +1002,9 @@ export function useChat({
           ? `[assistant_hint]\n${assistantHint}\n[/assistant_hint]`
           : "",
         `[assistant_hint]\n${OPENMOJI_RESPONSE_STYLE_HINT}\n[/assistant_hint]`,
+        agentLanguageHint
+          ? `[assistant_hint]\n${agentLanguageHint}\n[/assistant_hint]`
+          : "",
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -1171,7 +1187,7 @@ export function useChat({
         if (!chat) {
           result = {
             success: false,
-            error: "Chat is not ready yet. Please try again in a moment.",
+            error: t("Chat is not ready yet. Please try again in a moment."),
           };
         } else if (fileParts.length > 0 || requestParts.length > 0) {
           result = await chat.sendMessageWithFiles(
@@ -1188,9 +1204,11 @@ export function useChat({
             return;
           }
           console.error("[useChat] API returned failure:", result.error);
-          const errorMessage = result.error ?? "Failed to get response";
+          const errorMessage = result.error ?? t("Failed to get response");
           const surfacedError = isRetrievalContractErrorMessage(errorMessage)
-            ? `Retrieval contract validation failed: ${errorMessage}`
+            ? t("Retrieval contract validation failed: {error}", {
+                error: errorMessage,
+              })
             : errorMessage;
           finalizeActiveStream({
             sessionId,
@@ -1205,9 +1223,11 @@ export function useChat({
         }
         console.error("[useChat] API threw exception:", err);
         const errorMessage =
-          err instanceof Error ? err.message : "Unknown error";
+          err instanceof Error ? err.message : t("Unknown error");
         const surfacedError = isRetrievalContractErrorMessage(errorMessage)
-          ? `Retrieval contract validation failed: ${errorMessage}`
+          ? t("Retrieval contract validation failed: {error}", {
+              error: errorMessage,
+            })
           : errorMessage;
         finalizeActiveStream({
           sessionId,
@@ -1316,7 +1336,7 @@ export function useChat({
       detachChatUploads();
       await loadDocumentContext(sessionId);
       const result = await takeHomeSessionMessages(sessionId, (id) =>
-        chat.getHomeSessionMessages(id),
+        chat.getHomeSessionMessages(id)
       );
       const loadedMessages = buildLoadedHomeChatMessages(result.messages);
 
@@ -1438,7 +1458,7 @@ export function useChat({
           if (typeof chat?.confirmAction !== "function") {
             return {
               success: false,
-              error: "Chat is not ready yet. Please try again in a moment.",
+              error: t("Chat is not ready yet. Please try again in a moment."),
             };
           }
           return chat.confirmAction({
@@ -1457,9 +1477,12 @@ export function useChat({
   );
 
   return {
-    activeHomeSessionId: !meetingId && !scheduleId
-      ? conversationIdByContextRef.current[getConversationContextKey(null)] ?? null
-      : null,
+    activeHomeSessionId:
+      !meetingId && !scheduleId
+        ? (conversationIdByContextRef.current[
+            getConversationContextKey(null)
+          ] ?? null)
+        : null,
     messages,
     isLoading,
     error,
@@ -1537,15 +1560,15 @@ export function useChat({
           ? await withTimeout(
               chat.sendMessage(request, selectionSessionId),
               15000,
-              "Selection timed out. Please try again."
+              t("Selection timed out. Please try again.")
             )
           : {
               success: false,
-              error: "Chat is not ready yet. Please try again in a moment.",
+              error: t("Chat is not ready yet. Please try again in a moment."),
             };
 
         if (!result.success) {
-          const errorMessage = result.error ?? "Failed to apply selection";
+          const errorMessage = result.error ?? t("Failed to apply selection");
           finalizeActiveStream({
             sessionId: selectionSessionId,
             state: "error",
@@ -1555,7 +1578,9 @@ export function useChat({
         }
       } catch (error) {
         const errorMessage =
-          error instanceof Error ? error.message : "Failed to apply selection";
+          error instanceof Error
+            ? error.message
+            : t("Failed to apply selection");
         finalizeActiveStream({
           sessionId: selectionSessionId,
           state: "error",

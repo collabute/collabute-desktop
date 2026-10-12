@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { Video01Icon } from "@hugeicons/core-free-icons";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
@@ -23,24 +24,30 @@ interface MeetingSummaryCardProps {
 }
 
 const STATUS: Record<string, { tone: ChatStatusTone; label: string }> = {
-  COMPLETED: { tone: "success", label: "Completed" },
-  PROCESSING: { tone: "running", label: "Processing" },
-  IN_PROGRESS: { tone: "running", label: "In progress" },
-  SCHEDULED: { tone: "neutral", label: "Scheduled" },
-  FAILED: { tone: "danger", label: "Failed" },
+  COMPLETED: { tone: "success", label: t("Completed") },
+  PROCESSING: { tone: "running", label: t("Processing") },
+  IN_PROGRESS: { tone: "running", label: t("In progress") },
+  SCHEDULED: { tone: "neutral", label: t("Scheduled") },
+  FAILED: { tone: "danger", label: t("Failed") },
 };
 
 function formatWhen(meeting: MeetingSummaryArtifactData): string {
-  const date = meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
-  if (!date) return "Unknown date";
+  const date =
+    meeting.actualStart || meeting.scheduledStart || meeting.createdAt;
+  if (!date) return t("Unknown date");
   const d = new Date(date);
   const now = new Date();
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  if (d.toDateString() === now.toDateString()) return `Today at ${time}`;
-  if (d.toDateString() === yesterday.toDateString()) return `Yesterday at ${time}`;
-  return d.toLocaleDateString("en-US", {
+  const time = d.toLocaleTimeString(getIntlLocale(), {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  if (d.toDateString() === now.toDateString())
+    return t("Today at {time}", { time });
+  if (d.toDateString() === yesterday.toDateString())
+    return t("Yesterday at {time}", { time });
+  return d.toLocaleDateString(getIntlLocale(), {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -59,28 +66,44 @@ export function MeetingSummaryCard({
   return (
     <ChatCard>
       <ActionCardHeader
-        header={{ icon: Video01Icon, verb: "Meeting summary", target: formatWhen(meeting) }}
+        header={{
+          icon: Video01Icon,
+          verb: t("Meeting summary"),
+          target: formatWhen(meeting),
+        }}
         status={<StatusPill tone={status.tone}>{status.label}</StatusPill>}
       />
       <ChatCardBody>
-        <ChatCardTitle>{meeting.title || "Untitled meeting"}</ChatCardTitle>
+        <ChatCardTitle dir="auto">
+          {meeting.title || t("Untitled meeting")}
+        </ChatCardTitle>
         {meeting.participantCount > 0 ? (
           <ChatCardMeta className="mt-0.5">
-            {meeting.participantCount} participant{meeting.participantCount === 1 ? "" : "s"}
+            {meeting.participantCount === 1
+              ? t("1 participant")
+              : t("{count} participants", { count: meeting.participantCount })}
           </ChatCardMeta>
         ) : null}
         {isProcessing ? (
           <ChatCardNotice tone="info">
-            This meeting is still being processed. The summary will be available soon.
+            {t(
+              "This meeting is still being processed. The summary will be available soon."
+            )}
           </ChatCardNotice>
         ) : meeting.brief ? (
-          <div className="chat-card-markdown mt-2.5">
-            <Streamdown mode="static" plugins={{ code }} linkSafety={STREAMDOWN_LINK_SAFETY}>
+          <div dir="auto" className="chat-card-markdown mt-2.5">
+            <Streamdown
+              mode="static"
+              plugins={{ code }}
+              linkSafety={STREAMDOWN_LINK_SAFETY}
+            >
               {meeting.brief}
             </Streamdown>
           </div>
         ) : (
-          <ChatCardDescription>No summary available for this meeting.</ChatCardDescription>
+          <ChatCardDescription>
+            {t("No summary available for this meeting.")}
+          </ChatCardDescription>
         )}
       </ChatCardBody>
       {onViewMeeting ? (
@@ -90,7 +113,7 @@ export function MeetingSummaryCard({
             onClick={() => onViewMeeting(meeting.id)}
             className={chatCardLinkClass}
           >
-            View full meeting
+            {t("View full meeting")}
           </button>
         </ChatCardFooter>
       ) : null}

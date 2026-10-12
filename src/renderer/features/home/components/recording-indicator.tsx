@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState, useMemo, memo } from "react";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import type { RecordingState, TranscriptSegment } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -182,8 +183,9 @@ export const RecordingIndicator = memo(
     return (
       <>
         {/* Floating indicator pill */}
-        <div className="fixed bottom-24 right-6 z-50">
+        <div className="fixed bottom-24 end-6 z-50">
           <button
+            aria-label={t("Live transcript")}
             onClick={() => {
               if (!isOverlayOpen) {
                 trackEvent(FLOAT_EVENTS.CLICKED, {
@@ -207,7 +209,7 @@ export const RecordingIndicator = memo(
             {/* Recording indicator */}
             <div className="flex items-center gap-2">
               <div className="h-2 w-2 rounded-full bg-white animate-pulse" />
-              <span className="font-mono text-sm font-medium">
+              <span dir="ltr" className="font-mono text-sm font-medium">
                 {formatElapsed(recording?.elapsedSeconds ?? 0)}
               </span>
             </div>
@@ -236,13 +238,14 @@ export const RecordingIndicator = memo(
               onStop();
             }}
             className={cn(
-              "absolute -right-2 -top-2",
+              "absolute -end-2 -top-2",
               "w-6 h-6 rounded-full",
               "bg-white/90 text-destructive",
               "flex items-center justify-center",
               "shadow-md hover:bg-white transition-colors"
             )}
-            title="Stop recording"
+            title={t("Stop recording")}
+            aria-label={t("Stop recording")}
           >
             <div className="w-2.5 h-2.5 bg-destructive rounded-sm" />
           </button>
@@ -253,7 +256,7 @@ export const RecordingIndicator = memo(
           <div
             ref={overlayRef}
             className={cn(
-              "fixed bottom-40 right-6 z-50",
+              "fixed bottom-40 end-6 z-50",
               "w-96 max-h-80",
               "bg-card/95 backdrop-blur-md",
               "border border-border rounded-xl",
@@ -266,14 +269,17 @@ export const RecordingIndicator = memo(
               <div className="flex items-center gap-2">
                 <div className="h-2 w-2 rounded-full bg-destructive animate-pulse" />
                 <span className="text-sm font-medium text-foreground">
-                  Live Transcript
+                  {t("Live transcript")}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {segments.length} segments
+                  {segments.length === 1
+                    ? t("1 segment")
+                    : t("{count} segments", { count: segments.length })}
                 </span>
               </div>
               <button
                 onClick={() => setIsOverlayOpen(false)}
+                aria-label={t("Close")}
                 className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               >
                 <HugeiconsIcon
@@ -292,7 +298,7 @@ export const RecordingIndicator = memo(
               {segments.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
                   <WaveformIcon className="w-8 h-8 mb-2 opacity-50" />
-                  <p className="text-sm">Waiting for speech...</p>
+                  <p className="text-sm">{t("Waiting for speech…")}</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -364,19 +370,19 @@ function TranscriptEntry({
       className={cn("flex flex-col gap-0.5", !segment.isFinal && "opacity-70")}
     >
       <div className="flex items-center gap-2">
-        <span className={cn("text-xs font-medium", speakerColor)}>
+        <span dir="auto" className={cn("text-xs font-medium", speakerColor)}>
           {segment.speaker}
         </span>
-        <span className="text-xs text-muted-foreground">
+        <span dir="ltr" className="text-xs text-muted-foreground">
           {formatTimestamp(segment.timestamp)}
         </span>
         {!segment.isFinal && (
           <span className="text-xs italic text-muted-foreground">
-            typing...
+            {t("typing…")}
           </span>
         )}
       </div>
-      <p className="text-sm leading-relaxed text-foreground/90">
+      <p dir="auto" className="text-sm leading-relaxed text-foreground/90">
         {segment.text}
       </p>
     </div>

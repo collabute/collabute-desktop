@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   Folder,
@@ -110,7 +111,10 @@ export function useReorderFolders() {
       }
     },
     onSuccess: (folders) => {
-      queryClient.setQueryData<Folder[]>(folderKeys.list(), sortFolders(folders));
+      queryClient.setQueryData<Folder[]>(
+        folderKeys.list(),
+        sortFolders(folders)
+      );
     },
   });
 }
@@ -122,7 +126,7 @@ export function useDeleteFolder() {
   return useMutation({
     mutationFn: async (folderId: string) => {
       const result = await window.collabute.folders.delete(folderId);
-      if (!result.success) throw new Error("Couldn't delete the folder");
+      if (!result.success) throw new Error(t("Couldn't delete the folder"));
       return result;
     },
     onSuccess: (_, folderId) => {

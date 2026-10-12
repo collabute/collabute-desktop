@@ -1,6 +1,6 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { ClockIcon } from "@renderer/lib/hugeicons";
 import * as React from "react";
-import { format } from "date-fns";
 import { cn } from "@renderer/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
@@ -44,12 +44,31 @@ function toHHmm(hour12: number, minute: number, period: Period): string {
   return `${String(hour24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+const CLOCK_FORMAT = new Intl.DateTimeFormat(getIntlLocale(), {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
 function formatClock(value: string): string {
   const { hour12, minute, period } = parseClock(value);
   const date = new Date();
   date.setHours((hour12 % 12) + (period === "PM" ? 12 : 0), minute, 0, 0);
-  return format(date, "h:mm a");
+  return CLOCK_FORMAT.format(date);
 }
+
+/** "AM"/"PM" as the app language writes them ("ق.ظ."/"ب.ظ.", "ص"/"م"). */
+function periodLabel(period: Period): string {
+  const date = new Date(2000, 0, 1, period === "PM" ? 15 : 9);
+  return (
+    CLOCK_FORMAT.formatToParts(date).find((part) => part.type === "dayPeriod")
+      ?.value ?? period
+  );
+}
+
+const NUMBER_FORMAT = new Intl.NumberFormat(getIntlLocale(), {
+  useGrouping: false,
+});
 
 function TimeColumn<T extends string | number>({
   label,
@@ -162,7 +181,7 @@ export function TimePicker({
         id={id}
         type="button"
         disabled={disabled}
-        aria-label="Time"
+        aria-label={t("Time")}
         className={cn(
           "group flex h-8 w-full min-w-0 items-center justify-between rounded-[var(--radius)] border border-input bg-input/30 px-2.5 py-1 pe-3 text-xs text-foreground outline-none transition-colors",
           "hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50",
@@ -180,28 +199,32 @@ export function TimePicker({
       <PopoverContent align="start" className="w-auto p-2">
         <div className="flex gap-1.5">
           <TimeColumn
-            label="Hour"
+            label={t("Hour")}
             labelledBy={`${labelId}-hour`}
             items={HOURS}
             value={clock.hour12}
             active={open}
+            formatItem={(hour) => NUMBER_FORMAT.format(hour)}
             onChange={(hour12) => commit({ hour12 })}
           />
           <TimeColumn
-            label="Minute"
+            label={t("Minute")}
             labelledBy={`${labelId}-minute`}
             items={MINUTES}
             value={clock.minute}
             active={open}
-            formatItem={(minute) => String(minute).padStart(2, "0")}
+            formatItem={(minute) =>
+              NUMBER_FORMAT.format(minute).padStart(2, NUMBER_FORMAT.format(0))
+            }
             onChange={(minute) => commit({ minute })}
           />
           <TimeColumn
-            label="Period"
+            label={t("Period")}
             labelledBy={`${labelId}-period`}
             items={PERIODS}
             value={clock.period}
             active={open}
+            formatItem={periodLabel}
             onChange={(period) => commit({ period })}
           />
         </div>

@@ -1,4 +1,8 @@
-import { ChatCardLink, ChatCardMeta } from "@renderer/features/chat/components/chat-card";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
+import {
+  ChatCardLink,
+  ChatCardMeta,
+} from "@renderer/features/chat/components/chat-card";
 import { ActionStateCard } from "./action-card-states";
 
 interface CalendarEventSuccessCardProps {
@@ -26,13 +30,13 @@ function formatEventTime(
   const s = new Date(startStr);
   const e = new Date(endStr);
   if (isNaN(s.getTime()) || isNaN(e.getTime())) return "";
-  return `${s.toLocaleString(undefined, {
+  return `${s.toLocaleString(getIntlLocale(), {
     weekday: "short",
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  })} – ${e.toLocaleString(undefined, {
+  })} – ${e.toLocaleString(getIntlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   })}`;
@@ -45,7 +49,7 @@ export function calendarHeader(
   const google = provider === "google";
   return {
     provider: google ? "google_calendar" : "outlook",
-    verb: action === "update" ? "Update event" : "Create event",
+    verb: action === "update" ? t("Update event") : t("Create event"),
     target: google ? "Google Calendar" : "Outlook Calendar",
   };
 }
@@ -63,17 +67,21 @@ export function CalendarEventSuccessCard({
     <ActionStateCard
       header={calendarHeader(provider, action)}
       state="succeeded"
-      title={event?.subject ?? event?.summary ?? title ?? "Calendar event"}
-      message={action === "update" ? "Event updated" : "Event created"}
+      title={event?.subject ?? event?.summary ?? title ?? t("Calendar event")}
+      message={action === "update" ? t("Event updated") : t("Event created")}
       actions={
         calendarUrl ? (
           <ChatCardLink href={calendarUrl}>
-            {provider === "google" ? "View in Google Calendar" : "View in Outlook Calendar"}
+            {provider === "google"
+              ? t("View in Google Calendar")
+              : t("View in Outlook Calendar")}
           </ChatCardLink>
         ) : null
       }
     >
-      {timeStr ? <ChatCardMeta className="mt-0.5">{timeStr}</ChatCardMeta> : null}
+      {timeStr ? (
+        <ChatCardMeta className="mt-0.5">{timeStr}</ChatCardMeta>
+      ) : null}
     </ActionStateCard>
   );
 }

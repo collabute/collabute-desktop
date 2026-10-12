@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   CheckmarkCircle01Icon,
@@ -23,7 +24,7 @@ function formatCents(cents: number): string {
 }
 
 function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("en-US", {
+  return new Date(dateStr).toLocaleDateString(getIntlLocale(), {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -37,22 +38,22 @@ function statusBadgeProps(status: string): {
   switch (status) {
     case "ONBOARDED":
       return {
-        label: "Signed up",
+        label: t("Signed up"),
         className: "bg-lavender/15 text-lavender",
       };
     case "CONVERTED":
       return {
-        label: "Paying",
+        label: t("Paying"),
         className: "bg-[var(--tone-mint)]/15 text-[var(--tone-mint)]",
       };
     case "EXPIRED":
       return {
-        label: "Expired",
+        label: t("Expired"),
         className: "bg-foreground/[0.06] text-muted-foreground",
       };
     default:
       return {
-        label: "Pending",
+        label: t("Pending"),
         className: "bg-foreground/[0.06] text-muted-foreground",
       };
   }
@@ -82,7 +83,9 @@ function ReferralAvatar({
 }
 
 function SkeletonLine({ className }: { className?: string }) {
-  return <div className={cn("h-4 animate-pulse rounded bg-muted", className)} />;
+  return (
+    <div className={cn("h-4 animate-pulse rounded bg-muted", className)} />
+  );
 }
 
 function ReferralLinkSection() {
@@ -100,14 +103,18 @@ function ReferralLinkSection() {
       setTimeout(() => setCopied(false), 2000);
     } catch (error) {
       console.error("[ReferralSettings] Failed to copy referral link:", error);
-      setCopyError("Couldn’t copy the link. Select it and copy it yourself.");
+      setCopyError(
+        t("Couldn’t copy the link. Select it and copy it yourself.")
+      );
     }
   }, [data?.referralUrl]);
 
   return (
     <SettingsSection
-      label="Your link"
-      description="When someone signs up with it and starts using Collabute, you both get $10 in credits."
+      label={t("Your link")}
+      description={t(
+        "When someone signs up with it and starts using Collabute, you both get $10 in credits."
+      )}
     >
       <SettingsRow
         title={
@@ -115,7 +122,10 @@ function ReferralLinkSection() {
             <SkeletonLine className="h-5 w-64" />
           ) : (
             <span className="flex min-w-0 items-center gap-3">
-              <HugeiconsIcon icon={Link02Icon} className="size-4 shrink-0 text-lavender" />
+              <HugeiconsIcon
+                icon={Link02Icon}
+                className="size-4 shrink-0 text-lavender"
+              />
               <span className="truncate font-mono text-small select-all">
                 {data?.referralUrl ?? "—"}
               </span>
@@ -134,7 +144,7 @@ function ReferralLinkSection() {
               icon={copied ? CheckmarkCircle01Icon : Copy01Icon}
               className={cn("size-3.5", copied && "text-[var(--tone-mint)]")}
             />
-            {copied ? "Copied" : "Copy"}
+            {copied ? t("Copied") : t("Copy")}
           </Button>
         }
       >
@@ -159,13 +169,16 @@ function CreditsSection() {
   }, [balance]);
 
   const stats = [
-    { label: "Referrals", value: info?.stats.totalReferrals ?? 0 },
-    { label: "Signed up", value: info?.stats.completedOnboarding ?? 0 },
-    { label: "Earned", value: formatCents(info?.stats.totalCreditsEarnedCents ?? 0) },
+    { label: t("Referrals"), value: info?.stats.totalReferrals ?? 0 },
+    { label: t("Signed up"), value: info?.stats.completedOnboarding ?? 0 },
+    {
+      label: t("Earned"),
+      value: formatCents(info?.stats.totalCreditsEarnedCents ?? 0),
+    },
   ];
 
   return (
-    <SettingsSection label="Credits">
+    <SettingsSection label={t("Credits")}>
       <div className="px-5 py-5">
         {isBalanceLoading ? (
           <div className="space-y-2">
@@ -178,7 +191,9 @@ function CreditsSection() {
               {balance?.balanceFormatted ?? "$0.00"}
             </div>
             <div className="mt-2 text-small text-muted-foreground">
-              {balance?.lifetimeEarnedFormatted ?? "$0.00"} earned in total
+              {t("{amount} earned in total", {
+                amount: balance?.lifetimeEarnedFormatted ?? "$0.00",
+              })}
             </div>
           </>
         )}
@@ -189,9 +204,13 @@ function CreditsSection() {
             {isInfoLoading ? (
               <SkeletonLine className="h-6 w-10" />
             ) : (
-              <div className="font-display text-[24px] leading-none text-foreground">{stat.value}</div>
+              <div className="font-display text-[24px] leading-none text-foreground">
+                {stat.value}
+              </div>
             )}
-            <div className="mt-1.5 text-meta text-muted-foreground">{stat.label}</div>
+            <div className="mt-1.5 text-meta text-muted-foreground">
+              {stat.label}
+            </div>
           </div>
         ))}
       </div>
@@ -211,7 +230,7 @@ function ReferralHistorySection() {
   const items: ReferralHistoryItem[] = Array.isArray(data) ? data : [];
 
   return (
-    <SettingsSection label="People you referred">
+    <SettingsSection label={t("People you referred")}>
       {isLoading ? (
         Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="flex items-center gap-3 px-5 py-4">
@@ -224,8 +243,10 @@ function ReferralHistorySection() {
         ))
       ) : items.length === 0 ? (
         <SettingsRow
-          title="No one yet"
-          description="Share your link. People who sign up with it show here."
+          title={t("No one yet")}
+          description={t(
+            "Share your link. People who sign up with it show here."
+          )}
         />
       ) : (
         items.map((item) => {
@@ -235,20 +256,32 @@ function ReferralHistorySection() {
               key={item.id}
               title={
                 <span className="flex items-center gap-3">
-                  <ReferralAvatar name={item.referredUserName} email={item.referredUserEmail} />
+                  <ReferralAvatar
+                    name={item.referredUserName}
+                    email={item.referredUserEmail}
+                  />
                   <span className="min-w-0">
                     <span className="block truncate">
-                      {item.referredUserName ?? item.referredUserEmail ?? "Unknown"}
+                      {item.referredUserName ??
+                        item.referredUserEmail ??
+                        "Unknown"}
                     </span>
                     <span className="block text-small text-muted-foreground">
                       {formatDate(item.createdAt)}
-                      {item.referredOrganizationName ? ` · ${item.referredOrganizationName}` : ""}
+                      {item.referredOrganizationName
+                        ? ` · ${item.referredOrganizationName}`
+                        : ""}
                     </span>
                   </span>
                 </span>
               }
               control={
-                <span className={cn("rounded-full px-2.5 py-1 text-meta", badge.className)}>
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-1 text-meta",
+                    badge.className
+                  )}
+                >
                   {badge.label}
                 </span>
               }

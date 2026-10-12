@@ -37,6 +37,7 @@ import {
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useDropzone } from "react-dropzone";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import type { RecordingState } from "@shared/types";
 import {
@@ -171,11 +172,21 @@ export function EnhancedChatInput({
   const documentState = useDocumentContext();
   const documentCapabilities = useDocumentCapabilities();
   const documentUploads = useDocumentUploads();
-  const savedDocuments = useDocuments(documentState.context.selectedIds.length > 0);
+  const savedDocuments = useDocuments(
+    documentState.context.selectedIds.length > 0
+  );
   const documentsEnabled = contextType === "home" && showAttachments;
-  const documentBlocked = documentsEnabled && (documentState.loading || Boolean(documentState.error) ||
-    documentUploads.items.some(item => item.origin === "chat" && item.status !== "ready") ||
-    resolveSelectedDocuments(documentState.selected, savedDocuments.data).some(doc => doc.status !== "ready"));
+  const documentBlocked =
+    documentsEnabled &&
+    (documentState.loading ||
+      Boolean(documentState.error) ||
+      documentUploads.items.some(
+        (item) => item.origin === "chat" && item.status !== "ready"
+      ) ||
+      resolveSelectedDocuments(
+        documentState.selected,
+        savedDocuments.data
+      ).some((doc) => doc.status !== "ready"));
   const [attachments, setAttachments] = useState<File[]>([]);
   const [pastedTexts, setPastedTexts] = useState<PastedTextAttachment[]>([]);
   const [pastedTextError, setPastedTextError] = useState<string | null>(null);
@@ -337,13 +348,13 @@ export function EnhancedChatInput({
   // Smart placeholder based on context and command mode
   const defaultPlaceholder = useMemo(() => {
     if (isCommandMode) {
-      return "Type a command...";
+      return t("Type a command...");
     }
     return (
       placeholder ||
       (contextType === "meeting"
-        ? "Ask about this meeting..."
-        : "Ask about meetings, tickets, decisions...")
+        ? t("Ask about this meeting...")
+        : t("Ask about meetings, tickets, decisions..."))
     );
   }, [placeholder, contextType, isCommandMode]);
 
@@ -351,7 +362,11 @@ export function EnhancedChatInput({
     (e?: FormEvent) => {
       e?.preventDefault();
       const serializedMessage = mentionComposer.serializeValue(displayValue);
-      if ((!serializedMessage && pastedTexts.length === 0) || inputBlocked || documentBlocked) {
+      if (
+        (!serializedMessage && pastedTexts.length === 0) ||
+        inputBlocked ||
+        documentBlocked
+      ) {
         return;
       }
 
@@ -375,9 +390,7 @@ export function EnhancedChatInput({
         onSend(
           message,
           attachments.length > 0 ? attachments : undefined,
-          documentContext
-            ? { ...sendOptions, documentContext }
-            : sendOptions
+          documentContext ? { ...sendOptions, documentContext } : sendOptions
         );
         setInput("");
         setAttachments([]);
@@ -413,13 +426,18 @@ export function EnhancedChatInput({
       event.preventDefault();
       if (text.length > MAX_PASTED_TEXT_CHARACTERS) {
         setPastedTextError(
-          `Pasted text is larger than the ${MAX_PASTED_TEXT_CHARACTERS.toLocaleString()} character limit. Split it into smaller sections.`
+          t(
+            "Pasted text is larger than the {limit} character limit. Split it into smaller sections.",
+            { limit: MAX_PASTED_TEXT_CHARACTERS }
+          )
         );
         return;
       }
       if (pastedTexts.length >= MAX_PASTED_TEXT_ATTACHMENTS) {
         setPastedTextError(
-          `You can add up to ${MAX_PASTED_TEXT_ATTACHMENTS} pasted text sections.`
+          t("You can add up to {count} pasted text sections.", {
+            count: MAX_PASTED_TEXT_ATTACHMENTS,
+          })
         );
         return;
       }
@@ -428,7 +446,9 @@ export function EnhancedChatInput({
         text.length;
       if (totalCharacters > MAX_TOTAL_PASTED_TEXT_CHARACTERS) {
         setPastedTextError(
-          `Pasted text is limited to ${MAX_TOTAL_PASTED_TEXT_CHARACTERS.toLocaleString()} characters per message.`
+          t("Pasted text is limited to {limit} characters per message.", {
+            limit: MAX_TOTAL_PASTED_TEXT_CHARACTERS,
+          })
         );
         return;
       }
@@ -648,11 +668,23 @@ export function EnhancedChatInput({
       if (files.length === 0) return;
 
       if (documentsEnabled) {
-        const docs = files.filter(file => !file.type.startsWith("image/") && !file.type.startsWith("audio/"));
-        const other = files.filter(file => file.type.startsWith("image/") || file.type.startsWith("audio/"));
-        if (docs.length && documentCapabilities.data) void documentUploads.upload(docs, "chat", documentCapabilities.data);
-        if (docs.length && !documentCapabilities.data) setPastedTextError("Document uploads are unavailable. Please retry shortly.");
-        setAttachments(prev => [...prev, ...validateFiles(other)].slice(0, 5));
+        const docs = files.filter(
+          (file) =>
+            !file.type.startsWith("image/") && !file.type.startsWith("audio/")
+        );
+        const other = files.filter(
+          (file) =>
+            file.type.startsWith("image/") || file.type.startsWith("audio/")
+        );
+        if (docs.length && documentCapabilities.data)
+          void documentUploads.upload(docs, "chat", documentCapabilities.data);
+        if (docs.length && !documentCapabilities.data)
+          setPastedTextError(
+            t("Document uploads are unavailable. Please retry shortly.")
+          );
+        setAttachments((prev) =>
+          [...prev, ...validateFiles(other)].slice(0, 5)
+        );
         if (fileInputRef.current) fileInputRef.current.value = "";
         return;
       }
@@ -662,7 +694,12 @@ export function EnhancedChatInput({
         fileInputRef.current.value = "";
       }
     },
-    [validateFiles, documentsEnabled, documentCapabilities.data, documentUploads]
+    [
+      validateFiles,
+      documentsEnabled,
+      documentCapabilities.data,
+      documentUploads,
+    ]
   );
 
   // Drag-and-drop handler
@@ -670,16 +707,40 @@ export function EnhancedChatInput({
     (acceptedFiles: File[]) => {
       if (!showAttachments) return;
       if (documentsEnabled) {
-        const docs = acceptedFiles.filter(file => !file.type.startsWith("image/") && !file.type.startsWith("audio/"));
-        if (docs.length && documentCapabilities.data) void documentUploads.upload(docs, "chat", documentCapabilities.data);
-        if (docs.length && !documentCapabilities.data) setPastedTextError("Document uploads are unavailable. Please retry shortly.");
-        setAttachments(prev => [...prev, ...validateFiles(acceptedFiles.filter(file => file.type.startsWith("image/") || file.type.startsWith("audio/")))].slice(0, 5));
+        const docs = acceptedFiles.filter(
+          (file) =>
+            !file.type.startsWith("image/") && !file.type.startsWith("audio/")
+        );
+        if (docs.length && documentCapabilities.data)
+          void documentUploads.upload(docs, "chat", documentCapabilities.data);
+        if (docs.length && !documentCapabilities.data)
+          setPastedTextError(
+            t("Document uploads are unavailable. Please retry shortly.")
+          );
+        setAttachments((prev) =>
+          [
+            ...prev,
+            ...validateFiles(
+              acceptedFiles.filter(
+                (file) =>
+                  file.type.startsWith("image/") ||
+                  file.type.startsWith("audio/")
+              )
+            ),
+          ].slice(0, 5)
+        );
         return;
       }
       const validFiles = validateFiles(acceptedFiles);
       setAttachments((prev) => [...prev, ...validFiles].slice(0, 5)); // Max 5 files
     },
-    [showAttachments, validateFiles, documentsEnabled, documentCapabilities.data, documentUploads]
+    [
+      showAttachments,
+      validateFiles,
+      documentsEnabled,
+      documentCapabilities.data,
+      documentUploads,
+    ]
   );
 
   const {
@@ -698,7 +759,15 @@ export function EnhancedChatInput({
       "text/*": [".txt", ".md", ".csv"],
       "audio/*": [".mp3", ".wav", ".m4a", ".ogg"],
     },
-    onDropRejected: rejected => setPastedTextError(rejected.map(item => `${item.file.name}: ${item.errors.map(error => error.message).join(", ")}`).join("; ")),
+    onDropRejected: (rejected) =>
+      setPastedTextError(
+        rejected
+          .map(
+            (item) =>
+              `${item.file.name}: ${item.errors.map((error) => error.message).join(", ")}`
+          )
+          .join("; ")
+      ),
     maxSize: documentCapabilities.data?.maxBytes ?? 10 * 1024 * 1024,
   });
 
@@ -748,7 +817,9 @@ export function EnhancedChatInput({
         <div className="absolute inset-0 z-50 flex items-center justify-center rounded-full bg-accent/10 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-2 text-accent">
             <HugeiconsIcon icon={Attachment01Icon} size={32} weight="fill" />
-            <p className="text-sm font-medium">Drop files here to attach</p>
+            <p className="text-sm font-medium">
+              {t("Drop files here to attach")}
+            </p>
           </div>
         </div>
       )}
@@ -786,7 +857,7 @@ export function EnhancedChatInput({
         {pastedTexts.length > 0 && (
           <div
             className="mb-2 flex flex-wrap gap-2"
-            aria-label="Pasted text attachments"
+            aria-label={t("Pasted text attachments")}
           >
             {pastedTexts.map((pastedText) => (
               <PastedTextPreview
@@ -799,10 +870,7 @@ export function EnhancedChatInput({
           </div>
         )}
         {pastedTextError && (
-          <p
-            role="alert"
-            className="mb-2 px-1.5 text-xs text-destructive"
-          >
+          <p role="alert" className="mb-2 px-1.5 text-xs text-destructive">
             {pastedTextError}
           </p>
         )}
@@ -851,7 +919,7 @@ export function EnhancedChatInput({
               />
             )}
             {documentsEnabled && attachmentMenuOpen && (
-              <div className="absolute bottom-full left-0 z-20 mb-1.5 flex gap-2 rounded-lg border border-border bg-popover p-2 shadow-sm">
+              <div className="absolute bottom-full start-0 z-20 mb-1.5 flex gap-2 rounded-lg border border-border bg-popover p-2 shadow-sm">
                 <button
                   type="button"
                   className="rounded-md px-3 py-2 text-xs hover:bg-muted"
@@ -860,7 +928,7 @@ export function EnhancedChatInput({
                     handleAttachmentClick();
                   }}
                 >
-                  Upload files
+                  {t("Upload files")}
                 </button>
                 <button
                   type="button"
@@ -870,7 +938,7 @@ export function EnhancedChatInput({
                     setDocumentPickerOpen(true);
                   }}
                 >
-                  Choose from Documents
+                  {t("Choose from Documents")}
                 </button>
               </div>
             )}
@@ -883,118 +951,131 @@ export function EnhancedChatInput({
               )}
               transition={{ duration: 0.15 }}
             >
-          {/* One row: attach, message, mic or send. Buttons stay on the
+              {/* One row: attach, message, mic or send. Buttons stay on the
               last line while a Shift+Enter message grows. */}
-          <div className="flex items-end gap-1 p-2">
-            {/* Attachment button */}
-            {showAttachments && (
-              <button
-                type="button"
-                onClick={() => documentsEnabled ? setAttachmentMenuOpen(!attachmentMenuOpen) : handleAttachmentClick()}
-                disabled={inputBlocked || attachments.length >= 5}
-                className={cn(
-                  "grid size-8 shrink-0 place-items-center rounded-full transition-colors",
-                  "text-chat-faint hover:bg-chat-raised hover:text-foreground",
-                  "disabled:cursor-not-allowed disabled:opacity-40"
+              <div className="flex items-end gap-1 p-2">
+                {/* Attachment button */}
+                {showAttachments && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      documentsEnabled
+                        ? setAttachmentMenuOpen(!attachmentMenuOpen)
+                        : handleAttachmentClick()
+                    }
+                    disabled={inputBlocked || attachments.length >= 5}
+                    className={cn(
+                      "grid size-8 shrink-0 place-items-center rounded-full transition-colors",
+                      "text-chat-faint hover:bg-chat-raised hover:text-foreground",
+                      "disabled:cursor-not-allowed disabled:opacity-40"
+                    )}
+                    aria-label={t("Add files or documents")}
+                    title={t("Attach file")}
+                  >
+                    <HugeiconsIcon
+                      icon={PlusSignIcon}
+                      size={16}
+                      weight="regular"
+                    />
+                  </button>
                 )}
-                aria-label="Add files or documents"
-                title="Attach file"
-              >
-                <HugeiconsIcon
-                  icon={PlusSignIcon}
-                  size={16}
-                  weight="regular"
+
+                {/* Hidden file input */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept={
+                    documentsEnabled
+                      ? [
+                          "image/*",
+                          "audio/*",
+                          ...(documentCapabilities.data?.extensions ?? []),
+                        ].join(",")
+                      : "image/*,application/pdf,.doc,.docx,.txt,.md,audio/*"
+                  }
+                  onChange={handleFileSelect}
+                  className="hidden"
                 />
-              </button>
-            )}
 
-            {/* Hidden file input */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={documentsEnabled ? ["image/*", "audio/*", ...(documentCapabilities.data?.extensions ?? [])].join(",") : "image/*,application/pdf,.doc,.docx,.txt,.md,audio/*"}
-              onChange={handleFileSelect}
-              className="hidden"
-            />
+                {/* Textarea */}
+                <div className="relative min-w-0 flex-1 overflow-hidden">
+                  <IntegrationMentionInlineOverlay
+                    value={displayValue}
+                    mentions={mentionComposer.integrationMentions}
+                    placeholder={defaultPlaceholder}
+                    active={inlineMentionOverlayActive}
+                    scrollTop={mentionOverlayScroll.top}
+                    scrollLeft={mentionOverlayScroll.left}
+                    className="px-1 py-[5px] text-sm leading-[22px]"
+                  />
+                  <textarea
+                    data-chat-composer
+                    aria-label={t("Message")}
+                    ref={textareaRef}
+                    value={displayValue}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      setInput(nextValue);
+                      mentionComposer.updateTrigger(
+                        nextValue,
+                        e.target.selectionStart
+                      );
+                    }}
+                    onKeyDown={handleKeyDown}
+                    onPaste={handlePaste}
+                    onKeyUp={() => mentionComposer.updateTrigger()}
+                    onClick={() => mentionComposer.updateTrigger()}
+                    onScroll={handleEditorScroll}
+                    placeholder={defaultPlaceholder}
+                    disabled={inputBlocked}
+                    readOnly={speechReadOnly}
+                    rows={1}
+                    className={cn(
+                      "block w-full resize-none bg-transparent px-1 py-[5px] text-sm leading-[22px]",
+                      "text-foreground placeholder:text-chat-faint",
+                      "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                      "min-h-8 max-h-[200px] overflow-y-auto transition-colors",
+                      inlineMentionOverlayActive &&
+                        "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30",
+                      showOverlay &&
+                        "text-transparent placeholder:text-transparent caret-transparent selection:bg-transparent",
+                      speechReadOnly && "cursor-default"
+                    )}
+                  />
+                  {showOverlay && (
+                    <DictationOverlay
+                      overlayRef={overlayRef}
+                      draftState={draftState}
+                      placeholder={defaultPlaceholder}
+                    />
+                  )}
+                </div>
 
-            {/* Textarea */}
-            <div className="relative min-w-0 flex-1 overflow-hidden">
-              <IntegrationMentionInlineOverlay
-                value={displayValue}
-                mentions={mentionComposer.integrationMentions}
-                placeholder={defaultPlaceholder}
-                active={inlineMentionOverlayActive}
-                scrollTop={mentionOverlayScroll.top}
-                scrollLeft={mentionOverlayScroll.left}
-                className="px-1 py-[5px] text-sm leading-[22px]"
-              />
-              <textarea
-                data-chat-composer
-                aria-label="Message"
-                ref={textareaRef}
-                value={displayValue}
-                onChange={(e) => {
-                  const nextValue = e.target.value;
-                  setInput(nextValue);
-                  mentionComposer.updateTrigger(
-                    nextValue,
-                    e.target.selectionStart
-                  );
-                }}
-                onKeyDown={handleKeyDown}
-                onPaste={handlePaste}
-                onKeyUp={() => mentionComposer.updateTrigger()}
-                onClick={() => mentionComposer.updateTrigger()}
-                onScroll={handleEditorScroll}
-                placeholder={defaultPlaceholder}
-                disabled={inputBlocked}
-                readOnly={speechReadOnly}
-                rows={1}
-                className={cn(
-                  "block w-full resize-none bg-transparent px-1 py-[5px] text-sm leading-[22px]",
-                  "text-foreground placeholder:text-chat-faint",
-                  "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-                  "min-h-8 max-h-[200px] overflow-y-auto transition-colors",
-                  inlineMentionOverlayActive &&
-                    "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30",
-                  showOverlay &&
-                    "text-transparent placeholder:text-transparent caret-transparent selection:bg-transparent",
-                  speechReadOnly && "cursor-default"
-                )}
-              />
-              {showOverlay && (
-                <DictationOverlay
-                  overlayRef={overlayRef}
-                  draftState={draftState}
-                  placeholder={defaultPlaceholder}
+                {/* Action button — mic while dictating; else STT when empty, submit when typed */}
+                <InputActionSlot
+                  showSubmit={
+                    !speechReadOnly &&
+                    (Boolean(sendableValue.trim() || pastedTexts.length > 0) ||
+                      status !== "idle")
+                  }
+                  showSpeech={showSpeechInput && isSpeechSupported}
+                  submitDisabled={
+                    (!sendableValue && pastedTexts.length === 0) ||
+                    inputBlocked ||
+                    documentBlocked ||
+                    speechReadOnly
+                  }
+                  status={status}
+                  hasContent={Boolean(sendableValue || pastedTexts.length > 0)}
+                  onStop={onStopGenerating}
+                  speechState={speechState}
+                  isSpeechDisabled={isSpeechDisabled}
+                  speechDisabledReason={speechDisabledReason}
+                  onToggleSpeechInput={onToggleSpeechInput}
                 />
-              )}
-            </div>
-
-            {/* Action button — mic while dictating; else STT when empty, submit when typed */}
-            <InputActionSlot
-              showSubmit={
-                !speechReadOnly &&
-                (Boolean(sendableValue.trim() || pastedTexts.length > 0) ||
-                  status !== "idle")
-              }
-              showSpeech={showSpeechInput && isSpeechSupported}
-              submitDisabled={
-                (!sendableValue && pastedTexts.length === 0) ||
-                inputBlocked || documentBlocked ||
-                speechReadOnly
-              }
-              status={status}
-              hasContent={Boolean(sendableValue || pastedTexts.length > 0)}
-              onStop={onStopGenerating}
-              speechState={speechState}
-              isSpeechDisabled={isSpeechDisabled}
-              speechDisabledReason={speechDisabledReason}
-              onToggleSpeechInput={onToggleSpeechInput}
-            />
-          </div>
-        </motion.div>
+              </div>
+            </motion.div>
           </div>
           {showRecording && onStartRecording && onStopRecording && (
             <ExternalRecordButton
@@ -1007,74 +1088,77 @@ export function EnhancedChatInput({
 
         {/* Footer row - floating hints below the input card */}
         {showFooterHints ? (
-        <div className="mt-2 flex items-center justify-between gap-4 px-1.5 text-xs text-chat-faint">
-          <div className="flex min-w-0 items-center gap-4">
-            {showCommands && !isCommandMode && (
-              <span className="flex items-center gap-1.5">
-                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
-                  /
-                </kbd>
-                <span>for commands</span>
-                <span aria-hidden="true">·</span>
-                <span>Shift + Enter for a new line</span>
-              </span>
-            )}
-            {isCommandMode && suggestions.length > 0 && (
-              <span className="text-muted-foreground">
-                {suggestions.length} command
-                {suggestions.length !== 1 ? "s" : ""} available
-              </span>
-            )}
-            {showRecording && onStartRecording && !isCommandMode && (
-              <span className="flex items-center gap-1.5">
-                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
-                  ⌃
-                </kbd>
-                <span>+</span>
-                <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
-                  R
-                </kbd>
-                <span>to record</span>
-              </span>
-            )}
+          <div className="mt-2 flex items-center justify-between gap-4 px-1.5 text-xs text-chat-faint">
+            <div className="flex min-w-0 items-center gap-4">
+              {showCommands && !isCommandMode && (
+                <span className="flex items-center gap-1.5">
+                  <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
+                    /
+                  </kbd>
+                  <span>{t("for commands")}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("Shift + Enter for a new line")}</span>
+                </span>
+              )}
+              {isCommandMode && suggestions.length > 0 && (
+                <span className="text-muted-foreground">
+                  {suggestions.length === 1
+                    ? t("1 command available")
+                    : t("{count} commands available", {
+                        count: suggestions.length,
+                      })}
+                </span>
+              )}
+              {showRecording && onStartRecording && !isCommandMode && (
+                <span className="flex items-center gap-1.5">
+                  <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
+                    ⌃
+                  </kbd>
+                  <span>+</span>
+                  <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
+                    R
+                  </kbd>
+                  <span>{t("to record")}</span>
+                </span>
+              )}
+            </div>
+            <span
+              className={cn(
+                "min-w-0 truncate text-micro",
+                speechState.status === "listening" && "text-accent"
+              )}
+            >
+              {speechState.status === "error" ? (
+                <span className="flex min-w-0 items-center gap-2 text-destructive">
+                  <span className="min-w-0 truncate">{speechFeedback}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void onToggleSpeechInput();
+                    }}
+                    className="shrink-0 font-medium underline decoration-destructive/70 underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                  >
+                    {t("Retry")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void onDismissSpeechError();
+                    }}
+                    className="shrink-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                    aria-label={t("Dismiss dictation error")}
+                  >
+                    {t("Dismiss")}
+                  </button>
+                </span>
+              ) : (
+                speechFeedback ||
+                (isCommandMode
+                  ? t("↑↓ navigate · Enter select · Esc cancel")
+                  : "\u00A0")
+              )}
+            </span>
           </div>
-          <span
-            className={cn(
-              "min-w-0 truncate text-micro",
-              speechState.status === "listening" && "text-accent"
-            )}
-          >
-            {speechState.status === "error" ? (
-              <span className="flex min-w-0 items-center gap-2 text-destructive">
-                <span className="min-w-0 truncate">{speechFeedback}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void onToggleSpeechInput();
-                  }}
-                  className="shrink-0 font-medium underline decoration-destructive/70 underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-                >
-                  Retry
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void onDismissSpeechError();
-                  }}
-                  className="shrink-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-                  aria-label="Dismiss dictation error"
-                >
-                  Dismiss
-                </button>
-              </span>
-            ) : (
-              speechFeedback ||
-              (isCommandMode
-                ? "↑↓ navigate · Enter select · Esc cancel"
-                : "\u00A0")
-            )}
-          </span>
-        </div>
         ) : null}
       </form>
     </div>
@@ -1093,12 +1177,15 @@ function PastedTextPreview({
   onRestore,
 }: PastedTextPreviewProps) {
   return (
-    <div className="flex min-w-0 max-w-full items-center gap-2.5 rounded-[10px] border border-border bg-chat-inset p-1.5 pr-2 sm:w-[24rem]">
+    <div className="flex min-w-0 max-w-full items-center gap-2.5 rounded-[10px] border border-border bg-chat-inset p-1.5 pe-2 sm:w-[24rem]">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-chat-raised text-muted-foreground">
         <HugeiconsIcon icon={ScanIcon} size={24} weight="regular" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-small font-medium leading-5 text-foreground">
+        <p
+          dir="auto"
+          className="truncate text-small font-medium leading-5 text-foreground"
+        >
           {pastedText.label}
         </p>
         <button
@@ -1106,11 +1193,12 @@ function PastedTextPreview({
           onClick={onRestore}
           className="inline-flex items-center gap-1 text-xs leading-4 text-chat-faint transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          Show in text field
+          {t("Show in text field")}
           <HugeiconsIcon
             icon={ArrowRight01Icon}
             size={13}
             weight="regular"
+            className="rtl:-scale-x-100"
             aria-hidden="true"
           />
         </button>
@@ -1119,8 +1207,10 @@ function PastedTextPreview({
         type="button"
         onClick={onRemove}
         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-chat-faint transition-colors hover:bg-chat-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        aria-label={`Remove pasted text: ${pastedText.label}`}
-        title="Remove pasted text"
+        aria-label={t("Remove pasted text: {label}", {
+          label: pastedText.label,
+        })}
+        title={t("Remove pasted text")}
       >
         <HugeiconsIcon
           icon={Cancel01Icon}
@@ -1165,8 +1255,12 @@ function ExternalRecordButton({
           ? "text-destructive hover:bg-destructive/10"
           : "text-muted-foreground hover:bg-muted/30 hover:text-foreground"
       )}
-      aria-label={isRecording ? "Stop recording" : "Start recording"}
-      title={isRecording ? "Stop recording" : "Start recording (⌃R)"}
+      aria-label={isRecording ? t("Stop recording") : t("Start recording")}
+      title={
+        isRecording
+          ? t("Stop recording")
+          : t("Start recording ({shortcut})", { shortcut: "⌃R" })
+      }
     >
       <HugeiconsIcon
         icon={isRecording ? StopIcon : RecordIcon}
@@ -1174,7 +1268,9 @@ function ExternalRecordButton({
         weight="fill"
         className={isRecording ? "text-destructive" : "text-recording"}
       />
-      <span className="text-sm font-medium">{isRecording ? "Stop" : "Record"}</span>
+      <span className="text-sm font-medium">
+        {isRecording ? t("Stop") : t("Record")}
+      </span>
     </motion.button>
   );
 }
@@ -1291,8 +1387,8 @@ function SpeechInputButton({
             ? "bg-accent/12 text-accent"
             : "text-chat-faint hover:bg-chat-raised hover:text-foreground"
       )}
-      aria-label="Speech to text"
-      title={disabled ? disabledReason : "Speech to text"}
+      aria-label={t("Speech to text")}
+      title={disabled ? disabledReason : t("Speech to text")}
     >
       <AnimatePresence>
         {isListening && (
@@ -1349,6 +1445,7 @@ function DictationOverlay({
     <div
       ref={overlayRef}
       aria-hidden="true"
+      dir="auto"
       className={cn(
         "pointer-events-none absolute inset-0 overflow-hidden px-1 py-[5px] text-sm leading-[22px]",
         "whitespace-pre-wrap break-words text-foreground"
@@ -1413,8 +1510,8 @@ function SubmitButton({
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-raised text-foreground transition-colors hover:bg-chat-raised/70"
-        aria-label="Stop generating"
-        title="Stop generating"
+        aria-label={t("Stop generating")}
+        title={t("Stop generating")}
       >
         <HugeiconsIcon icon={StopIcon} size={16} weight="fill" />
       </motion.button>
@@ -1433,7 +1530,7 @@ function SubmitButton({
           ? "cursor-not-allowed bg-foreground text-background opacity-25"
           : "bg-foreground text-background hover:bg-foreground/85"
       )}
-      aria-label="Send message"
+      aria-label={t("Send message")}
     >
       <AnimatePresence mode="wait">
         {status === "submitted" || (status === "streaming" && !onStop) ? (
@@ -1487,13 +1584,16 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
   }, [file, isImage]);
 
   const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    const oneDecimal = (value: number) => Math.round(value * 10) / 10;
+    if (bytes < 1024) return t("{size} B", { size: bytes });
+    if (bytes < 1024 * 1024) {
+      return t("{size} KB", { size: oneDecimal(bytes / 1024) });
+    }
+    return t("{size} MB", { size: oneDecimal(bytes / (1024 * 1024)) });
   };
 
   return (
-    <div className="flex h-12 items-center gap-2.5 rounded-[10px] border border-border bg-chat-inset pl-1.5 pr-1.5 text-xs">
+    <div className="flex h-12 items-center gap-2.5 rounded-[10px] border border-border bg-chat-inset px-1.5 text-xs">
       {isImage && preview ? (
         <img
           src={preview}
@@ -1506,7 +1606,9 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
         </div>
       )}
       <div className="flex flex-col min-w-0">
-        <span className="truncate text-small font-medium leading-5">{file.name}</span>
+        <span dir="auto" className="truncate text-small font-medium leading-5">
+          {file.name}
+        </span>
         <span className="text-xs leading-4 text-chat-faint">
           {formatFileSize(file.size)}
         </span>
@@ -1514,8 +1616,8 @@ function AttachmentPreview({ file, onRemove }: AttachmentPreviewProps) {
       <button
         type="button"
         onClick={onRemove}
-        className="ml-1 grid size-6 place-items-center rounded-md text-chat-faint transition-colors hover:bg-chat-raised hover:text-foreground"
-        aria-label="Remove attachment"
+        className="ms-1 grid size-6 place-items-center rounded-md text-chat-faint transition-colors hover:bg-chat-raised hover:text-foreground"
+        aria-label={t("Remove attachment")}
       >
         <HugeiconsIcon icon={Cancel01Icon} size={14} weight="bold" />
       </button>

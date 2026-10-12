@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Clock01Icon,
@@ -29,13 +30,16 @@ function formatRelativeTime(dateStr: string): string {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffMins < 1) return t("Just now");
+  if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+  if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+  if (diffDays === 1) return t("Yesterday");
+  if (diffDays < 7) return t("{count}d ago", { count: diffDays });
 
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return date.toLocaleDateString(getIntlLocale(), {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 function formatDuration(
@@ -101,7 +105,7 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
         type="button"
         onClick={onClick}
         className={cn(
-          "w-full text-left rounded-lg bg-transparent px-3 py-2.5",
+          "w-full text-start rounded-lg bg-transparent px-3 py-2.5",
           "card-glass-hover",
           "focus:outline-none focus:ring-1 focus:ring-ring"
         )}
@@ -113,8 +117,11 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
           {/* Content */}
           <div className="flex-1 min-w-0 space-y-1">
             <div className="min-w-0">
-              <h3 className="text-meta font-medium text-foreground truncate">
-                {meeting.title ?? "Untitled meeting"}
+              <h3
+                dir="auto"
+                className="text-meta font-medium text-foreground truncate"
+              >
+                {meeting.title ?? t("Untitled meeting")}
               </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-muted-foreground">
                 {(startTimeLabel || timeAgo) && (
@@ -131,9 +138,17 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
                 )}
                 <span className="flex items-center gap-1">
                   <HugeiconsIcon icon={User02Icon} className="w-3 h-3" />
-                  {pluralize(meeting.participantCount, "participant")}
+                  {meeting.participantCount === 1
+                    ? t("1 participant")
+                    : t("{count} participants", {
+                        count: meeting.participantCount,
+                      })}
                 </span>
-                <span>{pluralize(meeting.taskCount, "task")}</span>
+                <span>
+                  {meeting.taskCount === 1
+                    ? t("1 task")
+                    : t("{count} tasks", { count: meeting.taskCount })}
+                </span>
                 <MeetingSharedByBadge meeting={meeting} />
               </div>
             </div>
@@ -145,7 +160,7 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
             type="button"
             onClick={handleFolderClick}
             className={cn(
-              "flex items-center gap-1.5 rounded shrink-0 text-micro transition-opacity mr-2",
+              "flex items-center gap-1.5 rounded shrink-0 text-micro transition-opacity me-2",
               isInFolder
                 ? "opacity-100 text-muted-foreground"
                 : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
@@ -160,7 +175,7 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
             {isInFolder && firstFolder ? (
               <span className="truncate max-w-24">{firstFolder.name}</span>
             ) : (
-              <span className="whitespace-nowrap">Add to folder</span>
+              <span className="whitespace-nowrap">{t("Add to folder")}</span>
             )}
           </button>
         </div>
@@ -183,12 +198,8 @@ function formatMeetingTime(dateStr: string | null): string {
   if (!dateStr) return "";
 
   const date = new Date(dateStr);
-  return date.toLocaleTimeString("en-US", {
+  return date.toLocaleTimeString(getIntlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-function pluralize(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

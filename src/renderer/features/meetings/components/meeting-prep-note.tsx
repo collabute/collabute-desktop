@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
@@ -31,7 +38,7 @@ export interface PrepRegenerateAction {
   error: string | null;
 }
 
-const preparedTimeFormat = new Intl.DateTimeFormat(undefined, {
+const preparedTimeFormat = new Intl.DateTimeFormat(getIntlLocale(), {
   hour: "numeric",
   minute: "2-digit",
 });
@@ -99,7 +106,7 @@ export function MeetingPrepNote({
               type="button"
               variant="ghost"
               size="xs"
-              className="ml-auto"
+              className="ms-auto"
               onClick={toggleCollapsed}
               aria-expanded={!collapsed}
             >
@@ -118,67 +125,71 @@ export function MeetingPrepNote({
             ) : null}
           </div>
           {collapsed ? null : (
-          <>
-          <PrepSubjects subjects={report.subjects} />
-          <p className="mb-2 text-xs text-muted-foreground">Select text to ask</p>
-          {regenerate?.error ? (
-            <InlineNotice tone="error" className="mb-2">
-              {regenerate.error}
-            </InlineNotice>
-          ) : null}
-          {isQuestion ? (
             <>
-              <p className="text-[15px] leading-7 text-foreground">{sentence}</p>
-              <PrepAnswer report={report} onSave={onAnswer} />
-            </>
-          ) : (
-            <article
-              className={cn(
-                "prose prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed",
-                resolvedTheme === "dark" && "prose-invert"
-              )}
-            >
-              <Streamdown
-                mode="static"
-                plugins={{ code }}
-                linkSafety={STREAMDOWN_LINK_SAFETY}
-              >
-                {note}
-              </Streamdown>
-            </article>
-          )}
-          {sources.length > 0 ? (
-            <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-              {sources.map((source) => (
-                <li key={source.meetingId}>
-                  <button
-                    type="button"
-                    className="text-muted-foreground underline-offset-2 hover:underline"
-                    onClick={() => onOpenSource?.(source.meetingId)}
+              <PrepSubjects subjects={report.subjects} />
+              <p className="mb-2 text-xs text-muted-foreground">
+                {t("Select text to ask")}
+              </p>
+              {regenerate?.error ? (
+                <InlineNotice tone="error" className="mb-2">
+                  {regenerate.error}
+                </InlineNotice>
+              ) : null}
+              {isQuestion ? (
+                <>
+                  <p className="text-[15px] leading-7 text-foreground">
+                    {sentence}
+                  </p>
+                  <PrepAnswer report={report} onSave={onAnswer} />
+                </>
+              ) : (
+                <article
+                  className={cn(
+                    "prose prose-neutral prose-sm max-w-none prose-headings:font-medium prose-p:leading-relaxed prose-li:leading-relaxed",
+                    resolvedTheme === "dark" && "prose-invert"
+                  )}
+                >
+                  <Streamdown
+                    mode="static"
+                    plugins={{ code }}
+                    linkSafety={STREAMDOWN_LINK_SAFETY}
                   >
-                    {source.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="mt-3 flex justify-end">
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={noted}
-              onClick={() => {
-                trackEvent(MEETING_DETAIL_EVENTS.PREP_NOT_USEFUL, {
-                  reportId: report.id,
-                });
-                setNoted(true);
-              }}
-            >
-              {noted ? "Noted" : "Not useful"}
-            </Button>
-          </div>
-          </>
+                    {note}
+                  </Streamdown>
+                </article>
+              )}
+              {sources.length > 0 ? (
+                <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                  {sources.map((source) => (
+                    <li key={source.meetingId}>
+                      <button
+                        type="button"
+                        className="text-muted-foreground underline-offset-2 hover:underline"
+                        onClick={() => onOpenSource?.(source.meetingId)}
+                      >
+                        {source.title}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="mt-3 flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={noted}
+                  onClick={() => {
+                    trackEvent(MEETING_DETAIL_EVENTS.PREP_NOT_USEFUL, {
+                      reportId: report.id,
+                    });
+                    setNoted(true);
+                  }}
+                >
+                  {noted ? "Noted" : t("Not useful")}
+                </Button>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -215,7 +226,7 @@ function PrepAnswer({
             size="xs"
             onClick={() => setDraft(savedAnswer)}
           >
-            Edit
+            {t("Edit")}
           </Button>
         </div>
       </div>
@@ -248,8 +259,8 @@ function PrepAnswer({
       }}
     >
       <Textarea
-        aria-label="Your answer"
-        placeholder="Your answer"
+        aria-label={t("Your answer")}
+        placeholder={t("Your answer")}
         value={value}
         maxLength={MAX_ANSWER_LENGTH}
         onChange={(event) => setDraft(event.target.value)}
@@ -271,7 +282,7 @@ function PrepAnswer({
             onClick={() => setDraft(null)}
             disabled={isSaving}
           >
-            Cancel
+            {t("Cancel")}
           </Button>
         ) : null}
         <Button type="submit" size="sm" disabled={!canSave}>
@@ -319,11 +330,14 @@ function monogram(label: string): string {
 }
 
 function deliveryLabel(report: MeetingPrepReport): string {
-  if (!report.deliveredAt) return "Not sent";
-  if (report.deliveredVia === "imessage") return "Sent via iMessage";
-  if (report.deliveredVia === "slack") return "Sent via Slack";
-  if (report.deliveredVia === "teams") return "Sent via Teams";
-  return "Sent";
+  if (!report.deliveredAt) return t("Not sent");
+  if (report.deliveredVia === "imessage")
+    return t("Sent via {app}", { app: "iMessage" });
+  if (report.deliveredVia === "slack")
+    return t("Sent via {app}", { app: "Slack" });
+  if (report.deliveredVia === "teams")
+    return t("Sent via {app}", { app: "Teams" });
+  return t("Sent");
 }
 
 function collapsedKey(reportId: string): string {
@@ -468,10 +482,10 @@ function PrepAskMenu({
       onClick={ask}
       onMouseDown={(event) => event.preventDefault()}
       style={{ top: selection.top, left: selection.left }}
-      aria-label="Ask agent about this selection"
+      aria-label={t("Ask agent about this selection")}
       className="fixed z-50 rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs font-semibold text-popover-foreground shadow-xl"
     >
-      Ask agent
+      {t("Ask agent")}
     </button>
   );
 }

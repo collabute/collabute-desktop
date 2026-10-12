@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { deepLinkUrl } from "@shared/deep-link";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { Input } from "@renderer/components/ui/input";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
@@ -80,7 +81,7 @@ function MemberAvatar({
     return (
       <img
         src={safeImage}
-        alt={name ?? "Member"}
+        alt={name ?? t("Member")}
         className="size-9 rounded-full object-cover"
         onError={() => setHasImageError(true)}
       />
@@ -102,7 +103,7 @@ function MemberAvatar({
 }
 
 function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("en-US", {
+  return new Date(dateStr).toLocaleDateString(getIntlLocale(), {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -115,11 +116,35 @@ function getPendingInvitationCount(statuses: string[]) {
   ).length;
 }
 
+/** Plan names stay in Latin except "Free", which reads as a word. */
+function getPlanLabel(tier: BillingTier) {
+  const label = getBillingTierLabel(tier);
+  return label === "Free" ? t("Free") : label;
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: t("Owner"),
+  admin: t("Admin"),
+  pm: t("PM"),
+  member: t("Member"),
+};
+
+function getRoleLabel(role: string) {
+  return ROLE_LABELS[role] ?? role;
+}
+
 function getTierRequirementMessage(
   requiredTier: BillingTier,
-  teamSize: number
+  teamSize: number,
+  askAdmin = false
 ) {
-  return `This workspace needs ${getBillingTierLabel(requiredTier)} for ${teamSize} reserved members.`;
+  const values = { plan: getPlanLabel(requiredTier), count: teamSize };
+  return askAdmin
+    ? t(
+        "This workspace needs {plan} for {count} reserved members. Ask your org admin to update billing.",
+        values
+      )
+    : t("This workspace needs {plan} for {count} reserved members.", values);
 }
 
 type PendingBillingAction =
@@ -139,8 +164,9 @@ export function TeamSettings() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState(false);
-  const [inviteSuccessMessage, setInviteSuccessMessage] =
-    useState("Invitation sent!");
+  const [inviteSuccessMessage, setInviteSuccessMessage] = useState(() =>
+    t("Invitation sent!")
+  );
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<TeamMember | null>(null);
   const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
@@ -215,15 +241,16 @@ export function TeamSettings() {
       requireAdminAction = true
     ) => {
       if (!billingError) {
-        return "Billing update required.";
+        return t("Billing update required.");
       }
 
       if (billingError.requiredTier) {
         const teamSize = billingError.billingTeamSize ?? fallbackTeamSize;
-        const suffix = requireAdminAction
-          ? " Ask your org admin to update billing."
-          : "";
-        return `${getTierRequirementMessage(billingError.requiredTier, teamSize)}${suffix}`;
+        return getTierRequirementMessage(
+          billingError.requiredTier,
+          teamSize,
+          requireAdminAction
+        );
       }
 
       return billingError.message;
@@ -237,8 +264,8 @@ export function TeamSettings() {
         const isPendingApproval =
           result.invitation?.status === "pending_approval";
         const msg = isPendingApproval
-          ? "Invite request submitted — awaiting admin approval."
-          : "Invitation sent!";
+          ? t("Invite request submitted — awaiting admin approval.")
+          : t("Invitation sent!");
         setInviteSuccessMessage(msg);
         setInviteSuccess(true);
         setInviteEmail("");
@@ -255,7 +282,7 @@ export function TeamSettings() {
         return;
       }
 
-      setInviteError(result.error ?? "Failed to send invitation");
+      setInviteError(result.error ?? t("Failed to send invitation"));
     },
     [getBillingErrorMessage, reservedTeamSize]
   );
@@ -268,7 +295,7 @@ export function TeamSettings() {
         return result;
       } catch (err) {
         setInviteError(
-          err instanceof Error ? err.message : "Failed to send invitation"
+          err instanceof Error ? err.message : t("Failed to send invitation")
         );
         return null;
       }
@@ -296,7 +323,7 @@ export function TeamSettings() {
     async (email: string, requiredTier: BillingTier, nextTeamSize: number) => {
       if (!canManageBilling) {
         setInviteError(
-          `${getTierRequirementMessage(requiredTier, nextTeamSize)} Ask your org admin to update billing.`
+          getTierRequirementMessage(requiredTier, nextTeamSize, true)
         );
         return;
       }
@@ -306,10 +333,14 @@ export function TeamSettings() {
         email,
         requiredTier,
       });
-      const actionLabel =
+      const planValues = { plan: getPlanLabel(requiredTier) };
+      const upgradeMessage =
         currentTier === "starter"
-          ? `Start ${getBillingTierLabel(requiredTier)} trial`
-          : `Upgrade to ${getBillingTierLabel(requiredTier)}`;
+          ? t(
+              "Start a {plan} trial to continue inviting teammates.",
+              planValues
+            )
+          : t("Upgrade to {plan} to continue inviting teammates.", planValues);
 
       try {
         const { url } = await launchBillingForRequiredTier(requiredTier);
@@ -318,7 +349,7 @@ export function TeamSettings() {
           await window.collabute.shell.openExternal(url);
           setTeamFeedback({
             tone: "info",
-            message: `${actionLabel} to continue inviting teammates.`,
+            message: upgradeMessage,
           });
         } else {
           setPendingBillingAction(null);
@@ -326,7 +357,7 @@ export function TeamSettings() {
       } catch (err) {
         setPendingBillingAction(null);
         setInviteError(
-          userFacingBillingError(err, "We couldn't open billing. Try again.")
+          userFacingBillingError(err, t("We couldn't open billing. Try again."))
         );
       }
     },
@@ -342,13 +373,13 @@ export function TeamSettings() {
         if (result.success) {
           setTeamFeedback({
             tone: "success",
-            message: `Approved invitation for ${email}`,
+            message: t("Approved invitation for {email}", { email }),
           });
           return;
         }
 
         if (!result.billingError) {
-          const message = result.error ?? "Failed to approve invitation";
+          const message = result.error ?? t("Failed to approve invitation");
           setTeamFeedback({ tone: "error", message });
           return;
         }
@@ -377,7 +408,9 @@ export function TeamSettings() {
             await window.collabute.shell.openExternal(url);
             setTeamFeedback({
               tone: "info",
-              message: `Upgrade to ${getBillingTierLabel(requiredTier)} to approve this invitation.`,
+              message: t("Upgrade to {plan} to approve this invitation.", {
+                plan: getPlanLabel(requiredTier),
+              }),
             });
           } else {
             setPendingBillingAction(null);
@@ -386,13 +419,15 @@ export function TeamSettings() {
           setPendingBillingAction(null);
           const message = userFacingBillingError(
             err,
-            "We couldn't open billing. Try again."
+            t("We couldn't open billing. Try again.")
           );
           setTeamFeedback({ tone: "error", message });
         }
       } catch (err) {
         const message =
-          err instanceof Error ? err.message : "Failed to approve invitation";
+          err instanceof Error
+            ? err.message
+            : t("Failed to approve invitation");
         setTeamFeedback({ tone: "error", message });
       }
     },
@@ -408,7 +443,7 @@ export function TeamSettings() {
   useEffect(() => {
     const unsub = window.collabute.billing.onSuccess(async () => {
       if (!pendingBillingAction) {
-        setTeamFeedback({ tone: "success", message: "Billing updated" });
+        setTeamFeedback({ tone: "success", message: t("Billing updated") });
         return;
       }
 
@@ -418,8 +453,9 @@ export function TeamSettings() {
       );
       if (!syncedEntitlement) {
         setPendingBillingAction(null);
-        const message =
-          "Billing updated, but workspace limits are still syncing. Try again in a moment.";
+        const message = t(
+          "Billing updated, but workspace limits are still syncing. Try again in a moment."
+        );
         setTeamFeedback({ tone: "error", message });
         return;
       }
@@ -430,7 +466,7 @@ export function TeamSettings() {
       if (actionToResume.type === "send_invite") {
         setTeamFeedback({
           tone: "info",
-          message: "Billing updated. Sending invitation…",
+          message: t("Billing updated. Sending invitation…"),
         });
         await sendInviteRequest(actionToResume.email);
         return;
@@ -438,7 +474,7 @@ export function TeamSettings() {
 
       setTeamFeedback({
         tone: "info",
-        message: "Billing updated. Approving invitation…",
+        message: t("Billing updated. Approving invitation…"),
       });
       await handleApproveInvitation(
         actionToResume.invitationId,
@@ -481,6 +517,10 @@ export function TeamSettings() {
     await sendInviteRequest(trimmedEmail);
   };
 
+  const [billingNoticeBefore = "", billingNoticeAfter = ""] = t(
+    "Billing is updating. The invite to {email} goes out once the plan change finishes."
+  ).split("{email}");
+
   const inviteActionPending =
     sendInvitation.isPending ||
     createCheckout.isPending ||
@@ -490,8 +530,18 @@ export function TeamSettings() {
     <div className="space-y-10">
       {canInvite ? (
         <SettingsSection
-          label="Invite a teammate"
-          description={`${getBillingTierLabel(currentTier)} plan · ${reservedTeamSize} reserved ${reservedTeamSize === 1 ? "seat" : "seats"}, counted from members and pending invites.`}
+          label={t("Invite a teammate")}
+          description={
+            reservedTeamSize === 1
+              ? t(
+                  "{plan} plan · 1 reserved seat, counted from members and pending invites.",
+                  { plan: getPlanLabel(currentTier) }
+                )
+              : t(
+                  "{plan} plan · {count} reserved seats, counted from members and pending invites.",
+                  { plan: getPlanLabel(currentTier), count: reservedTeamSize }
+                )
+          }
         >
           <form onSubmit={handleInvite} className="flex gap-2 p-3">
             <Input
@@ -500,7 +550,7 @@ export function TeamSettings() {
               onChange={(e) => setInviteEmail(e.target.value)}
               placeholder="colleague@company.com"
               disabled={inviteActionPending}
-              aria-label="Teammate email"
+              aria-label={t("Teammate email")}
               className="h-10 flex-1 rounded-full border-transparent bg-foreground/[0.04] px-4"
             />
             <Button
@@ -510,66 +560,102 @@ export function TeamSettings() {
             >
               {inviteActionPending ? (
                 createCheckout.isPending || createPortal.isPending ? (
-                  "Opening billing…"
+                  t("Opening billing…")
                 ) : (
-                  "Sending…"
+                  t("Sending…")
                 )
               ) : (
                 <>
-                  <HugeiconsIcon icon={Navigation03Icon} weight="regular" className="size-3.5" />
-                  Invite
+                  <HugeiconsIcon
+                    icon={Navigation03Icon}
+                    weight="regular"
+                    className="size-3.5"
+                  />
+                  {t("Invite")}
                 </>
               )}
             </Button>
           </form>
-          {pendingBillingAction?.type === "send_invite" || inviteError || inviteSuccess ? (
+          {pendingBillingAction?.type === "send_invite" ||
+          inviteError ||
+          inviteSuccess ? (
             <div className="space-y-1 px-5 py-3 text-small">
               {pendingBillingAction?.type === "send_invite" ? (
                 <p className="text-muted-foreground">
-                  Billing is updating. The invite to{" "}
-                  <span className="text-foreground">{pendingBillingAction.email}</span> goes out once
-                  the plan change finishes.
+                  {billingNoticeBefore}
+                  <bdi className="text-foreground">
+                    {pendingBillingAction.email}
+                  </bdi>
+                  {billingNoticeAfter}
                 </p>
               ) : null}
-              {inviteError ? <p className="text-destructive">{inviteError}</p> : null}
+              {inviteError ? (
+                <p className="text-destructive">{inviteError}</p>
+              ) : null}
               {inviteSuccess ? (
-                <p className="text-[var(--tone-mint)]">{inviteSuccessMessage}</p>
+                <p className="text-[var(--tone-mint)]">
+                  {inviteSuccessMessage}
+                </p>
               ) : null}
             </div>
           ) : null}
         </SettingsSection>
       ) : (
-        <SettingsSection label="Invite a teammate">
+        <SettingsSection label={t("Invite a teammate")}>
           <SettingsRow
-            title="Ask an admin"
-            description="Admins invite new members to the organization."
+            title={t("Ask an admin")}
+            description={t("Admins invite new members to the organization.")}
           />
         </SettingsSection>
       )}
 
       {teamFeedback ? (
-        <InlineNotice tone={teamFeedback.tone}>{teamFeedback.message}</InlineNotice>
+        <InlineNotice tone={teamFeedback.tone}>
+          {teamFeedback.message}
+        </InlineNotice>
       ) : null}
 
       <SettingsSection
-        label={`Members${members.length ? ` · ${members.length}` : ""}`}
-        description={!(canUpdateRole || canRemove) ? "Only admins can change roles or remove people." : undefined}
+        label={
+          members.length
+            ? t("Members · {count}", { count: members.length })
+            : t("Members")
+        }
+        description={
+          !(canUpdateRole || canRemove)
+            ? t("Only admins can change roles or remove people.")
+            : undefined
+        }
       >
         {membersLoading ? (
-          <SettingsRow title={<span className="text-muted-foreground">Loading members…</span>} />
+          <SettingsRow
+            title={
+              <span className="text-muted-foreground">
+                {t("Loading members…")}
+              </span>
+            }
+          />
         ) : members.length === 0 ? (
-          <SettingsRow title="No members yet" />
+          <SettingsRow title={t("No members yet")} />
         ) : (
           members.map((m) => (
+            // Member rows read left to right like the profile card: names and
+            // emails are usually Latin.
             <SettingsRow
               key={m.id}
+              dir="ltr"
               className="py-3"
               title={
                 <span className="flex items-center gap-3">
                   <MemberAvatar name={m.name} image={m.image} />
                   <span className="min-w-0">
-                    <span className="block truncate">{m.name ?? m.email}</span>
-                    <span className="block truncate text-small text-muted-foreground">
+                    <span dir="auto" className="block truncate">
+                      {m.name ?? m.email}
+                    </span>
+                    <span
+                      dir="auto"
+                      className="block truncate text-small text-muted-foreground"
+                    >
                       {m.email}
                       {m.jobTitle ? ` · ${m.jobTitle}` : ""}
                     </span>
@@ -598,21 +684,21 @@ export function TeamSettings() {
                         className="h-8 w-[112px] rounded-full"
                         title={
                           m.role === "admin" && adminCount === 1
-                            ? "At least one admin is required"
+                            ? t("At least one admin is required")
                             : undefined
                         }
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="member">Member</SelectItem>
-                        <SelectItem value="pm">PM</SelectItem>
-                        <SelectItem value="admin">Admin</SelectItem>
+                        <SelectItem value="member">{t("Member")}</SelectItem>
+                        <SelectItem value="pm">{t("PM")}</SelectItem>
+                        <SelectItem value="admin">{t("Admin")}</SelectItem>
                       </SelectContent>
                     </Select>
                   ) : (
                     <span className="rounded-full bg-foreground/[0.06] px-2.5 py-1 text-meta capitalize text-muted-foreground">
-                      {m.role}
+                      {getRoleLabel(m.role)}
                     </span>
                   )}
                   {canRemove ? (
@@ -621,8 +707,14 @@ export function TeamSettings() {
                       size="icon-sm"
                       onClick={() => setMemberToRemove(m)}
                       disabled={currentUserId === m.userId}
-                      aria-label={`Remove ${m.name ?? m.email}`}
-                      title={currentUserId === m.userId ? "You can’t remove yourself" : "Remove member"}
+                      aria-label={t("Remove {name}", {
+                        name: m.name ?? m.email,
+                      })}
+                      title={
+                        currentUserId === m.userId
+                          ? t("You can’t remove yourself")
+                          : t("Remove member")
+                      }
                       className="rounded-full text-muted-foreground hover:text-destructive"
                     >
                       <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
@@ -636,7 +728,11 @@ export function TeamSettings() {
       </SettingsSection>
 
       {!invitationsLoading && pendingApprovals.length > 0 ? (
-        <SettingsSection label={`Awaiting approval · ${pendingApprovals.length}`}>
+        <SettingsSection
+          label={t("Awaiting approval · {count}", {
+            count: pendingApprovals.length,
+          })}
+        >
           {pendingApprovals.map((inv) => (
             <SettingsRow
               key={inv.id}
@@ -645,10 +741,18 @@ export function TeamSettings() {
                 <span className="flex items-center gap-3">
                   <InviteMark icon={HourglassIcon} tone="sand" />
                   <span className="min-w-0">
-                    <span className="block truncate">{inv.email}</span>
+                    <span className="block truncate">
+                      <bdi>{inv.email}</bdi>
+                    </span>
                     <span className="block text-small text-muted-foreground">
-                      Requested {formatDate(inv.createdAt)}
-                      {inv.inviterName ? ` by ${inv.inviterName}` : ""}
+                      {inv.inviterName
+                        ? t("Requested {date} by {name}", {
+                            date: formatDate(inv.createdAt),
+                            name: inv.inviterName,
+                          })
+                        : t("Requested {date}", {
+                            date: formatDate(inv.createdAt),
+                          })}
                     </span>
                   </span>
                 </span>
@@ -659,7 +763,9 @@ export function TeamSettings() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => void handleApproveInvitation(inv.id, inv.email)}
+                      onClick={() =>
+                        void handleApproveInvitation(inv.id, inv.email)
+                      }
                       disabled={
                         createCheckout.isPending ||
                         createPortal.isPending ||
@@ -668,15 +774,21 @@ export function TeamSettings() {
                       }
                       className="gap-1 rounded-full"
                     >
-                      <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-3.5 text-[var(--tone-mint)]" />
-                      Approve
+                      <HugeiconsIcon
+                        icon={CheckmarkCircle01Icon}
+                        className="size-3.5 text-[var(--tone-mint)]"
+                      />
+                      {t("Approve")}
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => rejectInvitation.mutate(inv.id)}
-                      disabled={approveInvitation.isPending || rejectInvitation.isPending}
-                      aria-label={`Decline ${inv.email}`}
+                      disabled={
+                        approveInvitation.isPending ||
+                        rejectInvitation.isPending
+                      }
+                      aria-label={t("Decline {email}", { email: inv.email })}
                       className="rounded-full text-muted-foreground hover:text-destructive"
                     >
                       <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
@@ -691,10 +803,20 @@ export function TeamSettings() {
 
       {sentInvitations.length > 0 || invitationsLoading ? (
         <SettingsSection
-          label={`Invited${sentInvitations.length ? ` · ${sentInvitations.length}` : ""}`}
+          label={
+            sentInvitations.length
+              ? t("Invited · {count}", { count: sentInvitations.length })
+              : t("Invited")
+          }
         >
           {invitationsLoading ? (
-            <SettingsRow title={<span className="text-muted-foreground">Loading invitations…</span>} />
+            <SettingsRow
+              title={
+                <span className="text-muted-foreground">
+                  {t("Loading invitations…")}
+                </span>
+              }
+            />
           ) : (
             sentInvitations.map((inv) => (
               <SettingsRow
@@ -704,10 +826,18 @@ export function TeamSettings() {
                   <span className="flex items-center gap-3">
                     <InviteMark icon={Airplane01Icon} />
                     <span className="min-w-0">
-                      <span className="block truncate">{inv.email}</span>
+                      <span className="block truncate">
+                        <bdi>{inv.email}</bdi>
+                      </span>
                       <span className="block text-small text-muted-foreground">
-                        Invited {formatDate(inv.createdAt)}
-                        {inv.inviterName ? ` by ${inv.inviterName}` : ""}
+                        {inv.inviterName
+                          ? t("Invited {date} by {name}", {
+                              date: formatDate(inv.createdAt),
+                              name: inv.inviterName,
+                            })
+                          : t("Invited {date}", {
+                              date: formatDate(inv.createdAt),
+                            })}
                       </span>
                     </span>
                   </span>
@@ -722,19 +852,25 @@ export function TeamSettings() {
                           onSuccess: () =>
                             setTeamFeedback({
                               tone: "success",
-                              message: `Removed invitation for ${inv.email}`,
+                              message: t("Removed invitation for {email}", {
+                                email: inv.email,
+                              }),
                             }),
                           onError: (error) =>
                             setTeamFeedback({
                               tone: "error",
                               message:
-                                error instanceof Error ? error.message : "Failed to remove invitation",
+                                error instanceof Error
+                                  ? error.message
+                                  : t("Failed to remove invitation"),
                             }),
                         })
                       }
                       disabled={revokeInvitation.isPending}
-                      aria-label={`Remove invitation for ${inv.email}`}
-                      title="Remove invitation"
+                      aria-label={t("Remove invitation for {email}", {
+                        email: inv.email,
+                      })}
+                      title={t("Remove invitation")}
                       className="rounded-full text-muted-foreground hover:text-destructive"
                     >
                       <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
@@ -752,11 +888,12 @@ export function TeamSettings() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Remove member</DialogTitle>
+            <DialogTitle>{t("Remove member")}</DialogTitle>
             <DialogDescription>
-              Are you sure you want to remove{" "}
-              {memberToRemove?.name ?? memberToRemove?.email} from the
-              organization? This action cannot be undone.
+              {t(
+                "Are you sure you want to remove {name} from the organization? This action cannot be undone.",
+                { name: memberToRemove?.name ?? memberToRemove?.email ?? "" }
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -765,7 +902,7 @@ export function TeamSettings() {
               size="sm"
               onClick={() => setMemberToRemove(null)}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               variant="destructive"
@@ -776,14 +913,14 @@ export function TeamSettings() {
                   onSuccess: () =>
                     setTeamFeedback({
                       tone: "success",
-                      message: "Member removed",
+                      message: t("Member removed"),
                     }),
                   onSettled: () => setMemberToRemove(null),
                 });
               }}
               disabled={removeMember.isPending}
             >
-              {removeMember.isPending ? "Removing..." : "Remove member"}
+              {removeMember.isPending ? t("Removing…") : t("Remove member")}
             </Button>
           </DialogFooter>
         </DialogContent>

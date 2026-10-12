@@ -18,6 +18,7 @@ import {
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { RoutineCtas } from "./routine-ctas";
+import { t } from "@renderer/lib/i18n";
 
 interface RoutineSheetProps {
   routine: RoutineDefinition | null;
@@ -68,7 +69,7 @@ export function RoutineSheet({
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-b from-transparent to-[var(--popover)]" />
         </div>
         <div className="-mt-6 space-y-4 px-6 pb-6">
-          <DialogHeader className="relative min-w-0 space-y-1.5 text-left">
+          <DialogHeader className="relative min-w-0 space-y-1.5 text-start">
             <p className="text-eyebrow">
               {ROUTINE_SCOPE_LABEL[routine.scope]} · {cadence}
             </p>
@@ -93,12 +94,12 @@ export function RoutineSheet({
                 />
               ) : (
                 <p className="text-meta text-muted-foreground">
-                  Reading your meetings and tasks…
+                  {t("Reading your meetings and tasks…")}
                 </p>
               )
             ) : (
               <>
-                <p className="text-eyebrow mb-2">Sample brief</p>
+                <p className="text-eyebrow mb-2">{t("Sample brief")}</p>
                 <p className="whitespace-pre-wrap text-small leading-[1.6] text-foreground/90">
                   {routine.sampleBrief}
                 </p>
@@ -127,12 +128,12 @@ export function RoutineSheet({
               aria-busy={preview.status === "running"}
             >
               {preview.status === "running"
-                ? "Running…"
+                ? t("Running…")
                 : meetingId
-                  ? "Run on this meeting"
+                  ? t("Run on this meeting")
                   : routine.scope === "week"
-                    ? "Run on this week"
-                    : "Run with my data"}
+                    ? t("Run on this week")
+                    : t("Run with my data")}
             </Button>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   AlertCircleIcon,
@@ -30,7 +31,10 @@ interface SupportRequestsPanelProps {
   surface: string;
 }
 
-export function SupportRequestsPanel({ surface, user }: SupportRequestsPanelProps) {
+export function SupportRequestsPanel({
+  surface,
+  user,
+}: SupportRequestsPanelProps) {
   const [chatState, setChatState] = useState<SupportChatState>("loading");
   const [chatErrorMessage, setChatErrorMessage] = useState<string | null>(null);
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
@@ -43,42 +47,45 @@ export function SupportRequestsPanel({ surface, user }: SupportRequestsPanelProp
     chatState !== "loading" &&
     chatState !== "sending";
 
-  const loadSupportChat = useCallback(async (preferredTicketId?: string | null) => {
-    setChatState("loading");
-    setChatErrorMessage(null);
+  const loadSupportChat = useCallback(
+    async (preferredTicketId?: string | null) => {
+      setChatState("loading");
+      setChatErrorMessage(null);
 
-    const ticketsResult = await fetchPostHogSupportTickets();
-    if (!ticketsResult.ok) {
-      setChatState("error");
-      setChatErrorMessage(
-        "We could not load your support requests. Please try again."
-      );
-      return;
-    }
+      const ticketsResult = await fetchPostHogSupportTickets();
+      if (!ticketsResult.ok) {
+        setChatState("error");
+        setChatErrorMessage(
+          t("We could not load your support requests. Please try again.")
+        );
+        return;
+      }
 
-    setTickets(ticketsResult.tickets);
+      setTickets(ticketsResult.tickets);
 
-    const nextTicketId = preferredTicketId ?? ticketsResult.tickets[0]?.id;
-    setActiveTicketId(nextTicketId ?? null);
+      const nextTicketId = preferredTicketId ?? ticketsResult.tickets[0]?.id;
+      setActiveTicketId(nextTicketId ?? null);
 
-    if (!nextTicketId) {
-      setChatMessages([]);
+      if (!nextTicketId) {
+        setChatMessages([]);
+        setChatState("ready");
+        return;
+      }
+
+      const messagesResult = await fetchPostHogSupportMessages(nextTicketId);
+      if (!messagesResult.ok) {
+        setChatState("error");
+        setChatErrorMessage(
+          t("We could not load this support request. Please try again.")
+        );
+        return;
+      }
+
+      setChatMessages(messagesResult.messages);
       setChatState("ready");
-      return;
-    }
-
-    const messagesResult = await fetchPostHogSupportMessages(nextTicketId);
-    if (!messagesResult.ok) {
-      setChatState("error");
-      setChatErrorMessage(
-        "We could not load this support request. Please try again."
-      );
-      return;
-    }
-
-    setChatMessages(messagesResult.messages);
-    setChatState("ready");
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     trackEvent(HELP_EVENTS.HELP_CONTACT_SUPPORT, {
@@ -135,13 +142,13 @@ export function SupportRequestsPanel({ surface, user }: SupportRequestsPanelProp
 
         {tickets.length > 1 && (
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">Request</p>
+            <p className="text-xs text-muted-foreground">{t("Request")}</p>
             <select
               value={activeTicketId ?? ""}
               onChange={(event) => loadSupportChat(event.target.value)}
               className="h-8 max-w-[240px] rounded-md border border-border bg-background px-2 text-xs"
               disabled={chatState === "loading" || chatState === "sending"}
-              aria-label="Support request"
+              aria-label={t("Support request")}
             >
               {tickets.map((ticket, index) => (
                 <option key={ticket.id} value={ticket.id}>
@@ -155,15 +162,15 @@ export function SupportRequestsPanel({ surface, user }: SupportRequestsPanelProp
         <div className="flex h-[360px] flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-muted/10 p-3">
           {chatState === "loading" ? (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              Loading your requests...
+              {t("Loading your requests...")}
             </div>
           ) : tickets.length === 0 ? (
             <div className="flex h-full items-center justify-center text-center text-sm leading-5 text-muted-foreground">
-              No support requests yet. Send one from the Support page.
+              {t("No support requests yet. Send one from the Support page.")}
             </div>
           ) : chatMessages.length === 0 ? (
             <div className="flex h-full items-center justify-center text-center text-sm leading-5 text-muted-foreground">
-              No messages in this request yet. Add an update below.
+              {t("No messages in this request yet. Add an update below.")}
             </div>
           ) : (
             chatMessages.map((supportMessage) => {
@@ -187,10 +194,12 @@ export function SupportRequestsPanel({ surface, user }: SupportRequestsPanelProp
                   >
                     {!isCustomer && (
                       <p className="mb-1 text-caption font-medium text-muted-foreground">
-                        {supportMessage.authorName || "Collabute support"}
+                        {supportMessage.authorName || t("Collabute support")}
                       </p>
                     )}
-                    <p className="whitespace-pre-wrap">{supportMessage.content}</p>
+                    <p dir="auto" className="whitespace-pre-wrap">
+                      {supportMessage.content}
+                    </p>
                     <p
                       className={cn(
                         "mt-1 text-caption",
@@ -212,7 +221,7 @@ export function SupportRequestsPanel({ surface, user }: SupportRequestsPanelProp
           <Textarea
             value={chatMessage}
             onChange={(event) => setChatMessage(event.target.value)}
-            placeholder="Add an update to your request..."
+            placeholder={t("Add an update to your request...")}
             className="min-h-[76px] resize-none text-sm leading-5"
             disabled={
               chatState === "loading" ||
@@ -231,7 +240,7 @@ export function SupportRequestsPanel({ surface, user }: SupportRequestsPanelProp
             ) : (
               <HugeiconsIcon icon={CustomerSupportIcon} />
             )}
-            Send
+            {t("Send")}
           </Button>
         </div>
       </CardContent>

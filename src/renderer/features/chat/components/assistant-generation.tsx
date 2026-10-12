@@ -14,6 +14,7 @@ import {
   isBrowserRun,
 } from "@renderer/features/chat/lib/artifact-filter";
 import { getHiddenAssistantTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import {
   buildAssistantTimeline,
@@ -84,16 +85,19 @@ function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
     <div className="rounded-[10px] border border-border bg-chat-inset px-3 py-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs leading-4 text-chat-faint">
-          Memory used
+          {t("Memory used")}
         </span>
         <span className="text-xs tabular-nums text-chat-faint">
-          max {summary.memory.maxScore.toFixed(2)}
+          {t("max {score}", { score: summary.memory.maxScore.toFixed(2) })}
         </span>
       </div>
       {memoryItems.length > 0 ? (
         <div className="mt-1.5 space-y-1">
           {memoryItems.map((item) => (
-            <div key={item.id} className="text-xs leading-5 text-muted-foreground">
+            <div
+              key={item.id}
+              className="text-xs leading-5 text-muted-foreground"
+            >
               <span className="font-medium text-foreground/80">
                 {item.source}
               </span>{" "}
@@ -103,17 +107,16 @@ function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
         </div>
       ) : (
         <div className="mt-1.5 text-xs text-chat-faint">
-          No memory evidence matched.
+          {t("No memory evidence matched.")}
         </div>
       )}
       {traces.length > 0 ? (
         <div className="mt-2 space-y-1 border-t border-border pt-2">
           {traces.map((trace) => (
-            <div
-              key={trace.nodeId}
-              className="text-caption text-chat-faint"
-            >
-              <span className="font-medium text-foreground/80">Trace:</span>{" "}
+            <div key={trace.nodeId} className="text-caption text-chat-faint">
+              <span className="font-medium text-foreground/80">
+                {t("Trace:")}
+              </span>{" "}
               {trace.relationPath?.join(" -> ") || trace.nodeId} ·{" "}
               {trace.whySelected}
             </div>
@@ -125,7 +128,7 @@ function RetrievalEvidence({ summary }: { summary?: RetrievalSummaryPayload }) {
 }
 
 function formatChatTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString([], {
+  return new Date(timestamp).toLocaleTimeString(getIntlLocale(), {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -275,15 +278,21 @@ export function AssistantGeneration({
   }, [visibleText]);
 
   return (
-    <div className={cn("min-w-0 w-full", hasConnectCard ? "space-y-6" : "space-y-2")}>
+    <div
+      className={cn(
+        "min-w-0 w-full",
+        hasConnectCard ? "space-y-6" : "space-y-2"
+      )}
+    >
       {toolGroup ? <ToolWorkRow group={toolGroup} /> : null}
-      {showThinking ? <ThinkingShimmer>Thinking</ThinkingShimmer> : null}
+      {showThinking ? <ThinkingShimmer>{t("Thinking")}</ThinkingShimmer> : null}
       {reasoning ? (
         <ThinkingPanel
           reasoning={reasoning}
           active={thinkingActive}
           durationMs={
-            (message.reasoningUpdatedAt ?? 0) - (message.reasoningStartedAt ?? 0)
+            (message.reasoningUpdatedAt ?? 0) -
+            (message.reasoningStartedAt ?? 0)
           }
         />
       ) : null}
@@ -349,19 +358,19 @@ export function AssistantGeneration({
         ) : null}
 
         {showActions ? (
-          <div className="mt-0.5 -ml-1 flex items-center gap-1 opacity-100 transition-opacity duration-150 ease-out sm:opacity-0 sm:group-hover/agentMessage:opacity-100 sm:group-focus-within/agentMessage:opacity-100">
+          <div className="mt-0.5 -ms-1 flex items-center gap-1 opacity-100 transition-opacity duration-150 ease-out sm:opacity-0 sm:group-hover/agentMessage:opacity-100 sm:group-focus-within/agentMessage:opacity-100">
             <button
               type="button"
               onClick={() => void handleCopy()}
               className="grid size-7 cursor-pointer place-items-center rounded-lg text-chat-faint transition-[color,background-color] duration-150 ease-out hover:bg-chat-raised hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              aria-label="Copy message"
+              aria-label={t("Copy message")}
             >
               <HugeiconsIcon icon={Copy01Icon} size={15} />
             </button>
             {copied || typeof message.timestamp === "number" ? (
               <span className="px-1 text-xs tabular-nums leading-4 text-chat-faint">
                 {copied
-                  ? "Copied"
+                  ? t("Copied")
                   : typeof message.timestamp === "number"
                     ? formatChatTime(message.timestamp)
                     : null}
@@ -376,8 +385,13 @@ export function AssistantGeneration({
           role="alert"
           className="flex items-start gap-2 rounded-lg bg-destructive/10 px-2.5 py-2 text-small leading-5 text-foreground"
         >
-          <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-destructive" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{message.error}</span>
+          <span
+            aria-hidden="true"
+            className="mt-[7px] size-1.5 shrink-0 rounded-full bg-destructive"
+          />
+          <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
+            {message.error}
+          </span>
         </p>
       ) : null}
 

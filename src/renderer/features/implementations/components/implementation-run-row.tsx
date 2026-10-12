@@ -1,5 +1,9 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useState, type ReactNode } from "react";
-import type { CodingAgentProvider, ImplementationRunStatus } from "@shared/types";
+import type {
+  CodingAgentProvider,
+  ImplementationRunStatus,
+} from "@shared/types";
 import {
   canReviewImplementationStatus,
   CODING_AGENT_SETUP,
@@ -52,7 +56,7 @@ export function formatPrLinkLabel(
 }
 
 function agentActionLabel(provider: CodingAgentProvider): string {
-  return `Open in ${codingAgentLabel(provider)}`;
+  return t("Open in {app}", { app: codingAgentLabel(provider) });
 }
 
 /** Keeps "Started 4 min ago" and the slow-run note current between polls. */
@@ -181,14 +185,16 @@ export function ImplementationRunRow({
           </span>
         ) : null}
         {onFollowUp ? (
-          <RowAction onClick={onFollowUp}>Follow up</RowAction>
+          <RowAction onClick={onFollowUp}>{t("Follow up")}</RowAction>
         ) : null}
         {openAgent ? (
-          <RowAction onClick={openAgent}>{agentActionLabel(provider)}</RowAction>
+          <RowAction onClick={openAgent}>
+            {agentActionLabel(provider)}
+          </RowAction>
         ) : null}
         {reviewable && onAccept ? (
           <RowAction onClick={onAccept} disabled={busyReview}>
-            Accept
+            {t("Accept")}
           </RowAction>
         ) : reviewable && acceptUnavailableReason ? (
           <span className="text-muted-foreground">
@@ -198,12 +204,12 @@ export function ImplementationRunRow({
         {reviewable && onRequestChanges ? (
           askingForNote ? (
             <QuietInput
-              aria-label="Change request note"
+              aria-label={t("Change request note")}
               value={changeNote}
               onChange={setChangeNote}
               onEnter={() => void submitRequestChanges()}
               disabled={busyReview}
-              placeholder="Note (optional)"
+              placeholder={t("Note (optional)")}
               className="w-40"
             />
           ) : (
@@ -211,7 +217,7 @@ export function ImplementationRunRow({
               onClick={() => setAskingForNote(true)}
               disabled={busyReview}
             >
-              Request changes
+              {t("Request changes")}
             </RowAction>
           )
         ) : null}
@@ -221,10 +227,10 @@ export function ImplementationRunRow({
               onClick={() => void submitRequestChanges()}
               disabled={busyReview}
             >
-              {busyReview ? "Sending…" : "Send"}
+              {busyReview ? t("Sending…") : t("Send")}
             </RowAction>
             <RowAction onClick={closeNote} disabled={busyReview}>
-              Cancel
+              {t("Cancel")}
             </RowAction>
           </>
         ) : null}
@@ -242,13 +248,15 @@ export function ImplementationRunRow({
       <div className="space-y-1">
         <RunRowShell alert>
           <span className="text-destructive">
-            {error?.trim() || "Implementation failed."}
+            {error?.trim() || t("Implementation failed.")}
           </span>
           {onRetry ? (
-            <RowAction onClick={onRetry}>Retry</RowAction>
+            <RowAction onClick={onRetry}>{t("Retry")}</RowAction>
           ) : null}
           {openAgent ? (
-            <RowAction onClick={openAgent}>{agentActionLabel(provider)}</RowAction>
+            <RowAction onClick={openAgent}>
+              {agentActionLabel(provider)}
+            </RowAction>
           ) : null}
         </RunRowShell>
         {hint ? (
@@ -262,11 +270,11 @@ export function ImplementationRunRow({
                   );
                 }}
               >
-                Manage repository access
+                {t("Manage repository access")}
               </RowAction>
             ) : hint.action === "integrations" && onOpenSettings ? (
               <RowAction onClick={() => onOpenSettings(provider)}>
-                Open Settings
+                {t("Open Settings")}
               </RowAction>
             ) : null}
           </p>
@@ -277,10 +285,7 @@ export function ImplementationRunRow({
 
   if (status === "cancelled") {
     return (
-      <p
-        role="status"
-        className="text-meta leading-4 text-muted-foreground"
-      >
+      <p role="status" className="text-meta leading-4 text-muted-foreground">
         {implementationStatusLabel(status)}
       </p>
     );
@@ -313,11 +318,13 @@ export function ImplementationRunRow({
           />
         ) : null}
         {openAgent ? (
-          <RowAction onClick={openAgent}>{agentActionLabel(provider)}</RowAction>
+          <RowAction onClick={openAgent}>
+            {agentActionLabel(provider)}
+          </RowAction>
         ) : null}
         {onCancel ? (
           <RowAction onClick={onCancel} disabled={busyCancel}>
-            {busyCancel ? "Stopping…" : "Stop agent"}
+            {busyCancel ? t("Stopping…") : t("Stop agent")}
           </RowAction>
         ) : null}
       </RunRowShell>

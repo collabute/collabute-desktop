@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
@@ -95,8 +96,8 @@ export function FeatureIntroModal({
           {intro.description}
         </DialogDescription>
 
-        <div className="flex h-full min-h-0 w-[38%] flex-col px-8 pb-6 pt-9 text-left">
-          <p className="text-eyebrow">What’s new</p>
+        <div className="flex h-full min-h-0 w-[38%] flex-col px-8 pb-6 pt-9 text-start">
+          <p className="text-eyebrow">{t("What’s new")}</p>
           <h2 className="mt-4 font-display text-[30px] leading-[1.08] tracking-[-0.025em] text-foreground">
             {intro.title}
           </h2>
@@ -104,7 +105,7 @@ export function FeatureIntroModal({
             {intro.description}
           </p>
 
-          <div className="mt-6 min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="mt-6 min-h-0 flex-1 overflow-y-auto pe-1">
             <FeatureIntroRail
               intro={intro}
               slideIndex={slideIndex}
@@ -118,21 +119,21 @@ export function FeatureIntroModal({
               onClick={handleDismiss}
               className="ui-focus-target h-9 rounded-full px-3.5 text-small text-muted-foreground transition-colors hover:text-foreground"
             >
-              Maybe later
+              {t("Maybe later")}
             </button>
             <button
               type="button"
               onClick={handlePrimary}
               className="ui-focus-target h-9 rounded-full bg-primary px-4 text-small font-medium text-primary-foreground transition-opacity hover:opacity-90"
             >
-              {isLastSlide ? "Got it" : "Next"}
+              {isLastSlide ? t("Got it") : t("Next")}
             </button>
           </div>
         </div>
 
         {/* Illustrations are baked on light paper, so they sit as a framed
             card on a muted panel that works in Night and Paper alike. */}
-        <div className="relative flex min-w-0 flex-1 flex-col border-l border-border bg-muted/60 px-8 pb-12 pt-10">
+        <div className="relative flex min-w-0 flex-1 flex-col border-s border-border bg-muted/60 px-8 pb-12 pt-10">
           <div className="flex min-h-0 flex-1 items-center justify-center">
             {imageSrc ? (
               <img
@@ -142,13 +143,13 @@ export function FeatureIntroModal({
               />
             ) : (
               <div className="text-sm text-muted-foreground">
-                Illustration coming soon
+                {t("Illustration coming soon")}
               </div>
             )}
           </div>
 
           {slideCount > 1 ? (
-            <div className="absolute bottom-5 left-0 right-0 flex items-center justify-center gap-1.5">
+            <div className="absolute bottom-5 start-0 end-0 flex items-center justify-center gap-1.5">
               {Array.from({ length: slideCount }, (_, index) => (
                 <button
                   key={index}
@@ -234,7 +235,7 @@ function FeatureIntroRail({
               onClick={() => onSelectSlide(index)}
               aria-current={isActive ? "step" : undefined}
               className={cn(
-                "ui-focus-target flex w-full gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors",
+                "ui-focus-target flex w-full gap-3 rounded-[14px] px-3 py-2.5 text-start transition-colors",
                 isActive ? "bg-foreground/[0.07]" : "hover:bg-foreground/[0.04]"
               )}
             >

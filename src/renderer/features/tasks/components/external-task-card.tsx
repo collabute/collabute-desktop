@@ -8,6 +8,11 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
+import {
+  formatTaskRelativeTime as formatRelativeTime,
+  getTaskPriorityLabel,
+} from "@renderer/features/tasks/lib/task-labels";
 import { AVATAR_TINT_INK, avatarTint } from "@renderer/lib/ui/avatar-tint";
 import {
   Avatar,
@@ -70,21 +75,6 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  return `${diffDays}d ago`;
-}
-
 function normalizeDescription(
   value: string | null | undefined
 ): string | undefined {
@@ -129,7 +119,7 @@ export function ExternalTaskCard({
           <span>{task.externalKey}</span>
         </SuggestionBadge>
         <span className="pointer-events-none absolute top-full left-1/2 z-50 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded border border-border bg-popover px-2 py-1 text-caption font-medium text-popover-foreground opacity-0 shadow-lg transition-opacity group-hover/ai-tooltip:opacity-100">
-          Assigned with AI
+          {t("Assigned with AI")}
         </span>
       </span>
     ) : (
@@ -146,12 +136,12 @@ export function ExternalTaskCard({
         key="priority"
         tone={getSuggestionPriorityTone(task.priority)}
       >
-        {task.priority}
+        {getTaskPriorityLabel(task.priority)}
       </SuggestionBadge>
     ) : null,
     task.projectName ? (
       <SuggestionBadge key="project" tone="muted">
-        {task.projectName}
+        <bdi>{task.projectName}</bdi>
       </SuggestionBadge>
     ) : null,
   ].filter(Boolean);
@@ -182,12 +172,14 @@ export function ExternalTaskCard({
     const message =
       result.error instanceof Error
         ? result.error.message
-        : "Auto-assign failed";
+        : t("Auto-assign failed");
 
     if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
       trackEvent(LINEAR_EVENTS.AUTO_ASSIGN_RECONNECT_REQUIRED, {});
       setAssignError({
-        message: "Linear access expired. Reconnect Linear to use auto-assign.",
+        message: t(
+          "Linear access expired. Reconnect Linear to use auto-assign."
+        ),
         canOpenIntegrations: true,
       });
       return;
@@ -195,7 +187,7 @@ export function ExternalTaskCard({
 
     if (message.includes(JIRA_RECONNECT_ERROR_CODE)) {
       setAssignError({
-        message: "Jira access expired. Reconnect Jira to use auto-assign.",
+        message: t("Jira access expired. Reconnect Jira to use auto-assign."),
         canOpenIntegrations: true,
       });
       return;
@@ -204,7 +196,7 @@ export function ExternalTaskCard({
     if (message.includes(LINEAR_AGENT_INSTALL_ERROR_CODE)) {
       trackEvent(LINEAR_EVENTS.AUTO_ASSIGN_AGENT_INSTALL_REQUIRED, {});
       setAssignError({
-        message: "Linear agent is required. Ask your admin to enable it.",
+        message: t("Linear agent is required. Ask your admin to enable it."),
         canOpenIntegrations: true,
       });
       return;
@@ -243,9 +235,12 @@ export function ExternalTaskCard({
       )}
     >
       <div className="min-w-0 space-y-1.5">
-        <div className="w-full text-left">
+        <div className="w-full text-start">
           <div className="flex items-start justify-between gap-3">
-            <h3 className="min-w-0 flex-1 text-[14px] font-medium leading-5 tracking-[-0.005em] text-foreground">
+            <h3
+              dir="auto"
+              className="min-w-0 flex-1 text-[14px] font-medium leading-5 tracking-[-0.005em] text-foreground"
+            >
               {task.title}
             </h3>
 
@@ -257,14 +252,17 @@ export function ExternalTaskCard({
           </div>
 
           {description ? (
-            <p className="mt-1 line-clamp-1 text-[12.5px] leading-5 text-muted-foreground">
+            <p
+              dir="auto"
+              className="mt-1 line-clamp-1 text-[12.5px] leading-5 text-muted-foreground"
+            >
               {description}
             </p>
           ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-3 text-left text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 text-start text-xs text-muted-foreground">
             {hasAssignee && displayAssigneeName ? (
               <span className="flex min-w-0 items-center gap-1.5">
                 <Avatar size="xs" className="size-5 shrink-0">
@@ -281,7 +279,9 @@ export function ExternalTaskCard({
                     {getInitials(displayAssigneeName)}
                   </AvatarFallback>
                 </Avatar>
-                <span className="truncate">{displayAssigneeName}</span>
+                <span dir="auto" className="truncate">
+                  {displayAssigneeName}
+                </span>
               </span>
             ) : (
               <span className="flex items-center gap-1.5 text-muted-foreground/80">
@@ -298,7 +298,7 @@ export function ExternalTaskCard({
                     className="shrink-0"
                   />
                 )}
-                Unassigned
+                {t("Unassigned")}
               </span>
             )}
             {task.dueDate ? (
@@ -308,17 +308,23 @@ export function ExternalTaskCard({
                   size={11}
                   className="text-muted-foreground"
                 />
-                Due{" "}
-                {new Date(task.dueDate).toLocaleDateString([], {
-                  month: "short",
-                  day: "numeric",
+                {t("Due {date}", {
+                  date: new Date(task.dueDate).toLocaleDateString(
+                    getIntlLocale(),
+                    { month: "short", day: "numeric" }
+                  ),
                 })}
               </span>
             ) : null}
             {activityTimestamp ? (
               <span>
-                {isNativeTask ? "Updated" : "Synced"}{" "}
-                {formatRelativeTime(activityTimestamp)}
+                {isNativeTask
+                  ? t("Updated {time}", {
+                      time: formatRelativeTime(activityTimestamp),
+                    })
+                  : t("Synced {time}", {
+                      time: formatRelativeTime(activityTimestamp),
+                    })}
               </span>
             ) : null}
           </div>
@@ -335,7 +341,7 @@ export function ExternalTaskCard({
                 className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
               >
                 <HugeiconsIcon icon={Link01Icon} size={12} />
-                Open
+                {t("Open")}
               </button>
             ) : null}
             {showAutoAssignButton ? (
@@ -346,7 +352,7 @@ export function ExternalTaskCard({
                 className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium text-lavender transition-colors hover:bg-accent/10 disabled:opacity-60"
               >
                 <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
-                {isFetching ? "Finding someone…" : "Auto assign"}
+                {isFetching ? t("Finding someone…") : t("Auto assign")}
               </button>
             ) : null}
           </div>
@@ -379,10 +385,10 @@ export function ExternalTaskCard({
           {assignError.canOpenIntegrations ? (
             <button
               type="button"
-              className="ml-2 font-medium underline underline-offset-2 hover:no-underline"
+              className="ms-2 font-medium underline underline-offset-2 hover:no-underline"
               onClick={() => onSettingsClick?.("integrations")}
             >
-              Open connectors
+              {t("Open connectors")}
             </button>
           ) : null}
         </InlineNotice>

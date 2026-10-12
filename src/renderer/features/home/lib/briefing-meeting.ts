@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import type { MeetingStatus } from "@shared/types";
 
 export type BriefingMeetingProvider =
@@ -74,21 +75,21 @@ export function getBriefingMeetingMeta(
   if (meeting.kind === "completed") {
     switch (meeting.status) {
       case "PROCESSING":
-        return "Processing";
+        return t("Processing");
       case "TRANSCRIPT_READY":
-        return "Transcript ready";
+        return t("Transcript ready");
       case "FAILED":
-        return "Processing failed";
+        return t("Processing failed");
       default:
-        return "Completed";
+        return t("Completed");
     }
   }
 
-  if (!meeting.startTime) return "Upcoming";
+  if (!meeting.startTime) return t("Upcoming");
   const start = new Date(meeting.startTime);
-  if (Number.isNaN(start.getTime())) return "Upcoming";
+  if (Number.isNaN(start.getTime())) return t("Upcoming");
 
-  const time = start.toLocaleTimeString("en-US", {
+  const time = start.toLocaleTimeString(getIntlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   });
@@ -104,9 +105,9 @@ export function getBriefingMeetingMeta(
   ).getTime();
   const daysFromNow = Math.round((startDay - currentDay) / 86_400_000);
 
-  if (daysFromNow === 0) return `Today · ${time}`;
-  if (daysFromNow === 1) return `Tomorrow · ${time}`;
+  if (daysFromNow === 0) return t("Today · {time}", { time });
+  if (daysFromNow === 1) return t("Tomorrow · {time}", { time });
 
-  const day = start.toLocaleDateString("en-US", { weekday: "short" });
-  return `${day} · ${time}`;
+  const day = start.toLocaleDateString(getIntlLocale(), { weekday: "short" });
+  return t("{day} · {time}", { day, time });
 }

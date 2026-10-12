@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { ActionStateCard } from "./action-card-states";
 import { calendarHeader } from "./calendar-event-success-card";
 
@@ -15,8 +16,8 @@ export function CalendarEventCancelledCard({
       header={calendarHeader(provider, action)}
       state="cancelled"
       title={title}
-      message="Event creation cancelled"
-      detail="No changes were made."
+      message={t("Event creation cancelled")}
+      detail={t("No changes were made.")}
     />
   );
 }

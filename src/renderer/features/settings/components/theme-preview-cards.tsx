@@ -1,5 +1,6 @@
 import type { ThemeMode } from "@renderer/lib/theme/theme-provider";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 
 /**
  * Night, Paper and Match system as small pictures of the app, so the choice
@@ -37,10 +38,10 @@ function Greeting({
         style={{ background: palette.card, color: palette.ink }}
       >
         <p className="font-display text-[17px] leading-[1.05] tracking-[-0.02em]">
-          Good morning.
+          {t("Good morning.")}
         </p>
         <p className="font-display text-[15px] italic leading-[1.1]">
-          Here’s what moved.
+          {t("Here’s what moved.")}
         </p>
         <span
           className="mt-3 block h-[5px] w-[78%] rounded-full"
@@ -88,7 +89,7 @@ export function ThemePreviewCards({
   return (
     <div
       role="radiogroup"
-      aria-label="Theme"
+      aria-label={t("Theme")}
       className="grid grid-cols-1 gap-3 sm:grid-cols-3"
     >
       {choices.map((choice) => {
@@ -101,7 +102,7 @@ export function ThemePreviewCards({
             aria-checked={selected}
             onClick={() => onChange(choice.id)}
             className={cn(
-              "group overflow-hidden rounded-[16px] border text-left transition-[border-color,box-shadow]",
+              "group overflow-hidden rounded-[16px] border text-start transition-[border-color,box-shadow]",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
               selected
                 ? "border-lavender/70 shadow-[0_0_0_3px_color-mix(in_srgb,var(--lavender)_18%,transparent)]"
@@ -128,7 +129,7 @@ export function ThemePreviewCards({
               </span>
               {selected ? (
                 <span className="rounded-full bg-lavender/15 px-2 py-0.5 text-micro font-semibold uppercase tracking-[0.12em] text-lavender">
-                  On
+                  {t("On")}
                 </span>
               ) : null}
             </div>

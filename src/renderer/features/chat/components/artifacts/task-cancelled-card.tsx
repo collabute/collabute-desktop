@@ -1,10 +1,11 @@
+import { t } from "@renderer/lib/i18n";
 import { ActionStateCard, type ActionHeaderInfo } from "./action-card-states";
 
 export function TaskCancelledCard({
-  header = { provider: "linear", verb: "Task", target: "Linear" },
+  header = { provider: "linear", verb: t("Task"), target: "Linear" },
   title,
-  message = "Task creation cancelled",
-  detail = "No changes were made.",
+  message = t("Task creation cancelled"),
+  detail = t("No changes were made."),
 }: {
   header?: ActionHeaderInfo;
   title?: string;

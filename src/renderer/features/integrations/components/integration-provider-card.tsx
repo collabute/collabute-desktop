@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowUp01Icon,
@@ -31,10 +32,10 @@ export function IntegrationProviderCard({
   const detailLine = (() => {
     if (status.kind === "connected") return subtitle ?? description;
     if (status.kind === "needs_setup") {
-      return subtitle ?? status.label ?? "Setup required";
+      return subtitle ?? status.label ?? t("Setup required");
     }
     if (status.kind === "needs_reauth") {
-      return status.label ?? "Reconnect to restore access";
+      return status.label ?? t("Reconnect to restore access");
     }
     if (status.kind === "disabled") {
       return status.onUpgrade ? description : status.reason;
@@ -96,15 +97,15 @@ export function IntegrationProviderCard({
             />
             <IntegrationSettingsIconButton
               onClick={handleSettingsClick}
-              aria-label={`${name} settings`}
+              aria-label={t("{name} settings", { name })}
             />
           </>
         ) : status.kind === "needs_setup" ? (
           <>
             <span className="text-caption font-medium text-[var(--tone-sand)] transition-opacity group-hover/card:opacity-0 group-focus-within/card:opacity-0">
-              Setup
+              {t("Setup")}
             </span>
-            <div className="absolute inset-y-0 right-0 flex items-center gap-1.5 opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
+            <div className="absolute inset-y-0 end-0 flex items-center gap-1.5 opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
               <Button
                 type="button"
                 variant="outline"
@@ -115,20 +116,20 @@ export function IntegrationProviderCard({
                 }}
                 className="h-7 rounded-full text-caption"
               >
-                Setup
+                {t("Setup")}
               </Button>
               <IntegrationSettingsIconButton
                 onClick={handleSettingsClick}
-                aria-label={`${name} settings`}
+                aria-label={t("{name} settings", { name })}
               />
             </div>
           </>
         ) : status.kind === "needs_reauth" ? (
           <>
             <span className="text-caption font-medium text-[var(--tone-sand)] transition-opacity group-hover/card:opacity-0 group-focus-within/card:opacity-0">
-              {status.actionLabel ?? "Reconnect"}
+              {status.actionLabel ?? t("Reconnect")}
             </span>
-            <div className="absolute inset-y-0 right-0 flex items-center gap-1.5 opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
+            <div className="absolute inset-y-0 end-0 flex items-center gap-1.5 opacity-0 transition-opacity group-hover/card:opacity-100 group-focus-within/card:opacity-100">
               <Button
                 type="button"
                 variant="outline"
@@ -139,11 +140,11 @@ export function IntegrationProviderCard({
                 }}
                 className="h-7 rounded-full text-caption"
               >
-                {status.actionLabel ?? "Reconnect"}
+                {status.actionLabel ?? t("Reconnect")}
               </Button>
               <IntegrationSettingsIconButton
                 onClick={handleSettingsClick}
-                aria-label={`${name} settings`}
+                aria-label={t("{name} settings", { name })}
               />
             </div>
           </>
@@ -157,7 +158,7 @@ export function IntegrationProviderCard({
               className="h-7 gap-1 rounded-full text-caption font-medium"
             >
               <HugeiconsIcon icon={ArrowUp01Icon} className="h-3 w-3" />
-              Upgrade
+              {t("Upgrade")}
             </Button>
           ) : (
             <HugeiconsIcon
@@ -175,7 +176,7 @@ export function IntegrationProviderCard({
             onClick={onConnect}
             className="h-7 rounded-full px-3 text-caption font-medium"
           >
-            Connect
+            {t("Connect")}
           </Button>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type {
   DetectedAction,
   DetectedActionDispatchResponse,
@@ -6,12 +7,12 @@ import type {
 const SUCCESS_LABEL: Partial<
   Record<DetectedAction["proposal"]["kind"], string>
 > = {
-  CREATE_TASK: "Task created",
-  SEND_MESSAGE: "Message sent",
-  LOG_DECISION: "Decision logged",
-  SAVE_NOTE: "Note saved",
-  CREATE_SCHEDULE: "Routine started",
-  CREATE_CALENDAR_EVENT: "Event scheduled",
+  CREATE_TASK: t("Task created"),
+  SEND_MESSAGE: t("Message sent"),
+  LOG_DECISION: t("Decision logged"),
+  SAVE_NOTE: t("Note saved"),
+  CREATE_SCHEDULE: t("Routine started"),
+  CREATE_CALENDAR_EVENT: t("Event scheduled"),
 };
 
 export function meetingActionSuccessLabel(
@@ -38,7 +39,7 @@ export function notifyDispatchResult(
   if (!result.success) {
     return {
       tone: "error",
-      message: result.error?.trim() || "Couldn't complete the action",
+      message: result.error?.trim() || t("Couldn't complete the action"),
     };
   }
   if (result.chatPrompt) {

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -49,7 +50,7 @@ export function DeleteFolderDialog({
       onDeleted?.(folder);
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Couldn't delete the folder"
+        error instanceof Error ? error.message : t("Couldn't delete the folder")
       );
     }
   };
@@ -63,15 +64,16 @@ export function DeleteFolderDialog({
           cancelButtonRef.current?.focus();
         }}
       >
-        <DialogHeader className="pr-6">
+        <DialogHeader className="pe-6">
           <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <HugeiconsIcon icon={Delete02Icon} className="h-4 w-4" />
           </div>
-          <DialogTitle>Delete folder?</DialogTitle>
+          <DialogTitle>{t("Delete folder?")}</DialogTitle>
           <DialogDescription className="leading-relaxed">
-            <span className="font-medium text-foreground">{folder?.name}</span>{" "}
-            will be removed. The meetings, tasks, and events in it stay where
-            they are.
+            {t(
+              "{name} will be removed. The meetings, tasks, and events in it stay where they are.",
+              { name: folder?.name ?? "" }
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -89,7 +91,7 @@ export function DeleteFolderDialog({
             onClick={() => onOpenChange(false)}
             disabled={deleteFolder.isPending}
           >
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             type="button"
@@ -99,10 +101,10 @@ export function DeleteFolderDialog({
             aria-busy={deleteFolder.isPending}
           >
             {deleteFolder.isPending
-              ? "Deleting…"
+              ? t("Deleting…")
               : errorMessage
-                ? "Try again"
-                : "Delete folder"}
+                ? t("Try again")
+                : t("Delete folder")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -9,6 +9,7 @@ import type {
   NotionPagePreviewArtifactData,
   TaskPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
+import { t } from "@renderer/lib/i18n";
 import { getReviewArtifactPresentation } from "./action-tray-display";
 
 export interface ChatActionOption {
@@ -124,7 +125,7 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       expiresAt: data.expiresAt,
       sourceTool: data.originTool ?? artifact.toolName,
       options: data.options ?? [],
-      submitLabel: "Continue",
+      submitLabel: t("Continue"),
     };
   }
 
@@ -143,19 +144,19 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return {
       kind: "review_artifact",
       pendingId: taskData.pendingId,
-      title: presentation?.title ?? "Untitled task",
+      title: presentation?.title ?? t("Untitled task"),
       description: presentation?.description,
       badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel:
         taskData.action === "create"
-          ? "Create task"
+          ? t("Create task")
           : taskData.action === "assign"
-            ? "Approve assignment"
-            : "Approve changes",
-      cancelLabel: "Cancel",
-      reviewLabel: "Review details",
+            ? t("Approve assignment")
+            : t("Approve changes"),
+      cancelLabel: t("Cancel"),
+      reviewLabel: t("Review details"),
     };
   }
 
@@ -174,15 +175,16 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return {
       kind: "review_artifact",
       pendingId: bulkData.pendingId,
-      title: presentation?.title ?? `${bulkData.count} tasks`,
+      title:
+        presentation?.title ?? t("{count} tasks", { count: bulkData.count }),
       description: presentation?.description,
       badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel:
-        bulkData.action === "update" ? "Approve updates" : "Create all",
-      cancelLabel: "Cancel",
-      reviewLabel: "Review details",
+        bulkData.action === "update" ? t("Approve updates") : t("Create all"),
+      cancelLabel: t("Cancel"),
+      reviewLabel: t("Review details"),
     };
   }
 
@@ -201,15 +203,17 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return {
       kind: "review_artifact",
       pendingId: calendarData.pendingId,
-      title: presentation?.title ?? "Untitled event",
+      title: presentation?.title ?? t("Untitled event"),
       description: presentation?.description,
       badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel:
-        calendarData.action === "update" ? "Approve update" : "Create event",
-      cancelLabel: "Cancel",
-      reviewLabel: "Review details",
+        calendarData.action === "update"
+          ? t("Approve update")
+          : t("Create event"),
+      cancelLabel: t("Cancel"),
+      reviewLabel: t("Review details"),
     };
   }
 
@@ -224,14 +228,14 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return {
       kind: "review_artifact",
       pendingId: scheduleData.pendingId,
-      title: presentation?.title ?? "Untitled routine",
+      title: presentation?.title ?? t("Untitled routine"),
       description: presentation?.description,
       badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
-      approveLabel: "Start routine",
-      cancelLabel: "Cancel",
-      reviewLabel: "Review details",
+      approveLabel: t("Start routine"),
+      cancelLabel: t("Cancel"),
+      reviewLabel: t("Review details"),
     };
   }
 
@@ -250,14 +254,14 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return {
       kind: "review_artifact",
       pendingId: emailData.pendingId,
-      title: presentation?.title ?? "Untitled email",
+      title: presentation?.title ?? t("Untitled email"),
       description: presentation?.description,
       badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
-      approveLabel: "Send email",
-      cancelLabel: "Cancel",
-      reviewLabel: "Review details",
+      approveLabel: t("Send email"),
+      cancelLabel: t("Cancel"),
+      reviewLabel: t("Review details"),
     };
   }
 
@@ -278,20 +282,20 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     return {
       kind: "review_artifact",
       pendingId: notionData.pendingId,
-      title: presentation?.title ?? "Untitled page",
+      title: presentation?.title ?? t("Untitled page"),
       description: presentation?.description,
       badge: presentation?.badge,
       sourceTool: artifact.toolName,
       artifact,
       approveLabel: isCreate
         ? isRow
-          ? "Add row"
-          : "Create page"
+          ? t("Add row")
+          : t("Create page")
         : notionData.action === "append"
-          ? "Append content"
-          : "Update properties",
-      cancelLabel: "Cancel",
-      reviewLabel: "Review details",
+          ? t("Append content")
+          : t("Update properties"),
+      cancelLabel: t("Cancel"),
+      reviewLabel: t("Review details"),
     };
   }
 
@@ -310,14 +314,14 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     const action = brainData.action ?? "ingest";
     const title =
       action === "remove"
-        ? "Remove source from the company brain?"
+        ? t("Remove source from the company brain?")
         : action === "correct"
-          ? "Apply this company brain correction?"
-          : "Add this source to the company brain?";
+          ? t("Apply this company brain correction?")
+          : t("Add this source to the company brain?");
     const sourceTitle =
       brainData.source?.title ??
       brainData.proposed?.title ??
-      "Review the organization-wide memory change before continuing.";
+      t("Review the organization-wide memory change before continuing.");
 
     return {
       kind: "confirm",
@@ -327,11 +331,11 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       sourceTool: artifact.toolName,
       confirmLabel:
         action === "remove"
-          ? "Remove source"
+          ? t("Remove source")
           : action === "correct"
-            ? "Apply correction"
-            : "Add source",
-      cancelLabel: "Cancel",
+            ? t("Apply correction")
+            : t("Add source"),
+      cancelLabel: t("Cancel"),
       tone:
         action === "remove" || brainData.destructive ? "warning" : "default",
     };
@@ -387,8 +391,9 @@ export function getPendingChatActions(
     for (const artifact of message.artifacts) {
       const action = toChatAction(artifact);
       if (!action || seen.has(action.pendingId)) continue;
-      const state = (artifact.data as { confirmationState?: string } | undefined)
-        ?.confirmationState;
+      const state = (
+        artifact.data as { confirmationState?: string } | undefined
+      )?.confirmationState;
       if (state && state !== "pending") continue;
       seen.add(action.pendingId);
       actions.push(action);

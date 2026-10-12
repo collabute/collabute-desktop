@@ -20,6 +20,11 @@ import {
   applyInitialTheme,
   ThemeProvider,
 } from "@renderer/lib/theme/theme-provider";
+import {
+  applyInitialLanguage,
+  syncLanguageWithMain,
+  t,
+} from "@renderer/lib/i18n";
 import { NetworkOfflineError } from "@renderer/lib/api";
 import { QUERY_CACHE_STORAGE_KEY } from "@renderer/lib/cache-keys";
 import "streamdown/styles.css";
@@ -82,7 +87,7 @@ class RootErrorBoundary extends Component<
           }}
         >
           <h1 style={{ fontSize: "1.125rem", fontWeight: 600, margin: 0 }}>
-            Something went wrong
+            {t("Something went wrong")}
           </h1>
           <p
             style={{
@@ -92,6 +97,7 @@ class RootErrorBoundary extends Component<
               color: "var(--muted-foreground, #b3aba0)",
               margin: 0,
             }}
+            dir="auto"
           >
             {this.state.error.message}
           </p>
@@ -109,7 +115,7 @@ class RootErrorBoundary extends Component<
               cursor: "pointer",
             }}
           >
-            Reload app
+            {t("Reload app")}
           </button>
         </div>
       );
@@ -164,6 +170,10 @@ try {
   applyInitialTheme();
 } catch (e) {
   console.warn("[bootstrap] Theme init failed:", e);
+}
+applyInitialLanguage();
+if (!isOverlayMode) {
+  void syncLanguageWithMain();
 }
 if (!isOverlayMode) {
   try {

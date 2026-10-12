@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LinerIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
@@ -36,8 +37,10 @@ function TurnOffRow({
   return (
     <SettingsCard>
       <SettingsRow
-        title="Turn off your sidekick"
-        description="It stops texting right away. You can set it up again anytime."
+        title={t("Turn off your sidekick")}
+        description={t(
+          "It stops texting right away. You can set it up again anytime."
+        )}
         control={
           <Button
             type="button"
@@ -47,7 +50,7 @@ function TurnOffRow({
             onClick={onTurnOff}
             disabled={isPending}
           >
-            {isPending ? "Turning off…" : "Turn off"}
+            {isPending ? t("Turning off…") : t("Turn off")}
           </Button>
         }
       />
@@ -119,7 +122,7 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
     updateSettings.mutate(updates, {
       onError: (err) =>
         setActionError(
-          err instanceof Error ? err.message : "Couldn't save — try again"
+          err instanceof Error ? err.message : t("Couldn't save — try again")
         ),
     });
   };
@@ -132,17 +135,19 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
         setActionError(
           err instanceof Error
             ? err.message
-            : "Couldn't turn off your sidekick — try again"
+            : t("Couldn't turn off your sidekick — try again")
         ),
     });
   };
 
   if (statusGate) {
     return (
-      <SettingsSection label="Your sidekick">
+      <SettingsSection label={t("Your sidekick")}>
         <SettingsRow
-          title="Sidekick is on paid plans"
-          description="Upgrade your workspace to text with your meeting sidekick over iMessage."
+          title={t("Sidekick is on paid plans")}
+          description={t(
+            "Upgrade your workspace to text with your meeting sidekick over iMessage."
+          )}
           control={
             <Button
               type="button"
@@ -150,7 +155,7 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
               className="rounded-full"
               onClick={() => openPaywall({ ...statusGate, source: "sidekick" })}
             >
-              View plans
+              {t("View plans")}
             </Button>
           }
         />
@@ -160,10 +165,10 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
 
   if (statusError && !status) {
     return (
-      <SettingsSection label="Your sidekick">
+      <SettingsSection label={t("Your sidekick")}>
         <SettingsRow
-          title="Couldn’t check on your sidekick"
-          description="It may still be running. Try again in a moment."
+          title={t("Couldn’t check on your sidekick")}
+          description={t("It may still be running. Try again in a moment.")}
           control={
             <Button
               type="button"
@@ -172,7 +177,7 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
               className="rounded-full"
               onClick={() => void refetchStatus()}
             >
-              Try again
+              {t("Try again")}
             </Button>
           }
         />
@@ -184,14 +189,13 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
     return (
       <div className="flex items-center gap-2 py-4 text-muted-foreground">
         <HugeiconsIcon icon={LinerIcon} className="shrink-0 animate-spin" />
-        <span className="text-sm">Checking on your sidekick…</span>
+        <span className="text-sm">{t("Checking on your sidekick…")}</span>
       </div>
     );
   }
 
   return (
     <div className="space-y-10">
-
       {actionError ? (
         <InlineNotice tone="error">{actionError}</InlineNotice>
       ) : null}
@@ -199,37 +203,37 @@ export function SidekickView({ user }: { user: AuthUser | null }) {
         <InlineNotice tone="error">{setup.error}</InlineNotice>
       ) : null}
 
-      <SettingsSection label="Your sidekick" bare>
-      {phase === "not_set_up" ? (
-        <SidekickPitch
-          onSetUp={setup.generate}
-          isSettingUp={setup.isGenerating}
-        />
-      ) : null}
+      <SettingsSection label={t("Your sidekick")} bare>
+        {phase === "not_set_up" ? (
+          <SidekickPitch
+            onSetUp={setup.generate}
+            isSettingUp={setup.isGenerating}
+          />
+        ) : null}
 
-      {phase === "waiting_for_text" ? (
-        <SidekickSetupCard
-          setup={setup.setup}
-          isExpired={setup.isExpired}
-          secondsRemaining={setup.secondsRemaining}
-          onGenerate={setup.generate}
-          isGenerating={setup.isGenerating}
-          onCancelSetup={handleTurnOff}
-          isCancelling={disableAgent.isPending}
-        />
-      ) : null}
+        {phase === "waiting_for_text" ? (
+          <SidekickSetupCard
+            setup={setup.setup}
+            isExpired={setup.isExpired}
+            secondsRemaining={setup.secondsRemaining}
+            onGenerate={setup.generate}
+            isGenerating={setup.isGenerating}
+            onCancelSetup={handleTurnOff}
+            isCancelling={disableAgent.isPending}
+          />
+        ) : null}
 
-      {phase === "needs_attention" ? (
-        <SidekickNeedsAttention
-          status={status}
-          onReconnect={setup.generate}
-          isReconnecting={setup.isGenerating}
-        />
-      ) : null}
+        {phase === "needs_attention" ? (
+          <SidekickNeedsAttention
+            status={status}
+            onReconnect={setup.generate}
+            isReconnecting={setup.isGenerating}
+          />
+        ) : null}
 
-      {phase === "active" ? (
-        <SidekickStatusHero status={status} justConnected={justConnected} />
-      ) : null}
+        {phase === "active" ? (
+          <SidekickStatusHero status={status} justConnected={justConnected} />
+        ) : null}
       </SettingsSection>
 
       {phase === "active" || phase === "needs_attention" ? (

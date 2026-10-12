@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
@@ -35,8 +36,8 @@ function getConnectionError(result: unknown, fallback: string): string | null {
 function isPendingConnection(result: unknown): boolean {
   return Boolean(
     result &&
-      typeof result === "object" &&
-      (result as Record<string, unknown>).pending === true
+    typeof result === "object" &&
+    (result as Record<string, unknown>).pending === true
   );
 }
 
@@ -47,7 +48,7 @@ function waitForPendingConnection(
     const timeout = window.setTimeout(() => {
       cleanup();
       reject(
-        new Error("Connection timed out. Finish connecting, then try again.")
+        new Error(t("Connection timed out. Finish connecting, then try again."))
       );
     }, 120_000);
 
@@ -144,7 +145,9 @@ export function useIntegrationConnectAction({
         queryClient.invalidateQueries({ queryKey: ["github"] }),
         queryClient.invalidateQueries({ queryKey: ["posthog"] }),
         queryClient.invalidateQueries({ queryKey: ["notion"] }),
-        queryClient.invalidateQueries({ queryKey: ["mcp-provider-integrations"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["mcp-provider-integrations"],
+        }),
       ]);
     },
     [queryClient]
@@ -267,7 +270,9 @@ export function useIntegrationConnectAction({
 
         const error = getConnectionError(
           result,
-          `Failed to connect ${data?.integrationName ?? normalizedProvider}`
+          t("Failed to connect {name}", {
+            name: data?.integrationName ?? normalizedProvider,
+          })
         );
         if (error) {
           throw new Error(error);

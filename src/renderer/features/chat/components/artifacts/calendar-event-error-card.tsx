@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { ActionStateCard } from "./action-card-states";
 import { calendarHeader } from "./calendar-event-success-card";
 
@@ -18,8 +19,13 @@ export function CalendarEventErrorCard({
     <ActionStateCard
       header={calendarHeader(provider, action)}
       state="failed"
-      title={title ?? (action === "update" ? "Failed to update event" : "Failed to create event")}
-      message={message ?? "An error occurred. Please try again."}
+      title={
+        title ??
+        (action === "update"
+          ? t("Failed to update event")
+          : t("Failed to create event"))
+      }
+      message={message ?? t("An error occurred. Please try again.")}
     />
   );
 }

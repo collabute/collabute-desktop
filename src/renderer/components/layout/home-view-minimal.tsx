@@ -55,6 +55,7 @@ import {
   FillThisPageChip,
   useFillThisPageAvailable,
 } from "@renderer/features/browser";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
@@ -135,7 +136,7 @@ function getMeetingPrepTime(
 
   if (!event?.startTime) return null;
 
-  return new Date(event.startTime).toLocaleString("en-US", {
+  return new Date(event.startTime).toLocaleString(getIntlLocale(), {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -286,7 +287,7 @@ export const HomeViewMinimal = memo(
     const briefingMeetings = useMemo<BriefingMeetingItem[]>(() => {
       const meetings: BriefingMeetingItem[] = upcomingEvents.map((event) => ({
         id: event.id,
-        title: event.title?.trim() || "Untitled meeting",
+        title: event.title?.trim() || t("Untitled meeting"),
         kind: "upcoming",
         provider: getBriefingMeetingProvider(event.meetingUrl),
         startTime: event.startTime,
@@ -304,7 +305,7 @@ export const HomeViewMinimal = memo(
           title:
             refreshedMeeting?.title?.trim() ||
             lastCompletedMeeting.title?.trim() ||
-            "Untitled meeting",
+            t("Untitled meeting"),
           kind: "completed",
           provider: "calendar",
           startTime:
@@ -361,7 +362,7 @@ export const HomeViewMinimal = memo(
 
     const currentUserProfile = useMemo(() => {
       if (!user) {
-        return { displayName: "User", avatarUrl: null as string | null };
+        return { displayName: t("User"), avatarUrl: null as string | null };
       }
 
       const normalizedEmail = user.email.trim().toLowerCase();
@@ -372,12 +373,12 @@ export const HomeViewMinimal = memo(
         );
 
       const fallbackNameFromEmail =
-        normalizedEmail.split("@")[0]?.trim() || "User";
+        normalizedEmail.split("@")[0]?.trim() || t("User");
       const displayName =
         matchedMember?.name?.trim() ||
         user.name?.trim() ||
         fallbackNameFromEmail ||
-        "User";
+        t("User");
 
       return {
         displayName,
@@ -423,17 +424,21 @@ export const HomeViewMinimal = memo(
 
     const handleSkipConnectFromChat = useCallback(
       async (data: ConnectPromptArtifactData, artifactId: string) => {
-        await onSendMessage(buildSkipContinueMessage(data.integrationName, data.integrationType), undefined, {
-          hidden: true,
-          dismissConnectPromptId: artifactId,
-          providerContext: {
-            ...data.resume?.providerContext,
-            skippedIntegrations: mergeSkippedIntegrations(
-              data.resume?.providerContext?.skippedIntegrations,
-              data
-            ),
-          },
-        });
+        await onSendMessage(
+          buildSkipContinueMessage(data.integrationName, data.integrationType),
+          undefined,
+          {
+            hidden: true,
+            dismissConnectPromptId: artifactId,
+            providerContext: {
+              ...data.resume?.providerContext,
+              skippedIntegrations: mergeSkippedIntegrations(
+                data.resume?.providerContext?.skippedIntegrations,
+                data
+              ),
+            },
+          }
+        );
       },
       [onSendMessage]
     );
@@ -523,7 +528,7 @@ export const HomeViewMinimal = memo(
             error
           );
           setNavigationError(
-            "Could not open meeting details. Please try again."
+            t("Could not open meeting details. Please try again.")
           );
         }
       },
@@ -761,7 +766,7 @@ export const HomeViewMinimal = memo(
             showAttachments={true}
             showCommands={true}
             showSuggestions={true}
-            placeholder="Ask anything"
+            placeholder={t("Ask anything")}
             prefillMessage={prefillMessage}
             prefillNonce={prefillNonce}
             onPrefillApplied={onPrefillApplied}

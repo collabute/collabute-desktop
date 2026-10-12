@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { ArrowDown01Icon, SquareLock02Icon } from "@hugeicons/core-free-icons";
@@ -26,14 +27,14 @@ import {
 } from "../lib/fill-review";
 
 const ACTION_OPTIONS = [
-  { id: "fill", label: "Fill" },
-  { id: "skip", label: "Skip", description: "Leave this field as it is" },
+  { id: "fill", label: t("Fill") },
+  { id: "skip", label: t("Skip"), description: t("Leave this field as it is") },
   {
     id: "ask",
-    label: "Ask me",
-    description: "Collabute asks you for this answer",
+    label: t("Ask me"),
+    description: t("Collabute asks you for this answer"),
   },
-] as const satisfies readonly {
+] satisfies readonly {
   id: FillAction;
   label: string;
   description?: string;
@@ -100,11 +101,11 @@ export function FillReviewPanel({
   return (
     <section
       ref={panelRef}
-      aria-label="Review before Collabute types"
+      aria-label={t("Review before Collabute types")}
       className={cn(
         "flex min-h-0 flex-col bg-card animate-fade-in",
         dock === "right"
-          ? "w-[380px] shrink-0 border-l border-border"
+          ? "w-[380px] shrink-0 border-s border-border"
           : // Bottom dock (narrow pane): up to 60% of the pane; the field
             // list scrolls between a fixed header and footer.
             "max-h-[60%] min-h-[240px] shrink-0 border-t border-border"
@@ -113,12 +114,16 @@ export function FillReviewPanel({
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 px-4 py-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">
-            Review before Collabute types
+            {t("Review before Collabute types")}
           </p>
           <p className="mt-0.5 truncate text-meta text-muted-foreground">
-            {hostLabel(request.url)} · {fieldCount}{" "}
-            {fieldCount === 1 ? "field" : "fields"}
-            {waiting > 0 ? ` · ${waiting} more waiting` : ""}
+            {hostLabel(request.url)} ·{" "}
+            {fieldCount === 1
+              ? t("1 field")
+              : t("{count} fields", { count: fieldCount })}
+            {waiting > 0
+              ? ` · ${t("{count} more waiting", { count: waiting })}`
+              : ""}
           </p>
         </div>
       </header>
@@ -143,16 +148,16 @@ export function FillReviewPanel({
 
       <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
         <span className="hidden text-meta text-muted-foreground sm:inline">
-          You press Submit on the page.
+          {t("You press Submit on the page.")}
         </span>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ms-auto flex items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
             className="rounded-full"
             onClick={() => respond("decline")}
           >
-            Decline
+            {t("Decline")}
           </Button>
           <Button
             size="sm"
@@ -161,9 +166,11 @@ export function FillReviewPanel({
             title={mac ? "⌘↵" : "Ctrl+Enter"}
           >
             {fillCount === 0
-              ? "Continue"
-              : `Fill ${fillCount} ${fillCount === 1 ? "field" : "fields"}`}
-            <kbd className="ml-1 font-sans text-meta opacity-70">
+              ? t("Continue")
+              : fillCount === 1
+                ? t("Fill 1 field")
+                : t("Fill {count} fields", { count: fillCount })}
+            <kbd className="ms-1 font-sans text-meta opacity-70">
               {mac ? "⌘↵" : "Ctrl↵"}
             </kbd>
           </Button>
@@ -198,10 +205,10 @@ function FillReviewRow({
           htmlFor={inputId}
           className="min-w-[12rem] flex-1 pt-1 text-small font-medium leading-snug text-foreground"
         >
-          {field.label || "Untitled field"}
+          <bdi>{field.label || t("Untitled field")}</bdi>
           {field.required ? (
-            <span className="ml-1.5 inline-flex h-[18px] items-center rounded-full bg-warning/13 px-1.5 align-[1px] text-caption font-medium text-warning">
-              Required
+            <span className="ms-1.5 inline-flex h-[18px] items-center rounded-full bg-warning/13 px-1.5 align-[1px] text-caption font-medium text-warning">
+              {t("Required")}
             </span>
           ) : null}
         </label>
@@ -236,7 +243,7 @@ function FillReviewRow({
             Replaces: {replaces}
           </span>
         ) : null}
-        <span className="ml-auto flex shrink-0 items-center gap-2 tabular-nums">
+        <span className="ms-auto flex shrink-0 items-center gap-2 tabular-nums">
           {field.wordLimit != null ? (
             <span
               className={cn(limits.overWords && "font-medium text-destructive")}
@@ -298,9 +305,9 @@ function FieldEditor({
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
-          className="h-8 w-full appearance-none rounded-[var(--radius-control)] border border-input bg-card pl-3 pr-8 text-small text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed"
+          className="h-8 w-full appearance-none rounded-[var(--radius-control)] border border-input bg-card ps-3 pe-8 text-small text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed"
         >
-          {value ? null : <option value="">Choose…</option>}
+          {value ? null : <option value="">{t("Choose…")}</option>}
           {choiceOptions(field, value).map((option) => (
             <option key={option} value={option}>
               {option}
@@ -310,7 +317,7 @@ function FieldEditor({
         <HugeiconsIcon
           icon={ArrowDown01Icon}
           size={14}
-          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute end-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
         />
       </span>
     );
@@ -348,8 +355,8 @@ function RefusedFields({ refused }: { refused: FillReviewRequest["refused"] }) {
       <summary className="flex cursor-pointer list-none items-center gap-2 text-meta text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
         <HugeiconsIcon icon={SquareLock02Icon} size={14} />
         {refused.length === 1
-          ? "1 field you'll fill yourself"
-          : `${refused.length} fields you'll fill yourself`}
+          ? t("1 field you'll fill yourself")
+          : t("{count} fields you'll fill yourself", { count: refused.length })}
         <HugeiconsIcon
           icon={ArrowDown01Icon}
           size={12}
@@ -359,11 +366,11 @@ function RefusedFields({ refused }: { refused: FillReviewRequest["refused"] }) {
       <ul className="mt-2 space-y-1.5">
         {refused.map((item) => (
           <li key={item.ref} className="text-meta leading-snug">
-            <span className="block text-foreground">
-              {item.label || "Untitled field"}
+            <span dir="auto" className="block text-foreground">
+              {item.label || t("Untitled field")}
             </span>
             <span className="block text-muted-foreground">
-              You&apos;ll fill this one — {item.reason}
+              {t("You'll fill this one — {reason}", { reason: item.reason })}
             </span>
           </li>
         ))}

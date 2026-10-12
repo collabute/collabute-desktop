@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { Tabs } from "@renderer/components/ui/tabs";
 import {
   Select,
@@ -133,8 +134,10 @@ export function DocumentsView({
     setUndo(restore ? [] : previous);
     setNotice(
       failures
-        ? `${failures} documents could not be updated. Retry those documents.`
-        : "AI availability updated."
+        ? t("{count} documents could not be updated. Retry those documents.", {
+            count: failures,
+          })
+        : t("AI availability updated.")
     );
     await client.invalidateQueries({ queryKey: documentKeys.all });
     setBusy(false);
@@ -168,15 +171,21 @@ export function DocumentsView({
           <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 px-5 pb-7 pt-10 @[720px]/document-list:px-8 @[720px]/document-list:pt-12">
             <div>
               <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
-                Documents.
+                {t("Documents.")}
                 <em className="block font-light italic">
-                  Everything your AI can read.
+                  {t("Everything your AI can read.")}
                 </em>
               </h1>
               <p className="headline-arrive-sub mt-3 text-[13.5px] text-muted-foreground">
                 {documents.length > 0
-                  ? `${documents.length} ${documents.length === 1 ? "document" : "documents"} · ${availableCount} available to AI`
-                  : "Files you keep here are there in every conversation."}
+                  ? t("{documents} · {available} available to AI", {
+                      documents:
+                        documents.length === 1
+                          ? t("1 document")
+                          : t("{count} documents", { count: documents.length }),
+                      available: availableCount,
+                    })
+                  : t("Files you keep here are there in every conversation.")}
               </p>
             </div>
             {!isEmptyLibrary && (
@@ -187,7 +196,7 @@ export function DocumentsView({
                 onClick={() => picker.current?.click()}
               >
                 <HugeiconsIcon icon={PlusSignIcon} size={14} />
-                Upload files
+                {t("Upload files")}
               </button>
             )}
           </header>
@@ -197,7 +206,7 @@ export function DocumentsView({
             multiple
             accept={capabilities.data?.extensions.join(",")}
             className="hidden"
-            aria-label="Upload documents"
+            aria-label={t("Upload documents")}
             onChange={(event) => {
               uploadFiles(Array.from(event.target.files ?? []));
               event.target.value = "";
@@ -209,19 +218,20 @@ export function DocumentsView({
                 <div className="mb-5 flex items-center justify-between gap-3">
                   <Tabs
                     tabs={[
-                      { id: "all", label: "All documents" },
-                      { id: "mine", label: "Mine" },
-                      { id: "shared", label: "Shared" },
+                      { id: "all", label: t("All documents") },
+                      { id: "mine", label: t("Mine") },
+                      { id: "shared", label: t("Shared") },
                     ]}
                     activeTab={tab}
                     onChange={setTab}
-                    ariaLabel="Document views"
+                    ariaLabel={t("Document views")}
                     variant="pill"
                     showTrack={false}
                   />
                   <span className="hidden font-mono text-caption text-muted-foreground @[480px]/document-list:block">
-                    {visible.length}{" "}
-                    {visible.length === 1 ? "document" : "documents"}
+                    {visible.length === 1
+                      ? t("1 document")
+                      : t("{count} documents", { count: visible.length })}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -234,35 +244,36 @@ export function DocumentsView({
                     onClick={() => setFilter(!filter)}
                   >
                     <HugeiconsIcon icon={SlidersHorizontalIcon} size={13} />
-                    Filters
+                    {t("Filters")}
                     {filterCount > 0 && !filter && (
                       <ChipCount count={filterCount} />
                     )}
                   </button>
                   <DocumentSelect
-                    label="Sort documents"
+                    label={t("Sort documents")}
                     value={sort}
                     onChange={setSort}
                     options={[
-                      ["newest", "Recently added"],
-                      ["updated", "Recently updated"],
-                      ["name", "Name"],
+                      ["newest", t("Recently added")],
+                      ["updated", t("Recently updated")],
+                      ["name", t("Name")],
                     ]}
-                    prefix="Sort"
+                    prefix={t("Sort")}
                   />
                   <ToolbarSearchField
                     value={search}
                     onChange={setSearch}
-                    placeholder="Search documents"
-                    ariaLabel="Search documents"
-                    className="w-full @[560px]/document-list:ml-auto @[560px]/document-list:w-[260px]"
+                    placeholder={t("Search documents")}
+                    ariaLabel={t("Search documents")}
+                    className="w-full @[560px]/document-list:ms-auto @[560px]/document-list:w-[260px]"
                   />
                 </div>
                 {filter && (
                   <div className="flex flex-wrap gap-2">
                     {[
                       {
-                        label: "File type",
+                        label: t("File type"),
+                        allLabel: t("All file types"),
                         value: type,
                         set: setType,
                         options: Array.from(
@@ -274,7 +285,7 @@ export function DocumentsView({
                             : value.includes("wordprocessingml")
                               ? "DOCX"
                               : value === "text/plain"
-                                ? "Text"
+                                ? t("Text")
                                 : value === "text/markdown"
                                   ? "Markdown"
                                   : (value.split("/").pop()?.toUpperCase() ??
@@ -282,7 +293,8 @@ export function DocumentsView({
                         ]),
                       },
                       {
-                        label: "Owner",
+                        label: t("Owner"),
+                        allLabel: t("All owners"),
                         value: owner,
                         set: setOwner,
                         options: Array.from(
@@ -292,14 +304,15 @@ export function DocumentsView({
                         ),
                       },
                       {
-                        label: "AI availability",
+                        label: t("AI availability"),
+                        allLabel: t("All states"),
                         value: availability,
                         set: setAvailability,
                         options: [
-                          ["ready", "Available"],
-                          ["off", "Off"],
-                          ["processing", "Processing"],
-                          ["failed", "Needs attention"],
+                          ["ready", t("Available")],
+                          ["off", t("Off")],
+                          ["processing", t("Processing")],
+                          ["failed", t("Needs attention")],
                         ],
                       },
                     ].map((item) => (
@@ -308,17 +321,7 @@ export function DocumentsView({
                         label={item.label}
                         value={item.value}
                         onChange={item.set}
-                        options={[
-                          [
-                            "",
-                            item.label === "AI availability"
-                              ? "All states"
-                              : item.label === "File type"
-                                ? "All file types"
-                                : "All owners",
-                          ],
-                          ...item.options,
-                        ]}
+                        options={[["", item.allLabel], ...item.options]}
                       />
                     ))}
                     <button
@@ -330,7 +333,7 @@ export function DocumentsView({
                         setAvailability("");
                       }}
                     >
-                      Clear filters
+                      {t("Clear filters")}
                     </button>
                   </div>
                 )}
@@ -344,8 +347,9 @@ export function DocumentsView({
                   className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] border border-border px-4 py-2.5 text-xs text-muted-foreground"
                 >
                   <span className="flex-1">
-                    Uploads are unavailable right now. You can still use saved
-                    documents.
+                    {t(
+                      "Uploads are unavailable right now. You can still use saved documents."
+                    )}
                   </span>
                   <Button
                     size="xs"
@@ -353,7 +357,9 @@ export function DocumentsView({
                     disabled={capabilities.isFetching}
                     onClick={() => void capabilities.refetch()}
                   >
-                    {capabilities.isFetching ? "Checking…" : "Check again"}
+                    {capabilities.isFetching
+                      ? t("Checking…")
+                      : t("Check again")}
                   </Button>
                 </div>
               )}
@@ -367,15 +373,15 @@ export function DocumentsView({
                     disabled={busy}
                     onClick={() => void bulkAvailability(false, true)}
                   >
-                    Undo
+                    {t("Undo")}
                   </button>
                 )}
               </p>
             )}
             {selected.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-accent/30 bg-accent/[0.07] px-3 py-2 text-xs">
-                <span className="mr-auto font-medium text-foreground">
-                  {selected.length} selected
+                <span className="me-auto font-medium text-foreground">
+                  {t("{count} selected", { count: selected.length })}
                 </span>
                 <Button
                   size="sm"
@@ -386,7 +392,7 @@ export function DocumentsView({
                   }
                   onClick={() => onAsk(selected)}
                 >
-                  Ask about selected
+                  {t("Ask about selected")}
                 </Button>
                 {selected.every((doc) => doc.canManage) && (
                   <>
@@ -397,7 +403,7 @@ export function DocumentsView({
                       disabled={busy}
                       onClick={() => void bulkAvailability(true)}
                     >
-                      Enable AI
+                      {t("Enable AI")}
                     </Button>
                     <Button
                       size="sm"
@@ -406,7 +412,7 @@ export function DocumentsView({
                       disabled={busy}
                       onClick={() => void bulkAvailability(false)}
                     >
-                      Turn off AI
+                      {t("Turn off AI")}
                     </Button>
                     <Button
                       size="sm"
@@ -415,7 +421,7 @@ export function DocumentsView({
                       disabled={busy}
                       onClick={() => setDeleting(selected)}
                     >
-                      Delete
+                      {t("Delete")}
                     </Button>
                   </>
                 )}
@@ -425,7 +431,7 @@ export function DocumentsView({
                   className="rounded-full"
                   onClick={() => setSelectedIds([])}
                 >
-                  Clear
+                  {t("Clear")}
                 </Button>
               </div>
             )}
@@ -433,7 +439,7 @@ export function DocumentsView({
           <div className="min-h-0 flex-1 overflow-auto px-5 pb-8 @[720px]/document-list:px-8">
             {query.isPending ? (
               <div
-                aria-label="Loading your documents"
+                aria-label={t("Loading your documents")}
                 className="overflow-hidden rounded-[18px] border border-border bg-card"
               >
                 {[0, 1, 2, 3].map((row) => (
@@ -455,17 +461,17 @@ export function DocumentsView({
                   role="alert"
                   className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground"
                 >
-                  Couldn't load your documents.
+                  {t("Couldn't load your documents.")}
                 </p>
                 <p className="mt-2 text-small text-muted-foreground">
-                  Check your connection, then try again.
+                  {t("Check your connection, then try again.")}
                 </p>
                 <button
                   type="button"
                   className="mt-5 inline-flex h-8 items-center rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
                   onClick={() => void query.refetch()}
                 >
-                  Try again
+                  {t("Try again")}
                 </button>
               </div>
             ) : !visible.length ? (
@@ -495,21 +501,25 @@ export function DocumentsView({
                 ) : null}
                 <h2 className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
                   {documents.length
-                    ? "No matching documents"
+                    ? t("No matching documents")
                     : capabilities.isPending
-                      ? "Getting Documents ready"
+                      ? t("Getting Documents ready")
                       : uploadsAvailable
-                        ? "Add your first document"
-                        : "Uploads are unavailable"}
+                        ? t("Add your first document")
+                        : t("Uploads are unavailable")}
                 </h2>
                 <p className="mt-2 max-w-[320px] text-small leading-5 text-muted-foreground">
                   {documents.length
-                    ? "Try another search or show all your documents."
+                    ? t("Try another search or show all your documents.")
                     : capabilities.isPending
-                      ? "Checking whether files can be uploaded…"
+                      ? t("Checking whether files can be uploaded…")
                       : uploadsAvailable
-                        ? "Keep files here to use across your AI conversations. Drop them here or choose files to upload."
-                        : "New files can’t be uploaded right now. Check again in a moment."}
+                        ? t(
+                            "Keep files here to use across your AI conversations. Drop them here or choose files to upload."
+                          )
+                        : t(
+                            "New files can’t be uploaded right now. Check again in a moment."
+                          )}
                 </p>
                 {documents.length ? (
                   <Button
@@ -517,7 +527,7 @@ export function DocumentsView({
                     className="mt-5 h-8 rounded-full px-4"
                     onClick={resetView}
                   >
-                    Show all documents
+                    {t("Show all documents")}
                   </Button>
                 ) : uploadsAvailable ? (
                   <>
@@ -526,21 +536,23 @@ export function DocumentsView({
                       onClick={() => picker.current?.click()}
                     >
                       <HugeiconsIcon icon={PlusSignIcon} size={16} />
-                      Upload files
+                      {t("Upload files")}
                     </Button>
                     <p className="mt-4 text-caption text-muted-foreground">
-                      Only you · Available to AI in future chats
+                      {t("Only you · Available to AI in future chats")}
                     </p>
                     {capabilities.data?.extensions.length ? (
                       <p className="mt-1 text-caption text-muted-foreground">
-                        {capabilities.data.extensions
-                          .map((extension) =>
-                            extension.replace(/^\./, "").toUpperCase()
-                          )
-                          .join(", ")}{" "}
-                        · Up to{" "}
-                        {Math.round(capabilities.data.maxBytes / 1024 / 1024)}{" "}
-                        MB per file
+                        {t("{types} · Up to {size} MB per file", {
+                          types: capabilities.data.extensions
+                            .map((extension) =>
+                              extension.replace(/^\./, "").toUpperCase()
+                            )
+                            .join(", "),
+                          size: Math.round(
+                            capabilities.data.maxBytes / 1024 / 1024
+                          ),
+                        })}
                       </p>
                     ) : null}
                   </>
@@ -552,20 +564,22 @@ export function DocumentsView({
                       disabled={capabilities.isFetching}
                       onClick={() => void capabilities.refetch()}
                     >
-                      {capabilities.isFetching ? "Checking…" : "Check again"}
+                      {capabilities.isFetching
+                        ? t("Checking…")
+                        : t("Check again")}
                     </Button>
                   )
                 )}
               </div>
             ) : (
               <div className="overflow-hidden rounded-[18px] border border-border bg-card">
-                <table className="w-full table-fixed text-left text-small">
+                <table className="w-full table-fixed text-start text-small">
                   <thead className="sticky top-0 z-[1] bg-card">
                     <tr className="text-eyebrow text-micro">
-                      <th className="w-11 py-3 pl-4">
+                      <th className="w-11 py-3 ps-4">
                         <input
                           type="checkbox"
-                          aria-label="Select visible documents"
+                          aria-label={t("Select visible documents")}
                           checked={
                             visible.length > 0 &&
                             visible.every((doc) => selectedIds.includes(doc.id))
@@ -579,13 +593,13 @@ export function DocumentsView({
                           }
                         />
                       </th>
-                      <th className="py-3 font-semibold">Name</th>
+                      <th className="py-3 font-semibold">{t("Name")}</th>
                       <th className="hidden w-28 px-3 font-semibold @[560px]/document-list:table-cell">
-                        Access
+                        {t("Access")}
                       </th>
-                      <th className="w-36 px-3 font-semibold">AI</th>
+                      <th className="w-36 px-3 font-semibold">{t("AI")}</th>
                       <th className="hidden w-28 px-4 font-semibold @[840px]/document-list:table-cell">
-                        Updated
+                        {t("Updated")}
                       </th>
                     </tr>
                   </thead>
@@ -600,11 +614,11 @@ export function DocumentsView({
                             "bg-accent/[0.07] hover:bg-accent/[0.09]"
                         )}
                       >
-                        <td className="pl-4">
+                        <td className="ps-4">
                           <input
                             type="checkbox"
                             className="accent-[var(--accent)]"
-                            aria-label={`Select ${doc.name}`}
+                            aria-label={t("Select {name}", { name: doc.name })}
                             checked={selectedIds.includes(doc.id)}
                             onChange={(event) =>
                               setSelectedIds(
@@ -618,28 +632,33 @@ export function DocumentsView({
                         <td className="max-w-0">
                           <button
                             onClick={() => setPreview(doc.id)}
-                            className="flex w-full items-center gap-3 rounded-md py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            className="flex w-full items-center gap-3 rounded-md py-3 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                           >
                             <DocumentTypeTile name={doc.name} />
                             <span className="min-w-0">
-                              <span className="block truncate text-[14px] font-medium leading-5">
+                              <span
+                                dir="auto"
+                                className="block truncate text-[14px] font-medium leading-5"
+                              >
                                 {doc.name}
                               </span>
                               <span className="block truncate text-xs text-muted-foreground">
-                                {doc.ownerId === userId ? "You" : doc.ownerName}{" "}
+                                {doc.ownerId === userId
+                                  ? t("You")
+                                  : doc.ownerName}{" "}
                                 · {doc.name.split(".").pop()?.toUpperCase()}
                                 <span className="@[560px]/document-list:hidden">
                                   {" "}
                                   ·{" "}
                                   {doc.access === "private"
-                                    ? "Only you"
-                                    : "Workspace"}
+                                    ? t("Only you")
+                                    : t("Workspace")}
                                 </span>
                                 <span className="hidden @[560px]/document-list:inline @[840px]/document-list:hidden">
                                   {" "}
                                   ·{" "}
                                   {new Date(doc.updatedAt).toLocaleDateString(
-                                    [],
+                                    getIntlLocale(),
                                     { month: "short", day: "numeric" }
                                   )}
                                 </span>
@@ -648,16 +667,21 @@ export function DocumentsView({
                           </button>
                         </td>
                         <td className="hidden whitespace-nowrap px-3 text-xs text-muted-foreground @[560px]/document-list:table-cell">
-                          {doc.access === "private" ? "Only you" : "Workspace"}
+                          {doc.access === "private"
+                            ? t("Only you")
+                            : t("Workspace")}
                         </td>
                         <td className="whitespace-nowrap px-3">
                           <DocumentAvailability doc={doc} />
                         </td>
                         <td className="hidden whitespace-nowrap px-4 font-mono text-caption text-muted-foreground @[840px]/document-list:table-cell">
-                          {new Date(doc.updatedAt).toLocaleDateString([], {
-                            month: "short",
-                            day: "numeric",
-                          })}
+                          {new Date(doc.updatedAt).toLocaleDateString(
+                            getIntlLocale(),
+                            {
+                              month: "short",
+                              day: "numeric",
+                            }
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -669,7 +693,7 @@ export function DocumentsView({
         </div>
       </main>
       {preview && (
-        <aside className="min-w-0 flex-1 border-l border-border @[1080px]/documents:max-w-[400px]">
+        <aside className="min-w-0 flex-1 border-s border-border @[1080px]/documents:max-w-[400px]">
           <DocumentDetailPanel
             key={preview}
             id={preview}
@@ -681,10 +705,11 @@ export function DocumentsView({
       {dragging && uploadsAvailable && (
         <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center gap-2 rounded-[22px] border-2 border-dashed border-lavender bg-background/90 backdrop-blur-sm">
           <span className="font-display text-[28px] tracking-[-0.02em] text-foreground">
-            Drop to add <em className="font-light">to Documents.</em>
+            {t("Drop to add")}{" "}
+            <em className="font-light">{t("to Documents.")}</em>
           </span>
           <span className="text-small text-muted-foreground">
-            Only you can see them until you share.
+            {t("Only you can see them until you share.")}
           </span>
         </div>
       )}
@@ -723,7 +748,7 @@ function DocumentSelect({
         aria-label={label}
         className={chipClassName(
           value && !prefix ? "engaged" : "idle",
-          "w-auto justify-start gap-1.5 bg-transparent py-0 pr-2.5 text-foreground"
+          "w-auto justify-start gap-1.5 bg-transparent py-0 pe-2.5 text-foreground"
         )}
       >
         {prefix ? (

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
@@ -21,20 +22,24 @@ import type { CodingAgentProvider } from "@shared/types";
 const PROVIDER_COPY = {
   cursor: {
     label: "Cursor",
-    description: "Paste an API key.",
+    description: t("Paste an API key."),
     placeholder: "key_…",
-    keyLink: "Get a key in Cursor",
-    trust: "Cursor writes to GitHub; Collabute only starts runs.",
+    keyLink: t("Get a key in {app}", { app: "Cursor" }),
+    trust: t("{app} writes to GitHub; Collabute only starts runs.", {
+      app: "Cursor",
+    }),
     logoSrc: "/mcp-agents/cursor.png",
     inputName: "cursor-api-key",
     ...CODING_AGENT_SETUP.cursor,
   },
   tembo: {
     label: "Tembo",
-    description: "Paste an API key.",
+    description: t("Paste an API key."),
     placeholder: "tembo_…",
-    keyLink: "Get a key in Tembo",
-    trust: "Tembo writes to GitHub; Collabute only starts runs.",
+    keyLink: t("Get a key in {app}", { app: "Tembo" }),
+    trust: t("{app} writes to GitHub; Collabute only starts runs.", {
+      app: "Tembo",
+    }),
     logoSrc: "/tembo-logo.png",
     inputName: "tembo-api-key",
     ...CODING_AGENT_SETUP.tembo,
@@ -102,7 +107,7 @@ export function CodingAgentConnectDialog({
     const trimmedKey = apiKey.trim();
     if (!trimmedKey) {
       setSubmitError(null);
-      setFieldError("Paste an API key to connect.");
+      setFieldError(t("Paste an API key to connect."));
       document.getElementById(apiKeyId)?.focus();
       return;
     }
@@ -124,7 +129,7 @@ export function CodingAgentConnectDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-md gap-0 overflow-hidden p-0">
         <DialogHeader className="px-5 pb-2 pt-4">
-          <div className="flex items-start gap-3 pr-8">
+          <div className="flex items-start gap-3 pe-8">
             <IntegrationProviderLogo
               src={copy.logoSrc}
               alt={copy.label}
@@ -133,7 +138,9 @@ export function CodingAgentConnectDialog({
             />
             <div className="min-w-0">
               <DialogTitle className="text-sm font-semibold tracking-tight">
-                {replacing ? `Replace ${copy.label} key` : `Connect ${copy.label}`}
+                {replacing
+                  ? t("Replace {app} key", { app: copy.label })
+                  : t("Connect {name}", { name: copy.label })}
               </DialogTitle>
               <DialogDescription>{copy.description}</DialogDescription>
             </div>
@@ -169,16 +176,16 @@ export function CodingAgentConnectDialog({
                   spellCheck={false}
                   aria-invalid={fieldError ? true : undefined}
                   aria-describedby={fieldError ? apiKeyErrorId : undefined}
-                  className="pr-14"
+                  className="pe-14"
                 />
                 <Button
                   type="button"
                   variant="ghost"
                   size="xs"
-                  className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+                  className="absolute end-1 top-1/2 -translate-y-1/2 text-muted-foreground"
                   onClick={() => setShowKey((current) => !current)}
                 >
-                  {showKey ? "Hide" : "Show"}
+                  {showKey ? t("Hide") : t("Show")}
                 </Button>
               </div>
               {fieldError ? (
@@ -213,10 +220,12 @@ export function CodingAgentConnectDialog({
               >
                 <HugeiconsIcon
                   icon={optionsOpen ? ArrowDown01Icon : ArrowRight01Icon}
-                  className="h-3.5 w-3.5"
+                  className={
+                    optionsOpen ? "h-3.5 w-3.5" : "h-3.5 w-3.5 rtl:-scale-x-100"
+                  }
                   aria-hidden="true"
                 />
-                Options
+                {t("Options")}
               </button>
               {optionsOpen ? (
                 <div className="mt-3 space-y-3">
@@ -225,7 +234,7 @@ export function CodingAgentConnectDialog({
                       htmlFor={displayNameId}
                       className="text-xs font-medium text-muted-foreground"
                     >
-                      Display name
+                      {t("Display name")}
                     </label>
                     <Input
                       id={displayNameId}
@@ -243,7 +252,9 @@ export function CodingAgentConnectDialog({
                       onCheckedChange={setIsDefault}
                       className="mt-0.5"
                     />
-                    <span>Use as the default agent when launching from a task</span>
+                    <span>
+                      {t("Use as the default agent when launching from a task")}
+                    </span>
                   </label>
                 </div>
               ) : null}
@@ -261,7 +272,7 @@ export function CodingAgentConnectDialog({
               onClick={() => handleOpenChange(false)}
               disabled={isPending}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               type="submit"
@@ -272,14 +283,14 @@ export function CodingAgentConnectDialog({
               {isPending ? (
                 <span
                   aria-hidden="true"
-                  className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
+                  className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-e-transparent"
                 />
               ) : null}
               {isPending
-                ? "Checking key…"
+                ? t("Checking key…")
                 : replacing
-                  ? "Save key"
-                  : `Connect ${copy.label}`}
+                  ? t("Save key")
+                  : t("Connect {name}", { name: copy.label })}
             </Button>
           </DialogFooter>
         </form>

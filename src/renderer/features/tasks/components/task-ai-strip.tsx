@@ -5,19 +5,13 @@ import {
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ExternalTask, TaskProviderType } from "@shared/types";
 import type { ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
 import { useTaskInsight } from "@renderer/features/tasks/hooks/use-task-insight";
 import { useTaskChat } from "@renderer/features/tasks/hooks/use-task-chat";
 import { cn } from "@renderer/lib/utils";
+import { isRtl, t } from "@renderer/lib/i18n";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
 import {
@@ -125,17 +119,20 @@ export const TaskAIStrip = memo(function TaskAIStrip({
 
   const handleSkipConnect = useCallback(
     async (data: ConnectPromptArtifactData, artifactId: string) => {
-      await sendMessage(buildSkipContinueMessage(data.integrationName, data.integrationType), {
-        hidden: true,
-        dismissConnectPromptId: artifactId,
-        providerContext: {
-          ...data.resume?.providerContext,
-          skippedIntegrations: mergeSkippedIntegrations(
-            data.resume?.providerContext?.skippedIntegrations,
-            data
-          ),
-        },
-      });
+      await sendMessage(
+        buildSkipContinueMessage(data.integrationName, data.integrationType),
+        {
+          hidden: true,
+          dismissConnectPromptId: artifactId,
+          providerContext: {
+            ...data.resume?.providerContext,
+            skippedIntegrations: mergeSkippedIntegrations(
+              data.resume?.providerContext?.skippedIntegrations,
+              data
+            ),
+          },
+        }
+      );
     },
     [sendMessage]
   );
@@ -182,29 +179,30 @@ export const TaskAIStrip = memo(function TaskAIStrip({
 
   return (
     <motion.aside
-      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, x: 8 }}
+      initial={
+        shouldReduceMotion
+          ? { opacity: 1 }
+          : { opacity: 0, x: isRtl() ? -8 : 8 }
+      }
       animate={{ opacity: 1, x: 0 }}
       transition={MOTION.spring}
-      className="flex min-h-0 w-1/2 shrink-0 flex-col border-l border-border/50"
+      className="flex min-h-0 w-1/2 shrink-0 flex-col border-s border-border/50"
     >
       {/* ── Header ─────────────────────────────────────────── */}
       <div className="flex items-center gap-2 px-4 py-3">
         <SparkleIconStyled />
         <span className="text-sm font-medium text-foreground">
-          AI Assistant
+          {t("AI Assistant")}
         </span>
       </div>
 
       {/* ── Scrollable body ────────────────────────────────── */}
-      <div
-        ref={chatScrollRef}
-        className="min-h-0 flex-1 overflow-y-auto px-4"
-      >
+      <div ref={chatScrollRef} className="min-h-0 flex-1 overflow-y-auto px-4">
         {/* Loading state */}
         {insightLoading && !hasChat && (
           <div className="flex items-center gap-2.5 py-3">
             <span className="text-sm text-muted-foreground animate-pulse">
-              Analysing this task…
+              {t("Analysing this task…")}
             </span>
           </div>
         )}
@@ -217,7 +215,10 @@ export const TaskAIStrip = memo(function TaskAIStrip({
             transition={MOTION.transition}
             className="rounded-lg bg-primary/5 border border-primary/10 px-3 py-2.5 mb-3"
           >
-            <p className="text-sm leading-relaxed text-foreground/85">
+            <p
+              dir="auto"
+              className="text-sm leading-relaxed text-foreground/85"
+            >
               {insight.insight}
             </p>
           </motion.div>
@@ -231,19 +232,23 @@ export const TaskAIStrip = memo(function TaskAIStrip({
                 return (
                   <motion.div
                     key={msg.id}
-                    initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                    initial={
+                      shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }
+                    }
                     animate={{ opacity: 1, y: 0 }}
                     transition={MOTION.transition}
                     className="flex justify-end"
                   >
-                    <div className="max-w-[85%] rounded-[20px] rounded-br-md bg-chat-raised px-3.5 py-2 text-[14px] leading-[22px] text-foreground">
+                    <div className="max-w-[85%] rounded-[20px] rounded-ee-md bg-chat-raised px-3.5 py-2 text-[14px] leading-[22px] text-foreground">
                       {msg.integrationMentions && (
                         <IntegrationMentionChipGroup
                           mentions={msg.integrationMentions}
                           className="mb-1 justify-end"
                         />
                       )}
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      <p dir="auto" className="whitespace-pre-wrap">
+                        {msg.content}
+                      </p>
                     </div>
                   </motion.div>
                 );
@@ -252,7 +257,9 @@ export const TaskAIStrip = memo(function TaskAIStrip({
               return (
                 <motion.div
                   key={msg.id}
-                  initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                  initial={
+                    shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }
+                  }
                   animate={{ opacity: 1, y: 0 }}
                   transition={MOTION.transition}
                   className="space-y-1"
@@ -276,10 +283,12 @@ export const TaskAIStrip = memo(function TaskAIStrip({
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <SparkleIconStyled className="mb-3 h-8 w-8 rounded-xl [&>svg]:h-4 [&>svg]:w-4" />
             <p className="text-sm font-medium text-foreground/70 mb-1">
-              Ask anything about this task
+              {t("Ask anything about this task")}
             </p>
             <p className="text-xs text-muted-foreground/60 max-w-[220px]">
-              Get help breaking it down, drafting updates, or finding related context.
+              {t(
+                "Get help breaking it down, drafting updates, or finding related context."
+              )}
             </p>
           </div>
         )}
@@ -316,7 +325,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
                   "disabled:cursor-wait disabled:opacity-50"
                 )}
               >
-                {suggestion.label}
+                <span dir="auto">{suggestion.label}</span>
               </motion.button>
             ))}
           </div>
@@ -326,7 +335,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
           onSubmit={handleSend}
           onStop={stopGenerating}
           isLoading={chatLoading}
-          placeholder="Ask about this task…"
+          placeholder={t("Ask about this task…")}
           integrationMentionOptions={integrationMentionOptions}
         />
       </div>
@@ -364,7 +373,9 @@ function TaskChatInput({
   onStop?: () => void;
   isLoading: boolean;
   placeholder: string;
-  integrationMentionOptions: ReturnType<typeof useConnectedIntegrationMentionOptions>;
+  integrationMentionOptions: ReturnType<
+    typeof useConnectedIntegrationMentionOptions
+  >;
 }) {
   const [value, setValue] = useState("");
   const [mentionOverlayScroll, setMentionOverlayScroll] = useState({
@@ -447,7 +458,7 @@ function TaskChatInput({
                 type="button"
                 onClick={() => handleRemoveAttachment(i)}
                 className="text-muted-foreground/60 hover:text-foreground transition-colors"
-                aria-label={`Remove ${file.name}`}
+                aria-label={t("Remove {name}", { name: file.name })}
               >
                 ×
               </button>
@@ -467,8 +478,8 @@ function TaskChatInput({
             "text-muted-foreground hover:text-foreground hover:bg-muted/50",
             "disabled:opacity-40 disabled:cursor-not-allowed"
           )}
-          aria-label="Attach file"
-          title="Attach file"
+          aria-label={t("Attach file")}
+          title={t("Attach file")}
         >
           <HugeiconsIcon icon={Attachment01Icon} size={18} weight="regular" />
         </button>
@@ -499,7 +510,10 @@ function TaskChatInput({
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
-              mentionComposer.updateTrigger(e.target.value, e.target.selectionStart);
+              mentionComposer.updateTrigger(
+                e.target.value,
+                e.target.selectionStart
+              );
             }}
             onKeyDown={handleKeyDown}
             onKeyUp={() => mentionComposer.updateTrigger()}
@@ -543,7 +557,7 @@ function TaskChatInput({
                 "transition-colors hover:bg-primary/90",
                 "disabled:opacity-50 disabled:cursor-not-allowed"
               )}
-              aria-label="Send message"
+              aria-label={t("Send message")}
             >
               <HugeiconsIcon icon={ArrowUp01Icon} size={14} />
             </motion.button>
@@ -561,9 +575,14 @@ function TaskChatInput({
                 "bg-destructive/10 text-destructive",
                 "transition-colors hover:bg-destructive/20"
               )}
-              aria-label="Stop generating"
+              aria-label={t("Stop generating")}
             >
-              <svg width={10} height={10} viewBox="0 0 10 10" fill="currentColor">
+              <svg
+                width={10}
+                height={10}
+                viewBox="0 0 10 10"
+                fill="currentColor"
+              >
                 <rect width={10} height={10} rx={1.5} />
               </svg>
             </motion.button>
@@ -573,4 +592,3 @@ function TaskChatInput({
     </div>
   );
 }
-

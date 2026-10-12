@@ -7,6 +7,7 @@ import type {
   SchedulePreviewArtifactData,
   TaskPreviewArtifactData,
 } from "@renderer/features/chat/components/types";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { formatScheduleSpec } from "@renderer/features/schedules/lib/schedule-display";
 import { getTaskActionProvider } from "@renderer/features/tasks/lib/task-provider-display";
 
@@ -19,7 +20,7 @@ export interface ReviewArtifactPresentation {
 function formatCalendarRange(start?: string, end?: string): string {
   if (!start) return "";
   try {
-    const startLabel = new Intl.DateTimeFormat(undefined, {
+    const startLabel = new Intl.DateTimeFormat(getIntlLocale(), {
       weekday: "short",
       month: "short",
       day: "numeric",
@@ -27,7 +28,7 @@ function formatCalendarRange(start?: string, end?: string): string {
       minute: "2-digit",
     }).format(new Date(start));
     if (!end) return startLabel;
-    const endLabel = new Intl.DateTimeFormat(undefined, {
+    const endLabel = new Intl.DateTimeFormat(getIntlLocale(), {
       hour: "numeric",
       minute: "2-digit",
     }).format(new Date(end));
@@ -42,8 +43,12 @@ function taskBadge(
   noun: "task" | "tasks"
 ): string {
   const name = getTaskActionProvider(providerType).name;
-  if (name) return `${name} ${noun}`;
-  return noun === "task" ? "Task" : "Tasks";
+  if (name) {
+    return noun === "task"
+      ? t("{name} task", { name })
+      : t("{name} tasks", { name });
+  }
+  return noun === "task" ? t("Task") : t("Tasks");
 }
 
 export function getReviewArtifactPresentation(
@@ -54,15 +59,14 @@ export function getReviewArtifactPresentation(
       const data = artifact.data as SchedulePreviewArtifactData;
       const schedule = data.schedule;
       return {
-        title: schedule?.name?.trim() || "Untitled routine",
+        title: schedule?.name?.trim() || t("Untitled routine"),
         description: [
           formatScheduleSpec(schedule?.scheduleSpec, schedule?.timezone),
           schedule?.timezone,
         ]
           .filter(Boolean)
           .join(" · "),
-        badge:
-          schedule?.kind === "RECURRING" ? "Recurring" : "One-shot",
+        badge: schedule?.kind === "RECURRING" ? t("Recurring") : t("One-shot"),
       };
     }
     case "task_preview": {
@@ -70,13 +74,13 @@ export function getReviewArtifactPresentation(
       const title =
         data.task?.title?.trim() ||
         data.taskIdentifier?.trim() ||
-        "Untitled task";
+        t("Untitled task");
       const parts = [
         data.action === "create"
-          ? "New task"
+          ? t("New task")
           : data.action === "assign"
-            ? "Assignment"
-            : "Update",
+            ? t("Assignment")
+            : t("Update"),
         data.task?.assigneeName ?? data.proposedAssignee?.name,
       ].filter(Boolean);
       return {
@@ -91,12 +95,15 @@ export function getReviewArtifactPresentation(
       return {
         title:
           firstTitle && data.count > 1
-            ? `${firstTitle} + ${data.count - 1} more`
-            : firstTitle || `${data.count} tasks`,
+            ? t("{title} + {count} more", {
+                title: firstTitle,
+                count: data.count - 1,
+              })
+            : firstTitle || t("{count} tasks", { count: data.count }),
         description:
           data.action === "update"
-            ? `${data.count} task updates`
-            : `${data.count} new tasks`,
+            ? t("{count} task updates", { count: data.count })
+            : t("{count} new tasks", { count: data.count }),
         badge: taskBadge(data.providerType, "tasks"),
       };
     }
@@ -104,7 +111,7 @@ export function getReviewArtifactPresentation(
       const data = artifact.data as CalendarEventPreviewArtifactData;
       const event = data.event;
       return {
-        title: event?.title?.trim() || "Untitled event",
+        title: event?.title?.trim() || t("Untitled event"),
         description: formatCalendarRange(event?.startTime, event?.endTime),
         badge:
           data.provider === "google" ? "Google Calendar" : "Outlook Calendar",
@@ -114,12 +121,14 @@ export function getReviewArtifactPresentation(
       const data = artifact.data as EmailPreviewArtifactData;
       const recipientCount = data.email?.to?.length ?? 0;
       return {
-        title: data.email?.subject?.trim() || "Untitled email",
+        title: data.email?.subject?.trim() || t("Untitled email"),
         description:
           recipientCount > 0
-            ? `${recipientCount} recipient${recipientCount === 1 ? "" : "s"}`
+            ? recipientCount === 1
+              ? t("1 recipient")
+              : t("{count} recipients", { count: recipientCount })
             : undefined,
-        badge: "Email",
+        badge: t("Email"),
       };
     }
     case "notion_page_preview": {
@@ -129,15 +138,15 @@ export function getReviewArtifactPresentation(
         title:
           data.page?.title?.trim() ||
           data.page?.pageTitle?.trim() ||
-          "Untitled page",
+          t("Untitled page"),
         description:
           data.action === "append"
-            ? "Append content"
+            ? t("Append content")
             : data.action === "update_properties"
-              ? "Update properties"
+              ? t("Update properties")
               : isRow
-                ? "New row"
-                : "New page",
+                ? t("New row")
+                : t("New page"),
         badge: "Notion",
       };
     }

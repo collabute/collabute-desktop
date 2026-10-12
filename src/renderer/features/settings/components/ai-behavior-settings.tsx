@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Refresh01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, useState } from "react";
@@ -21,6 +22,7 @@ import {
 } from "@renderer/features/settings/lib/ai-behavior-preferences";
 import {
   formatTrustHeading,
+  formatTrustLevel,
   formatTrustPolicy,
   getTrustReasonLines,
 } from "@renderer/features/settings/lib/trust-profile";
@@ -64,7 +66,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
   const initializedRef = useRef(false);
   const autosave = useSettingsAutosave<UpdateAiBehaviorPreferencesInput>(
     (input) => updatePreferences.mutateAsync(input),
-    { fallbackError: "Failed to save AI behavior preferences" }
+    { fallbackError: t("Failed to save AI behavior preferences") }
   );
 
   useEffect(() => {
@@ -135,7 +137,7 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
   if (!user) {
     return (
       <div className="flex items-center justify-center py-12 text-muted-foreground">
-        Not signed in
+        {t("Not signed in")}
       </div>
     );
   }
@@ -153,33 +155,35 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
 
       {isError ? (
         <InlineNotice tone="error">
-          {error instanceof Error ? error.message : "Unable to load AI behavior preferences."}
+          {error instanceof Error
+            ? error.message
+            : t("Unable to load AI behavior preferences.")}
         </InlineNotice>
       ) : null}
 
-      <SettingsSection label="How it works with you">
+      <SettingsSection label={t("How it works with you")}>
         <SettingsRow
-          title="Speaking up"
+          title={t("Speaking up")}
           description={activeProactivity?.description}
           control={
             <SettingsChoice
               options={AI_BEHAVIOR_PROACTIVITY_OPTIONS}
               value={draft.proactivityLevel}
               onChange={setProactivity}
-              ariaLabel="AI proactivity level"
+              ariaLabel={t("AI proactivity level")}
               disabled={isLoading}
             />
           }
         />
         <SettingsRow
-          title="Answers"
+          title={t("Answers")}
           description={activeStyle?.description}
           control={
             <SettingsChoice
               options={AI_BEHAVIOR_RESPONSE_STYLE_OPTIONS}
               value={draft.responseStyle}
               onChange={setResponseStyle}
-              ariaLabel="Default AI response style"
+              ariaLabel={t("Default AI response style")}
               disabled={isLoading}
             />
           }
@@ -187,13 +191,16 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
       </SettingsSection>
 
       <SettingsSection
-        label="What to focus on"
-        description="Pre-meeting prep stays on until you pick your own focuses."
+        label={t("What to focus on")}
+        description={t(
+          "Pre-meeting prep stays on until you pick your own focuses."
+        )}
       >
         <div className="grid grid-cols-1 gap-1 p-2 sm:grid-cols-2">
           {AI_BEHAVIOR_FOCUS_DOMAIN_OPTIONS.map((option) => {
             const isSelected =
-              option.id === "pre-meeting-briefing" && draft.focusDomains.length === 0
+              option.id === "pre-meeting-briefing" &&
+              draft.focusDomains.length === 0
                 ? true
                 : draft.focusDomains.includes(option.id);
 
@@ -205,9 +212,11 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
                 onClick={() => toggleFocusDomain(option.id)}
                 disabled={isLoading}
                 className={cn(
-                  "flex items-start gap-3 rounded-[14px] px-3 py-3 text-left transition-colors",
+                  "flex items-start gap-3 rounded-[14px] px-3 py-3 text-start transition-colors",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  isSelected ? "bg-lavender/[0.08]" : "hover:bg-foreground/[0.04]"
+                  isSelected
+                    ? "bg-lavender/[0.08]"
+                    : "hover:bg-foreground/[0.04]"
                 )}
               >
                 <span
@@ -220,11 +229,17 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
                   )}
                 >
                   {isSelected ? (
-                    <HugeiconsIcon icon={Tick02Icon} strokeWidth={2.5} className="size-2.5" />
+                    <HugeiconsIcon
+                      icon={Tick02Icon}
+                      strokeWidth={2.5}
+                      className="size-2.5"
+                    />
                   ) : null}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[14px] text-foreground">{option.label}</span>
+                  <span className="block text-[14px] text-foreground">
+                    {option.label}
+                  </span>
                   <span className="mt-0.5 block text-meta leading-snug text-muted-foreground">
                     {option.description}
                   </span>
@@ -235,22 +250,31 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
         </div>
       </SettingsSection>
 
-      <SettingsSection label="How much Collabute does on its own">
+      <SettingsSection label={t("How much Collabute does on its own")}>
         <SettingsRow
           title={
-            trust ? formatTrustHeading(trust) : "Collabute’s confidence with you: Learning — here’s why."
+            trust
+              ? formatTrustHeading(trust)
+              : t("Collabute's confidence with you: {level} — here's why.", {
+                  level: formatTrustLevel("learning"),
+                })
           }
           description={
             trust
-              ? `${trust.score}/100 · ${formatTrustPolicy(trust.policy)}`
+              ? t("{score}/100 · {policy}", {
+                  score: trust.score,
+                  policy: formatTrustPolicy(trust.policy),
+                })
               : isTrustLoading
-                ? "Loading your review history."
-                : "Review suggestions in chat and task previews to build a score."
+                ? t("Loading your review history.")
+                : t(
+                    "Review suggestions in chat and task previews to build a score."
+                  )
           }
           control={
             trust ? (
               <span className="rounded-full bg-lavender/15 px-2.5 py-1 text-caption font-semibold uppercase tracking-[0.1em] text-lavender">
-                {trust.level}
+                {formatTrustLevel(trust.level)}
               </span>
             ) : isTrustLoading ? (
               <HugeiconsIcon
@@ -265,14 +289,18 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
           <div className="grid grid-cols-3 divide-x divide-border">
             {(
               [
-                ["Accepted", trust.outcomes.accepted],
-                ["Edited", trust.outcomes.edited],
-                ["Dismissed", trust.outcomes.dismissed],
+                [t("Accepted"), trust.outcomes.accepted],
+                [t("Edited"), trust.outcomes.edited],
+                [t("Dismissed"), trust.outcomes.dismissed],
               ] as const
             ).map(([label, value]) => (
               <div key={label} className="px-5 py-4">
-                <div className="font-display text-[28px] leading-none text-foreground">{value}</div>
-                <div className="mt-1.5 text-meta text-muted-foreground">{label}</div>
+                <div className="font-display text-[28px] leading-none text-foreground">
+                  {value}
+                </div>
+                <div className="mt-1.5 text-meta text-muted-foreground">
+                  {label}
+                </div>
               </div>
             ))}
           </div>
@@ -280,16 +308,22 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
         {trust && trustReasons.length > 0 ? (
           <ul className="space-y-1.5 px-5 py-4">
             {trustReasons.map((reason) => (
-              <li key={reason} className="flex gap-2.5 text-small leading-relaxed text-muted-foreground">
-                <span aria-hidden="true" className="mt-[9px] size-1 shrink-0 rounded-full bg-lavender/70" />
-                <span>{reason}</span>
+              <li
+                key={reason}
+                className="flex gap-2.5 text-small leading-relaxed text-muted-foreground"
+              >
+                <span
+                  aria-hidden="true"
+                  className="mt-[9px] size-1 shrink-0 rounded-full bg-lavender/70"
+                />
+                <span dir="auto">{reason}</span>
               </li>
             ))}
           </ul>
         ) : null}
       </SettingsSection>
 
-      <SettingsSection label="Built-in browser">
+      <SettingsSection label={t("Built-in browser")}>
         <BrowserAgentSetting />
       </SettingsSection>
     </div>

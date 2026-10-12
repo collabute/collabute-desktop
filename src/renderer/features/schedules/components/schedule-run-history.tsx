@@ -8,6 +8,8 @@ import {
   formatAbsoluteTime,
   formatRelativeTime,
 } from "../lib/schedule-spec-format";
+import { getRunStatusLabel } from "../lib/schedule-display";
+import { t } from "@renderer/lib/i18n";
 
 interface ScheduleRunHistoryProps {
   runs: ScheduleRun[];
@@ -30,8 +32,8 @@ function runDurationLabel(run: ScheduleRun): string | null {
   const end = new Date(run.completedAt).getTime();
   if (Number.isNaN(start) || Number.isNaN(end) || end < start) return null;
   const seconds = Math.round((end - start) / 1000);
-  if (seconds < 60) return `${seconds}s`;
-  return `${Math.round(seconds / 60)}m`;
+  if (seconds < 60) return t("{count}s", { count: seconds });
+  return t("{count}m", { count: Math.round(seconds / 60) });
 }
 
 function reportText(run: ScheduleRun): string | null {
@@ -81,7 +83,9 @@ export function ScheduleRunHistory({
 
   if (isLoading && sorted.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground py-4">Loading run history…</p>
+      <p className="text-sm text-muted-foreground py-4">
+        {t("Loading run history…")}
+      </p>
     );
   }
 
@@ -89,8 +93,10 @@ export function ScheduleRunHistory({
     return (
       <EmptyState
         icon={RotateClockwiseIcon}
-        title="No runs yet"
-        description="Runs appear here after the schedule fires or you click Run now."
+        title={t("No runs yet")}
+        description={t(
+          "Runs appear here after the schedule fires or you click Run now."
+        )}
         variant="compact"
       />
     );
@@ -118,7 +124,7 @@ export function ScheduleRunHistory({
               onClick={() =>
                 setExpandedId((current) => (current === run.id ? null : run.id))
               }
-              className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
+              className="flex w-full items-center gap-3 px-3 py-2.5 text-start"
             >
               <span
                 className={cn(
@@ -126,7 +132,7 @@ export function ScheduleRunHistory({
                   RUN_STATUS_PILL[run.status]
                 )}
               >
-                {run.status}
+                {getRunStatusLabel(run.status)}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-meta text-foreground">
@@ -138,35 +144,44 @@ export function ScheduleRunHistory({
                 </div>
               </div>
               <span className="text-caption text-muted-foreground">
-                {isExpanded ? "Hide" : "Details"}
+                {isExpanded ? t("Hide") : t("Details")}
               </span>
             </button>
 
             {isExpanded && (
               <div className="space-y-3 border-t border-border/60 px-3 py-3">
                 {run.error && (
-                  <p className="text-xs text-destructive whitespace-pre-wrap">
+                  <p
+                    dir="auto"
+                    className="text-xs text-destructive whitespace-pre-wrap"
+                  >
                     {run.error}
                   </p>
                 )}
                 {report ? (
-                  <div className="prose prose-sm dark:prose-invert max-w-none text-small">
+                  <div
+                    dir="auto"
+                    className="prose prose-sm dark:prose-invert max-w-none text-small"
+                  >
                     <Streamdown>{report}</Streamdown>
                   </div>
                 ) : !run.error ? (
                   <p className="text-xs text-muted-foreground">
                     {run.status === "running" || run.status === "pending"
-                      ? "Run in progress…"
-                      : "No report captured for this run."}
+                      ? t("Run in progress…")
+                      : t("No report captured for this run.")}
                   </p>
                 ) : null}
 
                 {Array.isArray(run.steps) && run.steps.length > 0 && (
                   <details className="text-caption text-muted-foreground">
                     <summary className="cursor-pointer select-none">
-                      Tool steps ({run.steps.length})
+                      {t("Tool steps ({count})", { count: run.steps.length })}
                     </summary>
-                    <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/40 p-2 font-mono text-micro">
+                    <pre
+                      dir="ltr"
+                      className="mt-2 max-h-48 overflow-auto rounded-md bg-muted/40 p-2 font-mono text-micro"
+                    >
                       {JSON.stringify(run.steps, null, 2)}
                     </pre>
                   </details>

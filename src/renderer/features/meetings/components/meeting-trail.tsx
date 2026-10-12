@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useMemo, useState } from "react";
 import {
   Calendar03Icon,
@@ -85,7 +86,8 @@ export function MeetingTrail({
 }: MeetingTrailProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected =
-    trail.threads.find((thread) => thread.id === selectedId) ?? trail.threads[0];
+    trail.threads.find((thread) => thread.id === selectedId) ??
+    trail.threads[0];
   const others = trail.threads.filter((thread) => thread !== selected);
   const nodes = useMemo(
     () => (selected ? threadNodes(selected, meetingStartAt) : []),
@@ -94,13 +96,13 @@ export function MeetingTrail({
 
   return (
     <section
-      aria-label="Meeting trail"
+      aria-label={t("Meeting trail")}
       className={cn(
         "rounded-[22px] border border-border bg-card px-5 pb-5 pt-5",
         className
       )}
     >
-      <h2 className="text-eyebrow mb-5">Trail</h2>
+      <h2 className="text-eyebrow mb-5">{t("Trail")}</h2>
 
       {selected ? (
         <ol className="relative space-y-5">
@@ -115,14 +117,17 @@ export function MeetingTrail({
                   : node.taskId && onViewTask
                     ? () => onViewTask(node.taskId as string)
                     : node.href
-                      ? () => void window.collabute.shell.openExternal(node.href as string)
+                      ? () =>
+                          void window.collabute.shell.openExternal(
+                            node.href as string
+                          )
                       : undefined
               }
               activateLabel={
                 index === 0
-                  ? "Show this moment in the transcript"
+                  ? t("Show this moment in the transcript")
                   : node.taskId && onViewTask
-                    ? "Open task"
+                    ? t("Open task")
                     : node.href
                       ? "Open"
                       : undefined
@@ -134,7 +139,7 @@ export function MeetingTrail({
 
       {others.length > 0 ? (
         <div className={cn(selected && "mt-6 border-t border-border pt-4")}>
-          <h3 className="text-eyebrow mb-2">Also from this meeting</h3>
+          <h3 className="text-eyebrow mb-2">{t("Also from this meeting")}</h3>
           <ul className="-mx-2 space-y-0.5">
             {others.map((thread) => (
               <li key={thread.id}>
@@ -151,26 +156,36 @@ export function MeetingTrail({
       {trail.meetingSteps.length > 0 ? (
         <div
           className={cn(
-            (selected || others.length > 0) && "mt-5 border-t border-border pt-4"
+            (selected || others.length > 0) &&
+              "mt-5 border-t border-border pt-4"
           )}
         >
-          <h3 className="text-eyebrow mb-2">Sent about the meeting</h3>
+          <h3 className="text-eyebrow mb-2">{t("Sent about the meeting")}</h3>
           <ul className="space-y-2">
             {trail.meetingSteps.map((step, index) => {
               const node = stepNode(step, index);
               return (
-                <li key={node.key} className="flex items-center gap-2.5 text-small">
+                <li
+                  key={node.key}
+                  className="flex items-center gap-2.5 text-small"
+                >
                   <NodeMark node={node} size="sm" />
                   {node.href ? (
                     <button
                       type="button"
-                      onClick={() => void window.collabute.shell.openExternal(node.href as string)}
-                      className="min-w-0 truncate text-left text-foreground underline-offset-4 hover:underline"
+                      onClick={() =>
+                        void window.collabute.shell.openExternal(
+                          node.href as string
+                        )
+                      }
+                      className="min-w-0 truncate text-start text-foreground underline-offset-4 hover:underline"
                     >
                       {node.title}
                     </button>
                   ) : (
-                    <span className="min-w-0 truncate text-foreground">{node.title}</span>
+                    <span className="min-w-0 truncate text-foreground">
+                      {node.title}
+                    </span>
                   )}
                 </li>
               );
@@ -181,8 +196,9 @@ export function MeetingTrail({
 
       {!trail.decisionsAvailable ? (
         <p className="mt-4 text-caption leading-relaxed text-muted-foreground">
-          Decisions from memory couldn't load just now, so some moments may be
-          missing.
+          {t(
+            "Decisions from memory couldn't load just now, so some moments may be missing."
+          )}
         </p>
       ) : null}
     </section>
@@ -203,11 +219,18 @@ function TrailNodeRow({
   const body = (
     <>
       <p className="flex items-baseline gap-1.5 text-caption leading-none">
-        <span className={cn("font-semibold uppercase tracking-[0.14em]", TONE_TEXT[node.tone])}>
+        <span
+          className={cn(
+            "font-semibold uppercase tracking-[0.14em]",
+            TONE_TEXT[node.tone]
+          )}
+        >
           {node.label}
         </span>
         {node.when ? (
-          <span className="font-mono uppercase text-muted-foreground">· {node.when}</span>
+          <span className="font-mono uppercase text-muted-foreground">
+            · {node.when}
+          </span>
         ) : null}
       </p>
       {node.quote ? (
@@ -215,7 +238,9 @@ function TrailNodeRow({
           “{node.quote}”
         </p>
       ) : (
-        <p className="mt-1.5 text-[14px] leading-snug text-foreground">{node.title}</p>
+        <p className="mt-1.5 text-[14px] leading-snug text-foreground">
+          {node.title}
+        </p>
       )}
       {node.meta ? (
         <p
@@ -235,7 +260,7 @@ function TrailNodeRow({
       {!isLast ? (
         <span
           aria-hidden="true"
-          className="absolute bottom-[-20px] left-[13.5px] top-8 w-px bg-border"
+          className="absolute bottom-[-20px] start-[13.5px] top-8 w-px bg-border"
         />
       ) : null}
       <NodeMark node={node} />
@@ -243,8 +268,10 @@ function TrailNodeRow({
         <button
           type="button"
           onClick={onActivate}
-          aria-label={activateLabel ? `${activateLabel}: ${node.title}` : undefined}
-          className="-mx-2 -my-1 min-w-0 rounded-xl px-2 py-1 text-left transition-colors hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={
+            activateLabel ? `${activateLabel}: ${node.title}` : undefined
+          }
+          className="-mx-2 -my-1 min-w-0 rounded-xl px-2 py-1 text-start transition-colors hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {body}
         </button>
@@ -255,7 +282,13 @@ function TrailNodeRow({
   );
 }
 
-function NodeMark({ node, size = "md" }: { node: TrailNode; size?: "md" | "sm" }) {
+function NodeMark({
+  node,
+  size = "md",
+}: {
+  node: TrailNode;
+  size?: "md" | "sm";
+}) {
   const logo = integrationLogoSrc(node.logo);
   const tile = integrationLogoTile(node.logo);
   return (
@@ -310,17 +343,23 @@ function OtherThreadButton({
     <button
       type="button"
       onClick={onSelect}
-      className="flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2 py-1.5 text-start transition-colors hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span
         aria-hidden="true"
         className={cn(
           "mt-[7px] size-1.5 shrink-0 rounded-full",
-          tone === "mint" ? "bg-[var(--tone-mint)]" : tone === "rose" ? "bg-[var(--tone-rose)]" : "bg-lavender"
+          tone === "mint"
+            ? "bg-[var(--tone-mint)]"
+            : tone === "rose"
+              ? "bg-[var(--tone-rose)]"
+              : "bg-lavender"
         )}
       />
       <span className="min-w-0">
-        <span className="block truncate text-small text-foreground">{thread.origin.title}</span>
+        <span className="block truncate text-small text-foreground">
+          {thread.origin.title}
+        </span>
         <span className="font-mono block truncate text-caption text-muted-foreground">
           {threadSummary(thread)}
         </span>

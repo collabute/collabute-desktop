@@ -40,6 +40,7 @@ import {
 import { useJiraTeamMembers } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { Button } from "@renderer/components/ui/button";
 import {
   Breadcrumb,
@@ -120,28 +121,28 @@ const STATUS_OPTIONS: Array<{
 }> = [
   {
     value: "BACKLOG",
-    label: "Backlog",
+    label: t("Backlog"),
     className: "text-muted-foreground",
   },
-  { value: "TODO", label: "To do", className: "text-[var(--tone-sky)]" },
+  { value: "TODO", label: t("To do"), className: "text-[var(--tone-sky)]" },
   {
     value: "IN_PROGRESS",
-    label: "In progress",
+    label: t("In progress"),
     className: "text-[var(--tone-sand)]",
   },
   {
     value: "IN_REVIEW",
-    label: "In review",
+    label: t("In review"),
     className: "text-[var(--tone-lilac)]",
   },
   {
     value: "DONE",
-    label: "Done",
+    label: t("Done"),
     className: "text-[var(--tone-mint)]",
   },
   {
     value: "CANCELLED",
-    label: "Cancelled",
+    label: t("Cancelled"),
     className: "text-[var(--tone-rose)]",
   },
 ];
@@ -151,11 +152,15 @@ const PRIORITY_OPTIONS: Array<{
   label: string;
   className: string;
 }> = [
-  { value: "NONE", label: "No priority", className: "text-muted-foreground" },
-  { value: "LOW", label: "Low", className: "text-[var(--tone-mint)]" },
-  { value: "MEDIUM", label: "Medium", className: "text-[var(--tone-sand)]" },
-  { value: "HIGH", label: "High", className: "text-[var(--tone-peach)]" },
-  { value: "URGENT", label: "Urgent", className: "text-destructive" },
+  {
+    value: "NONE",
+    label: t("No priority"),
+    className: "text-muted-foreground",
+  },
+  { value: "LOW", label: t("Low"), className: "text-[var(--tone-mint)]" },
+  { value: "MEDIUM", label: t("Medium"), className: "text-[var(--tone-sand)]" },
+  { value: "HIGH", label: t("High"), className: "text-[var(--tone-peach)]" },
+  { value: "URGENT", label: t("Urgent"), className: "text-destructive" },
 ];
 
 /* ─────────────────────────────────────────────────────────
@@ -349,8 +354,8 @@ export function TaskDetail({
     teamMembersError instanceof Error
       ? teamMembersError.message
       : isNativeTask
-        ? "Failed to load organization members."
-        : "Failed to load Linear team members.";
+        ? t("Failed to load organization members.")
+        : t("Failed to load Linear team members.");
 
   const isLinearTask = isLinear;
   const checklistItems = useMemo(
@@ -409,7 +414,7 @@ export function TaskDetail({
 
     setImmediateActionFeedback("open", {
       phase: "pending",
-      label: "Opening…",
+      label: t("Opening…"),
     });
 
     try {
@@ -421,8 +426,8 @@ export function TaskDetail({
           "open",
           {
             phase: "error",
-            label: "Open failed",
-            detail: "Could not open the external task URL",
+            label: t("Open failed"),
+            detail: t("Could not open the external task URL"),
           },
           TIMING.actionHoldError
         );
@@ -433,7 +438,7 @@ export function TaskDetail({
         "open",
         {
           phase: "success",
-          label: "Opened",
+          label: t("Opened"),
         },
         TIMING.actionHoldSuccess
       );
@@ -442,11 +447,11 @@ export function TaskDetail({
         "open",
         {
           phase: "error",
-          label: "Open failed",
+          label: t("Open failed"),
           detail:
             openError instanceof Error
               ? openError.message
-              : "Could not open the external task URL",
+              : t("Could not open the external task URL"),
         },
         TIMING.actionHoldError
       );
@@ -462,7 +467,7 @@ export function TaskDetail({
         "copyKey",
         {
           phase: "success",
-          label: "Copied",
+          label: t("Copied"),
         },
         TIMING.actionHoldSuccess
       );
@@ -471,11 +476,11 @@ export function TaskDetail({
         "copyKey",
         {
           phase: "error",
-          label: "Copy failed",
+          label: t("Copy failed"),
           detail:
             copyError instanceof Error
               ? copyError.message
-              : "Could not copy the task key",
+              : t("Could not copy the task key"),
         },
         TIMING.actionHoldError
       );
@@ -489,10 +494,10 @@ export function TaskDetail({
       <div className="flex h-full items-center justify-center px-4">
         <div className="max-w-md rounded-xl border border-border bg-card/60 p-4 text-center">
           <p className="text-sm font-medium text-foreground">
-            Could not load task details
+            {t("Could not load task details")}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {error instanceof Error ? error.message : "Please try again."}
+            {error instanceof Error ? error.message : t("Please try again.")}
           </p>
           <Button
             variant="outline"
@@ -501,7 +506,7 @@ export function TaskDetail({
             onClick={() => refetch()}
           >
             <HugeiconsIcon icon={RotateClockwiseIcon} size={14} />
-            Retry
+            {t("Retry")}
           </Button>
         </div>
       </div>
@@ -531,7 +536,7 @@ export function TaskDetail({
                   <BreadcrumbList>
                     <BreadcrumbItem>
                       <BreadcrumbLink onClick={onBackToTasks}>
-                        Tasks
+                        {t("Tasks")}
                       </BreadcrumbLink>
                     </BreadcrumbItem>
                     {task.projectId && task.projectName ? (
@@ -544,7 +549,7 @@ export function TaskDetail({
                             }
                             className="max-w-[200px] truncate"
                           >
-                            {task.projectName}
+                            <bdi>{task.projectName}</bdi>
                           </BreadcrumbLink>
                         </BreadcrumbItem>
                       </>
@@ -557,7 +562,7 @@ export function TaskDetail({
                           task.externalKey && "font-mono tabular-nums"
                         )}
                       >
-                        {task.externalKey || "Task"}
+                        {task.externalKey || t("Task")}
                       </BreadcrumbPage>
                     </BreadcrumbItem>
                   </BreadcrumbList>
@@ -569,11 +574,11 @@ export function TaskDetail({
                       feedback={actionFeedback.copyKey}
                       states={{
                         idle: {
-                          label: "Copy key",
+                          label: t("Copy key"),
                           icon: <HugeiconsIcon icon={Copy01Icon} size={14} />,
                         },
                         pending: {
-                          label: actionFeedback.copyKey.label ?? "Copying…",
+                          label: actionFeedback.copyKey.label ?? t("Copying…"),
                           icon: (
                             <SpinnerGapIcon
                               size={14}
@@ -583,7 +588,7 @@ export function TaskDetail({
                           ),
                         },
                         success: {
-                          label: actionFeedback.copyKey.label ?? "Copied",
+                          label: actionFeedback.copyKey.label ?? t("Copied"),
                           icon: (
                             <HugeiconsIcon
                               icon={CheckmarkCircle01Icon}
@@ -593,7 +598,8 @@ export function TaskDetail({
                           ),
                         },
                         error: {
-                          label: actionFeedback.copyKey.label ?? "Copy failed",
+                          label:
+                            actionFeedback.copyKey.label ?? t("Copy failed"),
                           icon: (
                             <HugeiconsIcon
                               icon={NineCircleIcon}
@@ -609,8 +615,8 @@ export function TaskDetail({
                       className="h-7 rounded-full px-3"
                       onClick={() => void handleCopyKey()}
                       disabled={actionFeedback.copyKey.phase === "pending"}
-                      aria-label="Copy task key"
-                      title="Copy task key"
+                      aria-label={t("Copy task key")}
+                      title={t("Copy task key")}
                     />
                   ) : null}
                   {!isNativeTask ? (
@@ -619,8 +625,8 @@ export function TaskDetail({
                       states={{
                         idle: {
                           label: isLinearTask
-                            ? "Open in Linear"
-                            : "Open in Jira",
+                            ? t("Open in Linear")
+                            : t("Open in Jira"),
                           icon: isLinearTask ? (
                             <LinearLogoMark />
                           ) : (
@@ -628,7 +634,7 @@ export function TaskDetail({
                           ),
                         },
                         pending: {
-                          label: actionFeedback.open.label ?? "Opening…",
+                          label: actionFeedback.open.label ?? t("Opening…"),
                           icon: (
                             <SpinnerGapIcon
                               size={14}
@@ -638,7 +644,7 @@ export function TaskDetail({
                           ),
                         },
                         success: {
-                          label: actionFeedback.open.label ?? "Opened",
+                          label: actionFeedback.open.label ?? t("Opened"),
                           icon: (
                             <HugeiconsIcon
                               icon={CheckmarkCircle01Icon}
@@ -648,7 +654,7 @@ export function TaskDetail({
                           ),
                         },
                         error: {
-                          label: actionFeedback.open.label ?? "Open failed",
+                          label: actionFeedback.open.label ?? t("Open failed"),
                           icon: (
                             <HugeiconsIcon
                               icon={NineCircleIcon}
@@ -667,24 +673,28 @@ export function TaskDetail({
                         !task.externalUrl ||
                         actionFeedback.open.phase === "pending"
                       }
-                      aria-label={isLinearTask ? "Open in Linear" : "Open task"}
-                      title={isLinearTask ? "Open in Linear" : "Open task"}
+                      aria-label={
+                        isLinearTask ? t("Open in Linear") : t("Open task")
+                      }
+                      title={
+                        isLinearTask ? t("Open in Linear") : t("Open task")
+                      }
                     />
                   ) : null}
                   <span
                     role="status"
                     aria-live="polite"
-                    className="ml-auto min-w-16 text-right text-xs text-muted-foreground"
+                    className="ms-auto min-w-16 text-end text-xs text-muted-foreground"
                   >
                     {autosave.error
-                      ? "Not saved"
+                      ? t("Not saved")
                       : isSaving ||
                           taskDetailDraftHasChanges(
                             createTaskDetailDraft(task),
                             draft
                           )
-                        ? "Saving…"
-                        : "Saved"}
+                        ? t("Saving…")
+                        : t("Saved")}
                   </span>
                   <TaskDetailImplementToolbarButton
                     panel={implementPanel}
@@ -700,26 +710,26 @@ export function TaskDetail({
                     current ? { ...current, title } : current
                   )
                 }
-                invalid={autosave.error === "Title is required"}
+                invalid={autosave.error === t("Title is required")}
               />
               {autosave.error && (
                 <InlineNotice tone="error" className="max-w-xl">
                   <span
                     id={
-                      autosave.error === "Title is required"
+                      autosave.error === t("Title is required")
                         ? "task-title-error"
                         : undefined
                     }
                   >
                     {autosave.error}
                   </span>
-                  {autosave.error !== "Title is required" && (
+                  {autosave.error !== t("Title is required") && (
                     <button
                       type="button"
-                      className="ml-2 underline underline-offset-2"
+                      className="ms-2 underline underline-offset-2"
                       onClick={() => autosave.retry()}
                     >
-                      Retry
+                      {t("Retry")}
                     </button>
                   )}
                 </InlineNotice>
@@ -727,12 +737,12 @@ export function TaskDetail({
             </div>
             <div className="grid gap-7 @[860px]/task:grid-cols-[minmax(0,1fr)_224px] @[860px]/task:gap-8">
               <aside
-                aria-label="Task properties"
-                className="min-w-0 border-b border-border pb-6 @[860px]/task:col-start-2 @[860px]/task:row-start-1 @[860px]/task:border-b-0 @[860px]/task:border-l @[860px]/task:pl-6 @[860px]/task:pb-0"
+                aria-label={t("Task properties")}
+                className="min-w-0 border-b border-border pb-6 @[860px]/task:col-start-2 @[860px]/task:row-start-1 @[860px]/task:border-b-0 @[860px]/task:border-s @[860px]/task:ps-6 @[860px]/task:pb-0"
               >
-                <h2 className="text-eyebrow mb-3">Properties</h2>
+                <h2 className="text-eyebrow mb-3">{t("Properties")}</h2>
                 <TaskDetailPropertiesList className="grid grid-cols-1 gap-x-6 gap-y-1 space-y-0 @[480px]/task:grid-cols-2 @[860px]/task:grid-cols-1">
-                  <TaskDetailPropertyRow compact label="Status">
+                  <TaskDetailPropertyRow compact label={t("Status")}>
                     <Select
                       value={draft.status}
                       onValueChange={(value) =>
@@ -747,14 +757,14 @@ export function TaskDetail({
                       }
                     >
                       <SelectTrigger
-                        aria-label="Task status"
+                        aria-label={t("Task status")}
                         className={cn(
                           taskDetailTonePillTriggerClassName,
                           getTaskStatusToneClassName(draft.status)
                         )}
                       >
                         <HugeiconsIcon icon={CircleIcon} size={12} />
-                        {statusStyle?.label ?? "Backlog"}
+                        {statusStyle?.label ?? t("Backlog")}
                       </SelectTrigger>
                       <SelectContent>
                         {STATUS_OPTIONS.map((option) => (
@@ -766,7 +776,7 @@ export function TaskDetail({
                     </Select>
                   </TaskDetailPropertyRow>
 
-                  <TaskDetailPropertyRow compact label="Assignee">
+                  <TaskDetailPropertyRow compact label={t("Assignee")}>
                     <LinearAssigneePicker
                       members={teamMembers}
                       value={draft.assigneeExternalId}
@@ -795,7 +805,7 @@ export function TaskDetail({
                       }
                       emptyMembersMessage={
                         isNativeTask
-                          ? "No organization members found."
+                          ? t("No organization members found.")
                           : undefined
                       }
                       size="chip"
@@ -803,7 +813,7 @@ export function TaskDetail({
                     />
                   </TaskDetailPropertyRow>
 
-                  <TaskDetailPropertyRow compact label="Due date">
+                  <TaskDetailPropertyRow compact label={t("Due date")}>
                     <DatePicker
                       value={draft.dueDate || undefined}
                       onChange={(value) =>
@@ -817,12 +827,12 @@ export function TaskDetail({
                         )
                       }
                       displayFormat="MMM d, yyyy"
-                      placeholder="No date"
+                      placeholder={t("No date")}
                       className={taskDetailDateTriggerClassName}
                     />
                   </TaskDetailPropertyRow>
 
-                  <TaskDetailPropertyRow compact label="Priority">
+                  <TaskDetailPropertyRow compact label={t("Priority")}>
                     <Select
                       value={draft.priority}
                       onValueChange={(value) =>
@@ -837,13 +847,13 @@ export function TaskDetail({
                       }
                     >
                       <SelectTrigger
-                        aria-label="Task priority"
+                        aria-label={t("Task priority")}
                         className={cn(
                           taskDetailTonePillTriggerClassName,
                           getTaskPriorityToneClassName(draft.priority)
                         )}
                       >
-                        {priorityStyle?.label ?? "No priority"}
+                        {priorityStyle?.label ?? t("No priority")}
                       </SelectTrigger>
                       <SelectContent>
                         {PRIORITY_OPTIONS.map((option) => (
@@ -870,7 +880,7 @@ export function TaskDetail({
                 }}
                 className="min-w-0 max-w-[640px] space-y-7 @[860px]/task:col-start-1 @[860px]/task:row-start-1"
               >
-                <TaskDetailSection title="Description">
+                <TaskDetailSection title={t("Description")}>
                   <LinearDescriptionEditor
                     value={draft.description}
                     onChange={(description) =>
@@ -913,7 +923,7 @@ export function TaskDetail({
 
       {(isLinear || isJira) && (
         <FloatingAskBar
-          placeholder="Ask about this task…"
+          placeholder={t("Ask about this task…")}
           onRedirectToHomeChat={onRedirectToHomeChat}
           recording={recording}
           onStartRecording={onStartRecording}
@@ -943,14 +953,14 @@ const DESCRIPTION_COMMANDS: Array<{
   hint: string;
   format: DescriptionFormat;
 }> = [
-  { label: "Heading 2", hint: "##", format: "h2" },
-  { label: "Heading 3", hint: "###", format: "h3" },
-  { label: "Bulleted list", hint: "•", format: "bullet" },
-  { label: "Numbered list", hint: "1.", format: "numbered" },
-  { label: "Checklist", hint: "☐", format: "checklist" },
-  { label: "Quote", hint: ">", format: "quote" },
-  { label: "Code", hint: "</>", format: "code" },
-  { label: "Divider", hint: "—", format: "divider" },
+  { label: t("Heading 2"), hint: "##", format: "h2" },
+  { label: t("Heading 3"), hint: "###", format: "h3" },
+  { label: t("Bulleted list"), hint: "•", format: "bullet" },
+  { label: t("Numbered list"), hint: "1.", format: "numbered" },
+  { label: t("Checklist"), hint: "☐", format: "checklist" },
+  { label: t("Quote"), hint: ">", format: "quote" },
+  { label: t("Code"), hint: "</>", format: "code" },
+  { label: t("Divider"), hint: "—", format: "divider" },
 ];
 
 function LinearDescriptionEditor({
@@ -1053,7 +1063,7 @@ function LinearDescriptionEditor({
           if (item && !item.querySelector('input[type="checkbox"]')) {
             item.insertAdjacentHTML(
               "afterbegin",
-              '<input type="checkbox" contenteditable="false" aria-label="Complete item" /> '
+              `<input type="checkbox" contenteditable="false" aria-label="${escapeHtml(t("Complete item"))}" /> `
             );
           }
           break;
@@ -1123,11 +1133,11 @@ function LinearDescriptionEditor({
       {isFocused && showSelectionToolbar ? (
         <div className="absolute left-1/2 top-0 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-border bg-popover p-1 shadow-xl">
           {[
-            ["B", "bold", "Bold (⌘B)"],
-            ["I", "italic", "Italic (⌘I)"],
-            ["U", "underline", "Underline (⌘U)"],
-            ["S", "strikeThrough", "Strikethrough"],
-            ["</>", "code", "Inline code (⌘E)"],
+            ["B", "bold", t("Bold (⌘B)")],
+            ["I", "italic", t("Italic (⌘I)")],
+            ["U", "underline", t("Underline (⌘U)")],
+            ["S", "strikeThrough", t("Strikethrough")],
+            ["</>", "code", t("Inline code (⌘E)")],
           ].map(([label, format, title]) => (
             <button
               key={format}
@@ -1144,9 +1154,9 @@ function LinearDescriptionEditor({
       ) : null}
 
       {isFocused && showSlashMenu ? (
-        <div className="absolute left-0 top-8 z-30 w-60 overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-xl">
+        <div className="absolute start-0 top-8 z-30 w-60 overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-xl">
           <p className="px-2 py-1.5 text-caption font-medium uppercase tracking-wide text-muted-foreground">
-            Format
+            {t("Format")}
           </p>
           {DESCRIPTION_COMMANDS.map((command) => (
             <button
@@ -1154,7 +1164,7 @@ function LinearDescriptionEditor({
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => chooseSlashCommand(command.format)}
-              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm text-foreground transition-colors hover:bg-muted"
+              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-start text-sm text-foreground transition-colors hover:bg-muted"
             >
               <span>{command.label}</span>
               <span className="text-xs text-muted-foreground">
@@ -1171,7 +1181,8 @@ function LinearDescriptionEditor({
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
-        aria-label="Task description"
+        dir="auto"
+        aria-label={t("Task description")}
         onInput={emitChange}
         onKeyDown={handleKeyDown}
         onFocus={() => {
@@ -1191,7 +1202,7 @@ function LinearDescriptionEditor({
           );
           if (checkbox) emitChange();
         }}
-        data-placeholder="Add a description…"
+        data-placeholder={t("Add a description…")}
         className="task-description-editor min-h-[120px] min-w-0 flex-1 cursor-text rounded-lg px-0 py-0 text-[15px] leading-[1.7] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background [overflow-wrap:anywhere]"
       />
     </div>

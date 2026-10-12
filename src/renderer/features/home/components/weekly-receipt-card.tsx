@@ -5,6 +5,7 @@ import {
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import { useWeeklyReceipt } from "../hooks/use-weekly-receipt";
 import {
@@ -117,19 +118,20 @@ export function WeeklyReceiptCard({
       <div className="grid grid-cols-1 gap-8 p-6 @[720px]/home:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @[720px]/home:gap-10 @[720px]/home:p-8">
         <div className="flex min-w-0 flex-col @[720px]/home:justify-center">
           <p className="text-eyebrow">
-            {now.toLocaleDateString("en-US", { weekday: "long" })} ·{" "}
+            {now.toLocaleDateString(getIntlLocale(), { weekday: "long" })} ·{" "}
             {receipt.range}
           </p>
           <h2
             id="weekly-receipt-title"
             className="font-display mt-3 text-[34px] leading-[1.02] tracking-[-0.03em] text-foreground"
           >
-            Your week,
-            <em className="block font-light italic">given back.</em>
+            {t("Your week,")}
+            <em className="block font-light italic">{t("given back.")}</em>
           </h2>
           <p className="mt-3 max-w-sm text-[13.5px] leading-relaxed text-muted-foreground">
-            What Collabute picked up for you since Monday. Counted from your
-            meetings and routines, not estimated.
+            {t(
+              "What Collabute picked up for you since Monday. Counted from your meetings and routines, not estimated."
+            )}
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-2">
@@ -137,16 +139,16 @@ export function WeeklyReceiptCard({
               onClick={() => void save()}
               icon={Download01Icon}
               done={exportState === "saved"}
-              label="Save image"
-              doneLabel="Saved"
+              label={t("Save image")}
+              doneLabel={t("Saved")}
             />
             {canCopyImage() ? (
               <ReceiptButton
                 onClick={() => void copy()}
                 icon={Copy01Icon}
                 done={exportState === "copied"}
-                label="Copy image"
-                doneLabel="Copied"
+                label={t("Copy image")}
+                doneLabel={t("Copied")}
               />
             ) : null}
             <button
@@ -154,7 +156,7 @@ export function WeeklyReceiptCard({
               onClick={dismiss}
               className="h-8 rounded-full px-3 text-[12.5px] font-medium text-muted-foreground outline-none transition-colors duration-[var(--motion-fast)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              Hide until next week
+              {t("Hide until next week")}
             </button>
           </div>
           <p
@@ -162,11 +164,11 @@ export function WeeklyReceiptCard({
             className="mt-2 min-h-5 text-meta text-muted-foreground"
           >
             {exportState === "error"
-              ? "Couldn’t make the image. Try again."
+              ? t("Couldn’t make the image. Try again.")
               : exportState === "saved"
-                ? "Saved as an image."
+                ? t("Saved as an image.")
                 : exportState === "copied"
-                  ? "Copied. Paste it anywhere."
+                  ? t("Copied. Paste it anywhere.")
                   : ""}
           </p>
         </div>
@@ -223,11 +225,11 @@ function ReceiptPaper({
   return (
     <div className="mx-auto w-full max-w-[20rem] pb-3">
       <article
-        aria-label={`Receipt for ${receipt.range}`}
+        aria-label={t("Receipt for {range}", { range: receipt.range })}
         className="weekly-receipt relative bg-[#efe8f2] px-6 pb-7 pt-8 font-mono text-[12.5px] tracking-[-0.01em] text-[#2b2333] shadow-elevated"
       >
         <header className="text-center">
-          <p className="pl-[0.32em] text-small font-bold tracking-[0.32em]">
+          <p className="ps-[0.32em] text-small font-bold tracking-[0.32em]">
             COLLABUTE
           </p>
           <p className="mt-1.5 text-caption text-[#7a6f85]">
@@ -253,7 +255,9 @@ function ReceiptPaper({
                 aria-hidden="true"
                 className="min-w-3 flex-1 -translate-y-[3px] border-b-[1.5px] border-dotted border-b-[rgb(43_35_51/0.35)]"
               />
-              <span className="tabular-nums">{line.count}</span>
+              <span className="tabular-nums">
+                {line.count.toLocaleString(getIntlLocale())}
+              </span>
             </li>
           ))}
         </ol>
@@ -261,12 +265,14 @@ function ReceiptPaper({
         <hr className="my-4 border-0 border-t-[1.5px] border-dashed border-t-[rgb(43_35_51/0.32)]" />
 
         <p className="flex items-baseline justify-between gap-3">
-          <span className="font-bold tracking-[0.16em]">RECORDED</span>
+          <span className="font-bold tracking-[0.16em] rtl:tracking-normal">
+            {t("RECORDED")}
+          </span>
           <span className="font-display text-[36px] font-medium leading-none tracking-[-0.04em]">
             {duration.map((part, index) => (
-              <span key={part.unit} className={index > 0 ? "ml-2" : undefined}>
+              <span key={part.unit} className={index > 0 ? "ms-2" : undefined}>
                 {part.value}
-                <small className="ml-[0.08em] text-[0.44em] font-normal italic tracking-[-0.01em]">
+                <small className="ms-[0.08em] text-[0.44em] font-normal italic tracking-[-0.01em]">
                   {part.unit}
                 </small>
               </span>
@@ -275,7 +281,7 @@ function ReceiptPaper({
         </p>
 
         <p className="mt-5 text-center text-caption text-[#7a6f85]">
-          Counted, not estimated.
+          {t("Counted, not estimated.")}
         </p>
         <div
           aria-hidden="true"

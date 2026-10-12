@@ -1,6 +1,7 @@
 import type { DictationShortcut } from "../dictation-shortcut";
 import type { DictationHistoryEntry } from "../dictation-history";
 import type { DictationAllowance } from "../dictation-allowance";
+import type { AppLanguage } from "../i18n/languages";
 
 export type { DictationShortcut, DictationHistoryEntry, DictationAllowance };
 
@@ -2198,6 +2199,8 @@ export interface UiPreferences {
   dictationShortcut: DictationShortcut;
   // Beta: built-in browser the chat agent can read and fill.
   browserAgentEnabled: boolean;
+  /** Interface language. The renderer keeps a copy in localStorage for boot. */
+  language: AppLanguage;
 }
 
 // Folder/Collection Types
@@ -2238,7 +2241,12 @@ export interface UpdateFolderRequest {
   instructions?: string | null;
 }
 
-export type FolderContextMenuAction = "edit" | "pin" | "unpin" | "delete" | "none";
+export type FolderContextMenuAction =
+  | "edit"
+  | "pin"
+  | "unpin"
+  | "delete"
+  | "none";
 
 export type FolderItemType = "meeting" | "task" | "event";
 
@@ -4049,7 +4057,10 @@ export interface CreditTransactionsResponse {
 export type ScheduleKind = "ONE_SHOT" | "RECURRING";
 export type ScheduleStatus = "active" | "paused" | "completed" | "failed";
 export type ScheduleSource = "chat" | "meeting" | "manual";
-export type ScheduleTrustMode = "ask_first" | "confirm_preview" | "auto_execute";
+export type ScheduleTrustMode =
+  | "ask_first"
+  | "confirm_preview"
+  | "auto_execute";
 
 export type ScheduleSpec =
   | { type: "once"; runAt: string }

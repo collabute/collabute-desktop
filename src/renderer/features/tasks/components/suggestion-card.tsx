@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
@@ -115,11 +116,11 @@ function formatRelativeTime(dateStr: string): string {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  return `${diffDays}d ago`;
+  if (diffMins < 1) return t("Just now");
+  if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+  if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+  if (diffDays === 1) return t("Yesterday");
+  return t("{count}d ago", { count: diffDays });
 }
 
 function fieldHighlightClass(
@@ -257,7 +258,7 @@ export function SuggestionCard({
     void Promise.resolve(onApprove(currentSuggestion.id, modifications)).catch(
       (error) => {
         setActionError(
-          error instanceof Error ? error.message : "Failed to create task"
+          error instanceof Error ? error.message : t("Failed to create task")
         );
       }
     );
@@ -274,7 +275,9 @@ export function SuggestionCard({
 
     void Promise.resolve(onReject(currentSuggestion.id)).catch((error) => {
       setActionError(
-        error instanceof Error ? error.message : "Failed to reject suggestion"
+        error instanceof Error
+          ? error.message
+          : t("Failed to reject suggestion")
       );
     });
   };
@@ -303,7 +306,7 @@ export function SuggestionCard({
 
       const updatedSuggestion = result.suggestion;
       if (!updatedSuggestion) {
-        throw new Error("Updated suggestion payload missing");
+        throw new Error(t("Updated suggestion payload missing"));
       }
 
       const nextSuggestion: TaskSuggestion = {
@@ -325,7 +328,9 @@ export function SuggestionCard({
     } catch (error) {
       setShowEditor(true);
       setModifyError(
-        error instanceof Error ? error.message : "Failed to update suggestion"
+        error instanceof Error
+          ? error.message
+          : t("Failed to update suggestion")
       );
     } finally {
       setIsLocallyUpdating(false);
@@ -363,10 +368,11 @@ export function SuggestionCard({
           disabled={summaryDisabled}
           onClick={() => setExpanded((current) => !current)}
           aria-expanded={hasExpandedContent ? expanded : undefined}
-          className={cn("w-full text-left", summaryDisabledClassName)}
+          className={cn("w-full text-start", summaryDisabledClassName)}
         >
           <div className="flex items-start justify-between gap-3">
             <h3
+              dir="auto"
               className={cn(
                 "min-w-0 flex-1 text-[14px] font-medium leading-5 tracking-[-0.005em] text-foreground",
                 fieldHighlightClass("title", updatedFieldSet, "px-1 -mx-1")
@@ -406,7 +412,7 @@ export function SuggestionCard({
                       size={10}
                       weight="fill"
                     />
-                    Auto Assign
+                    {t("Auto assign")}
                   </SuggestionBadge>
                 ) : null}
                 {neutralLabels.map((label, index) => (
@@ -445,7 +451,7 @@ export function SuggestionCard({
             onClick={() => setExpanded((current) => !current)}
             aria-expanded={hasExpandedContent ? expanded : undefined}
             className={cn(
-              "flex min-w-0 flex-wrap items-center gap-3 text-left text-xs text-muted-foreground",
+              "flex min-w-0 flex-wrap items-center gap-3 text-start text-xs text-muted-foreground",
               summaryDisabledClassName
             )}
           >
@@ -495,7 +501,7 @@ export function SuggestionCard({
                 ) : null}
                 {new Date(
                   currentSuggestion.suggestedDueDate
-                ).toLocaleDateString("en-US", {
+                ).toLocaleDateString(getIntlLocale(), {
                   month: "short",
                   day: "numeric",
                 })}
@@ -527,7 +533,7 @@ export function SuggestionCard({
                   size={12}
                   weight="fill"
                 />
-                {isApproved ? "Created" : "Dismissed"}
+                {isApproved ? t("Created") : t("Dismissed")}
               </span>
             ) : (
               <>
@@ -543,7 +549,7 @@ export function SuggestionCard({
                   className="h-7 rounded-full px-2.5 text-muted-foreground hover:text-foreground"
                 >
                   <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
-                  <span className="text-[11.5px]">Edit</span>
+                  <span className="text-[11.5px]">{t("Edit")}</span>
                 </Button>
                 <Button
                   variant="ghost"
@@ -564,7 +570,7 @@ export function SuggestionCard({
                   ) : (
                     <HugeiconsIcon icon={CircleIcon} size={12} />
                   )}
-                  <span className="text-[11.5px]">Dismiss</span>
+                  <span className="text-[11.5px]">{t("Dismiss")}</span>
                 </Button>
                 <Button
                   variant="default"
@@ -574,7 +580,7 @@ export function SuggestionCard({
                     handleApprove();
                   }}
                   disabled={isLoading}
-                  className="ml-1 h-7 gap-1.5 rounded-full bg-accent px-3.5 text-accent-foreground hover:bg-accent/90"
+                  className="ms-1 h-7 gap-1.5 rounded-full bg-accent px-3.5 text-accent-foreground hover:bg-accent/90"
                 >
                   {isApproving ? (
                     <HugeiconsIcon
@@ -589,7 +595,7 @@ export function SuggestionCard({
                       weight="fill"
                     />
                   )}
-                  <span className="text-[11.5px]">Approve</span>
+                  <span className="text-[11.5px]">{t("Approve")}</span>
                 </Button>
               </>
             )}
@@ -653,10 +659,10 @@ export function SuggestionCard({
                   size={14}
                   className="animate-spin"
                 />
-                Updating suggestion…
+                {t("Updating suggestion…")}
               </div>
               <span className="text-caption text-muted-foreground">
-                Applying your prompt
+                {t("Applying your prompt")}
               </span>
             </div>
             <motion.div
@@ -667,7 +673,7 @@ export function SuggestionCard({
                 ease: "easeInOut",
                 repeat: Infinity,
               }}
-              className="mt-3 h-px origin-left bg-gradient-to-r from-transparent via-accent to-transparent"
+              className="mt-3 h-px origin-left rtl:origin-right bg-gradient-to-r from-transparent via-accent to-transparent"
             />
           </motion.div>
         ) : null}
@@ -684,13 +690,13 @@ export function SuggestionCard({
             >
               <div className="flex items-center gap-2 text-caption font-medium text-lavender">
                 <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" />
-                Updated from your prompt
+                {t("Updated from your prompt")}
                 <span className="text-muted-foreground">
                   {formatRelativeTime(revisionTimestamp)}
                 </span>
               </div>
               {revisionPrompt ? (
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p dir="auto" className="mt-1 text-xs text-muted-foreground">
                   “{revisionPrompt}”
                 </p>
               ) : null}
@@ -698,14 +704,14 @@ export function SuggestionCard({
           ) : null}
 
           {currentSuggestion.sourceContext ? (
-            <SuggestionSection title="Context from meeting">
+            <SuggestionSection title={t("Context from meeting")}>
               {onViewSource &&
               (currentSuggestion.sourceStartTime != null ||
                 currentSuggestion.sourceSegmentId) ? (
                 <button
                   type="button"
                   onClick={onViewSource}
-                  className="w-full border-l-2 border-border pl-3 text-left text-xs italic leading-relaxed text-muted-foreground transition-colors hover:border-accent hover:text-foreground"
+                  className="w-full border-s-2 border-border ps-3 text-start text-xs italic leading-relaxed text-muted-foreground transition-colors hover:border-accent hover:text-foreground"
                 >
                   "
                   <MemoryTraceText
@@ -715,11 +721,11 @@ export function SuggestionCard({
                   />
                   "
                   <span className="mt-1 block text-micro font-medium not-italic text-accent">
-                    View in transcript
+                    {t("View in transcript")}
                   </span>
                 </button>
               ) : (
-                <div className="border-l-2 border-border pl-3 text-xs italic leading-relaxed text-muted-foreground">
+                <div className="border-s-2 border-border ps-3 text-xs italic leading-relaxed text-muted-foreground">
                   "
                   <MemoryTraceText
                     text={currentSuggestion.sourceContext}
@@ -734,7 +740,7 @@ export function SuggestionCard({
 
           {currentSuggestion.proposedChanges &&
           currentSuggestion.proposedChanges.length > 0 ? (
-            <SuggestionSection title="Proposed changes">
+            <SuggestionSection title={t("Proposed changes")}>
               <div className="space-y-1.5">
                 {currentSuggestion.proposedChanges.map((change, index) => (
                   <div
@@ -747,7 +753,9 @@ export function SuggestionCard({
                     <span className="text-muted-foreground line-through">
                       {String(change.oldValue || "—")}
                     </span>
-                    <span className="text-foreground">→</span>
+                    <span className="inline-block text-foreground rtl:-scale-x-100">
+                      →
+                    </span>
                     <span className="font-medium text-foreground">
                       {String(change.newValue || "—")}
                     </span>
@@ -759,7 +767,7 @@ export function SuggestionCard({
 
           {currentSuggestion.relatedExternalTaskKeys &&
           currentSuggestion.relatedExternalTaskKeys.length > 0 ? (
-            <SuggestionSection title="Related items">
+            <SuggestionSection title={t("Related items")}>
               <div className="flex flex-wrap items-center gap-2">
                 {currentSuggestion.relatedExternalTaskKeys.map((key) => (
                   <button

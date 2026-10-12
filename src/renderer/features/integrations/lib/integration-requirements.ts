@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type {
   ConnectPromptArtifactData,
   IntegrationRequirementAction,
@@ -87,53 +88,59 @@ export function getConnectPromptActionLabel(
   connected = false
 ): string {
   if (connected && data.resume?.message) {
-    return "Continue conversation";
+    return t("Continue conversation");
   }
 
   const isGenericTaskProvider =
     /linear\s+or\s+jira/i.test(data.integrationName) ||
     /linear\s+or\s+jira/i.test(data.message ?? "");
   if (isGenericTaskProvider) {
-    return "Open task settings";
+    return t("Open task settings");
   }
 
   const integrationName =
-    data.integrationName ||
-    getIntegrationProviderLabel(data.integrationType);
+    data.integrationName || getIntegrationProviderLabel(data.integrationType);
   const normalizedProvider = normalizeIntegrationProvider(data.integrationType);
   const action = data.requiredAction ?? inferRequiredAction(data);
 
   switch (action) {
     case "reconnect":
-      return `Reconnect ${integrationName}`;
+      return t("Reconnect {name}", { name: integrationName });
     case "select_default_team":
-      return "Select Linear team";
+      return t("Select Linear team");
     case "select_default_project":
       return normalizedProvider === "posthog" ||
         /posthog/i.test(integrationName)
-        ? "Select PostHog project"
-        : "Select Jira project";
+        ? t("Select PostHog project")
+        : t("Select Jira project");
     case "select_project":
       return normalizedProvider === "posthog" ||
         /posthog/i.test(integrationName)
-        ? "Select PostHog project"
-        : `Select ${integrationName} project`;
+        ? t("Select PostHog project")
+        : t("Select {name} project", { name: integrationName });
     case "ask_admin":
-      return "Ask admin";
+      return t("Ask admin");
     case "upgrade":
-      return "Upgrade";
+      return t("Upgrade");
     case "resolve_conflict":
-      return "Resolve in settings";
+      return t("Resolve in settings");
     case "open_settings":
-      return "Open settings";
+      return t("Open settings");
     case "connect":
     default:
-      return `Connect ${integrationName}`;
+      return t("Connect {name}", { name: integrationName });
   }
 }
 
 export function inferRequiredAction(
-  data: Pick<ConnectPromptArtifactData, "requiredAction" | "reason" | "integrationType" | "integrationName" | "message">
+  data: Pick<
+    ConnectPromptArtifactData,
+    | "requiredAction"
+    | "reason"
+    | "integrationType"
+    | "integrationName"
+    | "message"
+  >
 ): IntegrationRequirementAction {
   const isGenericTaskProvider =
     /linear\s+or\s+jira/i.test(data.integrationName ?? "") ||
@@ -190,7 +197,8 @@ export function normalizeConnectPromptData(
     /linear\s+or\s+jira/i.test(value.integrationName) ||
     /linear\s+or\s+jira/i.test(value.message ?? "");
   const canonical = normalizeIntegrationProvider(value.integrationType);
-  const integrationType = (canonical ?? value.integrationType) as IntegrationType;
+  const integrationType = (canonical ??
+    value.integrationType) as IntegrationType;
   const integrationName = isGenericTaskProvider
     ? "Linear or Jira"
     : value.integrationName || getIntegrationProviderLabel(integrationType);

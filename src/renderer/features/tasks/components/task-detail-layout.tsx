@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import type {
   NormalizedTaskPriority,
   NormalizedTaskStatus,
@@ -117,7 +118,7 @@ export function TaskDetailAccentBlock({
       className={cn(
         "rounded-[14px] bg-card px-5 py-4",
         "ring-1 ring-inset ring-border",
-        "border-l-2 border-l-lavender",
+        "border-s-2 border-s-lavender",
         className
       )}
     >
@@ -172,10 +173,10 @@ export function getTaskPriorityToneClassName(
 
 /** Quiet controls gain a surface on hover, focus, and open. */
 export const taskDetailTonePillTriggerClassName =
-  "!h-8 !min-w-0 !w-full justify-start gap-1.5 !rounded-lg !border-transparent !bg-transparent px-2 text-small font-normal shadow-none transition-colors hover:!bg-muted/60 focus-visible:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:!bg-muted/60 [&>svg:last-child]:ml-auto [&>svg:last-child]:h-3 [&>svg:last-child]:w-3 [&>svg:last-child]:opacity-40";
+  "!h-8 !min-w-0 !w-full justify-start gap-1.5 !rounded-lg !border-transparent !bg-transparent px-2 text-small font-normal shadow-none transition-colors hover:!bg-muted/60 focus-visible:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:!bg-muted/60 [&>svg:last-child]:ms-auto [&>svg:last-child]:h-3 [&>svg:last-child]:w-3 [&>svg:last-child]:opacity-40";
 
 export const taskDetailAssigneeTriggerClassName =
-  "inline-flex h-8 min-w-0 w-full items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-left text-small font-normal text-foreground shadow-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-8 min-w-0 w-full items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2 text-start text-small font-normal text-foreground shadow-none transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const taskDetailDateTriggerClassName =
   "!h-8 !min-w-0 !w-full justify-start !rounded-lg !border-transparent !bg-transparent !px-2 !py-0 !text-small !font-normal shadow-none hover:!bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:text-muted-foreground";
@@ -262,15 +263,18 @@ export function TaskDetailChecklistCard({
   const progressPercent = Math.round((completedCount / items.length) * 100);
 
   return (
-    <TaskDetailSection title="Checklist">
+    <TaskDetailSection title={t("Checklist")}>
       <div>
         <div className="mb-3 flex items-center gap-3">
           <span className="shrink-0 text-xs text-muted-foreground">
-            {completedCount} of {items.length} complete
+            {t("{completed} of {total} complete", {
+              completed: completedCount,
+              total: items.length,
+            })}
           </span>
           <div
             role="progressbar"
-            aria-label="Checklist completion"
+            aria-label={t("Checklist completion")}
             aria-valuenow={progressPercent}
             aria-valuemin={0}
             aria-valuemax={100}
@@ -293,9 +297,14 @@ export function TaskDetailChecklistCard({
                 checked={item.checked}
                 onChange={() => onToggleItem(index)}
                 className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-accent"
-                aria-label={`Mark "${item.text}" as ${item.checked ? "incomplete" : "complete"}`}
+                aria-label={
+                  item.checked
+                    ? t("Mark “{item}” as incomplete", { item: item.text })
+                    : t("Mark “{item}” as complete", { item: item.text })
+                }
               />
               <p
+                dir="auto"
                 className={cn(
                   "min-w-0 flex-1 text-sm leading-6 text-foreground",
                   item.checked && "text-muted-foreground line-through"

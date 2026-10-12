@@ -1,3 +1,5 @@
+import { t } from "@renderer/lib/i18n";
+
 export const EXTERNAL_TASK_STALE_MS = 15 * 60 * 1000;
 export const EXTERNAL_TASK_AUTO_SYNC_THROTTLE_MS = 10 * 60 * 1000;
 export const EXTERNAL_TASK_PAGE_SIZE = 100;
@@ -36,21 +38,25 @@ export function isExternalTaskSyncStale(
   return nowMs - syncedAt > EXTERNAL_TASK_STALE_MS;
 }
 
-export function formatLastSyncedLabel(lastSyncedAt: string | null): string | null {
+export function formatLastSyncedLabel(
+  lastSyncedAt: string | null
+): string | null {
   if (!lastSyncedAt) return null;
   const syncedAt = Date.parse(lastSyncedAt);
   if (Number.isNaN(syncedAt)) return null;
 
   const diffMs = Date.now() - syncedAt;
   const diffMinutes = Math.floor(diffMs / 60_000);
-  if (diffMinutes < 1) return "Last synced just now";
-  if (diffMinutes < 60) return `Last synced ${diffMinutes}m ago`;
+  if (diffMinutes < 1) return t("Last synced just now");
+  if (diffMinutes < 60)
+    return t("Last synced {count}m ago", { count: diffMinutes });
 
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `Last synced ${diffHours}h ago`;
+  if (diffHours < 24)
+    return t("Last synced {count}h ago", { count: diffHours });
 
   const diffDays = Math.floor(diffHours / 24);
-  return `Last synced ${diffDays}d ago`;
+  return t("Last synced {count}d ago", { count: diffDays });
 }
 
 export type ExternalTaskSyncButtonState = {
@@ -68,7 +74,7 @@ export function externalTaskSyncButtonState(options: {
   isQueueing: boolean;
   inProgress: boolean;
 }): ExternalTaskSyncButtonState {
-  if (options.isQueueing) return { disabled: true, label: "Queueing…" };
-  if (options.inProgress) return { disabled: true, label: "Syncing…" };
+  if (options.isQueueing) return { disabled: true, label: t("Queueing…") };
+  if (options.inProgress) return { disabled: true, label: t("Syncing…") };
   return { disabled: false, label: options.idleLabel };
 }

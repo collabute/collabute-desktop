@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import type {
   SlackRecipientMatch,
   SlackShareToRecipientInput,
@@ -23,7 +24,7 @@ export function MeetingShareButtons({
   recipients,
   recipientError,
   showRecipientError = false,
-  emptyStateMessage = "No participants found",
+  emptyStateMessage = t("No participants found"),
   onShareToSlack,
   onShareToEmail,
   defaultSlackMessage,
@@ -107,7 +108,7 @@ export function MeetingShareButtons({
       setSlackOpen(false);
     } catch (error) {
       setShareError(
-        error instanceof Error ? error.message : "Failed to send to Slack"
+        error instanceof Error ? error.message : t("Failed to send to Slack")
       );
       setIsSharing(false);
     }
@@ -152,7 +153,7 @@ export function MeetingShareButtons({
             className="w-4 h-4 object-contain"
             aria-hidden
           />
-          Share with Slack
+          {t("Share with Slack")}
         </button>
 
         {slackOpen && (
@@ -170,7 +171,7 @@ export function MeetingShareButtons({
             }}
           >
             <div className="px-3 py-2 text-xs text-muted-foreground border-b border-border/60 mb-2">
-              Share with
+              {t("Share with")}
             </div>
             <div className="overflow-y-auto flex-1 px-2">
               {showRecipientError && recipientError && (
@@ -193,7 +194,7 @@ export function MeetingShareButtons({
                         setShareError(null);
                       }}
                       className={cn(
-                        "w-full flex items-center gap-3 p-2.5 rounded-lg text-left transition-colors",
+                        "w-full flex items-center gap-3 p-2.5 rounded-lg text-start transition-colors",
                         r.participantEmail === selectedRecipientEmail
                           ? "bg-accent/10 border border-accent/30"
                           : "hover:bg-muted/60 border border-transparent"
@@ -230,8 +231,8 @@ export function MeetingShareButtons({
                       ) : (
                         <span className="text-micro text-muted-foreground shrink-0">
                           {showRecipientError
-                            ? "Match unavailable"
-                            : "Not on Slack"}
+                            ? t("Match unavailable")
+                            : t("Not on Slack")}
                         </span>
                       )}
                     </button>
@@ -260,7 +261,11 @@ export function MeetingShareButtons({
                     : "bg-accent/15 hover:bg-accent/25 text-accent"
                 )}
               >
-                {isShared ? "Sent" : isSharing ? "Sending…" : "Send to Slack"}
+                {isShared
+                  ? t("Sent")
+                  : isSharing
+                    ? t("Sending…")
+                    : t("Send to Slack")}
               </button>
             </div>
           </div>
@@ -285,7 +290,7 @@ export function MeetingShareButtons({
             className="w-4 h-4 object-contain"
             aria-hidden
           />
-          Share with Email
+          {t("Share with Email")}
         </button>
 
         {emailOpen && (
@@ -303,20 +308,21 @@ export function MeetingShareButtons({
             }}
           >
             <label className="block text-xs text-muted-foreground mb-2">
-              Email address
+              {t("Email address")}
             </label>
             <input
               type="email"
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
               placeholder="email@example.com"
+              dir="ltr"
               className={cn(
                 "w-full px-3 py-2 rounded-lg text-sm mb-3",
                 "bg-muted/40 border border-border",
                 "placeholder:text-muted-foreground/60",
                 "focus:outline-none focus:ring-2 focus:ring-accent/40"
               )}
-              aria-label="Recipient email"
+              aria-label={t("Recipient email")}
               autoFocus
             />
             <button
@@ -329,7 +335,7 @@ export function MeetingShareButtons({
                 "disabled:opacity-50 disabled:cursor-not-allowed"
               )}
             >
-              Draft email
+              {t("Draft email")}
             </button>
           </div>
         )}

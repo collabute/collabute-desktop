@@ -6,6 +6,7 @@ import {
   type RoutineDefinition,
 } from "@renderer/features/schedules/lib/routines";
 import { RoutineCard } from "./routine-card";
+import { t } from "@renderer/lib/i18n";
 
 interface RoutineGalleryProps {
   onSelectRoutine: (routine: RoutineDefinition) => void;
@@ -18,7 +19,9 @@ export function RoutineGallery({ onSelectRoutine }: RoutineGalleryProps) {
     <div className="space-y-10">
       {featured.length > 0 ? (
         <section className="space-y-3.5">
-          <h2 className="text-eyebrow px-1 text-foreground">Start here</h2>
+          <h2 className="text-eyebrow px-1 text-foreground">
+            {t("Start here")}
+          </h2>
           <div className="grid grid-cols-1 gap-4 @[480px]/page:grid-cols-2 @[720px]/page:grid-cols-3">
             {featured.map((routine) => (
               <RoutineCard

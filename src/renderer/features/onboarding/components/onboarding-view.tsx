@@ -9,6 +9,7 @@ import {
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import type { OnboardingCompletionResult } from "@shared/lib/onboarding";
+import { t } from "@renderer/lib/i18n";
 
 interface OnboardingViewProps {
   userName?: string;
@@ -84,30 +85,34 @@ export function OnboardingView({
         shouldResetSubmitting = false;
         await completeOnboardingFlow(result, data);
       } else {
-        const errorMsg = result.error ?? "Failed to complete onboarding";
+        const errorMsg = result.error ?? t("Failed to complete onboarding");
         if (errorMsg.includes("network") || errorMsg.includes("fetch")) {
           setError(
-            "Connection failed. Please check your internet connection and try again."
+            t(
+              "Connection failed. Please check your internet connection and try again."
+            )
           );
         } else if (
           errorMsg.includes("validation") ||
           errorMsg.includes("invalid")
         ) {
-          setError("Please check your input and try again.");
+          setError(t("Please check your input and try again."));
         } else if (/^Error:\s*\d{3}$/.test(errorMsg)) {
-          setError("Something went wrong. Please try again in a moment.");
+          setError(t("Something went wrong. Please try again in a moment."));
         } else {
           setError(errorMsg);
         }
       }
     } catch (err) {
-      const error = err instanceof Error ? err.message : "An error occurred";
+      const error = err instanceof Error ? err.message : t("An error occurred");
       if (error.includes("network") || error.includes("fetch")) {
         setError(
-          "Connection failed. Please check your internet connection and try again."
+          t(
+            "Connection failed. Please check your internet connection and try again."
+          )
         );
       } else if (/^Error:\s*\d{3}$/.test(error)) {
-        setError("Something went wrong. Please try again in a moment.");
+        setError(t("Something went wrong. Please try again in a moment."));
       } else {
         setError(error);
       }
@@ -133,23 +138,33 @@ export function OnboardingView({
           />
           <SceneNote className="max-w-[340px]">
             <p className="font-display text-[22px] font-light italic leading-snug tracking-[-0.01em]">
-              “A teammate with a memory. It picks up what the team drops.”
+              {t(
+                "“A teammate with a memory. It picks up what the team drops.”"
+              )}
             </p>
           </SceneNote>
         </>
       }
     >
       <OnboardingHeadline
-        title={`Welcome${firstName ? `, ${firstName}` : ""}.`}
+        title={
+          firstName ? t("Welcome, {name}.", { name: firstName }) : t("Welcome.")
+        }
         turn={
           isPersonalOnboarding
-            ? `${organizationName ?? "Your team"} is waiting.`
-            : "Let's set up your desk."
+            ? organizationName
+              ? t("{team} is waiting.", { team: organizationName })
+              : t("Your team is waiting.")
+            : t("Let's set up your desk.")
         }
         lede={
           isPersonalOnboarding
-            ? "A couple of details, so your teammates' Collabute knows who you are."
-            : "Three quick details, so your teammate knows who it's working with."
+            ? t(
+                "A couple of details, so your teammates' Collabute knows who you are."
+              )
+            : t(
+                "Three quick details, so your teammate knows who it's working with."
+              )
         }
       />
 

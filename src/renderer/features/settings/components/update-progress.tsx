@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type { UpdateStatus } from "@shared/types";
 import { formatByteProgress, formatBytes } from "@renderer/lib/format-bytes";
 import { cn } from "@renderer/lib/utils";
@@ -21,11 +22,11 @@ export function UpdateProgress({ status, className }: UpdateProgressProps) {
     <div className={cn("space-y-1.5", className)}>
       <div
         role="progressbar"
-        aria-label="Update download progress"
+        aria-label={t("Update download progress")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={hasTotal ? percent : undefined}
-        aria-valuetext={hasTotal ? `${percent}%` : "Starting download"}
+        aria-valuetext={hasTotal ? `${percent}%` : t("Starting download")}
         className="relative h-1 overflow-hidden rounded-full bg-muted"
       >
         {hasTotal ? (
@@ -44,7 +45,9 @@ export function UpdateProgress({ status, className }: UpdateProgressProps) {
             : "Starting…"}
         </span>
         {status.bytesPerSecond > 0 && (
-          <span className="shrink-0">{formatBytes(status.bytesPerSecond)}/s</span>
+          <span className="shrink-0">
+            {formatBytes(status.bytesPerSecond)}/s
+          </span>
         )}
       </div>
     </div>

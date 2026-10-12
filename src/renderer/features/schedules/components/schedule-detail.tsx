@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowDown01Icon,
@@ -82,7 +83,9 @@ function sortNewestFirst(runs: ScheduleRun[]): ScheduleRun[] {
   );
 }
 
-function groupRunsByDay(runs: ScheduleRun[]): Array<{ label: string; runs: ScheduleRun[] }> {
+function groupRunsByDay(
+  runs: ScheduleRun[]
+): Array<{ label: string; runs: ScheduleRun[] }> {
   const groups = new Map<string, ScheduleRun[]>();
   for (const run of runs) {
     const label = formatHistoryGroupLabel(getRunTimestampIso(run));
@@ -97,14 +100,26 @@ function groupRunsByDay(runs: ScheduleRun[]): Array<{ label: string; runs: Sched
 function RunStatusIcon({ run, stale }: { run: ScheduleRun; stale: boolean }) {
   if (isCompletedRunStatus(run.status)) {
     return (
-      <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} className="text-success" />
+      <HugeiconsIcon
+        icon={CheckmarkCircle01Icon}
+        size={16}
+        className="text-success"
+      />
     );
   }
   if (isFailedRunStatus(run.status)) {
-    return <HugeiconsIcon icon={Cancel01Icon} size={16} className="text-destructive" />;
+    return (
+      <HugeiconsIcon
+        icon={Cancel01Icon}
+        size={16}
+        className="text-destructive"
+      />
+    );
   }
   if (stale) {
-    return <HugeiconsIcon icon={Clock01Icon} size={16} className="text-warning" />;
+    return (
+      <HugeiconsIcon icon={Clock01Icon} size={16} className="text-warning" />
+    );
   }
   return (
     <HugeiconsIcon
@@ -179,8 +194,14 @@ export function ScheduleDetail({
   onStartRecording,
   onStopRecording,
 }: ScheduleDetailProps) {
-  const { data: schedule, isLoading, isError, refetch } = useSchedule(scheduleId);
-  const { data: runs = [], isLoading: runsLoading } = useScheduleRuns(scheduleId);
+  const {
+    data: schedule,
+    isLoading,
+    isError,
+    refetch,
+  } = useSchedule(scheduleId);
+  const { data: runs = [], isLoading: runsLoading } =
+    useScheduleRuns(scheduleId);
   const updateSchedule = useUpdateSchedule();
   const runNow = useRunScheduleNow();
   const cancelRun = useCancelScheduleRun();
@@ -216,7 +237,9 @@ export function ScheduleDetail({
           size={24}
           className="animate-spin text-muted-foreground"
         />
-        <p className="mt-3 text-sm text-muted-foreground">Loading routine…</p>
+        <p className="mt-3 text-sm text-muted-foreground">
+          {t("Loading routine…")}
+        </p>
       </div>
     );
   }
@@ -225,13 +248,13 @@ export function ScheduleDetail({
     return (
       <div className="mx-auto w-full max-w-3xl px-6 py-8">
         <InlineNotice tone="error">
-          <p className="font-medium">Could not load this routine</p>
+          <p className="font-medium">{t("Could not load this routine")}</p>
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="outline" onClick={() => void refetch()}>
-              Try again
+              {t("Try again")}
             </Button>
             <Button size="sm" variant="ghost" onClick={onBack}>
-              Back to routines
+              {t("Back to routines")}
             </Button>
           </div>
         </InlineNotice>
@@ -246,7 +269,11 @@ export function ScheduleDetail({
   const channels = getDeliveryChannels(schedule.delivery);
   const configExpanded = runs.length === 0 || configOpen;
   // Questions asked here open in Home chat, tied to this routine.
-  const askAboutRoutine: RedirectToHomeChatHandler = (message, attachments, options) => {
+  const askAboutRoutine: RedirectToHomeChatHandler = (
+    message,
+    attachments,
+    options
+  ) => {
     const trimmed = message.trim();
     if (!trimmed) return;
     void onRedirectToHomeChat(
@@ -261,270 +288,308 @@ export function ScheduleDetail({
     <div className="relative flex h-full min-h-0 flex-col bg-background">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <TaskDetailPageContent withAiBar>
-        <div className="space-y-5 border-b border-border pb-8">
-          <button
-            type="button"
-            onClick={onBack}
-            className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-          >
-            ← Routines
-          </button>
-
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-start gap-3">
-              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-muted/80">
-                <img
-                  src={cover}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              <div className="min-w-0 space-y-2">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="font-display text-[30px] leading-[1.08] tracking-[-0.025em] text-foreground">
-                    {schedule.name}
-                  </h1>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "rounded-full",
-                      getScheduleStatusToneClass(health)
-                    )}
-                  >
-                    {getScheduleStatusLabel(health)}
-                  </Badge>
-                </div>
-                <p className="font-mono text-xs text-muted-foreground">
-                  {timing}
-                </p>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-eyebrow mr-1">Delivers to</span>
-                  {channels.map((channel) =>
-                    channel === "Inbox" && onOpenInbox ? (
-                      <button
-                        key={channel}
-                        type="button"
-                        onClick={onOpenInbox}
-                        className="inline-flex h-6 items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-foreground transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
-                      >
-                        <HugeiconsIcon icon={InboxIcon} size={12} aria-hidden="true" />
-                        {channel}
-                      </button>
-                    ) : (
-                      <Badge key={channel} variant="outline" className="rounded-full">
-                        {channel}
-                      </Badge>
-                    )
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <TaskDetailToolbar>
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full"
-                disabled={
-                  routineStatus === "queuing" || routineStatus === "preparing"
-                }
-                onClick={() => runNow.mutate(schedule.id)}
-              >
-                Run now
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full"
-                disabled={updateSchedule.isPending}
-                onClick={handleTogglePause}
-              >
-                <HugeiconsIcon
-                  icon={isPaused ? PlayIcon : PauseIcon}
-                  size={14}
-                  className="mr-1.5"
-                />
-                {isPaused ? "Resume" : "Pause"}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="rounded-full text-destructive hover:text-destructive"
-                onClick={() => setDeleteOpen(true)}
-              >
-                <HugeiconsIcon icon={Delete02Icon} size={14} className="mr-1.5" />
-                Delete
-              </Button>
-            </TaskDetailToolbar>
-          </div>
-        </div>
-
-        <div className="space-y-10 pt-8">
-          {actionError ? (
-            <InlineNotice tone="error">
-              {actionError instanceof Error
-                ? actionError.message
-                : "Couldn't update this routine"}
-            </InlineNotice>
-          ) : null}
-
-          {runsLoading ? (
-            <TaskDetailSection title="Status">
-              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                <HugeiconsIcon icon={LinerIcon} size={16} className="animate-spin" />
-                Loading…
-              </div>
-            </TaskDetailSection>
-          ) : routineStatus ? (
-            <TaskDetailSection title="Status">
-              <RoutineStatusCard
-                kind={routineStatus}
-                run={latestRun}
-                timing={timing}
-                runNowPending={runNow.isPending}
-                onRunNow={() => runNow.mutate(schedule.id)}
-                dismissPending={cancelRun.isPending}
-                onDismiss={
-                  latestRun
-                    ? () =>
-                        cancelRun.mutate({
-                          scheduleId: schedule.id,
-                          runId: latestRun.id,
-                        })
-                    : undefined
-                }
-              />
-            </TaskDetailSection>
-          ) : null}
-
-          {!runsLoading && latestBrief?.report ? (
-            <TaskDetailSection
-              title={
-                latestBrief.run.id === latestRun?.id
-                  ? "Latest brief"
-                  : "Previous brief"
-              }
-            >
-              <TaskDetailAccentBlock>
-                <time
-                  dateTime={getRunTimestampIso(latestBrief.run)}
-                  title={formatShortDateTime(
-                    getRunTimestampIso(latestBrief.run),
-                    schedule.timezone
-                  )}
-                  className="mb-2 block text-caption text-muted-foreground"
-                >
-                  {formatRelativeTime(getRunTimestampIso(latestBrief.run))}
-                </time>
-                <RoutineBrief text={latestBrief.report} />
-              </TaskDetailAccentBlock>
-            </TaskDetailSection>
-          ) : null}
-
-          <TaskDetailSection title="History">
-            {runsLoading ? (
-              <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-                <HugeiconsIcon icon={LinerIcon} size={16} className="animate-spin" />
-                Loading runs…
-              </div>
-            ) : runs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Every run will be listed here.
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {groupedRuns.map((group) => (
-                  <div key={group.label} className="space-y-2">
-                    <p className="text-micro font-medium uppercase tracking-wide text-muted-foreground">
-                      {group.label}
-                    </p>
-                    <div className="space-y-2">
-                      {group.runs.map((run) => (
-                        <RunHistoryRow
-                          key={run.id}
-                          run={run}
-                          highlighted={run.id === highlightRunId}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </TaskDetailSection>
-
-          <section className="space-y-3">
+          <div className="space-y-5 border-b border-border pb-8">
             <button
               type="button"
-              onClick={() => setConfigOpen((current) => !current)}
-              className="flex w-full items-center justify-between text-left"
+              onClick={onBack}
+              className="text-xs text-muted-foreground transition-colors hover:text-foreground"
             >
-              <h2 className="text-sm font-medium text-foreground">Configuration</h2>
-              <HugeiconsIcon
-                icon={configExpanded ? ArrowUp01Icon : ArrowDown01Icon}
-                size={14}
-                className="text-muted-foreground"
-              />
+              <span
+                aria-hidden="true"
+                className="inline-block rtl:-scale-x-100"
+              >
+                ←
+              </span>{" "}
+              {t("Routines")}
             </button>
-            {configExpanded ? (
-              <div className="space-y-6">
-                <TaskDetailPropertiesList>
-                  <TaskDetailPropertyRow label="Kind">
-                    <span className="text-sm text-foreground">
-                      {getScheduleKindLabel(schedule.kind)}
-                    </span>
-                  </TaskDetailPropertyRow>
-                  <TaskDetailPropertyRow label="Timezone">
-                    <span className="text-sm text-foreground">
-                      {schedule.timezone}
-                    </span>
-                  </TaskDetailPropertyRow>
-                  <TaskDetailPropertyRow label="Trust">
-                    <span className="text-sm text-foreground">
-                      {formatTrustMode(String(schedule.trustMode))}
-                    </span>
-                  </TaskDetailPropertyRow>
-                  <TaskDetailPropertyRow label="Source">
-                    {schedule.sourceMeetingId && onOpenMeeting ? (
-                      <button
-                        type="button"
-                        className="text-sm text-foreground underline-offset-2 hover:underline"
-                        onClick={() => onOpenMeeting(schedule.sourceMeetingId!)}
-                      >
-                        {formatScheduleSource(
-                          schedule.source,
-                          schedule.sourceMeetingId
-                        )}
-                      </button>
-                    ) : (
-                      <span className="text-sm text-foreground">
-                        {formatScheduleSource(
-                          schedule.source,
-                          schedule.sourceMeetingId
-                        )}
-                      </span>
-                    )}
-                  </TaskDetailPropertyRow>
-                </TaskDetailPropertiesList>
-                <div className="space-y-2">
-                  <p className="text-caption font-medium uppercase tracking-wide text-muted-foreground">
-                    Agent prompt
+
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex min-w-0 items-start gap-3">
+                <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-muted/80">
+                  <img
+                    src={cover}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h1
+                      dir="auto"
+                      className="font-display text-[30px] leading-[1.08] tracking-[-0.025em] text-foreground"
+                    >
+                      {schedule.name}
+                    </h1>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "rounded-full",
+                        getScheduleStatusToneClass(health)
+                      )}
+                    >
+                      {getScheduleStatusLabel(health)}
+                    </Badge>
+                  </div>
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {timing}
                   </p>
-                  <TaskDetailAccentBlock>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
-                      {schedule.prompt}
-                    </p>
-                  </TaskDetailAccentBlock>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-eyebrow me-1">
+                      {t("Delivers to")}
+                    </span>
+                    {channels.map((channel) =>
+                      channel === t("Inbox") && onOpenInbox ? (
+                        <button
+                          key={channel}
+                          type="button"
+                          onClick={onOpenInbox}
+                          className="inline-flex h-6 items-center gap-1 rounded-full border border-border px-2.5 text-caption font-medium text-foreground transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
+                        >
+                          <HugeiconsIcon
+                            icon={InboxIcon}
+                            size={12}
+                            aria-hidden="true"
+                          />
+                          {channel}
+                        </button>
+                      ) : (
+                        <Badge
+                          key={channel}
+                          variant="outline"
+                          className="rounded-full"
+                        >
+                          {channel}
+                        </Badge>
+                      )
+                    )}
+                  </div>
                 </div>
               </div>
+
+              <TaskDetailToolbar>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={
+                    routineStatus === "queuing" || routineStatus === "preparing"
+                  }
+                  onClick={() => runNow.mutate(schedule.id)}
+                >
+                  {t("Run now")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  disabled={updateSchedule.isPending}
+                  onClick={handleTogglePause}
+                >
+                  <HugeiconsIcon
+                    icon={isPaused ? PlayIcon : PauseIcon}
+                    size={14}
+                    className="me-1.5"
+                  />
+                  {isPaused ? t("Resume") : t("Pause")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="rounded-full text-destructive hover:text-destructive"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <HugeiconsIcon
+                    icon={Delete02Icon}
+                    size={14}
+                    className="me-1.5"
+                  />
+                  {t("Delete")}
+                </Button>
+              </TaskDetailToolbar>
+            </div>
+          </div>
+
+          <div className="space-y-10 pt-8">
+            {actionError ? (
+              <InlineNotice tone="error">
+                {actionError instanceof Error
+                  ? actionError.message
+                  : t("Couldn't update this routine")}
+              </InlineNotice>
             ) : null}
-          </section>
-        </div>
+
+            {runsLoading ? (
+              <TaskDetailSection title={t("Status")}>
+                <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                  <HugeiconsIcon
+                    icon={LinerIcon}
+                    size={16}
+                    className="animate-spin"
+                  />
+                  {t("Loading…")}
+                </div>
+              </TaskDetailSection>
+            ) : routineStatus ? (
+              <TaskDetailSection title={t("Status")}>
+                <RoutineStatusCard
+                  kind={routineStatus}
+                  run={latestRun}
+                  timing={timing}
+                  runNowPending={runNow.isPending}
+                  onRunNow={() => runNow.mutate(schedule.id)}
+                  dismissPending={cancelRun.isPending}
+                  onDismiss={
+                    latestRun
+                      ? () =>
+                          cancelRun.mutate({
+                            scheduleId: schedule.id,
+                            runId: latestRun.id,
+                          })
+                      : undefined
+                  }
+                />
+              </TaskDetailSection>
+            ) : null}
+
+            {!runsLoading && latestBrief?.report ? (
+              <TaskDetailSection
+                title={
+                  latestBrief.run.id === latestRun?.id
+                    ? t("Latest brief")
+                    : t("Previous brief")
+                }
+              >
+                <TaskDetailAccentBlock>
+                  <time
+                    dateTime={getRunTimestampIso(latestBrief.run)}
+                    title={formatShortDateTime(
+                      getRunTimestampIso(latestBrief.run),
+                      schedule.timezone
+                    )}
+                    className="mb-2 block text-caption text-muted-foreground"
+                  >
+                    {formatRelativeTime(getRunTimestampIso(latestBrief.run))}
+                  </time>
+                  <RoutineBrief text={latestBrief.report} />
+                </TaskDetailAccentBlock>
+              </TaskDetailSection>
+            ) : null}
+
+            <TaskDetailSection title={t("History")}>
+              {runsLoading ? (
+                <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                  <HugeiconsIcon
+                    icon={LinerIcon}
+                    size={16}
+                    className="animate-spin"
+                  />
+                  {t("Loading runs…")}
+                </div>
+              ) : runs.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {t("Every run will be listed here.")}
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {groupedRuns.map((group) => (
+                    <div key={group.label} className="space-y-2">
+                      <p className="text-micro font-medium uppercase tracking-wide text-muted-foreground">
+                        {group.label}
+                      </p>
+                      <div className="space-y-2">
+                        {group.runs.map((run) => (
+                          <RunHistoryRow
+                            key={run.id}
+                            run={run}
+                            highlighted={run.id === highlightRunId}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </TaskDetailSection>
+
+            <section className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setConfigOpen((current) => !current)}
+                className="flex w-full items-center justify-between text-start"
+              >
+                <h2 className="text-sm font-medium text-foreground">
+                  {t("Configuration")}
+                </h2>
+                <HugeiconsIcon
+                  icon={configExpanded ? ArrowUp01Icon : ArrowDown01Icon}
+                  size={14}
+                  className="text-muted-foreground"
+                />
+              </button>
+              {configExpanded ? (
+                <div className="space-y-6">
+                  <TaskDetailPropertiesList>
+                    <TaskDetailPropertyRow label={t("Kind")}>
+                      <span className="text-sm text-foreground">
+                        {getScheduleKindLabel(schedule.kind)}
+                      </span>
+                    </TaskDetailPropertyRow>
+                    <TaskDetailPropertyRow label={t("Timezone")}>
+                      <span className="text-sm text-foreground">
+                        {schedule.timezone}
+                      </span>
+                    </TaskDetailPropertyRow>
+                    <TaskDetailPropertyRow label={t("Trust")}>
+                      <span className="text-sm text-foreground">
+                        {formatTrustMode(String(schedule.trustMode))}
+                      </span>
+                    </TaskDetailPropertyRow>
+                    <TaskDetailPropertyRow label={t("Source")}>
+                      {schedule.sourceMeetingId && onOpenMeeting ? (
+                        <button
+                          type="button"
+                          className="text-sm text-foreground underline-offset-2 hover:underline"
+                          onClick={() =>
+                            onOpenMeeting(schedule.sourceMeetingId!)
+                          }
+                        >
+                          {formatScheduleSource(
+                            schedule.source,
+                            schedule.sourceMeetingId
+                          )}
+                        </button>
+                      ) : (
+                        <span className="text-sm text-foreground">
+                          {formatScheduleSource(
+                            schedule.source,
+                            schedule.sourceMeetingId
+                          )}
+                        </span>
+                      )}
+                    </TaskDetailPropertyRow>
+                  </TaskDetailPropertiesList>
+                  <div className="space-y-2">
+                    <p className="text-caption font-medium uppercase tracking-wide text-muted-foreground">
+                      {t("Agent prompt")}
+                    </p>
+                    <TaskDetailAccentBlock>
+                      <p
+                        dir="auto"
+                        className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90"
+                      >
+                        {schedule.prompt}
+                      </p>
+                    </TaskDetailAccentBlock>
+                  </div>
+                </div>
+              ) : null}
+            </section>
+          </div>
         </TaskDetailPageContent>
       </div>
 
       <FloatingAskBar
-        placeholder="Ask about this routine…"
+        placeholder={t("Ask about this routine…")}
         onRedirectToHomeChat={askAboutRoutine}
         recording={recording}
         onStartRecording={onStartRecording}

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HelpCircleIcon } from "@hugeicons/core-free-icons";
 import { useMemo, useRef, useState } from "react";
 import type { DisambiguationPromptArtifactData } from "@renderer/features/chat/components/types";
@@ -43,7 +44,7 @@ export function DisambiguationPromptCard({
       setSubmitError(
         error instanceof Error
           ? error.message
-          : "Failed to apply selection. Please retry."
+          : t("Failed to apply selection. Please retry.")
       );
     } finally {
       inFlightRef.current = false;
@@ -58,32 +59,37 @@ export function DisambiguationPromptCard({
       state={expired ? "expired" : submitting ? "running" : "pending"}
     >
       <ActionCardHeader
-        header={{ icon: HelpCircleIcon, verb: "Choose one" }}
+        header={{ icon: HelpCircleIcon, verb: t("Choose one") }}
         status={
           expired ? (
-            <StatusPill tone="warning">Expired</StatusPill>
+            <StatusPill tone="warning">{t("Expired")}</StatusPill>
           ) : submitting ? (
-            <StatusPill tone="running">Working</StatusPill>
+            <StatusPill tone="running">{t("Working")}</StatusPill>
           ) : (
-            <StatusPill tone="pending">Needs a choice</StatusPill>
+            <StatusPill tone="pending">{t("Needs a choice")}</StatusPill>
           )
         }
       />
       <ChatCardBody>
-        <ChatCardTitle>{data.title}</ChatCardTitle>
+        <ChatCardTitle dir="auto">{data.title}</ChatCardTitle>
         {data.description ? (
-          <ChatCardDescription>{data.description}</ChatCardDescription>
+          <ChatCardDescription dir="auto">
+            {data.description}
+          </ChatCardDescription>
         ) : null}
         <ChatCardRows className="mb-[-14px]">
           {data.options.map((option) => (
-            <li key={option.id} className="border-b border-border last:border-b-0">
+            <li
+              key={option.id}
+              className="border-b border-border last:border-b-0"
+            >
               <button
                 type="button"
                 onClick={() => void choose(option.id)}
                 disabled={expired || submitting || !onSelect}
-                className="group/option flex w-full items-center gap-3 px-3.5 py-2.5 text-left outline-none [transition:background-color_150ms_ease] hover:bg-chat-inset focus-visible:bg-chat-inset focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="group/option flex w-full items-center gap-3 px-3.5 py-2.5 text-start outline-none [transition:background-color_150ms_ease] hover:bg-chat-inset focus-visible:bg-chat-inset focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span className="min-w-0 flex-1">
+                <span dir="auto" className="min-w-0 flex-1">
                   <span className="block text-small font-medium leading-5 text-foreground">
                     {option.label}
                   </span>
@@ -109,11 +115,15 @@ export function DisambiguationPromptCard({
           hint={
             expired ? (
               <p role="alert" className="text-small leading-5 text-warning">
-                This question expired. Ask again if you still need to continue.
+                {t(
+                  "This question expired. Ask again if you still need to continue."
+                )}
               </p>
             ) : submitError ? (
               <p role="alert" className="text-small leading-5 text-destructive">
-                {submitError} Choose an option to try again.
+                {t("{error} Choose an option to try again.", {
+                  error: submitError,
+                })}
               </p>
             ) : (
               <p
@@ -121,7 +131,7 @@ export function DisambiguationPromptCard({
                 className="flex items-center gap-2 text-small leading-5 text-muted-foreground"
               >
                 <ChatSpinner />
-                Applying your selection…
+                {t("Applying your selection…")}
               </p>
             )
           }

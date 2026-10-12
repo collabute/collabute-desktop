@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 
 export const FOLLOW_UP_CHIP_CLASSNAME =
@@ -23,7 +24,7 @@ export function FollowUpChips({
   return (
     <div
       role="group"
-      aria-label="Suggested replies"
+      aria-label={t("Suggested replies")}
       className={cn("mb-2 flex flex-wrap items-center gap-1.5", className)}
     >
       {leading}
@@ -34,7 +35,9 @@ export function FollowUpChips({
           onClick={() => onSelect(text)}
           className={FOLLOW_UP_CHIP_CLASSNAME}
         >
-          <span className="truncate">{text}</span>
+          <span dir="auto" className="truncate">
+            {text}
+          </span>
         </button>
       ))}
     </div>

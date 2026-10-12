@@ -1,5 +1,9 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { useState, useRef } from "react";
-import type { CalendarEventPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import type {
+  CalendarEventPreviewArtifactData,
+  ConnectPromptArtifactData,
+} from "@renderer/features/chat/components/types";
 import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import {
@@ -121,10 +125,10 @@ export function CalendarEventPreviewCard({
 
       const res = await onConfirm(data.pendingId, true, modifications);
       if (!res.success) {
-        setLocalError(res.error ?? "Failed to create event");
+        setLocalError(res.error ?? t("Failed to create event"));
       }
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "Unknown error");
+      setLocalError(err instanceof Error ? err.message : t("Unknown error"));
     }
   };
 
@@ -133,7 +137,7 @@ export function CalendarEventPreviewCard({
     try {
       await onConfirm(data.pendingId, false);
     } catch {
-      setLocalError("Failed to cancel calendar action");
+      setLocalError(t("Failed to cancel calendar action"));
     }
   };
 
@@ -141,9 +145,6 @@ export function CalendarEventPreviewCard({
   const handleCancelRef = useRef(handleCancel);
   handleConfirmRef.current = handleConfirm;
   handleCancelRef.current = handleCancel;
-
-
-
 
   const [editing, setEditing] = useState(false);
 
@@ -191,7 +192,9 @@ export function CalendarEventPreviewCard({
         header={calendarHeader(data.provider, isUpdate ? "update" : "create")}
         title={editTitle || event?.title}
         message={
-          isUpdate ? "Updating calendar event..." : "Creating calendar event..."
+          isUpdate
+            ? t("Updating calendar event…")
+            : t("Creating calendar event…")
         }
       />
     );
@@ -242,31 +245,39 @@ export function CalendarEventPreviewCard({
 
   return (
     <ApprovalCard
-      header={calendarHeader(data.provider, data.action === "update" ? "update" : "create")}
+      header={calendarHeader(
+        data.provider,
+        data.action === "update" ? "update" : "create"
+      )}
       pendingId={data.pendingId}
-      title={editTitle.trim() || "Untitled event"}
-      description={whenLabel ?? "Choose a start and end time"}
+      title={editTitle.trim() || t("Untitled event")}
+      description={whenLabel ?? t("Choose a start and end time")}
       editing={editing}
       onToggleEdit={() => setEditing((current) => !current)}
       error={error}
-      approveLabel={data.action === "update" ? "Update event" : "Create event"}
+      approveLabel={
+        data.action === "update" ? t("Update event") : t("Create event")
+      }
       approveDisabled={
-        state !== "pending" || !editTitle.trim() || !editStartTime || !editEndTime
+        state !== "pending" ||
+        !editTitle.trim() ||
+        !editStartTime ||
+        !editEndTime
       }
       busy={state !== "pending"}
       onApprove={() => void handleConfirm()}
       onCancel={() => void handleCancel()}
       editor={
         <ChatFieldGrid>
-          <ChatField label="Title" full>
+          <ChatField label={t("Title")} full>
             <Input
               value={editTitle}
               onChange={(e) => setEditTitle(e.target.value)}
-              placeholder="Event title"
+              placeholder={t("Event title")}
               className={chatInputClass}
             />
           </ChatField>
-          <ChatField label="Start">
+          <ChatField label={t("Start")}>
             <Input
               type="datetime-local"
               value={editStartTime}
@@ -274,7 +285,7 @@ export function CalendarEventPreviewCard({
               className={chatInputClass}
             />
           </ChatField>
-          <ChatField label="End">
+          <ChatField label={t("End")}>
             <Input
               type="datetime-local"
               value={editEndTime}
@@ -282,7 +293,7 @@ export function CalendarEventPreviewCard({
               className={chatInputClass}
             />
           </ChatField>
-          <ChatField label="Attendees (comma-separated emails)" full>
+          <ChatField label={t("Attendees (comma-separated emails)")} full>
             <Input
               value={editAttendees}
               onChange={(e) => setEditAttendees(e.target.value)}
@@ -290,19 +301,19 @@ export function CalendarEventPreviewCard({
               className={chatInputClass}
             />
           </ChatField>
-          <ChatField label="Location">
+          <ChatField label={t("Location")}>
             <Input
               value={editLocation}
               onChange={(e) => setEditLocation(e.target.value)}
-              placeholder="Meeting room or address"
+              placeholder={t("Meeting room or address")}
               className={chatInputClass}
             />
           </ChatField>
-          <ChatField label="Description" full>
+          <ChatField label={t("Description")} full>
             <textarea
               value={editDescription}
               onChange={(e) => setEditDescription(e.target.value)}
-              placeholder="Add details..."
+              placeholder={t("Add details…")}
               rows={2}
               className={chatTextareaClass}
             />
@@ -311,7 +322,10 @@ export function CalendarEventPreviewCard({
       }
     >
       {!editing && (editLocation || editDescription) ? (
-        <p className="mt-2 line-clamp-2 text-small leading-5 text-muted-foreground">
+        <p
+          dir="auto"
+          className="mt-2 line-clamp-2 text-small leading-5 text-muted-foreground"
+        >
           {[editLocation, editDescription].filter(Boolean).join(" · ")}
         </p>
       ) : null}
@@ -320,7 +334,11 @@ export function CalendarEventPreviewCard({
           {attendees.slice(0, 4).map((attendee) => (
             <PropChip key={attendee}>{attendee}</PropChip>
           ))}
-          {attendees.length > 4 ? <PropChip>+{attendees.length - 4} more</PropChip> : null}
+          {attendees.length > 4 ? (
+            <PropChip>
+              {t("+{count} more", { count: attendees.length - 4 })}
+            </PropChip>
+          ) : null}
         </PropList>
       ) : null}
     </ApprovalCard>
@@ -331,7 +349,7 @@ function formatWhen(startISO: string, endISO: string): string | null {
   if (!startISO) return null;
   const start = new Date(startISO);
   if (isNaN(start.getTime())) return null;
-  const startLabel = start.toLocaleString(undefined, {
+  const startLabel = start.toLocaleString(getIntlLocale(), {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -340,7 +358,7 @@ function formatWhen(startISO: string, endISO: string): string | null {
   });
   const end = endISO ? new Date(endISO) : null;
   if (!end || isNaN(end.getTime())) return startLabel;
-  return `${startLabel} – ${end.toLocaleString(undefined, {
+  return `${startLabel} – ${end.toLocaleString(getIntlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   })}`;

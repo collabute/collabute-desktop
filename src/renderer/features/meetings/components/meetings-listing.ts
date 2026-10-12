@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import type {
   MeetingListItem,
   MeetingParticipantPreview,
@@ -56,16 +57,16 @@ export function applyPendingSuggestionCounts(
 }
 
 const STATUS_LABELS: Record<MeetingStatus, string> = {
-  SCHEDULED: "Scheduled",
-  IN_PROGRESS: "In Progress",
-  PROCESSING: "Processing",
-  TRANSCRIPT_READY: "Transcript ready",
-  COMPLETED: "Completed",
-  FAILED: "Failed",
+  SCHEDULED: t("Scheduled"),
+  IN_PROGRESS: t("In Progress"),
+  PROCESSING: t("Processing"),
+  TRANSCRIPT_READY: t("Transcript ready"),
+  COMPLETED: t("Completed"),
+  FAILED: t("Failed"),
 };
 
 const SOURCE_LABELS: Record<MeetingSource, string> = {
-  MANUAL: "Conference Room",
+  MANUAL: t("Conference Room"),
   GOOGLE_MEET: "Google Meet",
   ZOOM: "Zoom",
 };
@@ -92,7 +93,7 @@ function compareByTimestampThenTitle(
     return sort === "newest" ? rightTime - leftTime : leftTime - rightTime;
   }
 
-  return leftTitle.localeCompare(rightTitle, undefined, {
+  return leftTitle.localeCompare(rightTitle, getIntlLocale(), {
     sensitivity: "base",
   });
 }
@@ -114,7 +115,7 @@ function buildSearchContent(meeting: MeetingListItem): string {
     STATUS_LABELS[meeting.status],
     SOURCE_LABELS[meeting.source],
     ...participantTokens,
-    meeting.taskCount > 0 ? "has tasks" : "no tasks",
+    meeting.taskCount > 0 ? t("has tasks") : t("no tasks"),
   ]
     .join(" ")
     .toLowerCase();
@@ -322,7 +323,9 @@ function optionsFromMaps(
       count,
       label: labels.get(value) ?? value,
     }))
-    .sort((left, right) => left.label.localeCompare(right.label));
+    .sort((left, right) =>
+      left.label.localeCompare(right.label, getIntlLocale())
+    );
 }
 
 export function buildMeetingLabelOptions(
@@ -336,13 +339,13 @@ export function buildMeetingLabelOptions(
       counts,
       labels,
       `status:${meeting.status}`,
-      `Status: ${STATUS_LABELS[meeting.status]}`
+      t("Status: {status}", { status: STATUS_LABELS[meeting.status] })
     );
     pushOption(
       counts,
       labels,
       `source:${meeting.source}`,
-      `Source: ${SOURCE_LABELS[meeting.source]}`
+      t("Source: {source}", { source: SOURCE_LABELS[meeting.source] })
     );
   }
 
@@ -362,7 +365,7 @@ export function buildMeetingParticipantOptions(
         counts,
         labels,
         NO_PARTICIPANT_FILTER_VALUE,
-        "No participants"
+        t("No participants")
       );
       continue;
     }
@@ -374,7 +377,7 @@ export function buildMeetingParticipantOptions(
       const label =
         participant.displayName?.trim() ||
         participant.email?.trim() ||
-        "Unknown";
+        t("Unknown");
       pushOption(counts, labels, value, label);
     }
   }

@@ -1,3 +1,5 @@
+import { humanizeEnum } from "@renderer/features/chat/lib/humanize-enum";
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   LinerIcon,
@@ -90,9 +92,10 @@ export function SuggestionEditorPanel({
   const [editAssigneeId, setEditAssigneeId] = useState<string | null>(
     suggestion.suggestedAssigneeLinearId || null
   );
-  const isAiControlled = typeof aiPrompt === "string" && Boolean(onAiPromptChange);
+  const isAiControlled =
+    typeof aiPrompt === "string" && Boolean(onAiPromptChange);
   const promptValue = isAiControlled ? aiPrompt : prompt;
-  const promptError = isAiControlled ? aiError ?? null : error;
+  const promptError = isAiControlled ? (aiError ?? null) : error;
   const aiSubmitting = isAiControlled ? isAiSubmitting : isSubmitting;
   const editorDisabled = isSubmitting || aiSubmitting;
 
@@ -127,7 +130,7 @@ export function SuggestionEditorPanel({
       setError(
         nextError instanceof Error
           ? nextError.message
-          : "Failed to update suggestion"
+          : t("Failed to update suggestion")
       );
     } finally {
       setIsSubmitting(false);
@@ -167,7 +170,9 @@ export function SuggestionEditorPanel({
       onClose();
     } catch (nextError) {
       setError(
-        nextError instanceof Error ? nextError.message : "Failed to create task"
+        nextError instanceof Error
+          ? nextError.message
+          : t("Failed to create task")
       );
     } finally {
       setIsSubmitting(false);
@@ -179,10 +184,10 @@ export function SuggestionEditorPanel({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-micro font-medium uppercase tracking-[0.05em] text-muted-foreground/60">
-            Edit suggestion
+            {t("Edit suggestion")}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Adjust the draft before creating the task.
+            {t("Adjust the draft before creating the task.")}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -198,7 +203,7 @@ export function SuggestionEditorPanel({
             className={editorModeButtonClass(mode === "ai")}
           >
             <HugeiconsIcon icon={SparklesIcon} size={10} weight="fill" />
-            AI edit
+            {t("AI edit")}
           </button>
           <button
             type="button"
@@ -210,7 +215,7 @@ export function SuggestionEditorPanel({
             className={editorModeButtonClass(mode === "manual")}
           >
             <HugeiconsIcon icon={PencilIcon} size={10} />
-            Edit fields
+            {t("Edit fields")}
           </button>
         </div>
       </div>
@@ -219,7 +224,7 @@ export function SuggestionEditorPanel({
         <div className="space-y-3">
           <div>
             <label className={EDITOR_LABEL_CLASS}>
-              Tell AI what to change
+              {t("Tell AI what to change")}
             </label>
             <textarea
               ref={textareaRef}
@@ -232,15 +237,18 @@ export function SuggestionEditorPanel({
                 }
               }}
               rows={1}
-              placeholder="Shorten the title, remove the due date, and assign it to me."
+              placeholder={t(
+                "Shorten the title, remove the due date, and assign it to me."
+              )}
               className={cn(
                 EDITOR_FIELD_CLASS,
                 "min-h-[76px] resize-none leading-5"
               )}
             />
             <p className="mt-1.5 text-caption text-muted-foreground">
-              The suggestion stays pending. You can review it again before
-              approving.
+              {t(
+                "The suggestion stays pending. You can review it again before approving."
+              )}
             </p>
           </div>
           {aiClarification ? (
@@ -262,7 +270,7 @@ export function SuggestionEditorPanel({
               disabled={editorDisabled}
               className="h-7 rounded-md px-2.5 text-muted-foreground"
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               type="button"
@@ -276,16 +284,14 @@ export function SuggestionEditorPanel({
               ) : (
                 <HugeiconsIcon icon={SparklesIcon} weight="fill" />
               )}
-              Update suggestion
+              {t("Update suggestion")}
             </Button>
           </div>
         </div>
       ) : (
         <div className="space-y-3">
           <div>
-            <label className={EDITOR_LABEL_CLASS}>
-              Title
-            </label>
+            <label className={EDITOR_LABEL_CLASS}>{t("Title")}</label>
             <input
               type="text"
               value={editTitle}
@@ -295,9 +301,7 @@ export function SuggestionEditorPanel({
           </div>
 
           <div>
-            <label className={EDITOR_LABEL_CLASS}>
-              Description
-            </label>
+            <label className={EDITOR_LABEL_CLASS}>{t("Description")}</label>
             <textarea
               value={editDescription}
               onChange={(event) => setEditDescription(event.target.value)}
@@ -308,9 +312,7 @@ export function SuggestionEditorPanel({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className={EDITOR_LABEL_CLASS}>
-                Priority
-              </label>
+              <label className={EDITOR_LABEL_CLASS}>{t("Priority")}</label>
               <select
                 value={editPriority}
                 onChange={(event) =>
@@ -320,21 +322,19 @@ export function SuggestionEditorPanel({
               >
                 {PRIORITY_OPTIONS.map((priority) => (
                   <option key={priority} value={priority}>
-                    {priority}
+                    {humanizeEnum(priority)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className={EDITOR_LABEL_CLASS}>
-                Due date
-              </label>
+              <label className={EDITOR_LABEL_CLASS}>{t("Due date")}</label>
               <DatePicker
                 value={editDueDate ? editDueDate.split("T")[0] : undefined}
                 onChange={(value) =>
                   setEditDueDate(value ? `${value}T00:00:00Z` : "")
                 }
-                placeholder="mm/dd/yyyy"
+                placeholder={t("Pick a date")}
                 className="h-9 rounded-md border-transparent bg-background/70 px-3 text-sm focus-visible:ring-accent/40"
               />
             </div>
@@ -342,9 +342,7 @@ export function SuggestionEditorPanel({
 
           {teamMembers && teamMembers.length > 0 ? (
             <div>
-              <label className={EDITOR_LABEL_CLASS}>
-                Assignee
-              </label>
+              <label className={EDITOR_LABEL_CLASS}>{t("Assignee")}</label>
               <select
                 value={editAssigneeId || ""}
                 onChange={(event) =>
@@ -352,7 +350,7 @@ export function SuggestionEditorPanel({
                 }
                 className={EDITOR_FIELD_CLASS}
               >
-                <option value="">Unassigned</option>
+                <option value="">{t("Unassigned")}</option>
                 {teamMembers
                   .filter((member) => member.active)
                   .map((member) => (
@@ -381,7 +379,7 @@ export function SuggestionEditorPanel({
               disabled={editorDisabled}
               className="h-7 rounded-md px-2.5 text-muted-foreground"
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               type="button"
@@ -395,7 +393,7 @@ export function SuggestionEditorPanel({
               ) : (
                 <HugeiconsIcon icon={PencilIcon} />
               )}
-              Save & approve
+              {t("Save & approve")}
             </Button>
           </div>
         </div>

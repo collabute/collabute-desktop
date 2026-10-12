@@ -1,7 +1,18 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { BulbIcon, Cancel01Icon, CheckmarkCircle01Icon, Clock01Icon, CropIcon, LinerIcon, Rocket01Icon, Target01Icon, UserWarning01Icon } from "@hugeicons/core-free-icons";
+import {
+  BulbIcon,
+  Cancel01Icon,
+  CheckmarkCircle01Icon,
+  Clock01Icon,
+  CropIcon,
+  LinerIcon,
+  Rocket01Icon,
+  Target01Icon,
+  UserWarning01Icon,
+} from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { Button } from "@renderer/components/ui/button";
 import { Card } from "@renderer/components/ui/card";
 
@@ -51,19 +62,41 @@ const PRIORITY_COLORS: Record<string, string> = {
   low: "bg-muted text-foreground",
 };
 
+const PRIORITY_LABELS: Record<string, string> = {
+  critical: t("Critical"),
+  high: t("High"),
+  medium: t("Medium"),
+  low: t("Low"),
+};
+
 const TYPE_LABELS: Record<string, { label: string; color: string }> = {
-  feature: { label: "Feature", color: "text-accent" },
-  improvement: { label: "Improvement", color: "text-[var(--tone-sky)]" },
-  fix: { label: "Fix", color: "text-[var(--tone-peach)]" },
-  integration: { label: "Integration", color: "text-[var(--tone-mint)]" },
+  feature: { label: t("Feature"), color: "text-accent" },
+  improvement: { label: t("Improvement"), color: "text-[var(--tone-sky)]" },
+  fix: { label: t("Fix"), color: "text-[var(--tone-peach)]" },
+  integration: { label: t("Integration"), color: "text-[var(--tone-mint)]" },
 };
 
 const EFFORT_LABELS: Record<string, string> = {
-  small: "< 1 week",
-  medium: "1-3 weeks",
-  large: "3-8 weeks",
-  xlarge: "8+ weeks",
+  small: t("< 1 week"),
+  medium: t("1-3 weeks"),
+  large: t("3-8 weeks"),
+  xlarge: t("8+ weeks"),
 };
+
+const STATUS_FILTER_LABELS: Record<FilterStatus, string> = {
+  suggested: t("Suggested"),
+  approved: t("Approved"),
+  in_progress: t("In progress"),
+  completed: t("Completed"),
+  rejected: t("Rejected"),
+  all: t("All"),
+};
+
+function formatPercent(score: number): string {
+  return new Intl.NumberFormat(getIntlLocale(), { style: "percent" }).format(
+    Math.round(score * 100) / 100
+  );
+}
 
 export function BuildRecommendationsView({
   recommendations,
@@ -99,7 +132,7 @@ export function BuildRecommendationsView({
       const errorMessage =
         err instanceof Error
           ? err.message
-          : "Failed to generate recommendations";
+          : t("Failed to generate recommendations");
       setGenerateError(errorMessage);
       console.error("Generate recommendations error:", err);
     } finally {
@@ -110,7 +143,9 @@ export function BuildRecommendationsView({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="text-muted-foreground">Loading recommendations...</div>
+        <div className="text-muted-foreground">
+          {t("Loading recommendations...")}
+        </div>
       </div>
     );
   }
@@ -118,12 +153,16 @@ export function BuildRecommendationsView({
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <HugeiconsIcon icon={UserWarning01Icon} className="w-12 h-12 text-destructive" />
+        <HugeiconsIcon
+          icon={UserWarning01Icon}
+          className="w-12 h-12 text-destructive"
+        />
         <p className="text-foreground font-medium">
-          Failed to load recommendations
+          {t("Failed to load recommendations")}
         </p>
         <p className="text-sm text-muted-foreground text-center max-w-md">
-          {error.message || "An error occurred while loading recommendations"}
+          {error.message ||
+            t("An error occurred while loading recommendations")}
         </p>
       </div>
     );
@@ -135,23 +174,26 @@ export function BuildRecommendationsView({
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold text-foreground">
-            What to Build Next
+            {t("What to Build Next")}
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
-            AI-generated recommendations based on user feedback
+            {t("AI-generated recommendations based on user feedback")}
           </p>
         </div>
         {onGenerateNew && (
           <Button onClick={handleGenerate} disabled={isGenerating}>
             {isGenerating ? (
               <>
-                <HugeiconsIcon icon={LinerIcon} className="w-4 h-4 mr-2 animate-spin" />
-                Generating...
+                <HugeiconsIcon
+                  icon={LinerIcon}
+                  className="w-4 h-4 me-2 animate-spin"
+                />
+                {t("Generating...")}
               </>
             ) : (
               <>
-                <HugeiconsIcon icon={BulbIcon} className="w-4 h-4 mr-2" />
-                Generate New
+                <HugeiconsIcon icon={BulbIcon} className="w-4 h-4 me-2" />
+                {t("Generate New")}
               </>
             )}
           </Button>
@@ -161,7 +203,10 @@ export function BuildRecommendationsView({
       {/* Generate Error */}
       {generateError && (
         <div className="flex items-center gap-2 p-3 rounded-md bg-destructive/10 border border-destructive/30">
-          <HugeiconsIcon icon={UserWarning01Icon} className="w-4 h-4 text-destructive flex-shrink-0" />
+          <HugeiconsIcon
+            icon={UserWarning01Icon}
+            className="w-4 h-4 text-destructive flex-shrink-0"
+          />
           <span className="text-sm text-destructive">{generateError}</span>
         </div>
       )}
@@ -183,18 +228,18 @@ export function BuildRecommendationsView({
               key={status}
               onClick={() => setStatusFilter(status)}
               className={cn(
-                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors capitalize",
+                "px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
                 statusFilter === status
                   ? "bg-accent text-accent-foreground"
                   : "bg-muted text-muted-foreground hover:bg-muted/80"
               )}
             >
-              {status.replace("_", " ")}
+              {STATUS_FILTER_LABELS[status]}
             </button>
           ))}
         </div>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <span>Sort:</span>
+          <span>{t("Sort:")}</span>
           <button
             onClick={() => setSortBy("score")}
             className={cn(
@@ -204,7 +249,7 @@ export function BuildRecommendationsView({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            Score
+            {t("Score")}
           </button>
           <button
             onClick={() => setSortBy("priority")}
@@ -215,7 +260,7 @@ export function BuildRecommendationsView({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            Priority
+            {t("Priority")}
           </button>
         </div>
       </div>
@@ -223,10 +268,13 @@ export function BuildRecommendationsView({
       {/* Recommendations List */}
       {sortedRecs.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-48 gap-4">
-          <HugeiconsIcon icon={BulbIcon} className="w-12 h-12 text-muted-foreground" />
-          <p className="text-muted-foreground">No recommendations yet</p>
+          <HugeiconsIcon
+            icon={BulbIcon}
+            className="w-12 h-12 text-muted-foreground"
+          />
+          <p className="text-muted-foreground">{t("No recommendations yet")}</p>
           <p className="text-sm text-muted-foreground/70">
-            Upload feedback and generate recommendations
+            {t("Upload feedback and generate recommendations")}
           </p>
         </div>
       ) : (
@@ -289,9 +337,11 @@ function RecommendationCard({
         {/* Score Badge */}
         <div className="flex flex-col items-center justify-center w-16 h-16 rounded-lg bg-muted">
           <span className="text-xl font-bold text-foreground">
-            {Math.round(recommendation.overallScore * 100)}
+            {new Intl.NumberFormat(getIntlLocale()).format(
+              Math.round(recommendation.overallScore * 100)
+            )}
           </span>
-          <span className="text-xs text-muted-foreground">score</span>
+          <span className="text-xs text-muted-foreground">{t("score")}</span>
         </div>
 
         {/* Content */}
@@ -315,7 +365,8 @@ function RecommendationCard({
                 PRIORITY_COLORS[recommendation.priority]
               )}
             >
-              {recommendation.priority}
+              {PRIORITY_LABELS[recommendation.priority] ??
+                recommendation.priority}
             </span>
             {recommendation.effortEstimate && (
               <span className="text-xs text-muted-foreground flex items-center gap-1">
@@ -325,34 +376,43 @@ function RecommendationCard({
             )}
           </div>
 
-          <h3 className="font-medium text-foreground mb-1">
+          <h3 dir="auto" className="font-medium text-foreground mb-1">
             {recommendation.title}
           </h3>
-          <p className="text-sm text-muted-foreground line-clamp-2">
+          <p dir="auto" className="text-sm text-muted-foreground line-clamp-2">
             {recommendation.description}
           </p>
 
           {/* Scores */}
           <div className="flex items-center gap-4 mt-3 text-xs">
             <div className="flex items-center gap-1">
-              <HugeiconsIcon icon={CropIcon} className="w-3 h-3 text-[var(--tone-sand)]" />
-              <span className="text-muted-foreground">Demand:</span>
+              <HugeiconsIcon
+                icon={CropIcon}
+                className="w-3 h-3 text-[var(--tone-sand)]"
+              />
+              <span className="text-muted-foreground">{t("Demand:")}</span>
               <span className="text-foreground">
-                {Math.round(recommendation.demandScore * 100)}%
+                {formatPercent(recommendation.demandScore)}
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <HugeiconsIcon icon={Target01Icon} className="w-3 h-3 text-[var(--tone-sky)]" />
-              <span className="text-muted-foreground">Impact:</span>
+              <HugeiconsIcon
+                icon={Target01Icon}
+                className="w-3 h-3 text-[var(--tone-sky)]"
+              />
+              <span className="text-muted-foreground">{t("Impact:")}</span>
               <span className="text-foreground">
-                {Math.round(recommendation.impactScore * 100)}%
+                {formatPercent(recommendation.impactScore)}
               </span>
             </div>
             <div className="flex items-center gap-1">
-              <HugeiconsIcon icon={Rocket01Icon} className="w-3 h-3 text-[var(--tone-mint)]" />
-              <span className="text-muted-foreground">Effort:</span>
+              <HugeiconsIcon
+                icon={Rocket01Icon}
+                className="w-3 h-3 text-[var(--tone-mint)]"
+              />
+              <span className="text-muted-foreground">{t("Effort:")}</span>
               <span className="text-foreground">
-                {Math.round(recommendation.effortScore * 100)}%
+                {formatPercent(recommendation.effortScore)}
               </span>
             </div>
           </div>
@@ -366,20 +426,30 @@ function RecommendationCard({
               variant="outline"
               onClick={handleReject}
               disabled={isRejecting}
+              aria-label={t("Reject")}
             >
               {isRejecting ? (
-                <HugeiconsIcon icon={LinerIcon} className="w-4 h-4 animate-spin" />
+                <HugeiconsIcon
+                  icon={LinerIcon}
+                  className="w-4 h-4 animate-spin"
+                />
               ) : (
                 <HugeiconsIcon icon={Cancel01Icon} className="w-4 h-4" />
               )}
             </Button>
             <Button size="sm" onClick={handleApprove} disabled={isApproving}>
               {isApproving ? (
-                <HugeiconsIcon icon={LinerIcon} className="w-4 h-4 animate-spin" />
+                <HugeiconsIcon
+                  icon={LinerIcon}
+                  className="w-4 h-4 animate-spin"
+                />
               ) : (
                 <>
-                  <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4 mr-1" />
-                  Approve
+                  <HugeiconsIcon
+                    icon={CheckmarkCircle01Icon}
+                    className="w-4 h-4 me-1"
+                  />
+                  {t("Approve")}
                 </>
               )}
             </Button>
@@ -394,16 +464,16 @@ function RecommendationCard({
             onClick={() => setExpanded(!expanded)}
             className="text-xs text-accent hover:text-accent/80"
           >
-            {expanded ? "Hide details" : "Show rationale & quotes"}
+            {expanded ? t("Hide details") : t("Show rationale & quotes")}
           </button>
 
           {expanded && (
             <div className="mt-3 flex flex-col gap-3">
               <div>
                 <h4 className="text-xs font-medium text-muted-foreground mb-1">
-                  Rationale
+                  {t("Rationale")}
                 </h4>
-                <p className="text-sm text-foreground">
+                <p dir="auto" className="text-sm text-foreground">
                   {recommendation.rationale}
                 </p>
               </div>
@@ -412,16 +482,16 @@ function RecommendationCard({
                 recommendation.userQuotes.length > 0 && (
                   <div>
                     <h4 className="text-xs font-medium text-muted-foreground mb-2">
-                      Supporting Quotes
+                      {t("Supporting Quotes")}
                     </h4>
                     <div className="flex flex-col gap-2">
                       {recommendation.userQuotes.map((quote, i) => (
                         <div
                           key={i}
-                          className="pl-3 border-l-2 border-accent text-sm text-muted-foreground italic"
+                          className="ps-3 border-s-2 border-accent text-sm text-muted-foreground italic"
                         >
-                          "{quote.text}"
-                          <span className="text-xs text-muted-foreground/70 ml-2">
+                          <span dir="auto">"{quote.text}"</span>
+                          <span className="text-xs text-muted-foreground/70 ms-2">
                             — {quote.source}
                           </span>
                         </div>

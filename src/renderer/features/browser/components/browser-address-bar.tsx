@@ -6,6 +6,7 @@ import {
   Search01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { displayAddress } from "../lib/address-input";
 
 interface BrowserAddressBarProps {
@@ -23,7 +24,7 @@ export const BrowserAddressBar = forwardRef<
 >(function BrowserAddressBar(
   {
     url,
-    placeholder = "Search or enter a website",
+    placeholder = t("Search or enter a website"),
     onSubmit,
     className,
     autoFocus,
@@ -71,7 +72,9 @@ export const BrowserAddressBar = forwardRef<
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
-        aria-label="Address"
+        aria-label={t("Address")}
+        // URLs read left to right in every language.
+        dir="ltr"
         placeholder={placeholder}
         onFocus={(event) => {
           setEditing(true);
@@ -85,7 +88,7 @@ export const BrowserAddressBar = forwardRef<
           }
         }}
         onChange={(event) => setDraft(event.target.value)}
-        className="min-w-0 flex-1 bg-transparent text-small text-foreground outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 bg-transparent text-small text-foreground outline-none placeholder:text-muted-foreground rtl:placeholder-shown:text-right"
       />
     </form>
   );

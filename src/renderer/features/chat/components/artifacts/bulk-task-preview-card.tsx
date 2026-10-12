@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import {
   AlertCircleIcon,
   CheckListIcon,
@@ -91,7 +92,8 @@ const EMPTY_TEAM_MEMBERS: LinearTeamMember[] = [];
 
 function getInitialAssigneeEmail(row: BulkTaskPreviewRow): string | undefined {
   const currentValues = row.mode === "update" ? row.currentValues : undefined;
-  const proposedChanges = row.mode === "update" ? row.proposedChanges : undefined;
+  const proposedChanges =
+    row.mode === "update" ? row.proposedChanges : undefined;
 
   const candidate = [
     row.assigneeEmail,
@@ -103,7 +105,9 @@ function getInitialAssigneeEmail(row: BulkTaskPreviewRow): string | undefined {
       : undefined,
   ].find((value) => typeof value === "string" && value.trim());
 
-  return typeof candidate === "string" ? candidate.trim().toLowerCase() : undefined;
+  return typeof candidate === "string"
+    ? candidate.trim().toLowerCase()
+    : undefined;
 }
 
 function resolveInitialAssignee(
@@ -172,11 +176,11 @@ function toEditableRow(
       row.mode === "update" &&
       typeof row.proposedChanges?.description === "string"
         ? row.proposedChanges.description
-        : row.description ?? "",
+        : (row.description ?? ""),
     priority:
       row.mode === "update" && typeof row.proposedChanges?.priority === "string"
         ? row.proposedChanges.priority
-        : row.priority ?? "MEDIUM",
+        : (row.priority ?? "MEDIUM"),
     status:
       row.mode === "update" && typeof row.proposedChanges?.status === "string"
         ? (row.proposedChanges.status as NormalizedTaskStatus)
@@ -199,13 +203,36 @@ function toEditableRow(
   };
 }
 
+function bulkVerb(
+  action: string,
+  count: number,
+  noun: "issue" | "task"
+): string {
+  if (action === "update") {
+    if (noun === "issue")
+      return count === 1
+        ? t("Update 1 issue")
+        : t("Update {count} issues", { count });
+    return count === 1
+      ? t("Update 1 task")
+      : t("Update {count} tasks", { count });
+  }
+  if (noun === "issue")
+    return count === 1
+      ? t("Create 1 issue")
+      : t("Create {count} issues", { count });
+  return count === 1
+    ? t("Create 1 task")
+    : t("Create {count} tasks", { count });
+}
+
 function formatResultLabel(result: BulkTaskExecutionResult): string {
   return (
     result.taskIdentifier ??
     result.task?.key ??
     result.task?.title ??
     result.title ??
-    "Task"
+    t("Task")
   );
 }
 
@@ -222,11 +249,9 @@ function toExecutionTask(
     key: typeof source.key === "string" ? source.key : undefined,
     title: typeof source.title === "string" ? source.title : undefined,
     url: typeof source.url === "string" ? source.url : undefined,
-    priority:
-      typeof source.priority === "string" ? source.priority : undefined,
+    priority: typeof source.priority === "string" ? source.priority : undefined,
     dueDate: typeof source.dueDate === "string" ? source.dueDate : undefined,
-    assignee:
-      typeof source.assignee === "string" ? source.assignee : undefined,
+    assignee: typeof source.assignee === "string" ? source.assignee : undefined,
     status: typeof source.status === "string" ? source.status : undefined,
   };
 
@@ -256,8 +281,7 @@ function normalizeExecutionEntry(
           ? previewRow.taskIdentifier
           : undefined,
     task: toExecutionTask(record),
-    title:
-      typeof record.title === "string" ? record.title : previewRow?.title,
+    title: typeof record.title === "string" ? record.title : previewRow?.title,
     error,
     code: typeof record.code === "string" ? record.code : undefined,
     appliedChanges: Array.isArray(record.appliedChanges)
@@ -401,9 +425,9 @@ export function BulkTaskPreviewCard({
   );
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
   const [batchActionsOpen, setBatchActionsOpen] = useState(false);
-  const [toolbarAssigneeValue, setToolbarAssigneeValue] = useState<string | null>(
-    null
-  );
+  const [toolbarAssigneeValue, setToolbarAssigneeValue] = useState<
+    string | null
+  >(null);
   const [toolbarPriority, setToolbarPriority] = useState<string>("MEDIUM");
   const [toolbarDueDate, setToolbarDueDate] = useState<string>("");
 
@@ -448,7 +472,6 @@ export function BulkTaskPreviewCard({
     [data.action, data.pendingId, executionResults, rows, state]
   );
 
-
   useEffect(() => {
     setRows(data.tasks.map((row) => toEditableRow(row, teamMembers)));
     setExpandedRows(new Set());
@@ -460,21 +483,24 @@ export function BulkTaskPreviewCard({
       rows.map((row) => {
         const issues: string[] = [];
         if (!row.title.trim()) {
-          issues.push("Title is required");
+          issues.push(t("Title is required"));
         }
         if (row.mode === "update" && !row.taskIdentifier) {
-          issues.push("Task reference is missing");
+          issues.push(t("Task reference is missing"));
         }
         return issues;
       }),
     [rows]
   );
 
-  const invalidRowCount = rowIssues.filter((issues) => issues.length > 0).length;
+  const invalidRowCount = rowIssues.filter(
+    (issues) => issues.length > 0
+  ).length;
   const unassignedCount = rows.filter((row) => !row.assigneeValue).length;
   const missingDueDateCount = rows.filter((row) => !row.dueDate).length;
   const warningCount = rows.reduce(
-    (total, row, index) => total + row.warnings.length + (rowIssues[index]?.length ?? 0),
+    (total, row, index) =>
+      total + row.warnings.length + (rowIssues[index]?.length ?? 0),
     0
   );
 
@@ -535,7 +561,9 @@ export function BulkTaskPreviewCard({
               assigneeValue: toolbarAssigneeValue,
               assigneeEmail: selectedMember?.email?.trim().toLowerCase(),
               assigneeFallbackLabel:
-                selectedMember?.displayName ?? selectedMember?.name ?? undefined,
+                selectedMember?.displayName ??
+                selectedMember?.name ??
+                undefined,
               assigneeFallbackAvatarUrl: selectedMember?.avatarUrl ?? null,
             }
       )
@@ -563,7 +591,7 @@ export function BulkTaskPreviewCard({
     setLocalError(null);
 
     if (invalidRowCount > 0) {
-      setLocalError("Resolve the highlighted rows before continuing.");
+      setLocalError(t("Resolve the highlighted rows before continuing."));
       setExpandedRows(
         new Set(
           rowIssues
@@ -616,11 +644,11 @@ export function BulkTaskPreviewCard({
     try {
       const response = await onConfirm(data.pendingId, true, modifications);
       if (!response.success) {
-        setLocalError(response.error ?? "Failed to confirm tasks");
+        setLocalError(response.error ?? t("Failed to confirm tasks"));
       }
     } catch (nextError) {
       setLocalError(
-        nextError instanceof Error ? nextError.message : "Unknown error"
+        nextError instanceof Error ? nextError.message : t("Unknown error")
       );
     }
   };
@@ -632,7 +660,7 @@ export function BulkTaskPreviewCard({
       setLocalError(
         nextError instanceof Error
           ? nextError.message
-          : "Failed to cancel task action"
+          : t("Failed to cancel task action")
       );
     }
   };
@@ -642,8 +670,6 @@ export function BulkTaskPreviewCard({
 
   const handleCancelRef = useRef(handleCancel);
   handleCancelRef.current = handleCancel;
-
-
 
   const hotkeysActive = useConfirmationHotkeys(
     state === "pending" &&
@@ -657,7 +683,7 @@ export function BulkTaskPreviewCard({
   const header: ActionHeaderInfo = {
     provider: taskProvider.logo,
     icon: CheckListIcon,
-    verb: `${data.action === "update" ? "Update" : "Create"} ${data.count} ${taskProvider.noun}${data.count === 1 ? "" : "s"}`,
+    verb: bulkVerb(data.action, data.count, taskProvider.noun),
     target: taskProvider.name ?? undefined,
   };
   const connectLinear = onConnectIntegration
@@ -667,8 +693,9 @@ export function BulkTaskPreviewCard({
           notConnected: true,
           integrationType: "linear",
           integrationName: "Linear",
-          message:
-            "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+          message: t(
+            "I can help with that, but Linear isn't connected yet. Connect it and I'll continue."
+          ),
         })
     : undefined;
 
@@ -687,7 +714,11 @@ export function BulkTaskPreviewCard({
 
   if (data.notConnected) {
     return (
-      <TaskErrorCard header={header} kind="not_connected" onConnectLinear={connectLinear} />
+      <TaskErrorCard
+        header={header}
+        kind="not_connected"
+        onConnectLinear={connectLinear}
+      />
     );
   }
 
@@ -710,17 +741,20 @@ export function BulkTaskPreviewCard({
         header={header}
         status={
           state === "executing" ? (
-            <StatusPill tone="running">Working</StatusPill>
+            <StatusPill tone="running">{t("Working")}</StatusPill>
           ) : state === "done" ? (
             failedCount > 0 ? (
               <StatusPill tone="warning">
-                {successCount} of {total} done
+                {t("{current} of {total} done", {
+                  current: successCount,
+                  total,
+                })}
               </StatusPill>
             ) : (
-              <StatusPill tone="success">Done</StatusPill>
+              <StatusPill tone="success">{t("Done")}</StatusPill>
             )
           ) : (
-            <StatusPill tone="pending">Needs approval</StatusPill>
+            <StatusPill tone="pending">{t("Needs approval")}</StatusPill>
           )
         }
       />
@@ -728,22 +762,39 @@ export function BulkTaskPreviewCard({
         <ChatCardTitle>
           {state === "done"
             ? failedCount > 0
-              ? `${successCount} completed, ${failedCount} still need attention`
-              : `${successCount} task${successCount === 1 ? "" : "s"} completed`
-            : `${data.count} task${data.count === 1 ? "" : "s"} ready to review`}
+              ? t("{completed} completed, {failed} still need attention", {
+                  completed: successCount,
+                  failed: failedCount,
+                })
+              : successCount === 1
+                ? t("1 task completed")
+                : t("{count} tasks completed", { count: successCount })
+            : data.count === 1
+              ? t("1 task ready to review")
+              : t("{count} tasks ready to review", { count: data.count })}
         </ChatCardTitle>
 
         {isPending ? (
           <PropList>
             {invalidRowCount > 0 ? (
-              <PropChip tone="warning">{invalidRowCount} need fixes</PropChip>
+              <PropChip tone="warning">
+                {t("{count} need fixes", { count: invalidRowCount })}
+              </PropChip>
             ) : null}
-            {unassignedCount > 0 ? <PropChip>{unassignedCount} unassigned</PropChip> : null}
+            {unassignedCount > 0 ? (
+              <PropChip>
+                {t("{count} unassigned", { count: unassignedCount })}
+              </PropChip>
+            ) : null}
             {missingDueDateCount > 0 ? (
-              <PropChip>{missingDueDateCount} without due date</PropChip>
+              <PropChip>
+                {t("{count} without due date", { count: missingDueDateCount })}
+              </PropChip>
             ) : null}
             {warningCount > 0 ? (
-              <PropChip tone="warning">{warningCount} warnings</PropChip>
+              <PropChip tone="warning">
+                {t("{count} warnings", { count: warningCount })}
+              </PropChip>
             ) : null}
           </PropList>
         ) : null}
@@ -755,9 +806,9 @@ export function BulkTaskPreviewCard({
               <button
                 type="button"
                 onClick={connectLinear}
-                className="ml-1.5 font-medium text-foreground underline underline-offset-2"
+                className="ms-1.5 font-medium text-foreground underline underline-offset-2"
               >
-                Connect Linear
+                {t("Connect Linear")}
               </button>
             ) : null}
           </ChatCardNotice>
@@ -768,12 +819,12 @@ export function BulkTaskPreviewCard({
             open={batchActionsOpen}
             onToggle={() => setBatchActionsOpen((open) => !open)}
           >
-            Apply to every row
+            {t("Apply to every row")}
           </ChatCardDisclosure>
         ) : null}
         {isPending && batchActionsOpen ? (
           <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
-            <ChatField label="Assignee for unassigned rows">
+            <ChatField label={t("Assignee for unassigned rows")}>
               <div className="flex items-center gap-1.5">
                 <div className="min-w-0 flex-1 rounded-lg border border-border bg-chat-inset">
                   <LinearAssigneePicker
@@ -781,7 +832,7 @@ export function BulkTaskPreviewCard({
                     value={toolbarAssigneeValue}
                     onValueChange={setToolbarAssigneeValue}
                     size="toolbar"
-                    fallbackLabel="Select assignee"
+                    fallbackLabel={t("Select assignee")}
                   />
                 </div>
                 <Button
@@ -790,15 +841,18 @@ export function BulkTaskPreviewCard({
                   disabled={!toolbarAssigneeValue}
                   onClick={applyToolbarAssignee}
                 >
-                  Apply
+                  {t("Apply")}
                 </Button>
               </div>
             </ChatField>
-            <ChatField label="Priority for all rows">
+            <ChatField label={t("Priority for all rows")}>
               <div className="flex items-center gap-1.5">
-                <Select value={toolbarPriority} onValueChange={setToolbarPriority}>
+                <Select
+                  value={toolbarPriority}
+                  onValueChange={setToolbarPriority}
+                >
                   <SelectTrigger className={cn(chatInputClass, "flex-1")}>
-                    <SelectValue placeholder="Priority" />
+                    <SelectValue placeholder={t("Priority")} />
                   </SelectTrigger>
                   <SelectContent>
                     {LINEAR_PRIORITY_OPTIONS.map((priority) => (
@@ -808,12 +862,16 @@ export function BulkTaskPreviewCard({
                     ))}
                   </SelectContent>
                 </Select>
-                <Button variant="outline" size="xs" onClick={applyToolbarPriority}>
-                  Apply
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={applyToolbarPriority}
+                >
+                  {t("Apply")}
                 </Button>
               </div>
             </ChatField>
-            <ChatField label="Due date for all rows">
+            <ChatField label={t("Due date for all rows")}>
               <div className="flex items-center gap-1.5">
                 <DatePicker
                   value={toolbarDueDate}
@@ -827,10 +885,10 @@ export function BulkTaskPreviewCard({
                   disabled={!toolbarDueDate}
                   onClick={applyToolbarDueDate}
                 >
-                  Set
+                  {t("Set")}
                 </Button>
                 <Button variant="ghost" size="xs" onClick={clearToolbarDueDate}>
-                  Clear
+                  {t("Clear")}
                 </Button>
               </div>
             </ChatField>
@@ -839,7 +897,10 @@ export function BulkTaskPreviewCard({
 
         <ChatCardRows className="mb-[-14px] max-h-[440px] overflow-y-auto">
           {rows.map((row, index) => {
-            const selectedAssignee = getMemberByValue(teamMembers, row.assigneeValue);
+            const selectedAssignee = getMemberByValue(
+              teamMembers,
+              row.assigneeValue
+            );
             const rowErrors = rowIssues[index] ?? [];
             const changedFields =
               row.mode === "update"
@@ -853,7 +914,8 @@ export function BulkTaskPreviewCard({
                   })
                 : [];
             const executionResult = executionResults[index];
-            const isSuccessRow = state === "done" && executionResult?.success === true;
+            const isSuccessRow =
+              state === "done" && executionResult?.success === true;
             const isFailedRow =
               state === "done" && executionResult && !executionResult.success;
             const canExpand = !isSuccessRow && state !== "executing";
@@ -863,10 +925,13 @@ export function BulkTaskPreviewCard({
               selectedAssignee?.name ??
               row.assigneeFallbackLabel;
             const taskUrl = executionResult?.task?.url;
-            const taskKey = executionResult?.task?.key ?? executionResult?.taskIdentifier;
+            const taskKey =
+              executionResult?.task?.key ?? executionResult?.taskIdentifier;
             const rowMeta = [
               assigneeDisplayName,
-              row.priority && row.priority !== "MEDIUM" ? humanizeEnum(row.priority) : null,
+              row.priority && row.priority !== "MEDIUM"
+                ? humanizeEnum(row.priority)
+                : null,
               row.mode === "update" ? humanizeEnum(row.status) : null,
             ]
               .filter(Boolean)
@@ -898,9 +963,9 @@ export function BulkTaskPreviewCard({
                     disabled={!canExpand}
                     aria-expanded={canExpand ? expanded : undefined}
                     onClick={() => canExpand && toggleRow(index)}
-                    className="min-w-0 flex-1 truncate text-left text-foreground outline-none hover:underline hover:decoration-chat-border-strong hover:underline-offset-2 focus-visible:underline disabled:no-underline"
+                    className="min-w-0 flex-1 truncate text-start text-foreground outline-none hover:underline hover:decoration-chat-border-strong hover:underline-offset-2 focus-visible:underline disabled:no-underline"
                   >
-                    {row.title || "Untitled task"}
+                    <span dir="auto">{row.title || t("Untitled task")}</span>
                   </button>
                   {rowErrors.length > 0 || row.warnings.length > 0 ? (
                     <span className="shrink-0 text-xs text-warning">
@@ -919,7 +984,9 @@ export function BulkTaskPreviewCard({
                     taskUrl ? (
                       <ChatCardLink href={taskUrl}>{taskKey}</ChatCardLink>
                     ) : (
-                      <span className="shrink-0 text-xs text-muted-foreground">{taskKey}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {taskKey}
+                      </span>
                     )
                   ) : null}
                 </div>
@@ -927,7 +994,7 @@ export function BulkTaskPreviewCard({
                 {isFailedRow && executionResult ? (
                   <p className="px-3.5 pb-2 text-xs text-destructive">
                     {formatResultLabel(executionResult)}:{" "}
-                    {executionResult.error ?? "This row failed to execute."}
+                    {executionResult.error ?? t("This row failed to execute.")}
                   </p>
                 ) : null}
 
@@ -935,45 +1002,55 @@ export function BulkTaskPreviewCard({
                   <div className="border-t border-border bg-chat-inset px-3.5 py-3">
                     {row.mode === "update" && row.currentValues ? (
                       <dl className="mb-3 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1 text-small leading-5">
-                        {Object.entries(row.currentValues).map(([key, value]) => (
-                          <div key={key} className="contents">
-                            <dt className="text-chat-faint">{getTaskFieldLabel(key)}</dt>
-                            <dd className="min-w-0 truncate text-muted-foreground">
-                              {humanizeEnum(String(value ?? "Not set"))}
-                            </dd>
-                          </div>
-                        ))}
+                        {Object.entries(row.currentValues).map(
+                          ([key, value]) => (
+                            <div key={key} className="contents">
+                              <dt className="text-chat-faint">
+                                {getTaskFieldLabel(key)}
+                              </dt>
+                              <dd className="min-w-0 truncate text-muted-foreground">
+                                {value == null
+                                  ? t("Not set")
+                                  : humanizeEnum(String(value))}
+                              </dd>
+                            </div>
+                          )
+                        )}
                       </dl>
                     ) : null}
                     <div className="grid gap-2.5 sm:grid-cols-2">
-                      <ChatField label="Title" full>
+                      <ChatField label={t("Title")} full>
                         <Input
                           value={row.title}
-                          onChange={(event) => updateRow(index, "title", event.target.value)}
-                          placeholder="Task title"
+                          onChange={(event) =>
+                            updateRow(index, "title", event.target.value)
+                          }
+                          placeholder={t("Task title")}
                           disabled={!isPending}
                           className={chatInputClass}
                         />
                       </ChatField>
-                      <ChatField label="Description" full>
+                      <ChatField label={t("Description")} full>
                         <Textarea
                           value={row.description}
                           onChange={(event) =>
                             updateRow(index, "description", event.target.value)
                           }
-                          placeholder="Optional context"
+                          placeholder={t("Optional context")}
                           disabled={!isPending}
                           className={chatTextareaClass}
                         />
                       </ChatField>
-                      <ChatField label="Priority">
+                      <ChatField label={t("Priority")}>
                         <Select
                           value={row.priority}
-                          onValueChange={(value) => updateRow(index, "priority", value)}
+                          onValueChange={(value) =>
+                            updateRow(index, "priority", value)
+                          }
                           disabled={!isPending}
                         >
                           <SelectTrigger className={chatInputClass}>
-                            <SelectValue placeholder="Priority" />
+                            <SelectValue placeholder={t("Priority")} />
                           </SelectTrigger>
                           <SelectContent>
                             {LINEAR_PRIORITY_OPTIONS.map((priority) => (
@@ -985,16 +1062,20 @@ export function BulkTaskPreviewCard({
                         </Select>
                       </ChatField>
                       {row.mode === "update" ? (
-                        <ChatField label="Status">
+                        <ChatField label={t("Status")}>
                           <Select
                             value={row.status}
                             onValueChange={(value) =>
-                              updateRow(index, "status", value as NormalizedTaskStatus)
+                              updateRow(
+                                index,
+                                "status",
+                                value as NormalizedTaskStatus
+                              )
                             }
                             disabled={!isPending}
                           >
                             <SelectTrigger className={chatInputClass}>
-                              <SelectValue placeholder="Status" />
+                              <SelectValue placeholder={t("Status")} />
                             </SelectTrigger>
                             <SelectContent>
                               {LINEAR_STATUS_OPTIONS.map((status) => (
@@ -1006,21 +1087,25 @@ export function BulkTaskPreviewCard({
                           </Select>
                         </ChatField>
                       ) : null}
-                      <ChatField label="Due date">
+                      <ChatField label={t("Due date")}>
                         <DatePicker
                           value={row.dueDate}
-                          onChange={(value) => updateRow(index, "dueDate", value)}
+                          onChange={(value) =>
+                            updateRow(index, "dueDate", value)
+                          }
                           onClear={() => updateRow(index, "dueDate", "")}
                           disabled={!isPending}
                           className={chatInputClass}
                         />
                       </ChatField>
-                      <ChatField label="Assignee">
+                      <ChatField label={t("Assignee")}>
                         <div className="rounded-lg border border-border bg-card">
                           <LinearAssigneePicker
                             members={teamMembers}
                             value={row.assigneeValue}
-                            onValueChange={(value) => updateRowAssignee(index, value)}
+                            onValueChange={(value) =>
+                              updateRowAssignee(index, value)
+                            }
                             fallbackLabel={row.assigneeFallbackLabel}
                             fallbackAvatarUrl={row.assigneeFallbackAvatarUrl}
                             disabled={!isPending}
@@ -1041,11 +1126,19 @@ export function BulkTaskPreviewCard({
           hint={
             hotkeysActive ? (
               <ConfirmHotkeyHint
-                approveLabel={data.action === "update" ? "to approve" : "to create all"}
+                approveLabel={
+                  data.action === "update"
+                    ? t("to approve")
+                    : t("to create all")
+                }
               />
             ) : invalidRowCount > 0 ? (
               <span className="text-xs text-warning">
-                {invalidRowCount} row{invalidRowCount === 1 ? "" : "s"} still need fixes
+                {invalidRowCount === 1
+                  ? t("1 row still needs fixes")
+                  : t("{count} rows still need fixes", {
+                      count: invalidRowCount,
+                    })}
               </span>
             ) : null
           }
@@ -1056,7 +1149,7 @@ export function BulkTaskPreviewCard({
             className="h-[30px] px-3 text-small text-muted-foreground"
             onClick={() => void handleCancel()}
           >
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             size="sm"
@@ -1064,7 +1157,7 @@ export function BulkTaskPreviewCard({
             disabled={invalidRowCount > 0}
             onClick={() => void handleConfirm()}
           >
-            {data.action === "update" ? "Approve updates" : "Create all"}
+            {data.action === "update" ? t("Approve updates") : t("Create all")}
           </Button>
         </ChatCardFooter>
       ) : state === "executing" ? (
@@ -1074,8 +1167,11 @@ export function BulkTaskPreviewCard({
               state="executing"
               message={
                 successCount > 0
-                  ? `${successCount} of ${total} done…`
-                  : "Applying task changes…"
+                  ? t("{current} of {total} done…", {
+                      current: successCount,
+                      total,
+                    })
+                  : t("Applying task changes…")
               }
             />
           }
@@ -1087,8 +1183,12 @@ export function BulkTaskPreviewCard({
               state={failedCount > 0 ? "failed" : "succeeded"}
               message={
                 failedCount > 0
-                  ? "Retry only the failed rows. Their reviewed details are kept."
-                  : `${successCount} task${successCount === 1 ? "" : "s"} done`
+                  ? t(
+                      "Retry only the failed rows. Their reviewed details are kept."
+                    )
+                  : successCount === 1
+                    ? t("1 task done")
+                    : t("{count} tasks done", { count: successCount })
               }
             />
           }
@@ -1100,7 +1200,7 @@ export function BulkTaskPreviewCard({
               className="h-[30px] px-3 text-small"
               onClick={() => onRetryFailed(retryPayload)}
             >
-              Retry failed
+              {t("Retry failed")}
             </Button>
           ) : null}
         </ChatCardFooter>

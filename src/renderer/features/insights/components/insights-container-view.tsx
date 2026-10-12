@@ -1,5 +1,10 @@
+import { t } from "@renderer/lib/i18n";
 import { useState } from "react";
-import { UploadIcon, ChartBarIcon, LightbulbIcon } from "@renderer/lib/hugeicons";
+import {
+  UploadIcon,
+  ChartBarIcon,
+  LightbulbIcon,
+} from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
 import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import { FeedbackUpload } from "@renderer/features/feedback/components/feedback-upload";
@@ -56,9 +61,9 @@ export function InsightsContainerView() {
   };
 
   const tabs: { id: TabId; label: string; icon: typeof UploadIcon }[] = [
-    { id: "upload", label: "Upload Feedback", icon: UploadIcon },
-    { id: "dashboard", label: "Dashboard", icon: ChartBarIcon },
-    { id: "recommendations", label: "Recommendations", icon: LightbulbIcon },
+    { id: "upload", label: t("Upload Feedback"), icon: UploadIcon },
+    { id: "dashboard", label: t("Dashboard"), icon: ChartBarIcon },
+    { id: "recommendations", label: t("Recommendations"), icon: LightbulbIcon },
   ];
 
   return (

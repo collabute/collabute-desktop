@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useRef } from "react";
 import {
   Dialog,
@@ -32,9 +33,9 @@ export function KeyboardShortcutsDialog({
           }
         }}
       >
-        <DialogTitle>Keyboard shortcuts</DialogTitle>
+        <DialogTitle>{t("Keyboard shortcuts")}</DialogTitle>
         <DialogDescription>
-          Move around Collabute without leaving the keyboard.
+          {t("Move around Collabute without leaving the keyboard.")}
         </DialogDescription>
         <dl className="mt-5 divide-y divide-border/60">
           {APP_SHORTCUTS.map((shortcut) => (
@@ -43,7 +44,10 @@ export function KeyboardShortcutsDialog({
               className="flex items-center justify-between gap-4 py-3"
             >
               <dt className="text-sm">{shortcut.label}</dt>
-              <dd className="flex shrink-0 gap-1 text-xs text-muted-foreground">
+              <dd
+                dir="ltr"
+                className="flex shrink-0 gap-1 text-xs text-muted-foreground"
+              >
                 {[
                   modifier,
                   ...("shift" in shortcut ? ["⇧"] : []),
@@ -61,11 +65,11 @@ export function KeyboardShortcutsDialog({
           ))}
         </dl>
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-          In a message, Enter sends and Shift + Enter adds a new line. Escape
-          closes the current menu or dialog. Workspace shortcuts pause while a
-          dialog is open.
+          {t(
+            "In a message, Enter sends and Shift + Enter adds a new line. Escape closes the current menu or dialog. Workspace shortcuts pause while a dialog is open."
+          )}
           {usesMacShortcuts()
-            ? " Double-tap the dictation shortcut to start, then tap it once to finish and paste. Change it in Settings → Dictation."
+            ? ` ${t("Double-tap the dictation shortcut to start, then tap it once to finish and paste. Change it in Settings → Dictation.")}`
             : ""}
         </p>
       </DialogContent>

@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { Switch } from "@renderer/components/ui/switch";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,7 +41,11 @@ export function DeleteDocumentsDialog({
     else {
       setRemaining(failed);
       setError(
-        `${failed.length} document${failed.length > 1 ? "s" : ""} could not be deleted. Retry to finish.`
+        failed.length === 1
+          ? t("1 document could not be deleted. Retry to finish.")
+          : t("{count} documents could not be deleted. Retry to finish.", {
+              count: failed.length,
+            })
       );
     }
   };
@@ -53,18 +58,17 @@ export function DeleteDocumentsDialog({
     >
       <DialogContent>
         <DialogTitle>
-          Delete{" "}
           {remaining.length === 1
-            ? `“${remaining[0].name}”`
-            : `${remaining.length} documents`}
-          ?
+            ? t("Delete “{name}”?", { name: remaining[0].name })
+            : t("Delete {count} documents?", { count: remaining.length })}
         </DialogTitle>
         <DialogDescription className="mt-3">
-          The original files and their AI context will be removed.{" "}
+          {t("The original files and their AI context will be removed.")}{" "}
           {remaining.some((d) => d.access === "workspace") &&
-            "Workspace members will lose access. "}
-          Previously sent messages and quoted information remain in chat
-          history.
+            `${t("Workspace members will lose access.")} `}
+          {t(
+            "Previously sent messages and quoted information remain in chat history."
+          )}
         </DialogDescription>
         {error && (
           <p role="alert" className="mt-3 text-xs text-destructive">
@@ -73,14 +77,14 @@ export function DeleteDocumentsDialog({
         )}
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" disabled={busy} onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             variant="destructive"
             disabled={busy}
             onClick={() => void remove()}
           >
-            {busy ? "Deleting…" : "Delete documents"}
+            {busy ? t("Deleting…") : t("Delete documents")}
           </Button>
         </div>
       </DialogContent>
@@ -130,7 +134,7 @@ export function DocumentDetailPanel({
       setError(
         error instanceof Error
           ? error.message
-          : "Could not update this document."
+          : t("Could not update this document.")
       );
     } finally {
       setBusy(false);
@@ -140,7 +144,7 @@ export function DocumentDetailPanel({
     <div
       ref={panel}
       className="flex h-full min-h-0 flex-col bg-background"
-      aria-label="Document preview"
+      aria-label={t("Document preview")}
     >
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <Button
@@ -149,21 +153,24 @@ export function DocumentDetailPanel({
           className="rounded-full"
           onClick={onClose}
         >
-          ← Documents
+          <span aria-hidden="true" className="rtl:-scale-x-100">
+            ←
+          </span>{" "}
+          {t("Documents")}
         </Button>
-        <span className="text-eyebrow">Preview</span>
+        <span className="text-eyebrow">{t("Preview")}</span>
       </div>
       {query.isPending ? (
         <p className="p-5 text-sm text-muted-foreground" role="status">
-          Loading document…
+          {t("Loading document…")}
         </p>
       ) : query.isError || !doc ? (
         <div className="p-5">
           <p role="alert" className="mb-3 text-sm">
-            This document is unavailable or you no longer have access.
+            {t("This document is unavailable or you no longer have access.")}
           </p>
           <Button variant="outline" onClick={() => void query.refetch()}>
-            Retry
+            {t("Retry")}
           </Button>
         </div>
       ) : (
@@ -172,16 +179,29 @@ export function DocumentDetailPanel({
             <div className="flex items-start gap-3.5">
               <DocumentTypeTile name={doc.name} size="lg" />
               <div className="min-w-0">
-              <h2 className="font-display break-words text-[22px] leading-tight tracking-[-0.02em]">
-                {doc.name}
-              </h2>
-              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                {doc.ownerName} · {Math.max(1, Math.round(doc.size / 1024))} KB
-                · Uploaded {doc.origin === "chat" ? "in chat" : "to Documents"}
-                <span className="mt-0.5 block font-mono text-caption">
-                  Updated {new Date(doc.updatedAt).toLocaleString()}
-                </span>
-              </p>
+                <h2
+                  dir="auto"
+                  className="font-display break-words text-[22px] leading-tight tracking-[-0.02em]"
+                >
+                  {doc.name}
+                </h2>
+                <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                  {doc.ownerName} ·{" "}
+                  {t("{value} KB", {
+                    value: Math.max(1, Math.round(doc.size / 1024)),
+                  })}{" "}
+                  ·{" "}
+                  {doc.origin === "chat"
+                    ? t("Uploaded in chat")
+                    : t("Uploaded to Documents")}
+                  <span className="mt-0.5 block font-mono text-caption">
+                    {t("Updated {date}", {
+                      date: new Date(doc.updatedAt).toLocaleString(
+                        getIntlLocale()
+                      ),
+                    })}
+                  </span>
+                </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -191,7 +211,7 @@ export function DocumentDetailPanel({
                   disabled={doc.status !== "ready"}
                   onClick={() => onAsk([doc])}
                 >
-                  Ask AI
+                  {t("Ask AI")}
                 </Button>
               )}
               <Button
@@ -203,22 +223,22 @@ export function DocumentDetailPanel({
                     .download(id)
                     .catch(() =>
                       setError(
-                        "Could not download this document. Please retry."
+                        t("Could not download this document. Please retry.")
                       )
                     )
                 }
               >
-                Download
+                {t("Download")}
               </Button>
               {doc.canManage && (
                 <details className="relative">
                   <summary
                     className="cursor-pointer list-none rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground"
-                    aria-label="Document actions"
+                    aria-label={t("Document actions")}
                   >
-                    More
+                    {t("More")}
                   </summary>
-                  <div className="absolute right-0 z-10 mt-1 grid w-44 gap-1 rounded-[14px] border bg-popover p-1.5 shadow-[var(--shadow-floating)]">
+                  <div className="absolute end-0 z-10 mt-1 grid w-44 gap-1 rounded-[14px] border bg-popover p-1.5 shadow-[var(--shadow-floating)]">
                     <Button
                       variant="ghost"
                       onClick={() => {
@@ -226,20 +246,20 @@ export function DocumentDetailPanel({
                         setRename(true);
                       }}
                     >
-                      Rename
+                      {t("Rename")}
                     </Button>
                     {doc.canShare && (
                       <Button variant="ghost" onClick={() => setSharing(true)}>
                         {doc.access === "private"
-                          ? "Share with workspace"
-                          : "Stop sharing"}
+                          ? t("Share with workspace")
+                          : t("Stop sharing")}
                       </Button>
                     )}
                     <Button
                       variant="destructive"
                       onClick={() => setDeleting(true)}
                     >
-                      Delete document
+                      {t("Delete document")}
                     </Button>
                   </div>
                 </details>
@@ -247,13 +267,15 @@ export function DocumentDetailPanel({
             </div>
             <div className="rounded-[14px] border border-border bg-card p-4 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Access</span>
+                <span className="text-muted-foreground">{t("Access")}</span>
                 <span className="font-medium">
-                  {doc.access === "private" ? "Only you" : "Workspace"}
+                  {doc.access === "private" ? t("Only you") : t("Workspace")}
                 </span>
               </div>
               <label className="mt-3 flex items-center justify-between gap-3">
-                <span className="text-muted-foreground">Available to AI</span>
+                <span className="text-muted-foreground">
+                  {t("Available to AI")}
+                </span>
                 <Switch
                   checked={doc.availableToAi}
                   disabled={!doc.canManage || busy || doc.status === "deleting"}
@@ -263,9 +285,9 @@ export function DocumentDetailPanel({
                 />
               </label>
               <p className="mt-2 leading-relaxed text-muted-foreground">
-                AI can find relevant information in this document when answering
-                your questions. Turning this off keeps the file for deliberate
-                selection.
+                {t(
+                  "AI can find relevant information in this document when answering your questions. Turning this off keeps the file for deliberate selection."
+                )}
               </p>
               <div className="mt-3">
                 <DocumentAvailability doc={doc} />
@@ -273,13 +295,13 @@ export function DocumentDetailPanel({
             </div>
             {undo && (
               <p role="status" className="text-xs">
-                AI availability updated.{" "}
+                {t("AI availability updated.")}{" "}
                 <button
                   className="underline"
                   disabled={busy}
                   onClick={() => void change(undo)}
                 >
-                  Undo
+                  {t("Undo")}
                 </button>
               </p>
             )}
@@ -311,14 +333,16 @@ export function DocumentDetailPanel({
                       });
                     } catch (error) {
                       setError(
-                        error instanceof Error ? error.message : "Retry failed."
+                        error instanceof Error
+                          ? error.message
+                          : t("Retry failed.")
                       );
                     } finally {
                       setBusy(false);
                     }
                   }}
                 >
-                  Retry processing
+                  {t("Retry processing")}
                 </Button>
               )}
           </div>
@@ -326,8 +350,8 @@ export function DocumentDetailPanel({
             {!doc.sections.length && (
               <p className="text-sm text-muted-foreground">
                 {doc.status === "processing"
-                  ? "Preparing a readable preview…"
-                  : "No readable preview is available yet."}
+                  ? t("Preparing a readable preview…")
+                  : t("No readable preview is available yet.")}
               </p>
             )}
             {doc.sections.map((s) => (
@@ -337,7 +361,10 @@ export function DocumentDetailPanel({
                 className={`mb-6 rounded-[12px] p-3 ${section === s.index ? "bg-accent/[0.08] ring-1 ring-accent/30" : ""}`}
               >
                 <h3 className="text-eyebrow mb-2.5">{s.label}</h3>
-                <p className="whitespace-pre-wrap break-words text-[14px] leading-7 text-foreground/90">
+                <p
+                  dir="auto"
+                  className="whitespace-pre-wrap break-words text-[14px] leading-7 text-foreground/90"
+                >
                   {s.content}
                 </p>
               </section>
@@ -354,9 +381,9 @@ export function DocumentDetailPanel({
           )}
           <Dialog open={rename} onOpenChange={setRename}>
             <DialogContent>
-              <DialogTitle>Rename document</DialogTitle>
+              <DialogTitle>{t("Rename document")}</DialogTitle>
               <DialogDescription>
-                The file contents stay the same.
+                {t("The file contents stay the same.")}
               </DialogDescription>
               <form
                 className="mt-4 space-y-4"
@@ -367,14 +394,14 @@ export function DocumentDetailPanel({
               >
                 <input
                   autoFocus
-                  aria-label="Document name"
+                  aria-label={t("Document name")}
                   maxLength={255}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                 />
                 <Button disabled={busy || !name.trim()} type="submit">
-                  Save name
+                  {t("Save name")}
                 </Button>
                 {error && (
                   <p role="alert" className="text-xs text-destructive">
@@ -388,13 +415,17 @@ export function DocumentDetailPanel({
             <DialogContent>
               <DialogTitle>
                 {doc.access === "private"
-                  ? "Share with workspace?"
-                  : "Stop sharing?"}
+                  ? t("Share with workspace?")
+                  : t("Stop sharing?")}
               </DialogTitle>
               <DialogDescription className="mt-3">
                 {doc.access === "private"
-                  ? "Workspace members will be able to read this document and use it in their AI chats. Your chat history stays private."
-                  : "Workspace members will lose document access. Previously quoted information remains in their chat history."}
+                  ? t(
+                      "Workspace members will be able to read this document and use it in their AI chats. Your chat history stays private."
+                    )
+                  : t(
+                      "Workspace members will lose document access. Previously quoted information remains in their chat history."
+                    )}
               </DialogDescription>
               <Button
                 className="mt-5"
@@ -405,7 +436,9 @@ export function DocumentDetailPanel({
                   })
                 }
               >
-                {doc.access === "private" ? "Share document" : "Stop sharing"}
+                {doc.access === "private"
+                  ? t("Share document")
+                  : t("Stop sharing")}
               </Button>
               {error && (
                 <p role="alert" className="mt-3 text-xs text-destructive">

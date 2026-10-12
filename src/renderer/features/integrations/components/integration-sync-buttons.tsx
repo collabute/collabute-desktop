@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { Button } from "@renderer/components/ui/button";
 import { externalTaskSyncButtonState } from "@renderer/features/tasks/lib/external-task-sync-utils";
 
@@ -15,7 +16,7 @@ export function IntegrationSyncButtons({
   onSync,
 }: IntegrationSyncButtonsProps) {
   const state = externalTaskSyncButtonState({
-    idleLabel: "Sync now",
+    idleLabel: t("Sync now"),
     isQueueing,
     inProgress,
   });
@@ -38,7 +39,7 @@ export function IntegrationSyncButtons({
         disabled={state.disabled}
         onClick={() => onSync(true)}
       >
-        Full resync
+        {t("Full resync")}
       </Button>
     </div>
   );

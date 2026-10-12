@@ -1,10 +1,14 @@
 import { useCallback } from "react";
-import type { Command, CommandContext } from "@renderer/hooks/use-command-palette";
+import type {
+  Command,
+  CommandContext,
+} from "@renderer/hooks/use-command-palette";
 import {
   buildSubscribeChatPrompt,
   buildTryNowPrompt,
   getRoutineById,
 } from "@renderer/features/schedules/lib/routines";
+import { t } from "@renderer/lib/i18n";
 
 export type CommandExecutionType = "chat" | "action" | "navigation" | "api";
 
@@ -40,8 +44,8 @@ export function useCommandExecutor(
           case "meetings": {
             const filter = args[0] || "";
             const message = filter
-              ? `Show me meetings from ${filter}`
-              : "Show me recent meetings";
+              ? t("Show me meetings from {filter}", { filter })
+              : t("Show me recent meetings");
             callbacks.onSendMessage?.(message);
             break;
           }
@@ -52,14 +56,14 @@ export function useCommandExecutor(
               callbacks.onNavigate?.("meeting", { id: meetingId });
             } else {
               callbacks.onSendMessage?.(
-                "Which meeting would you like to open?"
+                t("Which meeting would you like to open?")
               );
             }
             break;
           }
 
           case "upcoming": {
-            callbacks.onSendMessage?.("Show me upcoming calendar events");
+            callbacks.onSendMessage?.(t("Show me upcoming calendar events"));
             break;
           }
 
@@ -72,29 +76,31 @@ export function useCommandExecutor(
           case "tasks": {
             if (context.contextType === "meeting") {
               // In meeting context, extract tasks
-              callbacks.onSendMessage?.("Extract tasks from this meeting");
+              callbacks.onSendMessage?.(t("Extract tasks from this meeting"));
             } else {
               // In home context, list tasks
               const filter = args[0] || "";
               const message = filter
-                ? `Show me my ${filter} tasks`
-                : "Show me my tasks";
+                ? t("Show me my {filter} tasks", { filter })
+                : t("Show me my tasks");
               callbacks.onSendMessage?.(message);
             }
             break;
           }
 
           case "todo": {
-            callbacks.onSendMessage?.("Show me my open tasks");
+            callbacks.onSendMessage?.(t("Show me my open tasks"));
             break;
           }
 
           case "task": {
             const title = args.join(" ");
             if (title) {
-              callbacks.onSendMessage?.(`Create a task: ${title}`);
+              callbacks.onSendMessage?.(t("Create a task: {title}", { title }));
             } else {
-              callbacks.onSendMessage?.("What task would you like to create?");
+              callbacks.onSendMessage?.(
+                t("What task would you like to create?")
+              );
             }
             break;
           }
@@ -108,31 +114,37 @@ export function useCommandExecutor(
           case "decisions": {
             if (context.contextType === "meeting") {
               // In meeting context, extract decisions
-              callbacks.onSendMessage?.("Extract decisions from this meeting");
+              callbacks.onSendMessage?.(
+                t("Extract decisions from this meeting")
+              );
             } else {
               // In home context, list decisions
               const topic = args.join(" ");
               const message = topic
-                ? `Show me decisions about ${topic}`
-                : "Show me recent decisions";
+                ? t("Show me decisions about {topic}", { topic })
+                : t("Show me recent decisions");
               callbacks.onSendMessage?.(message);
             }
             break;
           }
 
           case "topics": {
-            callbacks.onSendMessage?.("Show me active topics across meetings");
+            callbacks.onSendMessage?.(
+              t("Show me active topics across meetings")
+            );
             break;
           }
 
           case "memory": {
-            callbacks.onSendMessage?.("Show me organizational memory insights");
+            callbacks.onSendMessage?.(
+              t("Show me organizational memory insights")
+            );
             break;
           }
 
           // Home context - Organization
           case "folders": {
-            callbacks.onSendMessage?.("Show me my folders");
+            callbacks.onSendMessage?.(t("Show me my folders"));
             break;
           }
 
@@ -156,7 +168,7 @@ export function useCommandExecutor(
                 callbacks.onAction?.("open-folder", { name: folderName });
               } else {
                 callbacks.onSendMessage?.(
-                  "Which folder would you like to open?"
+                  t("Which folder would you like to open?")
                 );
               }
             }
@@ -166,9 +178,11 @@ export function useCommandExecutor(
           case "search": {
             const query = args.join(" ");
             if (query) {
-              callbacks.onSendMessage?.(`Search for: ${query}`);
+              callbacks.onSendMessage?.(t("Search for: {query}", { query }));
             } else {
-              callbacks.onSendMessage?.("What would you like to search for?");
+              callbacks.onSendMessage?.(
+                t("What would you like to search for?")
+              );
             }
             break;
           }
@@ -180,7 +194,7 @@ export function useCommandExecutor(
                 meetingId: context.meetingId,
               });
             } else {
-              callbacks.onSendMessage?.("Show me the meeting summary");
+              callbacks.onSendMessage?.(t("Show me the meeting summary"));
             }
             break;
           }
@@ -191,7 +205,7 @@ export function useCommandExecutor(
                 meetingId: context.meetingId,
               });
             } else {
-              callbacks.onSendMessage?.("Show me the full transcript");
+              callbacks.onSendMessage?.(t("Show me the full transcript"));
             }
             break;
           }
@@ -202,7 +216,7 @@ export function useCommandExecutor(
                 meetingId: context.meetingId,
               });
             } else {
-              callbacks.onSendMessage?.("Share this meeting to Slack");
+              callbacks.onSendMessage?.(t("Share this meeting to Slack"));
             }
             break;
           }
@@ -213,7 +227,7 @@ export function useCommandExecutor(
                 meetingId: context.meetingId,
               });
             } else {
-              callbacks.onSendMessage?.("Regenerate the meeting summary");
+              callbacks.onSendMessage?.(t("Regenerate the meeting summary"));
             }
             break;
           }
@@ -224,7 +238,7 @@ export function useCommandExecutor(
                 meetingId: context.meetingId,
               });
             } else {
-              callbacks.onSendMessage?.("Export this meeting data");
+              callbacks.onSendMessage?.(t("Export this meeting data"));
             }
             break;
           }
@@ -236,7 +250,7 @@ export function useCommandExecutor(
               callbacks.onSendMessage?.(question);
             } else {
               callbacks.onSendMessage?.(
-                "What would you like to know about this meeting?"
+                t("What would you like to know about this meeting?")
               );
             }
             break;
@@ -244,33 +258,35 @@ export function useCommandExecutor(
 
           case "keypoints": {
             callbacks.onSendMessage?.(
-              "What are the key discussion points from this meeting?"
+              t("What are the key discussion points from this meeting?")
             );
             break;
           }
 
           case "participants": {
             callbacks.onSendMessage?.(
-              "Who participated in this meeting and what did they contribute?"
+              t(
+                "Who participated in this meeting and what did they contribute?"
+              )
             );
             break;
           }
 
           case "timeline": {
             callbacks.onSendMessage?.(
-              "Show me the meeting timeline with key moments"
+              t("Show me the meeting timeline with key moments")
             );
             break;
           }
 
           // Meeting context - Extract
           case "decisions-meeting": {
-            callbacks.onSendMessage?.("Extract decisions from this meeting");
+            callbacks.onSendMessage?.(t("Extract decisions from this meeting"));
             break;
           }
 
           case "tasks-meeting": {
-            callbacks.onSendMessage?.("Extract tasks from this meeting");
+            callbacks.onSendMessage?.(t("Extract tasks from this meeting"));
             break;
           }
 
@@ -287,7 +303,9 @@ export function useCommandExecutor(
 
           default: {
             if (command.id.startsWith("routine-")) {
-              const routine = getRoutineById(command.id.slice("routine-".length));
+              const routine = getRoutineById(
+                command.id.slice("routine-".length)
+              );
               if (routine) {
                 const keep = args[0]?.toLowerCase() === "keep";
                 callbacks.onSendMessage?.(

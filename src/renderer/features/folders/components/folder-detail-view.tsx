@@ -1,5 +1,12 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Calendar01Icon, CheckmarkSquare01Icon, Folder01Icon, LinerIcon, Video01Icon } from "@hugeicons/core-free-icons";
+import {
+  Calendar01Icon,
+  CheckmarkSquare01Icon,
+  Folder01Icon,
+  LinerIcon,
+  Video01Icon,
+} from "@hugeicons/core-free-icons";
 import { useState } from "react";
 import { useFolderItems } from "@renderer/features/folders/hooks/use-folder-queries";
 import { cn } from "@renderer/lib/utils";
@@ -56,8 +63,8 @@ export function FolderDetailView({
             icon={LinerIcon}
             className="h-8 w-8 animate-spin text-muted-foreground"
           />
-          <p className="ml-2 mt-3 text-sm text-muted-foreground">
-            Loading folder contents...
+          <p className="ms-2 mt-3 text-sm text-muted-foreground">
+            {t("Loading folder contents...")}
           </p>
         </div>
       </PageScrollLayout>
@@ -74,8 +81,12 @@ export function FolderDetailView({
         />
         <div className="flex items-center justify-center py-16">
           <div className="text-center">
-            <p className="text-destructive">Failed to load folder contents</p>
-            <p className="mt-1 text-sm text-muted-foreground">{error.message}</p>
+            <p className="text-destructive">
+              {t("Failed to load folder contents")}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {error.message}
+            </p>
           </div>
         </div>
       </PageScrollLayout>
@@ -116,38 +127,52 @@ function FolderFiltersBar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex gap-1">
-          <FilterButton
-            active={filter === "all"}
-            onClick={() => setFilter("all")}
-          >
-            All ({counts.all})
-          </FilterButton>
-          <FilterButton
-            active={filter === "meeting"}
-            onClick={() => setFilter("meeting")}
-          >
-            <HugeiconsIcon icon={Video01Icon} weight="fill" className="w-4 h-4 mr-1.5" />
-            Meetings ({counts.meeting})
-          </FilterButton>
-          <FilterButton
-            active={filter === "task"}
-            onClick={() => setFilter("task")}
-          >
-            <HugeiconsIcon icon={CheckmarkSquare01Icon} weight="fill" className="w-4 h-4 mr-1.5" />
-            Tasks ({counts.task})
-          </FilterButton>
-          <FilterButton
-            active={filter === "event"}
-            onClick={() => setFilter("event")}
-          >
-            <HugeiconsIcon icon={Calendar01Icon} weight="fill" className="w-4 h-4 mr-1.5" />
-            Events ({counts.event})
-          </FilterButton>
-        </div>
-        <span className="shrink-0 text-sm text-muted-foreground">
-          {counts.all} {counts.all === 1 ? "item" : "items"}
-        </span>
+      <div className="flex gap-1">
+        <FilterButton
+          active={filter === "all"}
+          onClick={() => setFilter("all")}
+        >
+          {t("All ({count})", { count: counts.all })}
+        </FilterButton>
+        <FilterButton
+          active={filter === "meeting"}
+          onClick={() => setFilter("meeting")}
+        >
+          <HugeiconsIcon
+            icon={Video01Icon}
+            weight="fill"
+            className="w-4 h-4 me-1.5"
+          />
+          {t("Meetings ({count})", { count: counts.meeting })}
+        </FilterButton>
+        <FilterButton
+          active={filter === "task"}
+          onClick={() => setFilter("task")}
+        >
+          <HugeiconsIcon
+            icon={CheckmarkSquare01Icon}
+            weight="fill"
+            className="w-4 h-4 me-1.5"
+          />
+          {t("Tasks ({count})", { count: counts.task })}
+        </FilterButton>
+        <FilterButton
+          active={filter === "event"}
+          onClick={() => setFilter("event")}
+        >
+          <HugeiconsIcon
+            icon={Calendar01Icon}
+            weight="fill"
+            className="w-4 h-4 me-1.5"
+          />
+          {t("Events ({count})", { count: counts.event })}
+        </FilterButton>
+      </div>
+      <span className="shrink-0 text-sm text-muted-foreground">
+        {counts.all === 1
+          ? t("1 item")
+          : t("{count} items", { count: counts.all })}
+      </span>
     </div>
   );
 }
@@ -219,15 +244,24 @@ function FolderItemCard({
         )}
       >
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/80">
-          <HugeiconsIcon icon={CheckmarkSquare01Icon} weight="fill" className="h-[18px] w-[18px] text-primary" />
+          <HugeiconsIcon
+            icon={CheckmarkSquare01Icon}
+            weight="fill"
+            className="h-[18px] w-[18px] text-primary"
+          />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-meta font-medium text-foreground truncate">
+          <p
+            dir="auto"
+            className="text-meta font-medium text-foreground truncate"
+          >
             {item.title}
           </p>
           <div className="mt-0.5 flex items-center gap-2 text-micro text-muted-foreground">
             <StatusBadge status={item.status} />
-            <span>{new Date(item.createdAt).toLocaleDateString()}</span>
+            <span>
+              {new Date(item.createdAt).toLocaleDateString(getIntlLocale())}
+            </span>
           </div>
         </div>
         <PriorityBadge priority={item.priority} />
@@ -243,25 +277,49 @@ function FolderItemCard({
       )}
     >
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/80">
-        <HugeiconsIcon icon={Calendar01Icon} weight="fill" className="h-[18px] w-[18px] text-primary" />
+        <HugeiconsIcon
+          icon={Calendar01Icon}
+          weight="fill"
+          className="h-[18px] w-[18px] text-primary"
+        />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-meta font-medium text-foreground truncate">
+        <p
+          dir="auto"
+          className="text-meta font-medium text-foreground truncate"
+        >
           {item.title}
         </p>
         <p className="mt-0.5 text-micro text-muted-foreground">
-          {new Date(item.startTime).toLocaleString()}
+          {new Date(item.startTime).toLocaleString(getIntlLocale())}
         </p>
         {item.attendees && item.attendees.length > 0 && (
           <p className="mt-0.5 text-micro text-muted-foreground">
-            {item.attendees.length} attendee
-            {item.attendees.length === 1 ? "" : "s"}
+            {item.attendees.length === 1
+              ? t("1 attendee")
+              : t("{count} attendees", { count: item.attendees.length })}
           </p>
         )}
       </div>
     </div>
   );
 }
+
+const STATUS_LABELS: Record<string, string> = {
+  PENDING: t("Pending"),
+  IN_PROGRESS: t("In progress"),
+  COMPLETED: t("Completed"),
+  CANCELLED: t("Cancelled"),
+  SCHEDULED: t("Scheduled"),
+  PROCESSING: t("Processing"),
+  FAILED: t("Failed"),
+};
+
+const PRIORITY_LABELS: Record<string, string> = {
+  HIGH: t("High"),
+  MEDIUM: t("Medium"),
+  LOW: t("Low"),
+};
 
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
@@ -280,7 +338,8 @@ function StatusBadge({ status }: { status: string }) {
     <span
       className={`rounded px-2 py-0.5 text-micro font-medium ${colorClass}`}
     >
-      {(status ?? "unknown").toLowerCase().replace("_", " ")}
+      {STATUS_LABELS[status] ??
+        (status ?? t("unknown")).toLowerCase().replace("_", " ")}
     </span>
   );
 }
@@ -296,23 +355,23 @@ function PriorityBadge({ priority }: { priority: string }) {
 
   return (
     <span className={`text-micro font-medium uppercase ${colorClass}`}>
-      {priority}
+      {PRIORITY_LABELS[priority] ?? priority}
     </span>
   );
 }
 
 function FolderEmptyState({ filter }: { filter: ItemTypeFilter }) {
   const messages: Record<string, string> = {
-    all: "No items in this folder yet.",
-    meeting: "No meetings in this folder.",
-    task: "No tasks in this folder.",
-    event: "No events in this folder.",
+    all: t("No items in this folder yet."),
+    meeting: t("No meetings in this folder."),
+    task: t("No tasks in this folder."),
+    event: t("No events in this folder."),
   };
 
   return (
     <EmptyState
       icon={Folder01Icon}
-      title="Empty folder"
+      title={t("Empty folder")}
       description={messages[filter]}
     />
   );

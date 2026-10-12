@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { ActionStateCard } from "./action-card-states";
 import { SCHEDULE_HEADER } from "./schedule-success-card";
 
@@ -11,8 +12,8 @@ export function ScheduleErrorCard({ message, title }: ScheduleErrorCardProps) {
     <ActionStateCard
       header={SCHEDULE_HEADER}
       state="failed"
-      title={title ?? "Failed to start routine"}
-      message={message ?? "An error occurred. Please try again."}
+      title={title ?? t("Failed to start routine")}
+      message={message ?? t("An error occurred. Please try again.")}
     />
   );
 }

@@ -1,4 +1,5 @@
-"use client";
+import { t } from "@renderer/lib/i18n";
+("use client");
 
 import * as React from "react";
 import {
@@ -110,7 +111,7 @@ function MessageScrollerButton({
         <>
           <HugeiconsIcon icon={ArrowDown02Icon} size={16} strokeWidth={2} />
           <span className="sr-only">
-            {direction === "end" ? "Scroll to end" : "Scroll to start"}
+            {direction === "end" ? t("Scroll to end") : t("Scroll to start")}
           </span>
         </>
       )}

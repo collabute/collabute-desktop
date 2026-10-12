@@ -1,8 +1,6 @@
+import { isRtl, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  Add01Icon,
-  Plug01Icon,
-} from "@hugeicons/core-free-icons";
+import { Add01Icon, Plug01Icon } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@renderer/lib/utils";
 import type { Folder } from "@shared/types";
@@ -54,9 +52,11 @@ export function FolderPicker({
       Math.min(top, window.innerHeight - picker.height - margin)
     );
 
+    // Align to the anchor's start edge: its right edge in right-to-left.
+    const startEdge = isRtl() ? anchor.right - picker.width : anchor.left;
     const left = Math.max(
       margin,
-      Math.min(anchor.left, window.innerWidth - picker.width - margin)
+      Math.min(startEdge, window.innerWidth - picker.width - margin)
     );
 
     setPosition({ top, left });
@@ -101,11 +101,11 @@ export function FolderPicker({
       className="fixed z-50 w-52 bg-popover border border-border rounded-lg shadow-lg py-1"
       style={{ top: position.top, left: position.left }}
     >
-      <div className="px-3 py-2 text-label">Add to folder</div>
+      <div className="px-3 py-2 text-label">{t("Add to folder")}</div>
       <div className="max-h-48 overflow-y-auto">
         {folders.length === 0 ? (
           <div className="px-3 py-2 text-sm text-muted-foreground">
-            No folders yet
+            {t("No folders yet")}
           </div>
         ) : (
           folders.map((folder) => {
@@ -140,8 +140,14 @@ export function FolderPicker({
                     </svg>
                   )}
                 </div>
-                <FolderGlyph icon={folder.icon} color={folder.color} size={16} />
-                <span className="truncate flex-1 text-left">{folder.name}</span>
+                <FolderGlyph
+                  icon={folder.icon}
+                  color={folder.color}
+                  size={16}
+                />
+                <span dir="auto" className="truncate flex-1 text-start">
+                  {folder.name}
+                </span>
               </button>
             );
           })
@@ -158,7 +164,7 @@ export function FolderPicker({
             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
             <HugeiconsIcon icon={Add01Icon} className="w-4 h-4" />
-            New folder
+            {t("New folder")}
           </button>
         </>
       )}
@@ -193,7 +199,8 @@ export function FolderTags({
           {folder.name}
           <button
             onClick={() => onRemoveFromFolder(folder.id)}
-            className="ml-0.5 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+            aria-label={t("Remove from {name}", { name: folder.name })}
+            className="ms-0.5 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity"
           >
             ×
           </button>
@@ -204,7 +211,7 @@ export function FolderTags({
         className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
       >
         <HugeiconsIcon icon={Plug01Icon} weight="fill" className="w-3 h-3" />
-        Add to folder
+        {t("Add to folder")}
       </button>
     </div>
   );

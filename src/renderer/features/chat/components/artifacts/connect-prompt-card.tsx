@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { Calendar03Icon, Plug01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -69,9 +70,9 @@ export function ConnectPromptCard({
   onSkip,
   layout = "standalone",
 }: ConnectPromptCardProps) {
-  const [state, setState] = useState<"idle" | "connecting" | "failed" | "skipped">(
-    "idle"
-  );
+  const [state, setState] = useState<
+    "idle" | "connecting" | "failed" | "skipped"
+  >("idle");
   const [connectingProvider, setConnectingProvider] =
     useState<IntegrationType | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -107,15 +108,15 @@ export function ConnectPromptCard({
   });
   const supportingCopy =
     action === "ask_admin"
-      ? "Your workspace admin needs to connect or enable this integration."
+      ? t("Your workspace admin needs to connect or enable this integration.")
       : action === "upgrade"
-        ? "Your current plan does not include this integration."
+        ? t("Your current plan does not include this integration.")
         : action === "select_default_team"
-          ? "Choose a default Linear team before using this workflow."
+          ? t("Choose a default Linear team before using this workflow.")
           : action === "select_default_project" || action === "select_project"
             ? normalizedProvider === "posthog"
-              ? "Choose a PostHog project to continue."
-              : "Choose a default Jira project before using this workflow."
+              ? t("Choose a PostHog project to continue.")
+              : t("Choose a default Jira project before using this workflow.")
             : "";
   const busy = state === "connecting" || loadingProjects;
   const choices =
@@ -132,18 +133,37 @@ export function ConnectPromptCard({
   const showChooser = choices.length > 1;
   const choiceKey = choices.map((option) => option.provider).join(",");
   const chooserNoun = connectChooserNoun(choices);
+  // connectChooserNoun returns English nouns; map them to whole phrases.
+  const chooserConnectLabel =
+    chooserNoun === "a calendar"
+      ? t("Connect a calendar")
+      : chooserNoun === "a task tracker"
+        ? t("Connect a task tracker")
+        : t("Connect an app");
+  const chooserSkipLabel =
+    chooserNoun === "a calendar"
+      ? t("Skip connecting a calendar")
+      : chooserNoun === "a task tracker"
+        ? t("Skip connecting a task tracker")
+        : t("Skip connecting an app");
   const primaryLabel =
     state === "connecting"
       ? needsPosthogProjectPicker
-        ? "Selecting…"
-        : "Connecting…"
+        ? t("Selecting…")
+        : t("Connecting…")
       : loadingProjects
-        ? "Loading…"
+        ? t("Loading…")
         : action === "connect" || action === "reconnect"
           ? action === "reconnect"
-            ? "Reconnect"
-            : "Connect"
+            ? t("Reconnect")
+            : t("Connect")
           : actionLabel;
+  const primaryAriaLabel =
+    state !== "connecting" && !loadingProjects && action === "connect"
+      ? t("Connect {name}", { name: integrationName })
+      : state !== "connecting" && !loadingProjects && action === "reconnect"
+        ? t("Reconnect {name}", { name: integrationName })
+        : `${primaryLabel} ${integrationName}`;
 
   useEffect(() => {
     if (!choiceKey.includes(",")) return;
@@ -184,7 +204,9 @@ export function ConnectPromptCard({
     if (!needsPosthogProjectPicker) return;
     if (availableProjects && availableProjects.length > 0) {
       setProjects(availableProjects);
-      setSelectedProjectId((current) => current || availableProjects[0]?.id || "");
+      setSelectedProjectId(
+        (current) => current || availableProjects[0]?.id || ""
+      );
       return;
     }
 
@@ -198,7 +220,9 @@ export function ConnectPromptCard({
         setSelectedProjectId((current) => current || listed[0]?.id || "");
         if (listed.length === 0) {
           setLocalError(
-            "No PostHog projects were found. Reconnect PostHog or pick a project in Settings."
+            t(
+              "No PostHog projects were found. Reconnect PostHog or pick a project in Settings."
+            )
           );
         }
       })
@@ -207,7 +231,7 @@ export function ConnectPromptCard({
         setLocalError(
           error instanceof Error
             ? error.message
-            : "Failed to load PostHog projects"
+            : t("Failed to load PostHog projects")
         );
       })
       .finally(() => {
@@ -222,7 +246,7 @@ export function ConnectPromptCard({
   const handleConnect = async (provider?: IntegrationType) => {
     if (!onConnect || busy) return;
     if (needsPosthogProjectPicker && !selectedProjectId) {
-      setLocalError("Select a PostHog project to continue.");
+      setLocalError(t("Select a PostHog project to continue."));
       return;
     }
     setState("connecting");
@@ -245,7 +269,7 @@ export function ConnectPromptCard({
       setState("failed");
       setConnectingProvider(null);
       setLocalError(
-        error instanceof Error ? error.message : "Connection failed"
+        error instanceof Error ? error.message : t("Connection failed")
       );
     }
   };
@@ -259,7 +283,7 @@ export function ConnectPromptCard({
     } catch (error) {
       setState("failed");
       setLocalError(
-        error instanceof Error ? error.message : "Could not continue"
+        error instanceof Error ? error.message : t("Could not continue")
       );
     }
   };
@@ -275,51 +299,51 @@ export function ConnectPromptCard({
       disabled={busy}
       aria-label={
         showChooser
-          ? `Skip connecting ${chooserNoun}`
-          : `Skip connecting ${integrationName}`
+          ? chooserSkipLabel
+          : t("Skip connecting {name}", { name: integrationName })
       }
       className="h-[30px] px-3 text-small text-muted-foreground"
     >
-      Skip
+      {t("Skip")}
     </Button>
   ) : null;
 
   const headerVerb =
     action === "upgrade"
-      ? "Upgrade required"
+      ? t("Upgrade required")
       : action === "ask_admin"
-        ? "Ask an admin"
+        ? t("Ask an admin")
         : action === "reconnect"
-          ? "Reconnect"
+          ? t("Reconnect")
           : action === "connect"
-            ? "Connect"
-            : "Finish setup";
+            ? t("Connect")
+            : t("Finish setup");
   const pillLabel =
     action === "reconnect"
-      ? "Expired"
+      ? t("Expired")
       : action === "upgrade"
-        ? "Plan limit"
+        ? t("Plan limit")
         : action === "ask_admin"
-          ? "Admin only"
+          ? t("Admin only")
           : action === "connect"
-            ? "Not connected"
-            : "Setup needed";
+            ? t("Not connected")
+            : t("Setup needed");
 
   const content = showChooser ? (
     <ChatCard
       data-slot="connect-prompt-card"
       role="group"
-      aria-label={`Connect ${chooserNoun}`}
+      aria-label={chooserConnectLabel}
       state="pending"
     >
       <ActionCardHeader
         header={{
           icon: chooserNoun === "a calendar" ? Calendar03Icon : Plug01Icon,
-          verb: `Connect ${chooserNoun}`,
+          verb: chooserConnectLabel,
         }}
         status={
           <StatusPill tone="warning">
-            {action === "reconnect" ? "Expired" : "Not connected"}
+            {action === "reconnect" ? t("Expired") : t("Not connected")}
           </StatusPill>
         }
       />
@@ -331,7 +355,10 @@ export function ConnectPromptCard({
           {choices.map(({ provider, name, supported, note }) => {
             const connectingThis = connectingProvider === provider;
             const isConnected = connected[provider] === true;
-            const sideNote = [isConnected ? "Connected" : null, supported ? null : note]
+            const sideNote = [
+              isConnected ? t("Connected") : null,
+              supported ? null : note,
+            ]
               .filter(Boolean)
               .join(" · ");
             return (
@@ -345,11 +372,11 @@ export function ConnectPromptCard({
                     type="button"
                     size="sm"
                     className="h-7 px-2.5 text-small"
-                    aria-label={`Connect ${name}`}
+                    aria-label={t("Connect {name}", { name })}
                     disabled={busy}
                     onClick={() => void handleConnect(provider)}
                   >
-                    {connectingThis ? "Connecting…" : "Connect"}
+                    {connectingThis ? t("Connecting…") : t("Connect")}
                   </Button>
                 ) : sideNote ? (
                   <span className="shrink-0 text-small text-muted-foreground">
@@ -379,12 +406,14 @@ export function ConnectPromptCard({
         status={<StatusPill tone="warning">{pillLabel}</StatusPill>}
       />
       <ChatCardBody>
-        <ChatCardTitle>{connectPromptTitle(integrationName, scope)}</ChatCardTitle>
+        <ChatCardTitle dir="auto">
+          {connectPromptTitle(integrationName, scope)}
+        </ChatCardTitle>
         <ChatCardDescription clamp={false}>
           {connectPromptSubtitle(toolName, supportingCopy)}
         </ChatCardDescription>
         {needsPosthogProjectPicker && projects.length > 0 ? (
-          <ChatField label="PostHog project" className="mt-3 max-w-xs">
+          <ChatField label={t("PostHog project")} className="mt-3 max-w-xs">
             <select
               value={selectedProjectId}
               onChange={(event) => setSelectedProjectId(event.target.value)}
@@ -414,7 +443,7 @@ export function ConnectPromptCard({
             type="button"
             size="sm"
             className="h-[30px] px-3 text-small"
-            aria-label={`${primaryLabel} ${integrationName}`}
+            aria-label={primaryAriaLabel}
             disabled={busy || (needsPosthogProjectPicker && !selectedProjectId)}
             onClick={() => void handleConnect()}
           >

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type { QueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "@renderer/hooks/query-keys";
 import {
@@ -20,7 +21,7 @@ export function seedOptimisticLiveMeeting(
   const now = new Date().toISOString();
   const optimistic: MeetingDetail = {
     id: meetingId,
-    title: title?.trim() || "Meeting",
+    title: title?.trim() || t("Meeting"),
     source: "MANUAL",
     status: "IN_PROGRESS",
     scheduledStart: null,

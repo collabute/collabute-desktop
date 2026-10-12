@@ -1,4 +1,8 @@
-import type { Command, CommandContext } from "@renderer/hooks/use-command-palette";
+import type {
+  Command,
+  CommandContext,
+} from "@renderer/hooks/use-command-palette";
+import { t } from "@renderer/lib/i18n";
 
 export function filterCommandsByContext(
   commands: Command[],
@@ -20,7 +24,7 @@ export function groupCommandsByCategory(
   const grouped = new Map<string, Command[]>();
 
   commands.forEach((cmd) => {
-    const category = cmd.category || "Other";
+    const category = cmd.category || t("Other");
     if (!grouped.has(category)) {
       grouped.set(category, []);
     }
@@ -42,7 +46,9 @@ export function validateCommandArgs(
   if (args.length < requiredArgs.length) {
     return {
       valid: false,
-      error: `Missing required arguments. Required: ${requiredArgs.map((a) => a.name).join(", ")}`,
+      error: t("Missing required arguments. Required: {args}", {
+        args: requiredArgs.map((a) => a.name).join(", "),
+      }),
     };
   }
 

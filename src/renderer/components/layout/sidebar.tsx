@@ -16,6 +16,7 @@ import {
 import { useState, useRef, useEffect } from "react";
 import { UserAvatar } from "@renderer/components/user-avatar";
 import { cn } from "@renderer/lib/utils";
+import { t, getIntlLocale } from "@renderer/lib/i18n";
 import { useFolders } from "@renderer/features/folders/hooks/use-folder-queries";
 import { useInboxUnreadCount } from "@renderer/features/inbox/hooks/use-inbox-queries";
 import { SearchDropdown } from "./search-dropdown";
@@ -153,7 +154,7 @@ export function Sidebar({
             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-base text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
           >
             <HugeiconsIcon icon={Home01Icon} className="w-4 h-4" />
-            Back to Home
+            {t("Back to home")}
           </button>
         </div>
         <nav className="px-3 py-2 space-y-4">
@@ -189,7 +190,7 @@ export function Sidebar({
           <div className="px-3 pb-3">
             <div className="relative">
               <MagnifyingGlassIcon
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+                className="absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                 size={14}
               />
               <input
@@ -199,10 +200,10 @@ export function Sidebar({
                 onChange={(e) => onSearchChange(e.target.value)}
                 onFocus={() => setIsSearchFocused(true)}
                 onBlur={() => setTimeout(() => setIsSearchFocused(false), 150)}
-                placeholder="Search"
-                className="w-full h-8 pl-9 pr-8 rounded-lg bg-sidebar-accent/60 text-base text-sidebar-foreground placeholder:text-muted-foreground focus:outline-none focus:bg-sidebar-accent focus:ring-1 focus:ring-sidebar-border transition-colors"
+                placeholder={t("Search")}
+                className="w-full h-8 ps-9 pe-8 rounded-lg bg-sidebar-accent/60 text-base text-sidebar-foreground placeholder:text-muted-foreground focus:outline-none focus:bg-sidebar-accent focus:ring-1 focus:ring-sidebar-border transition-colors"
               />
-              <kbd className="absolute right-3 top-1/2 -translate-y-1/2 text-meta text-muted-foreground font-mono">
+              <kbd className="absolute end-3 top-1/2 -translate-y-1/2 text-meta text-muted-foreground font-mono">
                 ⌘K
               </kbd>
               <SearchDropdown
@@ -232,7 +233,7 @@ export function Sidebar({
         {/* Main Navigation */}
         <nav className="px-3 py-2 space-y-1">
           <div className="px-3 mb-2 text-small font-medium text-muted-foreground uppercase tracking-wide">
-            Main
+            {t("Main")}
           </div>
           <button
             onClick={() => onViewChange("home")}
@@ -244,18 +245,23 @@ export function Sidebar({
             )}
           >
             <HugeiconsIcon icon={Home01Icon} className="w-4 h-4" />
-            Home
+            {t("Home")}
             {activeView === "home" && (
-              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+              <div className="ms-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}
           </button>
           <button
             type="button"
             onClick={() => onViewChange("documents")}
-            className={cn("w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-base transition-colors", activeView === "documents" ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2 rounded-lg font-medium text-base transition-colors",
+              activeView === "documents"
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            )}
           >
             <HugeiconsIcon icon={File01Icon} className="w-4 h-4" />
-            Documents
+            {t("Documents")}
           </button>
           <button
             onClick={() => onViewChange("meetings")}
@@ -267,9 +273,9 @@ export function Sidebar({
             )}
           >
             <HugeiconsIcon icon={Video01Icon} className="w-4 h-4" />
-            Meetings
+            {t("Meetings")}
             {activeView === "meetings" && (
-              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+              <div className="ms-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}
           </button>
           <button
@@ -282,9 +288,9 @@ export function Sidebar({
             )}
           >
             <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4" />
-            Tasks
+            {t("Tasks")}
             {activeView === "tasks" && (
-              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+              <div className="ms-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}
           </button>
           <button
@@ -297,9 +303,9 @@ export function Sidebar({
             )}
           >
             <HugeiconsIcon icon={RotateClockwiseIcon} className="w-4 h-4" />
-            Routines
+            {t("Routines")}
             {activeView === "schedules" && (
-              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+              <div className="ms-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}
           </button>
           <button
@@ -312,14 +318,16 @@ export function Sidebar({
             )}
           >
             <HugeiconsIcon icon={TramIcon} className="w-4 h-4" />
-            Inbox
+            {t("Inbox")}
             {inboxUnreadCount > 0 && (
-              <span className="ml-auto text-small text-muted-foreground tabular-nums">
-                {inboxUnreadCount > 99 ? "99+" : inboxUnreadCount}
+              <span className="ms-auto text-small text-muted-foreground tabular-nums">
+                {inboxUnreadCount > 99
+                  ? t("{count}+", { count: 99 })
+                  : inboxUnreadCount.toLocaleString(getIntlLocale())}
               </span>
             )}
             {activeView === "inbox" && inboxUnreadCount === 0 && (
-              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+              <div className="ms-auto w-1.5 h-1.5 rounded-full bg-primary" />
             )}
           </button>
         </nav>
@@ -333,12 +341,12 @@ export function Sidebar({
             onClick={() => setFoldersExpanded(!foldersExpanded)}
             className="w-full flex items-center justify-between px-3 py-1.5 text-small font-medium text-muted-foreground uppercase tracking-wide hover:text-foreground transition-colors"
           >
-            <span>Folders</span>
+            <span>{t("Folders")}</span>
             <HugeiconsIcon
               icon={ArrowRight01Icon}
               className={cn(
                 "w-3 h-3 transition-transform",
-                foldersExpanded && "rotate-90"
+                foldersExpanded ? "rotate-90" : "rtl:-scale-x-100"
               )}
             />
           </button>
@@ -346,11 +354,11 @@ export function Sidebar({
             <div className="mt-1 space-y-1 max-h-40 overflow-auto">
               {foldersLoading ? (
                 <div className="px-3 py-2 text-base text-muted-foreground/60">
-                  Loading...
+                  {t("Loading…")}
                 </div>
               ) : folders.length === 0 ? (
                 <div className="px-3 py-2 text-base text-muted-foreground/60">
-                  No folders yet
+                  {t("No folders yet")}
                 </div>
               ) : (
                 folders.map((folder) => (
@@ -365,10 +373,12 @@ export function Sidebar({
                         className="w-4 h-4"
                         style={{ color: folderDisplayColor(folder.color) }}
                       />
-                      <span className="truncate">{folder.name}</span>
+                      <span className="truncate" dir="auto">
+                        {folder.name}
+                      </span>
                     </div>
                     <span className="text-sm text-muted-foreground/60">
-                      {getTotalCount(folder)}
+                      {getTotalCount(folder).toLocaleString(getIntlLocale())}
                     </span>
                   </button>
                 ))
@@ -378,7 +388,7 @@ export function Sidebar({
                 className="w-full flex items-center gap-2 px-3 py-1.5 text-base text-muted-foreground hover:text-foreground transition-colors"
               >
                 <HugeiconsIcon icon={Plug01Icon} className="w-3 h-3" />
-                Add Folder
+                {t("Add folder")}
               </button>
             </div>
           )}
@@ -397,7 +407,7 @@ export function Sidebar({
               />
               <div className="flex-1 min-w-0">
                 <p className="text-base font-medium text-sidebar-foreground truncate">
-                  {user?.name || "User"}
+                  {user?.name || t("User")}
                 </p>
                 <p className="text-sm text-muted-foreground truncate">
                   {user?.email}
@@ -411,7 +421,7 @@ export function Sidebar({
               className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
             >
               <HugeiconsIcon icon={CustomerSupportIcon} className="w-4 h-4" />
-              Support
+              {t("Support")}
             </button>
 
             <button
@@ -420,7 +430,7 @@ export function Sidebar({
               className="w-full flex items-center gap-2 px-2 py-1.5 text-base text-muted-foreground hover:text-foreground rounded-lg transition-colors"
             >
               <HugeiconsIcon icon={GearsIcon} className="w-4 h-4" />
-              Settings
+              {t("Settings")}
             </button>
 
             {/* AI Credits */}
@@ -430,22 +440,26 @@ export function Sidebar({
                   icon={Chat01Icon}
                   className="w-4 h-4 text-muted-foreground"
                 />
-                <span className="text-sm text-muted-foreground">AI Credits</span>
+                <span className="text-sm text-muted-foreground">
+                  {t("AI credits")}
+                </span>
               </div>
               <div className="text-2xl font-semibold text-foreground">
-                {aiCredits}
+                {aiCredits.toLocaleString(getIntlLocale())}
               </div>
               <p className="text-sm text-muted-foreground">
-                credits remaining today
+                {t("credits remaining today")}
               </p>
               <div className="mt-2 h-1.5 bg-sidebar-border rounded-full overflow-hidden">
                 <div
                   className="h-full bg-primary rounded-full transition-all"
-                  style={{ width: `${Math.min(100, (aiCredits / 500) * 100)}%` }}
+                  style={{
+                    width: `${Math.min(100, (aiCredits / 500) * 100)}%`,
+                  }}
                 />
               </div>
               <button className="text-sm text-primary hover:underline mt-2">
-                Invite team to refill
+                {t("Invite team to refill")}
               </button>
             </div>
           </div>

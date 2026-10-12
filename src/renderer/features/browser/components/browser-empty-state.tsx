@@ -1,16 +1,17 @@
 import { useRef, useState } from "react";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Globe02Icon } from "@hugeicons/core-free-icons";
+import { t } from "@renderer/lib/i18n";
 import { BrowserAddressBar } from "./browser-address-bar";
 
 const SUGGESTIONS = [
   {
-    label: "Open a form you want filled",
-    placeholder: "Paste the form's link",
+    label: t("Open a form you want filled"),
+    placeholder: t("Paste the form's link"),
   },
-  { label: "Paste a link from an email", placeholder: "Paste a link" },
-  { label: "Search the web", placeholder: "Search Google" },
-] as const;
+  { label: t("Paste a link from an email"), placeholder: t("Paste a link") },
+  { label: t("Search the web"), placeholder: t("Search Google") },
+];
 
 interface BrowserEmptyStateProps {
   onOpen: (text: string) => void;
@@ -18,7 +19,9 @@ interface BrowserEmptyStateProps {
 
 export function BrowserEmptyState({ onOpen }: BrowserEmptyStateProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [placeholder, setPlaceholder] = useState("Search or enter a website");
+  const [placeholder, setPlaceholder] = useState(
+    t("Search or enter a website")
+  );
 
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto px-6 py-10">
@@ -27,11 +30,12 @@ export function BrowserEmptyState({ onOpen }: BrowserEmptyStateProps) {
           <HugeiconsIcon icon={Globe02Icon} size={18} />
         </span>
         <h2 className="mt-4 font-display text-[24px] leading-tight tracking-[-0.02em] text-foreground">
-          Open a page for Collabute
+          {t("Open a page for Collabute")}
         </h2>
         <p className="mt-2 text-small leading-relaxed text-muted-foreground">
-          It can read the page and fill in forms. You review every answer before
-          it&apos;s typed, and you press Submit.
+          {t(
+            "It can read the page and fill in forms. You review every answer before it's typed, and you press Submit."
+          )}
         </p>
         <BrowserAddressBar
           ref={inputRef}

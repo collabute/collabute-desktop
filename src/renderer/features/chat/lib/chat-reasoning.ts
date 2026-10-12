@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 export interface ReasoningMessage {
   id: string;
   reasoning?: string;
@@ -26,11 +27,12 @@ export function appendAssistantReasoning<T extends ReasoningMessage>(
 
 export function formatThoughtDuration(durationMs: number): string {
   const totalSeconds = Math.round(durationMs / 1000);
-  if (totalSeconds < 1) return "Thought for a moment";
-  if (totalSeconds < 60) return `Thought for ${totalSeconds}s`;
+  if (totalSeconds < 1) return t("Thought for a moment");
+  if (totalSeconds < 60)
+    return t("Thought for {seconds}s", { seconds: totalSeconds });
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return seconds === 0
-    ? `Thought for ${minutes}m`
-    : `Thought for ${minutes}m ${seconds}s`;
+    ? t("Thought for {minutes}m", { minutes })
+    : t("Thought for {minutes}m {seconds}s", { minutes, seconds });
 }

@@ -1,9 +1,11 @@
-import type {
-  MeetingListItem,
-  MeetingUserSummary,
-} from "@shared/types";
+import { t } from "@renderer/lib/i18n";
+import type { MeetingListItem, MeetingUserSummary } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
-import { Avatar, AvatarFallback, AvatarImage } from "@renderer/components/ui/avatar";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@renderer/components/ui/avatar";
 import { Badge } from "@renderer/components/ui/badge";
 
 interface MeetingSharedByBadgeProps {
@@ -21,13 +23,13 @@ export function MeetingSharedByBadge({
   const sharedByLabel = getMeetingUserLabel(sharedBy);
   const badgeLabel = sharedByLabel
     ? `Shared by ${sharedByLabel}`
-    : "Shared with you";
+    : t("Shared with you");
 
   return (
     <Badge
       variant="outline"
       className={cn(
-        "h-5 rounded-full border-accent/30 bg-accent/5 pl-0.5 pr-1.5 text-[9px] font-medium text-accent",
+        "h-5 rounded-full border-accent/30 bg-accent/5 ps-0.5 pe-1.5 text-[9px] font-medium text-accent",
         className
       )}
       title={badgeLabel}

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type { RefObject } from "react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, MagnifyingGlassIcon } from "@renderer/lib/hugeicons";
@@ -30,7 +31,7 @@ export function chipClassName(
 /** Count bubble that sits inside a chip. */
 export function ChipCount({ count }: { count: number }) {
   return (
-    <span className="-mr-1 flex size-[18px] items-center justify-center rounded-full bg-primary font-mono text-micro text-primary-foreground">
+    <span className="-me-1 flex size-[18px] items-center justify-center rounded-full bg-primary font-mono text-micro text-primary-foreground">
       {count}
     </span>
   );
@@ -75,8 +76,8 @@ export function ToolbarSearchField({
         <button
           type="button"
           onClick={() => onChange("")}
-          aria-label="Clear search"
-          className="-mr-1.5 flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label={t("Clear search")}
+          className="-me-1.5 flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <HugeiconsIcon icon={Cancel01Icon} size={11} />
         </button>
@@ -109,8 +110,8 @@ export function FilterPillRow({
             key={pill.key}
             type="button"
             onClick={pill.onRemove}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/60 pl-3 pr-2 text-[11.5px] text-foreground transition-colors hover:border-foreground/25"
-            aria-label={`Remove ${pill.label} filter`}
+            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/60 ps-3 pe-2 text-[11.5px] text-foreground transition-colors hover:border-foreground/25"
+            aria-label={t("Remove {name} filter", { name: pill.label })}
           >
             <span>{pill.label}</span>
             <HugeiconsIcon icon={Cancel01Icon} size={10} />
@@ -122,7 +123,7 @@ export function FilterPillRow({
         onClick={onClearAll}
         className="text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
-        Clear all
+        {t("Clear all")}
       </button>
     </div>
   );
@@ -148,7 +149,7 @@ export function FilterCheckboxRow({
       className="flex cursor-pointer items-center justify-between rounded-[8px] px-2 py-1.5 hover:bg-muted"
     >
       <span className="text-xs text-foreground">{label}</span>
-      <span className="ml-3 flex items-center gap-2">
+      <span className="ms-3 flex items-center gap-2">
         {typeof count === "number" && (
           <span className="font-mono text-[10.5px] text-muted-foreground">
             {count}

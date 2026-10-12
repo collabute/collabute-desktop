@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { SparklesIcon } from "@hugeicons/core-free-icons";
@@ -43,7 +44,7 @@ export function TranscriptSelectionPopover({
       {
         onSuccess: (action) => {
           const label =
-            KIND_DISPLAY[action.proposal.kind]?.label ?? "Smart action";
+            KIND_DISPLAY[action.proposal.kind]?.label ?? t("Smart action");
           onFeedback?.({
             tone: "success",
             message: `${label} detected — ${action.proposal.title}`,
@@ -53,7 +54,7 @@ export function TranscriptSelectionPopover({
           onFeedback?.({
             tone: "error",
             message:
-              error instanceof Error ? error.message : "Detection failed",
+              error instanceof Error ? error.message : t("Detection failed"),
           }),
       }
     );
@@ -133,7 +134,7 @@ export function TranscriptSelectionPopover({
     >
       <HugeiconsIcon icon={SparklesIcon} size={14} className="text-accent" />
       <span className="text-xs font-medium text-foreground">
-        What can I do with this?
+        {t("What can I do with this?")}
       </span>
       <kbd className="rounded border border-border bg-muted px-1.5 text-micro text-muted-foreground">
         ⌘K

@@ -16,6 +16,7 @@ import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
 import { readMacNotificationPermissionStatus } from "../lib/get-mac-notification-auth-status";
 import { requestMacNotificationPermission } from "../lib/request-mac-notification-permission";
+import { tMain } from "../i18n";
 
 type MediaAccessType = "microphone" | "camera" | "screen";
 
@@ -193,13 +194,16 @@ export class PermissionsService {
       try {
         requestMacNotificationPermission(); // idempotent best-effort
       } catch (error) {
-        console.warn("[Permissions] Native notification request failed:", error);
+        console.warn(
+          "[Permissions] Native notification request failed:",
+          error
+        );
       }
 
       try {
         new Notification({
-          title: "Collabute notifications",
-          body: "You'll get a heads-up before meetings start.",
+          title: tMain("Collabute notifications"),
+          body: tMain("You'll get a heads-up before meetings start."),
           silent: true,
         }).show();
       } catch (error) {
@@ -252,12 +256,14 @@ export class PermissionsService {
     if (!isTrusted) {
       await dialog.showMessageBox({
         type: "info",
-        title: "Accessibility Permission Required",
-        message:
-          "Collabute needs Accessibility permission to detect active meetings.",
-        detail:
-          "Please enable Collabute in System Preferences → Security & Privacy → Privacy → Accessibility.",
-        buttons: ["Open System Preferences", "Later"],
+        title: tMain("Accessibility Permission Required"),
+        message: tMain(
+          "Collabute needs Accessibility permission to detect active meetings."
+        ),
+        detail: tMain(
+          "Please enable Collabute in System Preferences → Security & Privacy → Privacy → Accessibility."
+        ),
+        buttons: [tMain("Open System Preferences"), tMain("Later")],
       });
     }
 
@@ -284,12 +290,14 @@ export class PermissionsService {
 
     const { response } = await dialog.showMessageBox({
       type: "info",
-      title: "Allow Meeting Audio on Your Mac",
-      message:
-        "Collabute needs Screen & System Audio Recording access to capture audio from Zoom, Meet, and Teams.",
-      detail:
-        "macOS controls this permission. Continue and Collabute will ask macOS for access first.\n\nIf access is still off after that, we'll open System Settings to the right page.",
-      buttons: ["Continue", "Not Now"],
+      title: tMain("Allow Meeting Audio on Your Mac"),
+      message: tMain(
+        "Collabute needs Screen & System Audio Recording access to capture audio from Zoom, Meet, and Teams."
+      ),
+      detail: tMain(
+        "macOS controls this permission. Continue and Collabute will ask macOS for access first.\n\nIf access is still off after that, we'll open System Settings to the right page."
+      ),
+      buttons: [tMain("Continue"), tMain("Not Now")],
     });
 
     if (response !== 0) {
@@ -303,12 +311,14 @@ export class PermissionsService {
 
     const { response: fallbackResponse } = await dialog.showMessageBox({
       type: "info",
-      title: "Finish In System Settings",
-      message:
-        "Turn on Screen & System Audio Recording for Collabute to continue.",
-      detail:
-        "We'll open Privacy & Security to the right page.\n\nIf Collabute is not listed yet, click + and add it from your Applications folder. You may need to quit and reopen Collabute after enabling it.",
-      buttons: ["Open System Settings", "Later"],
+      title: tMain("Finish In System Settings"),
+      message: tMain(
+        "Turn on Screen & System Audio Recording for Collabute to continue."
+      ),
+      detail: tMain(
+        "We'll open Privacy & Security to the right page.\n\nIf Collabute is not listed yet, click + and add it from your Applications folder. You may need to quit and reopen Collabute after enabling it."
+      ),
+      buttons: [tMain("Open System Settings"), tMain("Later")],
     });
 
     if (fallbackResponse === 0) {

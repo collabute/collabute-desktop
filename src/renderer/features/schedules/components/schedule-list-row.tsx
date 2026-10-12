@@ -10,6 +10,7 @@ import {
   formatScheduleSpec,
   isScheduleRunInFlight,
 } from "@renderer/features/schedules/lib/schedule-display";
+import { t } from "@renderer/lib/i18n";
 
 interface ScheduleListRowProps {
   schedule: Schedule;
@@ -29,8 +30,7 @@ export function ScheduleListRow({
   const running = isRunning || isScheduleRunInFlight(lastRun);
   const nextRun = running ? "" : formatNextRunLabel(schedule);
   const preview = lastRun ? extractRunReportPreview(lastRun.output) : null;
-  const failed =
-    lastRun?.status === "failed" || lastRun?.status === "error";
+  const failed = lastRun?.status === "failed" || lastRun?.status === "error";
   const iconUrl = getRoutineThumbSrc(resolveScheduleCoverId(schedule));
 
   return (
@@ -60,7 +60,10 @@ export function ScheduleListRow({
       </div>
 
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="truncate text-[14px] font-medium leading-5 text-foreground">
+        <p
+          dir="auto"
+          className="truncate text-[14px] font-medium leading-5 text-foreground"
+        >
           {schedule.name}
         </p>
         <p className="truncate font-mono text-caption text-muted-foreground">
@@ -68,14 +71,19 @@ export function ScheduleListRow({
         </p>
         {failed ? (
           <p className="text-[12.5px] text-destructive">
-            {lastRun.error?.trim() || "Last run failed"}
+            {lastRun.error?.trim() || t("Last run failed")}
           </p>
         ) : preview ? (
-          <p className="line-clamp-2 text-[12.5px] leading-5 text-foreground/80">
+          <p
+            dir="auto"
+            className="line-clamp-2 text-[12.5px] leading-5 text-foreground/80"
+          >
             {preview}
           </p>
         ) : running ? null : (
-          <p className="text-[12.5px] text-muted-foreground">No brief yet</p>
+          <p className="text-[12.5px] text-muted-foreground">
+            {t("No brief yet")}
+          </p>
         )}
       </div>
 
@@ -86,7 +94,7 @@ export function ScheduleListRow({
             aria-live="polite"
           >
             <span className="size-1.5 animate-pulse rounded-full bg-lavender" />
-            Running…
+            {t("Running…")}
           </span>
         ) : (
           <button
@@ -97,14 +105,14 @@ export function ScheduleListRow({
               onRunNow(schedule.id);
             }}
           >
-            Run now
+            {t("Run now")}
           </button>
         )
       ) : (
         <HugeiconsIcon
           icon={ArrowRight01Icon}
           size={14}
-          className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+          className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 rtl:-scale-x-100"
         />
       )}
     </div>

@@ -1,5 +1,10 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { RotateClockwiseIcon, SquareArrowUp01Icon, UserWarning01Icon } from "@hugeicons/core-free-icons";
+import {
+  RotateClockwiseIcon,
+  SquareArrowUp01Icon,
+  UserWarning01Icon,
+} from "@hugeicons/core-free-icons";
 import { cn } from "@renderer/lib/utils";
 import { Button } from "@renderer/components/ui/button";
 import type { DuplicateIndicator } from "@shared/types";
@@ -29,17 +34,25 @@ export function DuplicateWarning({
       )}
     >
       <div className="flex items-start gap-2">
-        <HugeiconsIcon icon={UserWarning01Icon} size={16} weight="fill" className="text-[var(--tone-sand)] shrink-0 mt-0.5" />
+        <HugeiconsIcon
+          icon={UserWarning01Icon}
+          size={16}
+          weight="fill"
+          className="text-[var(--tone-sand)] shrink-0 mt-0.5"
+        />
         <div className="flex-1 min-w-0">
           <p className="text-xs font-medium text-[var(--tone-sand)]">
-            Possible duplicate of{" "}
+            {t("Possible duplicate of")}{" "}
             <span className="font-semibold">{indicator.matchingIssueKey}</span>
-            <span className="text-[var(--tone-sand)]/70 ml-1">
-              ({matchPercentage}% match)
+            <span className="text-[var(--tone-sand)]/70 ms-1">
+              {t("({percent}% match)", { percent: matchPercentage })}
             </span>
           </p>
           {indicator.matchingIssueTitle && (
-            <p className="text-caption text-[var(--tone-sand)]/60 mt-0.5 truncate">
+            <p
+              dir="auto"
+              className="text-caption text-[var(--tone-sand)]/60 mt-0.5 truncate"
+            >
               "{indicator.matchingIssueTitle}"
             </p>
           )}
@@ -61,11 +74,15 @@ export function DuplicateWarning({
               )}
             >
               {isTransforming ? (
-                <HugeiconsIcon icon={RotateClockwiseIcon} size={12} className="animate-spin" />
+                <HugeiconsIcon
+                  icon={RotateClockwiseIcon}
+                  size={12}
+                  className="animate-spin"
+                />
               ) : (
                 <HugeiconsIcon icon={SquareArrowUp01Icon} size={12} />
               )}
-              Update existing
+              {t("Update existing")}
             </Button>
             <Button
               variant="ghost"
@@ -77,7 +94,7 @@ export function DuplicateWarning({
               disabled={isTransforming}
               className="h-7 text-caption text-muted-foreground hover:text-foreground"
             >
-              Create anyway
+              {t("Create anyway")}
             </Button>
           </div>
         </div>

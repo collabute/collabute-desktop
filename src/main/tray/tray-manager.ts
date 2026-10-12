@@ -7,6 +7,7 @@ import {
   type TrayState,
   type TrayStateInfo,
 } from "../../shared/types";
+import { tMain } from "../i18n";
 import { timerRegistry } from "../utils/timer-registry";
 import { shouldDispatchTrayPress } from "./tray-interaction";
 import { trayIconDirectories, trayIconSpec } from "./tray-icons";
@@ -119,7 +120,10 @@ export class TrayManager {
       let icon = nativeImage.createFromPath(iconPath);
       if (icon.isEmpty()) continue;
       const { width, height } = icon.getSize();
-      if (spec.size && (width !== spec.size.width || height !== spec.size.height)) {
+      if (
+        spec.size &&
+        (width !== spec.size.width || height !== spec.size.height)
+      ) {
         icon = icon.resize(spec.size);
       }
       if (IS_MAC) icon.setTemplateImage(spec.template);
@@ -140,23 +144,8 @@ export class TrayManager {
     if (IS_MAC) {
       this.tray.setIgnoreDoubleClickEvents(true);
       this.tray.setContextMenu(null);
-    } else if (this.onOpenApp) {
-      this.tray.setContextMenu(
-        Menu.buildFromTemplate([
-          {
-            label: "Open Collabute",
-            click: () => this.onOpenApp?.(),
-          },
-          { type: "separator" },
-          {
-            label: "Quit",
-            click: () => {
-              this.emitTrayEvent({ type: "quit-requested" });
-              timerRegistry.setTimeout(() => app.quit(), 120);
-            },
-          },
-        ])
-      );
+    } else {
+      this.setFallbackMenu();
     }
 
     this.tray.on("click", () => {
@@ -166,6 +155,36 @@ export class TrayManager {
         this.onTrayPressed();
       }
     });
+  }
+
+  /** Windows/Linux right-click menu. macOS builds its menu in updateMenu. */
+  private setFallbackMenu(): void {
+    if (!this.tray || !this.onOpenApp) return;
+    this.tray.setContextMenu(
+      Menu.buildFromTemplate([
+        {
+          label: tMain("Open Collabute"),
+          click: () => this.onOpenApp?.(),
+        },
+        { type: "separator" },
+        {
+          label: tMain("Quit"),
+          click: () => {
+            this.emitTrayEvent({ type: "quit-requested" });
+            timerRegistry.setTimeout(() => app.quit(), 120);
+          },
+        },
+      ])
+    );
+  }
+
+  /**
+   * The app language changed: drop the cached macOS menu so the next
+   * updateMenu builds it with new labels, and rebuild the fallback menu.
+   */
+  refreshLanguage(): void {
+    this.nativeMenuSignature = null;
+    if (!IS_MAC) this.setFallbackMenu();
   }
 
   setState(stateInfo: TrayStateInfo): void {

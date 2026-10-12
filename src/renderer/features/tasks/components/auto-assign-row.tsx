@@ -1,7 +1,12 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { SparklesIcon } from "@hugeicons/core-free-icons";
 import { motion, AnimatePresence } from "framer-motion";
-import { Avatar, AvatarImage, AvatarFallback } from "@renderer/components/ui/avatar";
+import {
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+} from "@renderer/components/ui/avatar";
 import { cn } from "@renderer/lib/utils";
 import type { AssigneeSuggestion } from "@shared/types";
 
@@ -43,9 +48,14 @@ export function AutoAssignRow({
           exit={{ opacity: 0, height: 0 }}
           className="flex items-center gap-3 pt-3 overflow-hidden"
         >
-          <HugeiconsIcon icon={SparklesIcon} size={14} weight="fill" className="text-primary animate-pulse shrink-0" />
+          <HugeiconsIcon
+            icon={SparklesIcon}
+            size={14}
+            weight="fill"
+            className="text-primary animate-pulse shrink-0"
+          />
           <span className="text-caption text-muted-foreground">
-            Finding best match
+            {t("Finding best match")}
           </span>
           <div className="flex items-center gap-1.5">
             {[0, 150, 300].map((delay) => (
@@ -69,9 +79,14 @@ export function AutoAssignRow({
           className="flex flex-col gap-1.5 pt-3 overflow-hidden"
         >
           <div className="flex items-center gap-1.5">
-            <HugeiconsIcon icon={SparklesIcon} size={12} weight="fill" className="text-primary/60 shrink-0" />
+            <HugeiconsIcon
+              icon={SparklesIcon}
+              size={12}
+              weight="fill"
+              className="text-primary/60 shrink-0"
+            />
             <span className="text-caption text-muted-foreground">
-              Suggested assignees
+              {t("Suggested assignees")}
             </span>
           </div>
           <motion.div

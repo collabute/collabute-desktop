@@ -29,6 +29,7 @@ import {
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
 import { deepLinkUrl } from "@shared/deep-link";
 import { waitForBillingUpgradeClear } from "@renderer/features/settings/lib/billing-upgrade";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 interface SubscriptionSetupStepProps {
   onComplete: () => void;
@@ -37,7 +38,7 @@ interface SubscriptionSetupStepProps {
 type BillingAccessState = "allowed" | "denied" | "unknown";
 
 function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString("en-US", {
+  return new Date(dateStr).toLocaleDateString(getIntlLocale(), {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -45,7 +46,10 @@ function formatDate(dateStr: string): string {
 }
 
 function getBillingActionErrorMessage(error: unknown): string {
-  return userFacingBillingError(error, "We couldn't open billing. Try again.");
+  return userFacingBillingError(
+    error,
+    t("We couldn't open billing. Try again.")
+  );
 }
 
 export function SubscriptionSetupStep({
@@ -115,7 +119,8 @@ export function SubscriptionSetupStep({
   const requiresPlanUpgrade = entitlement?.requiresPlanUpgrade;
   const targetTier =
     currentTier === "starter" ? getDefaultPaidTier(requiredTier) : requiredTier;
-  const targetTierLabel = getBillingTierLabel(targetTier);
+  // Shared helper returns English; translate the plan name here.
+  const targetTierLabel = t(getBillingTierLabel(targetTier));
   const isEntitlementUnavailable = isBillingEntitlementUnavailable(entitlement);
 
   useEffect(() => {
@@ -158,7 +163,7 @@ export function SubscriptionSetupStep({
       }
       setBillingFeedback({
         tone: "success",
-        message: "Billing updated. Checking workspace access…",
+        message: t("Billing updated. Checking workspace access…"),
       });
     });
     return unsubSuccess;
@@ -169,7 +174,7 @@ export function SubscriptionSetupStep({
     if (isBillingAccessDenied) {
       setBillingFeedback({
         tone: "error",
-        message: "Only organization admins or owners can manage billing.",
+        message: t("Only organization admins or owners can manage billing."),
       });
       return;
     }
@@ -194,7 +199,7 @@ export function SubscriptionSetupStep({
     if (isBillingAccessDenied) {
       setBillingFeedback({
         tone: "error",
-        message: "Only organization admins or owners can manage billing.",
+        message: t("Only organization admins or owners can manage billing."),
       });
       return;
     }
@@ -223,48 +228,71 @@ export function SubscriptionSetupStep({
 
   const cardDescription = useMemo(() => {
     if (isPastDue) {
-      return "Your team billing is past due. Update your payment method to restore access.";
+      return t(
+        "Your team billing is past due. Update your payment method to restore access."
+      );
     }
     if (currentTier === "starter") {
-      return `The Free plan is one seat. Add a payment method to start a ${TRIAL_DAYS}-day ${targetTierLabel} trial and invite teammates.`;
+      return t(
+        "The Free plan is one seat. Add a payment method to start a {days}-day {plan} trial and invite teammates.",
+        { days: TRIAL_DAYS, plan: targetTierLabel }
+      );
     }
-    return `Your current workspace size requires ${targetTierLabel}. Seats are billed for active members and pending invites.`;
+    return t(
+      "Your current workspace size requires {plan}. Seats are billed for active members and pending invites.",
+      { plan: targetTierLabel }
+    );
   }, [currentTier, isPastDue, targetTierLabel]);
 
   const trialMeta =
     status?.currentPeriodEnd && !isPastDue
-      ? `Trial ends ${formatDate(status.currentPeriodEnd)}`
+      ? t("Trial ends {date}", { date: formatDate(status.currentPeriodEnd) })
       : currentTier === "starter"
-        ? `${TRIAL_DAYS} days free before billing starts. Seats are billed per active member plus pending invites.`
-        : "Billing changes will apply through your Stripe customer portal.";
+        ? t(
+            "{days} days free before billing starts. Seats are billed per active member plus pending invites.",
+            { days: TRIAL_DAYS }
+          )
+        : t("Billing changes will apply through your Stripe customer portal.");
 
   const headline = isPastDue
-    ? { title: "Update payment.", turn: "Keep the team going." }
+    ? { title: t("Update payment."), turn: t("Keep the team going.") }
     : currentTier === "starter"
       ? {
-          title: "Start your trial.",
-          turn: `${TRIAL_DAYS} days of ${targetTierLabel}, on us.`,
+          title: t("Start your trial."),
+          turn: t("{days} days of {plan}, on us.", {
+            days: TRIAL_DAYS,
+            plan: targetTierLabel,
+          }),
         }
-      : { title: `Move to ${targetTierLabel}.`, turn: "Your team has grown." };
+      : {
+          title: t("Move to {plan}.", { plan: targetTierLabel }),
+          turn: t("Your team has grown."),
+        };
   const primaryLabel =
     isPastDue || currentTier !== "starter"
       ? isPastDue
-        ? "Update payment"
-        : `Upgrade to ${targetTierLabel}`
-      : `Start ${TRIAL_DAYS}-day ${targetTierLabel} trial`;
+        ? t("Update payment")
+        : t("Upgrade to {plan}", { plan: targetTierLabel })
+      : t("Start {days}-day {plan} trial", {
+          days: TRIAL_DAYS,
+          plan: targetTierLabel,
+        });
 
   return (
     <OnboardingShell
       step="plan"
       aside={
-        <SceneNote eyebrow="Pricing" className="mt-auto max-w-[360px]">
+        <SceneNote eyebrow={t("Pricing")} className="mt-auto max-w-[360px]">
           <p className="font-display text-[24px] leading-tight tracking-[-0.02em]">
-            Start free.
-            <em className="block font-light italic">Pay as the team grows.</em>
+            {t("Start free.")}
+            <em className="block font-light italic">
+              {t("Pay as the team grows.")}
+            </em>
           </p>
           <p className="mt-2 text-small leading-5 text-white/75">
-            One seat is free. Seats are added as you invite people, and you can
-            cancel any time.
+            {t(
+              "One seat is free. Seats are added as you invite people, and you can cancel any time."
+            )}
           </p>
         </SceneNote>
       }
@@ -290,13 +318,13 @@ export function SubscriptionSetupStep({
                     : "h-8 rounded-full px-4 text-[12.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
                 }
               >
-                {getBillingIntervalLabel(interval)}
+                {t(getBillingIntervalLabel(interval))}
               </button>
             ))}
           </div>
           <p className="text-xs leading-5 text-muted-foreground">{trialMeta}</p>
           <p className="text-xs leading-5 text-muted-foreground">
-            Seats count active members and pending invites.
+            {t("Seats count active members and pending invites.")}
           </p>
         </div>
 
@@ -329,7 +357,7 @@ export function SubscriptionSetupStep({
                 }
                 title={
                   isBillingAccessDenied
-                    ? "Only organization admins/owners can manage billing."
+                    ? t("Only organization admins/owners can manage billing.")
                     : undefined
                 }
               >
@@ -351,26 +379,28 @@ export function SubscriptionSetupStep({
                 disabled={isRefetching}
                 className="text-[12.5px] font-medium text-muted-foreground underline-offset-[3px] transition-colors hover:text-foreground hover:underline disabled:opacity-50"
               >
-                {isRefetching ? "Checking…" : "I've updated billing"}
+                {isRefetching ? t("Checking…") : t("I've updated billing")}
               </button>
             </div>
 
             {isBillingAccessDenied && (
               <div className="rounded-[14px] border border-border bg-card px-4 py-3 text-xs leading-5 text-muted-foreground">
-                Ask your organization admin or owner to update billing, then
-                refresh once the workspace plan changes.
+                {t(
+                  "Ask your organization admin or owner to update billing, then refresh once the workspace plan changes."
+                )}
               </div>
             )}
 
             {isPermissionsError && billingAccessState === "unknown" && (
               <div className="rounded-[14px] border border-border bg-card px-4 py-3 text-xs leading-5 text-muted-foreground">
-                We couldn't check your role yet. You can still try, and
-                we&apos;ll say so if you&apos;re not allowed to manage billing.
+                {t(
+                  "We couldn't check your role yet. You can still try, and we'll say so if you're not allowed to manage billing."
+                )}
               </div>
             )}
 
             <p className="text-[11.5px] text-muted-foreground">
-              Stripe handles billing securely. Cancel any time.
+              {t("Stripe handles billing securely. Cancel any time.")}
             </p>
           </div>
         )}

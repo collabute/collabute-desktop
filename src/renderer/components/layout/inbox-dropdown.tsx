@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   BeltIcon,
@@ -95,11 +96,11 @@ export function InboxDropdown({
   return (
     <div
       ref={dropdownRef}
-      className="absolute top-full right-0 mt-1 w-80 bg-card border border-border rounded-lg shadow-xl z-50 overflow-hidden"
+      className="absolute top-full end-0 mt-1 w-80 bg-card border border-border rounded-lg shadow-xl z-50 overflow-hidden"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <h3 className="font-medium text-foreground">Inbox</h3>
+        <h3 className="font-medium text-foreground">{t("Inbox")}</h3>
         {unreadCount > 0 && (
           <button
             type="button"
@@ -107,7 +108,7 @@ export function InboxDropdown({
             disabled={markAllAsRead.isPending}
             className="text-xs text-[var(--tone-sand)] hover:text-[var(--tone-sand)] transition-colors disabled:opacity-50"
           >
-            Mark all as read
+            {t("Mark all as read")}
           </button>
         )}
       </div>
@@ -119,8 +120,10 @@ export function InboxDropdown({
         ) : notifications.length === 0 ? (
           <EmptyState
             icon={BeltIcon}
-            title="No notifications yet"
-            description="You'll be notified when your meetings are processed"
+            title={t("No notifications yet")}
+            description={t(
+              "You'll be notified when your meetings are processed"
+            )}
           />
         ) : (
           <div className="divide-y divide-border">
@@ -142,7 +145,7 @@ export function InboxDropdown({
             type="button"
             className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
-            View all notifications
+            {t("View all notifications")}
           </button>
         </div>
       )}
@@ -158,7 +161,7 @@ function LoadingState() {
         size={24}
         className="text-muted-foreground animate-spin"
       />
-      <p className="text-sm text-muted-foreground mt-2">Loading...</p>
+      <p className="text-sm text-muted-foreground mt-2">{t("Loading...")}</p>
     </div>
   );
 }
@@ -184,7 +187,9 @@ function NotificationItem({
           size={16}
           weight="fill"
           className={
-            kind === "schedule_run_failed" ? "text-[var(--tone-rose)]" : "text-[var(--tone-sand)]"
+            kind === "schedule_run_failed"
+              ? "text-[var(--tone-rose)]"
+              : "text-[var(--tone-sand)]"
           }
         />
       );
@@ -259,11 +264,11 @@ function NotificationItem({
     const diffHours = Math.floor(diffMs / 3600000);
     const diffDays = Math.floor(diffMs / 86400000);
 
-    if (diffMins < 1) return "Just now";
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffDays === 1) return "Yesterday";
-    return `${diffDays}d ago`;
+    if (diffMins < 1) return t("Just now");
+    if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+    if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+    if (diffDays === 1) return t("Yesterday");
+    return t("{count}d ago", { count: diffDays });
   };
 
   return (
@@ -271,7 +276,7 @@ function NotificationItem({
       type="button"
       onClick={onClick}
       className={cn(
-        "w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-muted/60 transition-colors",
+        "w-full flex items-start gap-3 px-4 py-3 text-start hover:bg-muted/60 transition-colors",
         !notification.read && "bg-muted/40"
       )}
     >

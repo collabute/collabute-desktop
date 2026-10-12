@@ -1,3 +1,4 @@
+import { isRtl, t } from "@renderer/lib/i18n";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { MeetingParticipantPreview } from "@shared/types";
@@ -23,6 +24,9 @@ interface ParticipantAvatarStackProps {
   variant?: "animated" | "library";
   className?: string;
 }
+
+/** Horizontal offsets fan out toward the reading direction. */
+const INLINE_DIRECTION = isRtl() ? -1 : 1;
 
 /* ─────────────────────────────────────────────────────────
  * AVATAR STACK MOTION
@@ -157,7 +161,7 @@ export function ParticipantAvatarStack({
             className="absolute top-0"
             initial={false}
             animate={{
-              x: translateX,
+              x: translateX * INLINE_DIRECTION,
               y: isActive ? -2 : 0,
               scale: isActive ? 1.06 : 1,
             }}
@@ -174,7 +178,7 @@ export function ParticipantAvatarStack({
                   }
             }
             style={{
-              left,
+              insetInlineStart: left,
               zIndex: isActive ? 60 : 40 + index,
             }}
           >
@@ -217,7 +221,7 @@ export function ParticipantAvatarStack({
                     initial={
                       shouldReduceMotion
                         ? { opacity: 1 }
-                        : { opacity: 0, y: 3, x: -2 }
+                        : { opacity: 0, y: 3, x: -2 * INLINE_DIRECTION }
                     }
                     animate={{ opacity: 1, y: 0, x: 0 }}
                     exit={
@@ -226,7 +230,7 @@ export function ParticipantAvatarStack({
                         : {
                             opacity: 0,
                             y: 2,
-                            x: -2,
+                            x: -2 * INLINE_DIRECTION,
                             transition: {
                               duration: AVATAR_STACK_MOTION.tooltipOut,
                               ease: "easeOut",
@@ -246,7 +250,7 @@ export function ParticipantAvatarStack({
                       "pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-micro font-medium text-popover-foreground shadow-lg",
                       tooltipPlacement === "top"
                         ? "bottom-full left-1/2 -translate-x-1/2 mb-1.5"
-                        : "left-full top-1/2 -translate-y-1/2 ml-1.5"
+                        : "start-full top-1/2 -translate-y-1/2 ms-1.5"
                     )}
                   >
                     {displayName}
@@ -263,7 +267,9 @@ export function ParticipantAvatarStack({
           initial={false}
           animate={{
             x: expanded
-              ? visibleParticipants.length * (spacing - collapsedStep)
+              ? visibleParticipants.length *
+                (spacing - collapsedStep) *
+                INLINE_DIRECTION
               : 0,
           }}
           transition={
@@ -279,7 +285,7 @@ export function ParticipantAvatarStack({
           }
           className="absolute -top-0.5"
           style={{
-            left: visibleParticipants.length * collapsedStep,
+            insetInlineStart: visibleParticipants.length * collapsedStep,
             zIndex: 50,
           }}
         >
@@ -290,7 +296,7 @@ export function ParticipantAvatarStack({
               size === "sm" && "size-6",
               size === "xs" && "size-4"
             )}
-            aria-label={`${hiddenCount} more participants`}
+            aria-label={t("{count} more participants", { count: hiddenCount })}
           >
             +{hiddenCount}
           </span>
@@ -323,7 +329,11 @@ function LibraryParticipantAvatarStack({
       <PopoverAnchor asChild>
         <button
           type="button"
-          aria-label={`View ${totalCount} meeting ${totalCount === 1 ? "participant" : "participants"}`}
+          aria-label={
+            totalCount === 1
+              ? t("View 1 meeting participant")
+              : t("View {count} meeting participants", { count: totalCount })
+          }
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={(event) => {
@@ -339,7 +349,7 @@ function LibraryParticipantAvatarStack({
             className
           )}
         >
-          <span className="flex -space-x-1">
+          <span className="flex -space-x-1 rtl:space-x-reverse">
             {visibleParticipants.map((participant, index) => {
               const displayName = getDisplayName(participant, index + 1);
               return (
@@ -420,7 +430,10 @@ function LibraryParticipantAvatarStack({
                   </AvatarFallback>
                 </Avatar>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-caption font-medium text-popover-foreground">
+                  <span
+                    dir="auto"
+                    className="block truncate text-caption font-medium text-popover-foreground"
+                  >
                     {displayName}
                   </span>
                   {email && email !== displayName ? (
@@ -435,7 +448,11 @@ function LibraryParticipantAvatarStack({
         </div>
         {unlistedCount > 0 ? (
           <p className="mt-1.5 border-t border-border/70 px-1.5 pt-1.5 text-[9px] text-muted-foreground">
-            {pluralize(unlistedCount, "additional participant")}
+            {unlistedCount === 1
+              ? t("1 additional participant")
+              : t("{count} additional participants", {
+                  count: unlistedCount,
+                })}
           </p>
         ) : null}
       </PopoverContent>
@@ -484,7 +501,7 @@ function getDisplayName(
 ): string {
   if (participant.displayName?.trim()) return participant.displayName.trim();
   if (participant.email?.trim()) return participant.email.trim();
-  return `Participant ${order}`;
+  return t("Participant {number}", { number: order });
 }
 
 function getInitials(name: string): string {
@@ -496,8 +513,4 @@ function getInitials(name: string): string {
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
-
-function pluralize(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

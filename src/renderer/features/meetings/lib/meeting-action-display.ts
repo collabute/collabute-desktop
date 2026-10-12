@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import {
   SparklesIcon,
   Target01Icon,
@@ -79,12 +80,12 @@ export interface KindDisplay {
 }
 
 export const INTENT_LABEL: Record<DetectedActionIntent, string> = {
-  COMMITMENT: "Commitment",
-  DECISION: "Decision",
-  OPEN_QUESTION: "Open question",
-  FOLLOW_UP: "Follow-up",
-  REFERENCE: "Reference",
-  SCHEDULE: "Routine",
+  COMMITMENT: t("Commitment"),
+  DECISION: t("Decision"),
+  OPEN_QUESTION: t("Open question"),
+  FOLLOW_UP: t("Follow-up"),
+  REFERENCE: t("Reference"),
+  SCHEDULE: t("Routine"),
 };
 
 export const INTENT_ICON: Record<DetectedActionIntent, IconType> = {
@@ -98,52 +99,52 @@ export const INTENT_ICON: Record<DetectedActionIntent, IconType> = {
 
 export const KIND_DISPLAY: Record<DetectedActionKind, KindDisplay> = {
   CREATE_TASK: {
-    label: "Create task",
+    label: t("Create task"),
     icon: CheckmarkCircle01Icon,
     buttonClass:
       "border-[color-mix(in_srgb,var(--tone-mint)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-mint)_12%,transparent)] text-[var(--tone-mint)] hover:bg-[color-mix(in_srgb,var(--tone-mint)_20%,transparent)]",
-    verb: "Create",
+    verb: t("Create"),
   },
   LOG_DECISION: {
-    label: "Log decision",
+    label: t("Log decision"),
     icon: Target01Icon,
     buttonClass:
       "border-[color-mix(in_srgb,var(--tone-lavender)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-lavender)_12%,transparent)] text-[var(--tone-lavender)] hover:bg-[color-mix(in_srgb,var(--tone-lavender)_20%,transparent)]",
-    verb: "Log",
+    verb: t("Log"),
   },
   ASK_AI: {
-    label: "Ask AI",
+    label: t("Ask AI"),
     icon: BubbleChatQuestionIcon,
     buttonClass: "border-border/80 bg-muted/40 text-foreground hover:bg-muted",
-    verb: "Open in chat",
+    verb: t("Open in chat"),
     isChat: true,
   },
   SEND_MESSAGE: {
-    label: "Send message",
+    label: t("Send message"),
     icon: SentIcon,
     buttonClass:
       "border-[color-mix(in_srgb,var(--tone-rose)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-rose)_12%,transparent)] text-[var(--tone-rose)] hover:bg-[color-mix(in_srgb,var(--tone-rose)_20%,transparent)]",
-    verb: "Send",
+    verb: t("Send"),
   },
   SAVE_NOTE: {
-    label: "Save as note",
+    label: t("Save as note"),
     icon: NoteIcon,
     buttonClass:
       "border-[color-mix(in_srgb,var(--tone-mint)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-mint)_12%,transparent)] text-[var(--tone-mint)] hover:bg-[color-mix(in_srgb,var(--tone-mint)_20%,transparent)]",
-    verb: "Save",
+    verb: t("Save"),
   },
   CREATE_CALENDAR_EVENT: {
-    label: "Create calendar event",
+    label: t("Create calendar event"),
     icon: Calendar01Icon,
     buttonClass:
       "border-[color-mix(in_srgb,var(--tone-sky)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-sky)_12%,transparent)] text-[var(--tone-sky)] hover:bg-[color-mix(in_srgb,var(--tone-sky)_20%,transparent)]",
-    verb: "Schedule",
+    verb: t("Schedule"),
   },
   CREATE_SCHEDULE: {
-    label: "Start routine",
+    label: t("Start routine"),
     icon: Clock01Icon,
     buttonClass:
       "border-[color-mix(in_srgb,var(--tone-sky)_35%,transparent)] bg-[color-mix(in_srgb,var(--tone-sky)_12%,transparent)] text-[var(--tone-sky)] hover:bg-[color-mix(in_srgb,var(--tone-sky)_20%,transparent)]",
-    verb: "Start",
+    verb: t("Start"),
   },
 };

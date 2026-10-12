@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 /* ─────────────────────────────────────────────────────────
  * ANIMATION STORYBOARD
  *
@@ -103,7 +104,7 @@ export function FolderModal({
 
       const trimmedName = name.trim();
       if (!trimmedName) {
-        setError("Name is required");
+        setError(t("Name is required"));
         return;
       }
 
@@ -112,8 +113,8 @@ export function FolderModal({
 
       const onError = (err: unknown) => {
         const fallback = isEditing
-          ? "Failed to save folder"
-          : "Failed to create folder";
+          ? t("Failed to save folder")
+          : t("Failed to create folder");
         setError(err instanceof Error ? err.message : fallback);
       };
 
@@ -201,12 +202,12 @@ export function FolderModal({
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <h2 className="text-sm font-semibold text-foreground">
-                {isEditing ? "Edit Folder" : "Create Folder"}
+                {isEditing ? t("Edit folder") : t("Create folder")}
               </h2>
               <button
                 onClick={onClose}
                 className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
-                aria-label="Close"
+                aria-label={t("Close")}
               >
                 <HugeiconsIcon icon={Cancel01Icon} size={16} />
               </button>
@@ -218,14 +219,14 @@ export function FolderModal({
                   htmlFor="folder-name"
                   className="text-xs font-medium text-muted-foreground"
                 >
-                  Name
+                  {t("Name")}
                 </label>
                 <Input
                   ref={inputRef}
                   id="folder-name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter folder name"
+                  placeholder={t("Enter folder name")}
                   maxLength={100}
                   disabled={isPending}
                   className="rounded-lg"
@@ -234,7 +235,7 @@ export function FolderModal({
 
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground">
-                  Color
+                  {t("Color")}
                 </label>
                 <div className="flex gap-2">
                   {FOLDER_COLORS.map((c) => (
@@ -247,7 +248,9 @@ export function FolderModal({
                       ${color === c ? "ring-2 ring-offset-2 ring-offset-background ring-foreground/30" : "hover:opacity-90"}
                     `}
                       style={{ backgroundColor: folderDisplayColor(c) }}
-                      aria-label={`${folderColorName(c)} folder color`}
+                      aria-label={t("{color} folder color", {
+                        color: folderColorName(c),
+                      })}
                       aria-pressed={color === c}
                     />
                   ))}
@@ -256,7 +259,7 @@ export function FolderModal({
 
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground">
-                  Icon
+                  {t("Icon")}
                 </label>
                 <div className="grid grid-cols-8 gap-1">
                   {FOLDER_ICONS.map((option) => {
@@ -273,7 +276,7 @@ export function FolderModal({
                             : "hover:bg-muted/60"
                         )}
                         title={option.label}
-                        aria-label={`${option.label} icon`}
+                        aria-label={t("{name} icon", { name: option.label })}
                         aria-pressed={isSelected}
                       >
                         <FilledIcon
@@ -296,20 +299,23 @@ export function FolderModal({
                   htmlFor="folder-instructions"
                   className="text-xs font-medium text-muted-foreground"
                 >
-                  Agent instructions
+                  {t("Agent instructions")}
                 </label>
                 <Textarea
                   id="folder-instructions"
                   value={instructions}
                   onChange={(e) => setInstructions(e.target.value)}
-                  placeholder="e.g. These are sales calls with Acme. Keep follow-ups formal and flag any pricing questions."
+                  placeholder={t(
+                    "e.g. These are sales calls with Acme. Keep follow-ups formal and flag any pricing questions."
+                  )}
                   maxLength={4000}
                   disabled={isPending}
                   className="min-h-20 resize-none rounded-lg"
                 />
                 <p className="text-xs text-muted-foreground">
-                  The agent follows this whenever it chats about a meeting,
-                  task, or event in this folder.
+                  {t(
+                    "The agent follows this whenever it chats about a meeting, task, or event in this folder."
+                  )}
                 </p>
               </div>
 
@@ -323,7 +329,7 @@ export function FolderModal({
                   disabled={isPending}
                   className="rounded-lg"
                 >
-                  Cancel
+                  {t("Cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -332,11 +338,11 @@ export function FolderModal({
                 >
                   {isEditing
                     ? updateFolder.isPending
-                      ? "Saving..."
-                      : "Save"
+                      ? t("Saving…")
+                      : t("Save")
                     : createFolder.isPending
-                      ? "Creating..."
-                      : "Create"}
+                      ? t("Creating…")
+                      : t("Create")}
                 </Button>
               </div>
             </form>

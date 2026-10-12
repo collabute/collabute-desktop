@@ -16,6 +16,7 @@ import {
   getConfirmationReceiptMetadata,
   getHiddenAssistantTextChunkIds,
 } from "./chat-confirmation";
+import { t } from "@renderer/lib/i18n";
 
 export function buildPastedTextDisplayParts(
   pastedTexts?: PastedTextContext[]
@@ -137,7 +138,9 @@ function getPendingConfirmationDisplayPart(
   const description =
     getString(data.description) ??
     getString(task?.description) ??
-    (tasks.length > 1 ? `${tasks.length} pending items` : undefined);
+    (tasks.length > 1
+      ? t("{count} pending items", { count: tasks.length })
+      : undefined);
 
   return {
     type: "assistant_confirmation",
@@ -336,7 +339,7 @@ export function buildLoadedHomeChatMessages(
         )
       );
     const content = hasLossyPendingApproval
-      ? [message.content.trim(), RESTORED_APPROVAL_REGENERATION_MESSAGE]
+      ? [message.content.trim(), t(RESTORED_APPROVAL_REGENERATION_MESSAGE)]
           .filter(Boolean)
           .join("\n\n")
       : message.content;

@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
@@ -31,7 +32,7 @@ export function MemoryTraceTooltip({
   const Icon = ICON_MAP[trace.type] ?? Tag01Icon;
 
   const formattedDate = trace.date
-    ? new Date(trace.date).toLocaleDateString("en-US", {
+    ? new Date(trace.date).toLocaleDateString(getIntlLocale(), {
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -61,24 +62,27 @@ export function MemoryTraceTooltip({
           weight="bold"
           className="text-muted-foreground shrink-0"
         />
-        <span className="text-meta font-medium text-foreground truncate">
+        <span
+          dir="auto"
+          className="text-meta font-medium text-foreground truncate"
+        >
           {trace.title}
         </span>
       </div>
       {formattedDate && (
-        <p className="text-caption text-muted-foreground mt-0.5 ml-[22px]">
+        <p className="text-caption text-muted-foreground mt-0.5 ms-[22px]">
           {formattedDate}
         </p>
       )}
       {onNavigate && (
-        <div className="flex items-center gap-1 mt-1.5 ml-[22px]">
+        <div className="flex items-center gap-1 mt-1.5 ms-[22px]">
           <span className="text-caption text-lavender underline-offset-4 hover:underline cursor-pointer">
-            View
+            {t("View")}
           </span>
           <HugeiconsIcon
             icon={ArrowRight01Icon}
             size={10}
-            className="text-lavender"
+            className="text-lavender rtl:-scale-x-100"
           />
         </div>
       )}

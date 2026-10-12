@@ -9,6 +9,7 @@ import type {
   StreamStepInfo,
   TaskSuggestion,
 } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 
 // Message part types following Vercel AI SDK conventions
 export interface TextPart {
@@ -330,7 +331,10 @@ export interface SchedulePreviewArtifactData {
       | { type: "once"; runAt: string }
       | { type: "cron"; expression: string }
       | { type: "rrule"; rrule: string };
-    deadlineSpec?: { type: "absolute" | "offset_hours"; value: string | number } | null;
+    deadlineSpec?: {
+      type: "absolute" | "offset_hours";
+      value: string | number;
+    } | null;
     trustMode: "ask_first" | "confirm_preview" | "auto_execute";
     delivery?: {
       inbox?: boolean;
@@ -621,8 +625,8 @@ export interface ChatState {
 }
 
 export const SUGGESTED_QUESTIONS = [
-  "Summarize the meeting",
-  "What were the action items?",
-  "What were the key decisions made?",
-  "Who participated in the discussion?",
+  t("Summarize the meeting"),
+  t("What were the action items?"),
+  t("What were the key decisions made?"),
+  t("Who participated in the discussion?"),
 ] as const;

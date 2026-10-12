@@ -9,6 +9,7 @@ import type {
   DocumentUpload,
   DocumentUpdate,
 } from "../../shared/types/documents";
+import { tMain } from "../i18n";
 
 export function registerDocumentHandlers(
   registry: IpcHandlerRegistry,
@@ -75,7 +76,7 @@ export function registerDocumentHandlers(
       const doc = await api(`/${path(id)}`);
       const destination = await dialog.showSaveDialog({
         defaultPath: basename(doc.name),
-        title: "Save document",
+        title: tMain("Save document"),
       });
       if (destination.canceled || !destination.filePath) return;
       const response = await request(

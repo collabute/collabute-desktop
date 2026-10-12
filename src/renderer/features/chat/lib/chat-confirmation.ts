@@ -5,6 +5,7 @@ import type {
   ConfirmationState,
 } from "@renderer/features/chat/components/types";
 import { isResolvedReviewArtifact } from "@renderer/features/chat/components/action-tray/types";
+import { t } from "@renderer/lib/i18n";
 
 export interface ChatConfirmActionResponse {
   success: boolean;
@@ -251,7 +252,7 @@ export function getConfirmActionErrorInfo(
   return response.success
     ? undefined
     : {
-        message: "Failed to confirm action",
+        message: t("Failed to confirm action"),
         code: getConfirmActionErrorCode(response.result),
       };
 }
@@ -274,7 +275,7 @@ export async function confirmChatActionOrThrow(
   modifications?: Record<string, unknown>
 ): Promise<ChatConfirmActionResponse> {
   if (!confirmAction) {
-    throw new Error("This interaction is not available.");
+    throw new Error(t("This interaction is not available."));
   }
 
   const response = await confirmAction(pendingId, confirmed, modifications);
@@ -296,7 +297,7 @@ export async function runChatConfirmation({
   }
 
   if (!confirmAction) {
-    return { success: false, error: "This interaction is not available." };
+    return { success: false, error: t("This interaction is not available.") };
   }
 
   applyPatch({
@@ -349,7 +350,7 @@ export async function runChatConfirmation({
       return normalizedResponse;
     } catch (error) {
       const errorMessage =
-        error instanceof Error ? error.message : "Unknown error";
+        error instanceof Error ? error.message : t("Unknown error");
       const failedResponse: ChatConfirmActionResponse = {
         success: false,
         error: errorMessage,
@@ -406,7 +407,7 @@ export function normalizeChatConfirmationContinuation(
     return {
       pendingId,
       state: "failed",
-      message: explicitError ?? "The action could not be completed.",
+      message: explicitError ?? t("The action could not be completed."),
       retryable: true,
     };
   }
@@ -417,7 +418,7 @@ export function normalizeChatConfirmationContinuation(
       state: "in_progress",
       message:
         resultMessage ??
-        "This action is still processing. Please retry shortly.",
+        t("This action is still processing. Please retry shortly."),
       retryable: true,
     };
   }
@@ -429,14 +430,14 @@ export function normalizeChatConfirmationContinuation(
         state: "failed",
         message:
           resultMessage ??
-          "This action is no longer available. Please try again.",
+          t("This action is no longer available. Please try again."),
         retryable: true,
       };
     }
     return {
       pendingId,
       state: "cancelled",
-      message: resultMessage ?? "Action cancelled.",
+      message: resultMessage ?? t("Action cancelled."),
       retryable: false,
     };
   }
@@ -445,7 +446,7 @@ export function normalizeChatConfirmationContinuation(
     return {
       pendingId,
       state: "cancelled",
-      message: resultMessage ?? "Action cancelled.",
+      message: resultMessage ?? t("Action cancelled."),
       retryable: false,
     };
   }
@@ -508,7 +509,7 @@ function getContinuationFailure(
 
 function getLegacySuccessMessage(result?: Record<string, unknown>): string {
   if (!result) {
-    return "Action completed.";
+    return t("Action completed.");
   }
 
   if (result.type === "company_brain_executed") {
@@ -528,38 +529,38 @@ function getLegacySuccessMessage(result?: Record<string, unknown>): string {
         : undefined;
 
     if (action === "remove") {
-      return "Removed the source from the company brain.";
+      return t("Removed the source from the company brain.");
     }
     if (action === "correct") {
       return title
-        ? `Updated company brain source: ${title}.`
-        : "Updated the company brain source.";
+        ? t("Updated company brain source: {title}.", { title })
+        : t("Updated the company brain source.");
     }
     return title
-      ? `Saved to company brain: ${title}.`
-      : "Saved to company brain.";
+      ? t("Saved to company brain: {title}.", { title })
+      : t("Saved to company brain.");
   }
 
   if (result.type === "task_executed") {
-    return "Task action completed.";
+    return t("Task action completed.");
   }
   if (result.type === "bulk_task_executed") {
-    return "Task actions completed.";
+    return t("Task actions completed.");
   }
   if (result.type === "calendar_executed") {
-    return "Calendar action completed.";
+    return t("Calendar action completed.");
   }
   if (result.type === "schedule_executed") {
-    return "Routine created.";
+    return t("Routine created.");
   }
   if (result.type === "notion_executed") {
-    return "Notion action completed.";
+    return t("Notion action completed.");
   }
   if (result.type === "email_executed") {
-    return "Email action completed.";
+    return t("Email action completed.");
   }
 
-  return "Action completed.";
+  return t("Action completed.");
 }
 
 export function getNextConfirmationState(

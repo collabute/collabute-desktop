@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import {
   useEffect,
   useMemo,
@@ -52,17 +53,17 @@ const EMPTY_MEETING_FILTERS: MeetingAdvancedFilters = {
 };
 
 const DATE_FILTER_LABELS: Record<MeetingDateFilter, string> = {
-  all: "All dates",
-  today: "Today",
-  last_7_days: "Last 7 days",
-  last_30_days: "Last 30 days",
-  upcoming: "Upcoming only",
+  all: t("All dates"),
+  today: t("Today"),
+  last_7_days: t("Last 7 days"),
+  last_30_days: t("Last 30 days"),
+  upcoming: t("Upcoming only"),
 };
 
 const TASK_FILTER_LABELS: Record<MeetingTaskFilter, string> = {
-  all: "All meetings",
-  with_tasks: "With tasks",
-  without_tasks: "Without tasks",
+  all: t("All meetings"),
+  with_tasks: t("With tasks"),
+  without_tasks: t("Without tasks"),
 };
 
 export function MeetingsViewMinimal({
@@ -206,7 +207,9 @@ export function MeetingsViewMinimal({
         ? [
             {
               key: "date",
-              label: `Date: ${DATE_FILTER_LABELS[filters.date]}`,
+              label: t("Date: {value}", {
+                value: DATE_FILTER_LABELS[filters.date],
+              }),
               onRemove: () =>
                 setFilters((previous) => ({ ...previous, date: "all" })),
             },
@@ -216,7 +219,9 @@ export function MeetingsViewMinimal({
         ? [
             {
               key: "task",
-              label: `Tasks: ${TASK_FILTER_LABELS[filters.task]}`,
+              label: t("Tasks: {value}", {
+                value: TASK_FILTER_LABELS[filters.task],
+              }),
               onRemove: () =>
                 setFilters((previous) => ({ ...previous, task: "all" })),
             },
@@ -233,7 +238,9 @@ export function MeetingsViewMinimal({
       })),
       ...filters.participants.map((participant) => ({
         key: `participant-${participant}`,
-        label: `Participant: ${participantMap.get(participant) ?? participant}`,
+        label: t("Participant: {name}", {
+          name: participantMap.get(participant) ?? participant,
+        }),
         onRemove: () =>
           setFilters((previous) => ({
             ...previous,
@@ -256,7 +263,7 @@ export function MeetingsViewMinimal({
   };
 
   const countSummary = shouldShowCountSummary
-    ? `${visibleCount} of ${listing.total}`
+    ? t("{visible} of {total}", { visible: visibleCount, total: listing.total })
     : null;
   const nextUpcomingId = visibleUpcoming[0]?.id;
 
@@ -295,9 +302,9 @@ export function MeetingsViewMinimal({
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
         <div>
           <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
-            Meetings.
+            {t("Meetings.")}
             <em className="block font-light italic">
-              Everything that was said.
+              {t("Everything that was said.")}
             </em>
           </h1>
           {headline ? (
@@ -337,15 +344,15 @@ export function MeetingsViewMinimal({
           <MeetingsSkeleton />
         ) : isError && allMeetings.length === 0 ? (
           <MeetingsMessage
-            title="Couldn't load your meetings."
-            body="Check your connection, then try again."
+            title={t("Couldn't load your meetings.")}
+            body={t("Check your connection, then try again.")}
             action={
               <button
                 type="button"
                 onClick={() => void refetch()}
                 className="mt-5 inline-flex h-8 items-center rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
               >
-                Try again
+                {t("Try again")}
               </button>
             }
           />
@@ -358,7 +365,7 @@ export function MeetingsViewMinimal({
           <div className="w-full space-y-10">
             {visibleUpcoming.length > 0 && (
               <MeetingsSection
-                title="Up next"
+                title={t("Up next")}
                 count={listing.upcoming.length}
                 summary={visibleRecent.length === 0 ? countSummary : null}
                 remaining={
@@ -374,7 +381,7 @@ export function MeetingsViewMinimal({
 
             {visibleRecent.length > 0 && (
               <MeetingsSection
-                title="Recent"
+                title={t("Recent")}
                 count={listing.recent.length}
                 summary={countSummary}
                 remaining={
@@ -390,7 +397,7 @@ export function MeetingsViewMinimal({
           </div>
         ) : (
           <MeetingsSection
-            title={sort === "newest" ? "Newest first" : "Oldest first"}
+            title={sort === "newest" ? t("Newest first") : t("Oldest first")}
             count={listing.total}
             summary={countSummary}
             remaining={
@@ -440,7 +447,7 @@ function MeetingsSection({
           className="font-mono text-caption text-muted-foreground"
           aria-live="polite"
         >
-          {summary ?? count}
+          {summary ?? COUNT_FORMAT.format(count)}
         </span>
       </div>
       <MeetingLibraryGridHeader />
@@ -452,7 +459,7 @@ function MeetingsSection({
             onClick={onShowAll}
             className="inline-flex h-8 items-center rounded-full border border-border px-4 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
           >
-            Show {remaining} more
+            {t("Show {count} more", { count: remaining })}
           </button>
         </div>
       )}
@@ -462,7 +469,7 @@ function MeetingsSection({
 
 function MeetingsSkeleton() {
   return (
-    <div aria-label="Loading your meetings" className="space-y-1">
+    <div aria-label={t("Loading your meetings")} className="space-y-1">
       <div className="mb-5 h-2.5 w-24 rounded-full ui-skeleton" />
       {[0, 1, 2, 3, 4].map((row) => (
         <div
@@ -510,7 +517,8 @@ function localDayKey(meeting: MeetingListItem): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-const MONTH_NAME = new Intl.DateTimeFormat("en-US", { month: "long" });
+const MONTH_NAME = new Intl.DateTimeFormat(getIntlLocale(), { month: "long" });
+const COUNT_FORMAT = new Intl.NumberFormat(getIntlLocale());
 
 /** "142 meetings · 38 hours remembered this month", from recorded time only. */
 export function summarizeMeetings(
@@ -533,14 +541,23 @@ export function summarizeMeetings(
     if (span > 0) minutes += span / 60000;
   }
 
-  const total = `${meetings.length} ${meetings.length === 1 ? "meeting" : "meetings"}`;
+  const total =
+    meetings.length === 1
+      ? t("1 meeting")
+      : t("{count} meetings", { count: meetings.length });
   if (minutes < 1) return total;
   const hours = Math.round(minutes / 60);
   const recorded =
     hours >= 1
-      ? `${hours} ${hours === 1 ? "hour" : "hours"}`
-      : `${Math.round(minutes)} minutes`;
-  return `${total} · ${recorded} remembered in ${MONTH_NAME.format(now)}`;
+      ? hours === 1
+        ? t("1 hour")
+        : t("{count} hours", { count: hours })
+      : t("{count} minutes", { count: Math.round(minutes) });
+  return t("{total} · {recorded} remembered in {month}", {
+    total,
+    recorded,
+    month: MONTH_NAME.format(now),
+  });
 }
 
 function MeetingsEmptyState({
@@ -553,13 +570,14 @@ function MeetingsEmptyState({
   if (searchQuery.trim()) {
     return (
       <MeetingsMessage
-        title={
-          <>
-            Nothing matches{" "}
-            <em className="font-light">“{searchQuery.trim()}”.</em>
-          </>
-        }
-        body="Try a name, a company or a word someone said."
+        title={withPlaceholder(
+          t("Nothing matches “{query}”."),
+          "{query}",
+          <em className="font-light" dir="auto">
+            {searchQuery.trim()}
+          </em>
+        )}
+        body={t("Try a name, a company or a word someone said.")}
       />
     );
   }
@@ -567,20 +585,47 @@ function MeetingsEmptyState({
   if (hasMeetings) {
     return (
       <MeetingsMessage
-        title="No meetings fit these filters."
-        body="Clear a filter or two to see more."
+        title={t("No meetings fit these filters.")}
+        body={t("Clear a filter or two to see more.")}
       />
     );
   }
 
   return (
     <MeetingsMessage
-      title={
-        <>
-          Nothing recorded <em className="font-light">yet.</em>
-        </>
-      }
-      body="Start a recording on your next call. Notes, decisions and follow-ups land here when it ends."
+      title={withEmphasis(t("Nothing recorded *yet.*"))}
+      body={t(
+        "Start a recording on your next call. Notes, decisions and follow-ups land here when it ends."
+      )}
     />
+  );
+}
+
+/** Renders `text` with `token` replaced by `node`, e.g. an italic search term. */
+function withPlaceholder(
+  text: string,
+  token: string,
+  node: ReactNode
+): ReactNode {
+  const [before, after = ""] = text.split(token);
+  return (
+    <>
+      {before}
+      {node}
+      {after}
+    </>
+  );
+}
+
+/** "Nothing recorded *yet.*" → the starred part in a light italic. */
+function withEmphasis(text: string): ReactNode {
+  const [before, emphasis, after = ""] = text.split("*");
+  if (emphasis === undefined) return text;
+  return (
+    <>
+      {before}
+      <em className="font-light">{emphasis}</em>
+      {after}
+    </>
   );
 }

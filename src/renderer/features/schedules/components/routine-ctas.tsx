@@ -11,6 +11,7 @@ import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { cn } from "@renderer/lib/utils";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ADVANCED_FEATURE_EVENTS } from "@renderer/lib/analytics/events";
+import { t } from "@renderer/lib/i18n";
 
 interface RoutineCtasProps {
   routine: RoutineDefinition;
@@ -55,7 +56,7 @@ export function RoutineCtas({
       onStarted?.(schedule.id);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Couldn't keep this running";
+        err instanceof Error ? err.message : t("Couldn't keep this running");
       setError(message);
       trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_FAILED, {
         source: "routine_catalog",
@@ -71,7 +72,7 @@ export function RoutineCtas({
     <div className={cn("space-y-2", className)}>
       {error ? <InlineNotice tone="error">{error}</InlineNotice> : null}
       <p className="text-caption text-muted-foreground">
-        {cadence} · Inbox
+        {t("{cadence} · Inbox", { cadence })}
       </p>
       <Button
         type="button"
@@ -80,7 +81,7 @@ export function RoutineCtas({
         disabled={busy}
         aria-busy={busy}
       >
-        {busy ? "Saving…" : "Keep running"}
+        {busy ? t("Saving…") : t("Keep running")}
       </Button>
     </div>
   );

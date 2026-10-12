@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type { ImplementationPreviewArtifactData } from "@renderer/features/chat/components/types";
 import { Button } from "@renderer/components/ui/button";
 import { ConfirmStrip } from "@renderer/features/implementations/components/confirm-strip";
@@ -38,14 +39,21 @@ function ChatImplementNote({
   );
 }
 
-function runPill(status: string): { tone: ChatStatusTone; label: string; state: ChatCardState } {
+function runPill(status: string): {
+  tone: ChatStatusTone;
+  label: string;
+  state: ChatCardState;
+} {
   if (isActiveImplementationStatus(status as never)) {
-    return { tone: "running", label: "Working", state: "running" };
+    return { tone: "running", label: t("Working"), state: "running" };
   }
-  if (status === "failed") return { tone: "danger", label: "Failed", state: "failed" };
-  if (status === "cancelled") return { tone: "neutral", label: "Stopped", state: "cancelled" };
-  if (status === "delivered") return { tone: "success", label: "Done", state: "done" };
-  return { tone: "pending", label: "Your review", state: "pending" };
+  if (status === "failed")
+    return { tone: "danger", label: t("Failed"), state: "failed" };
+  if (status === "cancelled")
+    return { tone: "neutral", label: t("Stopped"), state: "cancelled" };
+  if (status === "delivered")
+    return { tone: "success", label: t("Done"), state: "done" };
+  return { tone: "pending", label: t("Your review"), state: "pending" };
 }
 
 /** The coding-agent card in chat: same shell as every other action. */
@@ -62,9 +70,11 @@ function ImplementationShell({
     <ChatCard state={state}>
       <ChatCardHeader
         logo={<ServiceLogo provider="github" />}
-        verb="Implement"
-        target="Coding agent"
-        status={pill ? <StatusPill tone={pill.tone}>{pill.label}</StatusPill> : null}
+        verb={t("Implement")}
+        target={t("Coding agent")}
+        status={
+          pill ? <StatusPill tone={pill.tone}>{pill.label}</StatusPill> : null
+        }
       />
       <ChatCardBody>{children}</ChatCardBody>
     </ChatCard>
@@ -95,7 +105,10 @@ export function ImplementationPreview({
 
   if (prepareError) {
     return (
-      <ImplementationShell state="failed" pill={{ tone: "danger", label: "Couldn’t prepare" }}>
+      <ImplementationShell
+        state="failed"
+        pill={{ tone: "danger", label: t("Couldn’t prepare") }}
+      >
         <ChatImplementNote tone="error">{prepareError}</ChatImplementNote>
       </ImplementationShell>
     );
@@ -103,8 +116,13 @@ export function ImplementationPreview({
 
   if (!taskId) {
     return (
-      <ImplementationShell state="failed" pill={{ tone: "danger", label: "Missing task" }}>
-        <ChatImplementNote>Couldn't prepare implementation.</ChatImplementNote>
+      <ImplementationShell
+        state="failed"
+        pill={{ tone: "danger", label: t("Missing task") }}
+      >
+        <ChatImplementNote>
+          {t("Couldn’t prepare implementation.")}
+        </ChatImplementNote>
       </ImplementationShell>
     );
   }
@@ -120,7 +138,11 @@ export function ImplementationPreview({
     const pill = runPill(latestRun.status);
     return (
       <ImplementationShell state={pill.state} pill={pill}>
-        {data?.title ? <ChatCardTitle className="mb-1.5">{data.title}</ChatCardTitle> : null}
+        {data?.title ? (
+          <ChatCardTitle dir="auto" className="mb-1.5">
+            {data.title}
+          </ChatCardTitle>
+        ) : null}
         <ImplementationRunRow
           status={latestRun.status}
           provider={latestRun.provider}
@@ -182,7 +204,10 @@ export function ImplementationPreview({
 
   if (panel.phase === "run" && panel.provider && panel.repo) {
     return (
-      <ImplementationShell state="running" pill={{ tone: "running", label: "Working" }}>
+      <ImplementationShell
+        state="running"
+        pill={{ tone: "running", label: t("Working") }}
+      >
         <ImplementationRunRow
           status="queued"
           provider={panel.provider}
@@ -198,15 +223,20 @@ export function ImplementationPreview({
 
   if (!panel.canUse) {
     return (
-      <ImplementationShell pill={{ tone: "warning", label: "No access" }}>
-        <ChatImplementNote>Implement isn't enabled for your role.</ChatImplementNote>
+      <ImplementationShell pill={{ tone: "warning", label: t("No access") }}>
+        <ChatImplementNote>
+          {t("Implement isn’t enabled for your role.")}
+        </ChatImplementNote>
       </ImplementationShell>
     );
   }
 
   if (panel.isResolving) {
     return (
-      <ImplementationShell state="preparing" pill={{ tone: "neutral", label: "Checking" }}>
+      <ImplementationShell
+        state="preparing"
+        pill={{ tone: "neutral", label: t("Checking") }}
+      >
         <ChatImplementNote>{panel.title}</ChatImplementNote>
       </ImplementationShell>
     );
@@ -250,10 +280,15 @@ export function ImplementationPreview({
   }
 
   return (
-    <ImplementationShell state="cancelled" pill={{ tone: "neutral", label: "Cancelled" }}>
-      {data?.title ? <ChatCardTitle>{data.title}</ChatCardTitle> : null}
+    <ImplementationShell
+      state="cancelled"
+      pill={{ tone: "neutral", label: t("Cancelled") }}
+    >
+      {data?.title ? (
+        <ChatCardTitle dir="auto">{data.title}</ChatCardTitle>
+      ) : null}
       <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <ChatImplementNote>Cancelled</ChatImplementNote>
+        <ChatImplementNote>{t("Cancelled")}</ChatImplementNote>
         {panel.canUse ? (
           <Button
             type="button"
@@ -262,7 +297,7 @@ export function ImplementationPreview({
             className="h-7 px-2.5 text-small"
             onClick={panel.openStrip}
           >
-            {panel.hasPendingApproval ? "Approve" : "Implement"}
+            {panel.hasPendingApproval ? t("Approve") : t("Implement")}
           </Button>
         ) : null}
       </div>

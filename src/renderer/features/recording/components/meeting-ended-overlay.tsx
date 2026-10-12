@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "@renderer/lib/i18n";
 import type {
   MeetingEndedPromptPayload,
   MeetingEndedPromptReason,
@@ -7,16 +8,16 @@ import type {
 function endReasonLabel(reason: MeetingEndedPromptReason): string {
   switch (reason) {
     case "silence":
-      return "No call audio for a while";
+      return t("No call audio for a while");
     case "calendar_end":
-      return "Past calendar end";
+      return t("Past calendar end");
     case "sleep":
-      return "Computer slept";
+      return t("Computer slept");
     case "left_signal":
-      return "Left the call";
+      return t("Left the call");
     case "absent":
     default:
-      return "Call app closed";
+      return t("Call app closed");
   }
 }
 
@@ -80,16 +81,16 @@ export function MeetingEndedOverlay() {
         className="ui-page-enter no-drag relative flex h-full w-full items-center gap-2 overflow-hidden rounded-[14px] border border-border bg-popover px-2.5 text-foreground shadow-[var(--shadow-floating)]"
         role="status"
         aria-live="polite"
-        aria-label="Meeting ended"
+        aria-label={t("Meeting ended")}
       >
         <div
-          className="h-7 w-px rounded-full border-l border-dashed border-border"
+          className="h-7 w-px rounded-full border-s border-dashed border-border"
           aria-hidden="true"
         />
 
         <div className="min-w-0 flex-1">
           <p className="text-meta font-semibold leading-tight">
-            Meeting ended — stopping recording
+            {t("Meeting ended — stopping recording")}
           </p>
           <p className="mt-0.5 truncate text-caption leading-tight text-muted-foreground">
             {endReasonLabel(prompt.reason)}
@@ -99,7 +100,9 @@ export function MeetingEndedOverlay() {
             {secondsLeft > 0 ? (
               <>
                 {" · "}
-                <span className="font-mono tabular-nums">{secondsLeft}s</span>
+                <span className="font-mono tabular-nums">
+                  {t("{seconds}s", { seconds: secondsLeft })}
+                </span>
               </>
             ) : null}
           </p>
@@ -112,7 +115,7 @@ export function MeetingEndedOverlay() {
             void handleCancel();
           }}
         >
-          Keep recording
+          {t("Keep recording")}
         </button>
       </section>
     </div>

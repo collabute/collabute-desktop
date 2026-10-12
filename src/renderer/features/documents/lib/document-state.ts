@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useSyncExternalStore } from "react";
 import type { DocumentContext, SavedDocument } from "@shared/types/documents";
 
@@ -25,8 +26,9 @@ export function resolveSelectedDocuments(
       documents.find((item) => item.id === doc.id) ?? {
         ...doc,
         status: "failed",
-        error:
-          "This document is no longer available. Remove it from this chat to continue.",
+        error: t(
+          "This document is no longer available. Remove it from this chat to continue."
+        ),
       }
   );
 }
@@ -100,9 +102,9 @@ export async function loadDocumentContext(conversationId: string) {
           documents.find((d) => d.id === id) ??
           ({
             id,
-            name: "Unavailable document",
+            name: t("Unavailable document"),
             status: "failed",
-            error: "Remove this document to continue.",
+            error: t("Remove this document to continue."),
           } as SavedDocument)
       ),
       loading: false,
@@ -113,8 +115,9 @@ export async function loadDocumentContext(conversationId: string) {
     state = {
       ...state,
       loading: false,
-      error:
-        "Could not load this chat’s document sources. Reopen the chat to retry.",
+      error: t(
+        "Could not load this chat’s document sources. Reopen the chat to retry."
+      ),
     };
   }
   publish();

@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { t } from "@renderer/lib/i18n";
 import { billingKeys } from "./use-billing-queries";
 
 const THIRTY_MINUTES = 30 * 60 * 1000;
@@ -49,7 +50,7 @@ export function useRevokeInvitation() {
     mutationFn: async (invitationId: string) => {
       const result = await window.collabute.team.revokeInvitation(invitationId);
       if (!result.success) {
-        throw new Error(result.error ?? "Failed to remove invitation");
+        throw new Error(result.error ?? t("Failed to remove invitation"));
       }
       return result;
     },

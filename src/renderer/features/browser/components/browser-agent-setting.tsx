@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Switch } from "@renderer/components/ui/switch";
+import { t } from "@renderer/lib/i18n";
 import { SettingsRow } from "@renderer/features/settings/components/settings-ui";
 import {
   setBrowserAgentEnabled,
@@ -19,7 +20,7 @@ export function BrowserAgentSetting() {
     try {
       await setBrowserAgentEnabled(next);
     } catch {
-      setError("Couldn’t save that. Try again.");
+      setError(t("Couldn’t save that. Try again."));
     } finally {
       setSaving(false);
     }
@@ -27,14 +28,16 @@ export function BrowserAgentSetting() {
 
   return (
     <SettingsRow
-      title="Browser agent (beta)"
-      description="Let Collabute open pages and fill forms in a built-in browser. You review every answer before it’s typed, and you always press Submit."
+      title={t("Browser agent (beta)")}
+      description={t(
+        "Let Collabute open pages and fill forms in a built-in browser. You review every answer before it’s typed, and you always press Submit."
+      )}
       control={
         <Switch
           checked={enabled}
           onCheckedChange={(next) => void handleChange(next)}
           disabled={saving}
-          aria-label="Browser agent (beta)"
+          aria-label={t("Browser agent (beta)")}
         />
       }
     >

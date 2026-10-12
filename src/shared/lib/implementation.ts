@@ -18,6 +18,7 @@ import {
   type ImplementationRunStatus,
   type ImplementationSuggestResult,
 } from "../types";
+import { tShared } from "../i18n/runtime";
 
 export const ACTIVE_IMPLEMENTATION_STATUSES = [
   "queued",
@@ -101,10 +102,7 @@ function isImplementationRunStatus(
   );
 }
 
-function includesStatus(
-  statuses: readonly string[],
-  status: string
-): boolean {
+function includesStatus(statuses: readonly string[], status: string): boolean {
   return statuses.includes(status);
 }
 
@@ -151,15 +149,26 @@ export const CODING_AGENT_SETUP: Record<
   cursor: {
     keyUrl: "https://cursor.com/dashboard/api",
     accessUrl: "https://cursor.com/dashboard/cloud-agents",
-    keySteps: "Cursor dashboard → API Keys → create a key.",
-    requirement:
-      "Cursor opens the PR through its own GitHub app, so that app needs access to the repository.",
+    get keySteps() {
+      return tShared("Cursor dashboard → API Keys → create a key.");
+    },
+    get requirement() {
+      return tShared(
+        "Cursor opens the PR through its own GitHub app, so that app needs access to the repository."
+      );
+    },
   },
   tembo: {
     keyUrl: "https://app.tembo.io",
     accessUrl: "https://app.tembo.io",
-    keySteps: "Tembo dashboard → Settings → API Keys → create a key.",
-    requirement: "Tembo only works on repositories you've enabled in Tembo.",
+    get keySteps() {
+      return tShared("Tembo dashboard → Settings → API Keys → create a key.");
+    },
+    get requirement() {
+      return tShared(
+        "Tembo only works on repositories you've enabled in Tembo."
+      );
+    },
   },
 };
 
@@ -178,7 +187,7 @@ const IMPLEMENTATION_STATUS_LABELS: Record<ImplementationRunStatus, string> = {
 export function implementationStatusLabel(
   status: ImplementationRunStatus
 ): string {
-  return IMPLEMENTATION_STATUS_LABELS[status];
+  return tShared(IMPLEMENTATION_STATUS_LABELS[status]);
 }
 
 /**
@@ -224,21 +233,28 @@ export function implementationSlowMessage(
 ): string {
   const agent = codingAgentLabel(run.provider);
   if (run.status === "awaiting_pr") {
-    return `${agent} finished but hasn't opened the pull request yet. If none appears, this run is marked failed with the agent's explanation.`;
+    return tShared(
+      "{agent} finished but hasn't opened the pull request yet. If none appears, this run is marked failed with the agent's explanation.",
+      { agent }
+    );
   }
   if (run.status === "queued") {
-    return `${agent} hasn't picked this up yet.`;
+    return tShared("{agent} hasn't picked this up yet.", { agent });
   }
-  return "This is taking longer than usual. Larger tasks can run for a while.";
+  return tShared(
+    "This is taking longer than usual. Larger tasks can run for a while."
+  );
 }
 
 export function formatImplementationElapsed(ms: number): string | null {
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
   if (minutes < 1) return null;
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return tShared("{minutes} min", { minutes });
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+  return rest
+    ? tShared("{hours} h {minutes} min", { hours, minutes: rest })
+    : tShared("{hours} h", { hours });
 }
 
 export function implementationElapsedLabel(
@@ -248,7 +264,9 @@ export function implementationElapsedLabel(
   const started = parseTimestamp(run.createdAt);
   if (started === null) return null;
   const elapsed = formatImplementationElapsed(now - started);
-  return elapsed ? `Started ${elapsed} ago` : "Started just now";
+  return elapsed
+    ? tShared("Started {elapsed} ago", { elapsed })
+    : tShared("Started just now");
 }
 
 /**
@@ -277,7 +295,10 @@ export function implementationListPollInterval(
   now: number
 ): number | false {
   if (!run) return false;
-  if (run.id.startsWith("pending:") || isActiveImplementationStatus(run.status)) {
+  if (
+    run.id.startsWith("pending:") ||
+    isActiveImplementationStatus(run.status)
+  ) {
     return implementationPollDelay(run, now);
   }
   if (canReviewImplementationStatus(run.status)) {
@@ -305,13 +326,16 @@ export function implementationFailureHint(
     error.includes("scm integration")
   ) {
     return {
-      message: `${agent}'s GitHub app can't reach this repository. Grant it access in ${agent}, then try again.`,
+      message: tShared(
+        "{agent}'s GitHub app can't reach this repository. Grant it access in {agent}, then try again.",
+        { agent }
+      ),
       action: "agent",
     };
   }
   if (error.includes("tembo does not have access")) {
     return {
-      message: "Enable this repository in Tembo, then try again.",
+      message: tShared("Enable this repository in Tembo, then try again."),
       action: "agent",
     };
   }
@@ -322,21 +346,28 @@ export function implementationFailureHint(
     error.includes("no tembo connection")
   ) {
     return {
-      message: `The ${agent} API key no longer works. Replace it in Settings.`,
+      message: tShared(
+        "The {agent} API key no longer works. Replace it in Settings.",
+        {
+          agent,
+        }
+      ),
       action: "integrations",
     };
   }
   if (error.includes("without opening a pull request")) {
     return {
-      message:
-        "Add more detail to the task (what to change and where), then try again.",
+      message: tShared(
+        "Add more detail to the task (what to change and where), then try again."
+      ),
       action: "retry",
     };
   }
   if (error.includes("expired")) {
     return {
-      message:
-        "The agent ran out of time. Try again, ideally with a smaller task.",
+      message: tShared(
+        "The agent ran out of time. Try again, ideally with a smaller task."
+      ),
       action: "retry",
     };
   }
@@ -384,11 +415,11 @@ export function assertCreateImplementationInput(
     throw new Error("taskId is required");
   }
   if (!repo || !isRepoFullName(repo)) {
-    throw new Error("Use owner/name.");
+    throw new Error(tShared("Use owner/name."));
   }
 
   if (!isCodingAgentProvider(input.provider)) {
-    throw new Error("Choose Cursor or Tembo.");
+    throw new Error(tShared("Choose Cursor or Tembo."));
   }
 
   const branch = asTrimmedString(input.branch);
@@ -439,7 +470,9 @@ export function parseGithubRepoSummaries(data: unknown): GithubRepoSummary[] {
   return repos;
 }
 
-export function parseGithubBranchSummaries(data: unknown): GithubBranchSummary[] {
+export function parseGithubBranchSummaries(
+  data: unknown
+): GithubBranchSummary[] {
   const items =
     isRecord(data) && Array.isArray(data.items)
       ? data.items
@@ -513,7 +546,8 @@ export function parseImplementationStatusResult(
   if (!isRecord(data)) {
     return { id: fallbackId, status: fallbackStatus };
   }
-  const id = asTrimmedString(data.id) ?? asTrimmedString(data.runId) ?? fallbackId;
+  const id =
+    asTrimmedString(data.id) ?? asTrimmedString(data.runId) ?? fallbackId;
   const status =
     typeof data.status === "string" && data.status.trim()
       ? data.status.trim()
@@ -544,9 +578,7 @@ export function parseImplementationReview(
 
   return {
     runId,
-    status: isImplementationRunStatus(value.status)
-      ? value.status
-      : "pr_ready",
+    status: isImplementationRunStatus(value.status) ? value.status : "pr_ready",
     prUrl: asTrimmedString(value.prUrl),
     agentUrl: asTrimmedString(value.agentUrl),
     repoFullName:
@@ -592,7 +624,9 @@ export function parseImplementationReviewResult(
   }
 
   const proposal =
-    data.proposal == null ? null : tryParseImplementationProposal(data.proposal);
+    data.proposal == null
+      ? null
+      : tryParseImplementationProposal(data.proposal);
   if (data.proposal != null && !proposal) {
     throw new Error("Unexpected review response");
   }
@@ -620,9 +654,9 @@ export function formatImplementationReviewMeta(review: {
     .map((item) => item.conclusion?.trim().toLowerCase())
     .filter((item): item is string => Boolean(item));
   const ciLabel = conclusions.some((item) => FAILING_CI_CONCLUSIONS.has(item))
-    ? "CI failing"
+    ? tShared("CI failing")
     : conclusions.length > 0
-      ? "CI passing"
+      ? tShared("CI passing")
       : null;
 
   const head = parts.join(" ");
@@ -631,8 +665,7 @@ export function formatImplementationReviewMeta(review: {
 }
 
 export function parseImplementationRuns(data: unknown): ImplementationRun[] {
-  const items =
-    isRecord(data) && Array.isArray(data.items) ? data.items : [];
+  const items = isRecord(data) && Array.isArray(data.items) ? data.items : [];
   return items
     .map((item) => parseImplementationRun(item))
     .filter((run): run is ImplementationRun => run !== null);
@@ -715,13 +748,13 @@ export function readableProposalError(message: string): string {
   switch (match[1].toLowerCase()) {
     case "executed":
     case "approved":
-      return "This was already approved, so the run has started.";
+      return tShared("This was already approved, so the run has started.");
     case "rejected":
-      return "This was already dismissed.";
+      return tShared("This was already dismissed.");
     case "accepted":
-      return "This implementation was already accepted.";
+      return tShared("This implementation was already accepted.");
     default:
-      return "This request is no longer waiting for approval.";
+      return tShared("This request is no longer waiting for approval.");
   }
 }
 
@@ -794,7 +827,7 @@ export function assertImplementationPreflightInput(
 
   const repo = asTrimmedString(input.repo);
   if (!repo || !isRepoFullName(repo)) {
-    throw new Error("Use owner/name.");
+    throw new Error(tShared("Use owner/name."));
   }
 
   const branch = asTrimmedString(input.branch);
@@ -807,7 +840,7 @@ export function assertImplementationPreflightInput(
     input.provider !== null &&
     !isCodingAgentProvider(input.provider)
   ) {
-    throw new Error("Choose Cursor or Tembo.");
+    throw new Error(tShared("Choose Cursor or Tembo."));
   }
 
   return {
@@ -842,7 +875,10 @@ export function parseImplementationPreflightResult(
 }
 
 export function joinPreflightErrors(errors: string[]): string {
-  const joined = errors.map((item) => item.trim()).filter(Boolean).join(" ");
+  const joined = errors
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .join(" ");
   return joined || "Can't implement with these settings.";
 }
 

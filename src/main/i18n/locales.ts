@@ -1,0 +1,358 @@
+import {
+  defineTranslations,
+  type TranslationTable,
+} from "../../shared/i18n/translate";
+import shared from "../../shared/i18n/shared-translations";
+
+/** Main-process phrases: tray, menus, notifications, native dialogs. */
+const main = defineTranslations({
+  // Tray
+  "Open Collabute": { fa: "باز کردن Collabute", ar: "فتح Collabute" },
+  Quit: { fa: "خروج", ar: "إنهاء" },
+  "Quit Collabute": { fa: "خروج از Collabute", ar: "إنهاء Collabute" },
+  "Checking for Updates…": {
+    fa: "در حال بررسی به‌روزرسانی…",
+    ar: "جارٍ التحقق من التحديثات…",
+  },
+  "Install Update {version}": {
+    fa: "نصب به‌روزرسانی {version}",
+    ar: "تثبيت التحديث {version}",
+  },
+  "Install Update": { fa: "نصب به‌روزرسانی", ar: "تثبيت التحديث" },
+  "Downloading Update…": {
+    fa: "در حال دریافت به‌روزرسانی…",
+    ar: "جارٍ تنزيل التحديث…",
+  },
+  "Restart to Install Update": {
+    fa: "راه‌اندازی دوباره برای نصب",
+    ar: "أعد التشغيل لتثبيت التحديث",
+  },
+  "Check for Updates…": { fa: "بررسی به‌روزرسانی…", ar: "التحقق من التحديثات…" },
+  "Starting {name}…": { fa: "در حال شروع {name}…", ar: "جارٍ بدء {name}…" },
+  "● {name} — {elapsed}": {
+    fa: "● {name} — {elapsed}",
+    ar: "● {name} — {elapsed}",
+  },
+  "Paused · {name} — {elapsed}": {
+    fa: "متوقف · {name} — {elapsed}",
+    ar: "متوقف مؤقتًا · {name} — {elapsed}",
+  },
+  "Stopping {name}…": { fa: "در حال توقف {name}…", ar: "جارٍ إيقاف {name}…" },
+  "Pause Recording": { fa: "توقف موقت ضبط", ar: "إيقاف التسجيل مؤقتًا" },
+  "Resume Recording": { fa: "ادامه ضبط", ar: "استئناف التسجيل" },
+  "Stop Recording": { fa: "توقف ضبط", ar: "إيقاف التسجيل" },
+  "Record Meeting": { fa: "ضبط جلسه", ar: "تسجيل اجتماع" },
+  "Upcoming Meetings": { fa: "جلسه‌های پیش‌رو", ar: "الاجتماعات القادمة" },
+  "{title} — {time}": { fa: "{title} — {time}", ar: "{title} — {time}" },
+  "Settings…": { fa: "تنظیمات…", ar: "الإعدادات…" },
+  "Hide to Tray on Close": {
+    fa: "پنهان شدن در نوار منو هنگام بستن",
+    ar: "الإخفاء في شريط القوائم عند الإغلاق",
+  },
+  "Recording • {name}": { fa: "در حال ضبط • {name}", ar: "يسجّل • {name}" },
+  "Meeting soon • {title}": {
+    fa: "جلسه به‌زودی • {title}",
+    ar: "اجتماع قريبًا • {title}",
+  },
+  Meeting: { fa: "جلسه", ar: "اجتماع" },
+  "Untitled meeting": { fa: "جلسه بدون عنوان", ar: "اجتماع بلا عنوان" },
+
+  // Recording notifications
+  "Recording already in progress": {
+    fa: "ضبط در جریان است",
+    ar: "التسجيل جارٍ بالفعل",
+  },
+  "Stop the current recording before starting another meeting.": {
+    fa: "پیش از شروع جلسه دیگر، ضبط فعلی را متوقف کنید.",
+    ar: "أوقف التسجيل الحالي قبل بدء اجتماع آخر.",
+  },
+  "Sign in again required": {
+    fa: "ورود دوباره لازم است",
+    ar: "يلزم تسجيل الدخول مجددًا",
+  },
+  "Couldn't send notetaker": {
+    fa: "یادداشت‌بردار فرستاده نشد",
+    ar: "تعذّر إرسال مدوّن الملاحظات",
+  },
+  "Couldn't start recording": { fa: "ضبط شروع نشد", ar: "تعذّر بدء التسجيل" },
+  "Open Collabute and try sending the notetaker again.": {
+    fa: "Collabute را باز کنید و دوباره یادداشت‌بردار را بفرستید.",
+    ar: "افتح Collabute وحاول إرسال مدوّن الملاحظات مرة أخرى.",
+  },
+  "Open Collabute and start recording manually.": {
+    fa: "Collabute را باز کنید و ضبط را دستی شروع کنید.",
+    ar: "افتح Collabute وابدأ التسجيل يدويًا.",
+  },
+  "Not now": { fa: "الان نه", ar: "ليس الآن" },
+
+  // Vercel linking
+  "Vercel link requires sign-in": {
+    fa: "اتصال Vercel نیاز به ورود دارد",
+    ar: "ربط Vercel يتطلب تسجيل الدخول",
+  },
+  "Please sign in to Collabute, then retry linking your Vercel installation.": {
+    fa: "وارد Collabute شوید و دوباره اتصال Vercel را امتحان کنید.",
+    ar: "سجّل الدخول إلى Collabute، ثم أعد محاولة ربط Vercel.",
+  },
+  "Vercel link failed": { fa: "اتصال Vercel انجام نشد", ar: "فشل ربط Vercel" },
+  "We could not link this Vercel installation. Open settings and try again.": {
+    fa: "نتوانستیم این نصب Vercel را وصل کنیم. تنظیمات را باز کنید و دوباره امتحان کنید.",
+    ar: "تعذّر ربط Vercel. افتح الإعدادات وحاول مرة أخرى.",
+  },
+  "Vercel linked": { fa: "Vercel وصل شد", ar: "تم ربط Vercel" },
+  "Your Vercel installation is now connected to Collabute.": {
+    fa: "Vercel شما اکنون به Collabute وصل است.",
+    ar: "أصبح Vercel متصلًا الآن بـ Collabute.",
+  },
+  "Network error while linking Vercel. Please try again.": {
+    fa: "خطای شبکه هنگام اتصال Vercel. دوباره امتحان کنید.",
+    ar: "خطأ في الشبكة أثناء ربط Vercel. يُرجى المحاولة مرة أخرى.",
+  },
+
+  // Application menu
+  "About {appName}": { fa: "درباره {appName}", ar: "حول {appName}" },
+  Services: { fa: "سرویس‌ها", ar: "الخدمات" },
+  "Hide {appName}": { fa: "پنهان کردن {appName}", ar: "إخفاء {appName}" },
+  "Hide Others": { fa: "پنهان کردن بقیه", ar: "إخفاء الآخرين" },
+  "Show All": { fa: "نمایش همه", ar: "إظهار الكل" },
+  "Quit {appName}": { fa: "خروج از {appName}", ar: "إنهاء {appName}" },
+  Edit: { fa: "ویرایش", ar: "تحرير" },
+  Undo: { fa: "واگرد", ar: "تراجع" },
+  Redo: { fa: "انجام دوباره", ar: "إعادة" },
+  Cut: { fa: "برش", ar: "قص" },
+  Copy: { fa: "کپی", ar: "نسخ" },
+  Paste: { fa: "چسباندن", ar: "لصق" },
+  "Paste and Match Style": {
+    fa: "چسباندن و هماهنگ کردن سبک",
+    ar: "لصق ومطابقة النمط",
+  },
+  Delete: { fa: "حذف", ar: "حذف" },
+  "Select All": { fa: "انتخاب همه", ar: "تحديد الكل" },
+  View: { fa: "نما", ar: "عرض" },
+  Reload: { fa: "بارگذاری دوباره", ar: "إعادة التحميل" },
+  "Force Reload": { fa: "بارگذاری دوباره اجباری", ar: "فرض إعادة التحميل" },
+  "Toggle Developer Tools": { fa: "ابزارهای توسعه‌دهنده", ar: "أدوات المطوّر" },
+  "Actual Size": { fa: "اندازه واقعی", ar: "الحجم الفعلي" },
+  "Zoom In": { fa: "بزرگ‌نمایی", ar: "تكبير" },
+  "Zoom Out": { fa: "کوچک‌نمایی", ar: "تصغير" },
+  "Toggle Full Screen": { fa: "تمام‌صفحه", ar: "ملء الشاشة" },
+  Window: { fa: "پنجره", ar: "نافذة" },
+  Minimize: { fa: "کوچک کردن", ar: "تصغير النافذة" },
+  Zoom: { fa: "بزرگ کردن", ar: "تكبير النافذة" },
+  Close: { fa: "بستن", ar: "إغلاق" },
+  "Bring All to Front": {
+    fa: "آوردن همه به جلو",
+    ar: "إحضار الكل إلى المقدمة",
+  },
+  Help: { fa: "راهنما", ar: "مساعدة" },
+  "Learn More": { fa: "بیشتر بدانید", ar: "اعرف المزيد" },
+
+  // Dictation
+  "Dictation pauses while a meeting is recording.": {
+    fa: "هنگام ضبط جلسه، دیکته متوقف می‌شود.",
+    ar: "يتوقف الإملاء أثناء تسجيل اجتماع.",
+  },
+  "Dictation is paused until billing is updated.": {
+    fa: "دیکته تا به‌روزرسانی صورت‌حساب متوقف است.",
+    ar: "الإملاء متوقف حتى يتم تحديث الفوترة.",
+  },
+  "2,000 words used this month.": {
+    fa: "۲٬۰۰۰ کلمه این ماه استفاده شد.",
+    ar: "استُخدمت 2,000 كلمة هذا الشهر.",
+  },
+  "Dictation stopped": { fa: "دیکته متوقف شد", ar: "توقف الإملاء" },
+  "The microphone is in use for a meeting recording.": {
+    fa: "میکروفون برای ضبط جلسه در حال استفاده است.",
+    ar: "الميكروفون مستخدم لتسجيل اجتماع.",
+  },
+  "Dictate into any app": { fa: "دیکته در هر برنامه", ar: "أملِ في أي تطبيق" },
+  "Double-tap ⌘ to turn speech into text.": {
+    fa: "برای تبدیل گفتار به متن، دو بار ⌘ را بزنید.",
+    ar: "انقر ⌘ مرتين لتحويل الكلام إلى نص.",
+  },
+  "Collabute pastes the text into whichever app you are typing in. macOS needs Accessibility access to hear that shortcut and to paste.":
+    {
+      fa: "Collabute متن را در هر برنامه‌ای که در آن تایپ می‌کنید می‌چسباند. macOS برای شنیدن این میان‌بر و چسباندن، به دسترسی Accessibility نیاز دارد.",
+      ar: "يلصق Collabute النص في أي تطبيق تكتب فيه. يحتاج macOS إلى إذن Accessibility لالتقاط هذا الاختصار واللصق.",
+    },
+  "Open Accessibility Settings": {
+    fa: "باز کردن تنظیمات Accessibility",
+    ar: "فتح إعدادات Accessibility",
+  },
+  "Tap {key} once to finish": {
+    fa: "برای پایان یک بار {key} را بزنید",
+    ar: "انقر {key} مرة للإنهاء",
+  },
+  "Press {key} to finish": {
+    fa: "برای پایان {key} را بزنید",
+    ar: "اضغط {key} للإنهاء",
+  },
+
+  // Dialogs, notifications, and menus
+  "A new version is available.": {
+    fa: "نسخه جدیدی در دسترس است.",
+    ar: "يتوفر إصدار جديد.",
+  },
+  "Accessibility Permission Required": {
+    fa: "مجوز Accessibility لازم است",
+    ar: "يلزم إذن Accessibility",
+  },
+  "Allow Meeting Audio on Your Mac": {
+    fa: "اجازه صدای جلسه روی مک",
+    ar: "السماح بصوت الاجتماعات على Mac",
+  },
+  "Collabute needs Accessibility permission to detect active meetings.": {
+    fa: "Collabute برای تشخیص جلسه‌های فعال به مجوز Accessibility نیاز دارد.",
+    ar: "يحتاج Collabute إلى إذن Accessibility لاكتشاف الاجتماعات النشطة.",
+  },
+  "Collabute needs Screen & System Audio Recording access to capture audio from Zoom, Meet, and Teams.":
+    {
+      fa: "Collabute برای ضبط صدای Zoom، Meet و Teams به دسترسی Screen & System Audio Recording نیاز دارد.",
+      ar: "يحتاج Collabute إلى إذن Screen & System Audio Recording لالتقاط الصوت من Zoom وMeet وTeams.",
+    },
+  "Collabute notifications": {
+    fa: "اعلان‌های Collabute",
+    ar: "إشعارات Collabute",
+  },
+  Continue: { fa: "ادامه", ar: "متابعة" },
+  "Could not start dictation. Please try again.": {
+    fa: "دیکته شروع نشد. دوباره امتحان کنید.",
+    ar: "تعذّر بدء الإملاء. يُرجى المحاولة مرة أخرى.",
+  },
+  "Could not start speech recognition. Please try again.": {
+    fa: "تشخیص گفتار شروع نشد. دوباره امتحان کنید.",
+    ar: "تعذّر بدء التعرّف على الكلام. يُرجى المحاولة مرة أخرى.",
+  },
+  "Couldn't start dictation.": { fa: "دیکته شروع نشد.", ar: "تعذّر بدء الإملاء." },
+  "Current version: {version}": {
+    fa: "نسخه فعلی: {version}",
+    ar: "الإصدار الحالي: {version}",
+  },
+  "Delete Folder…": { fa: "حذف پوشه…", ar: "حذف المجلد…" },
+  "Dictation copied": { fa: "دیکته کپی شد", ar: "تم نسخ الإملاء" },
+  "Dictation is unavailable for the current language.": {
+    fa: "دیکته برای زبان فعلی در دسترس نیست.",
+    ar: "الإملاء غير متاح للغة الحالية.",
+  },
+  "Dictation is unavailable on this Mac.": {
+    fa: "دیکته روی این مک در دسترس نیست.",
+    ar: "الإملاء غير متاح على جهاز Mac هذا.",
+  },
+  Dismiss: { fa: "بستن", ar: "تجاهل" },
+  "Edit Folder…": { fa: "ویرایش پوشه…", ar: "تعديل المجلد…" },
+  "Finish In System Settings": {
+    fa: "در تنظیمات سیستم کامل کنید",
+    ar: "أكمل في إعدادات النظام",
+  },
+  Later: { fa: "بعداً", ar: "لاحقًا" },
+  "Meeting in {minutes} minutes": {
+    fa: "جلسه تا {minutes} دقیقه دیگر",
+    ar: "اجتماع بعد {minutes} دقائق",
+  },
+  "Meeting starting now": {
+    fa: "جلسه همین حالا شروع می‌شود",
+    ar: "يبدأ الاجتماع الآن",
+  },
+  "Microphone permission is required for dictation.": {
+    fa: "برای دیکته مجوز میکروفون لازم است.",
+    ar: "يلزم إذن الميكروفون للإملاء.",
+  },
+  "No Updates Available": { fa: "به‌روزرسانی‌ای نیست", ar: "لا توجد تحديثات" },
+  "No microphone detected. Please connect a microphone and try again.": {
+    fa: "میکروفونی پیدا نشد. یک میکروفون وصل کنید و دوباره امتحان کنید.",
+    ar: "لم يتم اكتشاف ميكروفون. وصّل ميكروفونًا وحاول مرة أخرى.",
+  },
+  "Not Now": { fa: "الان نه", ar: "ليس الآن" },
+  "Open System Preferences": {
+    fa: "باز کردن تنظیمات سیستم",
+    ar: "فتح تفضيلات النظام",
+  },
+  "Open System Settings": {
+    fa: "باز کردن تنظیمات سیستم",
+    ar: "فتح إعدادات النظام",
+  },
+  "Pin Folder": { fa: "سنجاق کردن پوشه", ar: "تثبيت المجلد" },
+  "Unpin Folder": { fa: "برداشتن سنجاق پوشه", ar: "إلغاء تثبيت المجلد" },
+  "Please enable Collabute in System Preferences → Security & Privacy → Privacy → Accessibility.":
+    {
+      fa: "لطفاً Collabute را در System Preferences ← Security & Privacy ← Privacy ← Accessibility فعال کنید.",
+      ar: "يُرجى تفعيل Collabute في System Preferences ← Security & Privacy ← Privacy ← Accessibility.",
+    },
+  "Prep is ready": { fa: "آمادگی جلسه حاضر است", ar: "التحضير جاهز" },
+  "Press ⌘V to paste it. Accessibility access lets Collabute paste for you.": {
+    fa: "برای چسباندن ⌘V را بزنید. با دسترسی Accessibility، Collabute خودش می‌چسباند.",
+    ar: "اضغط ⌘V للصقه. يتيح إذن Accessibility لـ Collabute اللصق نيابة عنك.",
+  },
+  "Restart Now": { fa: "راه‌اندازی دوباره", ar: "إعادة التشغيل الآن" },
+  "Save document": { fa: "ذخیره سند", ar: "حفظ المستند" },
+  "Send meeting notetaker": {
+    fa: "ارسال یادداشت‌بردار جلسه",
+    ar: "إرسال مدوّن ملاحظات الاجتماع",
+  },
+  "Sign in again to continue with meeting capture.": {
+    fa: "برای ادامه ضبط جلسه دوباره وارد شوید.",
+    ar: "سجّل الدخول مجددًا لمتابعة التقاط الاجتماعات.",
+  },
+  "Sign in again to verify this desktop for meeting capture.": {
+    fa: "برای تأیید این رایانه برای ضبط جلسه دوباره وارد شوید.",
+    ar: "سجّل الدخول مجددًا للتحقق من هذا الجهاز لالتقاط الاجتماعات.",
+  },
+  "Speech recognition model is missing. Please restart the app.": {
+    fa: "مدل تشخیص گفتار پیدا نشد. برنامه را دوباره راه‌اندازی کنید.",
+    ar: "نموذج التعرّف على الكلام مفقود. يُرجى إعادة تشغيل التطبيق.",
+  },
+  "Speech recognition permission is required for dictation.": {
+    fa: "برای دیکته مجوز تشخیص گفتار لازم است.",
+    ar: "يلزم إذن التعرّف على الكلام للإملاء.",
+  },
+  "Take Notes": { fa: "یادداشت‌برداری", ar: "تدوين الملاحظات" },
+  "The update will be installed when you restart Collabute.": {
+    fa: "به‌روزرسانی هنگام راه‌اندازی دوباره Collabute نصب می‌شود.",
+    ar: "سيُثبَّت التحديث عند إعادة تشغيل Collabute.",
+  },
+  "Turn on Screen & System Audio Recording for Collabute to continue.": {
+    fa: "برای ادامه، Screen & System Audio Recording را برای Collabute روشن کنید.",
+    ar: "فعّل Screen & System Audio Recording لـ Collabute للمتابعة.",
+  },
+  "Update Available": { fa: "به‌روزرسانی در دسترس است", ar: "يتوفر تحديث" },
+  "Update Failed": { fa: "به‌روزرسانی انجام نشد", ar: "فشل التحديث" },
+  "Update Now": { fa: "به‌روزرسانی کن", ar: "التحديث الآن" },
+  "Update Ready": { fa: "به‌روزرسانی آماده است", ar: "التحديث جاهز" },
+  "Version {version} has been downloaded.": {
+    fa: "نسخه {version} دانلود شد.",
+    ar: "تم تنزيل الإصدار {version}.",
+  },
+  "Version {version} is available.": {
+    fa: "نسخه {version} در دسترس است.",
+    ar: "الإصدار {version} متاح.",
+  },
+  "We'll open Privacy & Security to the right page.\n\nIf Collabute is not listed yet, click + and add it from your Applications folder. You may need to quit and reopen Collabute after enabling it.":
+    {
+      fa: "Privacy & Security را در صفحه درست باز می‌کنیم.\n\nاگر Collabute هنوز در فهرست نیست، روی + بزنید و آن را از پوشه Applications اضافه کنید. شاید لازم باشد پس از فعال کردن، Collabute را ببندید و دوباره باز کنید.",
+      ar: "سنفتح Privacy & Security على الصفحة الصحيحة.\n\nإذا لم يظهر Collabute بعد، انقر + وأضفه من مجلد Applications. قد تحتاج إلى إغلاق Collabute وإعادة فتحه بعد التفعيل.",
+    },
+  "Would you like to download it now?": {
+    fa: "می‌خواهید همین حالا دانلودش کنید؟",
+    ar: "هل تريد تنزيله الآن؟",
+  },
+  "You'll get a heads-up before meetings start.": {
+    fa: "پیش از شروع جلسه‌ها یادآوری دریافت می‌کنید.",
+    ar: "ستتلقى تنبيهًا قبل بدء الاجتماعات.",
+  },
+  "You're running the latest version.": {
+    fa: "آخرین نسخه را دارید.",
+    ar: "أنت تستخدم أحدث إصدار.",
+  },
+  "macOS controls this permission. Continue and Collabute will ask macOS for access first.\n\nIf access is still off after that, we'll open System Settings to the right page.":
+    {
+      fa: "macOS این مجوز را کنترل می‌کند. ادامه دهید تا Collabute ابتدا از macOS دسترسی بخواهد.\n\nاگر پس از آن هنوز دسترسی خاموش بود، تنظیمات سیستم را در صفحه درست باز می‌کنیم.",
+      ar: "يتحكم macOS في هذا الإذن. تابع وسيطلب Collabute الوصول من macOS أولًا.\n\nإذا بقي الوصول متوقفًا بعد ذلك، فسنفتح إعدادات النظام على الصفحة الصحيحة.",
+    },
+  "Your brief is ready": { fa: "گزارش شما آماده است", ar: "موجزك جاهز" },
+  "Meeting detected": { fa: "جلسه شناسایی شد", ar: "تم اكتشاف اجتماع" },
+});
+
+export const MAIN_TRANSLATION_TABLES: readonly TranslationTable[] = [
+  main,
+  shared,
+];

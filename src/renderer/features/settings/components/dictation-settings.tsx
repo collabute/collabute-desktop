@@ -18,11 +18,27 @@ import {
 } from "@shared/dictation-shortcut";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
+
+/**
+ * Shortcut errors are English strings from src/shared and the main process.
+ * Known ones are listed so `t()` can translate them; anything else (or an
+ * already-translated message) falls through unchanged.
+ */
+const SHORTCUT_ERRORS = [
+  t("That key can't be a dictation shortcut."),
+  t(
+    "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating."
+  ),
+  t("That shortcut belongs to the system. Try another combination."),
+  t("That shortcut is already used by another app."),
+];
+void SHORTCUT_ERRORS;
 
 function formatDictationTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString(getIntlLocale(), {
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -58,14 +74,17 @@ export function DictationSettings() {
     void window.collabute.dictation.getAllowance().then((stored) => {
       if (active) setAllowance(stored);
     });
-    const unsubscribeAllowance = window.collabute.dictation.onAllowance((next) => {
-      if (active) setAllowance(next);
-    });
+    const unsubscribeAllowance = window.collabute.dictation.onAllowance(
+      (next) => {
+        if (active) setAllowance(next);
+      }
+    );
     return () => {
       active = false;
       unsubscribe();
       unsubscribeAllowance();
-      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+      if (copiedTimer.current !== null)
+        window.clearTimeout(copiedTimer.current);
     };
   }, [isMac]);
 
@@ -83,7 +102,9 @@ export function DictationSettings() {
     setShortcut(result.shortcut);
     setSaving(false);
     if (!result.success) {
-      setError(result.error ?? "That shortcut could not be used.");
+      setError(
+        result.error ? t(result.error) : t("That shortcut could not be used.")
+      );
       return;
     }
     setCapturing(false);
@@ -114,7 +135,7 @@ export function DictationSettings() {
         shiftKey: event.shiftKey,
       });
       if ("error" in result) {
-        setError(result.error);
+        setError(t(result.error));
         return;
       }
       committed = true;
@@ -123,7 +144,8 @@ export function DictationSettings() {
 
     const onKeyUp = (event: KeyboardEvent) => {
       if (committed || !isModifierKey(event.key)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+        return;
       void save({ kind: "modifier", modifier: modifierFromKey(event.key) });
     };
 
@@ -138,10 +160,12 @@ export function DictationSettings() {
 
   if (!isMac) {
     return (
-      <SettingsSection label="Dictation">
+      <SettingsSection label={t("Dictation")}>
         <SettingsRow
-          title="Available on Mac"
-          description="System-wide dictation into any text field is Mac-only for now."
+          title={t("Available on Mac")}
+          description={t(
+            "System-wide dictation into any text field is Mac-only for now."
+          )}
         />
       </SettingsSection>
     );
@@ -151,27 +175,36 @@ export function DictationSettings() {
   // A modifier shortcut is a double-tap, so show the key twice.
   const shownKeys = shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
   const detail = capturing
-    ? "Press a shortcut. Escape cancels."
+    ? t("Press a shortcut. Escape cancels.")
     : shortcut.kind === "modifier"
-      ? "Double-tap to start talking. Tap once to finish."
-      : "Press to start talking. Press again to finish.";
+      ? t("Double-tap to start talking. Tap once to finish.")
+      : t("Press to start talking. Press again to finish.");
 
   return (
     <div className="space-y-10">
       <SettingsSection
-        label="Shortcut"
+        label={t("Shortcut")}
         description={
           allowance?.limited && allowance.limit != null
-            ? `Speak into whatever field your cursor is in. ${allowance.used.toLocaleString()} of ${allowance.limit.toLocaleString()} words used this month.`
-            : "Speak into whatever field your cursor is in."
+            ? t(
+                "Speak into whatever field your cursor is in. {used} of {limit} words used this month.",
+                { used: allowance.used, limit: allowance.limit }
+              )
+            : t("Speak into whatever field your cursor is in.")
         }
       >
         <SettingsRow
-          title="Start and finish"
+          title={t("Start and finish")}
           description={<span role="status">{detail}</span>}
           control={
             <>
-              <div className="flex gap-1.5" aria-label={`Current shortcut ${keys.join(" ")}`}>
+              <div
+                dir="ltr"
+                className="flex gap-1.5"
+                aria-label={t("Current shortcut {keys}", {
+                  keys: keys.join(" "),
+                })}
+              >
                 {shownKeys.map((key, index) => (
                   <kbd
                     key={`${key}-${index}`}
@@ -195,7 +228,7 @@ export function DictationSettings() {
                   setCapturing((current) => !current);
                 }}
               >
-                {capturing ? "Cancel" : "Change"}
+                {capturing ? t("Cancel") : t("Change")}
               </Button>
               <Button
                 type="button"
@@ -207,7 +240,7 @@ export function DictationSettings() {
                   void save(DEFAULT_DICTATION_SHORTCUT);
                 }}
               >
-                Reset
+                {t("Reset")}
               </Button>
             </>
           }
@@ -220,20 +253,29 @@ export function DictationSettings() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection label="Recent">
+      <SettingsSection label={t("Recent")}>
         {history.length === 0 ? (
-          <SettingsRow title="Nothing dictated yet" description="What you dictate shows up here for a while, so you can copy it again." />
+          <SettingsRow
+            title={t("Nothing dictated yet")}
+            description={t(
+              "What you dictate shows up here for a while, so you can copy it again."
+            )}
+          />
         ) : (
           history.map((entry) => (
             <SettingsRow
               key={entry.id}
-              title={<span className="line-clamp-2">{entry.text}</span>}
+              title={
+                <span dir="auto" className="line-clamp-2">
+                  {entry.text}
+                </span>
+              }
               description={formatDictationTime(entry.createdAt) || undefined}
               control={
                 <button
                   type="button"
-                  aria-label={copiedId === entry.id ? "Copied" : "Copy"}
-                  title={copiedId === entry.id ? "Copied" : "Copy"}
+                  aria-label={copiedId === entry.id ? t("Copied") : t("Copy")}
+                  title={copiedId === entry.id ? t("Copied") : t("Copy")}
                   className="group/copy flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] duration-200 ease-out hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
                   onClick={() => {
                     void copyEntry(entry);
@@ -244,14 +286,18 @@ export function DictationSettings() {
                       icon={Copy01Icon}
                       className={cn(
                         "col-start-1 row-start-1 size-3.5 transition-all duration-200 ease-out",
-                        copiedId === entry.id ? "scale-75 opacity-0" : "scale-100 opacity-100"
+                        copiedId === entry.id
+                          ? "scale-75 opacity-0"
+                          : "scale-100 opacity-100"
                       )}
                     />
                     <HugeiconsIcon
                       icon={Tick02Icon}
                       className={cn(
                         "col-start-1 row-start-1 size-3.5 text-[var(--tone-mint)] transition-all duration-200 ease-out",
-                        copiedId === entry.id ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                        copiedId === entry.id
+                          ? "scale-100 opacity-100"
+                          : "scale-75 opacity-0"
                       )}
                     />
                   </span>

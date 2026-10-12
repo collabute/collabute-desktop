@@ -159,7 +159,7 @@ export function ActionStateCard({
       />
       {title || children || state === "failed" ? (
         <ChatCardBody>
-          {title ? <ChatCardTitle>{title}</ChatCardTitle> : null}
+          {title ? <ChatCardTitle dir="auto">{title}</ChatCardTitle> : null}
           {children}
           {state === "failed" ? (
             <ChatCardNotice tone="danger" className="[&>svg]:hidden">

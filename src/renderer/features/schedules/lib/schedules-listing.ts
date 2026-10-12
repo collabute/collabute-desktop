@@ -1,4 +1,5 @@
 import type { Schedule, ScheduleStatus } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 
 export type ScheduleStatusFilter = "all" | "active" | "paused" | "completed";
 
@@ -91,28 +92,26 @@ export function countByStatus(
 export function scheduleStatusLabel(status: ScheduleStatus): string {
   switch (status) {
     case "active":
-      return "Active";
+      return t("Active");
     case "paused":
-      return "Paused";
+      return t("Paused");
     case "completed":
-      return "Completed";
+      return t("Completed");
     case "failed":
-      return "Failed";
+      return t("Failed");
     default:
       return status;
   }
 }
 
-export function scheduleSourceLabel(
-  source: Schedule["source"]
-): string {
+export function scheduleSourceLabel(source: Schedule["source"]): string {
   switch (source) {
     case "chat":
-      return "Chat";
+      return t("Chat");
     case "meeting":
-      return "Meeting";
+      return t("Meeting");
     case "manual":
-      return "Manual";
+      return t("Manual");
     default:
       return source;
   }

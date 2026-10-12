@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { CaretDownIcon, HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Calendar01Icon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useState, useCallback } from "react";
@@ -17,12 +18,12 @@ interface MeetingsViewProps {
 type StatusFilter = "all" | MeetingStatus;
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All Meetings" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "TRANSCRIPT_READY", label: "Transcript ready" },
-  { value: "PROCESSING", label: "Processing" },
-  { value: "IN_PROGRESS", label: "In Progress" },
-  { value: "FAILED", label: "Failed" },
+  { value: "all", label: t("All meetings") },
+  { value: "COMPLETED", label: t("Completed") },
+  { value: "TRANSCRIPT_READY", label: t("Transcript ready") },
+  { value: "PROCESSING", label: t("Processing") },
+  { value: "IN_PROGRESS", label: t("In Progress") },
+  { value: "FAILED", label: t("Failed") },
 ];
 
 export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
@@ -71,7 +72,9 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-border">
         <div className="flex items-center gap-3">
-          <h1 className="text-lg font-semibold text-foreground">Meetings</h1>
+          <h1 className="text-lg font-semibold text-foreground">
+            {t("Meetings")}
+          </h1>
           {!isLoading && (
             <span className="text-sm text-muted-foreground">
               {total} {total === 1 ? "meeting" : "meetings"}
@@ -94,7 +97,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
           </button>
 
           {showFilterMenu && (
-            <div className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border bg-card shadow-lg z-50">
+            <div className="absolute end-0 top-full mt-1 w-40 rounded-lg border border-border bg-card shadow-lg z-50">
               {STATUS_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -104,7 +107,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
                     setShowFilterMenu(false);
                   }}
                   className={cn(
-                    "w-full px-3 py-2 text-left text-sm hover:bg-muted transition-colors",
+                    "w-full px-3 py-2 text-start text-sm hover:bg-muted transition-colors",
                     "first:rounded-t-lg last:rounded-b-lg",
                     statusFilter === option.value &&
                       "text-primary font-medium bg-primary/5"
@@ -127,7 +130,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
               className="w-8 h-8 animate-spin text-muted-foreground"
             />
             <p className="mt-3 text-sm text-muted-foreground">
-              Loading meetings...
+              {t("Loading meetings...")}
             </p>
           </div>
         ) : meetings.length === 0 ? (
@@ -155,10 +158,10 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
                     page === 1 && "opacity-50 cursor-not-allowed"
                   )}
                 >
-                  Previous
+                  {t("Previous")}
                 </button>
                 <span className="text-sm text-muted-foreground">
-                  Page {page} of {totalPages}
+                  {t("Page {page} of {total}", { page, total: totalPages })}
                 </span>
                 <button
                   type="button"
@@ -170,7 +173,7 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
                     page === totalPages && "opacity-50 cursor-not-allowed"
                   )}
                 >
-                  Next
+                  {t("Next")}
                 </button>
               </div>
             )}
@@ -184,13 +187,13 @@ export function MeetingsView({ onSelectMeeting }: MeetingsViewProps) {
 function MeetingsEmptyState({ statusFilter }: { statusFilter: StatusFilter }) {
   const description =
     statusFilter === "all"
-      ? "No meetings yet. Start a recording to create your first meeting."
-      : `No ${statusFilter.toLowerCase().replace("_", " ")} meetings.`;
+      ? t("No meetings yet. Start a recording to create your first meeting.")
+      : t("No meetings match this filter.");
 
   return (
     <EmptyState
       icon={Calendar01Icon}
-      title="No meetings"
+      title={t("No meetings")}
       description={description}
     />
   );

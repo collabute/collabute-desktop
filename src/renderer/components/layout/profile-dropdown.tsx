@@ -1,5 +1,12 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { CheckmarkCircle01Icon, GearsIcon, Logout03Icon, QuestionIcon, User02Icon } from "@hugeicons/core-free-icons";
+import {
+  CheckmarkCircle01Icon,
+  GearsIcon,
+  Logout03Icon,
+  QuestionIcon,
+  User02Icon,
+} from "@hugeicons/core-free-icons";
 import { useRef, useEffect } from "react";
 import type { AuthUser } from "@shared/types";
 
@@ -71,18 +78,18 @@ export function ProfileDropdown({
 
   if (!isOpen) return null;
 
-  const userName = user?.name || "User";
+  const userName = user?.name || t("User");
   const userInitial = userName[0]?.toUpperCase() || "U";
 
   // Organization info - if user has organizationId, they're in an org
   const hasOrganization = !!user?.organizationId;
-  const orgName = user?.organizationName || "Personal workspace";
+  const orgName = user?.organizationName || t("Personal workspace");
   const orgInitial = orgName[0]?.toUpperCase() || "P";
 
   return (
     <div
       ref={dropdownRef}
-      className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-lg shadow-xl overflow-hidden text-small"
+      className="absolute bottom-full start-0 end-0 mb-2 bg-popover border border-border rounded-lg shadow-xl overflow-hidden text-small"
     >
       {/* User header */}
       <div className="p-3 flex items-center gap-2.5">
@@ -96,7 +103,7 @@ export function ProfileDropdown({
             {userName}
           </p>
           <p className="text-caption text-muted-foreground">
-            {hasOrganization ? orgName : "Personal workspace"}
+            {hasOrganization ? orgName : t("Personal workspace")}
           </p>
         </div>
       </div>
@@ -111,8 +118,12 @@ export function ProfileDropdown({
           }}
           className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground text-meta font-medium rounded-md transition-colors"
         >
-          <HugeiconsIcon icon={User02Icon} weight="fill" className="w-3.5 h-3.5" />
-          Invite teammates
+          <HugeiconsIcon
+            icon={User02Icon}
+            weight="fill"
+            className="w-3.5 h-3.5"
+          />
+          {t("Invite teammates")}
         </button>
       </div>
 
@@ -134,8 +145,11 @@ export function ProfileDropdown({
               {orgInitial}
             </span>
           </div>
-          <span className="flex-1 text-foreground text-left">{orgName}</span>
-          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-3.5 h-3.5 text-[var(--tone-mint)]" />
+          <span className="flex-1 text-foreground text-start">{orgName}</span>
+          <HugeiconsIcon
+            icon={CheckmarkCircle01Icon}
+            className="w-3.5 h-3.5 text-[var(--tone-mint)]"
+          />
         </button>
       </div>
 
@@ -143,10 +157,13 @@ export function ProfileDropdown({
 
       {/* Menu items */}
       <div className="p-1.5">
-        <MenuItem icon={<HugeiconsIcon icon={QuestionIcon} weight="fill" />} label="Help Center" />
+        <MenuItem
+          icon={<HugeiconsIcon icon={QuestionIcon} weight="fill" />}
+          label={t("Help Center")}
+        />
         <MenuItem
           icon={<HugeiconsIcon icon={GearsIcon} weight="fill" />}
-          label="Settings"
+          label={t("Settings")}
           shortcut="⌘ ,"
           onClick={() => {
             onSettingsClick();
@@ -161,7 +178,7 @@ export function ProfileDropdown({
       <div className="p-1.5">
         <MenuItem
           icon={<HugeiconsIcon icon={Logout03Icon} weight="regular" />}
-          label="Log out"
+          label={t("Log out")}
           onClick={onLogout}
           variant="danger"
         />
@@ -196,7 +213,7 @@ function MenuItem({
       <span className="w-4 h-4 text-muted-foreground flex items-center justify-center [&>svg]:w-3.5 [&>svg]:h-3.5">
         {icon}
       </span>
-      <span className="flex-1 text-left">{label}</span>
+      <span className="flex-1 text-start">{label}</span>
       {shortcut && (
         <span className="text-caption text-muted-foreground">{shortcut}</span>
       )}

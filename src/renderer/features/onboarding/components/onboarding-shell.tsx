@@ -3,14 +3,19 @@ import profileArt from "@renderer/assets/onboarding/profile.webp";
 import permissionsArt from "@renderer/assets/onboarding/permissions.webp";
 import planArt from "@renderer/assets/onboarding/plan.webp";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 export type OnboardingStep = "profile" | "permissions" | "plan";
 
 const STEPS: Array<{ id: OnboardingStep; label: string }> = [
-  { id: "profile", label: "Profile" },
-  { id: "permissions", label: "Permissions" },
-  { id: "plan", label: "Plan" },
+  { id: "profile", label: t("Profile") },
+  { id: "permissions", label: t("Permissions") },
+  { id: "plan", label: t("Plan") },
 ];
+
+const STEP_NUMBER = new Intl.NumberFormat(getIntlLocale(), {
+  minimumIntegerDigits: 2,
+});
 
 /** Each step borrows a scene from collabute.ai (About, Flow, Pricing). */
 const STEP_ART: Record<OnboardingStep, { src: string; position: string }> = {
@@ -27,7 +32,7 @@ function StepRail({ current }: { current: OnboardingStep }) {
   return (
     <ol
       className="flex items-center gap-5 font-mono text-xs"
-      aria-label="Setup steps"
+      aria-label={t("Setup steps")}
     >
       {steps.map((step, index) => {
         const state =
@@ -56,7 +61,7 @@ function StepRail({ current }: { current: OnboardingStep }) {
                   "line-through decoration-muted-foreground/40"
               )}
             >
-              {String(index + 1).padStart(2, "0")}
+              {STEP_NUMBER.format(index + 1)}
             </span>
             {step.label}
           </li>
@@ -102,7 +107,7 @@ export function OnboardingShell({
         </div>
       </div>
 
-      <div className="hidden min-h-0 p-3 pl-0 lg:block lg:w-[54%]">
+      <div className="hidden min-h-0 p-3 ps-0 lg:block lg:w-[54%]">
         <div className="relative h-full overflow-hidden rounded-[24px] bg-muted">
           <img
             src={art.src}

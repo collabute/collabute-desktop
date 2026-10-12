@@ -1,8 +1,7 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type {
-  SchedulePreviewArtifactData,
-} from "@renderer/features/chat/components/types";
+import type { SchedulePreviewArtifactData } from "@renderer/features/chat/components/types";
 import type { ScheduleSpec, ScheduleTrustMode } from "@shared/types";
 import {
   formatScheduleDelivery,
@@ -57,11 +56,23 @@ const TRUST_OPTIONS: ScheduleTrustMode[] = [
 ];
 
 const CADENCE_PRESETS = [
-  { id: "weekdays-8", spec: { type: "cron", expression: "0 8 * * 1-5" } as const },
+  {
+    id: "weekdays-8",
+    spec: { type: "cron", expression: "0 8 * * 1-5" } as const,
+  },
   { id: "monday-9", spec: { type: "cron", expression: "0 9 * * 1" } as const },
-  { id: "friday-16", spec: { type: "cron", expression: "0 16 * * 5" } as const },
-  { id: "weekdays-18", spec: { type: "cron", expression: "0 18 * * 1-5" } as const },
-  { id: "tue-thu-10", spec: { type: "cron", expression: "0 10 * * 2,4" } as const },
+  {
+    id: "friday-16",
+    spec: { type: "cron", expression: "0 16 * * 5" } as const,
+  },
+  {
+    id: "weekdays-18",
+    spec: { type: "cron", expression: "0 18 * * 1-5" } as const,
+  },
+  {
+    id: "tue-thu-10",
+    spec: { type: "cron", expression: "0 10 * * 2,4" } as const,
+  },
 ] as const;
 
 function toDatetimeLocalValue(iso: string): string {
@@ -83,8 +94,10 @@ function fromDatetimeLocalToISO(value: string): string {
 
 function cadencePresetId(spec: ScheduleSpec | undefined): string {
   if (!spec || spec.type !== "cron") return "custom";
-  return CADENCE_PRESETS.find((preset) => preset.spec.expression === spec.expression)?.id
-    ?? "custom";
+  return (
+    CADENCE_PRESETS.find((preset) => preset.spec.expression === spec.expression)
+      ?.id ?? "custom"
+  );
 }
 
 export function SchedulePreviewCard({
@@ -97,8 +110,9 @@ export function SchedulePreviewCard({
   const schedule = data.schedule;
   const state = data.confirmationState ?? "pending";
   const error =
-    (typeof data.confirmationError === "string" ? data.confirmationError : null) ??
-    localError;
+    (typeof data.confirmationError === "string"
+      ? data.confirmationError
+      : null) ?? localError;
 
   const [editName, setEditName] = useState(schedule?.name ?? "");
   const [editPrompt, setEditPrompt] = useState(schedule?.prompt ?? "");
@@ -148,7 +162,7 @@ export function SchedulePreviewCard({
         return;
       }
       if (!res.success) {
-        setLocalError(res.error ?? "Failed to start routine");
+        setLocalError(res.error ?? t("Failed to start routine"));
         trackEvent(ADVANCED_FEATURE_EVENTS.AUTOMATION_FAILED, {
           source: "chat_preview",
           error: res.error ?? "unknown",
@@ -162,15 +176,14 @@ export function SchedulePreviewCard({
         trustMode: editTrust,
       });
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "Failed to start routine");
+      setLocalError(
+        err instanceof Error ? err.message : t("Failed to start routine")
+      );
     }
   };
 
   const handleConfirmRef = useRef(handleConfirm);
   handleConfirmRef.current = handleConfirm;
-
-
-
 
   const [editing, setEditing] = useState(false);
 
@@ -183,7 +196,7 @@ export function SchedulePreviewCard({
       <TaskExecutionProgress
         header={SCHEDULE_HEADER}
         title={editName || schedule?.name}
-        message="Starting routine…"
+        message={t("Starting routine…")}
       />
     );
   }
@@ -218,18 +231,19 @@ export function SchedulePreviewCard({
     );
   }
 
-  const isOnce = schedule?.kind === "ONE_SHOT" || schedule?.scheduleSpec?.type === "once";
+  const isOnce =
+    schedule?.kind === "ONE_SHOT" || schedule?.scheduleSpec?.type === "once";
 
   const cadenceLabel = isOnce
     ? editRunAt
-      ? new Date(editRunAt).toLocaleString(undefined, {
+      ? new Date(editRunAt).toLocaleString(getIntlLocale(), {
           weekday: "short",
           month: "short",
           day: "numeric",
           hour: "numeric",
           minute: "2-digit",
         })
-      : "Pick a time"
+      : t("Pick a time")
     : editCadenceId === "custom"
       ? formatScheduleSpec(schedule?.scheduleSpec, schedule?.timezone)
       : humanizeCron(
@@ -241,31 +255,33 @@ export function SchedulePreviewCard({
     <ApprovalCard
       header={{
         ...SCHEDULE_HEADER,
-        target: schedule?.kind === "RECURRING" ? "Recurring" : "One-shot",
+        target: schedule?.kind === "RECURRING" ? t("Recurring") : t("One-shot"),
       }}
       pendingId={data.pendingId}
-      title={editName.trim() || "Untitled routine"}
-      description={[cadenceLabel, schedule?.timezone].filter(Boolean).join(" · ")}
+      title={editName.trim() || t("Untitled routine")}
+      description={[cadenceLabel, schedule?.timezone]
+        .filter(Boolean)
+        .join(" · ")}
       editing={editing}
       onToggleEdit={() => setEditing((current) => !current)}
       error={error}
-      approveLabel="Start routine"
+      approveLabel={t("Start routine")}
       approveDisabled={state !== "pending" || !data.pendingId}
       busy={state !== "pending"}
       onApprove={() => void handleConfirm(true)}
       onCancel={() => void handleConfirm(false)}
       editor={
         <ChatFieldGrid>
-          <ChatField label="Name" full>
+          <ChatField label={t("Name")} full>
             <Input
               value={editName}
               onChange={(event) => setEditName(event.target.value)}
-              placeholder="Routine name"
+              placeholder={t("Routine name")}
               className={chatInputClass}
             />
           </ChatField>
           {isOnce ? (
-            <ChatField label="When">
+            <ChatField label={t("When")}>
               <Input
                 type="datetime-local"
                 value={editRunAt}
@@ -274,7 +290,7 @@ export function SchedulePreviewCard({
               />
             </ChatField>
           ) : (
-            <ChatField label="Cadence">
+            <ChatField label={t("Cadence")}>
               <Select
                 value={editCadenceId}
                 onValueChange={(value) => {
@@ -291,13 +307,16 @@ export function SchedulePreviewCard({
                     </SelectItem>
                   ))}
                   <SelectItem value="custom">
-                    {formatScheduleSpec(schedule?.scheduleSpec, schedule?.timezone)}
+                    {formatScheduleSpec(
+                      schedule?.scheduleSpec,
+                      schedule?.timezone
+                    )}
                   </SelectItem>
                 </SelectContent>
               </Select>
             </ChatField>
           )}
-          <ChatField label="Trust">
+          <ChatField label={t("Trust")}>
             <Select
               value={editTrust}
               onValueChange={(value) => {
@@ -322,7 +341,7 @@ export function SchedulePreviewCard({
               </SelectContent>
             </Select>
           </ChatField>
-          <ChatField label="Prompt" full>
+          <ChatField label={t("Prompt")} full>
             <Textarea
               value={editPrompt}
               onChange={(event) => setEditPrompt(event.target.value)}
@@ -333,13 +352,20 @@ export function SchedulePreviewCard({
       }
     >
       {!editing && editPrompt.trim() ? (
-        <p className="mt-2 line-clamp-3 text-small leading-5 text-muted-foreground">
+        <p
+          dir="auto"
+          className="mt-2 line-clamp-3 text-small leading-5 text-muted-foreground"
+        >
           {editPrompt.trim()}
         </p>
       ) : null}
       <PropList>
         <PropChip>{formatTrustMode(editTrust)}</PropChip>
-        <PropChip>Delivery: {formatScheduleDelivery(schedule?.delivery)}</PropChip>
+        <PropChip>
+          {t("Delivery: {delivery}", {
+            delivery: formatScheduleDelivery(schedule?.delivery),
+          })}
+        </PropChip>
       </PropList>
     </ApprovalCard>
   );

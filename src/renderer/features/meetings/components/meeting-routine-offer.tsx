@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
@@ -51,7 +52,7 @@ export function MeetingRoutineOffer({
         />
       ) : preview.status === "running" ? (
         <p className="mt-3 text-meta text-muted-foreground">
-          Reading last notes and open work…
+          {t("Reading last notes and open work…")}
         </p>
       ) : null}
 
@@ -76,7 +77,7 @@ export function MeetingRoutineOffer({
               )
             }
           >
-            Draft a follow-up
+            {t("Draft a follow-up")}
           </Button>
         ) : null}
       </div>

@@ -2,6 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { ArrowDown01Icon, ArrowUp01Icon } from "@hugeicons/core-free-icons";
 import type { ExternalTask, NormalizedTaskStatus } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
+import { TASK_STATUS_LABELS } from "@renderer/features/tasks/lib/task-labels";
 import { ExternalTaskCard } from "./external-task-card";
 
 const STATUS_ORDER: NormalizedTaskStatus[] = [
@@ -17,12 +18,24 @@ const STATUS_GROUP_CONFIG: Record<
   NormalizedTaskStatus,
   { label: string; dotColor: string }
 > = {
-  IN_PROGRESS: { label: "In progress", dotColor: "bg-[var(--tone-sand)]" },
-  IN_REVIEW: { label: "In review", dotColor: "bg-[var(--tone-lilac)]" },
-  TODO: { label: "To do", dotColor: "bg-[var(--tone-sky)]" },
-  BACKLOG: { label: "Backlog", dotColor: "bg-muted-foreground/60" },
-  DONE: { label: "Done", dotColor: "bg-[var(--tone-mint)]" },
-  CANCELLED: { label: "Cancelled", dotColor: "bg-[var(--tone-rose)]" },
+  IN_PROGRESS: {
+    label: TASK_STATUS_LABELS.IN_PROGRESS,
+    dotColor: "bg-[var(--tone-sand)]",
+  },
+  IN_REVIEW: {
+    label: TASK_STATUS_LABELS.IN_REVIEW,
+    dotColor: "bg-[var(--tone-lilac)]",
+  },
+  TODO: { label: TASK_STATUS_LABELS.TODO, dotColor: "bg-[var(--tone-sky)]" },
+  BACKLOG: {
+    label: TASK_STATUS_LABELS.BACKLOG,
+    dotColor: "bg-muted-foreground/60",
+  },
+  DONE: { label: TASK_STATUS_LABELS.DONE, dotColor: "bg-[var(--tone-mint)]" },
+  CANCELLED: {
+    label: TASK_STATUS_LABELS.CANCELLED,
+    dotColor: "bg-[var(--tone-rose)]",
+  },
 };
 
 interface GroupedTaskListProps {
@@ -83,7 +96,7 @@ export function GroupedTaskList({
               <HugeiconsIcon
                 icon={isCollapsed ? ArrowDown01Icon : ArrowUp01Icon}
                 size={12}
-                className="ml-auto text-muted-foreground transition-colors group-hover:text-foreground"
+                className="ms-auto text-muted-foreground transition-colors group-hover:text-foreground"
               />
             </button>
             {!isCollapsed ? (

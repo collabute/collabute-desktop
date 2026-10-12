@@ -12,6 +12,7 @@ import type { StorageService } from "./storage";
 import { shouldSyncDeviceTimezone } from "../lib/should-sync-device-timezone";
 import { timerRegistry } from "../utils/timer-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
+import { tMain } from "../i18n";
 
 const DEFAULT_PROTOCOL_SCHEME = "collabute";
 const DEFAULT_AUTH_CLIENT = "desktop";
@@ -128,7 +129,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
   // persisted, leaving a spent token on disk that fails on next launch.
   private destroyed = false;
 
-  constructor(storageService: StorageService, options: AuthServiceOptions = {}) {
+  constructor(
+    storageService: StorageService,
+    options: AuthServiceOptions = {}
+  ) {
     super();
     this.storageService = storageService;
     this.config = {
@@ -772,7 +776,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     return this.storageService.listAccounts();
   }
 
-  switchAccount(userId: string): { success: boolean; error?: "unknown_account" } {
+  switchAccount(userId: string): {
+    success: boolean;
+    error?: "unknown_account";
+  } {
     if (this.storageService.getActiveAccountId() === userId) {
       return { success: true };
     }
@@ -819,7 +826,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       return {
         eligible: false,
         code: "CAPTURE_REAUTH_REQUIRED",
-        message: "Sign in again to continue with meeting capture.",
+        message: tMain("Sign in again to continue with meeting capture."),
         reason: this.captureAuthReadiness.reason,
       };
     }
@@ -827,7 +834,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
     return {
       eligible: false,
       code: "CAPTURE_AUTH_UNTRUSTED",
-      message: "Sign in again to verify this desktop for meeting capture.",
+      message: tMain(
+        "Sign in again to verify this desktop for meeting capture."
+      ),
     };
   }
 
@@ -908,7 +917,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
     if (this.isAuthenticated()) {
       const tokens = this.storageService.getTokens();
       if (tokens?.refreshToken && isTokenExpired(tokens.expiresAt)) {
-        console.log("[Auth] initialize: access token expired, refreshing first");
+        console.log(
+          "[Auth] initialize: access token expired, refreshing first"
+        );
         const refreshed = await this.refreshWithToken(tokens.refreshToken);
         if (refreshed) {
           this.startRefreshTimer();
@@ -1145,9 +1156,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       });
 
       if (!response.ok) {
-        console.warn(
-          `[Auth] Logout endpoint returned HTTP ${response.status}`
-        );
+        console.warn(`[Auth] Logout endpoint returned HTTP ${response.status}`);
       }
     } catch (error) {
       console.warn(
@@ -1220,10 +1229,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
   async waitForPendingRefresh(timeoutMs: number): Promise<void> {
     const pending = this.refreshPromise;
     if (!pending) return;
-    await Promise.race([
-      pending.catch(() => undefined),
-      sleep(timeoutMs),
-    ]);
+    await Promise.race([pending.catch(() => undefined), sleep(timeoutMs)]);
   }
 
   destroy(): void {

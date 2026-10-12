@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { SlidersHorizontalIcon } from "@hugeicons/core-free-icons";
 import type { RefObject } from "react";
@@ -47,23 +48,23 @@ interface ActiveFilterPillsProps {
 }
 
 const SORT_OPTIONS: { value: MeetingSortOption; label: string }[] = [
-  { value: "smart", label: "Smart" },
-  { value: "newest", label: "Newest" },
-  { value: "oldest", label: "Oldest" },
+  { value: "smart", label: t("Smart") },
+  { value: "newest", label: t("Newest") },
+  { value: "oldest", label: t("Oldest") },
 ];
 
 const DATE_OPTIONS: { value: MeetingDateFilter; label: string }[] = [
-  { value: "all", label: "All dates" },
-  { value: "today", label: "Today" },
-  { value: "last_7_days", label: "Last 7 days" },
-  { value: "last_30_days", label: "Last 30 days" },
-  { value: "upcoming", label: "Upcoming only" },
+  { value: "all", label: t("All dates") },
+  { value: "today", label: t("Today") },
+  { value: "last_7_days", label: t("Last 7 days") },
+  { value: "last_30_days", label: t("Last 30 days") },
+  { value: "upcoming", label: t("Upcoming only") },
 ];
 
 const TASK_OPTIONS: { value: MeetingTaskFilter; label: string }[] = [
-  { value: "all", label: "All meetings" },
-  { value: "with_tasks", label: "With tasks" },
-  { value: "without_tasks", label: "Without tasks" },
+  { value: "all", label: t("All meetings") },
+  { value: "with_tasks", label: t("With tasks") },
+  { value: "without_tasks", label: t("Without tasks") },
 ];
 
 function toggleInList(values: string[], value: string): string[] {
@@ -104,10 +105,10 @@ export function MeetingsListControls({
           })
         }
         className={chipClassName(isTodayActive ? "active" : "idle")}
-        aria-label="Filter meetings for today"
+        aria-label={t("Filter meetings for today")}
         aria-pressed={isTodayActive}
       >
-        Today
+        {t("Today")}
       </button>
 
       <button
@@ -119,10 +120,10 @@ export function MeetingsListControls({
           })
         }
         className={chipClassName(isWithTasksActive ? "active" : "idle")}
-        aria-label="Filter meetings with tasks"
+        aria-label={t("Filter meetings with tasks")}
         aria-pressed={isWithTasksActive}
       >
-        With tasks
+        {t("With tasks")}
       </button>
 
       <Select
@@ -130,14 +131,14 @@ export function MeetingsListControls({
         onValueChange={(value) => onSortChange(value as MeetingSortOption)}
       >
         <SelectTrigger
-          aria-label="Sort meetings"
+          aria-label={t("Sort meetings")}
           className={chipClassName(
             "idle",
-            "w-auto justify-start gap-1.5 bg-transparent py-0 pr-2.5 text-foreground"
+            "w-auto justify-start gap-1.5 bg-transparent py-0 pe-2.5 text-foreground"
           )}
         >
-          <span className="text-muted-foreground">Sort</span>
-          <SelectValue placeholder="Smart" />
+          <span className="text-muted-foreground">{t("Sort")}</span>
+          <SelectValue placeholder={t("Smart")} />
         </SelectTrigger>
         <SelectContent align="start">
           {SORT_OPTIONS.map((option) => (
@@ -152,13 +153,13 @@ export function MeetingsListControls({
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label="Meeting filters"
+            aria-label={t("Meeting filters")}
             className={chipClassName(
               activeFilterCount > 0 ? "engaged" : "idle"
             )}
           >
             <HugeiconsIcon icon={SlidersHorizontalIcon} size={13} />
-            Filters
+            {t("Filters")}
             {activeFilterCount > 0 && <ChipCount count={activeFilterCount} />}
           </button>
         </PopoverTrigger>
@@ -166,7 +167,7 @@ export function MeetingsListControls({
           <div className="space-y-4">
             <section className="grid grid-cols-2 gap-2.5">
               <div>
-                <p className="text-eyebrow mb-2">Date</p>
+                <p className="text-eyebrow mb-2">{t("Date")}</p>
                 <Select
                   value={filters.date}
                   onValueChange={(value) =>
@@ -176,7 +177,7 @@ export function MeetingsListControls({
                     })
                   }
                 >
-                  <SelectTrigger aria-label="Date filter">
+                  <SelectTrigger aria-label={t("Date filter")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent align="start">
@@ -190,7 +191,7 @@ export function MeetingsListControls({
               </div>
 
               <div>
-                <p className="text-eyebrow mb-2">Tasks</p>
+                <p className="text-eyebrow mb-2">{t("Tasks")}</p>
                 <Select
                   value={filters.task}
                   onValueChange={(value) =>
@@ -200,7 +201,7 @@ export function MeetingsListControls({
                     })
                   }
                 >
-                  <SelectTrigger aria-label="Task presence filter">
+                  <SelectTrigger aria-label={t("Task presence filter")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent align="start">
@@ -215,11 +216,11 @@ export function MeetingsListControls({
             </section>
 
             <section>
-              <p className="text-eyebrow mb-1.5">Labels</p>
+              <p className="text-eyebrow mb-1.5">{t("Labels")}</p>
               <div className="max-h-32 space-y-0.5 overflow-y-auto">
                 {labelOptions.length === 0 ? (
                   <p className="px-2 py-1 text-xs text-muted-foreground">
-                    No labels yet
+                    {t("No labels yet")}
                   </p>
                 ) : (
                   labelOptions.map((option) => (
@@ -242,11 +243,11 @@ export function MeetingsListControls({
             </section>
 
             <section>
-              <p className="text-eyebrow mb-1.5">People</p>
+              <p className="text-eyebrow mb-1.5">{t("People")}</p>
               <div className="max-h-32 space-y-0.5 overflow-y-auto">
                 {participantOptions.length === 0 ? (
                   <p className="px-2 py-1 text-xs text-muted-foreground">
-                    No people yet
+                    {t("No people yet")}
                   </p>
                 ) : (
                   participantOptions.map((option) => (
@@ -277,10 +278,10 @@ export function MeetingsListControls({
       <ToolbarSearchField
         value={localSearch}
         onChange={onLocalSearchChange}
-        placeholder="Search meetings"
-        ariaLabel="Search meetings by keyword"
+        placeholder={t("Search meetings")}
+        ariaLabel={t("Search meetings by keyword")}
         inputRef={searchInputRef}
-        className="ml-auto w-full @[720px]/page:w-[260px]"
+        className="ms-auto w-full @[720px]/page:w-[260px]"
       />
     </div>
   );

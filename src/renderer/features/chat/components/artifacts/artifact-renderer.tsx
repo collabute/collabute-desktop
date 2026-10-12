@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type {
   Artifact,
   MeetingSummaryArtifactData,
@@ -227,7 +228,9 @@ function getExecutedBulkCount(value: unknown, fallback: number): number {
   return fallback;
 }
 
-function getExecutedProviderType(data: Record<string, unknown>): string | undefined {
+function getExecutedProviderType(
+  data: Record<string, unknown>
+): string | undefined {
   return typeof data.providerType === "string" ? data.providerType : undefined;
 }
 
@@ -287,9 +290,12 @@ export function ArtifactRenderer({
   if (artifact.status === "error") {
     return (
       <ActionStateCard
-        header={{ icon: AlertCircleIcon, verb: getToolLabel(artifact.toolName, "error") }}
+        header={{
+          icon: AlertCircleIcon,
+          verb: getToolLabel(artifact.toolName, "error"),
+        }}
         state="failed"
-        message={artifact.error ?? "Something went wrong."}
+        message={artifact.error ?? t("Something went wrong.")}
       />
     );
   }
@@ -315,9 +321,12 @@ export function ArtifactRenderer({
     ) {
       return (
         <ActionStateCard
-          header={{ icon: AlertCircleIcon, verb: getToolLabel(artifact.toolName, "complete") }}
+          header={{
+            icon: AlertCircleIcon,
+            verb: getToolLabel(artifact.toolName, "complete"),
+          }}
           state="failed"
-          title="Action could not be completed"
+          title={t("Action could not be completed")}
           message={terminalConfirmationError}
         />
       );
@@ -341,7 +350,7 @@ export function ArtifactRenderer({
         if (!meeting || !meeting.id) {
           return (
             <p className="text-small leading-5 text-muted-foreground">
-              No meeting found.
+              {t("No meeting found.")}
             </p>
           );
         }
@@ -397,7 +406,9 @@ export function ArtifactRenderer({
                 >[0]["task"]
               }
               providerType={getExecutedProviderType(artifact.data)}
-              subtitle="Completed automatically based on your trust setting."
+              subtitle={t(
+                "Completed automatically based on your trust setting."
+              )}
             />
           );
         }
@@ -438,7 +449,9 @@ export function ArtifactRenderer({
               created={created}
               failed={failed}
               providerType={getExecutedProviderType(artifact.data)}
-              subtitle="Completed automatically based on your trust setting."
+              subtitle={t(
+                "Completed automatically based on your trust setting."
+              )}
               onRetryFailed={
                 onRetryFailed && tasks
                   ? (failedTitles) =>
@@ -608,10 +621,7 @@ export function ArtifactRenderer({
                 ? (options) =>
                     onConnectIntegration(
                       options?.provider ?? connectData.integrationType,
-                      withChosenConnectProvider(
-                        connectData,
-                        options?.provider
-                      ),
+                      withChosenConnectProvider(connectData, options?.provider),
                       { ...options, artifactId: artifact.id }
                     )
                 : undefined

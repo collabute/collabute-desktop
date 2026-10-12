@@ -10,66 +10,85 @@ import type { PermissionsService } from "./permissions";
 import type { RecordingService } from "./recording";
 import { AppleSpeechBridge } from "./apple-speech-bridge";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
+import { tMain } from "../i18n";
 
 function normalizeSpeechStartError(error: unknown): {
   message: string;
   code: string;
 } {
   const rawMessage =
-    error instanceof Error ? error.message : "Couldn't start dictation.";
+    error instanceof Error ? error.message : tMain("Couldn't start dictation.");
   const message = rawMessage.toLowerCase();
 
   if (message.includes("microphone permission")) {
     return {
-      message: "Microphone permission is required for dictation.",
+      message: tMain("Microphone permission is required for dictation."),
       code: "PERMISSION_DENIED",
     };
   }
 
-  if (message.includes("speech recognition model not found") || message.includes("MODEL_NOT_FOUND")) {
+  if (
+    message.includes("speech recognition model not found") ||
+    message.includes("MODEL_NOT_FOUND")
+  ) {
     return {
-      message: "Speech recognition model is missing. Please restart the app.",
+      message: tMain(
+        "Speech recognition model is missing. Please restart the app."
+      ),
       code: "MODEL_NOT_FOUND",
     };
   }
 
-  if (message.includes("failed to initialize speech recognition") || message.includes("INIT_FAILED")) {
+  if (
+    message.includes("failed to initialize speech recognition") ||
+    message.includes("INIT_FAILED")
+  ) {
     return {
-      message: "Could not start speech recognition. Please try again.",
+      message: tMain("Could not start speech recognition. Please try again."),
       code: "INIT_FAILED",
     };
   }
 
-  if (message.includes("microphone is not available") || message.includes("MICROPHONE_UNAVAILABLE")) {
+  if (
+    message.includes("microphone is not available") ||
+    message.includes("MICROPHONE_UNAVAILABLE")
+  ) {
     return {
-      message: "No microphone detected. Please connect a microphone and try again.",
+      message: tMain(
+        "No microphone detected. Please connect a microphone and try again."
+      ),
       code: "MICROPHONE_UNAVAILABLE",
     };
   }
 
   if (message.includes("speech recognition permission")) {
     return {
-      message: "Speech recognition permission is required for dictation.",
+      message: tMain(
+        "Speech recognition permission is required for dictation."
+      ),
       code: "SPEECH_PERMISSION_DENIED",
     };
   }
 
-  if (message.includes("unsupported locale") || message.includes("language not supported")) {
+  if (
+    message.includes("unsupported locale") ||
+    message.includes("language not supported")
+  ) {
     return {
-      message: "Dictation is unavailable for the current language.",
+      message: tMain("Dictation is unavailable for the current language."),
       code: "UNSUPPORTED_LOCALE",
     };
   }
 
   if (message.includes("siri and dictation are disabled")) {
     return {
-      message: "Dictation is unavailable on this Mac.",
+      message: tMain("Dictation is unavailable on this Mac."),
       code: "DICTATION_DISABLED",
     };
   }
 
   return {
-    message: "Could not start dictation. Please try again.",
+    message: tMain("Could not start dictation. Please try again."),
     code: "START_FAILED",
   };
 }
@@ -111,7 +130,10 @@ export class SpeechInputService {
     void this.getOrCreateBridge()
       .warmup()
       .catch((error) => {
-        console.warn("[SpeechInputService] Failed to prewarm dictation helper:", error);
+        console.warn(
+          "[SpeechInputService] Failed to prewarm dictation helper:",
+          error
+        );
         this.resetBridge();
       });
   }
@@ -254,7 +276,10 @@ export class SpeechInputService {
     bridge.on("transcript", (event) => {
       const sessionId = this.state.sessionId;
       if (!sessionId) {
-        console.warn("[SpeechInputService] Dropping transcript without session", event);
+        console.warn(
+          "[SpeechInputService] Dropping transcript without session",
+          event
+        );
         return;
       }
 
@@ -285,7 +310,9 @@ export class SpeechInputService {
     bridge.on("status", (status) => {
       console.log("[SpeechInputService] Native status", status);
       if (status.status === "error") {
-        const normalized = normalizeSpeechStartError(status.error || "Dictation failed.");
+        const normalized = normalizeSpeechStartError(
+          status.error || "Dictation failed."
+        );
         this.handleRuntimeError(normalized.message);
       }
     });
@@ -332,7 +359,10 @@ export class SpeechInputService {
   ): void {
     this.state = { ...this.state, ...partial };
     if (broadcastImmediately) {
-      ipcBroadcaster.broadcast(IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED, this.state);
+      ipcBroadcaster.broadcast(
+        IPC_CHANNELS.SPEECH_INPUT_STATE_CHANGED,
+        this.state
+      );
       return;
     }
 
