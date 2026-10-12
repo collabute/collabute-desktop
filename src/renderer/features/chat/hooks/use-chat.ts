@@ -79,7 +79,7 @@ import { buildChatRequestHistory } from "@renderer/features/chat/lib/chat-histor
 import {
   buildLoadedHomeChatMessages,
   buildPersistableHomeChatMessages,
-  buildPastedTextDisplayParts,
+  buildUserDisplayParts,
 } from "@renderer/features/chat/lib/home-chat-persistence";
 import {
   createCoalescedHomeSessionSync,
@@ -1038,7 +1038,10 @@ export function useChat({
         role: "user",
         content: trimmedQuestion, // Display text (without inlined files)
         parts: messageParts.length > 0 ? messageParts : undefined,
-        displayParts: buildPastedTextDisplayParts(options?.pastedTexts),
+        displayParts: buildUserDisplayParts(
+          options?.pastedTexts,
+          options?.attachedDocuments
+        ),
         integrationMentions: options?.integrationMentions,
         timestamp: Date.now(),
       };

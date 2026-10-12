@@ -35,6 +35,23 @@ export function buildPastedTextDisplayParts(
   }));
 }
 
+export function buildUserDisplayParts(
+  pastedTexts?: PastedTextContext[],
+  attachedDocuments?: Array<{ id: string; name: string }>
+): HomeChatDisplayPart[] | undefined {
+  const parts: HomeChatDisplayPart[] = [
+    ...(attachedDocuments ?? []).map(
+      ({ id, name }): HomeChatDisplayPart => ({
+        type: "attached_document",
+        documentId: id,
+        name,
+      })
+    ),
+    ...(buildPastedTextDisplayParts(pastedTexts) ?? []),
+  ];
+  return parts.length ? parts : undefined;
+}
+
 function cloneDisplayParts(
   displayParts?: HomeChatDisplayPart[]
 ): HomeChatDisplayPart[] | undefined {

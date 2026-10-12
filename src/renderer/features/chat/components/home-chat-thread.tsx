@@ -8,6 +8,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { memo, useCallback, useMemo } from "react";
 import type {
+  HomeChatAttachedDocumentDisplayPart,
   HomeChatPastedTextDisplayPart,
   LinearTeamMember,
 } from "@shared/types";
@@ -305,6 +306,29 @@ function ChatFileAttachment({
   );
 }
 
+function SentDocumentAttachment({
+  part,
+}: {
+  part: HomeChatAttachedDocumentDisplayPart;
+}) {
+  return (
+    <Attachment size="sm">
+      <AttachmentMedia variant="icon">
+        <HugeiconsIcon
+          icon={File01Icon}
+          size={16}
+          weight="fill"
+          className="text-muted-foreground"
+        />
+      </AttachmentMedia>
+      <AttachmentContent>
+        <AttachmentTitle dir="auto">{part.name}</AttachmentTitle>
+        <AttachmentDescription>{t("Saved to Documents")}</AttachmentDescription>
+      </AttachmentContent>
+    </Attachment>
+  );
+}
+
 function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
   return (
     <details className="group w-full min-w-[15rem] max-w-[30rem] overflow-hidden rounded-xl border border-border bg-card/70">
@@ -412,6 +436,14 @@ const HomeChatBubble = memo(
         ) ?? [],
       [message.displayParts]
     );
+    const documentParts = useMemo(
+      () =>
+        message.displayParts?.filter(
+          (part): part is HomeChatAttachedDocumentDisplayPart =>
+            part.type === "attached_document"
+        ) ?? [],
+      [message.displayParts]
+    );
 
     if (message.role === "user") {
       return (
@@ -432,11 +464,17 @@ const HomeChatBubble = memo(
               ) : null}
               <BubbleContent surface="user" className="self-end">
                 <div className="flex flex-col gap-1.5">
-                  {fileParts.length > 0 ? (
+                  {fileParts.length > 0 || documentParts.length > 0 ? (
                     <AttachmentGroup className="flex-wrap">
                       {fileParts.map((part, index) => (
                         <ChatFileAttachment
                           key={`${part.url}-${index}`}
+                          part={part}
+                        />
+                      ))}
+                      {documentParts.map((part) => (
+                        <SentDocumentAttachment
+                          key={part.documentId}
                           part={part}
                         />
                       ))}

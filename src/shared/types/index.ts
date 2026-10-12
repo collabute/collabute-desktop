@@ -1237,6 +1237,13 @@ export interface HomeChatPastedTextDisplayPart {
   text: string;
 }
 
+/** A saved document the user attached to their message from Documents. */
+export interface HomeChatAttachedDocumentDisplayPart {
+  type: "attached_document";
+  documentId: string;
+  name: string;
+}
+
 export type HomeChatAssistantConfirmationArtifactType =
   | "company_brain_preview"
   | "task_preview"
@@ -1298,6 +1305,7 @@ export interface HomeChatGeneratedArtifactDisplayPart {
  */
 export type HomeChatDisplayPart =
   | HomeChatPastedTextDisplayPart
+  | HomeChatAttachedDocumentDisplayPart
   | HomeChatAssistantConfirmationDisplayPart
   | HomeChatAssistantConfirmationReceiptDisplayPart
   | HomeChatFollowUpSuggestionsDisplayPart

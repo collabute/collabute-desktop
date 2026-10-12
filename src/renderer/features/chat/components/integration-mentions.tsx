@@ -32,6 +32,8 @@ import type { PastedTextContext } from "@renderer/features/chat/lib/pasted-text"
 
 export interface ChatSendOptions {
   documentContext?: import("@shared/types/documents").DocumentContext;
+  /** Shown on the sent bubble; the server resolves contents from documentContext. */
+  attachedDocuments?: Array<{ id: string; name: string }>;
   integrationMentions?: IntegrationMention[];
   providerContext?: ChatProviderContext;
   assistantHint?: string;
