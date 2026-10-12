@@ -639,6 +639,9 @@ export function useChat({
       }
       const eventSessionId = event.sessionId!;
       armStreamWatchdog(eventSessionId);
+      // Main sends keepalives while a browser tool call (e.g. a fill review)
+      // waits on the user; they only hold the stall watchdog.
+      if (event.type === "keepalive") return;
 
       if (event.type === "conversation_id") {
         const contextKey =

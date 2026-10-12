@@ -12,6 +12,8 @@ interface MainContentHeaderProps {
   pageIcon?: React.ReactNode;
   onBack?: () => void;
   onOpenShortcuts?: () => void;
+  /** Page-specific controls, left of the shortcuts button. */
+  actions?: React.ReactNode;
 }
 
 function LiveWaveform() {
@@ -38,6 +40,7 @@ export function MainContentHeader({
   pageIcon,
   onBack,
   onOpenShortcuts,
+  actions,
 }: MainContentHeaderProps) {
   const isRecording = recording?.status === "recording";
   const recordingDuration = formatRecordingDuration(
@@ -73,6 +76,7 @@ export function MainContentHeader({
         className="flex items-center gap-2 pr-3 no-drag relative"
         style={{ overflow: "visible" }}
       >
+        {actions}
         {onOpenShortcuts && (
           <button
             type="button"

@@ -50,6 +50,11 @@ import {
   lastUserMessageContent,
   mergeSkippedIntegrations,
 } from "@renderer/features/chat/lib/connect-prompt-continue";
+import {
+  BrowserSplitView,
+  FillThisPageChip,
+  useFillThisPageAvailable,
+} from "@renderer/features/browser";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
@@ -682,100 +687,109 @@ export const HomeViewMinimal = memo(
     // Recording start navigates to the live transcript as soon as meetingId
     // arrives; keep home interactive (no full-screen starting spinner).
     const threadOpen = messages.length > 0;
+    const fillThisPageAvailable = useFillThisPageAvailable();
     const composerTopContent =
       pendingChatActions.length > 0 ? (
         <ChatPendingBar actions={pendingChatActions} />
-      ) : threadOpen ? (
+      ) : (
         <FollowUpChips
-          suggestions={followUpSuggestions}
+          suggestions={threadOpen ? followUpSuggestions : []}
           onSelect={(text) => onSendMessage(text)}
+          leading={
+            fillThisPageAvailable && !isLoading ? (
+              <FillThisPageChip onSelect={(text) => onSendMessage(text)} />
+            ) : null
+          }
         />
-      ) : null;
+      );
 
     return (
-      <div className="flex h-full flex-col bg-background">
-        {threadOpen ? (
-          <HomeChatThread
-            messages={messages}
-            isLoading={isLoading}
-            currentUserName={currentUserProfile.displayName}
-            onSuggestionClick={onSendMessage}
-            onConfirmAction={onConfirmAction}
-            onViewMeeting={onViewMeeting}
-            onViewSchedule={onViewSchedule}
-            teamMembers={teamMembers}
-            onOpenSettings={onOpenSettings}
-            onConnectIntegration={handleConnectIntegrationFromChat}
-            onSkipConnect={handleSkipConnectFromChat}
-            onDisambiguationSelect={
-              onSubmitSelection
-                ? (pendingId, optionId) => onSubmitSelection(pendingId, optionId)
-                : undefined
-            }
-          />
-        ) : (
-          <div className="flex-1 overflow-y-auto overscroll-contain">
-            <ProactiveDeck
-              deck={canLoadProactiveDeck ? proactiveDeck : null}
-              deckLoading={canLoadProactiveDeck && proactiveDeckLoading}
-              onCardOpen={handleProactiveDeckTarget}
-              onEscalateBlocker={handleEscalateBlocker}
+      <BrowserSplitView>
+        <div className="flex h-full flex-col bg-background">
+          {threadOpen ? (
+            <HomeChatThread
+              messages={messages}
+              isLoading={isLoading}
+              currentUserName={currentUserProfile.displayName}
               onSuggestionClick={onSendMessage}
-              userName={currentUserProfile.displayName}
-              meetings={briefingMeetings}
-              onMeetingOpen={handleBriefingMeetingOpen}
-              events={upcomingEvents}
-              onEventOpen={(event) => void openUpcomingMeeting(event)}
-              notice={
-                navigationError ? (
-                  <InlineNotice tone="error">{navigationError}</InlineNotice>
-                ) : null
+              onConfirmAction={onConfirmAction}
+              onViewMeeting={onViewMeeting}
+              onViewSchedule={onViewSchedule}
+              teamMembers={teamMembers}
+              onOpenSettings={onOpenSettings}
+              onConnectIntegration={handleConnectIntegrationFromChat}
+              onSkipConnect={handleSkipConnectFromChat}
+              onDisambiguationSelect={
+                onSubmitSelection
+                  ? (pendingId, optionId) =>
+                      onSubmitSelection(pendingId, optionId)
+                  : undefined
               }
             />
-          </div>
-        )}
+          ) : (
+            <div className="flex-1 overflow-y-auto overscroll-contain">
+              <ProactiveDeck
+                deck={canLoadProactiveDeck ? proactiveDeck : null}
+                deckLoading={canLoadProactiveDeck && proactiveDeckLoading}
+                onCardOpen={handleProactiveDeckTarget}
+                onEscalateBlocker={handleEscalateBlocker}
+                onSuggestionClick={onSendMessage}
+                userName={currentUserProfile.displayName}
+                meetings={briefingMeetings}
+                onMeetingOpen={handleBriefingMeetingOpen}
+                events={upcomingEvents}
+                onEventOpen={(event) => void openUpcomingMeeting(event)}
+                notice={
+                  navigationError ? (
+                    <InlineNotice tone="error">{navigationError}</InlineNotice>
+                  ) : null
+                }
+              />
+            </div>
+          )}
 
-        <EnhancedChatInput
-          draftKey={draftKey}
-          recording={recording}
-          isLoading={isLoading}
-          onSend={handleSendMessage}
-          onStopGenerating={onStopGenerating}
-          onStartRecording={handleStartRecording}
-          onStopRecording={onStopRecording}
-          contextType="home"
-          showRecording={true}
-          showAttachments={true}
-          showCommands={true}
-          showSuggestions={true}
-          placeholder="Ask anything"
-          prefillMessage={prefillMessage}
-          prefillNonce={prefillNonce}
-          onPrefillApplied={onPrefillApplied}
-          topContent={composerTopContent}
-          suppressCommandPalette={Boolean(activeChatAction)}
-          onNavigate={(path, params) => {
-            if (path === "meeting" && params?.id) {
-              onViewMeeting?.(params.id);
-            }
-          }}
-          onAction={(action, payload) => {
-            if (action === "show-suggestions") {
-              // Could navigate to suggestions view or show modal
-              return;
-            }
-            if (
-              !threadOpen &&
-              action === "open-folder" &&
-              payload &&
-              typeof payload === "object" &&
-              "name" in payload
-            ) {
-              // Could open folder by name
-            }
-          }}
-        />
-      </div>
+          <EnhancedChatInput
+            draftKey={draftKey}
+            recording={recording}
+            isLoading={isLoading}
+            onSend={handleSendMessage}
+            onStopGenerating={onStopGenerating}
+            onStartRecording={handleStartRecording}
+            onStopRecording={onStopRecording}
+            contextType="home"
+            showRecording={true}
+            showAttachments={true}
+            showCommands={true}
+            showSuggestions={true}
+            placeholder="Ask anything"
+            prefillMessage={prefillMessage}
+            prefillNonce={prefillNonce}
+            onPrefillApplied={onPrefillApplied}
+            topContent={composerTopContent}
+            suppressCommandPalette={Boolean(activeChatAction)}
+            onNavigate={(path, params) => {
+              if (path === "meeting" && params?.id) {
+                onViewMeeting?.(params.id);
+              }
+            }}
+            onAction={(action, payload) => {
+              if (action === "show-suggestions") {
+                // Could navigate to suggestions view or show modal
+                return;
+              }
+              if (
+                !threadOpen &&
+                action === "open-folder" &&
+                payload &&
+                typeof payload === "object" &&
+                "name" in payload
+              ) {
+                // Could open folder by name
+              }
+            }}
+          />
+        </div>
+      </BrowserSplitView>
     );
   },
   (prevProps, nextProps) => {

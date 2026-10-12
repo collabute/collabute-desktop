@@ -1,4 +1,8 @@
 import { registerDocumentHandlers } from "./documents";
+import { registerBrowserHandlers } from "./browser";
+import { browserService } from "../services/browser/browser-service";
+import { ClientToolExecutor } from "../services/browser/client-tool-executor";
+import { ChatToolBridge } from "../services/browser/chat-tool-bridge";
 import { readPrepReportResponse } from "./prep-report-fetch";
 import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
@@ -287,6 +291,7 @@ export function registerIpcHandlers(
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
+    browserAgentEnabled: false,
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -349,11 +354,29 @@ export function registerIpcHandlers(
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ?? DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
         dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
+        browserAgentEnabled:
+          parsed.browserAgentEnabled ?? DEFAULT_UI_PREFERENCES.browserAgentEnabled,
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
     }
   };
+
+  const isBrowserAgentEnabled = () =>
+    parseUiPreferences(storageService.getSecure(UI_PREFERENCES_KEY))
+      .browserAgentEnabled;
+  const browserToolExecutor = new ClientToolExecutor(
+    browserService,
+    isBrowserAgentEnabled
+  );
+  const chatToolBridge = new ChatToolBridge({
+    executor: browserToolExecutor,
+    service: browserService,
+    isEnabled: isBrowserAgentEnabled,
+    fetchWithAuth: createFetchWithAuthRetry(authService),
+    baseUrl: () => storageService.getResolvedApiUrl(),
+  });
+  registerBrowserHandlers(ipcHandlerRegistry, browserService, browserToolExecutor);
 
   const createMeetingCaptureClient = async (): Promise<MeetingApiClient> => {
     const token = await authService.getFreshAccessToken();
@@ -2206,11 +2229,22 @@ export function registerIpcHandlers(
         activeChatRequests.cancelSender(senderId);
       };
       sender.once("destroyed", cancelWhenDestroyed);
+      // Browser tool calls run here in main; the event still reaches the UI.
+      const clientTools = chatToolBridge.observe(
+        request.conversationId ?? sessionId,
+        controller.signal,
+        () => {
+          if (!sender.isDestroyed()) {
+            sender.send(IPC_CHANNELS.CHAT_STREAM, { type: "keepalive", sessionId });
+          }
+        }
+      );
 
       void chatClient
         .sendMessage(
-          request,
+          chatToolBridge.decorateRequest(request),
           (streamEvent: ChatStreamEvent) => {
+            clientTools.onEvent(streamEvent);
             if (sender.isDestroyed()) return;
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               ...streamEvent,
@@ -2231,6 +2265,8 @@ export function registerIpcHandlers(
           }
         })
         .finally(() => {
+          // Done, error, or abort: the server no longer waits on browser calls.
+          clientTools.end();
           sender.removeListener("destroyed", cancelWhenDestroyed);
           activeChatRequests.complete(senderId, sessionId, controller);
         });
@@ -2281,14 +2317,25 @@ export function registerIpcHandlers(
         activeChatRequests.cancelSender(senderId);
       };
       sender.once("destroyed", cancelWhenDestroyed);
+      // Browser tool calls run here in main; the event still reaches the UI.
+      const clientTools = chatToolBridge.observe(
+        request.conversationId ?? sessionId,
+        controller.signal,
+        () => {
+          if (!sender.isDestroyed()) {
+            sender.send(IPC_CHANNELS.CHAT_STREAM, { type: "keepalive", sessionId });
+          }
+        }
+      );
 
       // Pass file parts directly to the ChatClient. Startup happens in the
       // background so the renderer remains responsive before response headers.
       void chatClient
         .sendMessageWithFiles(
-          request,
+          chatToolBridge.decorateRequest(request),
           fileParts,
           (streamEvent: ChatStreamEvent) => {
+            clientTools.onEvent(streamEvent);
             if (sender.isDestroyed()) return;
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               ...streamEvent,
@@ -2309,6 +2356,8 @@ export function registerIpcHandlers(
           }
         })
         .finally(() => {
+          // Done, error, or abort: the server no longer waits on browser calls.
+          clientTools.end();
           sender.removeListener("destroyed", cancelWhenDestroyed);
           activeChatRequests.complete(senderId, sessionId, controller);
         });

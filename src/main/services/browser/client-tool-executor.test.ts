@@ -1,0 +1,279 @@
+import { describe, expect, it } from "bun:test";
+import type { BrowserState, ClientToolCall, FillReviewRequest } from "../../../shared/types/browser";
+import type { AgentPage, DescribedElement } from "./agent-page";
+import type { BrowserService } from "./browser-service";
+import { ClientToolExecutor } from "./client-tool-executor";
+
+const URL_ = "https://apply.example.com/form";
+
+const field = (ref: string, overrides: Partial<DescribedElement> = {}): DescribedElement => ({
+  ref,
+  kind: "input",
+  tag: "input",
+  inputType: "text",
+  labels: { labelFor: `Label ${ref}` },
+  value: "",
+  visible: true,
+  readOnly: false,
+  ...overrides,
+});
+
+function setup(
+  elements: DescribedElement[],
+  options: { allowed?: boolean; describeAfterReview?: (ref: string) => DescribedElement | null } = {}
+) {
+  const writes: { ref: string; value: string }[] = [];
+  const clicks: string[] = [];
+  const reviews: FillReviewRequest[] = [];
+  const approved: string[] = [];
+  const ended: string[] = [];
+  let reviewed = false;
+  const byRef = new Map(elements.map((e) => [e.ref, e]));
+  let onReview: (r: FillReviewRequest) => void = () => undefined;
+
+  const page = {
+    url: () => URL_,
+    title: () => "Form",
+    describe: async (refs: string[]) =>
+      refs.map((r) =>
+        reviewed && options.describeAfterReview ? options.describeAfterReview(r) : (byRef.get(r) ?? null)
+      ),
+    click: async (ref: string, guard?: (el: DescribedElement) => void) => {
+      const el = byRef.get(ref);
+      if (guard && el) guard(el);
+      clicks.push(ref);
+    },
+    fill: async (ref: string, value: string) => {
+      writes.push({ ref, value });
+      return value;
+    },
+    select: async (ref: string, value: string) => {
+      writes.push({ ref, value });
+      return value;
+    },
+    check: async (ref: string, checked: boolean) => {
+      writes.push({ ref, value: String(checked) });
+      return String(checked);
+    },
+    chooseRadio: async (ref: string, value: string) => {
+      writes.push({ ref, value });
+      return value;
+    },
+    markFilled: async () => undefined,
+  } as unknown as AgentPage;
+
+  const state: BrowserState = {
+    tabs: [{ tabId: "t1", url: URL_, title: "Form", loading: false, canGoBack: false, canGoForward: false }],
+    activeTabId: "t1",
+    agent: { active: false, tabId: null, action: null },
+  };
+
+  const service = {
+    hasWindow: () => true,
+    getState: () => state,
+    ensureVisible: async () => true,
+    getTab: () => ({ id: "t1" }),
+    activateTab: () => undefined,
+    getAgentPage: () => page,
+    setAgentState: () => undefined,
+    markAgentDriving: () => undefined,
+    waitForSettle: async () => undefined,
+    isWriteAllowed: () => options.allowed ?? false,
+    approveOrigin: (_c: string, origin: string) => approved.push(origin),
+    sendFillReview: (r: FillReviewRequest) => {
+      reviews.push(r);
+      queueMicrotask(() => {
+        reviewed = true;
+        onReview(r);
+      });
+      return true;
+    },
+    sendFillReviewEnded: (id: string) => ended.push(id),
+    takeBlockedAgentNavigation: () => null,
+    createTab: () => "t1",
+  } as unknown as BrowserService;
+
+  const executor = new ClientToolExecutor(service, () => true);
+  return {
+    executor,
+    writes,
+    clicks,
+    reviews,
+    approved,
+    ended,
+    respondWith: (fn: (r: FillReviewRequest) => void) => {
+      onReview = fn;
+    },
+  };
+}
+
+const call = (name: ClientToolCall["name"], args: Record<string, unknown>, timeoutMs = 30_000): ClientToolCall => ({
+  callId: `c-${Math.random()}`,
+  toolCallId: "tc",
+  name,
+  arguments: args,
+  timeoutMs,
+});
+
+describe("ClientToolExecutor policy", () => {
+  it("refuses submit-like clicks", async () => {
+    const { executor, clicks } = setup([field("e9", { kind: "button", tag: "button", labels: { text: "Submit" }, buttonType: "submit" })], { allowed: true });
+    const result = await executor.execute(call("browserClick", { ref: "e9" }), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "SUBMIT_REQUIRES_USER" } });
+    expect(clicks).toEqual([]);
+  });
+
+  it("refuses button clicks on origins the user hasn't opened or approved, but allows links", async () => {
+    const { executor, clicks } = setup([
+      field("e8", { kind: "button", tag: "button", labels: { text: "Next" }, buttonType: "button" }),
+      field("e11", { kind: "link", tag: "a", labels: { text: "Docs" }, href: "https://apply.example.com/docs" }),
+    ]);
+    const button = await executor.execute(call("browserClick", { ref: "e8" }), { conversationId: "c1" });
+    expect(button).toMatchObject({ ok: false, error: { code: "ORIGIN_NOT_ALLOWED" } });
+    const link = await executor.execute(call("browserClick", { ref: "e11" }), { conversationId: "c1" });
+    expect(link.ok).toBe(true);
+    expect(clicks).toEqual(["e11"]);
+  });
+
+  it("reviews before filling, refuses sensitive fields, and reports edits", async () => {
+    const env = setup([
+      field("e1"),
+      field("e2", { kind: "textarea", tag: "textarea" }),
+      field("e3", { inputType: "password", labels: { labelFor: "Password" } }),
+      field("e4"),
+    ]);
+    env.respondWith((r) =>
+      env.executor.respondFillReview({
+        reviewId: r.reviewId,
+        decision: "approve",
+        fields: [
+          { ref: "e1", value: "Acme", action: "fill" },
+          { ref: "e2", value: "We build rockets.", action: "fill" },
+          { ref: "e4", value: "", action: "ask" },
+        ],
+      })
+    );
+    const result = await env.executor.execute(
+      call("browserFill", {
+        fields: [
+          { ref: "e1", value: "Acme", source: "company brain" },
+          { ref: "e2", value: "We make rockets." },
+          { ref: "e3", value: "secret" },
+          { ref: "e4", value: "42" },
+          { ref: "e99", value: "x" },
+        ],
+      }, 600_000),
+      { conversationId: "c1" }
+    );
+    expect(env.reviews).toHaveLength(1);
+    expect(env.reviews[0].fields.map((f) => f.ref)).toEqual(["e1", "e2", "e4"]);
+    expect(env.reviews[0].fields[0].source).toBe("company brain");
+    expect(env.writes).toEqual([
+      { ref: "e1", value: "Acme" },
+      { ref: "e2", value: "We build rockets." },
+    ]);
+    expect(env.approved).toEqual(["https://apply.example.com"]);
+    expect(result.ok).toBe(true);
+    const fill = (result as { result: Record<string, unknown[]> }).result;
+    expect(fill.status).toBe("filled");
+    expect(fill.edited).toEqual([{ ref: "e2", label: "Label e2", proposed: "We make rockets.", final: "We build rockets." }]);
+    expect(fill.askUser).toEqual([{ ref: "e4", label: "Label e4" }]);
+    expect((fill.refused as { ref: string }[]).map((r) => r.ref).sort()).toEqual(["e3", "e99"]);
+  });
+
+  it("writes nothing when the review is declined", async () => {
+    const env = setup([field("e1")]);
+    env.respondWith((r) => env.executor.respondFillReview({ reviewId: r.reviewId, decision: "decline", fields: [] }));
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "x" }] }, 600_000), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: true, result: { status: "declined" } });
+    expect(env.writes).toEqual([]);
+    expect(env.approved).toEqual([]);
+  });
+
+  it("fails in-flight calls with STOPPED_BY_USER on stop", async () => {
+    const env = setup([field("e1")]);
+    const pending = env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "x" }] }, 600_000), { conversationId: "c1" });
+    await new Promise((r) => setTimeout(r, 10));
+    env.executor.stopAgent();
+    expect(await pending).toMatchObject({ ok: false, error: { code: "STOPPED_BY_USER" } });
+    expect(env.writes).toEqual([]);
+  });
+
+  it("stops when the chat request is aborted", async () => {
+    const env = setup([field("e1")]);
+    const controller = new AbortController();
+    const pending = env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "x" }] }, 600_000), {
+      conversationId: "c1",
+      signal: controller.signal,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    controller.abort();
+    expect(await pending).toMatchObject({ ok: false, error: { code: "STOPPED_BY_USER" } });
+  });
+
+  it("refuses a field that changed between review and typing", async () => {
+    const env = setup([field("e1")], {
+      describeAfterReview: (ref) => field(ref, { kind: "button", tag: "button", labels: { text: "Submit" } }),
+    });
+    env.respondWith((r) =>
+      env.executor.respondFillReview({ reviewId: r.reviewId, decision: "approve", fields: [{ ref: "e1", value: "x", action: "fill" }] })
+    );
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "x" }] }, 600_000), { conversationId: "c1" });
+    expect(env.writes).toEqual([]);
+    expect((result as { result: { refused: { reason: string }[] } }).result.refused[0].reason).toMatch(/changed since review|Not a fillable/);
+  });
+
+  it("re-labelled fields are refused even when the kind matches", async () => {
+    const env = setup([field("e1", { labels: { labelFor: "Company name" } })], {
+      describeAfterReview: (ref) => field(ref, { labels: { labelFor: "Bank routing details" } }),
+    });
+    env.respondWith((r) =>
+      env.executor.respondFillReview({ reviewId: r.reviewId, decision: "approve", fields: [{ ref: "e1", value: "Acme", action: "fill" }] })
+    );
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "Acme" }] }, 600_000), { conversationId: "c1" });
+    expect(env.writes).toEqual([]);
+    expect((result as { result: { refused: { reason: string }[] } }).result.refused[0].reason).toMatch(/Sensitive|changed since review/);
+  });
+
+  it("does not mark normalized checkbox answers as edited, and clears the review", async () => {
+    const env = setup([field("e7", { kind: "checkbox", checked: false, labels: { labelWrap: "I agree" } })]);
+    env.respondWith((r) =>
+      env.executor.respondFillReview({ reviewId: r.reviewId, decision: "approve", fields: [{ ref: "e7", value: "true", action: "fill" }] })
+    );
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e7", value: "yes" }] }, 600_000), { conversationId: "c1" });
+    const fill = (result as { result: { edited: unknown[]; filled: unknown[] } }).result;
+    expect(fill.filled).toHaveLength(1);
+    expect(fill.edited).toEqual([]);
+    expect(env.ended).toEqual([env.reviews[0].reviewId]);
+  });
+
+  it("keeps the agent off local and private networks", async () => {
+    const env = setup([
+      field("e11", { kind: "link", tag: "a", labels: { text: "Admin" }, href: "http://192.168.1.1/admin" }),
+    ]);
+    for (const url of ["http://localhost:3000", "http://10.0.0.5", "printer.local"]) {
+      expect(await env.executor.execute(call("browserOpen", { url }, 45_000), { conversationId: "c1" })).toMatchObject({
+        ok: false,
+        error: { code: "NAVIGATION_FAILED" },
+      });
+    }
+    expect(await env.executor.execute(call("browserClick", { ref: "e11" }), { conversationId: "c1" })).toMatchObject({
+      ok: false,
+      error: { code: "NAVIGATION_FAILED" },
+    });
+    expect(env.clicks).toEqual([]);
+  });
+
+  it("returns BROWSER_DISABLED when the preference is off", async () => {
+    const env = setup([]);
+    const disabled = new ClientToolExecutor(
+      { hasWindow: () => true } as unknown as BrowserService,
+      () => false
+    );
+    expect(await disabled.execute(call("browserListTabs", {}), { conversationId: "c1" })).toMatchObject({
+      ok: false,
+      error: { code: "BROWSER_DISABLED" },
+    });
+    expect(env.writes).toEqual([]);
+  });
+});

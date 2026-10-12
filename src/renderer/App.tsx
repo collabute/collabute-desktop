@@ -48,6 +48,10 @@ import type {
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
+import {
+  BrowserToggleButton,
+  startFillReviewSync,
+} from "@renderer/features/browser";
 import type {
   PendingHomeChatSend,
   RedirectHomeChatContext,
@@ -270,6 +274,9 @@ export function App() {
   const queryClient = useQueryClient();
   const { providerType: activeProviderType } = useActiveTaskProvider();
   const { data: integrationsStatus } = useIntegrationsStatus();
+
+  // Fill reviews can arrive before the browser pane mounts.
+  useEffect(startFillReviewSync, []);
 
   // Track app-level performance
   useEffect(() => {
@@ -2883,6 +2890,11 @@ export function App() {
               pageIcon={pageHeader.icon}
               onBack={pageHeader.onBack}
               onOpenShortcuts={() => setShortcutsOpen(true)}
+              actions={
+                activeView === "home" && !selectedFolder ? (
+                  <BrowserToggleButton />
+                ) : undefined
+              }
             />
             {recordingError ? (
               <div className="border-b border-border bg-background px-3 py-2">

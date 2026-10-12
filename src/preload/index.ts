@@ -3,6 +3,11 @@ import { parseDictationHistory } from "../shared/dictation-history";
 import { parseDictationAllowance } from "../shared/dictation-allowance";
 import { IPC_CHANNELS } from "../shared/types";
 import type {
+  BrowserAPI,
+  BrowserState,
+  FillReviewRequest,
+} from "../shared/types/browser";
+import type {
   PermissionType,
   PermissionState,
   PermissionStatus,
@@ -648,6 +653,43 @@ const collabuteAPI = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.QA_STREAM, handler);
     },
   },
+
+  browser: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_GET_STATE),
+    onState: (callback) => {
+      const handler = (_: Electron.IpcRendererEvent, state: BrowserState) => callback(state);
+      ipcRenderer.on(IPC_CHANNELS.BROWSER_STATE, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_STATE, handler);
+    },
+    onRevealRequest: (callback) => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC_CHANNELS.BROWSER_REVEAL_REQUEST, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_REVEAL_REQUEST, handler);
+    },
+    setBounds: (bounds) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_SET_BOUNDS, bounds),
+    navigate: (url, tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_NAVIGATE, url, tabId),
+    newTab: (url) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_NEW_TAB, url),
+    closeTab: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_CLOSE_TAB, tabId),
+    activateTab: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_ACTIVATE_TAB, tabId),
+    back: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_BACK, tabId),
+    forward: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_FORWARD, tabId),
+    reload: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_RELOAD, tabId),
+    stopAgent: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_STOP_AGENT),
+    onFillReview: (callback) => {
+      const handler = (_: Electron.IpcRendererEvent, request: FillReviewRequest) => callback(request);
+      ipcRenderer.on(IPC_CHANNELS.BROWSER_FILL_REVIEW, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_FILL_REVIEW, handler);
+    },
+    respondFillReview: (response) =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_RESPOND_FILL_REVIEW, response),
+    getPendingFillReviews: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_GET_PENDING_FILL_REVIEWS),
+    onFillReviewEnded: (callback) => {
+      const handler = (_: Electron.IpcRendererEvent, reviewId: string) => callback(reviewId);
+      ipcRenderer.on(IPC_CHANNELS.BROWSER_FILL_REVIEW_ENDED, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_FILL_REVIEW_ENDED, handler);
+    },
+  } satisfies BrowserAPI,
 
   documents: {
     capabilities: () => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_CAPABILITIES),

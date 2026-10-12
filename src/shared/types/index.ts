@@ -1134,7 +1134,11 @@ export type ChatStreamEventType =
   | "step"
   | "retrieval_summary"
   | "conversation_id"
-  | "follow_up_suggestions";
+  | "follow_up_suggestions"
+  | "client_tool_call"
+  // Sent by the main process (not the server) while a client tool call such
+  // as a fill review is in flight, so the renderer's stall watchdog holds.
+  | "keepalive";
 
 export interface ToolCallInfo {
   id: string;
@@ -1164,6 +1168,9 @@ export interface ChatStreamEvent {
   step?: StreamStepInfo;
   retrievalSummary?: RetrievalSummaryPayload;
   suggestions?: string[];
+  // Set on "client_tool_call": the server wants the desktop to run a tool.
+  // The main process runs it and posts the result; the renderer may show status.
+  clientToolCall?: import("./browser").ClientToolCall;
 }
 
 export type IntegrationMentionProvider =
@@ -1206,6 +1213,8 @@ export interface ChatRequest {
     optionId: string;
   };
   retrieval: RetrievalConfig;
+  // Set by the main process (not the renderer) when browserAgentEnabled is on.
+  clientCapabilities?: import("./browser").ClientCapabilities;
 }
 
 export interface HomeChatSessionSummary {
@@ -1370,6 +1379,24 @@ export type TaskListChatStreamEvent = ChatStreamEvent;
 export type TaskListChatMessage = TaskChatMessage;
 
 export const IPC_CHANNELS = {
+  // Built-in browser for the chat agent
+  BROWSER_GET_STATE: "browser:get-state",
+  BROWSER_SET_BOUNDS: "browser:set-bounds",
+  BROWSER_NAVIGATE: "browser:navigate",
+  BROWSER_NEW_TAB: "browser:new-tab",
+  BROWSER_CLOSE_TAB: "browser:close-tab",
+  BROWSER_ACTIVATE_TAB: "browser:activate-tab",
+  BROWSER_BACK: "browser:back",
+  BROWSER_FORWARD: "browser:forward",
+  BROWSER_RELOAD: "browser:reload",
+  BROWSER_STOP_AGENT: "browser:stop-agent",
+  BROWSER_RESPOND_FILL_REVIEW: "browser:respond-fill-review",
+  BROWSER_GET_PENDING_FILL_REVIEWS: "browser:get-pending-fill-reviews",
+  BROWSER_FILL_REVIEW_ENDED: "browser:fill-review-ended",
+  BROWSER_STATE: "browser:state",
+  BROWSER_REVEAL_REQUEST: "browser:reveal-request",
+  BROWSER_FILL_REVIEW: "browser:fill-review",
+
   DOCUMENTS_CAPABILITIES: "documents:capabilities",
   DOCUMENTS_LIST: "documents:list",
   DOCUMENTS_GET: "documents:get",
@@ -2166,6 +2193,8 @@ export interface UiPreferences {
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
   dictationShortcut: DictationShortcut;
+  // Beta: built-in browser the chat agent can read and fill.
+  browserAgentEnabled: boolean;
 }
 
 // Folder/Collection Types
