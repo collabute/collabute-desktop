@@ -73,6 +73,7 @@ export class BrowserService {
   private readonly visibilityWaiters = new Set<() => void>();
   private readonly userOrigins = new Set<string>();
   private readonly conversationOrigins = new Map<string, Set<string>>();
+  private readonly userStepTabs = new Set<string>();
 
   /** Called by main/index.ts for each main window it creates. Cheap: nothing is built until first use. */
   setMainWindow(window: BrowserWindow): void {
@@ -263,6 +264,40 @@ export class BrowserService {
     if (tab) tab.agentDrivenUntil = Date.now() + ms;
   }
 
+  /**
+   * Hands a tab to the user for a step only they can do. Their navigations
+   * count as their own and aren't subject to the agent's network limits.
+   */
+  setUserStep(tabId: string, active: boolean): void {
+    const tab = this.tabs.get(tabId);
+    if (active) {
+      this.userStepTabs.add(tabId);
+      if (tab) tab.agentDrivenUntil = 0;
+    } else {
+      this.userStepTabs.delete(tabId);
+    }
+  }
+
+  /** Keyboard focus to the page so the user can type right away. */
+  focusTab(tabId: string): void {
+    const tab = this.tabs.get(tabId);
+    if (tab && !tab.view.webContents.isDestroyed()) tab.view.webContents.focus();
+  }
+
+  /** Calls `onChange` when the tab finishes loading or changes URL in-page. */
+  watchPageChanges(tabId: string, onChange: () => void): () => void {
+    const tab = this.tabs.get(tabId);
+    if (!tab || tab.view.webContents.isDestroyed()) return () => undefined;
+    const wc = tab.view.webContents;
+    wc.on("did-stop-loading", onChange);
+    wc.on("did-navigate-in-page", onChange);
+    return () => {
+      if (wc.isDestroyed()) return;
+      wc.removeListener("did-stop-loading", onChange);
+      wc.removeListener("did-navigate-in-page", onChange);
+    };
+  }
+
   /** Returns and clears a private-network navigation blocked during agent activity. */
   takeBlockedAgentNavigation(tabId: string): string | null {
     const tab = this.tabs.get(tabId);
@@ -359,10 +394,14 @@ export class BrowserService {
   }
 
   private isAgentDriving(tab: Tab): boolean {
+    // While the agent waits for the user (sign-in, captcha), the tab is theirs.
+    if (this.userStepTabs.has(tab.id)) return false;
     return (this.agent.active && this.agent.tabId === tab.id) || Date.now() < tab.agentDrivenUntil;
   }
 
   private isUserNavigationStart(tab: Tab): boolean {
+    // During a user step (sign-in etc.) every navigation in the tab is theirs.
+    if (this.userStepTabs.has(tab.id)) return true;
     if (this.isAgentDriving(tab)) return false;
     return tab.chromeNavigationPending || Date.now() - tab.lastUserInputAt <= USER_INPUT_NAV_MS;
   }

@@ -19,6 +19,55 @@ function intersects(a: DOMRect, b: DOMRect): boolean {
   );
 }
 
+// Portal roots are often permanent, full-viewport, transparent containers
+// (the onboarding tour keeps one mounted at all times), so a layer only counts
+// when something inside it actually paints over the page area.
+const MAX_NODES_PER_LAYER = 400;
+
+function paintsOwnBox(style: CSSStyleDeclaration): boolean {
+  const background = style.backgroundColor;
+  const transparentBackground =
+    background === "transparent" || /rgba\([^)]*,\s*0\)$/.test(background);
+  return (
+    !transparentBackground ||
+    style.backgroundImage !== "none" ||
+    style.boxShadow !== "none" ||
+    (style.backdropFilter !== "" && style.backdropFilter !== "none")
+  );
+}
+
+function layerPaintsOver(layer: HTMLElement, pageRect: DOMRect): boolean {
+  const queue: Element[] = [layer];
+  let visited = 0;
+  while (queue.length > 0 && visited < MAX_NODES_PER_LAYER) {
+    const node = queue.shift()!;
+    visited += 1;
+    const style = window.getComputedStyle(node);
+    if (
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      style.opacity === "0"
+    ) {
+      continue;
+    }
+    const rect = node.getBoundingClientRect();
+    // Radix focus guards and sr-only live regions are zero or one pixel.
+    const sized = rect.width >= 4 && rect.height >= 4;
+    if (sized && intersects(rect, pageRect)) {
+      const isLeaf = node.childElementCount === 0;
+      if (paintsOwnBox(style) || (isLeaf && node.textContent?.trim())) {
+        return true;
+      }
+      if (isLeaf && /^(IMG|SVG|CANVAS|VIDEO|IFRAME|INPUT|TEXTAREA|SELECT|BUTTON)$/i.test(node.tagName)) {
+        return true;
+      }
+    }
+    // Children can overflow a zero-size or offscreen wrapper, so always descend.
+    for (const child of Array.from(node.children)) queue.push(child);
+  }
+  return false;
+}
+
 function hasLayerOver(page: HTMLElement): boolean {
   const pageRect = page.getBoundingClientRect();
   if (pageRect.width < 1 || pageRect.height < 1) return false;
@@ -26,12 +75,7 @@ function hasLayerOver(page: HTMLElement): boolean {
   for (const child of Array.from(document.body.children)) {
     if (!(child instanceof HTMLElement)) continue;
     if (SKIPPED_TAGS.has(child.tagName) || child.contains(page)) continue;
-    const rect = child.getBoundingClientRect();
-    // Radix focus guards and sr-only live regions are zero or one pixel.
-    if (rect.width < 4 || rect.height < 4) continue;
-    const style = window.getComputedStyle(child);
-    if (style.display === "none" || style.visibility === "hidden") continue;
-    if (intersects(rect, pageRect)) return true;
+    if (layerPaintsOver(child, pageRect)) return true;
   }
   return false;
 }
@@ -69,12 +113,33 @@ export function useNativeViewOcclusion(
       settleTimer = window.setTimeout(checkNextFrame, SETTLE_DELAY_MS);
     };
 
-    const observer = new MutationObserver(schedule);
+    // Body's direct children catch new portals; layers that stay mounted
+    // (like the onboarding tour root) fill in later, so watch inside them too.
+    // The app root is skipped so chat streaming doesn't trigger checks.
+    const layerObserver = new MutationObserver(schedule);
+    const observeLayers = () => {
+      layerObserver.disconnect();
+      for (const child of Array.from(document.body.children)) {
+        if (child.id === "root" || SKIPPED_TAGS.has(child.tagName)) continue;
+        layerObserver.observe(child, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["style", "class", "data-state", "hidden"],
+        });
+      }
+    };
+    const observer = new MutationObserver(() => {
+      observeLayers();
+      schedule();
+    });
     observer.observe(document.body, { childList: true });
+    observeLayers();
     schedule();
 
     return () => {
       observer.disconnect();
+      layerObserver.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
       if (settleTimer !== null) window.clearTimeout(settleTimer);
     };

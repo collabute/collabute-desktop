@@ -6,6 +6,7 @@ import {
   type PageOp,
 } from "./snapshot-script";
 import type { RawElement, RawSnapshot } from "./snapshot";
+import type { SignInSignals } from "./sign-in";
 
 export interface DescribedElement extends RawElement {
   visible: boolean;
@@ -41,13 +42,13 @@ export interface AgentPage {
   waitForText(text: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean>;
   navigate(url: string, timeoutMs: number): Promise<void>;
   markFilled(refs: string[]): Promise<void>;
+  signInProbe(): Promise<SignInSignals>;
   dispose(): void;
 }
 
 const WORLD_NAME = "collabute-agent";
 const DATE_LIKE = new Set(["date", "datetime-local", "time", "month", "week"]);
 // Cmd on macOS, Ctrl elsewhere (CDP modifier bits: Ctrl=2, Meta=4).
-const SELECT_ALL_MODIFIER = process.platform === "darwin" ? 4 : 2;
 
 const isContextError = (error: unknown): boolean =>
   /context|Execution context was destroyed|Cannot find|target navigated|No frame/i.test(
@@ -269,19 +270,15 @@ export class CdpAgentPage implements AgentPage {
 
     // Focus, select everything, then type through Input.insertText so
     // React/Vue-controlled inputs see real beforeinput/input events.
-    let focus = await this.run<{ found: boolean; focused?: boolean }>("focus", { ref });
+    let focus = await this.run<{ found: boolean; focused?: boolean }>("focus", { ref, selectAll: true });
     if (!focus.found) {
       throw new ClientToolError("REF_NOT_FOUND", `Element ${ref} is no longer on the page.`);
     }
     if (!focus.focused) {
       await this.click(ref);
-      focus = await this.run("focus", { ref });
+      focus = await this.run("focus", { ref, selectAll: true });
       if (!focus.focused) throw new Error("Could not focus the field.");
     }
-    await this.key("a", "KeyA", 65, {
-      modifiers: SELECT_ALL_MODIFIER,
-      commands: ["selectAll"],
-    });
     if (value === "") {
       await this.key("Backspace", "Backspace", 8, { commands: ["deleteBackward"] });
     } else {
@@ -375,6 +372,10 @@ export class CdpAgentPage implements AgentPage {
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  async signInProbe(): Promise<SignInSignals> {
+    return this.run("signInProbe");
   }
 
   async markFilled(refs: string[]): Promise<void> {

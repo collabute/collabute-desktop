@@ -105,10 +105,12 @@ export function FillReviewPanel({
         "flex min-h-0 flex-col bg-card animate-fade-in",
         dock === "right"
           ? "w-[380px] shrink-0 border-l border-border"
-          : "max-h-[55%] min-h-[200px] shrink-0 border-t border-border"
+          : // Bottom dock (narrow pane): up to 60% of the pane; the field
+            // list scrolls between a fixed header and footer.
+            "max-h-[60%] min-h-[240px] shrink-0 border-t border-border"
       )}
     >
-      <header className="flex items-start justify-between gap-3 border-b border-border/60 px-4 py-3">
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 px-4 py-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">
             Review before Collabute types
@@ -139,7 +141,7 @@ export function FillReviewPanel({
         ) : null}
       </div>
 
-      <footer className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
+      <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
         <span className="hidden text-meta text-muted-foreground sm:inline">
           You press Submit on the page.
         </span>
@@ -189,11 +191,12 @@ function FillReviewRow({
       : null;
 
   return (
-    <li className="space-y-2 px-4 py-3">
-      <div className="flex items-start justify-between gap-3">
+    <li className="space-y-2 px-4 py-3.5">
+      {/* The action switch wraps under the label when the pane is narrow. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
         <label
           htmlFor={inputId}
-          className="min-w-0 pt-1 text-small font-medium leading-snug text-foreground"
+          className="min-w-[12rem] flex-1 pt-1 text-small font-medium leading-snug text-foreground"
         >
           {field.label || "Untitled field"}
           {field.required ? (
@@ -322,7 +325,8 @@ function FieldEditor({
         aria-invalid={invalid || undefined}
         onChange={(event) => onChange(event.target.value)}
         rows={3}
-        className="min-h-[72px] resize-y text-small leading-relaxed"
+        // Grows with the answer up to ~6 lines, then scrolls.
+        className="min-h-[72px] max-h-[9.75rem] resize-none overflow-y-auto text-small leading-relaxed field-sizing-content"
       />
     );
   }

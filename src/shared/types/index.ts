@@ -1390,6 +1390,7 @@ export const IPC_CHANNELS = {
   BROWSER_FORWARD: "browser:forward",
   BROWSER_RELOAD: "browser:reload",
   BROWSER_STOP_AGENT: "browser:stop-agent",
+  BROWSER_FINISH_USER_STEP: "browser:finish-user-step",
   BROWSER_RESPOND_FILL_REVIEW: "browser:respond-fill-review",
   BROWSER_GET_PENDING_FILL_REVIEWS: "browser:get-pending-fill-reviews",
   BROWSER_FILL_REVIEW_ENDED: "browser:fill-review-ended",

@@ -28,6 +28,7 @@ export type PageOp =
   | "domClick"
   | "armClick"
   | "clickSeen"
+  | "signInProbe"
   | "location";
 
 export function collabutePageScript(op: PageOp, arg: any): any {
@@ -147,17 +148,28 @@ export function collabutePageScript(op: PageOp, arg: any): any {
   const helpText = (el: Element): string => {
     const doc = el.ownerDocument;
     const parts: string[] = [byIds(doc, el.getAttribute("aria-describedby"))];
+    // Only text that follows the field before the next field starts: in flat
+    // forms the next sibling is often the next question's <label>.
+    const endsHelp = (sibling: Element) =>
+      /^(LABEL|LEGEND|FIELDSET|H[1-6]|INPUT|SELECT|TEXTAREA|BUTTON|FORM)$/.test(sibling.tagName) ||
+      hasControls(sibling);
     let node: Element | null = el;
     for (let depth = 0; node && depth < 3; depth += 1) {
       let sibling = node.nextElementSibling;
+      let ended = false;
       for (let hops = 0; sibling && hops < 2; hops += 1) {
-        if (!hasControls(sibling)) {
-          const text = textOf(sibling);
-          if (text && text.length <= 300) parts.push(text);
+        if (endsHelp(sibling)) {
+          ended = true;
+          break;
         }
+        const text = textOf(sibling);
+        if (text && text.length <= 300) parts.push(text);
         sibling = sibling.nextElementSibling;
       }
+      if (ended) break;
       node = node.parentElement;
+      // Don't climb into a container that holds other fields too.
+      if (node && node.querySelectorAll("input:not([type=hidden]), select, textarea").length > 1) break;
     }
     return cap(norm(parts.join(" ")), 600);
   };
@@ -367,9 +379,11 @@ export function collabutePageScript(op: PageOp, arg: any): any {
   const checkboxChecked = (el: Element): boolean =>
     el.tagName === "INPUT" ? (el as HTMLInputElement).checked : el.getAttribute("aria-checked") === "true";
 
+  // value="" options are placeholders ("Select…"): not an answer, not a choice.
+  const isPlaceholderOption = (option: HTMLOptionElement): boolean => option.value === "";
   const selectedLabel = (select: HTMLSelectElement): string => {
     const option = select.selectedOptions && select.selectedOptions[0];
-    return option ? norm(option.label || option.text) : "";
+    return option && !isPlaceholderOption(option) ? norm(option.label || option.text) : "";
   };
 
   const buttonType = (el: Element): string => {
@@ -465,7 +479,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
     out.helpText = helpText(el);
     if (kind === "select" && el.tagName === "SELECT") {
       out.options = Array.from((el as HTMLSelectElement).options)
-        .filter((o) => !o.disabled || o.selected)
+        .filter((o) => (!o.disabled || o.selected) && !isPlaceholderOption(o))
         .map((o) => norm(o.label || o.text))
         .filter(Boolean)
         .slice(0, 80);
@@ -703,7 +717,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
   };
 
   const pointFor = (el: Element) => {
-    el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" as ScrollBehavior });
     const rect = el.getBoundingClientRect();
     const offset = frameOffset(el);
     const x = rect.left + rect.width / 2;
@@ -758,6 +772,32 @@ export function collabutePageScript(op: PageOp, arg: any): any {
   switch (op) {
     case "location":
       return { url: location.href, title: document.title || "" };
+    case "signInProbe": {
+      // Inputs for looksLikeSignIn() in sign-in.ts.
+      let hasVisiblePasswordField = false;
+      let pageText = "";
+      for (const doc of docs) {
+        if (!hasVisiblePasswordField) {
+          hasVisiblePasswordField = Array.from(doc.querySelectorAll("input[type=password]")).some(
+            (el) => !isDisabled(el) && isVisible(el)
+          );
+        }
+        if (pageText.length < 2000) {
+          const body = doc.body as HTMLElement | null;
+          pageText += ` ${cap(norm(body ? body.innerText : ""), 2000 - pageText.length)}`;
+        }
+      }
+      let visibleFieldCount = 0;
+      for (const doc of docs) {
+        doc.querySelectorAll("input, select, textarea").forEach((el) => {
+          const kind = kindOf(el);
+          if ((kind === "input" || kind === "textarea" || kind === "select") && usable(el, kind)) {
+            visibleFieldCount += 1;
+          }
+        });
+      }
+      return { url: location.href, hasVisiblePasswordField, visibleFieldCount, pageText: pageText.trim() };
+    }
     case "snapshot":
       return snapshot();
     case "describe": {
@@ -844,10 +884,34 @@ export function collabutePageScript(op: PageOp, arg: any): any {
     case "focus": {
       const el = findRef(String(arg?.ref ?? "")) as HTMLElement | null;
       if (!el) return { found: false };
-      el.scrollIntoView({ block: "center", behavior: "instant" as ScrollBehavior });
+      el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" as ScrollBehavior });
       el.focus({ preventScroll: true });
       const active = activeDeep();
-      return { found: true, focused: active === el || el.contains(active) };
+      const focused = active === el || el.contains(active);
+      // Select the current contents in-page so the next insertText replaces
+      // them. A Cmd+A key event would also reach the app menu.
+      if (focused && arg?.selectAll) {
+        const target = (active ?? el) as HTMLElement;
+        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+          try {
+            target.select();
+          } catch {
+            /* input types without selection support (email, number) */
+            try {
+              target.setSelectionRange?.(0, target.value.length);
+            } catch {
+              /* email/number inputs reject selection ranges too */
+            }
+          }
+        } else if (target.isContentEditable) {
+          const selection = target.ownerDocument.getSelection();
+          const range = target.ownerDocument.createRange();
+          range.selectNodeContents(target);
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+        }
+      }
+      return { found: true, focused };
     }
     case "blur": {
       const el = findRef(String(arg?.ref ?? "")) as HTMLElement | null;
@@ -954,4 +1018,4 @@ export function pageScriptExpression(op: PageOp, arg?: unknown): string {
 }
 
 export const FILLED_OUTLINE_CSS =
-  "[data-collabute-filled]{outline:2px solid rgba(94,129,244,0.55)!important;outline-offset:2px!important;}";
+  "[data-collabute-filled]{outline:2px solid rgba(94,129,244,0.55)!important;outline-offset:0!important;}";

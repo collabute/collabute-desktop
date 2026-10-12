@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type {
   BrowserFillResult,
+  BrowserWaitForUserResult,
+  UserStepReason,
   BrowserToolName,
   ClientToolCall,
   ClientToolResult,
@@ -14,6 +16,7 @@ import { ClientToolError, toClientToolError } from "./errors";
 import { isPrivateNetworkUrl, normalizeAddress, originOf } from "./navigation-policy";
 import { parseCheckboxValue } from "../../../shared/lib/checkbox-value";
 import { analyzeElement, fillKind, formatSnapshot, isFillable } from "./snapshot";
+import { looksLikeSignIn } from "./sign-in";
 
 export interface ExecuteContext {
   conversationId: string;
@@ -25,6 +28,10 @@ const REVEAL_WAIT_MS = 3_000;
 const TIMEOUT_SAFETY_MS = 2_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_READ_CHARS = 20_000;
+// After the page settles, wait this long before checking a sign-in is done.
+const SIGN_IN_SETTLE_MS = 1_500;
+const USER_STEP_MESSAGE_MAX = 160;
+const USER_STEP_REASONS: readonly UserStepReason[] = ["sign_in", "captcha", "verification", "other"];
 
 
 interface Inflight {
@@ -51,6 +58,8 @@ export class ClientToolExecutor {
   private readonly inflight = new Map<string, Inflight>();
   private readonly reviews = new Map<string, PendingReview>();
   private running = 0;
+  // Finishers for browserWaitForUser calls waiting on the user.
+  private readonly userSteps = new Set<() => void>();
 
   constructor(
     private readonly service: BrowserService,
@@ -77,15 +86,19 @@ export class ClientToolExecutor {
     this.inflight.set(call.callId, { controller, conversationId: ctx.conversationId });
     this.running += 1;
 
+    // A user step resolves itself on stop/timeout ("cancelled"/"timeout"),
+    // so it isn't raced against the abort signal like other calls.
+    const waitsForUser = call.name === "browserWaitForUser";
     try {
-      const result = await abortable(
-        this.run(call, ctx.conversationId, controller.signal, deadline),
-        controller.signal
-      );
+      const work = this.run(call, ctx.conversationId, controller.signal, deadline);
+      const result = waitsForUser ? await work : await abortable(work, controller.signal);
       return { callId: call.callId, ok: true, result };
     } catch (error) {
-      const reason = controller.signal.aborted ? controller.signal.reason : error;
-      return fail(call.callId, toClientToolError(reason));
+      const reason = toClientToolError(controller.signal.aborted ? controller.signal.reason : error);
+      if (waitsForUser && (reason.code === "STOPPED_BY_USER" || reason.code === "TIMEOUT")) {
+        return { callId: call.callId, ok: true, result: this.userStepResult(call, reason.code === "TIMEOUT" ? "timeout" : "cancelled") };
+      }
+      return fail(call.callId, reason);
     } finally {
       clearTimeout(timer);
       ctx.signal?.removeEventListener("abort", stopFromChat);
@@ -104,6 +117,11 @@ export class ClientToolExecutor {
     }
     for (const review of this.reviews.values()) review.resolve(null);
     this.reviews.clear();
+  }
+
+  /** The user says they finished the step the agent is waiting on. No-op if none. */
+  finishUserStep(): void {
+    for (const finish of [...this.userSteps]) finish();
   }
 
   /** Reviews still waiting for the user (the pane may mount after they were sent). */
@@ -148,6 +166,8 @@ export class ClientToolExecutor {
     switch (name) {
       case "browserOpen":
         return this.open(args, deadline);
+      case "browserWaitForUser":
+        return this.waitForUser(args, conversationId, signal, deadline);
       case "browserSnapshot": {
         const { id, page } = this.resolveTab(args, "Reading the page");
         const raw = await page.snapshot();
@@ -159,6 +179,7 @@ export class ClientToolExecutor {
           snapshot: formatted.text,
           elementCount: formatted.elementCount,
           truncated: formatted.truncated,
+          signInRequired: await signInRequired(page),
         };
       }
       case "browserRead": {
@@ -235,7 +256,83 @@ export class ClientToolExecutor {
       this.service.markAgentDriving(tabId, 2_000);
     }
     this.throwIfBlockedNavigation(tabId);
-    return { tabId, url: page.url(), title: page.title() };
+    return { tabId, url: page.url(), title: page.title(), signInRequired: await signInRequired(page) };
+  }
+
+  // ── waiting on the user ────────────────────────────────────────────────
+
+  /**
+   * Hands the tab to the user for a step only they can do (sign in, captcha,
+   * a verification code) and waits. Ends when they press "I'm done", when a
+   * sign-in page is left behind, on Stop / stream end ("cancelled"), or on
+   * timeout. The site they end up on is approved for this conversation.
+   */
+  private async waitForUser(
+    args: Record<string, unknown>,
+    conversationId: string,
+    signal: AbortSignal,
+    deadline: number
+  ): Promise<BrowserWaitForUserResult> {
+    const reason = USER_STEP_REASONS.find((r) => r === args.reason) ?? "other";
+    const message = (stringArg(args, "message") ?? "Finish this step on the page, then press I'm done.")
+      .replace(/\s+/g, " ")
+      .slice(0, USER_STEP_MESSAGE_MAX);
+    const { id, page } = this.resolveTab(args, "Waiting for you");
+    this.service.setUserStep(id, true);
+    this.service.setAgentState({ active: true, tabId: id, action: "Waiting for you", waitingForUser: { reason, message } });
+    this.service.focusTab(id);
+
+    let status: BrowserWaitForUserResult["status"];
+    try {
+      status = await new Promise<BrowserWaitForUserResult["status"]>((resolve) => {
+        let settled = false;
+        let settleTimer: ReturnType<typeof setTimeout> | null = null;
+        const finish = (next: BrowserWaitForUserResult["status"]) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (settleTimer) clearTimeout(settleTimer);
+          signal.removeEventListener("abort", onAbort);
+          this.userSteps.delete(done);
+          unwatch();
+          resolve(next);
+        };
+        const done = () => finish("done");
+        const onAbort = () => finish("cancelled");
+        // Answer "timeout" a moment before the call's own deadline.
+        const timer = setTimeout(() => finish("timeout"), Math.max(0, deadline - Date.now() - 1_000));
+        const unwatch =
+          reason === "sign_in"
+            ? this.service.watchPageChanges(id, () => {
+                if (settleTimer) clearTimeout(settleTimer);
+                settleTimer = setTimeout(() => {
+                  void page
+                    .signInProbe()
+                    .then((probe) => {
+                      if (!looksLikeSignIn(probe)) done();
+                    })
+                    .catch(() => undefined);
+                }, SIGN_IN_SETTLE_MS);
+              })
+            : () => undefined;
+        this.userSteps.add(done);
+        signal.addEventListener("abort", onAbort, { once: true });
+        if (signal.aborted) onAbort();
+      });
+    } finally {
+      this.service.setUserStep(id, false);
+      this.service.setAgentState({ active: true, tabId: id, action: null, waitingForUser: null });
+    }
+    if (status === "done") this.service.approveOrigin(conversationId, originOf(page.url()));
+    return { tabId: id, status, url: page.url(), title: page.title() };
+  }
+
+  private userStepResult(call: ClientToolCall, status: BrowserWaitForUserResult["status"]): BrowserWaitForUserResult {
+    const requested = stringArg((call.arguments ?? {}) as Record<string, unknown>, "tabId");
+    const tab = this.service.getTab(requested ?? null);
+    const url = tab && !tab.webContents.isDestroyed() ? tab.webContents.getURL() : "";
+    const title = tab && !tab.webContents.isDestroyed() ? tab.webContents.getTitle() : "";
+    return { tabId: tab?.id ?? requested ?? "", status, url, title };
   }
 
   private async click(args: Record<string, unknown>, conversationId: string, deadline: number) {
@@ -469,6 +566,14 @@ function assertPublicUrl(url: string): void {
       "NAVIGATION_FAILED",
       `The agent can't open local or private network addresses (${url}). The user can open it from the address bar.`
     );
+  }
+}
+
+async function signInRequired(page: AgentPage): Promise<boolean> {
+  try {
+    return looksLikeSignIn(await page.signInProbe());
+  } catch {
+    return false;
   }
 }
 

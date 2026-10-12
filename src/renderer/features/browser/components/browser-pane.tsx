@@ -23,6 +23,7 @@ import { BrowserAddressBar } from "./browser-address-bar";
 import { BrowserAgentBanner } from "./browser-agent-banner";
 import { BrowserEmptyState } from "./browser-empty-state";
 import { BrowserTabStrip } from "./browser-tab-strip";
+import { BrowserUserStepBar } from "./browser-user-step-bar";
 import { FillReviewPanel } from "./fill-review-panel";
 
 /** Pane width at which the review docks on the right instead of below. */
@@ -175,7 +176,14 @@ export function BrowserPane({ suspended = false, onClose }: BrowserPaneProps) {
         />
       </div>
 
-      {state.agent.active ? (
+      {state.agent.waitingForUser ? (
+        <BrowserUserStepBar
+          reason={state.agent.waitingForUser.reason}
+          message={state.agent.waitingForUser.message}
+          onDone={() => void api?.finishUserStep().catch(ignore)}
+          onStop={() => void stopAgent()}
+        />
+      ) : state.agent.active ? (
         <BrowserAgentBanner
           action={state.agent.action}
           onStop={() => void stopAgent()}

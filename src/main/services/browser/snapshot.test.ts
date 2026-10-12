@@ -11,6 +11,7 @@ import {
   type RawElement,
 } from "./snapshot";
 import { collabutePageScript } from "./snapshot-script";
+import { looksLikeSignIn } from "./sign-in";
 import {
   classifyNavigation,
   isOAuthPopupUrl,
@@ -306,5 +307,47 @@ describe("navigation policy", () => {
     const ua = chromeUserAgent("146.0.7000.12", "darwin");
     expect(ua).toContain("Chrome/146.0.0.0");
     expect(ua).not.toMatch(/Electron|Collabute/);
+  });
+});
+
+describe("sign-in detection", () => {
+  const base = { hasVisiblePasswordField: false, pageText: "" };
+  it("treats a visible password field on a short form as sign-in", () => {
+    expect(looksLikeSignIn({ ...base, url: "https://app.example.com/", hasVisiblePasswordField: true })).toBe(true);
+    expect(looksLikeSignIn({ ...base, url: "https://app.example.com/", hasVisiblePasswordField: true, visibleFieldCount: 3 })).toBe(true);
+    // An application form that asks you to create a password isn't a sign-in wall.
+    expect(looksLikeSignIn({ ...base, url: "https://apply.example.com/app", hasVisiblePasswordField: true, visibleFieldCount: 14 })).toBe(false);
+  });
+
+  it("needs both a sign-in URL and sign-in text otherwise", () => {
+    expect(looksLikeSignIn({ ...base, url: "https://accounts.google.com/v3/signin/identifier", pageText: "Sign in. Email or phone" })).toBe(true);
+    expect(looksLikeSignIn({ ...base, url: "https://apply.ycombinator.com/login", pageText: "Continue with Google" })).toBe(true);
+    expect(looksLikeSignIn({ ...base, url: "https://app.example.com/auth/magic", pageText: "We sent a magic link" })).toBe(true);
+    expect(looksLikeSignIn({ ...base, url: "https://apply.ycombinator.com/login", pageText: "Your applications" })).toBe(false);
+    expect(looksLikeSignIn({ ...base, url: "https://apply.ycombinator.com/app/edit", pageText: "Sign in to see more" })).toBe(false);
+    expect(looksLikeSignIn({ ...base, url: "https://author.example.com/", pageText: "log in" })).toBe(false);
+  });
+});
+
+describe("radio groups and selects", () => {
+  it("lists options for the accelerator form's role select and Yes/No radios", () => {
+    const result = formatSnapshot({
+      title: "Startup Accelerator Application — Winter 2027",
+      url: "http://localhost:8765/",
+      unreadableFrames: [],
+      omittedLinks: 0,
+      elements: [
+        el({ ref: "e8", kind: "select", tag: "select", inputType: undefined, section: "Founders", options: ["CEO", "CTO", "Other"], value: "", labels: { labelFor: "Your role", question: "Your role" }, helpText: "" }),
+        el({ ref: "e10", kind: "radio", section: "Progress", options: ["Yes", "No"], value: "", labels: { legend: "Are people using your product?", question: "Max 150 words.", name: "using" } }),
+        el({ ref: "e11", kind: "radio", section: "Progress", options: ["Yes", "No"], value: "Yes", labels: { legend: "Have you incorporated?", name: "inc" } }),
+      ],
+    });
+    expect(result.text.split("\n").slice(1)).toEqual([
+      "## Founders",
+      '[e8] select "Your role" options=["CEO","CTO","Other"] value=""',
+      "## Progress",
+      '[e10] radio "Are people using your product?" options=["Yes","No"] value=""',
+      '[e11] radio "Have you incorporated?" options=["Yes","No"] value="Yes"',
+    ]);
   });
 });

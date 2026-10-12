@@ -9,7 +9,8 @@ export type BrowserToolName =
   | "browserFill"
   | "browserClick"
   | "browserScroll"
-  | "browserWaitFor";
+  | "browserWaitFor"
+  | "browserWaitForUser";
 
 export interface ClientToolCall {
   callId: string;
@@ -58,7 +59,23 @@ export interface BrowserState {
   tabs: BrowserTabState[];
   activeTabId: string | null;
   // action is a short status line, e.g. "Reading page", "Filling 12 fields".
-  agent: { active: boolean; tabId: string | null; action: string | null };
+  agent: {
+    active: boolean;
+    tabId: string | null;
+    action: string | null;
+    // Set while the agent waits for the user to do a step only they can do
+    // (sign in, solve a captcha). The pane shows `message` with a Done button.
+    waitingForUser?: { reason: UserStepReason; message: string } | null;
+  };
+}
+
+export type UserStepReason = "sign_in" | "captcha" | "verification" | "other";
+
+export interface BrowserWaitForUserResult {
+  tabId: string;
+  status: "done" | "cancelled" | "timeout";
+  url: string;
+  title: string;
 }
 
 export interface BrowserViewBounds {
@@ -122,6 +139,8 @@ export interface BrowserAPI {
   forward: (tabId?: string) => Promise<void>;
   reload: (tabId?: string) => Promise<void>;
   stopAgent: () => Promise<void>;
+  // The user finished the step the agent is waiting on (browserWaitForUser).
+  finishUserStep: () => Promise<void>;
   onFillReview: (cb: (request: FillReviewRequest) => void) => () => void;
   respondFillReview: (response: FillReviewResponse) => Promise<void>;
   // Reviews still waiting for an answer (for a pane that mounts late).

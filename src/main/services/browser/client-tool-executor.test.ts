@@ -30,6 +30,10 @@ function setup(
   let reviewed = false;
   const byRef = new Map(elements.map((e) => [e.ref, e]));
   let onReview: (r: FillReviewRequest) => void = () => undefined;
+  let probe = { url: URL_, hasVisiblePasswordField: true, pageText: "Sign in", visibleFieldCount: 2 };
+  let pageChanged: () => void = () => undefined;
+  const agentStates: BrowserState["agent"][] = [];
+  const userSteps: [string, boolean][] = [];
 
   const page = {
     url: () => URL_,
@@ -60,6 +64,7 @@ function setup(
       return value;
     },
     markFilled: async () => undefined,
+    signInProbe: async () => probe,
   } as unknown as AgentPage;
 
   const state: BrowserState = {
@@ -75,7 +80,15 @@ function setup(
     getTab: () => ({ id: "t1" }),
     activateTab: () => undefined,
     getAgentPage: () => page,
-    setAgentState: () => undefined,
+    setAgentState: (agent: BrowserState["agent"]) => agentStates.push(agent),
+    setUserStep: (tabId: string, active: boolean) => userSteps.push([tabId, active]),
+    focusTab: () => undefined,
+    watchPageChanges: (_id: string, cb: () => void) => {
+      pageChanged = cb;
+      return () => {
+        pageChanged = () => undefined;
+      };
+    },
     markAgentDriving: () => undefined,
     waitForSettle: async () => undefined,
     isWriteAllowed: () => options.allowed ?? false,
@@ -101,6 +114,12 @@ function setup(
     reviews,
     approved,
     ended,
+    agentStates,
+    userSteps,
+    setProbe: (next: typeof probe) => {
+      probe = next;
+    },
+    changePage: () => pageChanged(),
     respondWith: (fn: (r: FillReviewRequest) => void) => {
       onReview = fn;
     },
@@ -275,5 +294,50 @@ describe("ClientToolExecutor policy", () => {
       error: { code: "BROWSER_DISABLED" },
     });
     expect(env.writes).toEqual([]);
+  });
+});
+
+describe("browserWaitForUser", () => {
+  const wait = (reason: string, timeoutMs = 540_000) =>
+    call("browserWaitForUser", { reason, message: `  Sign in to Y Combinator to continue ${"x".repeat(300)}` }, timeoutMs);
+
+  it("waits until the user presses I'm done, then approves the site", async () => {
+    const env = setup([]);
+    const pending = env.executor.execute(wait("captcha"), { conversationId: "c1" });
+    await new Promise((r) => setTimeout(r, 10));
+    const waiting = env.agentStates.find((a) => a.waitingForUser);
+    expect(waiting).toMatchObject({ active: true, action: "Waiting for you", waitingForUser: { reason: "captcha" } });
+    expect(waiting?.waitingForUser?.message.length).toBeLessThanOrEqual(160);
+    expect(waiting?.waitingForUser?.message.startsWith("Sign in")).toBe(true);
+    env.executor.finishUserStep();
+    expect(await pending).toMatchObject({ ok: true, result: { status: "done", tabId: "t1", url: URL_ } });
+    expect(env.approved).toEqual(["https://apply.example.com"]);
+    expect(env.userSteps).toEqual([["t1", true], ["t1", false]]);
+    expect(env.agentStates.at(-1)?.waitingForUser ?? null).toBeNull();
+  });
+
+  it("finishes a sign-in automatically once the page is no longer a sign-in page", async () => {
+    const env = setup([]);
+    const pending = env.executor.execute(wait("sign_in"), { conversationId: "c1" });
+    await new Promise((r) => setTimeout(r, 10));
+    env.changePage(); // still on the sign-in page
+    await new Promise((r) => setTimeout(r, 1_600));
+    env.setProbe({ url: URL_, hasVisiblePasswordField: false, pageText: "Your application", visibleFieldCount: 9 });
+    env.changePage();
+    expect(await pending).toMatchObject({ ok: true, result: { status: "done" } });
+  });
+
+  it("answers cancelled on Stop and timeout when time runs out, not errors", async () => {
+    const env = setup([]);
+    const pending = env.executor.execute(wait("other"), { conversationId: "c1" });
+    await new Promise((r) => setTimeout(r, 10));
+    env.executor.stopAgent();
+    expect(await pending).toMatchObject({ ok: true, result: { status: "cancelled" } });
+    expect(await env.executor.execute(wait("other", 3_000), { conversationId: "c1" })).toMatchObject({
+      ok: true,
+      result: { status: "timeout" },
+    });
+    expect(env.approved).toEqual([]);
+    env.executor.finishUserStep(); // no-op with nothing waiting
   });
 });

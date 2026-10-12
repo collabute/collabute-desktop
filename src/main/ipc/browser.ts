@@ -61,6 +61,9 @@ export function registerBrowserHandlers(
   registry.registerHandler(IPC_CHANNELS.BROWSER_STOP_AGENT, () => {
     executor.stopAgent();
   });
+  registry.registerHandler(IPC_CHANNELS.BROWSER_FINISH_USER_STEP, () => {
+    executor.finishUserStep();
+  });
   registry.registerHandler(IPC_CHANNELS.BROWSER_GET_PENDING_FILL_REVIEWS, () =>
     executor.getPendingReviews()
   );
