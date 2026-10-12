@@ -1096,7 +1096,8 @@ export type QAStreamEventType =
   | "tool_result"
   | "step"
   | "retrieval_summary"
-  | "follow_up_suggestions";
+  | "follow_up_suggestions"
+  | "artifact";
 
 export type StreamStepStatus = "started" | "complete" | "error";
 
@@ -1122,6 +1123,7 @@ export interface QAStreamEvent {
   step?: StreamStepInfo;
   retrievalSummary?: RetrievalSummaryPayload;
   suggestions?: string[];
+  artifact?: import("./artifacts").ChatArtifactStreamUpdate;
 }
 
 // General chat types (context-aware AI chat without meeting)
@@ -1137,6 +1139,8 @@ export type ChatStreamEventType =
   | "conversation_id"
   | "follow_up_suggestions"
   | "client_tool_call"
+  // Progress of a file the agent is writing (createArtifact).
+  | "artifact"
   // Sent by the main process (not the server) while a client tool call such
   // as a fill review is in flight, so the renderer's stall watchdog holds.
   | "keepalive";
@@ -1172,6 +1176,8 @@ export interface ChatStreamEvent {
   // Set on "client_tool_call": the server wants the desktop to run a tool.
   // The main process runs it and posts the result; the renderer may show status.
   clientToolCall?: import("./browser").ClientToolCall;
+  // Set on "artifact": generation progress, keyed by the tool call id.
+  artifact?: import("./artifacts").ChatArtifactStreamUpdate;
 }
 
 export type IntegrationMentionProvider =
@@ -1276,6 +1282,16 @@ export interface HomeChatFollowUpSuggestionsDisplayPart {
   suggestions: string[];
 }
 
+/** A file the agent created. The card refetches its content on demand. */
+export interface HomeChatGeneratedArtifactDisplayPart {
+  type: "generated_artifact";
+  artifactId: string;
+  kind: import("./artifacts").ChatArtifactKind;
+  title: string;
+  version: number;
+  mimeType: string;
+}
+
 /**
  * Presentation-only message metadata. These parts are deliberately separate
  * from `content` so large pasted context is not replayed into model history.
@@ -1284,7 +1300,8 @@ export type HomeChatDisplayPart =
   | HomeChatPastedTextDisplayPart
   | HomeChatAssistantConfirmationDisplayPart
   | HomeChatAssistantConfirmationReceiptDisplayPart
-  | HomeChatFollowUpSuggestionsDisplayPart;
+  | HomeChatFollowUpSuggestionsDisplayPart
+  | HomeChatGeneratedArtifactDisplayPart;
 
 export interface HomeChatMessage {
   id: string;
@@ -1409,6 +1426,16 @@ export const IPC_CHANNELS = {
   DOCUMENTS_UPDATE: "documents:update",
   DOCUMENTS_DELETE: "documents:delete",
   DOCUMENTS_DOWNLOAD: "documents:download",
+
+  ARTIFACTS_GET: "artifacts:get",
+  ARTIFACTS_VERSIONS: "artifacts:versions",
+  ARTIFACTS_FETCH_FILE: "artifacts:fetch-file",
+  ARTIFACTS_SET_PREVIEW: "artifacts:set-preview",
+  ARTIFACTS_RELEASE_PREVIEW: "artifacts:release-preview",
+  ARTIFACTS_SAVE: "artifacts:save",
+  ARTIFACTS_OPEN: "artifacts:open",
+  ARTIFACTS_COPY_IMAGE: "artifacts:copy-image",
+  ARTIFACTS_ADD_TO_DOCUMENTS: "artifacts:add-to-documents",
   // Meeting lifecycle
   MEETING_CREATE: "meeting:create",
   MEETING_START: "meeting:start",

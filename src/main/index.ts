@@ -16,6 +16,12 @@ import path from "node:path";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { registerIpcHandlers } from "./ipc/handlers";
+import {
+  ARTIFACT_SCHEME_PRIVILEGES,
+  guardArtifactFrames,
+  isArtifactUrl,
+  registerArtifactProtocol,
+} from "./services/artifacts/artifact-preview";
 import { browserService } from "./services/browser/browser-service";
 import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
@@ -157,6 +163,8 @@ protocol.registerSchemesAsPrivileged([
       stream: true,
     },
   },
+  // Sandboxed previews of agent-written HTML (chat artifacts).
+  ARTIFACT_SCHEME_PRIVILEGES,
 ]);
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string;
@@ -3093,6 +3101,14 @@ class CollabuteApp {
       });
     }
 
+    // Chat artifact previews. Only the app's own pages may frame them.
+    registerArtifactProtocol([
+      "collabute-app:",
+      ...(MAIN_WINDOW_VITE_DEV_SERVER_URL
+        ? [new URL(MAIN_WINDOW_VITE_DEV_SERVER_URL).origin]
+        : []),
+    ]);
+
     // Set CSP via session headers (works for custom protocol, not just HTTP).
     // Leave WebSocket upgrades alone. Replacing their response headers drops
     // Sec-WebSocket-Accept, and the renderer then reports a connection error
@@ -3103,6 +3119,11 @@ class CollabuteApp {
         details.url.startsWith("ws:") ||
         details.url.startsWith("wss:")
       ) {
+        callback({});
+        return;
+      }
+      // Artifact previews carry their own, stricter CSP.
+      if (isArtifactUrl(details.url)) {
         callback({});
         return;
       }
@@ -3120,6 +3141,7 @@ class CollabuteApp {
               "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com https://*.r2.dev https://*.amazonaws.com https://*.cloudflarestorage.com https://*.collabute.com https://*.collabute.ai",
               "font-src 'self' data: https://*.posthog.com",
               "worker-src 'self' blob:",
+              "frame-src collabute-artifact:",
             ].join("; "),
           ],
         },
@@ -3366,6 +3388,9 @@ class CollabuteApp {
       }
       return { action: "deny" };
     });
+
+    // Artifact preview frames cannot navigate away from their scheme.
+    guardArtifactFrames(this.mainWindow.webContents);
 
     // Also intercept navigation to OAuth URLs within the window
     this.mainWindow.webContents.on("will-navigate", (event, url) => {

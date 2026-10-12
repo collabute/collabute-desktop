@@ -285,6 +285,7 @@ const main = defineTranslations({
   },
   "Restart Now": { fa: "راه‌اندازی دوباره", ar: "إعادة التشغيل الآن" },
   "Save document": { fa: "ذخیره سند", ar: "حفظ المستند" },
+  "Save file": { fa: "ذخیره فایل", ar: "حفظ الملف" },
   "Send meeting notetaker": {
     fa: "ارسال یادداشت‌بردار جلسه",
     ar: "إرسال مدوّن ملاحظات الاجتماع",

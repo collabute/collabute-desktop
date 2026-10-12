@@ -208,6 +208,7 @@ type UnsubscribeFn = () => void;
 export interface CollabuteAPI {
   browser: import("./browser").BrowserAPI;
   documents: import("./documents").DocumentsBridge;
+  artifacts: import("./artifacts").ArtifactsBridge;
   permissions: {
     check: () => Promise<PermissionState>;
     request: (type: PermissionType) => Promise<PermissionStatus>;

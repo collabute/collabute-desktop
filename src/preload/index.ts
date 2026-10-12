@@ -709,6 +709,20 @@ const collabuteAPI = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.DOCUMENTS_PROGRESS, handler);
     },
   },
+  artifacts: {
+    get: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_GET, id),
+    versions: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_VERSIONS, id),
+    fetchFile: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_FETCH_FILE, id),
+    setPreviewHtml: (token, html) =>
+      ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_SET_PREVIEW, token, html),
+    releasePreview: (token) =>
+      ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_RELEASE_PREVIEW, token),
+    save: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_SAVE, id),
+    open: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_OPEN, id),
+    copyImage: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_COPY_IMAGE, id),
+    addToDocuments: (id) =>
+      ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_ADD_TO_DOCUMENTS, id),
+  } satisfies import("../shared/types/artifacts").ArtifactsBridge,
   chat: {
     sendMessage: (
       request: ChatRequest,

@@ -268,6 +268,14 @@ export function useTaskListChat({
           }
           break;
 
+        case "artifact":
+          if (event.artifact) {
+            setMessages((prev) =>
+              applyChatStreamEvent(prev, assistantId, event)
+            );
+          }
+          break;
+
         case "chunk":
           if (event.content) {
             pendingAssistantTextRef.current[assistantId] = `${

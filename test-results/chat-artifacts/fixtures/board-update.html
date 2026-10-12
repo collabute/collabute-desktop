@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Q3 board update</title>
+<style>
+@page{size:A4;margin:0}
+:root{--ink:#191722;--soft:#55516a;--faint:#8b879a;--line:#e4e1ea;--accent:#4b3fb0;--accent-2:#9a90e6;--wash:#f3f1fb;--up:#2c7a55;--down:#b23a3a}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#d9d7df;color:var(--ink);font:10.5pt/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;min-height:297mm;margin:12mm auto;background:#fff;padding:18mm 18mm 16mm;position:relative;box-shadow:0 1px 2px rgba(20,16,40,.08),0 12px 32px rgba(20,16,40,.12)}
+.serif{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+.top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5px solid var(--ink);padding-bottom:4mm;font-size:8.5pt;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);font-weight:600}
+h1{font-size:30pt;line-height:1.05;letter-spacing:-.02em;font-weight:600;margin:9mm 0 3mm}
+.lede{font-size:12pt;color:var(--soft);max-width:150mm;margin:0 0 8mm}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:3mm;overflow:hidden}
+.kpi{padding:4mm 4.5mm;border-right:1px solid var(--line)}
+.kpi:last-child{border-right:0}
+.kpi b{display:block;font-size:7.5pt;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.kpi .v{display:block;font-size:20pt;font-weight:600;letter-spacing:-.02em;margin:1.5mm 0 .5mm}
+.kpi .d{font-size:8.5pt;font-weight:600}
+.up{color:var(--up)}.down{color:var(--down)}
+h2{font-size:14pt;font-weight:600;margin:9mm 0 3mm;letter-spacing:-.01em}
+h2 .num{color:var(--accent-2);margin-right:2mm}
+table{width:100%;border-collapse:collapse;font-size:9.5pt}
+th{text-align:right;font-size:7.5pt;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600;padding:2mm 3mm;border-bottom:1.5px solid var(--ink)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td{text-align:right;padding:2.2mm 3mm;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+tr.total td{font-weight:700;border-bottom:0;border-top:1.5px solid var(--ink)}
+.grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:8mm;align-items:start}
+.chart svg{display:block;width:100%;height:auto}
+.caption{font-size:8.5pt;color:var(--faint);margin-top:2mm}
+ul.tight{margin:0;padding-left:4.5mm}
+ul.tight li{margin:0 0 2mm}
+.callout{background:var(--wash);border-left:3px solid var(--accent);padding:4mm 5mm;border-radius:0 2mm 2mm 0;margin-top:6mm}
+.callout p{margin:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:8mm}
+.box{border:1px solid var(--line);border-radius:3mm;padding:4.5mm 5mm}
+.box h3{margin:0 0 2mm;font-size:10.5pt}
+.ask{display:grid;grid-template-columns:8mm 1fr;gap:2mm;padding:3mm 0;border-bottom:1px solid var(--line)}
+.ask:last-child{border-bottom:0}
+.ask .n{font-size:16pt;color:var(--accent);line-height:1}
+.ask p{margin:0}
+.ask p.s{color:var(--soft);font-size:9.5pt}
+.foot{position:absolute;left:18mm;right:18mm;bottom:9mm;display:flex;justify-content:space-between;font-size:7.5pt;color:var(--faint);letter-spacing:.06em;text-transform:uppercase}
+@media print{body{background:#fff}.page{margin:0;box-shadow:none;break-after:page;height:297mm}.page:last-child{break-after:auto}}
+@media screen and (max-width:820px){.page{transform-origin:top left;zoom:.72}}
+</style>
+</head>
+<body>
+<section class="page">
+  <div class="top"><span>Collabute · Board update</span><span>Q3 2026 · Confidential</span></div>
+  <h1 class="serif">Q3: the quarter meetings turned into work.</h1>
+  <p class="lede">ARR grew 38% to $1.42M on the back of agent usage, net retention held at 118%, and we kept burn flat. One ask for the board: introductions to two mid-market design partners for SSO.</p>
+
+  <div class="kpis">
+    <div class="kpi"><b>ARR</b><span class="v serif">$1.42M</span><span class="d up">▲ 38% QoQ</span></div>
+    <div class="kpi"><b>Net retention</b><span class="v serif">118%</span><span class="d up">▲ 4 pts</span></div>
+    <div class="kpi"><b>Paying workspaces</b><span class="v serif">312</span><span class="d up">▲ 71</span></div>
+    <div class="kpi"><b>Runway</b><span class="v serif">26 mo</span><span class="d">Burn flat at $210k</span></div>
+  </div>
+
+  <h2 class="serif"><span class="num">01</span>Revenue</h2>
+  <div class="grid2">
+    <div class="chart">
+      <svg viewBox="0 0 360 200" font-family="-apple-system,Helvetica,Arial,sans-serif" role="img" aria-label="ARR by month, January to September 2026">
+        <g stroke="#ece9f1" stroke-width="1">
+          <line x1="34" y1="20" x2="356" y2="20"/><line x1="34" y1="70" x2="356" y2="70"/><line x1="34" y1="120" x2="356" y2="120"/>
+        </g>
+        <line x1="34" y1="170" x2="356" y2="170" stroke="#191722" stroke-width="1.2"/>
+        <g font-size="8.5" fill="#8b879a" text-anchor="end">
+          <text x="28" y="23">$1.5M</text><text x="28" y="73">$1.0M</text><text x="28" y="123">$0.5M</text><text x="28" y="173">$0</text>
+        </g>
+        <g fill="#cdc8f0">
+          <rect x="44" y="114.0" width="24" height="56.0" rx="2"/>
+          <rect x="79" y="108.0" width="24" height="62.0" rx="2"/>
+          <rect x="114" y="101.0" width="24" height="69.0" rx="2"/>
+          <rect x="149" y="93.0" width="24" height="77.0" rx="2"/>
+          <rect x="184" y="82.0" width="24" height="88.0" rx="2"/>
+          <rect x="219" y="67.0" width="24" height="103.0" rx="2"/>
+        </g>
+        <g fill="#4b3fb0">
+          <rect x="254" y="57.0" width="24" height="113.0" rx="2"/>
+          <rect x="289" y="41.0" width="24" height="129.0" rx="2"/>
+          <rect x="324" y="28.0" width="24" height="142.0" rx="2"/>
+        </g>
+        <g font-size="8.5" fill="#8b879a" text-anchor="middle">
+          <text x="56" y="183">Jan</text><text x="91" y="183">Feb</text><text x="126" y="183">Mar</text><text x="161" y="183">Apr</text><text x="196" y="183">May</text><text x="231" y="183">Jun</text>
+          <text x="266" y="183" fill="#191722" font-weight="600">Jul</text><text x="301" y="183" fill="#191722" font-weight="600">Aug</text><text x="336" y="183" fill="#191722" font-weight="600">Sep</text>
+        </g>
+        <text x="336" y="22" font-size="9" font-weight="700" fill="#191722" text-anchor="middle">$1.42M</text>
+      </svg>
+      <div class="caption">ARR by month, 2026. Q3 in purple.</div>
+    </div>
+    <table>
+      <thead><tr><th>Metric</th><th>Q2</th><th>Q3</th><th>Δ</th></tr></thead>
+      <tbody>
+        <tr><td>New ARR</td><td>$248k</td><td>$280k</td><td class="up">+13%</td></tr>
+        <tr><td>Expansion</td><td>$130k</td><td>$139k</td><td class="up">+7%</td></tr>
+        <tr><td>Churned ARR</td><td>$38k</td><td>$31k</td><td class="up">−18%</td></tr>
+        <tr><td>Gross margin</td><td>74%</td><td>78%</td><td class="up">+4 pts</td></tr>
+        <tr><td>CAC payback</td><td>14 mo</td><td>11 mo</td><td class="up">−3 mo</td></tr>
+        <tr class="total"><td>Ending ARR</td><td>$1.03M</td><td>$1.42M</td><td class="up">+38%</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout"><p><b>What drove it.</b> Workspaces that turned on the agent in their first week converted at 2.4× the rate of those that didn't. 61% of new ARR came from teams that started on the free seat.</p></div>
+
+  <div class="foot"><span>Collabute Inc.</span><span>Page 1 of 2</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><span>Collabute · Board update</span><span>Q3 2026 · Confidential</span></div>
+
+  <h2 class="serif"><span class="num">02</span>Product</h2>
+  <div class="cols">
+    <div class="box"><h3>Shipped</h3>
+      <ul class="tight">
+        <li><b>Agent files.</b> Chat now writes PDFs, Word docs, web pages, and images, with versions.</li>
+        <li><b>Routines.</b> 1,940 scheduled briefs ran in September; 83% opened.</li>
+        <li><b>Persian and Arabic.</b> Full right-to-left interface; agents answer in your language.</li>
+      </ul>
+    </div>
+    <div class="box"><h3>Next quarter</h3>
+      <ul class="tight">
+        <li><b>New pricing</b> goes live Oct 15: free seat, then per-seat Pro and Business.</li>
+        <li><b>SSO and audit log</b> for Business, gated on two design partners.</li>
+        <li><b>Spreadsheets and decks</b> from the agent, in a sandbox.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 class="serif"><span class="num">03</span>Go-to-market</h2>
+  <table>
+    <thead><tr><th>Channel</th><th>Signups</th><th>Paid</th><th>Conversion</th><th>Share of new ARR</th></tr></thead>
+    <tbody>
+      <tr><td>Product-led (free seat)</td><td>4,820</td><td>52</td><td>1.1%</td><td>61%</td></tr>
+      <tr><td>Founder-led sales</td><td>—</td><td>9</td><td>—</td><td>27%</td></tr>
+      <tr><td>Partners and referrals</td><td>610</td><td>13</td><td>2.1%</td><td>12%</td></tr>
+      <tr class="total"><td>Total</td><td>5,430</td><td>74</td><td>1.2%</td><td>100%</td></tr>
+    </tbody>
+  </table>
+
+  <h2 class="serif"><span class="num">04</span>Team and cash</h2>
+  <div class="cols">
+    <div class="box"><h3>Team · 14 people</h3>
+      <ul class="tight">
+        <li>Hired a head of design and two engineers; one open role (enterprise AE).</li>
+        <li>Eng on-call moved to a weekly rotation; zero Sev-1s this quarter.</li>
+      </ul>
+    </div>
+    <div class="box"><h3>Cash</h3>
+      <ul class="tight">
+        <li>$5.5M in the bank; net burn flat at $210k a month.</li>
+        <li>26 months of runway at plan; default-alive at current growth by Q3 2027.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 class="serif"><span class="num">05</span>Asks of the board</h2>
+  <div class="ask"><span class="n serif">1</span><div><p><b>Two mid-market design partners for SSO.</b></p><p class="s">100–500 seats, Okta or Entra, willing to meet every two weeks through December.</p></div></div>
+  <div class="ask"><span class="n serif">2</span><div><p><b>Feedback on the pricing launch.</b></p><p class="s">We'll share day-seven numbers on Oct 22; a 20-minute call with anyone who has run a per-seat change.</p></div></div>
+  <div class="ask"><span class="n serif">3</span><div><p><b>Approve the 2027 option pool refresh.</b></p><p class="s">Adds 4% to cover the next ten hires. Resolution attached.</p></div></div>
+
+  <div class="foot"><span>Collabute Inc.</span><span>Page 2 of 2</span></div>
+</section>
+</body>
+</html>

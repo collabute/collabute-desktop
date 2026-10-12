@@ -110,6 +110,8 @@ export const TOOL_LABELS: Record<string, string> = {
   prepareCompanyBrainRemoval: "Preparing company brain removal",
   requestDisambiguation: "Needs your selection",
   resolveDisambiguationSelection: "Applying your selection",
+  // Files
+  createArtifact: "Creating a file",
   // Web
   webSearch: "Searching the web",
   fetchWebPage: "Fetching a web page",

@@ -47,6 +47,7 @@ import {
 import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 import { ImplementationPreview } from "./implementation-preview";
 import { CompanyBrainResultCard } from "./company-brain-result-card";
+import { GeneratedFileCard } from "./generated-file-card";
 import { getToolLabel } from "./types";
 import { AlertCircleIcon, CheckListIcon } from "@hugeicons/core-free-icons";
 import { ActionStateCard } from "./action-card-states";
@@ -250,6 +251,11 @@ export function ArtifactRenderer({
   layout = "standalone",
   hasPrecedingText = true,
 }: ArtifactRendererProps) {
+  // A created file previews while it is written and owns its error state.
+  if (artifact.type === "generated_file") {
+    return <GeneratedFileCard artifact={artifact} />;
+  }
+
   // Loading renders no chrome — the collapsed tool work row owns in-flight state.
   if (artifact.status === "loading") {
     return null;

@@ -9,6 +9,7 @@ import type {
   StreamStepInfo,
   TaskSuggestion,
 } from "@shared/types";
+import type { ChatArtifactKind } from "@shared/types/artifacts";
 import { t } from "@renderer/lib/i18n";
 
 // Message part types following Vercel AI SDK conventions
@@ -87,7 +88,8 @@ export type ArtifactType =
   | "vercel_runtime_incident_summary"
   | "vercel_billing_summary"
   | "provider_result"
-  | "disambiguation_prompt";
+  | "disambiguation_prompt"
+  | "generated_file";
 export type ArtifactStatus = "loading" | "complete" | "error";
 export type ConfirmationState =
   | "pending"
@@ -525,6 +527,23 @@ export interface ImplementationPreviewArtifactData {
   error?: string;
 }
 
+/** A file the agent created (createArtifact), live while it is written. */
+export interface GeneratedFileArtifactData {
+  toolCallId?: string;
+  /** Set once the server row exists; needed for every action. */
+  artifactId?: string;
+  kind: ChatArtifactKind;
+  title: string;
+  version: number;
+  status: "generating" | "ready" | "error";
+  /** Source streamed so far: HTML for html/pdf, Markdown for docx. */
+  source?: string;
+  mimeType?: string;
+  sizeBytes?: number | null;
+  hasFile?: boolean;
+  error?: string;
+}
+
 export interface DisambiguationPromptArtifactData {
   type: "disambiguation_prompt";
   pendingId: string;
@@ -568,6 +587,7 @@ export interface Artifact {
     | VercelBillingSummaryArtifactData
     | ImplementationPreviewArtifactData
     | DisambiguationPromptArtifactData
+    | GeneratedFileArtifactData
     | unknown;
   error?: string;
 }

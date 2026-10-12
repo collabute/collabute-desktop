@@ -1040,6 +1040,13 @@ export const MeetingDetail = memo(
                 });
               }
               break;
+            case "artifact":
+              if (event.artifact) {
+                setChatMessages((prev) =>
+                  applyChatStreamEvent(prev, assistantId, event)
+                );
+              }
+              break;
             case "chunk":
               if (event.content) {
                 pendingAssistantTextRef.current[assistantId] = `${

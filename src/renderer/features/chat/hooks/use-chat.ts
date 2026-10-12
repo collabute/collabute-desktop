@@ -820,6 +820,14 @@ export function useChat({
           }
           break;
 
+        case "artifact":
+          if (event.artifact) {
+            setMessages((prev) =>
+              applyChatStreamEvent(prev, assistantId, event)
+            );
+          }
+          break;
+
         case "chunk":
           if (typeof event.content === "string" && event.content) {
             // Track streaming response (only once per message)

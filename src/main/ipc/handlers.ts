@@ -1,4 +1,5 @@
 import { registerDocumentHandlers } from "./documents";
+import { registerArtifactHandlers } from "./artifacts";
 import { registerBrowserHandlers } from "./browser";
 import { browserService } from "../services/browser/browser-service";
 import { ClientToolExecutor } from "../services/browser/client-tool-executor";
@@ -290,6 +291,9 @@ export function registerIpcHandlers(
   }
 ): void {
   registerDocumentHandlers(ipcHandlerRegistry, authService, () =>
+    storageService.getResolvedApiUrl()
+  );
+  registerArtifactHandlers(ipcHandlerRegistry, authService, () =>
     storageService.getResolvedApiUrl()
   );
   const activeChatRequests = new ChatRequestRegistry();

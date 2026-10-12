@@ -781,4 +781,26 @@ export default defineTranslations({
   "{count}m ago": { fa: "{count} دقیقه پیش", ar: "قبل {count} د" },
   "{count}h ago": { fa: "{count} ساعت پیش", ar: "قبل {count} س" },
   "{count}d ago": { fa: "{count} روز پیش", ar: "قبل {count} ي" },
+  // Created files (createArtifact)
+  Word: { fa: "ورد", ar: "وورد" },
+  "Untitled file": { fa: "فایل بدون عنوان", ar: "ملف بلا عنوان" },
+  "Writing…": { fa: "در حال نوشتن…", ar: "جارٍ الكتابة…" },
+  "Generating image…": { fa: "در حال ساخت تصویر…", ar: "جارٍ إنشاء الصورة…" },
+  "Loading preview…": { fa: "در حال بارگذاری پیش‌نمایش…", ar: "جارٍ تحميل المعاينة…" },
+  "Preview of {title}": { fa: "پیش‌نمایش {title}", ar: "معاينة {title}" },
+  "This file couldn't be created.": {
+    fa: "این فایل ساخته نشد.",
+    ar: "تعذّر إنشاء هذا الملف.",
+  },
+  "Ask me to try again, or change the request.": {
+    fa: "از من بخواهید دوباره امتحان کنم، یا درخواست را تغییر دهید.",
+    ar: "اطلب مني المحاولة مرة أخرى، أو غيّر الطلب.",
+  },
+  Expand: { fa: "بزرگ‌نمایی", ar: "توسيع" },
+  "Save…": { fa: "ذخیره…", ar: "حفظ…" },
+  "Add to Documents": { fa: "افزودن به اسناد", ar: "إضافة إلى المستندات" },
+  "Added to Documents": { fa: "به اسناد اضافه شد", ar: "تمت الإضافة إلى المستندات" },
+  Versions: { fa: "نسخه‌ها", ar: "الإصدارات" },
+  "Version {number}": { fa: "نسخه {number}", ar: "الإصدار {number}" },
+  "v{number}": { fa: "نسخه {number}", ar: "إصدار {number}" },
 });

@@ -39,6 +39,7 @@ export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
     role: "answer",
     tools: ["getVercelRuntimeLogs"],
   },
+  generated_file: { role: "answer", tools: ["createArtifact"] },
   vercel_billing_summary: {
     role: "answer",
     tools: [
