@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useState } from "react";
 import type {
   LinearTeamMember,
@@ -91,7 +92,7 @@ export function MeetingTaskSuggestions({
         providerType: resolvedProvider,
       });
       if (!result.result.success) {
-        throw new Error(result.result.error || "Failed to create task");
+        throw new Error(result.result.error || t("Failed to create task"));
       }
       setApprovedId(id);
       if (result?.result?.externalTaskId) {
@@ -119,7 +120,7 @@ export function MeetingTaskSuggestions({
         prompt,
       });
       if (!result.success) {
-        throw new Error(result.error || "Failed to update suggestion");
+        throw new Error(result.error || t("Failed to update suggestion"));
       }
 
       // A clarification is a valid outcome with no updated suggestion.
@@ -139,7 +140,7 @@ export function MeetingTaskSuggestions({
     try {
       const result = await rejectMutation.mutateAsync(id);
       if (!result.success) {
-        throw new Error(result.error || "Failed to reject suggestion");
+        throw new Error(result.error || t("Failed to reject suggestion"));
       }
       setRejectedId(id);
     } finally {
@@ -171,12 +172,12 @@ export function MeetingTaskSuggestions({
       <section className="space-y-4 border-t border-border pt-7">
         <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
           <h3 className="text-sm font-medium text-foreground">
-            Failed to load suggested tasks
+            {t("Failed to load suggested tasks")}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
             {suggestionsErrorDetail instanceof Error
               ? suggestionsErrorDetail.message
-              : "Please try again."}
+              : t("Please try again.")}
           </p>
           <Button
             variant="outline"
@@ -184,7 +185,7 @@ export function MeetingTaskSuggestions({
             onClick={() => refetchSuggestions()}
             className="mt-3"
           >
-            Retry
+            {t("Retry")}
           </Button>
         </div>
       </section>
@@ -200,17 +201,19 @@ export function MeetingTaskSuggestions({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2.5">
-            <h3 className="text-eyebrow text-foreground">Follow-ups</h3>
+            <h3 className="text-eyebrow text-foreground">{t("Follow-ups")}</h3>
             <span className="font-mono text-caption text-muted-foreground">
               {suggestions.length}
             </span>
           </div>
           <p className="mt-1.5 text-xs text-muted-foreground">
-            Tasks drafted from what was said. Approve the ones that are right.
+            {t(
+              "Tasks drafted from what was said. Approve the ones that are right."
+            )}
           </p>
         </div>
         <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-accent/12 px-2 text-micro font-medium uppercase tracking-[0.08em] text-lavender">
-          Drafted by Collabute
+          {t("Drafted by Collabute")}
         </span>
       </div>
 

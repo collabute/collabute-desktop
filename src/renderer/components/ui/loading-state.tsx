@@ -1,8 +1,9 @@
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 
 /** Reserved rows avoid a centered spinner replacing an entire content surface. */
 export function LoadingState({
-  label = "Loading…",
+  label = t("Loading…"),
   rows = 4,
   className,
 }: {

@@ -1,4 +1,7 @@
-import { DOCUMENT_CITATION_EVENT, parseDocumentCitation } from "@renderer/features/documents/lib/document-citations";
+import {
+  DOCUMENT_CITATION_EVENT,
+  parseDocumentCitation,
+} from "@renderer/features/documents/lib/document-citations";
 import { memo } from "react";
 import { motion, type HTMLMotionProps, useReducedMotion } from "framer-motion";
 import { Streamdown } from "streamdown";
@@ -58,7 +61,7 @@ export function MessageContent({
       className={cn(
         "flex w-fit max-w-full min-w-0 flex-col gap-2 overflow-hidden text-sm",
         from === "user"
-          ? "rounded-[20px] rounded-br-md bg-chat-raised px-3.5 py-2 text-[14px] leading-[22px] text-foreground"
+          ? "rounded-[20px] rounded-ee-md bg-chat-raised px-3.5 py-2 text-[14px] leading-[22px] text-foreground"
           : "text-foreground",
         className
       )}
@@ -114,7 +117,7 @@ const MarkdownBlock = memo(
     prevProps.markdown === nextProps.markdown &&
     prevProps.isStreaming === nextProps.isStreaming &&
     prevProps.showCaret === nextProps.showCaret &&
-    prevProps.shouldReduceMotion === nextProps.shouldReduceMotion,
+    prevProps.shouldReduceMotion === nextProps.shouldReduceMotion
 );
 
 export const MessageResponse = memo(
@@ -125,22 +128,25 @@ export const MessageResponse = memo(
     showCaret = true,
   }: MessageResponseProps) => {
     const shouldReduceMotion = useReducedMotion();
-    const { stable, tail } = splitStreamingMarkdown(children, Boolean(isStreaming));
+    const { stable, tail } = splitStreamingMarkdown(
+      children,
+      Boolean(isStreaming)
+    );
 
     return (
       <div
-        onClickCapture={event => {
+        dir="auto"
+        onClickCapture={(event) => {
           const anchor = (event.target as Element).closest("a[href]");
           const href = anchor?.getAttribute("href");
           if (!href || !parseDocumentCitation(href)) return;
           event.preventDefault();
           event.stopPropagation();
-          window.dispatchEvent(new CustomEvent(DOCUMENT_CITATION_EVENT, { detail: href }));
+          window.dispatchEvent(
+            new CustomEvent(DOCUMENT_CITATION_EVENT, { detail: href })
+          );
         }}
-        className={cn(
-          "relative max-w-none text-sm leading-relaxed",
-          className
-        )}
+        className={cn("relative max-w-none text-sm leading-relaxed", className)}
       >
         <MarkdownBlock
           markdown={stable}

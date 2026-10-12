@@ -1,4 +1,5 @@
-"use client";
+import { t } from "@renderer/lib/i18n";
+("use client");
 
 import * as React from "react";
 import type { DialogProps } from "@radix-ui/react-dialog";
@@ -31,10 +32,11 @@ Command.displayName = CommandPrimitive.displayName;
 const CommandDialog = ({ children, ...props }: DialogProps) => (
   <Dialog {...props}>
     <DialogContent className="overflow-hidden p-0 gap-0 border-border bg-popover shadow-[var(--shadow-floating)] rounded-[var(--radius-dialog)] w-[480px] max-w-[90vw] h-[420px] !top-12 left-1/2 -translate-x-1/2 -translate-y-0 [&>button]:hidden">
-      <DialogTitle className="sr-only">Search</DialogTitle>
+      <DialogTitle className="sr-only">{t("Search")}</DialogTitle>
       <DialogDescription className="sr-only">
-        Type to search. Use the arrow keys to select a result and Enter to open
-        it.
+        {t(
+          "Type to search. Use the arrow keys to select a result and Enter to open it."
+        )}
       </DialogDescription>
       <Command className="flex flex-col h-full [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:h-4 [&_[cmdk-input-wrapper]_svg]:w-4 [&_[cmdk-input]]:h-11 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2.5 [&_[cmdk-item]_svg]:h-4 [&_[cmdk-item]_svg]:w-4">
         {children}
@@ -53,7 +55,7 @@ const CommandInput = React.forwardRef<
   >
     <MagnifyingGlassIcon
       size={16}
-      className="mr-2 shrink-0 text-muted-foreground"
+      className="me-2 shrink-0 text-muted-foreground"
     />
     <CommandPrimitive.Input
       ref={ref}
@@ -152,7 +154,7 @@ const CommandShortcut = ({
 }: React.HTMLAttributes<HTMLSpanElement>) => (
   <span
     className={cn(
-      "ml-auto text-xs tracking-widest text-muted-foreground",
+      "ms-auto text-xs tracking-widest text-muted-foreground",
       className
     )}
     {...props}

@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { AlertCircleIcon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useState } from "react";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import { getToolIcon, getToolLabel } from "./artifacts/types";
 import { ChatSpinner } from "./chat-card";
@@ -29,18 +30,24 @@ function WorkCallDetails({ call }: { call: ToolWorkCall }) {
           {call.error}
         </pre>
       ) : null}
-      {input ? <DetailBlock label="Input" value={input} /> : null}
+      {input ? <DetailBlock label={t("Input")} value={input} /> : null}
       {output && output !== call.error ? (
-        <DetailBlock label="Output" value={output} />
+        <DetailBlock label={t("Output")} value={output} />
       ) : null}
       {!input && !output && !call.error ? (
-        <p className="text-xs text-chat-faint">No details</p>
+        <p className="text-xs text-chat-faint">{t("No details")}</p>
       ) : null}
     </div>
   );
 }
 
-function ToolIcon({ toolName, className }: { toolName: string; className?: string }) {
+function ToolIcon({
+  toolName,
+  className,
+}: {
+  toolName: string;
+  className?: string;
+}) {
   const { icon: Icon } = getToolIcon(toolName);
   return <Icon className={cn("shrink-0 text-chat-faint", className)} />;
 }
@@ -62,27 +69,32 @@ function NestedWorkCallRow({
       <button
         type="button"
         onClick={() => onToggle(key)}
-        className="group/call flex w-full cursor-pointer items-center gap-2 rounded-md py-0.5 text-left text-small leading-5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="group/call flex w-full cursor-pointer items-center gap-2 rounded-md py-0.5 text-start text-small leading-5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         aria-expanded={open}
       >
         {call.status === "active" ? (
           <ChatSpinner className="size-3" />
         ) : call.status === "error" ? (
-          <HugeiconsIcon icon={AlertCircleIcon} className="size-3.5 shrink-0 text-destructive" />
+          <HugeiconsIcon
+            icon={AlertCircleIcon}
+            className="size-3.5 shrink-0 text-destructive"
+          />
         ) : (
           <ToolIcon toolName={call.toolName} className="size-3.5" />
         )}
-        <span className="min-w-0 flex-1 truncate">{getToolLabel(call.toolName, state)}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {getToolLabel(call.toolName, state)}
+        </span>
         <HugeiconsIcon
           icon={ArrowRight01Icon}
           className={cn(
             "size-3 shrink-0 text-chat-faint opacity-0 transition-[transform,opacity] duration-150 ease-out group-hover/call:opacity-100 group-focus-visible/call:opacity-100",
-            open && "rotate-90 opacity-100"
+            open ? "rotate-90 opacity-100" : "rtl:-scale-x-100"
           )}
         />
       </button>
       {open ? (
-        <div className="mb-2 ml-5 mt-1">
+        <div className="mb-2 ms-5 mt-1">
           <WorkCallDetails call={call} />
         </div>
       ) : null}
@@ -113,7 +125,7 @@ export function ToolWorkRow({ group }: { group: ToolWorkGroup }) {
       <button
         type="button"
         onClick={() => onToggle(group.key)}
-        className="-ml-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-small leading-5 text-chat-faint transition-colors duration-150 ease-out hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="-ms-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-start text-small leading-5 text-chat-faint transition-colors duration-150 ease-out hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         aria-expanded={open}
       >
         {running ? (
@@ -125,24 +137,26 @@ export function ToolWorkRow({ group }: { group: ToolWorkGroup }) {
           {group.label}
         </span>
         {group.calls.length > 1 ? (
-          <span className="shrink-0">· {group.calls.length} steps</span>
+          <span className="shrink-0">
+            · {t("{count} steps", { count: group.calls.length })}
+          </span>
         ) : null}
         {group.hasError ? (
           <span className="inline-flex shrink-0 items-center gap-1 text-destructive">
             <HugeiconsIcon icon={AlertCircleIcon} className="size-3.5" />
-            Error
+            {t("Error")}
           </span>
         ) : null}
         <HugeiconsIcon
           icon={ArrowRight01Icon}
           className={cn(
             "size-3.5 shrink-0 transition-transform duration-200 ease-out",
-            open && "rotate-90"
+            open ? "rotate-90" : "rtl:-scale-x-100"
           )}
         />
       </button>
       {open ? (
-        <div className="ml-[5px] mt-1.5 space-y-1 border-l border-border pl-3.5">
+        <div className="ms-[5px] mt-1.5 space-y-1 border-s border-border ps-3.5">
           {group.detailLines.length > 0 ? (
             <p className="truncate text-xs leading-4 text-chat-faint">
               {group.detailLines.join(" · ")}

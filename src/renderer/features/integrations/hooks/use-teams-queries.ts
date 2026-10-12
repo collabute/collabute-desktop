@@ -1,10 +1,14 @@
+import { t } from "@renderer/lib/i18n";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   TeamsProactiveConfig,
   TeamsProactiveRunInput,
 } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
-import { INTEGRATION_EVENTS, TEAMS_EVENTS } from "@renderer/lib/analytics/events";
+import {
+  INTEGRATION_EVENTS,
+  TEAMS_EVENTS,
+} from "@renderer/lib/analytics/events";
 import { integrationsStatusKeys } from "./use-integrations-status";
 
 // Query keys
@@ -234,7 +238,7 @@ export function useDismissTeamsSuggestion() {
       const result =
         await window.collabute.teams.suggestions.dismiss(suggestionId);
       if (!result.success) {
-        throw new Error("Failed to dismiss Teams suggestion");
+        throw new Error(t("Failed to dismiss Teams suggestion"));
       }
       return result;
     },

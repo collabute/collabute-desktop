@@ -2,6 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Add01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import type { BrowserTabState } from "@shared/types/browser";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { hostLabel } from "../lib/address-input";
 
 interface BrowserTabStripProps {
@@ -16,7 +17,7 @@ interface BrowserTabStripProps {
 
 function tabTitle(tab: BrowserTabState): string {
   if (tab.title.trim()) return tab.title.trim();
-  if (!tab.url || tab.url === "about:blank") return "New tab";
+  if (!tab.url || tab.url === "about:blank") return t("New tab");
   return hostLabel(tab.url);
 }
 
@@ -33,7 +34,7 @@ export function BrowserTabStrip({
     <div className="flex h-9 items-center gap-1 px-1.5">
       <div
         role="tablist"
-        aria-label="Browser tabs"
+        aria-label={t("Browser tabs")}
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
       >
         {tabs.map((tab) => {
@@ -43,7 +44,7 @@ export function BrowserTabStrip({
             <div
               key={tab.tabId}
               className={cn(
-                "group/tab flex h-7 min-w-[72px] max-w-[200px] flex-1 items-center rounded-[10px] pl-2.5 pr-1 transition-colors",
+                "group/tab flex h-7 min-w-[72px] max-w-[200px] flex-1 items-center rounded-[10px] ps-2.5 pe-1 transition-colors",
                 active
                   ? "border border-border bg-card text-foreground shadow-sm"
                   : "border border-transparent text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
@@ -55,7 +56,7 @@ export function BrowserTabStrip({
                 aria-selected={active}
                 title={tab.url || title}
                 onClick={() => onActivate(tab.tabId)}
-                className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-meta outline-none focus-visible:underline"
+                className="flex min-w-0 flex-1 items-center gap-1.5 text-start text-meta outline-none focus-visible:underline"
               >
                 {tab.loading || tab.tabId === agentTabId ? (
                   <span
@@ -68,14 +69,16 @@ export function BrowserTabStrip({
                     )}
                   />
                 ) : null}
-                <span className="truncate">{title}</span>
+                <span dir="auto" className="truncate">
+                  {title}
+                </span>
               </button>
               <button
                 type="button"
-                aria-label={`Close ${title}`}
+                aria-label={t("Close {title}", { title })}
                 onClick={() => onClose(tab.tabId)}
                 className={cn(
-                  "ml-0.5 grid size-5 shrink-0 place-items-center rounded-md text-muted-foreground transition-opacity hover:bg-foreground/[0.06] hover:text-foreground",
+                  "ms-0.5 grid size-5 shrink-0 place-items-center rounded-md text-muted-foreground transition-opacity hover:bg-foreground/[0.06] hover:text-foreground",
                   active
                     ? "opacity-100"
                     : "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100"
@@ -88,8 +91,8 @@ export function BrowserTabStrip({
         })}
         <button
           type="button"
-          aria-label="New tab"
-          title="New tab"
+          aria-label={t("New tab")}
+          title={t("New tab")}
           onClick={onNewTab}
           className="grid size-7 shrink-0 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
         >
@@ -98,8 +101,8 @@ export function BrowserTabStrip({
       </div>
       <button
         type="button"
-        aria-label="Close browser"
-        title="Close browser"
+        aria-label={t("Close browser")}
+        title={t("Close browser")}
         onClick={onClosePane}
         className="grid size-7 shrink-0 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
       >

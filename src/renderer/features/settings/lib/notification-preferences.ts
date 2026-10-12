@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import {
   NOTIFICATION_CATEGORIES,
   NOTIFICATION_DELIVERY_MODES,
@@ -14,23 +15,25 @@ export const NOTIFICATION_CATEGORY_OPTIONS: Array<{
 }> = [
   {
     id: "MEETING_SUMMARY",
-    label: "Meeting summaries",
-    description: "Completed summaries, transcripts, and meeting overviews.",
+    label: t("Meeting summaries"),
+    description: t("Completed summaries, transcripts, and meeting overviews."),
   },
   {
     id: "TICKET_UPDATE",
-    label: "Ticket updates",
-    description: "Task suggestions, approvals, and provider ticket changes.",
+    label: t("Ticket updates"),
+    description: t("Task suggestions, approvals, and provider ticket changes."),
   },
   {
     id: "BLOCKER_ALERT",
-    label: "Blocker alerts",
-    description: "Important blockers found in meetings and follow-up work.",
+    label: t("Blocker alerts"),
+    description: t("Important blockers found in meetings and follow-up work."),
   },
   {
     id: "INTEGRATIONS",
-    label: "Connectors",
-    description: "Connections and disconnections for Slack, Teams, Google, Microsoft, and Notion.",
+    label: t("Connectors"),
+    description: t(
+      "Connections and disconnections for Slack, Teams, Google, Microsoft, and Notion."
+    ),
   },
 ];
 
@@ -41,28 +44,29 @@ export const NOTIFICATION_DELIVERY_OPTIONS: Array<{
 }> = [
   {
     id: "IMMEDIATE",
-    label: "Immediate",
-    description: "Show as soon as it is ready.",
+    label: t("Immediate"),
+    description: t("Show as soon as it is ready."),
   },
   {
     id: "BATCHED",
-    label: "Batched",
-    description: "Collect into an hourly digest.",
+    label: t("Batched"),
+    description: t("Collect into an hourly digest."),
   },
   {
     id: "OFF",
-    label: "Off",
-    description: "Do not create notifications.",
+    label: t("Off"),
+    description: t("Do not create notifications."),
   },
 ];
 
-export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferencesResponse = {
-  preferences: NOTIFICATION_CATEGORY_OPTIONS.map((option) => ({
-    category: option.id,
-    deliveryMode: "IMMEDIATE",
-    updatedAt: null,
-  })),
-};
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferencesResponse =
+  {
+    preferences: NOTIFICATION_CATEGORY_OPTIONS.map((option) => ({
+      category: option.id,
+      deliveryMode: "IMMEDIATE",
+      updatedAt: null,
+    })),
+  };
 
 export function normalizeNotificationPreferences(
   response: Partial<NotificationPreferencesResponse> | null | undefined
@@ -77,7 +81,9 @@ export function normalizeNotificationPreferences(
         category: preference.category,
         deliveryMode: preference.deliveryMode,
         updatedAt:
-          typeof preference.updatedAt === "string" ? preference.updatedAt : null,
+          typeof preference.updatedAt === "string"
+            ? preference.updatedAt
+            : null,
       });
     }
   }

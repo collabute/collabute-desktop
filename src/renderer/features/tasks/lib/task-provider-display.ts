@@ -1,5 +1,6 @@
 import type { TaskProviderType } from "@shared/types";
 import type { TICKET_EVENTS } from "@renderer/lib/analytics/events";
+import { t } from "@renderer/lib/i18n";
 
 type TicketAction = keyof typeof TICKET_EVENTS;
 
@@ -55,7 +56,7 @@ const PROVIDER_DISPLAY: Record<TaskProviderType, TaskProviderDisplayInfo> = {
 };
 
 const DEFAULT_DISPLAY: TaskProviderDisplayInfo = {
-  name: "Task Provider",
+  name: t("Task provider"),
   analyticsKey: "other",
   logo: null,
   createdAction: "CREATED_TASK",

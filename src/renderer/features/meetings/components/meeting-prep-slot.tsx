@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
@@ -73,7 +74,10 @@ export function MeetingPrepSlot({
           isUpcoming
             ? {
                 run: () =>
-                  prepare.mutate({ calendarEventId: eventId, regenerate: true }),
+                  prepare.mutate({
+                    calendarEventId: eventId,
+                    regenerate: true,
+                  }),
                 isPending: prepare.isPending,
                 error: prepareError,
               }
@@ -85,7 +89,9 @@ export function MeetingPrepSlot({
 
   return (
     <div className={cn("mb-5", PREP_CARD_CLASS)}>
-      <p className="mb-2 text-xs text-muted-foreground">Before this meeting</p>
+      <p className="mb-2 text-xs text-muted-foreground">
+        {t("Before this meeting")}
+      </p>
       <PrepPlaceholderBody
         state={state}
         onPrepare={(eventId) =>
@@ -110,7 +116,7 @@ function PrepPlaceholderBody({
           aria-live="polite"
           className="animate-pulse text-sm text-muted-foreground"
         >
-          Reading past meetings and open work…
+          {t("Reading past meetings and open work…")}
         </p>
       );
     case "scheduled":
@@ -123,7 +129,7 @@ function PrepPlaceholderBody({
     case "not-ready":
       return (
         <PrepareNowPrompt
-          message="No prep yet."
+          message={t("No prep yet.")}
           onClick={() => onPrepare(state.calendarEventId)}
         />
       );
@@ -137,7 +143,7 @@ function PrepPlaceholderBody({
             variant="outline"
             onClick={() => onPrepare(state.calendarEventId)}
           >
-            Try again
+            {t("Try again")}
           </Button>
         </div>
       );
@@ -155,7 +161,7 @@ function PrepareNowPrompt({
     <div className="flex items-center gap-3">
       <p className="flex-1 text-sm text-foreground">{message}</p>
       <Button type="button" size="sm" variant="outline" onClick={onClick}>
-        Prepare now
+        {t("Prepare now")}
       </Button>
     </div>
   );

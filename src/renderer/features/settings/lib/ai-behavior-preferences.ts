@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import {
   AI_BEHAVIOR_FOCUS_DOMAINS,
   type AiBehaviorFocusDomain,
@@ -20,18 +21,20 @@ export const AI_BEHAVIOR_PROACTIVITY_OPTIONS: Array<{
 }> = [
   {
     id: "only_when_asked",
-    label: "Only when asked",
-    description: "Wait for direct prompts before suggesting next steps.",
+    label: t("Only when asked"),
+    description: t("Wait for direct prompts before suggesting next steps."),
   },
   {
     id: "suggest",
-    label: "Suggest",
-    description: "Offer relevant next steps while keeping review in your hands.",
+    label: t("Suggest"),
+    description: t(
+      "Offer relevant next steps while keeping review in your hands."
+    ),
   },
   {
     id: "proactive",
-    label: "Proactive",
-    description: "Surface useful next steps and risks when they matter.",
+    label: t("Proactive"),
+    description: t("Surface useful next steps and risks when they matter."),
   },
 ];
 
@@ -42,13 +45,13 @@ export const AI_BEHAVIOR_RESPONSE_STYLE_OPTIONS: Array<{
 }> = [
   {
     id: "concise",
-    label: "Concise",
-    description: "Short, direct answers by default.",
+    label: t("Concise"),
+    description: t("Short, direct answers by default."),
   },
   {
     id: "detailed",
-    label: "Detailed",
-    description: "More context and reasoning by default.",
+    label: t("Detailed"),
+    description: t("More context and reasoning by default."),
   },
 ];
 
@@ -59,48 +62,48 @@ export const AI_BEHAVIOR_FOCUS_DOMAIN_OPTIONS: Array<{
 }> = [
   {
     id: "pre-meeting-briefing",
-    label: "Pre-meeting prep",
-    description: "The note before a meeting, and the message that sends it.",
+    label: t("Pre-meeting prep"),
+    description: t("The note before a meeting, and the message that sends it."),
   },
   {
     id: "post-meeting-share",
-    label: "Post-meeting share",
-    description: "Follow-ups, summaries, and stakeholder updates.",
+    label: t("Post-meeting share"),
+    description: t("Follow-ups, summaries, and stakeholder updates."),
   },
   {
     id: "meeting-quality",
-    label: "Meeting quality",
-    description: "Signals that improve recurring meeting outcomes.",
+    label: t("Meeting quality"),
+    description: t("Signals that improve recurring meeting outcomes."),
   },
   {
     id: "task-triage",
-    label: "Task triage",
-    description: "Priorities, owners, due dates, and task cleanup.",
+    label: t("Task triage"),
+    description: t("Priorities, owners, due dates, and task cleanup."),
   },
   {
     id: "stale-task-detection",
-    label: "Stale tasks",
-    description: "Old or blocked work that needs attention.",
+    label: t("Stale tasks"),
+    description: t("Old or blocked work that needs attention."),
   },
   {
     id: "decision-to-task",
-    label: "Decision to task",
-    description: "Turning decisions into concrete tracked work.",
+    label: t("Decision to task"),
+    description: t("Turning decisions into concrete tracked work."),
   },
   {
     id: "weekly-digest",
-    label: "Weekly digest",
-    description: "Trends, summaries, and week-level review.",
+    label: t("Weekly digest"),
+    description: t("Trends, summaries, and week-level review."),
   },
   {
     id: "decision-tracker",
-    label: "Decision tracking",
-    description: "Open decisions, owners, and follow-through.",
+    label: t("Decision tracking"),
+    description: t("Open decisions, owners, and follow-through."),
   },
   {
     id: "topic-intelligence",
-    label: "Topic intelligence",
-    description: "Recurring themes across meetings and tasks.",
+    label: t("Topic intelligence"),
+    description: t("Recurring themes across meetings and tasks."),
   },
 ];
 
@@ -160,7 +163,10 @@ function normalizeFocusDomains(value: unknown): AiBehaviorFocusDomain[] {
   const validDomains = new Set(AI_BEHAVIOR_FOCUS_DOMAINS);
   const unique = new Set<AiBehaviorFocusDomain>();
   for (const item of value) {
-    if (typeof item === "string" && validDomains.has(item as AiBehaviorFocusDomain)) {
+    if (
+      typeof item === "string" &&
+      validDomains.has(item as AiBehaviorFocusDomain)
+    ) {
       unique.add(item as AiBehaviorFocusDomain);
     }
   }
@@ -168,7 +174,9 @@ function normalizeFocusDomains(value: unknown): AiBehaviorFocusDomain[] {
   return [...unique];
 }
 
-function isProactivityLevel(value: unknown): value is AiBehaviorProactivityLevel {
+function isProactivityLevel(
+  value: unknown
+): value is AiBehaviorProactivityLevel {
   return (
     value === "only_when_asked" || value === "suggest" || value === "proactive"
   );

@@ -1,4 +1,5 @@
 import { CalendarIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import type {
   BriefingMeetingItem,
@@ -26,7 +27,10 @@ interface MeetingRowModel {
 }
 
 const formatClock = (date: Date) =>
-  date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  date.toLocaleTimeString(getIntlLocale(), {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 function parse(value?: string | null): Date | null {
   if (!value) return null;
@@ -117,15 +121,17 @@ function rowMeta(row: MeetingRowModel, now: Date): React.ReactNode {
               strokeWidth={1.8}
               aria-hidden="true"
             />
-            Writing up the notes
+            {t("Writing up the notes")}
           </span>
         );
       case "TRANSCRIPT_READY":
-        return "Transcript ready";
+        return t("Transcript ready");
       case "FAILED":
-        return <span className="text-destructive">Couldn't process</span>;
+        return (
+          <span className="text-destructive">{t("Couldn't process")}</span>
+        );
       default:
-        return "Notes ready";
+        return t("Notes ready");
     }
   }
 
@@ -136,30 +142,30 @@ function rowMeta(row: MeetingRowModel, now: Date): React.ReactNode {
           className="size-1.5 rounded-full bg-recording"
           aria-hidden="true"
         />
-        Happening now
+        {t("Happening now")}
       </span>
     );
   }
 
   const parts: string[] = [];
-  if (meeting.prep) parts.push("Prep is ready");
+  if (meeting.prep) parts.push(t("Prep is ready"));
   if (start && !isSameDay(start, now)) {
     const tomorrow = new Date(now);
     tomorrow.setDate(now.getDate() + 1);
     parts.push(
       isSameDay(start, tomorrow)
-        ? "Tomorrow"
-        : start.toLocaleDateString([], { weekday: "long" })
+        ? t("Tomorrow")
+        : start.toLocaleDateString(getIntlLocale(), { weekday: "long" })
     );
   } else if (state === "next" && start) {
     const minutes = Math.max(
       1,
       Math.round((start.getTime() - now.getTime()) / 60000)
     );
-    parts.push(`in ${formatDuration(minutes)}`);
+    parts.push(t("in {duration}", { duration: formatDuration(minutes) }));
   }
   const text = parts.filter(Boolean).join(" · ");
-  if (!text) return PROVIDER_ASSETS[meeting.provider]?.label ?? "Calendar";
+  if (!text) return PROVIDER_ASSETS[meeting.provider]?.label ?? t("Calendar");
   return meeting.prep ? <span className="text-lavender">{text}</span> : text;
 }
 
@@ -182,24 +188,26 @@ export function HomeMeetingsCard({
 
   return (
     <section
-      aria-label="Meetings"
+      aria-label={t("Meetings")}
       className={cn(
         "overflow-hidden rounded-[18px] border border-border bg-card",
         className
       )}
     >
       <header className="flex items-center justify-between px-[18px] pb-2 pt-4">
-        <h2 className="text-eyebrow">Meetings</h2>
-        <span className="text-xs text-muted-foreground">Next 24 hours</span>
+        <h2 className="text-eyebrow">{t("Meetings")}</h2>
+        <span className="text-xs text-muted-foreground">
+          {t("Next 24 hours")}
+        </span>
       </header>
 
       {visible.length === 0 ? (
         <div className="px-[18px] pb-5 pt-2">
           <p className="font-display text-[19px] leading-snug tracking-[-0.015em] text-foreground">
-            A clear calendar.
+            {t("A clear calendar.")}
           </p>
           <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-            No meetings in the next 24 hours.
+            {t("No meetings in the next 24 hours.")}
           </p>
         </div>
       ) : (
@@ -209,7 +217,7 @@ export function HomeMeetingsCard({
               row.state === "completed"
                 ? row.start
                   ? formatClock(row.start)
-                  : "Earlier"
+                  : t("Earlier")
                 : row.start
                   ? formatClock(row.start)
                   : "—";
@@ -221,11 +229,11 @@ export function HomeMeetingsCard({
                 <button
                   type="button"
                   onClick={() => onOpen?.(row.meeting)}
-                  aria-label={`Open ${row.meeting.title}`}
+                  aria-label={t("Open {title}", { title: row.meeting.title })}
                   className={cn(
-                    "grid w-full grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3 text-left outline-none transition-colors duration-[var(--motion-fast)] hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04]",
+                    "grid w-full grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-3 px-[18px] py-3 text-start outline-none transition-colors duration-[var(--motion-fast)] hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04]",
                     (row.state === "next" || row.state === "live") &&
-                      "bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_10%,transparent),transparent_75%)]"
+                      "bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_10%,transparent),transparent_75%)] rtl:bg-[linear-gradient(270deg,color-mix(in_srgb,var(--accent)_10%,transparent),transparent_75%)]"
                   )}
                 >
                   <span
@@ -240,6 +248,7 @@ export function HomeMeetingsCard({
                   </span>
                   <span className="min-w-0">
                     <span
+                      dir="auto"
                       className={cn(
                         "block truncate text-[13.5px] font-medium leading-5 tracking-[-0.005em]",
                         row.state === "completed"
@@ -262,7 +271,7 @@ export function HomeMeetingsCard({
       )}
       {hiddenCount > 0 ? (
         <p className="border-t border-border px-[18px] py-2.5 text-xs text-muted-foreground">
-          {hiddenCount} more coming up
+          {t("{count} more coming up", { count: hiddenCount })}
         </p>
       ) : null}
     </section>

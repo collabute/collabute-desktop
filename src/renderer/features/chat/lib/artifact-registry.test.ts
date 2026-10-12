@@ -53,6 +53,7 @@ const EXPECTED_ANSWER_TOOLS = [
   "getVercelBillingCharges",
   "summarizeVercelBilling",
   "findVercelBillingOptimizationGaps",
+  "createArtifact",
 ];
 
 describe("artifact-registry roles", () => {

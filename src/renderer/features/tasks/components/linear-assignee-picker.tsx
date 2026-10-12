@@ -1,17 +1,26 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { User02Icon, CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
-import {
-  useDeferredValue,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import type { LinearTeamMember } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
-import { Avatar, AvatarFallback, AvatarImage } from "@renderer/components/ui/avatar";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@renderer/components/ui/avatar";
 import { AVATAR_TINT_INK, avatarTint } from "@renderer/lib/ui/avatar-tint";
-import { Command, CommandInput, CommandItem, CommandList } from "@renderer/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@renderer/components/ui/popover";
+import {
+  Command,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@renderer/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@renderer/components/ui/popover";
 
 const tintStyle = (name: string) => ({
   backgroundColor: avatarTint(name),
@@ -50,12 +59,14 @@ export function LinearAssigneePicker({
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const deferredSearchQuery = useDeferredValue(searchQuery.trim().toLowerCase());
+  const deferredSearchQuery = useDeferredValue(
+    searchQuery.trim().toLowerCase()
+  );
 
   const selectedMember =
     value === null
       ? null
-      : members.find((member) => getMemberValue(member) === value) ?? null;
+      : (members.find((member) => getMemberValue(member) === value) ?? null);
   const activeMembers = members.filter((member) => member.active);
   const filteredMembers = deferredSearchQuery
     ? activeMembers.filter((member) =>
@@ -64,14 +75,14 @@ export function LinearAssigneePicker({
     : activeMembers;
   const selectedLabel =
     value === null
-      ? "Unassigned"
+      ? t("Unassigned")
       : selectedMember
         ? getMemberDisplayName(selectedMember)
-        : fallbackLabel ?? "Unassigned";
+        : (fallbackLabel ?? t("Unassigned"));
   const selectedAvatarUrl =
     value === null
       ? null
-      : selectedMember?.avatarUrl ?? fallbackAvatarUrl ?? null;
+      : (selectedMember?.avatarUrl ?? fallbackAvatarUrl ?? null);
 
   useEffect(() => {
     if (disabled && open) {
@@ -99,9 +110,9 @@ export function LinearAssigneePicker({
 
   const emptyStateMessage = errorMessage
     ? errorMessage
-      : deferredSearchQuery
-      ? "No assignees match your search."
-      : (emptyMembersMessage ?? "No assignees found.");
+    : deferredSearchQuery
+      ? t("No assignees match your search.")
+      : (emptyMembersMessage ?? t("No assignees found."));
   const isToolbar = size === "toolbar";
   const isChip = size === "chip";
 
@@ -144,14 +155,24 @@ export function LinearAssigneePicker({
                   className={isChip ? "rounded-md" : undefined}
                 >
                   <AvatarImage src={selectedAvatarUrl} />
-                  <AvatarFallback className="font-semibold" style={tintStyle(selectedLabel)}>{getInitials(selectedLabel)}</AvatarFallback>
+                  <AvatarFallback
+                    className="font-semibold"
+                    style={tintStyle(selectedLabel)}
+                  >
+                    {getInitials(selectedLabel)}
+                  </AvatarFallback>
                 </Avatar>
               ) : (
                 <Avatar
                   size={isChip ? "sm" : isToolbar ? "xs" : "sm"}
                   className={isChip ? "rounded-md" : undefined}
                 >
-                  <AvatarFallback className="font-semibold" style={tintStyle(selectedLabel)}>{getInitials(selectedLabel)}</AvatarFallback>
+                  <AvatarFallback
+                    className="font-semibold"
+                    style={tintStyle(selectedLabel)}
+                  >
+                    {getInitials(selectedLabel)}
+                  </AvatarFallback>
                 </Avatar>
               )}
             </span>
@@ -185,7 +206,7 @@ export function LinearAssigneePicker({
             ref={inputRef}
             value={searchQuery}
             onValueChange={setSearchQuery}
-            placeholder="Search assignees..."
+            placeholder={t("Search assignees...")}
             className="h-10 py-2 text-small"
           />
 
@@ -202,7 +223,7 @@ export function LinearAssigneePicker({
                 </span>
                 <div className="min-w-0">
                   <div className="truncate font-medium text-foreground">
-                    Unassigned
+                    {t("Unassigned")}
                   </div>
                 </div>
               </div>
@@ -226,7 +247,12 @@ export function LinearAssigneePicker({
                         {member.avatarUrl ? (
                           <AvatarImage src={member.avatarUrl} />
                         ) : null}
-                        <AvatarFallback className="font-semibold" style={tintStyle(displayName)}>{getInitials(displayName)}</AvatarFallback>
+                        <AvatarFallback
+                          className="font-semibold"
+                          style={tintStyle(displayName)}
+                        >
+                          {getInitials(displayName)}
+                        </AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
                         <div className="truncate font-medium text-foreground">
@@ -264,7 +290,7 @@ export function LinearAssigneePicker({
 
 function SelectionGutter({ active }: { active: boolean }) {
   return (
-    <span className="mr-2 flex h-8 w-4 shrink-0 items-center justify-center text-foreground">
+    <span className="me-2 flex h-8 w-4 shrink-0 items-center justify-center text-foreground">
       {active ? (
         <HugeiconsIcon icon={CheckmarkCircle01Icon} size={14} weight="fill" />
       ) : null}
@@ -281,11 +307,7 @@ function getMemberDisplayName(member: LinearTeamMember): string {
 }
 
 function getMemberSearchText(member: LinearTeamMember): string {
-  return [
-    member.displayName ?? "",
-    member.name,
-    member.email,
-  ]
+  return [member.displayName ?? "", member.name, member.email]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();

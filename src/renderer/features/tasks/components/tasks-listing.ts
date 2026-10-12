@@ -1,7 +1,5 @@
-import type {
-  ExternalTask,
-  NormalizedTaskPriority,
-} from "@shared/types";
+import { t } from "@renderer/lib/i18n";
+import type { ExternalTask, NormalizedTaskPriority } from "@shared/types";
 
 export type TaskSortOption = "newest" | "oldest";
 
@@ -169,7 +167,7 @@ export function buildTaskAssigneeOptions(
 
   for (const task of tasks) {
     const value = buildTaskAssigneeValue(task);
-    const label = task.assigneeName?.trim() || "Unassigned";
+    const label = task.assigneeName?.trim() || t("Unassigned");
     pushCountedOption(counts, labels, value, label);
   }
 

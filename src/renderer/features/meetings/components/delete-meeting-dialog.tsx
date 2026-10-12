@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -61,7 +62,7 @@ export function DeleteMeetingDialog({
     }
   };
 
-  const displayTitle = meetingTitle?.trim() || "Untitled meeting";
+  const displayTitle = meetingTitle?.trim() || t("Untitled meeting");
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -72,15 +73,16 @@ export function DeleteMeetingDialog({
           cancelButtonRef.current?.focus();
         }}
       >
-        <DialogHeader className="pr-6">
+        <DialogHeader className="pe-6">
           <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <HugeiconsIcon icon={Delete02Icon} className="h-4 w-4" />
           </div>
-          <DialogTitle>Delete meeting?</DialogTitle>
+          <DialogTitle>{t("Delete meeting?")}</DialogTitle>
           <DialogDescription className="leading-relaxed">
-            <span className="font-medium text-foreground">{displayTitle}</span>{" "}
-            and its stored content will be permanently removed. This can&apos;t
-            be undone.
+            {t(
+              "{title} and its stored content will be permanently removed. This can't be undone.",
+              { title: displayTitle }
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -98,7 +100,7 @@ export function DeleteMeetingDialog({
             onClick={() => onOpenChange(false)}
             disabled={deleteMeeting.isPending}
           >
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             type="button"
@@ -110,14 +112,14 @@ export function DeleteMeetingDialog({
             {deleteMeeting.isPending && (
               <span
                 aria-hidden="true"
-                className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
+                className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-e-transparent"
               />
             )}
             {deleteMeeting.isPending
               ? "Deleting…"
               : errorMessage
-                ? "Try again"
-                : "Delete meeting"}
+                ? t("Try again")
+                : t("Delete meeting")}
           </Button>
         </DialogFooter>
       </DialogContent>

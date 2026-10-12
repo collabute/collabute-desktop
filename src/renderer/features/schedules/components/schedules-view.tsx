@@ -11,7 +11,8 @@ import {
   useSchedules,
 } from "@renderer/features/schedules/hooks/use-schedule-queries";
 import { applyScheduleFiltersAndSort } from "@renderer/features/schedules/lib/schedules-listing";
-import { formatNextRunLabel } from "@renderer/features/schedules/lib/schedule-display";
+import { formatScheduleNextRunSentence } from "@renderer/features/schedules/lib/schedule-display";
+import { t } from "@renderer/lib/i18n";
 import { RoutineGallery } from "./routine-gallery";
 import { RoutineSheet } from "./routine-sheet";
 import { ScheduleListRow } from "./schedule-list-row";
@@ -31,8 +32,8 @@ interface SchedulesViewProps {
 }
 
 const ROUTINES_TABS: TabItem<RoutinesTab>[] = [
-  { id: "discover", label: "Discover" },
-  { id: "yours", label: "Yours" },
+  { id: "discover", label: t("Discover") },
+  { id: "yours", label: t("Yours") },
 ];
 
 export function SchedulesView({
@@ -63,24 +64,29 @@ export function SchedulesView({
     [schedules, searchQuery]
   );
 
-  const nextUp = yours.find((schedule) => formatNextRunLabel(schedule));
+  const nextUp = yours[0];
   const headline = hasSchedules
     ? [
-        `${schedules.length} ${schedules.length === 1 ? "routine" : "routines"} running`,
-        nextUp
-          ? `${nextUp.name} runs ${formatNextRunLabel(nextUp).replace(/^Next run\s+/i, "")}`
-          : null,
+        schedules.length === 1
+          ? t("1 routine running")
+          : t("{count} routines running", { count: schedules.length }),
+        nextUp ? formatScheduleNextRunSentence(nextUp) : null,
       ]
         .filter(Boolean)
         .join(" · ")
-    : "Pick a brief below. It runs on your schedule and lands where you want it.";
+    : t(
+        "Pick a brief below. It runs on your schedule and lands where you want it."
+      );
+  const [emptyBefore, emptyAfter = ""] = t("No routines {yet}").split("{yet}");
 
   const header = (
     <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       <div>
         <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
-          Routines.
-          <em className="block font-light italic">Briefs that run themselves.</em>
+          {t("Routines.")}
+          <em className="block font-light italic">
+            {t("Briefs that run themselves.")}
+          </em>
         </h1>
         <p className="headline-arrive-sub mt-3 max-w-lg text-[13.5px] text-muted-foreground">
           {headline}
@@ -93,7 +99,7 @@ export function SchedulesView({
           className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25 hover:bg-foreground/[0.03]"
         >
           <HugeiconsIcon icon={Add01Icon} size={14} />
-          New routine
+          {t("New routine")}
         </button>
       ) : null}
     </header>
@@ -103,9 +109,15 @@ export function SchedulesView({
     return (
       <PageScrollLayout contentClassName="max-w-[1000px] space-y-0 pt-10 sm:pt-12">
         {header}
-        <div aria-label="Loading your routines" className="mt-10 grid grid-cols-1 gap-4 @[480px]/page:grid-cols-2 @[720px]/page:grid-cols-3">
+        <div
+          aria-label={t("Loading your routines")}
+          className="mt-10 grid grid-cols-1 gap-4 @[480px]/page:grid-cols-2 @[720px]/page:grid-cols-3"
+        >
           {[0, 1, 2].map((card) => (
-            <div key={card} className="overflow-hidden rounded-[18px] border border-border bg-card">
+            <div
+              key={card}
+              className="overflow-hidden rounded-[18px] border border-border bg-card"
+            >
               <div className="aspect-[16/10] ui-skeleton rounded-none" />
               <div className="space-y-2 p-4">
                 <span className="block h-3 w-2/3 rounded-full ui-skeleton" />
@@ -123,15 +135,15 @@ export function SchedulesView({
       <PageScrollLayout contentClassName="max-w-[1000px] space-y-0 pt-10 sm:pt-12">
         {header}
         <RoutinesMessage
-          title="Couldn't load your routines."
-          body="Check your connection, then try again."
+          title={t("Couldn't load your routines.")}
+          body={t("Check your connection, then try again.")}
           action={
             <button
               type="button"
               onClick={() => void refetch()}
               className="mt-5 inline-flex h-8 items-center rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
             >
-              Try again
+              {t("Try again")}
             </button>
           }
         />
@@ -156,7 +168,7 @@ export function SchedulesView({
             )}
             activeTab={activeTab}
             onChange={setTabOverride}
-            ariaLabel="Routines"
+            ariaLabel={t("Routines")}
             variant="pill"
             showTrack={false}
           />
@@ -172,17 +184,21 @@ export function SchedulesView({
             <RoutinesMessage
               title={
                 searchQuery ? (
-                  "No routines match this search."
+                  t("No routines match this search.")
                 ) : (
                   <>
-                    No routines <em className="font-light">yet.</em>
+                    {emptyBefore}
+                    <em className="font-light">{t("yet.")}</em>
+                    {emptyAfter}
                   </>
                 )
               }
               body={
                 searchQuery
-                  ? "Try another word."
-                  : "Pick one from Discover and your first brief arrives on its own."
+                  ? t("Try another word.")
+                  : t(
+                      "Pick one from Discover and your first brief arrives on its own."
+                    )
               }
               action={
                 searchQuery ? undefined : (
@@ -191,13 +207,13 @@ export function SchedulesView({
                     onClick={() => setTabOverride("discover")}
                     className="mt-5 inline-flex h-9 items-center rounded-full bg-primary px-4 text-[12.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
                   >
-                    Explore routines
+                    {t("Explore routines")}
                   </button>
                 )
               }
             />
           ) : (
-            <section aria-label="Your routines">
+            <section aria-label={t("Your routines")}>
               <div className="overflow-hidden rounded-[18px] border border-border bg-card">
                 {yours.map((schedule) => (
                   <ScheduleListRow
@@ -226,7 +242,9 @@ export function SchedulesView({
       </PageScrollLayout>
       {onRedirectToHomeChat ? (
         <FloatingAskBar
-          placeholder="Describe a routine, e.g. every Monday brief me on open work…"
+          placeholder={t(
+            "Describe a routine, e.g. every Monday brief me on open work…"
+          )}
           onRedirectToHomeChat={onRedirectToHomeChat}
           recording={recording}
           onStartRecording={onStartRecording}

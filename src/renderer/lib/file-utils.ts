@@ -3,6 +3,8 @@
  * Following Vercel AI SDK conventions for file handling
  */
 
+import { t } from "@renderer/lib/i18n";
+
 export interface FilePart {
   type: "file";
   mediaType: string;
@@ -27,7 +29,7 @@ export function convertFileToDataURL(file: File): Promise<FilePart> {
     };
 
     reader.onerror = () => {
-      reject(new Error(`Failed to read file: ${file.name}`));
+      reject(new Error(t("Failed to read file: {name}", { name: file.name })));
     };
 
     reader.readAsDataURL(file);
@@ -141,7 +143,7 @@ export function readFileAsText(file: File): Promise<string> {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = () =>
-      reject(new Error(`Failed to read file: ${file.name}`));
+      reject(new Error(t("Failed to read file: {name}", { name: file.name })));
     reader.readAsText(file);
   });
 }
@@ -177,10 +179,10 @@ export function isAudioType(mediaType: string): boolean {
  * Get a display name for a file type
  */
 export function getFileTypeDisplayName(mediaType: string): string {
-  if (isImageType(mediaType)) return "Image";
+  if (isImageType(mediaType)) return t("Image");
   if (isPDFType(mediaType)) return "PDF";
-  if (isTextType(mediaType)) return "Text";
-  if (isAudioType(mediaType)) return "Audio";
-  if (mediaType.includes("word")) return "Document";
-  return "File";
+  if (isTextType(mediaType)) return t("Text");
+  if (isAudioType(mediaType)) return t("Audio");
+  if (mediaType.includes("word")) return t("Document");
+  return t("File");
 }

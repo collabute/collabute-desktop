@@ -43,7 +43,13 @@ export function buildAssistantTimeline(
       const artifact = visibleArtifacts.find(
         (entry) => entry.id === part.toolCallId
       );
-      if (!artifact || artifact.status === "loading") continue;
+      // A file card is the preview of the file being written, so it shows
+      // while loading; every other card waits for its result.
+      if (
+        !artifact ||
+        (artifact.status === "loading" && artifact.type !== "generated_file")
+      )
+        continue;
       artifacts.push(artifact);
     }
   }

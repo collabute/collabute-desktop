@@ -16,12 +16,25 @@ import { Switch } from "@renderer/components/ui/switch";
 import { UserAvatar } from "@renderer/components/user-avatar";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { useTheme, type ThemeMode } from "@renderer/lib/theme/theme-provider";
-import { SettingsRow, SettingsSection } from "./settings-ui";
+import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
+import {
+  changeAppLanguage,
+  getAppLanguage,
+  t,
+  type AppLanguage,
+} from "@renderer/lib/i18n";
+import { APP_LANGUAGES, APP_LANGUAGE_INFO } from "@shared/i18n/languages";
 import { ThemePreviewCards, type ThemeChoice } from "./theme-preview-cards";
 import { cn } from "@renderer/lib/utils";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { SETTINGS_EVENTS } from "@renderer/lib/analytics/events";
 import { isMacPlatform, isWindowsPlatform } from "@renderer/lib/platform";
+
+// Native names, so a user who can't read the current language still finds theirs.
+const LANGUAGE_CHOICES = APP_LANGUAGES.map((id) => ({
+  id,
+  label: APP_LANGUAGE_INFO[id].nativeName,
+}));
 
 interface ProfileSettingsProps {
   user: AuthUser | null;
@@ -50,14 +63,23 @@ function PermissionRow({
         status === "granted" ? (
           <span className="inline-flex items-center gap-1.5 text-small text-[var(--tone-mint)]">
             <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-4" />
-            Allowed
+            {t("Allowed")}
           </span>
         ) : (
-          <Button variant="outline" size="sm" onClick={onRequest} className="gap-1.5 rounded-full">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRequest}
+            className="gap-1.5 rounded-full"
+          >
             {opensSystemPrefs ? (
-              <HugeiconsIcon icon={SquareArrowUp01Icon} weight="regular" className="size-3" />
+              <HugeiconsIcon
+                icon={SquareArrowUp01Icon}
+                weight="regular"
+                className="size-3"
+              />
             ) : null}
-            {opensSystemPrefs ? "Open System Settings" : "Allow"}
+            {opensSystemPrefs ? t("Open System Settings") : t("Allow")}
           </Button>
         )
       }
@@ -86,7 +108,9 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   const { mode, setMode } = useTheme();
   const isMac = isMacPlatform();
   const isWindows = isWindowsPlatform();
-  const { data: teamMembers = [] } = useTeamMembers({ enabled: Boolean(user?.id) });
+  const { data: teamMembers = [] } = useTeamMembers({
+    enabled: Boolean(user?.id),
+  });
   const profileImage =
     user?.image ??
     teamMembers.find((member) => member.userId === user?.id)?.image ??
@@ -141,7 +165,9 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
     if (
       enabled &&
       !window.confirm(
-        "Collabute will automatically send a notetaker to eligible Google Meet and Zoom events on your connected calendar. Local desktop recording will be turned off. Make sure meeting participants are informed as required. Continue?"
+        t(
+          "Collabute will automatically send a notetaker to eligible Google Meet and Zoom events on your connected calendar. Local desktop recording will be turned off. Make sure meeting participants are informed as required. Continue?"
+        )
       )
     ) {
       return;
@@ -158,8 +184,8 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
         setMeetingBotAutomationError(
           result.error ??
             (result.consentRequired
-              ? "Please review and accept the meeting bot disclosure."
-              : "Meeting bot automation could not be updated.")
+              ? t("Please review and accept the meeting bot disclosure.")
+              : t("Meeting bot automation could not be updated."))
         );
         return;
       }
@@ -170,7 +196,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       }
     } catch {
       setMeetingBotAutomationError(
-        "Meeting bot automation could not be updated. Please try again."
+        t("Meeting bot automation could not be updated. Please try again.")
       );
     } finally {
       setIsUpdatingMeetingBotPreference(false);
@@ -243,24 +269,27 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   };
 
   const themeChoices: ThemeChoice[] = [
-    { id: "dark", label: "Night" },
-    { id: "light", label: "Paper" },
-    { id: "system", label: isWindows ? "Match Windows" : "Match macOS" },
+    { id: "dark", label: t("Night") },
+    { id: "light", label: t("Paper") },
+    { id: "system", label: isWindows ? t("Match Windows") : t("Match macOS") },
   ];
   const roleLabel = user?.jobTitle?.trim() || formatRole(user?.role);
 
   if (!user) {
     return (
       <div className="flex items-center justify-center py-12 text-muted-foreground">
-        Not signed in
+        {t("Not signed in")}
       </div>
     );
   }
 
   return (
     <div className="space-y-10">
-      <SettingsSection label="Account">
+      <SettingsSection label={t("Account")}>
+        {/* Names and emails are usually Latin, so the identity card keeps
+            left-to-right order (avatar, name, then sign out) in every language. */}
         <SettingsRow
+          dir="ltr"
           className="py-5"
           title={
             <span className="flex items-center gap-4">
@@ -272,10 +301,16 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
                 fallbackClassName="bg-gradient-to-br from-lavender to-accent text-[18px] font-semibold text-white"
               />
               <span className="min-w-0">
-                <span className="block truncate text-[16px] text-foreground">
-                  {user.name || "No name set"}
+                <span
+                  dir="auto"
+                  className="block truncate text-[16px] text-foreground"
+                >
+                  {user.name || t("No name set")}
                 </span>
-                <span className="mt-0.5 block truncate text-small text-muted-foreground">
+                <span
+                  dir="auto"
+                  className="mt-0.5 block truncate text-small text-muted-foreground"
+                >
                   {[user.email, roleLabel].filter(Boolean).join(" · ")}
                 </span>
               </span>
@@ -289,71 +324,108 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
               disabled={isLoggingOut}
               className="rounded-full hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
             >
-              <HugeiconsIcon icon={Logout03Icon} weight="regular" className="size-3.5" />
-              {isLoggingOut ? "Signing out…" : "Sign out"}
+              <HugeiconsIcon
+                icon={Logout03Icon}
+                weight="regular"
+                className="size-3.5"
+              />
+              {isLoggingOut ? t("Signing out…") : t("Sign out")}
             </Button>
           }
         />
       </SettingsSection>
 
-      <SettingsSection label="Appearance">
+      <SettingsSection label={t("Appearance")}>
         <div className="p-4">
-          <ThemePreviewCards choices={themeChoices} value={mode} onChange={handleThemeChange} />
+          <ThemePreviewCards
+            choices={themeChoices}
+            value={mode}
+            onChange={handleThemeChange}
+          />
         </div>
       </SettingsSection>
 
-      <SettingsSection label="Recording">
+      <SettingsSection label={t("Language")}>
         <SettingsRow
-          title="Automatically use meeting bots"
-          description="Send Collabute’s notetaker to eligible Google Meet and Zoom events on your connected calendar. Desktop audio recording stays off while this is on."
+          title={t("App language")}
+          description={t(
+            "Every label switches, Persian and Arabic read right to left, and agents reply in this language. The app reloads to apply it."
+          )}
+          control={
+            <SettingsChoice
+              options={LANGUAGE_CHOICES}
+              value={getAppLanguage()}
+              onChange={(language: AppLanguage) =>
+                void changeAppLanguage(language)
+              }
+              ariaLabel={t("App language")}
+            />
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection label={t("Recording")}>
+        <SettingsRow
+          title={t("Automatically use meeting bots")}
+          description={t(
+            "Send Collabute’s notetaker to eligible Google Meet and Zoom events on your connected calendar. Desktop audio recording stays off while this is on."
+          )}
           control={
             <Switch
               checked={meetingBotAutoCaptureEnabled}
               onCheckedChange={handleMeetingBotAutomationToggle}
               disabled={isUpdatingMeetingBotPreference}
-              aria-label="Automatically use meeting bots"
+              aria-label={t("Automatically use meeting bots")}
             />
           }
         >
           {meetingBotAutomationError ? (
-            <p className="mt-2 text-small text-destructive">{meetingBotAutomationError}</p>
+            <p className="mt-2 text-small text-destructive">
+              {meetingBotAutomationError}
+            </p>
           ) : null}
         </SettingsRow>
         <SettingsRow
-          title="Auto-start recording"
+          title={t("Auto-start recording")}
           description={
             meetingBotAutoCaptureEnabled
-              ? "Off while meeting bots are on."
-              : "Start recording when a meeting begins, without asking."
+              ? t("Off while meeting bots are on.")
+              : t("Start recording when a meeting begins, without asking.")
           }
           control={
             <Switch
               checked={autoStartRecordingEnabled}
               onCheckedChange={handleAutoStartRecordingToggle}
-              disabled={isUpdatingAutoStartPreference || meetingBotAutoCaptureEnabled}
-              aria-label="Auto-start recording"
+              disabled={
+                isUpdatingAutoStartPreference || meetingBotAutoCaptureEnabled
+              }
+              aria-label={t("Auto-start recording")}
             />
           }
         />
         <SettingsRow
-          title="Floating recording pill"
-          description="A small overlay you can drag around while a meeting records."
+          title={t("Floating recording pill")}
+          description={t(
+            "A small overlay you can drag around while a meeting records."
+          )}
           control={
             <Switch
               checked={recordingPillEnabled}
               onCheckedChange={handleRecordingPillToggle}
               disabled={isUpdatingPillPreference}
-              aria-label="Floating recording pill"
+              aria-label={t("Floating recording pill")}
             />
           }
         />
       </SettingsSection>
 
       <SettingsSection
-        label="Permissions"
+        label={t("Permissions")}
         description={
           isMac && permissions?.screen !== "granted"
-            ? "Turn Collabute on under Screen Recording in System Settings, then refresh."
+            ? t(
+                "Turn Collabute on under Screen Recording in System Settings, then refresh."
+              )
             : undefined
         }
         action={
@@ -363,45 +435,45 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
             onClick={handleRefreshPermissions}
             disabled={isRefreshing}
             className="gap-1.5 rounded-full text-muted-foreground"
-            aria-label="Refresh permission status"
+            aria-label={t("Refresh permission status")}
           >
             <HugeiconsIcon
               icon={Refresh01Icon}
               weight="regular"
               className={cn("size-3", isRefreshing && "animate-spin")}
             />
-            Refresh
+            {t("Refresh")}
           </Button>
         }
       >
         <PermissionRow
-          label="Microphone"
-          description="Captures your voice during meetings."
+          label={t("Microphone")}
+          description={t("Captures your voice during meetings.")}
           status={permissions?.microphone ?? "not-determined"}
           onRequest={() => handleRequestPermission("microphone")}
         />
         <PermissionRow
-          label="Screen recording"
+          label={t("Screen recording")}
           description={
             isWindows
-              ? "Desktop session audio is requested when a recording starts."
-              : "Captures meeting audio from your system."
+              ? t("Desktop session audio is requested when a recording starts.")
+              : t("Captures meeting audio from your system.")
           }
           status={permissions?.screen ?? "not-determined"}
           onRequest={() => handleRequestPermission("screen")}
           opensSystemPrefs={isMac && permissions?.screen !== "granted"}
         />
         <PermissionRow
-          label="Notifications"
-          description="Reminders before your meetings start."
+          label={t("Notifications")}
+          description={t("Reminders before your meetings start.")}
           status={permissions?.notifications ?? "not-determined"}
           onRequest={() => handleRequestPermission("notifications")}
         />
       </SettingsSection>
 
-      <SettingsSection label="Privacy">
+      <SettingsSection label={t("Privacy")}>
         <SettingsRow
-          title="Zero data retention"
+          title={t("Zero data retention")}
           description={RETENTION_DESCRIPTION}
           control={<ZeroRetentionSwitch />}
         />
@@ -412,9 +484,10 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
 
 // Copy from collabute.ai's security panel (collabute-landing
 // components/marketing/enterprise-ready-section.tsx). Don't claim more here.
-const RETENTION_DESCRIPTION =
-  "Your data stays under your control and is never used to train external models.";
-const RETENTION_REFUSAL = "Sorry, we don’t do that here.";
+const RETENTION_DESCRIPTION = t(
+  "Your data stays under your control and is never used to train external models."
+);
+const RETENTION_REFUSAL = t("Sorry, we don’t do that here.");
 const RETENTION_NUDGE_MS = 320;
 const RETENTION_NOTICE_MS = 2600;
 
@@ -471,17 +544,19 @@ function ZeroRetentionSwitch() {
         aria-hidden="true"
         className={cn(
           "animate-fade-in whitespace-nowrap text-small",
-          noticeVisible ? "font-medium text-foreground" : "text-muted-foreground"
+          noticeVisible
+            ? "font-medium text-foreground"
+            : "text-muted-foreground"
         )}
       >
-        {noticeVisible ? RETENTION_REFUSAL : "Always on"}
+        {noticeVisible ? RETENTION_REFUSAL : t("Always on")}
       </span>
       <button
         ref={switchRef}
         type="button"
         role="switch"
         aria-checked="true"
-        aria-label="Zero data retention"
+        aria-label={t("Zero data retention")}
         aria-describedby="zero-retention-why"
         onClick={refuse}
         className={cn(
@@ -493,16 +568,18 @@ function ZeroRetentionSwitch() {
           className={cn(
             "pointer-events-none block size-4 rounded-full bg-background shadow-sm transition-transform motion-reduce:transition-none",
             nudged
-              ? "translate-x-1.5 duration-150 ease-out"
-              : "translate-x-4 duration-300 ease-overshoot"
+              ? "translate-x-1.5 rtl:-translate-x-1.5 duration-150 ease-out"
+              : "translate-x-4 rtl:-translate-x-4 duration-300 ease-overshoot"
           )}
         />
       </button>
       <span id="zero-retention-why" className="sr-only">
-        Zero retention can’t be turned off.
+        {t("Zero retention can’t be turned off.")}
       </span>
       <span role="status" className="sr-only">
-        {noticeVisible ? `${RETENTION_REFUSAL} Zero retention stays on.` : ""}
+        {noticeVisible
+          ? t("Sorry, we don’t do that here. Zero retention stays on.")
+          : ""}
       </span>
     </span>
   );
@@ -510,5 +587,9 @@ function ZeroRetentionSwitch() {
 
 function formatRole(role: string | undefined): string | null {
   if (!role) return null;
+  const normalized = role.toLowerCase();
+  if (normalized === "owner") return t("Owner");
+  if (normalized === "admin") return t("Admin");
+  if (normalized === "member") return t("Member");
   return role.charAt(0).toUpperCase() + role.slice(1).toLowerCase();
 }

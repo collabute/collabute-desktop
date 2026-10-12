@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import * as React from "react";
@@ -39,9 +40,9 @@ const DialogContent = React.forwardRef<
       {...props}
     >
       {children}
-      <DialogClose className="absolute right-3 top-3 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+      <DialogClose className="absolute end-3 top-3 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
         <HugeiconsIcon icon={Cancel01Icon} weight="fill" className="h-4 w-4" />
-        <span className="sr-only">Close</span>
+        <span className="sr-only">{t("Close")}</span>
       </DialogClose>
     </DialogPrimitive.Content>
   </DialogPortal>

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import type { ChatAction } from "./action-tray/types";
 
@@ -19,10 +20,10 @@ export function ChatPendingBar({
   const isChoice = first.kind === "single_select";
   const lead =
     actions.length > 1
-      ? `${actions.length} actions need your review`
+      ? t("{count} actions need your review", { count: actions.length })
       : isChoice
-        ? "Waiting for your choice"
-        : "Waiting for your approval";
+        ? t("Waiting for your choice")
+        : t("Waiting for your approval");
 
   const review = () => {
     const card = document.getElementById(`agent-action-${first.pendingId}`);
@@ -45,7 +46,7 @@ export function ChatPendingBar({
     <div
       data-slot="chat-pending-bar"
       className={cn(
-        "mb-2 flex h-[34px] min-w-0 items-center gap-2 rounded-[10px] bg-accent/12 pl-3 pr-1 text-small leading-5",
+        "mb-2 flex h-[34px] min-w-0 items-center gap-2 rounded-[10px] bg-accent/12 ps-3 pe-1 text-small leading-5",
         className
       )}
     >
@@ -60,16 +61,19 @@ export function ChatPendingBar({
         {lead}
       </span>
       {actions.length === 1 ? (
-        <span className="hidden min-w-0 truncate text-muted-foreground sm:block">
+        <span
+          dir="auto"
+          className="hidden min-w-0 truncate text-muted-foreground sm:block"
+        >
           {first.title}
         </span>
       ) : null}
       <button
         type="button"
         onClick={review}
-        className="ml-auto h-[26px] shrink-0 rounded-md px-2.5 font-medium text-accent outline-none transition-colors hover:bg-accent/12 focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="ms-auto h-[26px] shrink-0 rounded-md px-2.5 font-medium text-accent outline-none transition-colors hover:bg-accent/12 focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        Review
+        {t("Review")}
       </button>
     </div>
   );

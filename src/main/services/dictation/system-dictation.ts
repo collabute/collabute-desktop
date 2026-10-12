@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   DEFAULT_DICTATION_SHORTCUT,
-  dictationFinishHint,
+  dictationShortcutParts,
   dictationShortcutsMatch,
   normalizeDictationShortcut,
   parseDictationShortcutUpdate,
@@ -23,9 +23,13 @@ import {
   type DictationHistoryEntry,
 } from "../../../shared/dictation-history";
 import type { DictationAllowance } from "../../../shared/dictation-allowance";
-import type { DictationOverlayCommand, RecordingState } from "../../../shared/types";
+import type {
+  DictationOverlayCommand,
+  RecordingState,
+} from "../../../shared/types";
 import { IPC_CHANNELS } from "../../../shared/types";
 import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
+import { tMain } from "../../i18n";
 import { createDictationTapDetector } from "./command-double-tap";
 import {
   DictationTapPermissionDenied,
@@ -45,9 +49,7 @@ const TRUST_POLL_MS = 2_000;
 
 interface SystemDictationOptions {
   isMeetingRecordingActive: () => boolean;
-  subscribeRecording: (
-    handler: (state: RecordingState) => void
-  ) => () => void;
+  subscribeRecording: (handler: (state: RecordingState) => void) => () => void;
   getShortcut: () => DictationShortcut;
   saveShortcut: (shortcut: DictationShortcut) => void;
   loadHistory: () => DictationHistoryEntry[];
@@ -77,6 +79,7 @@ export class SystemDictationController {
   private comboAccelerator: string | null = null;
   private capturing = false;
   private starting = false;
+  private languageStale = false;
 
   constructor(private readonly options: SystemDictationOptions) {}
 
@@ -124,7 +127,9 @@ export class SystemDictationController {
           void this.options.recordTranscript(transcript);
         }
         const action = transcript.trim()
-          ? await this.options.routeTranscript(transcript).catch(() => "paste" as const)
+          ? await this.options
+              .routeTranscript(transcript)
+              .catch(() => "paste" as const)
           : "paste";
         if (action === "memory") {
           return { success: true, action: "memory" as const };
@@ -156,35 +161,50 @@ export class SystemDictationController {
       }
     );
 
-    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_GET_SHORTCUT, () => {
-      return this.shortcut;
-    });
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_SHORTCUT,
+      () => {
+        return this.shortcut;
+      }
+    );
 
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_SET_SHORTCUT,
       (_event, value: unknown) => this.setShortcut(value)
     );
 
-    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_BEGIN_CAPTURE, () => {
-      this.capturing = true;
-      this.clearCombo();
-      return { success: true };
-    });
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_BEGIN_CAPTURE,
+      () => {
+        this.capturing = true;
+        this.clearCombo();
+        return { success: true };
+      }
+    );
 
-    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_GET_HISTORY, () => {
-      return this.history;
-    });
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_HISTORY,
+      () => {
+        return this.history;
+      }
+    );
 
-    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_GET_ALLOWANCE, () => {
-      return this.options.readAllowance();
-    });
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_ALLOWANCE,
+      () => {
+        return this.options.readAllowance();
+      }
+    );
 
-    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_END_CAPTURE, () => {
-      if (!this.capturing) return { success: true };
-      this.capturing = false;
-      this.bindShortcut();
-      return { success: true };
-    });
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_END_CAPTURE,
+      () => {
+        if (!this.capturing) return { success: true };
+        this.capturing = false;
+        this.bindShortcut();
+        return { success: true };
+      }
+    );
   }
 
   private remember(transcript: string): void {
@@ -235,19 +255,22 @@ export class SystemDictationController {
     try {
       const modifier =
         this.shortcut.kind === "modifier" ? this.shortcut.modifier : "command";
-      this.stopTap = startMacCommandTap({
-        onReady: () => {
-          this.clearTrustPoll();
-          console.log(`[Dictation] Listening for a ${modifier} double-tap`);
+      this.stopTap = startMacCommandTap(
+        {
+          onReady: () => {
+            this.clearTrustPoll();
+            console.log(`[Dictation] Listening for a ${modifier} double-tap`);
+          },
+          onCommandFlag: (commandDown) => {
+            this.onSample({ commandDown, otherKey: false });
+          },
+          onOtherKeyDown: () => {
+            this.onSample({ commandDown: true, otherKey: true });
+          },
+          onFailed: (error) => this.onTapFailed(error),
         },
-        onCommandFlag: (commandDown) => {
-          this.onSample({ commandDown, otherKey: false });
-        },
-        onOtherKeyDown: () => {
-          this.onSample({ commandDown: true, otherKey: true });
-        },
-        onFailed: (error) => this.onTapFailed(error),
-      }, modifier);
+        modifier
+      );
     } catch (error) {
       this.onTapFailed(error);
     }
@@ -310,7 +333,7 @@ export class SystemDictationController {
   private begin(): void {
     if (this.starting || this.session === "open" || this.disposed) return;
     if (this.options.isMeetingRecordingActive()) {
-      this.showNotice("Dictation pauses while a meeting is recording.");
+      this.showNotice(tMain("Dictation pauses while a meeting is recording."));
       return;
     }
 
@@ -328,8 +351,8 @@ export class SystemDictationController {
       this.options.requestPaywall(reason);
       this.showNotice(
         reason === "PAST_DUE"
-          ? "Dictation is paused until billing is updated."
-          : "2,000 words used this month."
+          ? tMain("Dictation is paused until billing is updated.")
+          : tMain("2,000 words used this month.")
       );
       return;
     }
@@ -338,7 +361,7 @@ export class SystemDictationController {
     this.reveal();
     this.publish({
       type: "start",
-      finishHint: dictationFinishHint(this.shortcut),
+      finishHint: localizedFinishHint(this.shortcut),
     });
   }
 
@@ -382,9 +405,12 @@ export class SystemDictationController {
     if (this.disposed) return true;
 
     if (this.shortcut.kind === "combo") {
-      const registered = globalShortcut.register(this.shortcut.accelerator, () => {
-        this.toggle();
-      });
+      const registered = globalShortcut.register(
+        this.shortcut.accelerator,
+        () => {
+          this.toggle();
+        }
+      );
       if (!registered) return false;
       this.comboAccelerator = this.shortcut.accelerator;
       this.clearTrustPoll();
@@ -421,8 +447,8 @@ export class SystemDictationController {
     this.publish({ type: "cancel" });
     try {
       new Notification({
-        title: "Dictation stopped",
-        body: "The microphone is in use for a meeting recording.",
+        title: tMain("Dictation stopped"),
+        body: tMain("The microphone is in use for a meeting recording."),
       }).show();
     } catch (error) {
       console.warn("[Dictation] could not show recording notice", error);
@@ -464,7 +490,27 @@ export class SystemDictationController {
 
   private hide(): void {
     if (!this.window || this.window.isDestroyed()) return;
+    if (this.languageStale) {
+      this.languageStale = false;
+      this.window.destroy();
+      return;
+    }
     this.window.hide();
+  }
+
+  /**
+   * The app language changed. The overlay renderer reads it at load, so drop
+   * the window and let ensureWindow build a fresh one on the next dictation.
+   * A dictation in progress keeps its window until it hides.
+   */
+  refreshLanguage(): void {
+    const overlay = this.window;
+    if (!overlay || overlay.isDestroyed()) return;
+    if (this.session === "open" || overlay.isVisible()) {
+      this.languageStale = true;
+      return;
+    }
+    overlay.destroy();
   }
 
   private ensureWindow(): BrowserWindow {
@@ -562,11 +608,12 @@ export class SystemDictationController {
 
     const choice = await dialog.showMessageBox({
       type: "info",
-      title: "Dictate into any app",
-      message: "Double-tap ⌘ to turn speech into text.",
-      detail:
-        "Collabute pastes the text into whichever app you are typing in. macOS needs Accessibility access to hear that shortcut and to paste.",
-      buttons: ["Open Accessibility Settings", "Not now"],
+      title: tMain("Dictate into any app"),
+      message: tMain("Double-tap ⌘ to turn speech into text."),
+      detail: tMain(
+        "Collabute pastes the text into whichever app you are typing in. macOS needs Accessibility access to hear that shortcut and to paste."
+      ),
+      buttons: [tMain("Open Accessibility Settings"), tMain("Not now")],
       defaultId: 0,
       cancelId: 1,
     });
@@ -589,4 +636,11 @@ function placeDictationWindow(overlay: BrowserWindow): void {
     },
     false
   );
+}
+
+function localizedFinishHint(shortcut: DictationShortcut): string {
+  const key = dictationShortcutParts(shortcut).join(" ");
+  return shortcut.kind === "modifier"
+    ? tMain("Tap {key} once to finish", { key })
+    : tMain("Press {key} to finish", { key });
 }

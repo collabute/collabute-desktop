@@ -3,6 +3,7 @@ import { Cancel01Icon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { Badge } from "@renderer/components/ui/badge";
 import {
   CodingAgentConnectDialog,
@@ -98,6 +99,12 @@ import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
 import { CODING_AGENT_SETUP } from "@shared/lib/implementation";
 import { RepositoryDefaultsSettings } from "./repository-defaults";
 const ORG_ROLES = ["member", "pm", "admin", "owner"] as const;
+const ORG_ROLE_LABELS: Record<(typeof ORG_ROLES)[number], string> = {
+  member: t("Member"),
+  pm: t("PM"),
+  admin: t("Admin"),
+  owner: t("Owner"),
+};
 const SHOW_GITHUB_INTEGRATION = true;
 
 function formatRelativeTimestamp(timestamp: string | null): string | null {
@@ -110,20 +117,22 @@ function formatRelativeTimestamp(timestamp: string | null): string | null {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return "just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffMins < 1) return t("just now");
+  if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+  if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+  if (diffDays < 7) return t("{count}d ago", { count: diffDays });
 
-  return date.toLocaleDateString();
+  return date.toLocaleDateString(getIntlLocale());
 }
 
 function formatOutlookConnectionError(error?: string): string {
   if (error === "calendar_not_accessible") {
-    return "This Microsoft account has no accessible Outlook calendar. Reconnect with the account that owns the calendar.";
+    return t(
+      "This Microsoft account has no accessible Outlook calendar. Reconnect with the account that owns the calendar."
+    );
   }
 
-  return error ?? "Outlook connection failed";
+  return error ?? t("{provider} connection failed", { provider: "Outlook" });
 }
 
 /** Who can use this integration — shown only to admins when connected */
@@ -165,7 +174,9 @@ function IntegrationAccessControl({
       {
         onSuccess: () => setUpdateError(null),
         onError: (e) =>
-          setUpdateError(e instanceof Error ? e.message : "Failed to update"),
+          setUpdateError(
+            e instanceof Error ? e.message : t("Failed to update")
+          ),
       }
     );
   };
@@ -173,7 +184,7 @@ function IntegrationAccessControl({
   return (
     <div className="py-1">
       <label className="mb-2 block text-xs font-medium text-muted-foreground">
-        Who can use
+        {t("Who can use")}
       </label>
       <div className="flex flex-wrap gap-4">
         {ORG_ROLES.map((role) => (
@@ -186,7 +197,7 @@ function IntegrationAccessControl({
               onCheckedChange={(checked) => handleToggle(role, checked)}
               disabled={updateSettings.isPending}
             />
-            <span className="capitalize">{role}</span>
+            <span>{ORG_ROLE_LABELS[role]}</span>
           </label>
         ))}
       </div>
@@ -205,7 +216,9 @@ function codingAgentSubtitle(status: {
 }): string | undefined {
   const account = status.displayName?.trim() || null;
   if (status.isDefault) {
-    return account ? `Default agent · ${account}` : "Default agent";
+    return account
+      ? t("Default agent · {account}", { account })
+      : t("Default agent");
   }
   return account ?? undefined;
 }
@@ -248,9 +261,9 @@ export function IntegrationsSettings({
     tone: "success" | "error";
     message: string;
   } | null>(null);
-  const [providerDialog, setProviderDialog] = useState<"cursor" | "tembo" | null>(
-    null
-  );
+  const [providerDialog, setProviderDialog] = useState<
+    "cursor" | "tembo" | null
+  >(null);
   // Snapshotted on open so the title doesn't flip once the new key saves.
   const [replacingCodingAgentKey, setReplacingCodingAgentKey] = useState(false);
   const [confirmingAgentDisconnect, setConfirmingAgentDisconnect] = useState<
@@ -596,7 +609,7 @@ export function IntegrationsSettings({
       canConfigureOrgIntegrations
   );
   const selectPosthogProject = useSelectPosthogMcpProject();
-  const posthogConnectDisabledReason = "Ask your admin to connect";
+  const posthogConnectDisabledReason = t("Ask your admin to connect");
   const {
     data: entitlement,
     isLoading: entitlementLoading,
@@ -616,9 +629,13 @@ export function IntegrationsSettings({
   const requiredIntegrationTierLabel = getBillingTierLabel(
     requiredIntegrationTier
   );
-  const premiumDisabledReason = `Upgrade to ${requiredIntegrationTierLabel} to unlock premium connectors`;
-  const premiumUnavailableReason =
-    "Your plan could not be verified. Check your connection and try again.";
+  const premiumDisabledReason = t(
+    "Upgrade to {plan} to unlock premium connectors",
+    { plan: requiredIntegrationTierLabel }
+  );
+  const premiumUnavailableReason = t(
+    "Your plan could not be verified. Check your connection and try again."
+  );
   const openIntegrationPaywall = () =>
     openPaywall({
       reason: "PREMIUM_FEATURE_REQUIRES_PAID_PLAN",
@@ -631,7 +648,7 @@ export function IntegrationsSettings({
     teamsQueryError instanceof Error ? teamsQueryError.message : null;
   const linearTeamsErrorText =
     teamsErrorMessage?.replace(/^\[LINEAR_TEAMS_\d+\]\s*/, "") ??
-    "Failed to load teams";
+    t("Failed to load teams");
   const vercelExpiresAgo = formatRelativeTimestamp(vercelStatus.expiresAt);
 
   useEffect(() => {
@@ -697,7 +714,7 @@ export function IntegrationsSettings({
     const unsubscribe = window.collabute.googleCalendar.onCallback((result) => {
       if (!result.success) {
         setOptimisticallyConnectedGoogle(null);
-        setErrorMessage(result.error ?? "Connection failed");
+        setErrorMessage(result.error ?? t("Connection failed"));
       } else {
         setOptimisticallyConnectedGoogle({ email: result.email });
         setErrorMessage(null);
@@ -735,7 +752,10 @@ export function IntegrationsSettings({
     const unsubscribe = window.collabute.linear.onCallback((result) => {
       if (!result.success) {
         const message =
-          result.error ?? "Linear could not be connected. Please try again.";
+          result.error ??
+          t("{provider} could not be connected. Please try again.", {
+            provider: "Linear",
+          });
         linearOAuthErrorRef.current = message;
         setErrorMessage(message);
       } else {
@@ -755,7 +775,10 @@ export function IntegrationsSettings({
     const unsubscribe = window.collabute.slack.onCallback((result) => {
       if (!result.success) {
         const message =
-          result.error ?? "Slack could not be connected. Please try again.";
+          result.error ??
+          t("{provider} could not be connected. Please try again.", {
+            provider: "Slack",
+          });
         slackOAuthErrorRef.current = message;
         setErrorMessage(message);
       } else {
@@ -774,7 +797,10 @@ export function IntegrationsSettings({
   useEffect(() => {
     const unsubscribe = window.collabute.teams.onCallback((result) => {
       if (!result.success) {
-        setErrorMessage(result.error ?? "Microsoft Teams connection failed");
+        setErrorMessage(
+          result.error ??
+            t("{provider} connection failed", { provider: "Microsoft Teams" })
+        );
       } else {
         setErrorMessage(null);
       }
@@ -790,7 +816,10 @@ export function IntegrationsSettings({
   useEffect(() => {
     const unsubscribe = window.collabute.notion.onCallback((result) => {
       if (!result.success) {
-        setErrorMessage(result.error ?? "Notion connection failed");
+        setErrorMessage(
+          result.error ??
+            t("{provider} connection failed", { provider: "Notion" })
+        );
       } else {
         setErrorMessage(null);
       }
@@ -808,7 +837,9 @@ export function IntegrationsSettings({
       if (result.provider !== "vercel") return;
 
       if (!result.success) {
-        setErrorMessage(result.error ?? "Vercel linking failed");
+        setErrorMessage(
+          result.error ?? t("{provider} linking failed", { provider: "Vercel" })
+        );
       }
 
       setIsConnectingVercel(false);
@@ -841,7 +872,7 @@ export function IntegrationsSettings({
         });
       } else {
         setOptimisticallyConnectedGoogle(null);
-        setErrorMessage(result.error ?? "Failed to connect");
+        setErrorMessage(result.error ?? t("Failed to connect"));
         trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
           integrationType: "google_calendar",
           errorMessage: result.error,
@@ -850,7 +881,9 @@ export function IntegrationsSettings({
     } catch (error) {
       setOptimisticallyConnectedGoogle(null);
       console.error("[Integrations] Error connecting:", error);
-      setErrorMessage("Failed to connect to Google");
+      setErrorMessage(
+        t("Failed to connect {provider}", { provider: "Google" })
+      );
       trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
         integrationType: "google_calendar",
         errorMessage: error instanceof Error ? error.message : String(error),
@@ -873,12 +906,12 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       } else {
         clearOptimisticDisconnect("google");
-        setErrorMessage("Failed to disconnect");
+        setErrorMessage(t("Failed to disconnect"));
       }
     } catch (error) {
       clearOptimisticDisconnect("google");
       console.error("[Integrations] Error disconnecting:", error);
-      setErrorMessage("Failed to disconnect");
+      setErrorMessage(t("Failed to disconnect"));
     } finally {
       setIsDisconnectingGoogle(false);
     }
@@ -908,7 +941,10 @@ export function IntegrationsSettings({
         });
       } else {
         setOptimisticallyConnectedOutlook(null);
-        setErrorMessage(result.error ?? "Failed to connect Outlook");
+        setErrorMessage(
+          result.error ??
+            t("Failed to connect {provider}", { provider: "Outlook" })
+        );
         trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
           integrationType: "outlook_calendar",
           errorMessage: result.error,
@@ -917,7 +953,9 @@ export function IntegrationsSettings({
     } catch (error) {
       setOptimisticallyConnectedOutlook(null);
       console.error("[Integrations] Error connecting Outlook:", error);
-      setErrorMessage("Failed to connect Outlook");
+      setErrorMessage(
+        t("Failed to connect {provider}", { provider: "Outlook" })
+      );
       trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
         integrationType: "outlook_calendar",
         errorMessage: error instanceof Error ? error.message : String(error),
@@ -942,12 +980,16 @@ export function IntegrationsSettings({
         void invalidateIntegrationsStatus();
       } else {
         clearOptimisticDisconnect("outlook");
-        setErrorMessage("Failed to disconnect Outlook");
+        setErrorMessage(
+          t("Failed to disconnect {provider}", { provider: "Outlook" })
+        );
       }
     } catch (error) {
       clearOptimisticDisconnect("outlook");
       console.error("[Integrations] Error disconnecting Outlook:", error);
-      setErrorMessage("Failed to disconnect Outlook");
+      setErrorMessage(
+        t("Failed to disconnect {provider}", { provider: "Outlook" })
+      );
     } finally {
       setIsDisconnectingOutlook(false);
     }
@@ -967,13 +1009,17 @@ export function IntegrationsSettings({
         } else {
           handleIntegrationError(
             result.error,
-            "Failed to connect GitHub",
+            t("Failed to connect {provider}", { provider: "GitHub" }),
             "github-connect"
           );
         }
       },
       onError: (err) =>
-        handleIntegrationError(err, "Failed to connect GitHub", "github-connect"),
+        handleIntegrationError(
+          err,
+          t("Failed to connect {provider}", { provider: "GitHub" }),
+          "github-connect"
+        ),
       onSettled: () => setIsConnectingGithub(false),
     });
   };
@@ -1011,7 +1057,8 @@ export function IntegrationsSettings({
   };
 
   const handleDisconnectCodingAgent = (provider: "cursor" | "tembo") => {
-    const disconnect = provider === "cursor" ? disconnectCursor : disconnectTembo;
+    const disconnect =
+      provider === "cursor" ? disconnectCursor : disconnectTembo;
     setDialogFeedback(null);
     startOptimisticDisconnect(provider);
     disconnect.mutate(undefined, {
@@ -1021,7 +1068,9 @@ export function IntegrationsSettings({
         setConfirmingAgentDisconnect(null);
         handleIntegrationError(
           error,
-          `Couldn't disconnect ${provider === "cursor" ? "Cursor" : "Tembo"}`,
+          t("Couldn't disconnect {provider}", {
+            provider: provider === "cursor" ? "Cursor" : "Tembo",
+          }),
           undefined,
           "dialog"
         );
@@ -1052,7 +1101,7 @@ export function IntegrationsSettings({
         }
         handleIntegrationError(
           err,
-          "Failed to connect Linear",
+          t("Failed to connect {provider}", { provider: "Linear" }),
           "linear-connect"
         );
       },
@@ -1089,7 +1138,11 @@ export function IntegrationsSettings({
         setManageDialog("jira");
       },
       onError: (err) =>
-        handleIntegrationError(err, "Failed to connect Jira", "jira-connect"),
+        handleIntegrationError(
+          err,
+          t("Failed to connect {provider}", { provider: "Jira" }),
+          "jira-connect"
+        ),
       onSettled: () => setIsConnectingJira(false),
     });
   };
@@ -1124,7 +1177,7 @@ export function IntegrationsSettings({
         } else {
           handleIntegrationError(
             result.error,
-            "Failed to connect Vercel",
+            t("Failed to connect {provider}", { provider: "Vercel" }),
             "vercel-connect"
           );
         }
@@ -1132,7 +1185,7 @@ export function IntegrationsSettings({
       onError: (err) =>
         handleIntegrationError(
           err,
-          "Failed to connect Vercel",
+          t("Failed to connect {provider}", { provider: "Vercel" }),
           "vercel-connect"
         ),
       onSettled: () => setIsConnectingVercel(false),
@@ -1172,7 +1225,11 @@ export function IntegrationsSettings({
           setErrorMessage(slackOAuthErrorRef.current);
           return;
         }
-        handleIntegrationError(err, "Failed to connect Slack", "slack-connect");
+        handleIntegrationError(
+          err,
+          t("Failed to connect {provider}", { provider: "Slack" }),
+          "slack-connect"
+        );
       },
       onSettled: () => setIsConnectingSlack(false),
     });
@@ -1209,7 +1266,7 @@ export function IntegrationsSettings({
       onError: (err) =>
         handleIntegrationError(
           err,
-          "Failed to connect Microsoft Teams",
+          t("Failed to connect {provider}", { provider: "Microsoft Teams" }),
           "teams-connect"
         ),
       onSettled: () => setIsConnectingTeams(false),
@@ -1238,12 +1295,17 @@ export function IntegrationsSettings({
         if (result.success) {
           void invalidateIntegrationsStatus();
         } else {
-          setErrorMessage(result.error ?? "Failed to connect PostHog");
+          setErrorMessage(
+            result.error ??
+              t("Failed to connect {provider}", { provider: "PostHog" })
+          );
         }
       },
       onError: (error) =>
         setErrorMessage(
-          error instanceof Error ? error.message : "Failed to connect PostHog"
+          error instanceof Error
+            ? error.message
+            : t("Failed to connect {provider}", { provider: "PostHog" })
         ),
     });
   };
@@ -1275,7 +1337,9 @@ export function IntegrationsSettings({
       },
       onError: (err) =>
         setErrorMessage(
-          err instanceof Error ? err.message : "Failed to connect Notion"
+          err instanceof Error
+            ? err.message
+            : t("Failed to connect {provider}", { provider: "Notion" })
         ),
       onSettled: () => setIsConnectingNotion(false),
     });
@@ -1320,7 +1384,7 @@ export function IntegrationsSettings({
     if (jiraConnected) {
       return {
         kind: "disabled",
-        reason: "Disconnect Jira first to use Linear",
+        reason: t("Disconnect Jira first to use Linear"),
       };
     }
     if (linearConnected && needsLinearTeamSelection) {
@@ -1341,7 +1405,7 @@ export function IntegrationsSettings({
       };
     }
     if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: "Ask your admin to connect" };
+      return { kind: "disabled", reason: t("Ask your admin to connect") };
     }
     return { kind: "disconnected" };
   };
@@ -1356,7 +1420,7 @@ export function IntegrationsSettings({
     if (linearConnected) {
       return {
         kind: "disabled",
-        reason: "Disconnect Linear first to use Jira",
+        reason: t("Disconnect Linear first to use Jira"),
       };
     }
     if (jiraConnected && needsJiraProjectSelection) {
@@ -1377,7 +1441,7 @@ export function IntegrationsSettings({
       };
     }
     if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: "Ask your admin to connect" };
+      return { kind: "disabled", reason: t("Ask your admin to connect") };
     }
     return { kind: "disconnected" };
   };
@@ -1404,7 +1468,7 @@ export function IntegrationsSettings({
       };
     }
     if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: "Ask your admin to connect" };
+      return { kind: "disabled", reason: t("Ask your admin to connect") };
     }
     return { kind: "disconnected" };
   };
@@ -1413,12 +1477,13 @@ export function IntegrationsSettings({
     if (isConnectingGithub || disconnectGithubMcp.isPending) {
       return pendingTileStatus(
         isConnectingGithub,
-        disconnectGithubMcp.isPending && Boolean(optimisticallyDisconnected.github)
+        disconnectGithubMcp.isPending &&
+          Boolean(optimisticallyDisconnected.github)
       );
     }
     if (githubStatus.connected) return { kind: "connected" };
     if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: "Ask your admin to connect" };
+      return { kind: "disabled", reason: t("Ask your admin to connect") };
     }
     return { kind: "disconnected" };
   };
@@ -1446,18 +1511,18 @@ export function IntegrationsSettings({
     if (provider === "cursor" ? cursorCheckFailed : temboCheckFailed) {
       return {
         kind: "needs_reauth",
-        label: "Couldn't check the connection",
-        actionLabel: "Retry",
+        label: t("Couldn't check the connection"),
+        actionLabel: t("Retry"),
       };
     }
     if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: "Ask your admin to connect" };
+      return { kind: "disabled", reason: t("Ask your admin to connect") };
     }
     if (status.lastError) {
       return {
         kind: "needs_reauth",
-        label: `Needs attention · ${status.lastError}`,
-        actionLabel: "Replace key",
+        label: t("Needs attention · {error}", { error: status.lastError }),
+        actionLabel: t("Replace key"),
       };
     }
     return { kind: "disconnected" };
@@ -1494,7 +1559,7 @@ export function IntegrationsSettings({
       };
     }
     if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: "Ask your admin to connect" };
+      return { kind: "disabled", reason: t("Ask your admin to connect") };
     }
     return { kind: "disconnected" };
   };
@@ -1521,7 +1586,7 @@ export function IntegrationsSettings({
       };
     }
     if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: "Ask your admin to connect" };
+      return { kind: "disabled", reason: t("Ask your admin to connect") };
     }
     return { kind: "disconnected" };
   };
@@ -1572,7 +1637,7 @@ export function IntegrationsSettings({
       );
       return {
         kind: "disabled",
-        reason: "Upgrade to import notes into the company brain",
+        reason: t("Upgrade to import notes into the company brain"),
         onUpgrade: () =>
           openPaywall({
             reason: gate?.reason ?? "FREE_QUOTA_EXCEEDED",
@@ -1588,12 +1653,12 @@ export function IntegrationsSettings({
   const integrationCategories: IntegrationCategoryConfig[] = [
     {
       id: "calendars",
-      title: "Calendars",
+      title: t("Calendars"),
       providers: [
         {
           id: "google",
           name: "Google Calendar",
-          description: "Read upcoming calendar events for reminders",
+          description: t("Read upcoming calendar events for reminders"),
           subtitle: googleStatus.email ?? undefined,
           logo: (
             <IntegrationProviderLogo
@@ -1609,7 +1674,7 @@ export function IntegrationsSettings({
         {
           id: "outlook",
           name: "Outlook Calendar",
-          description: "Read and write Outlook calendar events",
+          description: t("Read and write Outlook calendar events"),
           subtitle: outlookStatus.email ?? undefined,
           logo: (
             <IntegrationProviderLogo
@@ -1626,12 +1691,12 @@ export function IntegrationsSettings({
     },
     {
       id: "task-management",
-      title: "Task Management",
+      title: t("Task Management"),
       providers: [
         {
           id: "linear",
           name: "Linear",
-          description: "Sync tasks and create issues from meetings",
+          description: t("Sync tasks and create issues from meetings"),
           subtitle: linearStatus.teamName ?? undefined,
           logo: <IntegrationProviderLogo src="/linear-icon.png" alt="Linear" />,
           status: linearTileStatus(),
@@ -1642,7 +1707,7 @@ export function IntegrationsSettings({
         {
           id: "jira",
           name: "Jira",
-          description: "Turn meeting action items into Jira issues",
+          description: t("Turn meeting action items into Jira issues"),
           subtitle: jiraStatus.projectName ?? jiraStatus.siteName ?? undefined,
           logo: <IntegrationProviderLogo src="/jira-logo.png" alt="Jira" />,
           status: jiraTileStatus(),
@@ -1654,12 +1719,12 @@ export function IntegrationsSettings({
     },
     {
       id: "infrastructure",
-      title: "Infrastructure",
+      title: t("Infrastructure"),
       providers: [
         {
           id: "vercel",
           name: "Vercel",
-          description: "Bring deployment context into your meetings",
+          description: t("Bring deployment context into your meetings"),
           subtitle: vercelStatus.accountEmail ?? undefined,
           logo: <IntegrationProviderLogo src="/vercel-logo.svg" alt="Vercel" />,
           status: vercelTileStatus(),
@@ -1671,7 +1736,9 @@ export function IntegrationsSettings({
               {
                 id: "github",
                 name: "GitHub",
-                description: "Read repos, issues, PRs, and Actions from the Collabute GitHub App",
+                description: t(
+                  "Read repos, issues, PRs, and Actions from the Collabute GitHub App"
+                ),
                 subtitle: githubStatus.displayName ?? undefined,
                 logo: (
                   <IntegrationProviderLogo
@@ -1689,12 +1756,14 @@ export function IntegrationsSettings({
     },
     {
       id: "coding-agents",
-      title: "Coding agents",
+      title: t("Coding agents"),
       providers: [
         {
           id: "cursor",
           name: "Cursor",
-          description: "Launch Cloud Agents with a BYO API key. Billed on your Cursor account.",
+          description: t(
+            "Launch Cloud Agents with a BYO API key. Billed on your Cursor account."
+          ),
           subtitle: codingAgentSubtitle(cursorStatus),
           logo: (
             <IntegrationProviderLogo
@@ -1711,7 +1780,9 @@ export function IntegrationsSettings({
         {
           id: "tembo",
           name: "Tembo",
-          description: "Launch Tembo tasks with a BYO API key. Billed on your Tembo account.",
+          description: t(
+            "Launch Tembo tasks with a BYO API key. Billed on your Tembo account."
+          ),
           subtitle: codingAgentSubtitle(temboStatus),
           logo: (
             <IntegrationProviderLogo src="/tembo-logo.png" alt="Tembo" fill />
@@ -1725,12 +1796,12 @@ export function IntegrationsSettings({
     },
     {
       id: "communication",
-      title: "Communication",
+      title: t("Communication"),
       providers: [
         {
           id: "slack",
           name: "Slack",
-          description: "Share meeting outcomes with your team",
+          description: t("Share meeting outcomes with your team"),
           subtitle: slackStatus.workspaceName ?? undefined,
           logo: <IntegrationProviderLogo src="/slack-logo.png" alt="Slack" />,
           status: slackTileStatus(),
@@ -1740,7 +1811,7 @@ export function IntegrationsSettings({
         {
           id: "teams",
           name: "Microsoft Teams",
-          description: "Keep everyone aligned after each meeting",
+          description: t("Keep everyone aligned after each meeting"),
           subtitle: teamsStatus.tenantName ?? undefined,
           logo: (
             <IntegrationProviderLogo
@@ -1756,12 +1827,12 @@ export function IntegrationsSettings({
     },
     {
       id: "analytics",
-      title: "Analytics",
+      title: t("Analytics"),
       providers: [
         {
           id: "posthog",
           name: "PostHog",
-          description: "Dashboards, insights, and analytics for AI chat",
+          description: t("Dashboards, insights, and analytics for AI chat"),
           subtitle: posthogStatus.projectName ?? undefined,
           logo: (
             <IntegrationProviderLogo
@@ -1777,12 +1848,12 @@ export function IntegrationsSettings({
     },
     {
       id: "docs",
-      title: "Docs & Knowledge",
+      title: t("Docs & Knowledge"),
       providers: [
         {
           id: "notion",
           name: "Notion",
-          description: "Let the AI read and update your Notion pages",
+          description: t("Let the AI read and update your Notion pages"),
           subtitle: notionStatus.workspaceName ?? undefined,
           logo: <IntegrationProviderLogo src="/notion-logo.png" alt="Notion" />,
           status: notionTileStatus(),
@@ -1792,9 +1863,13 @@ export function IntegrationsSettings({
         {
           id: "granola",
           name: "Granola",
-          description: "Import your Granola meeting notes into the company brain",
+          description: t(
+            "Import your Granola meeting notes into the company brain"
+          ),
           subtitle: formatGranolaTileSubtitle(granolaStatusQuery.data),
-          logo: <IntegrationProviderLogo src="/granola-logo.png" alt="Granola" />,
+          logo: (
+            <IntegrationProviderLogo src="/granola-logo.png" alt="Granola" />
+          ),
           status: granolaTileStatus(),
           onConnect: () => setGranolaDialogOpen(true),
           onManage: () => setGranolaDialogOpen(true),
@@ -1819,7 +1894,7 @@ export function IntegrationsSettings({
     ) => (
       <div className="flex items-center justify-between gap-3 pt-2">
         <span className="text-xs font-medium text-muted-foreground">
-          Danger zone
+          {t("Danger zone")}
         </span>
         <Button
           variant="destructive"
@@ -1828,7 +1903,7 @@ export function IntegrationsSettings({
           disabled={disabled || isPending}
           className="shrink-0 border border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90"
         >
-          {isPending ? "Disconnecting…" : "Disconnect"}
+          {isPending ? t("Disconnecting…") : t("Disconnect")}
         </Button>
       </div>
     );
@@ -1852,7 +1927,7 @@ export function IntegrationsSettings({
             <div className="space-y-4">
               {googleStatus.email ? (
                 <p className="text-xs text-muted-foreground">
-                  Connected as {googleStatus.email}
+                  {t("Connected as {email}", { email: googleStatus.email })}
                 </p>
               ) : null}
               {disconnectSection(
@@ -1882,7 +1957,7 @@ export function IntegrationsSettings({
             <div className="space-y-4">
               {outlookStatus.email ? (
                 <p className="text-xs text-muted-foreground">
-                  Connected as {outlookStatus.email}
+                  {t("Connected as {email}", { email: outlookStatus.email })}
                 </p>
               ) : null}
               {disconnectSection(
@@ -1916,7 +1991,7 @@ export function IntegrationsSettings({
                     formatLastSyncedLabel(
                       linearSyncStatus?.lastSyncedAt ?? null
                     ) ??
-                    "Not synced yet"}
+                    t("Not synced yet")}
                 </p>
                 <IntegrationSyncButtons
                   isQueueing={syncLinearTasks.isPending}
@@ -1928,12 +2003,14 @@ export function IntegrationsSettings({
                         onSuccess: () =>
                           setDialogFeedback({
                             tone: "success",
-                            message: "Sync queued — tasks will refresh shortly",
+                            message: t(
+                              "Sync queued — tasks will refresh shortly"
+                            ),
                           }),
                         onError: (err) =>
                           handleIntegrationError(
                             err,
-                            "Sync failed",
+                            t("Sync failed"),
                             "external-task-sync",
                             "dialog"
                           ),
@@ -1945,16 +2022,16 @@ export function IntegrationsSettings({
 
               <div>
                 <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  Default team
+                  {t("Default team")}
                 </label>
                 {!canConfigureOrgIntegrations && linearStatus.teamId ? (
                   <span className="text-xs text-muted-foreground">
-                    {linearStatus.teamName ?? "Selected team"}
+                    {linearStatus.teamName ?? t("Selected team")}
                   </span>
                 ) : !shouldLoadLinearTeams && linearStatus.teamId ? (
                   <div className="flex items-center gap-2 text-xs">
                     <span className="text-muted-foreground">
-                      {linearStatus.teamName ?? "Selected team"}
+                      {linearStatus.teamName ?? t("Selected team")}
                     </span>
                     <Button
                       variant="ghost"
@@ -1962,13 +2039,13 @@ export function IntegrationsSettings({
                       type="button"
                       onClick={() => setShouldLoadLinearTeams(true)}
                     >
-                      Change
+                      {t("Change")}
                     </Button>
                   </div>
                 ) : teamsLoading ? (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
-                    Loading teams…
+                    {t("Loading teams…")}
                   </div>
                 ) : teamsError ? (
                   <div className="flex items-center gap-2 text-xs text-destructive">
@@ -1982,7 +2059,7 @@ export function IntegrationsSettings({
                       onClick={() => refetchTeams()}
                       className="underline hover:no-underline"
                     >
-                      Retry
+                      {t("Retry")}
                     </button>
                   </div>
                 ) : canConfigureOrgIntegrations &&
@@ -2005,14 +2082,16 @@ export function IntegrationsSettings({
                         onSuccess: () => {
                           setDialogFeedback({
                             tone: "success",
-                            message: "Linear default team saved",
+                            message: t("Linear default team saved"),
                           });
                           void invalidateIntegrationsStatus();
                         },
                         onError: (err) => {
                           setDialogFeedback({
                             tone: "error",
-                            message: `Couldn't save default team: ${cleanIpcErrorMessage(err)}`,
+                            message: t("Couldn't save default team: {error}", {
+                              error: cleanIpcErrorMessage(err),
+                            }),
                           });
                         },
                       });
@@ -2020,7 +2099,7 @@ export function IntegrationsSettings({
                     disabled={setDefaultTeam.isPending}
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select a team…" />
+                      <SelectValue placeholder={t("Select a team…")} />
                     </SelectTrigger>
                     <SelectContent>
                       {toLinearTeamOptions(linearTeams).map((option) => (
@@ -2033,8 +2112,8 @@ export function IntegrationsSettings({
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {!canConfigureOrgIntegrations
-                      ? "Ask your admin to select a default team"
-                      : "No teams found in your Linear workspace"}
+                      ? t("Ask your admin to select a default team")
+                      : t("No teams found in your Linear workspace")}
                   </span>
                 )}
               </div>
@@ -2076,7 +2155,7 @@ export function IntegrationsSettings({
                     formatLastSyncedLabel(
                       jiraSyncStatus?.lastSyncedAt ?? null
                     ) ??
-                    "Not synced yet"}
+                    t("Not synced yet")}
                 </p>
                 <IntegrationSyncButtons
                   isQueueing={syncJiraTasks.isPending}
@@ -2088,12 +2167,14 @@ export function IntegrationsSettings({
                         onSuccess: () =>
                           setDialogFeedback({
                             tone: "success",
-                            message: "Sync queued — tasks will refresh shortly",
+                            message: t(
+                              "Sync queued — tasks will refresh shortly"
+                            ),
                           }),
                         onError: (err) =>
                           handleIntegrationError(
                             err,
-                            "Sync failed",
+                            t("Sync failed"),
                             "external-task-sync",
                             "dialog"
                           ),
@@ -2105,16 +2186,16 @@ export function IntegrationsSettings({
 
               <div>
                 <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  Default project
+                  {t("Default project")}
                 </label>
                 {!canConfigureOrgIntegrations && jiraStatus.projectId ? (
                   <span className="text-xs text-muted-foreground">
-                    {jiraStatus.projectName ?? "Selected project"}
+                    {jiraStatus.projectName ?? t("Selected project")}
                   </span>
                 ) : !shouldLoadJiraProjects && jiraStatus.projectId ? (
                   <div className="flex items-center gap-2 text-xs">
                     <span className="text-muted-foreground">
-                      {jiraStatus.projectName ?? "Selected project"}
+                      {jiraStatus.projectName ?? t("Selected project")}
                     </span>
                     <Button
                       variant="ghost"
@@ -2122,13 +2203,13 @@ export function IntegrationsSettings({
                       type="button"
                       onClick={() => setShouldLoadJiraProjects(true)}
                     >
-                      Change
+                      {t("Change")}
                     </Button>
                   </div>
                 ) : jiraProjectsLoading ? (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
-                    Loading projects…
+                    {t("Loading projects…")}
                   </div>
                 ) : jiraProjectsError ? (
                   <div className="flex items-center gap-2 text-xs text-destructive">
@@ -2136,13 +2217,13 @@ export function IntegrationsSettings({
                       icon={Cancel01Icon}
                       className="h-3.5 w-3.5"
                     />
-                    <span>Failed to load projects</span>
+                    <span>{t("Failed to load projects")}</span>
                     <button
                       type="button"
                       onClick={() => refetchJiraProjects()}
                       className="underline hover:no-underline"
                     >
-                      Retry
+                      {t("Retry")}
                     </button>
                   </div>
                 ) : canConfigureOrgIntegrations &&
@@ -2168,7 +2249,7 @@ export function IntegrationsSettings({
                     disabled={setDefaultJiraProject.isPending}
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select a project…" />
+                      <SelectValue placeholder={t("Select a project…")} />
                     </SelectTrigger>
                     <SelectContent>
                       {jiraProjects.map((project) => (
@@ -2181,8 +2262,8 @@ export function IntegrationsSettings({
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {!canConfigureOrgIntegrations
-                      ? "Ask your admin to select a default project"
-                      : "No projects found in your Jira site"}
+                      ? t("Ask your admin to select a default project")
+                      : t("No projects found in your Jira site")}
                   </span>
                 )}
               </div>
@@ -2220,7 +2301,9 @@ export function IntegrationsSettings({
             <div className="space-y-4">
               {vercelStatus.accountEmail ? (
                 <p className="text-xs text-muted-foreground">
-                  Connected as {vercelStatus.accountEmail}
+                  {t("Connected as {email}", {
+                    email: vercelStatus.accountEmail,
+                  })}
                 </p>
               ) : null}
               {vercelExpiresAgo ? (
@@ -2235,7 +2318,7 @@ export function IntegrationsSettings({
                       : ""
                   )}
                 >
-                  Expires {vercelExpiresAgo}
+                  {t("Expires {when}", { when: vercelExpiresAgo })}
                 </Badge>
               ) : null}
               <IntegrationAccessControl
@@ -2270,12 +2353,13 @@ export function IntegrationsSettings({
             <div className="space-y-4">
               {githubStatus.displayName ? (
                 <p className="text-xs text-muted-foreground">
-                  Installed on {githubStatus.displayName}
+                  {t("Installed on {name}", { name: githubStatus.displayName })}
                 </p>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                The AI assistant can read repositories, issues, pull requests,
-                files, and Actions. Pull request writes stay with Cursor or Tembo.
+                {t(
+                  "The AI assistant can read repositories, issues, pull requests, files, and Actions. Pull request writes stay with Cursor or Tembo."
+                )}
               </p>
               {githubStatus.connected ? (
                 <RepositoryDefaultsSettings
@@ -2327,10 +2411,12 @@ export function IntegrationsSettings({
                 <InlineNotice tone="error">{status.lastError}</InlineNotice>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                {isCursor
-                  ? "Usage is billed on your Cursor account."
-                  : "Usage is billed on your Tembo account."}{" "}
-                {CODING_AGENT_SETUP[isCursor ? "cursor" : "tembo"].requirement}
+                {t("Usage is billed on your {provider} account.", {
+                  provider: agentLabel,
+                })}{" "}
+                {t(
+                  CODING_AGENT_SETUP[isCursor ? "cursor" : "tembo"].requirement
+                )}
               </p>
               {canConnectOrgIntegrations ? (
                 <Button
@@ -2342,7 +2428,7 @@ export function IntegrationsSettings({
                     openCodingAgentDialog(isCursor ? "cursor" : "tembo", true);
                   }}
                 >
-                  Replace key
+                  {t("Replace key")}
                 </Button>
               ) : null}
               <IntegrationAccessControl
@@ -2353,9 +2439,10 @@ export function IntegrationsSettings({
               {confirmingAgentDisconnect === manageDialog ? (
                 <div className="space-y-3 rounded-lg border border-destructive/40 p-3">
                   <p className="text-pretty text-xs text-foreground">
-                    Disconnect {agentLabel}? Implement can't launch {agentLabel}{" "}
-                    runs until someone connects a key again. Runs in progress
-                    keep going.
+                    {t(
+                      "Disconnect {provider}? Implement can't launch {provider} runs until someone connects a key again. Runs in progress keep going.",
+                      { provider: agentLabel }
+                    )}
                   </p>
                   <div className="flex items-center justify-end gap-2">
                     <Button
@@ -2365,21 +2452,23 @@ export function IntegrationsSettings({
                       onClick={() => setConfirmingAgentDisconnect(null)}
                       disabled={disconnect.isPending}
                     >
-                      Cancel
+                      {t("Cancel")}
                     </Button>
                     <Button
                       type="button"
                       variant="destructive"
                       size="sm"
                       onClick={() =>
-                        handleDisconnectCodingAgent(isCursor ? "cursor" : "tembo")
+                        handleDisconnectCodingAgent(
+                          isCursor ? "cursor" : "tembo"
+                        )
                       }
                       disabled={disconnect.isPending}
                       className="border border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90"
                     >
                       {disconnect.isPending
                         ? "Disconnecting…"
-                        : `Disconnect ${agentLabel}`}
+                        : t("Disconnect {provider}", { provider: agentLabel })}
                     </Button>
                   </div>
                 </div>
@@ -2414,12 +2503,12 @@ export function IntegrationsSettings({
             <div className="space-y-4">
               {slackStatus.workspaceName ? (
                 <p className="text-xs text-muted-foreground">
-                  Workspace: {slackStatus.workspaceName}
+                  {t("Workspace: {name}", { name: slackStatus.workspaceName })}
                 </p>
               ) : null}
               <div>
                 <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  Monitored channels
+                  {t("Monitored channels")}
                 </label>
                 <SlackChannelPicker compact />
               </div>
@@ -2455,12 +2544,12 @@ export function IntegrationsSettings({
             <div className="space-y-4">
               {teamsStatus.tenantName ? (
                 <p className="text-xs text-muted-foreground">
-                  Tenant: {teamsStatus.tenantName}
+                  {t("Tenant: {name}", { name: teamsStatus.tenantName })}
                 </p>
               ) : null}
               <div>
                 <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  Monitored channels
+                  {t("Monitored channels")}
                 </label>
                 <TeamsChannelPicker compact />
               </div>
@@ -2501,17 +2590,17 @@ export function IntegrationsSettings({
               ) : null}
               <div>
                 <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  Default project
+                  {t("Default project")}
                 </label>
                 {!canConfigureOrgIntegrations ? (
                   <span className="text-xs text-muted-foreground">
                     {posthogStatus.projectName ??
-                      "Ask your admin to select a default project"}
+                      t("Ask your admin to select a default project")}
                   </span>
                 ) : posthogProjectsLoading ? (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
-                    Loading projects…
+                    {t("Loading projects…")}
                   </div>
                 ) : posthogProjectsError ? (
                   <div className="flex items-center gap-2 text-xs text-destructive">
@@ -2519,13 +2608,13 @@ export function IntegrationsSettings({
                       icon={Cancel01Icon}
                       className="h-3.5 w-3.5"
                     />
-                    <span>Failed to load projects</span>
+                    <span>{t("Failed to load projects")}</span>
                     <button
                       type="button"
                       onClick={() => refetchPosthogProjects()}
                       className="underline hover:no-underline"
                     >
-                      Retry
+                      {t("Retry")}
                     </button>
                   </div>
                 ) : posthogProjects && posthogProjects.length > 0 ? (
@@ -2536,7 +2625,7 @@ export function IntegrationsSettings({
                         onSuccess: () => {
                           setDialogFeedback({
                             tone: "success",
-                            message: "Default PostHog project updated",
+                            message: t("Default PostHog project updated"),
                           });
                           void invalidateIntegrationsStatus();
                         },
@@ -2546,14 +2635,16 @@ export function IntegrationsSettings({
                             message:
                               error instanceof Error
                                 ? error.message
-                                : "Failed to update the default PostHog project",
+                                : t(
+                                    "Failed to update the default PostHog project"
+                                  ),
                           }),
                       });
                     }}
                     disabled={selectPosthogProject.isPending}
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select a project…" />
+                      <SelectValue placeholder={t("Select a project…")} />
                     </SelectTrigger>
                     <SelectContent>
                       {posthogProjects.map((project) => (
@@ -2568,7 +2659,7 @@ export function IntegrationsSettings({
                   </Select>
                 ) : (
                   <span className="text-xs text-muted-foreground">
-                    No projects found in the connected PostHog account
+                    {t("No projects found in the connected PostHog account")}
                   </span>
                 )}
               </div>
@@ -2604,13 +2695,13 @@ export function IntegrationsSettings({
             <div className="space-y-4">
               {notionStatus.workspaceName ? (
                 <p className="text-xs text-muted-foreground">
-                  Workspace: {notionStatus.workspaceName}
+                  {t("Workspace: {name}", { name: notionStatus.workspaceName })}
                 </p>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                The AI assistant can search, read, and (with your confirmation)
-                create or update pages the connected Notion account shared with
-                Collabute. This connection is personal to you.
+                {t(
+                  "The AI assistant can search, read, and (with your confirmation) create or update pages the connected Notion account shared with Collabute. This connection is personal to you."
+                )}
               </p>
               {disconnectSection(
                 handleDisconnectNotion,
@@ -2631,7 +2722,7 @@ export function IntegrationsSettings({
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-2 py-4 text-muted-foreground">
           <HugeiconsIcon icon={LinerIcon} className="animate-spin shrink-0" />
-          <span className="text-sm">Loading integration status...</span>
+          <span className="text-sm">{t("Loading integration status…")}</span>
         </div>
       </div>
     );

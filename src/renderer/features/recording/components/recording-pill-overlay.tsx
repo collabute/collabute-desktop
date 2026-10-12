@@ -17,18 +17,20 @@ import {
   type ReactNode,
 } from "react";
 import type {
+  DetectedActionKind,
   LiveCue,
   LiveCueViewState,
+  LiveHealthCode,
   RecordingPillEdge,
   RecordingState,
 } from "@shared/types";
 import { KIND_DISPLAY } from "@renderer/features/meetings/lib/meeting-action-display";
 import {
   isVerticalRecordingPillEdge,
-  liveCueSuccessLabel,
   visibleCueQuote,
 } from "@shared/lib/live-cues";
 import { cn } from "@renderer/lib/utils";
+import { isRtl, t } from "@renderer/lib/i18n";
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
 
 const DRAG_THRESHOLD_PX = 5;
@@ -77,6 +79,93 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/**
+ * Live cues are built in main with English copy from `@shared/lib/live-cues`;
+ * translate the fixed phrases here. Transcript text and action titles stay as-is.
+ */
+function healthCueTitle(code: LiveHealthCode): string {
+  switch (code) {
+    case "mic_only":
+      return t("We only hear you");
+    case "system_only":
+      return t("We only hear them");
+    case "meeting_room":
+      return t("Meeting room — no speaker labels");
+    case "calendar_ending":
+      return t("Calendar ends in 2 min");
+  }
+}
+
+function cueTitle(cue: LiveCue): string {
+  if (cue.kind === "health" && cue.healthCode) {
+    return healthCueTitle(cue.healthCode);
+  }
+  if (cue.kind === "late_join" && cue.title === "What you missed") {
+    return t("What you missed");
+  }
+  return cue.title;
+}
+
+const HEARD_PREFIX = "Heard ";
+const ON_THIS_CALL_SUFFIX = " — on this call";
+
+function cueLateJoinLine(line: string): string {
+  if (line === "Listening — nothing to recap yet") {
+    return t("Listening — nothing to recap yet");
+  }
+  if (line.startsWith(HEARD_PREFIX)) {
+    return t("Heard {names}", { names: line.slice(HEARD_PREFIX.length) });
+  }
+  return line;
+}
+
+function cueFootnote(footnote: string): string {
+  if (footnote.endsWith(ON_THIS_CALL_SUFFIX)) {
+    return t("{name} — on this call", {
+      name: footnote.slice(0, -ON_THIS_CALL_SUFFIX.length),
+    });
+  }
+  return footnote;
+}
+
+function cueVerbLabel(verb: string): string {
+  switch (verb) {
+    case "Create":
+      return t("Create");
+    case "Log":
+      return t("Log");
+    case "Save":
+      return t("Save");
+    case "Send":
+      return t("Send");
+    case "Schedule":
+      return t("Schedule");
+    case "Start":
+      return t("Start");
+    default:
+      return verb;
+  }
+}
+
+function cueSuccessLabel(kind: DetectedActionKind): string {
+  switch (kind) {
+    case "CREATE_TASK":
+      return t("Created");
+    case "LOG_DECISION":
+      return t("Logged");
+    case "SAVE_NOTE":
+      return t("Saved");
+    case "SEND_MESSAGE":
+      return t("Sent");
+    case "CREATE_CALENDAR_EVENT":
+      return t("Scheduled");
+    case "CREATE_SCHEDULE":
+      return t("Started");
+    default:
+      return t("Done");
+  }
+}
+
 function cueEyebrow(cue: LiveCue): string | null {
   if (cue.kind === "capture" && cue.action) {
     return KIND_DISPLAY[cue.action.proposal.kind]?.label ?? null;
@@ -85,14 +174,14 @@ function cueEyebrow(cue: LiveCue): string | null {
 }
 
 function cueDismissLabel(cue: LiveCue): string {
-  return cue.kind === "capture" ? "Dismiss" : "Not now";
+  return cue.kind === "capture" ? t("Dismiss") : t("Not now");
 }
 
 function cueStatusLabel(cue: LiveCue): string {
-  if (cue.kind === "capture") return cueEyebrow(cue) ?? "Capture";
-  if (cue.kind === "health") return "Recording";
-  if (cue.kind === "coach") return "Asked of you";
-  return "What you missed";
+  if (cue.kind === "capture") return cueEyebrow(cue) ?? t("Capture");
+  if (cue.kind === "health") return t("Recording");
+  if (cue.kind === "coach") return t("Asked of you");
+  return t("What you missed");
 }
 
 function shellAlign(edge: RecordingPillEdge): string {
@@ -127,8 +216,14 @@ function useReportedSurfaceSize(
     if (!element) return;
     const rect = element.getBoundingClientRect();
     const reserved = lockRef.current;
-    const width = Math.max(1, Math.ceil(Math.max(rect.width, reserved?.width ?? 0)));
-    const height = Math.max(1, Math.ceil(Math.max(rect.height, reserved?.height ?? 0)));
+    const width = Math.max(
+      1,
+      Math.ceil(Math.max(rect.width, reserved?.width ?? 0))
+    );
+    const height = Math.max(
+      1,
+      Math.ceil(Math.max(rect.height, reserved?.height ?? 0))
+    );
     const key = `${width}x${height}`;
     if (key === lastKey.current) return;
     lastKey.current = key;
@@ -139,32 +234,34 @@ function useReportedSurfaceSize(
     report();
   }, [lock, report]);
 
-  return useCallback((element: HTMLDivElement | null) => {
-    cleanup.current?.();
-    cleanup.current = null;
-    elementRef.current = element;
-    if (!element) return;
+  return useCallback(
+    (element: HTMLDivElement | null) => {
+      cleanup.current?.();
+      cleanup.current = null;
+      elementRef.current = element;
+      if (!element) return;
 
-    let frame = 0;
-    const schedule = () => {
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        report();
-      });
-    };
+      let frame = 0;
+      const schedule = () => {
+        if (frame) return;
+        frame = window.requestAnimationFrame(() => {
+          frame = 0;
+          report();
+        });
+      };
 
-    const observer = new ResizeObserver(schedule);
-    observer.observe(element);
-    schedule();
+      const observer = new ResizeObserver(schedule);
+      observer.observe(element);
+      schedule();
 
-    cleanup.current = () => {
-      observer.disconnect();
-      if (frame) window.cancelAnimationFrame(frame);
-    };
-  }, [report]);
+      cleanup.current = () => {
+        observer.disconnect();
+        if (frame) window.cancelAnimationFrame(frame);
+      };
+    },
+    [report]
+  );
 }
-
 
 /** Measures the status so the capsule can size itself around it. */
 function useElementSize(fallback: { width: number; height: number }) {
@@ -210,7 +307,7 @@ function PillStatus({
   onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  const name = recording.meetingName?.trim() || "Recording";
+  const name = recording.meetingName?.trim() || t("Recording");
   const time = formatRecordingDuration(recording.elapsedSeconds);
   const state =
     recording.status === "paused"
@@ -218,18 +315,28 @@ function PillStatus({
       : recording.status === "starting"
         ? "Starting"
         : "Recording";
+  const stateLabel =
+    state === "Paused"
+      ? t("Paused")
+      : state === "Starting"
+        ? t("Starting")
+        : t("Recording");
 
   return (
     <div
       ref={measureRef}
       role="timer"
-      aria-label={`${state}: ${name}, ${time}`}
-      title={`${state} · ${name}`}
+      aria-label={t("{state}: {name}, {time}", {
+        state: stateLabel,
+        name,
+        time,
+      })}
+      title={`${stateLabel} · ${name}`}
       className={cn(
         "flex shrink-0 cursor-grab touch-none select-none items-center active:cursor-grabbing",
         vertical
           ? "w-[30px] flex-col gap-1.5 py-2.5"
-          : "h-[30px] w-max gap-[7px] pl-3 pr-3.5"
+          : "h-[30px] w-max gap-[7px] ps-3 pe-3.5"
       )}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -250,6 +357,7 @@ function PillStatus({
       {vertical ? (
         <span
           aria-hidden="true"
+          dir="ltr"
           className="flex flex-col items-center font-mono text-micro leading-3 tabular-nums text-foreground/70"
         >
           {time.split(":").map((part, index) => (
@@ -260,12 +368,14 @@ function PillStatus({
         <>
           <span
             aria-hidden="true"
+            dir="auto"
             className="max-w-[128px] truncate text-meta font-medium leading-none text-foreground"
           >
             {name}
           </span>
           <span
             aria-hidden="true"
+            dir="ltr"
             className="font-mono text-meta leading-none tabular-nums text-foreground/60"
           >
             {time}
@@ -311,7 +421,7 @@ function PillControl({
       animate={{
         opacity: open ? 1 : 0,
         scale: open ? 1 : 0.7,
-        x: fromBelow ? 0 : open ? 0 : -6,
+        x: fromBelow ? 0 : open ? 0 : isRtl() ? 6 : -6,
         y: fromBelow ? (open ? 0 : -6) : 0,
       }}
       transition={
@@ -332,9 +442,8 @@ export function RecordingPillOverlay() {
   const [hovered, setHovered] = useState(false);
   const [room, setRoom] = useState(false);
   const [cueState, setCueState] = useState<LiveCueViewState>(EMPTY_CUE_STATE);
-  const [localFeedback, setLocalFeedback] = useState<
-    LiveCueViewState["feedback"]
-  >(null);
+  const [localFeedback, setLocalFeedback] =
+    useState<LiveCueViewState["feedback"]>(null);
   const hoverTimer = useRef<number | null>(null);
   const roomTimer = useRef<number | null>(null);
   const hoverGeneration = useRef(0);
@@ -392,9 +501,12 @@ export function RecordingPillOverlay() {
       .catch(() => {
         // Overlay can hydrate before the recording session is ready.
       });
-    void window.collabute.liveCues.getState().then(setCueState).catch(() => {
-      setCueState(EMPTY_CUE_STATE);
-    });
+    void window.collabute.liveCues
+      .getState()
+      .then(setCueState)
+      .catch(() => {
+        setCueState(EMPTY_CUE_STATE);
+      });
 
     const unsubState = window.collabute.recording.onStateChanged((state) => {
       setRecording(state);
@@ -438,10 +550,13 @@ export function RecordingPillOverlay() {
       hoverGeneration.current += 1;
       setHovered(false);
       if (roomTimer.current !== null) window.clearTimeout(roomTimer.current);
-      roomTimer.current = window.setTimeout(() => {
-        roomTimer.current = null;
-        setRoom(false);
-      }, reduceMotion ? 0 : PILL_COLLAPSE_MS);
+      roomTimer.current = window.setTimeout(
+        () => {
+          roomTimer.current = null;
+          setRoom(false);
+        },
+        reduceMotion ? 0 : PILL_COLLAPSE_MS
+      );
     }, HOVER_LEAVE_MS);
   }, [reduceMotion]);
 
@@ -502,13 +617,13 @@ export function RecordingPillOverlay() {
       if (!result.success) {
         setLocalFeedback({
           tone: "error",
-          message: result.error?.trim() || "Couldn't complete the action",
+          message: result.error?.trim() || t("Couldn't complete the action"),
         });
         return;
       }
       setLocalFeedback({
         tone: "success",
-        message: liveCueSuccessLabel(cue.action.proposal.kind),
+        message: cueSuccessLabel(cue.action.proposal.kind),
       });
       window.setTimeout(() => {
         void window.collabute.liveCues.dismiss(false).then(setCueState);
@@ -595,10 +710,7 @@ export function RecordingPillOverlay() {
     // The capsule is always dark, so its tokens are too, whatever the app theme.
     <div
       data-theme="dark"
-      className={cn(
-        "flex h-full w-full overflow-visible",
-        shellAlign(edge)
-      )}
+      className={cn("flex h-full w-full overflow-visible", shellAlign(edge))}
     >
       <div ref={surfaceRef} className={cn("flex shrink-0", SHADOW_ROOM_CLASS)}>
         <div
@@ -672,13 +784,16 @@ export function RecordingPillOverlay() {
                     open={hovered}
                     reduceMotion={reduceMotion}
                     fromBelow={!vertical}
-                    title="What you missed"
-                    ariaLabel="What you missed"
+                    title={t("What you missed")}
+                    ariaLabel={t("What you missed")}
                     onClick={() => {
                       void handleCatchUp();
                     }}
                   >
-                    <HugeiconsIcon icon={BubbleChatQuestionIcon} className="h-3 w-3" />
+                    <HugeiconsIcon
+                      icon={BubbleChatQuestionIcon}
+                      className="h-3 w-3"
+                    />
                   </PillControl>
                 ) : null}
                 <PillControl
@@ -686,14 +801,24 @@ export function RecordingPillOverlay() {
                   open={hovered}
                   reduceMotion={reduceMotion}
                   fromBelow={!vertical}
-                  title={isPaused ? "Resume recording" : "Pause recording"}
+                  title={
+                    isPaused ? t("Resume recording") : t("Pause recording")
+                  }
                   onClick={handlePauseResume}
                   disabled={chromeBusy || recording.status === "starting"}
                 >
                   {isPaused ? (
-                    <HugeiconsIcon icon={PlayIcon} className="h-3 w-3" weight="fill" />
+                    <HugeiconsIcon
+                      icon={PlayIcon}
+                      className="h-3 w-3"
+                      weight="fill"
+                    />
                   ) : (
-                    <HugeiconsIcon icon={PauseIcon} className="h-3 w-3" weight="fill" />
+                    <HugeiconsIcon
+                      icon={PauseIcon}
+                      className="h-3 w-3"
+                      weight="fill"
+                    />
                   )}
                 </PillControl>
                 <PillControl
@@ -702,22 +827,30 @@ export function RecordingPillOverlay() {
                   reduceMotion={reduceMotion}
                   fromBelow={!vertical}
                   className="text-recording hover:bg-recording/15 hover:text-recording"
-                  title="Stop recording"
+                  title={t("Stop recording")}
                   onClick={handleStop}
                   disabled={chromeBusy}
                 >
-                  <HugeiconsIcon icon={StopIcon} className="h-3 w-3" weight="fill" />
+                  <HugeiconsIcon
+                    icon={StopIcon}
+                    className="h-3 w-3"
+                    weight="fill"
+                  />
                 </PillControl>
                 <PillControl
                   index={showCatchUp ? 3 : 2}
                   open={hovered}
                   reduceMotion={reduceMotion}
                   fromBelow={!vertical}
-                  title="Hide pill for this recording"
-                  ariaLabel="Hide pill for this recording"
+                  title={t("Hide pill for this recording")}
+                  ariaLabel={t("Hide pill for this recording")}
                   onClick={handleDismissPill}
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} className="h-2.5 w-2.5" weight="bold" />
+                  <HugeiconsIcon
+                    icon={Cancel01Icon}
+                    className="h-2.5 w-2.5"
+                    weight="bold"
+                  />
                 </PillControl>
               </div>
             </div>
@@ -750,7 +883,13 @@ export function RecordingPillOverlay() {
                               : { y: 8 }),
                       }
                 }
-                animate={{ opacity: 1, filter: "blur(0px)", scale: 1, x: 0, y: 0 }}
+                animate={{
+                  opacity: 1,
+                  filter: "blur(0px)",
+                  scale: 1,
+                  x: 0,
+                  y: 0,
+                }}
                 exit={
                   reduceMotion
                     ? undefined
@@ -797,16 +936,25 @@ function LiveCueBody({
   const kindDisplay = cue.action
     ? KIND_DISPLAY[cue.action.proposal.kind]
     : null;
-  const lines = (cue.lines ?? []).filter(Boolean);
-  const extra = [quote, ...lines, cue.footnote].filter(Boolean);
+  const lines = (cue.lines ?? [])
+    .filter(Boolean)
+    .map((line) => (cue.kind === "late_join" ? cueLateJoinLine(line) : line));
+  const footnote = cue.footnote ? cueFootnote(cue.footnote) : null;
+  const extra = [quote, ...lines, footnote].filter(Boolean);
 
   return (
     <div className="flex flex-col items-center gap-1.5 text-center">
-      <p className="line-clamp-2 text-small font-medium leading-snug text-foreground">
-        {cue.title}
+      <p
+        dir="auto"
+        className="line-clamp-2 text-small font-medium leading-snug text-foreground"
+      >
+        {cueTitle(cue)}
       </p>
       {extra.length > 0 ? (
-        <p className="line-clamp-2 text-caption leading-snug text-muted-foreground">
+        <p
+          dir="auto"
+          className="line-clamp-2 text-caption leading-snug text-muted-foreground"
+        >
           {extra[0]}
         </p>
       ) : null}
@@ -834,7 +982,11 @@ function LiveCueBody({
               onClick={onDispatch}
               disabled={isSubmitting}
             >
-              {isSubmitting ? "Working…" : cue.verb}
+              {isSubmitting
+                ? t("Working…")
+                : cue.verb
+                  ? cueVerbLabel(cue.verb)
+                  : null}
             </button>
           ) : null}
           <button

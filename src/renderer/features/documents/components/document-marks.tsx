@@ -47,7 +47,7 @@ export function DocumentTypeTile({
       }}
     >
       <span
-        className="absolute right-0 top-0 size-2 rounded-bl-[4px]"
+        className="absolute end-0 top-0 size-2 rounded-es-[4px]"
         style={{
           backgroundColor: `color-mix(in srgb, ${tone} 28%, transparent)`,
         }}

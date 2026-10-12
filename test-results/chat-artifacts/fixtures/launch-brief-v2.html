@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pricing launch brief</title>
+<style>
+:root{--ink:#1c1a24;--soft:#5d596b;--faint:#8e8a9b;--line:#e6e2da;--paper:#f8f6f1;--card:#fff;--accent:#5b4bc4;--accent-wash:#eeebfb;--ok:#2f7d5b;--ok-wash:#e5f3ec;--warn:#a35a12;--warn-wash:#fbefdf;--risk:#b4343c;--risk-wash:#fbe7e7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:780px;margin:0 auto;padding:48px 32px 56px}
+.eyebrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:600}
+.eyebrow .dot{width:4px;height:4px;border-radius:50%;background:var(--faint)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none}
+.chip.ok{background:var(--ok-wash);color:var(--ok)}
+.chip.warn{background:var(--warn-wash);color:var(--warn)}
+.chip.risk{background:var(--risk-wash);color:var(--risk)}
+.chip i{width:6px;height:6px;border-radius:50%;background:currentColor}
+h1{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-weight:600;font-size:clamp(46px,8vw,68px);line-height:1.02;letter-spacing:-.03em;margin:20px 0 18px}
+h1 em{color:var(--accent);font-style:italic}
+.dek{font-size:18px;line-height:1.55;color:var(--soft);max-width:62ch;margin:0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:32px 0 40px}
+.facts div{background:var(--card);padding:14px 16px}
+.facts b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.facts span{display:block;margin-top:4px;font-weight:600;font-size:15px}
+h2{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:23px;font-weight:600;letter-spacing:-.01em;margin:44px 0 6px}
+h2+p.sub{margin:0 0 18px;color:var(--soft)}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.plan.feature{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
+.plan h3{margin:0;font-size:14px;font-weight:600;color:var(--soft)}
+.price{font-family:"Iowan Old Style",Georgia,serif;font-size:32px;font-weight:600;margin:6px 0 2px;letter-spacing:-.02em}
+.price small{font:500 13px/1 -apple-system,system-ui,sans-serif;color:var(--faint);letter-spacing:0}
+.plan p{margin:6px 0 0;font-size:13.5px;color:var(--soft)}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 20px 12px;margin-top:14px}
+.chart svg{display:block;width:100%;height:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:14px}
+th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600;padding:10px 16px;border-bottom:1px solid var(--line);background:#fcfbf8}
+td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td .who{font-weight:600}
+td .note{display:block;color:var(--faint);font-size:12.5px}
+.risks{display:grid;gap:10px}
+.risk{display:grid;grid-template-columns:auto 1fr;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.risk .n{font-family:"Iowan Old Style",Georgia,serif;font-size:22px;color:var(--faint);line-height:1}
+.risk h3{margin:0 0 4px;font-size:15px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.risk p{margin:0;color:var(--soft);font-size:14px}
+.risk p b{color:var(--ink);font-weight:600}
+.decisions{list-style:none;margin:0;padding:0;border-left:2px solid var(--accent);padding-left:20px}
+.decisions li{position:relative;margin:0 0 14px}
+.decisions li:before{content:"";position:absolute;left:-26px;top:7px;width:10px;height:10px;border-radius:50%;background:var(--paper);border:2px solid var(--accent)}
+.decisions .src{display:block;font-size:12.5px;color:var(--faint)}
+.open{background:var(--accent-wash);border-radius:14px;padding:18px 20px}
+.open p{margin:0 0 8px}
+.open p:last-child{margin:0}
+.timeline{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 20px 14px}
+.timeline svg{display:block;width:100%;height:auto}
+footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--faint);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+@media (max-width:560px){main{padding:32px 20px}.dek{font-size:16px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">
+    <span>Launch brief</span><span class="dot"></span><span>Pricing</span><span class="dot"></span>
+    <span class="chip warn"><i></i>On track · 1 blocker</span>
+  </div>
+  <h1>New pricing goes live <em>Thursday.</em></h1>
+  <p class="dek">One seat stays free; Pro and Business are billed per seat as teams invite people, and annual plans save 31%. Below: who owns what, what could slip, and what we've already decided.</p>
+
+  <section class="facts" aria-label="Key facts">
+    <div><b>Goes live</b><span>Thu, Oct 15 · 10:00 PT</span></div>
+    <div><b>Launch lead</b><span>Maya Okafor</span></div>
+    <div><b>Go / no-go</b><span>Wed, Oct 14 · 4:00 PM</span></div>
+    <div><b>Existing teams</b><span>Price locked 90 days</span></div>
+  </section>
+
+  <h2>What's changing</h2>
+  <p class="sub">Three plans replace the flat team price. Monthly prices shown; annual billing in parentheses.</p>
+  <div class="plans">
+    <div class="plan"><h3>Free</h3><div class="price">$0</div><p>One seat, 10 recorded meetings a month, chat across your meetings.</p></div>
+    <div class="plan feature"><h3>Pro</h3><div class="price">$16 <small>/ seat · ($11 annual)</small></div><p>Unlimited meetings, integrations, routines, and Documents.</p></div>
+    <div class="plan"><h3>Business</h3><div class="price">$32 <small>/ seat · ($22 annual)</small></div><p>SSO, admin controls, audit log, and priority support.</p></div>
+  </div>
+
+  <div class="chart" role="img" aria-label="Forecast: 62% of new workspaces on Free, 29% on Pro, 9% on Business in the first 30 days">
+    <svg viewBox="0 0 640 150" font-family="-apple-system,system-ui,sans-serif">
+      <text x="0" y="14" font-size="12" font-weight="600" fill="#8e8a9b" letter-spacing=".8">WHERE NEW WORKSPACES LAND · FIRST 30 DAYS (FORECAST)</text>
+      <g font-size="13" fill="#1c1a24">
+        <text x="0" y="50">Free</text>
+        <rect x="90" y="36" width="480" height="20" rx="5" fill="#f1eee8"/>
+        <rect x="90" y="36" width="297.6" height="20" rx="5" fill="#c9c2ef"/>
+        <text x="397" y="51" font-weight="600">62%</text>
+        <text x="0" y="88">Pro</text>
+        <rect x="90" y="74" width="480" height="20" rx="5" fill="#f1eee8"/>
+        <rect x="90" y="74" width="139.2" height="20" rx="5" fill="#5b4bc4"/>
+        <text x="239" y="89" font-weight="600">29%</text>
+        <text x="0" y="126">Business</text>
+        <rect x="90" y="112" width="480" height="20" rx="5" fill="#f1eee8"/>
+        <rect x="90" y="112" width="43.2" height="20" rx="5" fill="#2e2470"/>
+        <text x="143" y="127" font-weight="600">9%</text>
+      </g>
+    </svg>
+  </div>
+
+  <h2>Launch week</h2>
+  <p class="sub">Five days, one gate. Nothing ships Thursday without a yes at Wednesday's go/no-go.</p>
+  <div class="timeline" role="img" aria-label="Launch week timeline from Monday, Oct 12 to Friday, Oct 16">
+    <svg viewBox="0 0 680 168" font-family="-apple-system,system-ui,sans-serif">
+      <line x1="40" y1="56" x2="640" y2="56" stroke="#e6e2da" stroke-width="4" stroke-linecap="round"/>
+            <g font-size="11" font-weight="600" fill="#8e8a9b" letter-spacing=".8" text-anchor="middle">
+        <text x="40" y="22">MON 12</text><text x="190" y="22">TUE 13</text><text x="340" y="22">WED 14</text><text x="490" y="22">THU 15</text><text x="640" y="22">FRI 16</text>
+      </g>
+      <circle cx="40" cy="56" r="9" fill="#5b4bc4"/>
+      <path d="M36 56l3 3 6-6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="40" cy="56" r="16" fill="none" stroke="#5b4bc4" stroke-opacity=".25" stroke-width="2"/>
+      <circle cx="190" cy="56" r="9" fill="#fff" stroke="#5b4bc4" stroke-width="3"/>
+      <rect x="331" y="47" width="18" height="18" rx="4" transform="rotate(45 340 56)" fill="#fbefdf" stroke="#a35a12" stroke-width="2.5"/>
+      <circle cx="490" cy="56" r="13" fill="#2e2470"/>
+      <path d="M484 56h12M491 51l5 5-5 5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="640" cy="56" r="9" fill="#fff" stroke="#c9c2ef" stroke-width="3"/>
+      <g font-size="13" fill="#1c1a24" text-anchor="middle">
+        <text x="40" y="96" font-weight="600">Launch sync</text><text x="40" y="114" fill="#8e8a9b" font-size="12">Date locked</text>
+        <text x="190" y="96" font-weight="600">Redirect fix</text><text x="190" y="114" fill="#8e8a9b" font-size="12">PR #212 reviewed</text>
+        <text x="340" y="96" font-weight="600">Go / no-go</text><text x="340" y="114" fill="#8e8a9b" font-size="12">4:00 PM · price-lock</text><text x="340" y="130" fill="#8e8a9b" font-size="12">email to teams</text>
+        <text x="490" y="96" font-weight="700" fill="#2e2470">Live at 10:00 PT</text><text x="490" y="114" fill="#8e8a9b" font-size="12">Email · #launch post</text>
+        <text x="640" y="96" font-weight="600">Day-one review</text><text x="640" y="114" fill="#8e8a9b" font-size="12">Signups, plan mix</text>
+      </g>
+      <g font-size="11" font-weight="600" fill="#5b4bc4" text-anchor="middle"><text x="40" y="156">TODAY</text></g>
+    </svg>
+  </div>
+
+  <h2>Owners</h2>
+  <p class="sub">Everything that has to be true on Thursday morning.</p>
+  <table>
+    <thead><tr><th>Area</th><th>Owner</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Pricing page and checkout</td><td><span class="who">Leo Park</span></td><td><span class="chip ok"><i></i>Ready</span></td></tr>
+      <tr><td>Login redirect after checkout<span class="note">COL-184 · PR #212</span></td><td><span class="who">Sara Chen</span></td><td><span class="chip warn"><i></i>In review</span></td></tr>
+      <tr><td>Billing migration for existing teams<span class="note">Dry run passed on 1,284 workspaces</span></td><td><span class="who">Priya Nair</span></td><td><span class="chip ok"><i></i>Ready</span></td></tr>
+      <tr><td>Launch email and #launch post</td><td><span class="who">Maya Okafor</span></td><td><span class="chip warn"><i></i>Drafted</span></td></tr>
+      <tr><td>Sales and renewal talk track</td><td><span class="who">Dana Whitfield</span></td><td><span class="chip ok"><i></i>Ready</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>Risks</h2>
+  <p class="sub">Ranked by how likely they are to move the date.</p>
+  <div class="risks">
+    <div class="risk"><span class="n">1</span><div><h3>Signed-in users bounce back to pricing <span class="chip risk"><i></i>High</span></h3><p>After checkout, existing users land on /pricing instead of their workspace. <b>Mitigation:</b> Sara's fix in PR #212 needs review by Wednesday noon. If it slips, we launch with the checkout button hidden for signed-in users.</p></div></div>
+    <div class="risk"><span class="n">2</span><div><h3>EU customers see VAT late <span class="chip warn"><i></i>Medium</span></h3><p>Stripe Tax only adds VAT at checkout. <b>Mitigation:</b> "plus VAT where applicable" under every EU price.</p></div></div>
+    <div class="risk"><span class="n">3</span><div><h3>Existing teams read it as a price rise <span class="chip warn"><i></i>Medium</span></h3><p><b>Mitigation:</b> the 90-day price-lock email goes out Wednesday, a day before the public post.</p></div></div>
+  </div>
+
+  <h2>Decisions</h2>
+  <p class="sub">Already settled. Don't reopen without the owner.</p>
+  <ul class="decisions">
+    <li>Launch Thursday at 10:00 PT, not Tuesday.<span class="src">Launch sync · Mon, Oct 12 · Maya</span></li>
+    <li>Annual discount is 31%, matching the two closest competitors.<span class="src">Pricing review · Oct 6 · Behrooz</span></li>
+    <li>Existing teams keep today's price for 90 days.<span class="src">Launch sync · Mon, Oct 12 · Priya</span></li>
+    <li>No launch-day discount codes.<span class="src">#launch · Oct 9 · Dana</span></li>
+  </ul>
+
+  <h2>Still open</h2>
+  <div class="open">
+    <p><b>Product Hunt on the same day?</b> Maya decides by Wednesday's go/no-go.</p>
+    <p><b>Does the Acme renewal move to Business?</b> Dana raises it on Friday's renewal call.</p>
+  </div>
+
+  <footer><span>Sources: Launch sync (Oct 12), #launch, COL-184, Pricing strategy 2026.pdf</span><span>Prepared with Collabute</span></footer>
+</main>
+</body>
+</html>

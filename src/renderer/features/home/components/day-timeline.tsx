@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties } from "react";
 import type { CalendarEvent } from "@shared/types";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import {
   chooseDayTimeline,
@@ -12,19 +13,24 @@ const LANE_GAP = 10;
 const NOW_LABEL_SPACE = 22;
 
 const formatClock = (date: Date) =>
-  date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  date.toLocaleTimeString(getIntlLocale(), {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 const formatHour = (date: Date) =>
-  date.toLocaleTimeString([], { hour: "numeric" });
-const uses12Hour =
-  new Intl.DateTimeFormat([], { hour: "numeric" }).resolvedOptions().hour12 ??
-  true;
+  date.toLocaleTimeString(getIntlLocale(), { hour: "numeric" });
+const shortClockFormat = new Intl.DateTimeFormat(getIntlLocale(), {
+  hour: "numeric",
+  minute: "2-digit",
+});
 /** Start time without the AM/PM suffix; the ruler below already says it. */
-const formatShortClock = (date: Date) => {
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  if (!uses12Hour)
-    return `${String(date.getHours()).padStart(2, "0")}:${minutes}`;
-  return `${date.getHours() % 12 || 12}:${minutes}`;
-};
+const formatShortClock = (date: Date) =>
+  shortClockFormat
+    .formatToParts(date)
+    .filter((part) => part.type !== "dayPeriod")
+    .map((part) => part.value)
+    .join("")
+    .trim();
 
 const BAR_TONES: Record<DayTimelineBlock["state"], string> = {
   past: "bg-foreground/15",
@@ -39,6 +45,15 @@ const LABEL_TONES: Record<DayTimelineBlock["state"], string> = {
   next: "text-foreground",
   upcoming: "text-foreground/80",
 };
+
+function remainingLabel(count: number, isTomorrow: boolean): string {
+  if (isTomorrow) {
+    return count === 1 ? t("1 meeting") : t("{count} meetings", { count });
+  }
+  return count === 1
+    ? t("1 meeting left")
+    : t("{count} meetings left", { count });
+}
 
 interface DayTimelineProps {
   events: CalendarEvent[];
@@ -67,11 +82,14 @@ export function DayTimeline({
   const lanesHeight =
     layout.laneCount * LANE_HEIGHT + (layout.laneCount - 1) * LANE_GAP;
   const trackHeight = NOW_LABEL_SPACE + lanesHeight;
-  const dateLabel = (isTomorrow ? layout.start : now).toLocaleDateString([], {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  const dateLabel = (isTomorrow ? layout.start : now).toLocaleDateString(
+    getIntlLocale(),
+    {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    }
+  );
 
   const status = layout.live ? (
     <>
@@ -79,34 +97,46 @@ export function DayTimeline({
         className="size-1.5 shrink-0 rounded-full bg-recording"
         aria-hidden="true"
       />
-      <span className="truncate">
-        In {layout.live.event.title || "a meeting"} until{" "}
-        {formatClock(layout.live.end)}
+      <span dir="auto" className="truncate">
+        {layout.live.event.title
+          ? t("In {title} until {time}", {
+              title: layout.live.event.title,
+              time: formatClock(layout.live.end),
+            })
+          : t("In a meeting until {time}", {
+              time: formatClock(layout.live.end),
+            })}
       </span>
     </>
   ) : layout.next && isTomorrow ? (
-    <span className="truncate">Starts at {formatClock(layout.next.start)}</span>
+    <span className="truncate">
+      {t("Starts at {time}", { time: formatClock(layout.next.start) })}
+    </span>
   ) : layout.next ? (
     <span className="truncate">
-      Free until {formatClock(layout.next.start)}
+      {t("Free until {time}", { time: formatClock(layout.next.start) })}
     </span>
   ) : layout.blocks.length > 0 ? (
-    <span>Nothing else scheduled</span>
+    <span>{t("Nothing else scheduled")}</span>
   ) : null;
 
   const details = [
     layout.remainingCount > 0
-      ? `${layout.remainingCount} ${layout.remainingCount === 1 ? "meeting" : "meetings"}${isTomorrow ? "" : " left"}`
+      ? remainingLabel(layout.remainingCount, isTomorrow)
       : null,
     layout.remainingBusyMinutes > 0
-      ? `${formatDuration(layout.remainingBusyMinutes)} in calls`
+      ? t("{duration} in calls", {
+          duration: formatDuration(layout.remainingBusyMinutes),
+        })
       : null,
-    layout.laterCount > 0 ? `+${layout.laterCount} later` : null,
+    layout.laterCount > 0
+      ? t("+{count} later", { count: layout.laterCount })
+      : null,
   ].filter(Boolean);
 
   return (
     <section
-      aria-label={isTomorrow ? "Tomorrow" : "Your day"}
+      aria-label={isTomorrow ? t("Tomorrow") : t("Your day")}
       style={style}
       className={cn(
         "rounded-[18px] border border-border bg-card px-5 pb-4 pt-4",
@@ -116,7 +146,7 @@ export function DayTimeline({
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="flex items-baseline gap-3">
           <h2 className="text-eyebrow">
-            {isTomorrow ? "Tomorrow" : "Your day"}
+            {isTomorrow ? t("Tomorrow") : t("Your day")}
           </h2>
           <span className="text-xs text-muted-foreground">{dateLabel}</span>
         </div>
@@ -137,7 +167,8 @@ export function DayTimeline({
         </div>
       </header>
 
-      <div className="relative mt-3" style={{ height: trackHeight }}>
+      {/* Time runs left to right in every language. */}
+      <div dir="ltr" className="relative mt-3" style={{ height: trackHeight }}>
         {/* Now marker */}
         {layout.nowInWindow ? (
           <div
@@ -158,12 +189,12 @@ export function DayTimeline({
             className="absolute inset-x-0 flex items-center justify-center text-[12.5px] text-muted-foreground"
             style={{ top: NOW_LABEL_SPACE, height: lanesHeight }}
           >
-            Nothing on the calendar. A good stretch for deep work.
+            {t("Nothing on the calendar. A good stretch for deep work.")}
           </p>
         ) : null}
 
         {layout.blocks.map((block) => {
-          const title = block.event.title?.trim() || "Untitled meeting";
+          const title = block.event.title?.trim() || t("Untitled meeting");
           const range = `${formatClock(block.start)} – ${formatClock(block.end)}`;
           const room = Math.max(block.width, block.room);
           return (
@@ -209,7 +240,9 @@ export function DayTimeline({
                 <span className="shrink-0 font-mono text-[10.5px] font-normal tabular-nums text-muted-foreground">
                   {formatShortClock(block.start)}
                 </span>
-                <span className="truncate">{title}</span>
+                <span dir="auto" className="truncate">
+                  {title}
+                </span>
               </span>
             </button>
           );
@@ -217,7 +250,7 @@ export function DayTimeline({
       </div>
 
       {/* Hour ruler */}
-      <div className="relative mt-2 h-6" aria-hidden="true">
+      <div dir="ltr" className="relative mt-2 h-6" aria-hidden="true">
         <div className="absolute inset-x-0 top-0 h-px bg-border" />
         <div
           className="absolute left-0 top-0 h-px bg-foreground/10"
@@ -251,7 +284,9 @@ export function DayTimeline({
                   )}
                 >
                   {tick.newDay
-                    ? tick.time.toLocaleDateString([], { weekday: "short" })
+                    ? tick.time.toLocaleDateString(getIntlLocale(), {
+                        weekday: "short",
+                      })
                     : formatHour(tick.time)}
                 </span>
               ) : null}

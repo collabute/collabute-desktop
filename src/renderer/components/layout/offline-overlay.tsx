@@ -5,6 +5,7 @@ import {
   Wifi01Icon,
 } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
+import { t } from "@renderer/lib/i18n";
 
 interface OfflineOverlayProps {
   isVisible: boolean;
@@ -37,11 +38,12 @@ export function OfflineOverlay({
         </div>
         <div className="space-y-1">
           <p className="text-sm font-semibold text-foreground">
-            No internet connection
+            {t("No internet connection")}
           </p>
           <p className="text-xs text-muted-foreground">
-            Check your network. We&apos;ll reconnect automatically, or you can
-            retry now.
+            {t(
+              "Check your network. We’ll reconnect automatically, or you can retry now."
+            )}
           </p>
         </div>
         {onRetry ? (
@@ -58,7 +60,7 @@ export function OfflineOverlay({
                 isRetrying ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"
               }
             />
-            {isRetrying ? "Reconnecting..." : "Try again"}
+            {isRetrying ? t("Reconnecting…") : t("Try again")}
           </Button>
         ) : (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -66,7 +68,7 @@ export function OfflineOverlay({
               icon={Loading03Icon}
               className="h-3.5 w-3.5 animate-spin"
             />
-            Trying to reconnect...
+            {t("Trying to reconnect…")}
           </div>
         )}
       </div>

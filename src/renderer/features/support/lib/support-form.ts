@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import {
   getDistinctId,
   getSessionId,
@@ -8,7 +9,12 @@ import type { AuthUser } from "@shared/types";
 
 export type SupportTopic = "bug" | "question" | "billing" | "feature";
 export type SupportSubmitState = "idle" | "submitting" | "submitted" | "error";
-export type SupportChatState = "idle" | "loading" | "ready" | "sending" | "error";
+export type SupportChatState =
+  | "idle"
+  | "loading"
+  | "ready"
+  | "sending"
+  | "error";
 
 export const SUPPORT_TOPICS: Array<{
   id: SupportTopic;
@@ -41,12 +47,15 @@ export const SUPPORT_ERROR_COPY: Record<
   Extract<PostHogSupportResult, { ok: false }>["reason"],
   string
 > = {
-  not_initialized:
-    "PostHog is not configured for this build, so support chat cannot start here.",
-  not_available:
-    "PostHog Support is not enabled for Collabute yet. Enable Support and the in-app widget in PostHog, then try again.",
-  send_failed:
-    "We could not submit this request to PostHog Support. Please try again.",
+  not_initialized: t(
+    "PostHog is not configured for this build, so support chat cannot start here."
+  ),
+  not_available: t(
+    "PostHog Support is not enabled for Collabute yet. Enable Support and the in-app widget in PostHog, then try again."
+  ),
+  send_failed: t(
+    "We could not submit this request to PostHog Support. Please try again."
+  ),
 };
 
 function getBrowserPlatform(): string {
@@ -67,7 +76,7 @@ export function formatSupportMessageTime(createdAt: string) {
     return "";
   }
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getIntlLocale(), {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);

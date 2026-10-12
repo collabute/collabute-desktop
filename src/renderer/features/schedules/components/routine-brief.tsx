@@ -18,6 +18,7 @@ export function RoutineBrief({
   const { resolvedTheme } = useTheme();
   return (
     <article
+      dir="auto"
       className={cn(
         "prose prose-neutral prose-sm max-w-none prose-p:leading-relaxed",
         resolvedTheme === "dark" && "prose-invert",

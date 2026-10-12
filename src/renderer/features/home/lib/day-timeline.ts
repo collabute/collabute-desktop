@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type { CalendarEvent } from "@shared/types";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -213,8 +214,10 @@ export function chooseDayTimeline(
 }
 
 export function formatDuration(minutes: number): string {
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return t("{count}m", { count: minutes });
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+  return m === 0
+    ? t("{count}h", { count: h })
+    : t("{hours}h {minutes}m", { hours: h, minutes: m });
 }

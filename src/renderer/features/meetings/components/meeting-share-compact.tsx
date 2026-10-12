@@ -20,6 +20,7 @@ import {
 import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   Dialog,
@@ -83,7 +84,7 @@ export function MeetingShareCompact({
   recipients,
   recipientError,
   showRecipientError = false,
-  emptyStateMessage = "No participants found",
+  emptyStateMessage = t("No participants found"),
   organizationMembers = [],
   internalShares = [],
   internalShareFeedback,
@@ -245,7 +246,7 @@ export function MeetingShareCompact({
       setSlackOpen(false);
     } catch (error) {
       setShareError(
-        error instanceof Error ? error.message : "Failed to send to Slack"
+        error instanceof Error ? error.message : t("Failed to send to Slack")
       );
       setIsSharing(false);
     }
@@ -279,7 +280,7 @@ export function MeetingShareCompact({
       setTeamsOpen(false);
     } catch (error) {
       setTeamsShareError(
-        error instanceof Error ? error.message : "Failed to send to Teams"
+        error instanceof Error ? error.message : t("Failed to send to Teams")
       );
       setIsSharingTeams(false);
     }
@@ -308,7 +309,7 @@ export function MeetingShareCompact({
       await onCopyShareLink("private");
     } catch (error) {
       setLinkError(
-        error instanceof Error ? error.message : "Failed to copy share link"
+        error instanceof Error ? error.message : t("Failed to copy share link")
       );
     } finally {
       setIsCreatingLink(false);
@@ -324,7 +325,7 @@ export function MeetingShareCompact({
       setPublicWarningOpen(false);
     } catch (error) {
       setLinkError(
-        error instanceof Error ? error.message : "Failed to copy public link"
+        error instanceof Error ? error.message : t("Failed to copy public link")
       );
     } finally {
       setIsCreatingLink(false);
@@ -394,7 +395,7 @@ export function MeetingShareCompact({
               "text-muted-foreground hover:text-foreground",
               "focus-visible:outline-none"
             )}
-            aria-label={isLinkCopied ? "Link copied" : "Copy share link"}
+            aria-label={isLinkCopied ? t("Link copied") : t("Copy share link")}
           >
             <HugeiconsIcon
               icon={Share01Icon}
@@ -402,7 +403,7 @@ export function MeetingShareCompact({
               className="w-4 h-4 shrink-0"
               aria-hidden
             />
-            Share
+            {t("Share")}
           </button>
         ) : (
           <span
@@ -417,12 +418,12 @@ export function MeetingShareCompact({
               className="w-4 h-4 shrink-0"
               aria-hidden
             />
-            Share
+            {t("Share")}
           </span>
         )}
 
         {onCopyShareLink && (
-          <div className="flex items-center h-full border-l border-border/50 pl-0.5 pr-0.5">
+          <div className="flex items-center h-full border-s border-border/50 ps-0.5 pe-0.5">
             <button
               type="button"
               onClick={() => void handleCopyLink()}
@@ -435,7 +436,7 @@ export function MeetingShareCompact({
                 isLinkCopied && "text-[var(--tone-mint)]"
               )}
               aria-label={
-                isLinkCopied ? "Link copied" : "Copy private share link"
+                isLinkCopied ? t("Link copied") : t("Copy private share link")
               }
             >
               <AnimatePresence mode="wait" initial={false}>
@@ -495,10 +496,8 @@ export function MeetingShareCompact({
             >
               <div
                 className={cn(
-                  "flex items-center gap-0.5 h-full pr-2",
-                  onCopyShareLink
-                    ? "pl-0.5"
-                    : "pl-1 border-l border-border/50"
+                  "flex items-center gap-0.5 h-full pe-2",
+                  onCopyShareLink ? "ps-0.5" : "ps-1 border-s border-border/50"
                 )}
               >
                 {onCopyShareLink && (
@@ -518,9 +517,9 @@ export function MeetingShareCompact({
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
                       "disabled:cursor-not-allowed"
                     )}
-                    aria-label="Create a public share link"
+                    aria-label={t("Create a public share link")}
                   >
-                    Public
+                    {t("Public")}
                   </motion.button>
                 )}
 
@@ -541,7 +540,7 @@ export function MeetingShareCompact({
                       "hover:bg-muted/80 transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                     )}
-                    aria-label="Share via Gmail"
+                    aria-label={t("Share via Gmail")}
                   >
                     <img
                       src="/gmail-logo.webp"
@@ -567,20 +566,21 @@ export function MeetingShareCompact({
                       }}
                     >
                       <label className="block text-xs text-muted-foreground mb-2">
-                        Email address
+                        {t("Email address")}
                       </label>
                       <input
                         type="email"
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
                         placeholder="email@example.com"
+                        dir="ltr"
                         className={cn(
                           "w-full px-3 py-2 rounded-lg text-sm mb-3",
                           "bg-muted/40 border border-border",
                           "placeholder:text-muted-foreground/60",
                           "focus:outline-none focus:ring-2 focus:ring-accent/40"
                         )}
-                        aria-label="Recipient email"
+                        aria-label={t("Recipient email")}
                         autoFocus
                       />
                       <button
@@ -593,7 +593,7 @@ export function MeetingShareCompact({
                           "disabled:opacity-50 disabled:cursor-not-allowed"
                         )}
                       >
-                        Draft email
+                        {t("Draft email")}
                       </button>
                     </div>
                   )}
@@ -616,7 +616,7 @@ export function MeetingShareCompact({
                       "hover:bg-muted/80 transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                     )}
-                    aria-label="Share via Slack"
+                    aria-label={t("Share via Slack")}
                   >
                     <img
                       src="/slack-logo.png"
@@ -642,7 +642,7 @@ export function MeetingShareCompact({
                       }}
                     >
                       <div className="px-3 py-2 text-xs text-muted-foreground border-b border-border/60 mb-2">
-                        Share with
+                        {t("Share with")}
                       </div>
                       <div className="overflow-y-auto flex-1 px-2">
                         {showRecipientError && recipientError && (
@@ -665,7 +665,7 @@ export function MeetingShareCompact({
                                   setShareError(null);
                                 }}
                                 className={cn(
-                                  "w-full flex items-center gap-3 p-2.5 rounded-lg text-left transition-colors",
+                                  "w-full flex items-center gap-3 p-2.5 rounded-lg text-start transition-colors",
                                   r.participantEmail === selectedRecipientEmail
                                     ? "bg-accent/10 border border-accent/30"
                                     : "hover:bg-muted/60 border border-transparent"
@@ -704,8 +704,8 @@ export function MeetingShareCompact({
                                 ) : (
                                   <span className="text-micro text-muted-foreground shrink-0">
                                     {showRecipientError
-                                      ? "Match unavailable"
-                                      : "Not on Slack"}
+                                      ? t("Match unavailable")
+                                      : t("Not on Slack")}
                                   </span>
                                 )}
                               </button>
@@ -737,10 +737,10 @@ export function MeetingShareCompact({
                           )}
                         >
                           {isShared
-                            ? "Sent"
+                            ? t("Sent")
                             : isSharing
-                              ? "Sending..."
-                              : "Send to Slack"}
+                              ? t("Sending…")
+                              : t("Send to Slack")}
                         </button>
                       </div>
                     </div>
@@ -765,7 +765,7 @@ export function MeetingShareCompact({
                         "hover:bg-muted/80 transition-colors",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                       )}
-                      aria-label="Share via Microsoft Teams"
+                      aria-label={t("Share via Microsoft Teams")}
                     >
                       <img
                         src="/teams-logo.png"
@@ -791,7 +791,7 @@ export function MeetingShareCompact({
                         }}
                       >
                         <div className="px-3 py-2 text-xs text-muted-foreground border-b border-border/60 mb-2">
-                          Share with
+                          {t("Share with")}
                         </div>
                         <div className="overflow-y-auto flex-1 px-2">
                           {teamsRecipientError && (
@@ -816,7 +816,7 @@ export function MeetingShareCompact({
                                     setTeamsShareError(null);
                                   }}
                                   className={cn(
-                                    "w-full flex items-center gap-3 p-2.5 rounded-lg text-left transition-colors",
+                                    "w-full flex items-center gap-3 p-2.5 rounded-lg text-start transition-colors",
                                     r.participantEmail ===
                                       selectedTeamsRecipientEmail
                                       ? "bg-accent/10 border border-accent/30"
@@ -855,7 +855,7 @@ export function MeetingShareCompact({
                                     />
                                   ) : (
                                     <span className="text-micro text-muted-foreground shrink-0">
-                                      Not on Teams
+                                      {t("Not on Teams")}
                                     </span>
                                   )}
                                 </button>
@@ -887,10 +887,10 @@ export function MeetingShareCompact({
                             )}
                           >
                             {isSharedTeams
-                              ? "Sent"
+                              ? t("Sent")
                               : isSharingTeams
-                                ? "Sending..."
-                                : "Send to Teams"}
+                                ? t("Sending…")
+                                : t("Send to Teams")}
                           </button>
                         </div>
                       </div>
@@ -916,7 +916,7 @@ export function MeetingShareCompact({
                         "hover:bg-muted/80 transition-colors",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                       )}
-                      aria-label="Share with organization members"
+                      aria-label={t("Share with organization members")}
                     >
                       <HugeiconsIcon
                         icon={MentoringIcon}
@@ -942,11 +942,12 @@ export function MeetingShareCompact({
                       >
                         <div className="mb-3">
                           <p className="text-sm font-medium text-foreground">
-                            Share with team
+                            {t("Share with team")}
                           </p>
                           <p className="text-micro text-muted-foreground">
-                            Share directly with teammates or expose it to the
-                            current organization snapshot.
+                            {t(
+                              "Share directly with teammates or expose it to the current organization snapshot."
+                            )}
                           </p>
                         </div>
                         {internalShareFeedback ? (
@@ -965,13 +966,13 @@ export function MeetingShareCompact({
                           >
                             <div className="mb-2">
                               <p className="text-xs font-medium text-foreground">
-                                Organization members
+                                {t("Organization members")}
                               </p>
                             </div>
 
                             {organizationMembers.length > 0 ? (
                               <div>
-                                <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                                <div className="max-h-44 space-y-1 overflow-y-auto pe-1">
                                   {organizationMembers.map((member) => {
                                     const safeMemberImage = getSafeAvatarUrl(
                                       member.image
@@ -995,7 +996,7 @@ export function MeetingShareCompact({
                                     return (
                                       <label
                                         key={member.userId}
-                                        className="flex cursor-pointer items-center justify-between gap-2.5 rounded-lg border border-border/50 px-2.5 py-1.5 text-left transition-colors hover:bg-muted/60"
+                                        className="flex cursor-pointer items-center justify-between gap-2.5 rounded-lg border border-border/50 px-2.5 py-1.5 text-start transition-colors hover:bg-muted/60"
                                       >
                                         <div className="flex min-w-0 items-center gap-3">
                                           {safeMemberImage ? (
@@ -1011,7 +1012,10 @@ export function MeetingShareCompact({
                                             </div>
                                           )}
                                           <div className="min-w-0">
-                                            <p className="truncate text-meta font-medium leading-tight text-foreground">
+                                            <p
+                                              dir="auto"
+                                              className="truncate text-meta font-medium leading-tight text-foreground"
+                                            >
                                               {displayName}
                                             </p>
                                             <p className="truncate text-caption leading-tight text-muted-foreground">
@@ -1065,14 +1069,15 @@ export function MeetingShareCompact({
                                         : "bg-foreground text-background hover:bg-foreground/90"
                                     )}
                                   >
-                                    Share
+                                    {t("Share")}
                                   </button>
                                 </div>
                               </div>
                             ) : (
                               <p className="rounded-lg border border-border/50 px-3 py-2 text-xs text-muted-foreground">
-                                No additional organization members are available
-                                for sharing.
+                                {t(
+                                  "No additional organization members are available for sharing."
+                                )}
                               </p>
                             )}
                           </div>
@@ -1080,9 +1085,9 @@ export function MeetingShareCompact({
                         {internalShares.length > 0 && (
                           <div className="border-t border-border/60 pt-3">
                             <p className="mb-2 text-xs font-medium text-foreground">
-                              Active shares
+                              {t("Active shares")}
                             </p>
-                            <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
+                            <div className="max-h-40 space-y-2 overflow-y-auto pe-1">
                               {internalShares.map((entry) => (
                                 <TeamShareRow
                                   key={`${entry.scope}-${entry.id}`}
@@ -1103,18 +1108,18 @@ export function MeetingShareCompact({
         </AnimatePresence>
       </motion.div>
       {linkError && !teamOpen ? (
-        <div className="absolute right-0 top-full z-50 mt-2 w-72">
+        <div className="absolute end-0 top-full z-50 mt-2 w-72">
           <InlineNotice tone="error">{linkError}</InlineNotice>
         </div>
       ) : null}
       <Dialog open={publicWarningOpen} onOpenChange={setPublicWarningOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create a public meeting link?</DialogTitle>
+            <DialogTitle>{t("Create a public meeting link?")}</DialogTitle>
             <DialogDescription>
-              Anyone with this link can view the meeting overview without
-              signing in. The link expires in seven days and must not be posted
-              publicly.
+              {t(
+                "Anyone with this link can view the meeting overview without signing in. The link expires in seven days and must not be posted publicly."
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="mt-4">
@@ -1123,7 +1128,7 @@ export function MeetingShareCompact({
               onClick={() => setPublicWarningOpen(false)}
               className="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-muted"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="button"
@@ -1131,7 +1136,7 @@ export function MeetingShareCompact({
               disabled={isCreatingLink}
               className="rounded-md bg-destructive px-3 py-2 text-xs font-medium text-destructive-foreground disabled:opacity-50"
             >
-              {isCreatingLink ? "Creating..." : "Create public link"}
+              {isCreatingLink ? t("Creating…") : t("Create public link")}
             </button>
           </DialogFooter>
         </DialogContent>
@@ -1147,21 +1152,27 @@ function TeamShareRow({
   entry: MeetingInternalShareEntry;
   onRevoke?: (entry: MeetingInternalShareEntry) => Promise<void>;
 }) {
+  const sharerName =
+    entry.sharedBy.name?.trim() || entry.sharedBy.email || t("Someone");
   const title =
     entry.scope === "direct"
-      ? entry.recipient.name?.trim() || entry.recipient.email || "Direct share"
-      : `${entry.recipientCount} ${
-          entry.recipientCount === 1 ? "member" : "members"
-        }`;
+      ? entry.recipient.name?.trim() ||
+        entry.recipient.email ||
+        t("Direct share")
+      : entry.recipientCount === 1
+        ? t("1 member")
+        : t("{count} members", { count: entry.recipientCount });
   const subtitle =
     entry.scope === "direct"
-      ? `Shared by ${entry.sharedBy.name?.trim() || entry.sharedBy.email || "Someone"}`
-      : `Org snapshot by ${entry.sharedBy.name?.trim() || entry.sharedBy.email || "Someone"}`;
+      ? t("Shared by {name}", { name: sharerName })
+      : t("Org snapshot by {name}", { name: sharerName });
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border border-border/50 px-3 py-2">
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground">{title}</p>
+        <p dir="auto" className="truncate text-sm font-medium text-foreground">
+          {title}
+        </p>
         <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
       </div>
       {entry.canRevoke && onRevoke && (
@@ -1170,7 +1181,7 @@ function TeamShareRow({
           onClick={() => void onRevoke(entry)}
           className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          Revoke
+          {t("Revoke")}
         </button>
       )}
     </div>

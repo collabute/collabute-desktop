@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon, SpinnerGapIcon } from "@renderer/lib/hugeicons";
 import {
   Delete02Icon,
@@ -46,11 +47,11 @@ export function MeetingLibraryGridHeader() {
       )}
     >
       <span />
-      <span>Meeting</span>
-      <span className="hidden @[720px]/page:block">People</span>
-      <span className="hidden @[980px]/page:block">Source</span>
-      <span className="hidden @[980px]/page:block">Length</span>
-      <span className="hidden @[720px]/page:block">Outcome</span>
+      <span>{t("Meeting")}</span>
+      <span className="hidden @[720px]/page:block">{t("People")}</span>
+      <span className="hidden @[980px]/page:block">{t("Source")}</span>
+      <span className="hidden @[980px]/page:block">{t("Length")}</span>
+      <span className="hidden @[720px]/page:block">{t("Outcome")}</span>
       <span />
     </div>
   );
@@ -105,7 +106,9 @@ export function MeetingLibraryRow({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`Open ${meeting.title?.trim() || "Untitled meeting"}`}
+      aria-label={t("Open {title}", {
+        title: meeting.title?.trim() || t("Untitled meeting"),
+      })}
       onClick={onClick}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -117,16 +120,19 @@ export function MeetingLibraryRow({
       }}
       className={cn(
         MEETING_LIBRARY_GRID_CLASS,
-        "group relative cursor-pointer border-b border-border px-3 py-3 text-left outline-none transition-colors duration-[var(--motion-fast)] last:border-b-0 hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:ring-1 focus-visible:ring-ring/50",
+        "group relative cursor-pointer border-b border-border px-3 py-3 text-start outline-none transition-colors duration-[var(--motion-fast)] last:border-b-0 hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:ring-1 focus-visible:ring-ring/50",
         highlighted &&
-          "rounded-[14px] border-b-transparent bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_11%,transparent),transparent_70%)] hover:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_15%,transparent),transparent_70%)]"
+          "rounded-[14px] border-b-transparent bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_11%,transparent),transparent_70%)] hover:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_15%,transparent),transparent_70%)] rtl:bg-[linear-gradient(270deg,color-mix(in_srgb,var(--accent)_11%,transparent),transparent_70%)] rtl:hover:bg-[linear-gradient(270deg,color-mix(in_srgb,var(--accent)_15%,transparent),transparent_70%)]"
       )}
     >
       {showDate ? <MeetingDateMark date={meetingDate} /> : <span />}
 
       <div className="min-w-0">
-        <h3 className="truncate text-[14px] font-medium leading-5 tracking-[-0.005em] text-foreground">
-          {meeting.title?.trim() || "Untitled meeting"}
+        <h3
+          dir="auto"
+          className="truncate text-start text-[14px] font-medium leading-5 tracking-[-0.005em] text-foreground"
+        >
+          {meeting.title?.trim() || t("Untitled meeting")}
         </h3>
         <MeetingStatusLine
           meeting={meeting}
@@ -148,10 +154,12 @@ export function MeetingLibraryRow({
         ) : null}
         <span className="truncate text-[12.5px] text-muted-foreground">
           {meeting.participantCount === 0
-            ? "Just you"
+            ? t("Just you")
             : participantPreview.length > 0
               ? null
-              : pluralize(meeting.participantCount, "person", "people")}
+              : meeting.participantCount === 1
+                ? t("1 person")
+                : t("{count} people", { count: meeting.participantCount })}
         </span>
       </div>
 
@@ -178,7 +186,9 @@ export function MeetingLibraryRow({
             <button
               ref={actionButtonRef}
               type="button"
-              aria-label={`Actions for ${meeting.title?.trim() || "Untitled meeting"}`}
+              aria-label={t("Actions for {title}", {
+                title: meeting.title?.trim() || t("Untitled meeting"),
+              })}
               onClick={(event) => event.stopPropagation()}
               className={cn(
                 "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/50 group-hover:opacity-100 group-focus-within:opacity-100",
@@ -199,7 +209,7 @@ export function MeetingLibraryRow({
             <button
               type="button"
               onClick={openFolderPicker}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-xs text-foreground transition-colors hover:bg-muted"
             >
               <HugeiconsIcon
                 icon={Folder01Icon}
@@ -207,7 +217,7 @@ export function MeetingLibraryRow({
                 style={firstFolder ? { color: firstFolder.color } : undefined}
               />
               <span className="truncate">
-                {firstFolder ? firstFolder.name : "Add to folder"}
+                {firstFolder ? firstFolder.name : t("Add to folder")}
               </span>
             </button>
             {canDelete ? (
@@ -218,13 +228,13 @@ export function MeetingLibraryRow({
                   setActionsOpen(false);
                   onDelete?.();
                 }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-destructive transition-colors hover:bg-destructive/10"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-xs text-destructive transition-colors hover:bg-destructive/10"
               >
                 <HugeiconsIcon
                   icon={Delete02Icon}
                   className="h-3.5 w-3.5 shrink-0"
                 />
-                Delete meeting
+                {t("Delete meeting")}
               </button>
             ) : null}
           </PopoverContent>
@@ -251,7 +261,10 @@ export function MeetingLibraryRow({
   );
 }
 
-const WEEKDAY = new Intl.DateTimeFormat([], { weekday: "short" });
+const WEEKDAY = new Intl.DateTimeFormat(getIntlLocale(), { weekday: "short" });
+const DAY_OF_MONTH = new Intl.DateTimeFormat(getIntlLocale(), {
+  day: "numeric",
+});
 
 /** Weekday over a serif day number — the calendar page, not a badge. */
 function MeetingDateMark({ date }: { date: string }) {
@@ -263,7 +276,7 @@ function MeetingDateMark({ date }: { date: string }) {
         {WEEKDAY.format(parsed)}
       </span>
       <span className="font-display mt-1 text-[22px] leading-none tracking-[-0.02em] text-foreground">
-        {parsed.getDate()}
+        {DAY_OF_MONTH.format(parsed)}
       </span>
     </span>
   );
@@ -290,7 +303,7 @@ function MeetingStatusLine({
           className="size-1.5 rounded-full bg-recording"
           aria-hidden="true"
         />
-        Live now
+        {t("Live now")}
       </span>
     );
   } else if (meeting.status === "PROCESSING") {
@@ -301,13 +314,13 @@ function MeetingStatusLine({
           strokeWidth={1.8}
           aria-hidden="true"
         />
-        Writing up the notes
+        {t("Writing up the notes")}
       </span>
     );
   } else if (meeting.status === "FAILED") {
     parts.push(
       <span key="failed" className="text-destructive">
-        Couldn't process
+        {t("Couldn't process")}
       </span>
     );
   } else if (time) {
@@ -322,7 +335,7 @@ function MeetingStatusLine({
   if (meeting.prep) {
     parts.push(
       <span key="prep" className="text-lavender">
-        Prep is ready
+        {t("Prep is ready")}
       </span>
     );
   }
@@ -333,7 +346,9 @@ function MeetingStatusLine({
       meeting.viewerAccess.sharedBy?.email?.trim();
     parts.push(
       <span key="shared" className="truncate text-lavender">
-        {sharer ? `Shared by ${sharer}` : "Shared with you"}
+        {sharer
+          ? t("Shared by {name}", { name: sharer })
+          : t("Shared with you")}
       </span>
     );
   }
@@ -342,7 +357,7 @@ function MeetingStatusLine({
   const compact = [
     sourceLabel,
     isTaskCountKnown && meeting.taskCount > 0
-      ? `${meeting.taskCount} to review`
+      ? t("{count} to review", { count: meeting.taskCount })
       : null,
   ]
     .filter(Boolean)
@@ -396,14 +411,16 @@ function TaskOutcome({
 
   if (taskCount === 0) {
     return (
-      <span className="text-[12.5px] text-muted-foreground">All clear</span>
+      <span className="text-[12.5px] text-muted-foreground">
+        {t("All clear")}
+      </span>
     );
   }
 
   return (
     <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-foreground">
       <span className="size-1.5 rounded-full bg-lavender" aria-hidden="true" />
-      {taskCount} to review
+      {t("{count} to review", { count: taskCount })}
     </span>
   );
 }
@@ -412,11 +429,13 @@ function formatStartsIn(start: string | null, nowMs?: number): string | null {
   if (!start || nowMs === undefined) return null;
   const minutes = Math.round((Date.parse(start) - nowMs) / 60000);
   if (!Number.isFinite(minutes) || minutes < 1) return null;
-  if (minutes < 60) return `in ${minutes}m`;
+  if (minutes < 60) return t("in {minutes}m", { minutes });
   if (minutes < 24 * 60) {
     const hours = Math.floor(minutes / 60);
     const rest = minutes % 60;
-    return rest ? `in ${hours}h ${rest}m` : `in ${hours}h`;
+    return rest
+      ? t("in {hours}h {minutes}m", { hours, minutes: rest })
+      : t("in {hours}h", { hours });
   }
   return null;
 }
@@ -424,7 +443,7 @@ function formatStartsIn(start: string | null, nowMs?: number): string | null {
 function formatMeetingSource(source: MeetingListItem["source"]): string {
   if (source === "GOOGLE_MEET") return "Google Meet";
   if (source === "ZOOM") return "Zoom";
-  return "Conference Room";
+  return t("Conference Room");
 }
 
 function MeetingSourceIcon({ source }: { source: MeetingListItem["source"] }) {
@@ -466,21 +485,19 @@ function formatDuration(
   const end = new Date(endStr);
   const diffMins = Math.floor((end.getTime() - start.getTime()) / 60000);
 
-  if (diffMins < 60) return `${diffMins}m`;
+  if (diffMins < 60) return t("{minutes}m", { minutes: diffMins });
   const hours = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  return mins > 0
+    ? t("{hours}h {minutes}m", { hours, minutes: mins })
+    : t("{hours}h", { hours });
 }
 
 function formatMeetingTime(dateStr: string | null): string {
   if (!dateStr) return "";
 
-  return new Date(dateStr).toLocaleTimeString([], {
+  return new Date(dateStr).toLocaleTimeString(getIntlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-function pluralize(count: number, noun: string, plural = `${noun}s`): string {
-  return `${count} ${count === 1 ? noun : plural}`;
 }

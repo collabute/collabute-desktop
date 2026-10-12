@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Globe02Icon } from "@hugeicons/core-free-icons";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import {
   toggleBrowserPane,
   useBrowserPaneOpen,
@@ -18,7 +19,7 @@ export function BrowserToggleButton() {
       type="button"
       onClick={toggleBrowserPane}
       aria-pressed={open}
-      title={open ? "Hide browser" : "Show browser"}
+      title={open ? t("Hide browser") : t("Show browser")}
       className={cn(
         "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-small transition-colors focus-visible:outline-2 focus-visible:outline-ring",
         open
@@ -27,7 +28,7 @@ export function BrowserToggleButton() {
       )}
     >
       <HugeiconsIcon icon={Globe02Icon} size={16} />
-      Browser
+      {t("Browser")}
     </button>
   );
 }

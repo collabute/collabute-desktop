@@ -1,7 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  CheckmarkCircle01Icon,
-} from "@hugeicons/core-free-icons";
+import { CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "@renderer/components/ui/button";
@@ -26,9 +24,14 @@ import {
   getDeviceTimezone,
   getTimezoneOptions,
 } from "@renderer/features/settings/lib/timezone";
-import { OrgPermission, type OrgSettings, type TaskDestination } from "@shared/types";
+import {
+  OrgPermission,
+  type OrgSettings,
+  type TaskDestination,
+} from "@shared/types";
 import { AutosaveError } from "./autosave-error";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
 
 const AUTOMATIC_TIMEZONE_VALUE = "__automatic_timezone__";
@@ -71,7 +74,7 @@ function writeTimezoneMode(organizationId: string, mode: TimezoneMode) {
 }
 
 function formatTimestamp(value: string) {
-  return new Date(value).toLocaleString("en-US", {
+  return new Date(value).toLocaleString(getIntlLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -83,7 +86,52 @@ function formatTimestamp(value: string) {
 function formatActorName(actorName: string | null, actorEmail: string | null) {
   if (actorName) return actorName;
   if (actorEmail) return actorEmail;
-  return "System";
+  return t("System");
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: t("Owner"),
+  admin: t("Admin"),
+  pm: t("PM"),
+  member: t("Member"),
+};
+
+/** Server activity actions ("member:invited") → readable labels. */
+const ACTIVITY_ACTION_LABELS: Record<string, string> = {
+  "member:invited": t("Member invited"),
+  "member:invite_requested": t("Invite requested"),
+  "member:invite_approved": t("Invite approved"),
+  "member:invite_rejected": t("Invite declined"),
+  "member:invitation_revoked": t("Invitation removed"),
+  "member:role_updated": t("Member role changed"),
+  "member:removed": t("Member removed"),
+  "org:settings_updated": t("Organization settings updated"),
+  "integration:connected": t("Integration connected"),
+  "integration:disconnected": t("Integration disconnected"),
+  "integration:settings_created": t("Integration settings added"),
+  "integration:settings_updated": t("Integration settings updated"),
+};
+
+const ACTIVITY_RESOURCE_LABELS: Record<string, string> = {
+  member: t("Member"),
+  invitation: t("Invitation"),
+  integration: t("Integration"),
+  settings: t("Settings"),
+  organization: t("Organization"),
+};
+
+function formatActivityAction(action: string) {
+  return (
+    ACTIVITY_ACTION_LABELS[action.toLowerCase()] ??
+    action.replaceAll("_", " ").toLowerCase()
+  );
+}
+
+function formatActivityResource(resourceType: string) {
+  return (
+    ACTIVITY_RESOURCE_LABELS[resourceType.toLowerCase()] ??
+    resourceType.toLowerCase()
+  );
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -204,7 +252,7 @@ export function OrganizationSettings() {
     (updates) => updateSettings.mutateAsync(updates),
     {
       debounceMs: 500,
-      fallbackError: "Failed to save organization settings",
+      fallbackError: t("Failed to save organization settings"),
       mergePending: (current, next) => ({ ...current, ...next }),
     }
   );
@@ -270,7 +318,9 @@ export function OrganizationSettings() {
     autosave.saveNow(updates);
   };
 
-  const handleTaskDestinationChange = (defaultTaskDestination: TaskDestination) => {
+  const handleTaskDestinationChange = (
+    defaultTaskDestination: TaskDestination
+  ) => {
     handlePolicyChange({ defaultTaskDestination });
   };
 
@@ -327,12 +377,12 @@ export function OrganizationSettings() {
   if (!draft) {
     return (
       <p className="text-xs text-muted-foreground">
-        No organization settings found.
+        {t("No organization settings found.")}
       </p>
     );
   }
 
-  const adminOnly = "Only admins can change this.";
+  const adminOnly = t("Only admins can change this.");
 
   return (
     <motion.div
@@ -343,24 +393,27 @@ export function OrganizationSettings() {
     >
       <AutosaveError message={autosave.error} onRetry={autosave.retry} />
 
-      <SettingsSection label="Profile" description={canEditOrg ? undefined : adminOnly}>
+      <SettingsSection
+        label={t("Profile")}
+        description={canEditOrg ? undefined : adminOnly}
+      >
         <SettingsRow
-          title="Name"
+          title={t("Name")}
           control={
             <Input
               value={draft.displayName ?? ""}
               onChange={(event) => handleDisplayNameChange(event.target.value)}
               onBlur={autosave.flush}
-              placeholder="Organization name"
+              placeholder={t("Organization name")}
               disabled={!canEditOrg}
-              aria-label="Organization name"
+              aria-label={t("Organization name")}
               className="h-9 w-64 rounded-full px-4"
             />
           }
         />
         <SettingsRow
-          title="Timezone"
-          description="Used for digests and reminders."
+          title={t("Timezone")}
+          description={t("Used for digests and reminders.")}
           control={
             <Select
               value={
@@ -371,11 +424,16 @@ export function OrganizationSettings() {
               onValueChange={handleTimezoneChange}
               disabled={!canEditOrg}
             >
-              <SelectTrigger className="h-9 w-64 rounded-full" aria-label="Timezone">
-                <SelectValue placeholder="Select timezone" />
+              <SelectTrigger
+                className="h-9 w-64 rounded-full"
+                aria-label={t("Timezone")}
+              >
+                <SelectValue placeholder={t("Select timezone")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={AUTOMATIC_TIMEZONE_VALUE}>Automatic ({deviceTimezone})</SelectItem>
+                <SelectItem value={AUTOMATIC_TIMEZONE_VALUE}>
+                  {t("Automatic ({timezone})", { timezone: deviceTimezone })}
+                </SelectItem>
                 {timezoneOptions.map((zone) => (
                   <SelectItem key={zone} value={zone}>
                     {zone}
@@ -387,18 +445,28 @@ export function OrganizationSettings() {
         />
       </SettingsSection>
 
-      <SettingsSection label="Action items" description={canEditPolicies ? undefined : adminOnly}>
+      <SettingsSection
+        label={t("Action items")}
+        description={canEditPolicies ? undefined : adminOnly}
+      >
         <SettingsRow
-          title="Where approved tasks go"
-          description="Follow-ups people approve are filed here unless they pick another place."
+          title={t("Where approved tasks go")}
+          description={t(
+            "Follow-ups people approve are filed here unless they pick another place."
+          )}
           control={
             <Select
               value={draft.defaultTaskDestination ?? "COLLABUTE"}
-              onValueChange={(value) => handleTaskDestinationChange(value as TaskDestination)}
+              onValueChange={(value) =>
+                handleTaskDestinationChange(value as TaskDestination)
+              }
               disabled={!canEditPolicies}
             >
-              <SelectTrigger className="h-9 w-48 rounded-full" aria-label="Default task destination">
-                <SelectValue placeholder="Select destination" />
+              <SelectTrigger
+                className="h-9 w-48 rounded-full"
+                aria-label={t("Default task destination")}
+              >
+                <SelectValue placeholder={t("Select destination")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="COLLABUTE">Collabute</SelectItem>
@@ -410,31 +478,40 @@ export function OrganizationSettings() {
         />
       </SettingsSection>
 
-      <SettingsSection label="Meeting context" description={canEditPolicies ? undefined : adminOnly}>
+      <SettingsSection
+        label={t("Meeting context")}
+        description={canEditPolicies ? undefined : adminOnly}
+      >
         <SettingsRow
-          title="Share meeting context with teammates"
-          description="Teammates can ask the agent about meetings they missed. Applies to past and future meetings."
+          title={t("Share meeting context with teammates")}
+          description={t(
+            "Teammates can ask the agent about meetings they missed. Applies to past and future meetings."
+          )}
           control={
             <Switch
               checked={draft.meetingAutoShareMode !== "off"}
               onCheckedChange={handleMeetingAccessEnabled}
               disabled={!canEditPolicies}
-              aria-label="Share meeting context with teammates"
+              aria-label={t("Share meeting context with teammates")}
             />
           }
         />
         {draft.meetingAutoShareMode !== "off" ? (
           <SettingsRow
-            title="Who gets access"
+            title={t("Who gets access")}
             control={
               <SettingsChoice
                 options={[
-                  { id: "organization", label: "Everyone" },
-                  { id: "selected", label: "Chosen people" },
+                  { id: "organization", label: t("Everyone") },
+                  { id: "selected", label: t("Chosen people") },
                 ]}
-                value={draft.meetingAutoShareMode === "selected" ? "selected" : "organization"}
+                value={
+                  draft.meetingAutoShareMode === "selected"
+                    ? "selected"
+                    : "organization"
+                }
                 onChange={(value) => handleMeetingAccessMode(value)}
-                ariaLabel="Who gets meeting context"
+                ariaLabel={t("Who gets meeting context")}
                 disabled={!canEditPolicies}
               />
             }
@@ -443,32 +520,48 @@ export function OrganizationSettings() {
               <div className="mt-4 space-y-2">
                 <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-[14px] border border-border">
                   {teamMembersLoading ? (
-                    <p className="px-4 py-3 text-small text-muted-foreground">Loading teammates…</p>
+                    <p className="px-4 py-3 text-small text-muted-foreground">
+                      {t("Loading teammates…")}
+                    </p>
                   ) : teamMembers.length === 0 ? (
-                    <p className="px-4 py-3 text-small text-muted-foreground">No teammates yet.</p>
+                    <p className="px-4 py-3 text-small text-muted-foreground">
+                      {t("No teammates yet.")}
+                    </p>
                   ) : (
                     teamMembers.map((member) => {
-                      const selected = draft.meetingAutoShareUserIds.includes(member.userId);
+                      const selected = draft.meetingAutoShareUserIds.includes(
+                        member.userId
+                      );
                       return (
                         <button
                           key={member.id}
                           type="button"
-                          className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-foreground/[0.04] disabled:cursor-not-allowed disabled:opacity-60"
+                          className="flex w-full items-center gap-3 px-4 py-2.5 text-start transition-colors hover:bg-foreground/[0.04] disabled:cursor-not-allowed disabled:opacity-60"
                           onClick={() => toggleMeetingRecipient(member.userId)}
                           disabled={!canEditPolicies}
                           aria-pressed={selected}
                         >
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[14px] text-foreground">
+                            <span
+                              dir="auto"
+                              className="block truncate text-[14px] text-foreground"
+                            >
                               {member.name || member.email}
                             </span>
                             <span className="block truncate text-meta text-muted-foreground">
-                              {member.name ? member.email : member.role}
+                              {member.name
+                                ? member.email
+                                : (ROLE_LABELS[member.role] ?? member.role)}
                             </span>
                           </span>
                           <HugeiconsIcon
                             icon={CheckmarkCircle01Icon}
-                            className={cn("size-4", selected ? "text-lavender" : "text-muted-foreground/30")}
+                            className={cn(
+                              "size-4",
+                              selected
+                                ? "text-lavender"
+                                : "text-muted-foreground/30"
+                            )}
                           />
                         </button>
                       );
@@ -476,7 +569,9 @@ export function OrganizationSettings() {
                   )}
                 </div>
                 {draft.meetingAutoShareUserIds.length === 0 ? (
-                  <p className="text-small text-[var(--tone-sand)]">Choose at least one person to turn this on.</p>
+                  <p className="text-small text-[var(--tone-sand)]">
+                    {t("Choose at least one person to turn this on.")}
+                  </p>
                 ) : null}
               </div>
             ) : null}
@@ -484,53 +579,72 @@ export function OrganizationSettings() {
         ) : null}
       </SettingsSection>
 
-      <SettingsSection label="Invites" description={canEditPolicies ? undefined : adminOnly}>
+      <SettingsSection
+        label={t("Invites")}
+        description={canEditPolicies ? undefined : adminOnly}
+      >
         <SettingsRow
-          title="Members can invite"
-          description="Let anyone in the organization invite new people."
+          title={t("Members can invite")}
+          description={t("Let anyone in the organization invite new people.")}
           control={
             <Switch
               checked={draft.allowMemberInvites}
-              onCheckedChange={(allowMemberInvites) => handlePolicyChange({ allowMemberInvites })}
+              onCheckedChange={(allowMemberInvites) =>
+                handlePolicyChange({ allowMemberInvites })
+              }
               disabled={!canEditPolicies}
-              aria-label="Members can invite"
+              aria-label={t("Members can invite")}
             />
           }
         />
         <SettingsRow
-          title="Admins approve invites"
+          title={t("Admins approve invites")}
           description={
             !draft.allowMemberInvites && draft.requireAdminApproval
-              ? "Has no effect while members can’t invite."
-              : "Invites from members wait for an admin before they’re sent."
+              ? t("Has no effect while members can’t invite.")
+              : t("Invites from members wait for an admin before they’re sent.")
           }
           control={
             <Switch
               checked={draft.requireAdminApproval}
-              onCheckedChange={(requireAdminApproval) => handlePolicyChange({ requireAdminApproval })}
+              onCheckedChange={(requireAdminApproval) =>
+                handlePolicyChange({ requireAdminApproval })
+              }
               disabled={!canEditPolicies || !draft.allowMemberInvites}
-              aria-label="Admins approve invites"
+              aria-label={t("Admins approve invites")}
             />
           }
         />
       </SettingsSection>
 
       {canViewActivity ? (
-        <SettingsSection label="Activity">
+        <SettingsSection label={t("Activity")}>
           {activityLoading ? (
-            <SettingsRow title={<span className="text-muted-foreground">Loading activity…</span>} />
+            <SettingsRow
+              title={
+                <span className="text-muted-foreground">
+                  {t("Loading activity…")}
+                </span>
+              }
+            />
           ) : activityLog.length === 0 ? (
             <SettingsRow
-              title="Nothing yet"
-              description="Joins, invites and settings changes show up here."
+              title={t("Nothing yet")}
+              description={t(
+                "Joins, invites and settings changes show up here."
+              )}
             />
           ) : (
             activityLog.map((entry) => (
               <SettingsRow
                 key={entry.id}
                 className="py-3"
-                title={<span className="text-[14px] first-letter:uppercase">{entry.action.replaceAll("_", " ").toLowerCase()}</span>}
-                description={`${formatActorName(entry.actorName, entry.actorEmail)} · ${entry.resourceType.toLowerCase()}`}
+                title={
+                  <span className="text-[14px] first-letter:uppercase">
+                    {formatActivityAction(entry.action)}
+                  </span>
+                }
+                description={`${formatActorName(entry.actorName, entry.actorEmail)} · ${formatActivityResource(entry.resourceType)}`}
                 control={
                   <span className="font-mono text-meta text-muted-foreground">
                     {formatTimestamp(entry.createdAt)}
@@ -547,7 +661,7 @@ export function OrganizationSettings() {
                 className="rounded-full"
                 onClick={() => setActivityLimit((prev) => prev + 20)}
               >
-                Show 20 more
+                {t("Show {count} more", { count: 20 })}
               </Button>
             </div>
           ) : null}

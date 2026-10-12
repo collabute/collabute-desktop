@@ -1,3 +1,4 @@
+import { getAppLanguage, getIntlLocale, t } from "@renderer/lib/i18n";
 import type {
   MeetingListItem,
   MeetingStatus,
@@ -59,8 +60,15 @@ export function shouldShowWeeklyReceipt({
 /** "Oct 5–9", or "Sep 29 – Oct 3" across a month boundary. */
 export function formatWeekRange(now: Date): string {
   const start = startOfWeek(now);
+  if (getAppLanguage() !== "en") {
+    // Intl picks the locale's calendar and digits (Persian uses the solar calendar).
+    return new Intl.DateTimeFormat(getIntlLocale(), {
+      month: "short",
+      day: "numeric",
+    }).formatRange(start, now);
+  }
   const month = (date: Date) =>
-    date.toLocaleDateString("en-US", { month: "short" });
+    date.toLocaleDateString(getIntlLocale(), { month: "short" });
   if (start.getMonth() === now.getMonth()) {
     return `${month(start)} ${start.getDate()}–${now.getDate()}`;
   }
@@ -70,10 +78,12 @@ export function formatWeekRange(now: Date): string {
 /** "45 min", "2h", "4h 35m". */
 export function formatMinutes(minutes: number): string {
   const rounded = Math.max(0, Math.round(minutes));
-  if (rounded < 60) return `${rounded} min`;
+  if (rounded < 60) return t("{count} min", { count: rounded });
   const hours = Math.floor(rounded / 60);
   const rest = rounded % 60;
-  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+  return rest === 0
+    ? t("{count}h", { count: hours })
+    : t("{hours}h {minutes}m", { hours, minutes: rest });
 }
 
 export type WeeklyReceiptLineId =
@@ -195,31 +205,43 @@ export function buildWeeklyReceipt({
   const optional: WeeklyReceiptLine[] = [
     {
       id: "decisions",
-      label: pluralize(decisionIds.size, "Decision logged", "Decisions logged"),
+      label: pluralize(
+        decisionIds.size,
+        t("Decision logged"),
+        t("Decisions logged")
+      ),
       count: decisionIds.size,
     },
     {
       id: "tickets",
-      label: pluralize(ticketIds.size, "Ticket created", "Tickets created"),
+      label: pluralize(
+        ticketIds.size,
+        t("Ticket created"),
+        t("Tickets created")
+      ),
       count: ticketIds.size,
     },
     {
       id: "followUps",
-      label: pluralize(followUps.size, "Follow-up sent", "Follow-ups sent"),
+      label: pluralize(
+        followUps.size,
+        t("Follow-up sent"),
+        t("Follow-ups sent")
+      ),
       count: followUps.size,
     },
     {
       id: "pullRequests",
       label: pluralize(
         mergedPullRequests.size,
-        "Pull request merged",
-        "Pull requests merged"
+        t("Pull request merged"),
+        t("Pull requests merged")
       ),
       count: mergedPullRequests.size,
     },
     {
       id: "routines",
-      label: pluralize(routinesRun, "Routine run", "Routines run"),
+      label: pluralize(routinesRun, t("Routine run"), t("Routines run")),
       count: routinesRun,
     },
   ];
@@ -229,8 +251,8 @@ export function buildWeeklyReceipt({
       id: "meetings",
       label: pluralize(
         captured.length,
-        "Meeting captured",
-        "Meetings captured"
+        t("Meeting captured"),
+        t("Meetings captured")
       ),
       count: captured.length,
     },

@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   ArrowRight01Icon,
@@ -120,8 +121,8 @@ export function MeetingCardMinimal({
             e.stopPropagation();
             onDismiss();
           }}
-          className="absolute right-2 top-2 z-10 p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-          aria-label="Dismiss"
+          className="absolute end-2 top-2 z-10 p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          aria-label={t("Dismiss")}
         >
           <HugeiconsIcon icon={Cancel01Icon} size={14} weight="bold" />
         </button>
@@ -132,8 +133,8 @@ export function MeetingCardMinimal({
           type="button"
           onClick={onClick}
           className={cn(
-            "flex flex-1 items-start gap-3 min-w-0 text-left rounded-lg p-0.5 transition-colors focus-visible:bg-muted/50",
-            onDismiss && "pr-8"
+            "flex flex-1 items-start gap-3 min-w-0 text-start rounded-lg p-0.5 transition-colors focus-visible:bg-muted/50",
+            onDismiss && "pe-8"
           )}
         >
           {meetingDate && (
@@ -142,8 +143,11 @@ export function MeetingCardMinimal({
 
           <div className="flex-1 min-w-0 space-y-1">
             <div className="flex items-center gap-2 min-w-0">
-              <h3 className="flex-1 min-w-0 truncate text-meta font-medium text-foreground">
-                {meeting.title ?? "Untitled meeting"}
+              <h3
+                dir="auto"
+                className="flex-1 min-w-0 truncate text-start text-meta font-medium text-foreground"
+              >
+                {meeting.title ?? t("Untitled meeting")}
               </h3>
               {titleAccessory ? (
                 <div className="shrink-0">{titleAccessory}</div>
@@ -209,15 +213,25 @@ export function MeetingCardMinimal({
                 )}
                 <span className="flex items-center gap-1">
                   <HugeiconsIcon icon={User02Icon} className="w-3 h-3" />
-                  {pluralize(meeting.participantCount, "participant")}
+                  {meeting.participantCount === 1
+                    ? t("1 participant")
+                    : t("{count} participants", {
+                        count: meeting.participantCount,
+                      })}
                 </span>
-                <span>{pluralize(meeting.taskCount, "task")}</span>
+                <span>
+                  {meeting.taskCount === 1
+                    ? t("1 task")
+                    : t("{count} tasks", { count: meeting.taskCount })}
+                </span>
                 {meeting.mode === "MEETING_ROOM" && (
                   <span
                     className="inline-flex items-center rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-micro font-medium text-muted-foreground"
-                    title="Single-device room mode — speaker labels are not assigned."
+                    title={t(
+                      "Single-device room mode — speaker labels are not assigned."
+                    )}
                   >
-                    Meeting Room
+                    {t("Meeting Room")}
                   </span>
                 )}
                 <MeetingSharedByBadge meeting={meeting} />
@@ -256,7 +270,9 @@ export function MeetingCardMinimal({
                 {isInFolder && firstFolder ? (
                   <span className="truncate max-w-24">{firstFolder.name}</span>
                 ) : (
-                  <span className="whitespace-nowrap">Add to folder</span>
+                  <span className="whitespace-nowrap">
+                    {t("Add to folder")}
+                  </span>
                 )}
               </button>
             )}
@@ -288,11 +304,12 @@ export function MeetingCardMinimal({
                   onClick={onViewDetails}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-meta text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 >
-                  <span>View details</span>
+                  <span>{t("View details")}</span>
                   <HugeiconsIcon
                     icon={ArrowRight01Icon}
                     size={12}
                     weight="bold"
+                    className="rtl:-scale-x-100"
                   />
                 </button>
               )}
@@ -312,7 +329,7 @@ export function MeetingCardMinimal({
                   )}
                 >
                   <HugeiconsIcon icon={Chat01Icon} size={12} weight="fill" />
-                  <span>Chat with AI</span>
+                  <span>{t("Chat with AI")}</span>
                 </button>
               )}
             </>
@@ -335,12 +352,12 @@ export function MeetingCardMinimal({
 }
 
 function formatStatus(status: MeetingListItem["status"]): string {
-  if (status === "COMPLETED") return "Completed";
-  if (status === "TRANSCRIPT_READY") return "Transcript ready";
-  if (status === "PROCESSING") return "Processing";
-  if (status === "FAILED") return "Failed";
-  if (status === "IN_PROGRESS") return "In progress";
-  return "Scheduled";
+  if (status === "COMPLETED") return t("Completed");
+  if (status === "TRANSCRIPT_READY") return t("Transcript ready");
+  if (status === "PROCESSING") return t("Processing");
+  if (status === "FAILED") return t("Failed");
+  if (status === "IN_PROGRESS") return t("In progress");
+  return t("Scheduled");
 }
 
 function formatRelativeTime(dateStr: string): string {
@@ -351,13 +368,16 @@ function formatRelativeTime(dateStr: string): string {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffMins < 1) return t("Just now");
+  if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+  if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+  if (diffDays === 1) return t("Yesterday");
+  if (diffDays < 7) return t("{count}d ago", { count: diffDays });
 
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return date.toLocaleDateString(getIntlLocale(), {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 function formatDuration(
@@ -371,22 +391,20 @@ function formatDuration(
   const diffMs = end.getTime() - start.getTime();
   const diffMins = Math.floor(diffMs / 60000);
 
-  if (diffMins < 60) return `${diffMins}m`;
+  if (diffMins < 60) return t("{minutes}m", { minutes: diffMins });
   const hours = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  return mins > 0
+    ? t("{hours}h {minutes}m", { hours, minutes: mins })
+    : t("{hours}h", { hours });
 }
 
 function formatMeetingTime(dateStr: string | null): string {
   if (!dateStr) return "";
 
   const date = new Date(dateStr);
-  return date.toLocaleTimeString("en-US", {
+  return date.toLocaleTimeString(getIntlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   });
-}
-
-function pluralize(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

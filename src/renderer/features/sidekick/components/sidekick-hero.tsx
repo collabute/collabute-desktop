@@ -2,6 +2,7 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { CheckmarkCircle01Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import type { ImessageAgentStatus } from "@shared/types";
 import {
   SidekickConversationPreview,
@@ -18,12 +19,12 @@ function formatRelativeTimestamp(timestamp: string | null): string | null {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return "just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffMins < 1) return t("just now");
+  if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+  if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+  if (diffDays < 7) return t("{count}d ago", { count: diffDays });
 
-  return date.toLocaleDateString();
+  return date.toLocaleDateString(getIntlLocale());
 }
 
 /**
@@ -43,12 +44,13 @@ export function SidekickPitch({
         <div className="flex items-center gap-3">
           <SidekickLogo />
           <h4 className="text-base font-semibold text-foreground">
-            Meet your sidekick
+            {t("Meet your sidekick")}
           </h4>
         </div>
         <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-          It preps you before meetings, chases follow-ups, and recaps what you
-          missed — over iMessage, so it's with you wherever your phone is.
+          {t(
+            "It preps you before meetings, chases follow-ups, and recaps what you missed — over iMessage, so it's with you wherever your phone is."
+          )}
         </p>
       </div>
 
@@ -61,11 +63,14 @@ export function SidekickPitch({
           onClick={onSetUp}
           disabled={isSettingUp}
         >
-          {isSettingUp ? "Getting your code…" : "Set it up — takes 2 minutes"}
+          {isSettingUp
+            ? t("Getting your code…")
+            : t("Set it up — takes 2 minutes")}
         </Button>
         <p className="text-xs text-muted-foreground">
-          It texts only you, from a single number. Quiet hours keep your
-          evenings to yourself.
+          {t(
+            "It texts only you, from a single number. Quiet hours keep your evenings to yourself."
+          )}
         </p>
       </div>
     </div>
@@ -94,11 +99,12 @@ export function SidekickStatusHero({
         />
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-semibold text-foreground">
-            Your sidekick just texted you back.
+            {t("Your sidekick just texted you back.")}
           </p>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Check Messages and say hi. From here on it has you covered before,
-            during, and after meetings.
+            {t(
+              "Check Messages and say hi. From here on it has you covered before, during, and after meetings."
+            )}
           </p>
         </div>
       </div>
@@ -111,11 +117,14 @@ export function SidekickStatusHero({
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <span className="relative inline-flex h-2 w-2 shrink-0 rounded-full bg-[var(--tone-mint)]" />
-          Your sidekick is on the job
+          {t("Your sidekick is on the job")}
         </p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
-          {reachedAt ? `Texting you at ${reachedAt}` : "Connected over iMessage"}
-          {lastSeen ? ` · Last seen ${lastSeen}` : ""}
+          {reachedAt
+            ? // Isolate the number so "+1 …" keeps its order in RTL text.
+              t("Texting you at {phone}", { phone: `\u2066${reachedAt}\u2069` })
+            : t("Connected over iMessage")}
+          {lastSeen ? ` · ${t("Last seen {time}", { time: lastSeen })}` : ""}
         </p>
       </div>
     </div>
@@ -141,11 +150,13 @@ export function SidekickNeedsAttention({
       <div className="space-y-1">
         <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <span className="relative inline-flex h-2 w-2 shrink-0 rounded-full bg-[var(--tone-sand)]" />
-          Your sidekick hit a snag
+          {t("Your sidekick hit a snag")}
         </p>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {status.error ??
-            "It lost its connection to iMessage. Reconnect with a fresh code and you're back."}
+            t(
+              "It lost its connection to iMessage. Reconnect with a fresh code and you're back."
+            )}
         </p>
       </div>
       <Button
@@ -155,7 +166,7 @@ export function SidekickNeedsAttention({
         onClick={onReconnect}
         disabled={isReconnecting}
       >
-        {isReconnecting ? "Getting your code…" : "Reconnect"}
+        {isReconnecting ? t("Getting your code…") : t("Reconnect")}
       </Button>
     </div>
   );

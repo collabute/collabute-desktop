@@ -14,6 +14,7 @@ import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
 import {
   buildTranscriptFocusFromSuggestion,
   type TranscriptFocus,
@@ -185,7 +186,7 @@ function formatMeetingUserLabel(
     email?: string | null;
   } | null
 ): string {
-  return user?.name?.trim() || user?.email?.trim() || "Someone";
+  return user?.name?.trim() || user?.email?.trim() || t("Someone");
 }
 
 function getParticipantPreviewDisplayName(
@@ -194,7 +195,7 @@ function getParticipantPreviewDisplayName(
 ): string {
   if (participant.displayName?.trim()) return participant.displayName.trim();
   if (participant.email?.trim()) return participant.email.trim();
-  return `Participant ${order}`;
+  return t("Participant {number}", { number: order });
 }
 
 export function resolveParticipantEmailLabel(input: {
@@ -341,7 +342,7 @@ export const MeetingDetail = memo(
     const revokeInternalShare = useRevokeMeetingInternalShare(meetingId);
     const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-    const currentUserName = userName?.trim() || "User";
+    const currentUserName = userName?.trim() || t("User");
 
     useEffect(() => {
       let isMounted = true;
@@ -483,7 +484,7 @@ export const MeetingDetail = memo(
         items.push({
           id: node.id,
           type: node.type as MeetingConnection["type"],
-          title: node.title || node.textSnippet || "Untitled",
+          title: node.title || node.textSnippet || t("Untitled"),
           date: node.date || meetingConnections.meeting.date || "",
         });
       }
@@ -848,21 +849,18 @@ export const MeetingDetail = memo(
       []
     );
 
-    const handleViewTrailMoment = useCallback(
-      (origin: MeetingTrailOrigin) => {
-        const focus = buildTranscriptFocusFromSuggestion({
-          suggestionId: origin.sourceId,
-          sourceSegmentId: origin.segmentId,
-          sourceStartTime: origin.startTime,
-          sourceEndTime: null,
-          sourceContext: origin.quote,
-        });
-        if (!focus) return;
-        setActiveTranscriptFocus(focus);
-        setActiveTab("transcript");
-      },
-      []
-    );
+    const handleViewTrailMoment = useCallback((origin: MeetingTrailOrigin) => {
+      const focus = buildTranscriptFocusFromSuggestion({
+        suggestionId: origin.sourceId,
+        sourceSegmentId: origin.segmentId,
+        sourceStartTime: origin.startTime,
+        sourceEndTime: null,
+        sourceContext: origin.quote,
+      });
+      if (!focus) return;
+      setActiveTranscriptFocus(focus);
+      setActiveTab("transcript");
+    }, []);
 
     // Hydrate chat messages from API when available and no in-flight messages
     useEffect(() => {
@@ -1040,6 +1038,13 @@ export const MeetingDetail = memo(
                     })
                   );
                 });
+              }
+              break;
+            case "artifact":
+              if (event.artifact) {
+                setChatMessages((prev) =>
+                  applyChatStreamEvent(prev, assistantId, event)
+                );
               }
               break;
             case "chunk":
@@ -1280,7 +1285,7 @@ export const MeetingDetail = memo(
                 );
 
           if (!result.success) {
-            const errorMessage = result.error ?? "Failed to get response";
+            const errorMessage = result.error ?? t("Failed to get response");
             setChatMessages((prev) =>
               prev.map((msg) =>
                 msg.id === assistantMessage.id
@@ -1294,9 +1299,11 @@ export const MeetingDetail = memo(
           }
         } catch (err) {
           const rawErrorMessage =
-            err instanceof Error ? err.message : "Unknown error";
+            err instanceof Error ? err.message : t("Unknown error");
           const errorMessage = isRetrievalContractErrorMessage(rawErrorMessage)
-            ? `Retrieval contract validation failed: ${rawErrorMessage}`
+            ? t("Retrieval contract validation failed: {message}", {
+                message: rawErrorMessage,
+              })
             : rawErrorMessage;
           setChatMessages((prev) =>
             prev.map((msg) =>
@@ -1361,17 +1368,21 @@ export const MeetingDetail = memo(
         setChatMessages((prev) =>
           dismissConnectPromptArtifacts(prev, artifactId)
         );
-        await handleSend(buildSkipContinueMessage(data.integrationName, data.integrationType), undefined, {
-          hidden: true,
-          dismissConnectPromptId: artifactId,
-          providerContext: {
-            ...data.resume?.providerContext,
-            skippedIntegrations: mergeSkippedIntegrations(
-              data.resume?.providerContext?.skippedIntegrations,
-              data
-            ),
-          },
-        });
+        await handleSend(
+          buildSkipContinueMessage(data.integrationName, data.integrationType),
+          undefined,
+          {
+            hidden: true,
+            dismissConnectPromptId: artifactId,
+            providerContext: {
+              ...data.resume?.providerContext,
+              skippedIntegrations: mergeSkippedIntegrations(
+                data.resume?.providerContext?.skippedIntegrations,
+                data
+              ),
+            },
+          }
+        );
       },
       [handleSend]
     );
@@ -1444,12 +1455,17 @@ export const MeetingDetail = memo(
           if (result.created > 0) {
             setInternalShareFeedback({
               tone: "success",
-              message: `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"}.`,
+              message:
+                result.created === 1
+                  ? t("Shared with 1 teammate.")
+                  : t("Shared with {count} teammates.", {
+                      count: result.created,
+                    }),
             });
           } else {
             setInternalShareFeedback({
               tone: "success",
-              message: "Everyone selected already has access.",
+              message: t("Everyone selected already has access."),
             });
           }
           return true;
@@ -1459,7 +1475,7 @@ export const MeetingDetail = memo(
             message:
               error instanceof Error
                 ? error.message
-                : "Failed to share meeting.",
+                : t("Failed to share meeting."),
           });
           return false;
         }
@@ -1478,20 +1494,31 @@ export const MeetingDetail = memo(
         if (result.created > 0) {
           setInternalShareFeedback({
             tone: "success",
-            message: `Shared with ${result.created} ${result.created === 1 ? "teammate" : "teammates"} in the current organization snapshot.`,
+            message:
+              result.created === 1
+                ? t(
+                    "Shared with 1 teammate in the current organization snapshot."
+                  )
+                : t(
+                    "Shared with {count} teammates in the current organization snapshot.",
+                    { count: result.created }
+                  ),
           });
         } else {
           setInternalShareFeedback({
             tone: "success",
-            message:
-              "Everyone in this organization snapshot already has access.",
+            message: t(
+              "Everyone in this organization snapshot already has access."
+            ),
           });
         }
       } catch (error) {
         setInternalShareFeedback({
           tone: "error",
           message:
-            error instanceof Error ? error.message : "Failed to share meeting.",
+            error instanceof Error
+              ? error.message
+              : t("Failed to share meeting."),
         });
       }
     }, [createInternalShares, meeting?.viewerAccess?.canShare]);
@@ -1510,7 +1537,7 @@ export const MeetingDetail = memo(
           );
           setInternalShareFeedback({
             tone: "success",
-            message: "Share revoked.",
+            message: t("Share revoked."),
           });
         } catch (error) {
           setInternalShareFeedback({
@@ -1518,7 +1545,7 @@ export const MeetingDetail = memo(
             message:
               error instanceof Error
                 ? error.message
-                : "Failed to revoke share.",
+                : t("Failed to revoke share."),
           });
         }
       },
@@ -1598,7 +1625,7 @@ export const MeetingDetail = memo(
           });
           if (!result.success) {
             throw new Error(
-              result.errorMessage ?? "Failed to share meeting to Slack"
+              result.errorMessage ?? t("Failed to share meeting to Slack")
             );
           }
           trackEvent("Meeting_Shared", {
@@ -1633,7 +1660,7 @@ export const MeetingDetail = memo(
           });
           if (!result.success) {
             throw new Error(
-              result.errorMessage ?? "Failed to share meeting to Teams"
+              result.errorMessage ?? t("Failed to share meeting to Teams")
             );
           }
           trackEvent("Meeting_Shared", {
@@ -1705,7 +1732,9 @@ export const MeetingDetail = memo(
             accessMode,
           });
           if (!result?.shareUrl) {
-            throw new Error("Could not create share link. Please try again.");
+            throw new Error(
+              t("Could not create share link. Please try again.")
+            );
           }
           await window.collabute.clipboard.writeText(result.shareUrl);
           setIsLinkCopied(true);
@@ -1720,7 +1749,7 @@ export const MeetingDetail = memo(
           console.error("[MeetingDetail] Error copying share link:", error);
           throw error instanceof Error
             ? error
-            : new Error("Failed to copy share link. Please try again.");
+            : new Error(t("Failed to copy share link. Please try again."));
         }
       },
       [meetingId, meeting?.title, createShareLink]
@@ -1738,7 +1767,7 @@ export const MeetingDetail = memo(
             aria-hidden="true"
           />
           <p className="mt-3 text-sm text-muted-foreground" aria-live="polite">
-            Loading…
+            {t("Loading…")}
           </p>
         </div>
       );
@@ -1761,7 +1790,7 @@ export const MeetingDetail = memo(
     if (!meeting) {
       return (
         <div className="flex flex-col items-center justify-center h-full">
-          <p className="text-muted-foreground">Meeting not found</p>
+          <p className="text-muted-foreground">{t("Meeting not found")}</p>
         </div>
       );
     }
@@ -1777,7 +1806,7 @@ export const MeetingDetail = memo(
       liveSegmentCount: liveSegments.length,
     });
     const hasReadyBrief = Boolean(
-      displayBrief && displayBrief !== "Summary generation failed."
+      displayBrief && displayBrief !== t("Summary generation failed.")
     );
     const overviewPresentation = resolveMeetingOverviewPresentation({
       status: meeting.status,
@@ -1798,14 +1827,14 @@ export const MeetingDetail = memo(
     const showTrail = hasTrail(trail);
     const meetingDate = meetingStartAt ? new Date(meetingStartAt) : null;
     const formattedDate = meetingDate
-      ? new Intl.DateTimeFormat("en-US", {
+      ? new Intl.DateTimeFormat(getIntlLocale(), {
           weekday: "short",
           month: "short",
           day: "numeric",
         }).format(meetingDate)
       : null;
     const formattedTime = meetingDate
-      ? new Intl.DateTimeFormat("en-US", {
+      ? new Intl.DateTimeFormat(getIntlLocale(), {
           hour: "numeric",
           minute: "2-digit",
           hour12: true,
@@ -1819,10 +1848,12 @@ export const MeetingDetail = memo(
       const end = new Date(meetingEndAt);
       const diffMs = end.getTime() - start.getTime();
       const diffMins = Math.round(diffMs / 60000);
-      if (diffMins < 60) return `${diffMins}m`;
+      if (diffMins < 60) return t("{minutes}m", { minutes: diffMins });
       const hours = Math.floor(diffMins / 60);
       const mins = diffMins % 60;
-      return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+      return mins > 0
+        ? t("{hours}h {minutes}m", { hours, minutes: mins })
+        : t("{hours}h", { hours });
     };
 
     const duration = getDuration();
@@ -1914,7 +1945,9 @@ export const MeetingDetail = memo(
         isUpcoming={isUpcomingMeeting}
         onAsk={handleAskAgent}
         onOpenSource={
-          onViewMeeting ? (sourceMeetingId) => onViewMeeting(sourceMeetingId) : undefined
+          onViewMeeting
+            ? (sourceMeetingId) => onViewMeeting(sourceMeetingId)
+            : undefined
         }
       />
     );
@@ -1971,17 +2004,17 @@ export const MeetingDetail = memo(
             ) : meeting.status === "PROCESSING" ||
               meeting.status === "TRANSCRIPT_READY" ||
               isTranscriptLoading ? (
-              <ProcessingSkeleton message="Transcript is loading" />
+              <ProcessingSkeleton message={t("Transcript is loading")} />
             ) : (
               <EmptyState
-                description="Transcript not available yet."
+                description={t("Transcript not available yet.")}
                 variant="minimal"
               />
             )}
           </div>
         </div>
         {isLiveRecording && (
-          <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-background to-transparent" />
+          <div className="pointer-events-none absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-background to-transparent" />
         )}
       </div>
     );
@@ -2027,7 +2060,7 @@ export const MeetingDetail = memo(
                     <div className="mb-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2.5">
                       <div className="flex items-center justify-between gap-3">
                         <p className="text-xs text-foreground">
-                          Recap draft is ready. Share it now to Slack.
+                          {t("Recap draft is ready. Share it now to Slack.")}
                         </p>
                         <button
                           type="button"
@@ -2036,7 +2069,7 @@ export const MeetingDetail = memo(
                           }
                           className="text-xs font-medium text-accent hover:text-accent/80"
                         >
-                          Share recap now
+                          {t("Share recap now")}
                         </button>
                       </div>
                     </div>
@@ -2045,17 +2078,20 @@ export const MeetingDetail = memo(
                   <div className="flex items-start justify-between gap-6">
                     <div className="min-w-0 flex-1">
                       <h1
+                        dir="auto"
                         className="font-display line-clamp-2 min-w-0 max-w-[48rem] text-[34px] leading-[1.06] tracking-[-0.028em] text-foreground xl:text-[40px]"
                         style={{ textWrap: "balance" }}
                       >
-                        {meeting.title ?? "Untitled meeting"}
+                        {meeting.title ?? t("Untitled meeting")}
                       </h1>
                       {meeting.mode === "MEETING_ROOM" && (
                         <span
                           className="mt-3 inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-caption font-medium text-muted-foreground"
-                          title="Single-device room mode — speaker labels are not assigned."
+                          title={t(
+                            "Single-device room mode — speaker labels are not assigned."
+                          )}
                         >
-                          Meeting Room
+                          {t("Meeting Room")}
                         </span>
                       )}
                       <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -2084,7 +2120,7 @@ export const MeetingDetail = memo(
                                 className="size-1.5 rounded-full bg-lavender"
                                 aria-hidden="true"
                               />
-                              Shared by {sharedByLabel}
+                              {t("Shared by {name}", { name: sharedByLabel })}
                             </span>
                           )}
                         </div>
@@ -2104,8 +2140,10 @@ export const MeetingDetail = memo(
                           )}
                           emptyStateMessage={
                             participantEmails.length === 0
-                              ? "No participant emails available for Slack matching."
-                              : "No participants found"
+                              ? t(
+                                  "No participant emails available for Slack matching."
+                                )
+                              : t("No participants found")
                           }
                           onShareToSlack={handleShare}
                           teamsRecipients={teamsMatches}
@@ -2139,8 +2177,8 @@ export const MeetingDetail = memo(
                         onClick={() => setShowFolderPicker(true)}
                         aria-label={
                           isInFolder && firstFolder
-                            ? `Folder: ${firstFolder.name}`
-                            : "Add to folder"
+                            ? t("Folder: {name}", { name: firstFolder.name })
+                            : t("Add to folder")
                         }
                         aria-haspopup="listbox"
                         className={cn(
@@ -2163,15 +2201,17 @@ export const MeetingDetail = memo(
                           <FolderIconOutline className="w-3.5 h-3.5 shrink-0" />
                         )}
                         {isInFolder && firstFolder && (
-                          <span className="truncate">{firstFolder.name}</span>
+                          <span dir="auto" className="truncate">
+                            {firstFolder.name}
+                          </span>
                         )}
                       </button>
                       {viewerAccess.canDelete && !isLiveRecording && (
                         <button
                           type="button"
                           onClick={() => setShowDeleteDialog(true)}
-                          aria-label="Delete meeting"
-                          title="Delete meeting"
+                          aria-label={t("Delete meeting")}
+                          title={t("Delete meeting")}
                           className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
                         >
                           <HugeiconsIcon
@@ -2218,19 +2258,19 @@ export const MeetingDetail = memo(
                           ? [
                               {
                                 id: "overview" as const,
-                                label: "Overview",
+                                label: t("Overview"),
                               },
                             ]
                           : []),
                         {
                           id: "notes" as const,
-                          label: "Notes",
+                          label: t("Notes"),
                         },
                         ...(showAiTab
                           ? [
                               {
                                 id: "ai" as const,
-                                label: "Ask",
+                                label: t("Ask"),
                               },
                             ]
                           : []),
@@ -2238,7 +2278,7 @@ export const MeetingDetail = memo(
                           ? [
                               {
                                 id: "transcript" as const,
-                                label: "Transcript",
+                                label: t("Transcript"),
                               },
                             ]
                           : []),
@@ -2288,7 +2328,7 @@ export const MeetingDetail = memo(
 
                         setActiveTab(nextState.activeTab);
                       }}
-                      ariaLabel="Meeting sections"
+                      ariaLabel={t("Meeting sections")}
                       className="w-max [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                       variant="pill"
                       showTrack={false}
@@ -2300,8 +2340,8 @@ export const MeetingDetail = memo(
                     <div className="mt-4 h-px w-full overflow-hidden rounded-full bg-border">
                       <motion.div
                         className="h-full rounded-full bg-gradient-to-r from-transparent via-accent to-transparent"
-                        initial={{ x: "-100%" }}
-                        animate={{ x: "100%" }}
+                        initial={{ x: isRtl() ? "100%" : "-100%" }}
+                        animate={{ x: isRtl() ? "-100%" : "100%" }}
                         transition={{
                           duration: 2,
                           repeat: Infinity,
@@ -2316,281 +2356,311 @@ export const MeetingDetail = memo(
 
               {/* Main content - Tab panels */}
               <AnimatePresence mode="wait" initial={false}>
-              <motion.main
-                key={sectionKey}
-                role="tabpanel"
-                className="space-y-5"
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              >
-                {splitNotesTranscript ? (
-                  <div className={MEETING_DETAIL_SHELL_CLASS}>
-                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
-                      <MeetingNotesColumn
-                        meetingId={meetingId}
-                        prepSlot={prepSlot}
-                        className={panelHeightClass}
-                        onFirstEdit={handleFirstNoteEdit}
-                        showTitle
-                      />
-                      <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                        {transcriptPanel}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {activeTab === "overview" && (
-                      <div
-                        className={cn(
-                          showTrail &&
-                            "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)] xl:gap-10"
-                        )}
-                      >
-                      <div className="min-w-0 space-y-5">
-                        <div className={MEETING_DETAIL_READING_CLASS}>
-                          <h2 className="text-eyebrow mb-4">The short version</h2>
-                          <MeetingPrepGoalRecap
-                            meetingId={meetingId}
-                            calendarEventId={
-                              activeUpcomingContext?.calendarEventId ?? null
-                            }
-                            onAskOutcome={(prompt) => void handleSend(prompt)}
-                            className="mb-5"
-                          />
-                          {overviewPresentation === "streaming-brief" &&
-                          displayBrief ? (
-                            <>
-                              <article className="meeting-brief">
-                                <Streamdown
-                                  mode="streaming"
-                                  plugins={{ code }}
-                                  linkSafety={STREAMDOWN_LINK_SAFETY}
-                                >
-                                  {displayBrief}
-                                </Streamdown>
-                              </article>
-                            </>
-                          ) : overviewPresentation === "brief-spinner" ? (
-                            <ProcessingSkeleton
-                              message="Generating meeting brief…"
-                              variant="centered"
-                            />
-                          ) : overviewPresentation ===
-                            "transcript-while-brief-pending" ? (
-                            <div className="space-y-4">
-                              <p
-                                className="text-sm text-muted-foreground"
-                                aria-live="polite"
-                              >
-                                Generating meeting brief…
-                              </p>
-                              {transcript ? (
-                                <TranscriptContent
-                                  transcript={transcript}
-                                  meetingId={meetingId}
-                                  mode={meeting.mode}
-                                  participantLabelsById={participantLabelsById}
-                                  selfName={userName?.split(" ")[0] ?? undefined}
-                                  externalCounterpartLabel={
-                                    externalCounterpartLabel
-                                  }
-                                  meetingStartAt={meetingStartAt}
-                                  transcriptFocus={activeTranscriptFocus}
-                                  onAskAI={(prompt) => void handleSend(prompt)}
-                                />
-                              ) : (
-                                <LiveTranscriptContent
-                                  segments={liveSegments}
-                                  selfName={
-                                    userName?.split(" ")[0] ?? undefined
-                                  }
-                                  mode={meeting.mode}
-                                  meetingStartAt={meetingStartAt}
-                                />
-                              )}
-                            </div>
-                          ) : overviewPresentation === "brief-retry" ? (
-                            viewerAccess.canRegenerateSummary ? (
-                              <FailedState onRetry={handleRegenerateSummary} />
-                            ) : (
-                              <EmptyState
-                                description="Summary is taking longer than expected."
-                                variant="minimal"
-                              />
-                            )
-                          ) : isRegenerating ? (
-                            <ProcessingSkeleton
-                              message="Regenerating summary…"
-                              variant="centered"
-                            />
-                          ) : overviewError ? (
-                            <EmptyState
-                              description={overviewError}
-                              variant="minimal"
-                            />
-                          ) : displayBrief === "Summary generation failed." ? (
-                            viewerAccess.canRegenerateSummary ? (
-                              <FailedState onRetry={handleRegenerateSummary} />
-                            ) : (
-                              <EmptyState
-                                description="Summary generation failed."
-                                variant="minimal"
-                              />
-                            )
-                          ) : displayBrief ? (
-                            <>
-                              <article className="meeting-brief">
-                                <Streamdown
-                                  mode={
-                                    isOverviewStreaming ? "streaming" : "static"
-                                  }
-                                  plugins={{ code }}
-                                  linkSafety={STREAMDOWN_LINK_SAFETY}
-                                >
-                                  {displayBrief}
-                                </Streamdown>
-                              </article>
-
-                              {connections.length > 0 && (
-                                <div className="pt-2">
-                                  <ConnectionPill
-                                    connections={connections}
-                                    onNavigate={(_id, _type) => {}}
-                                  />
-                                </div>
-                              )}
-                            </>
-                          ) : (
-                            <EmptyState
-                              description={
-                                hasTranscript
-                                  ? "Brief will be generated shortly…"
-                                  : "No brief available for this meeting."
-                              }
-                              variant="minimal"
-                            />
-                          )}
-                        </div>
-
-                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                          <MeetingTaskSuggestions
-                            meetingId={meetingId}
-                            meetingStatus={meeting.status}
-                            teamMembers={linearTeamMembers}
-                            onViewTranscriptFocus={
-                              handleViewSuggestionInTranscript
-                            }
-                          />
-                          <MeetingSmartActions
-                            meetingId={meetingId}
-                            onViewTranscriptFocus={handleViewActionInTranscript}
-                            onAskAI={(prompt) => void handleSend(prompt)}
-                          />
-                          {hasTranscriptOrProcessing ? (
-                            <div className="pt-4">
-                              <MeetingRoutineOffer
-                                meetingId={meetingId}
-                                meetingTitle={meeting.title}
-                              />
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                      {showTrail ? (
-                        <aside className="mt-10 max-w-[46rem] xl:sticky xl:top-6 xl:mt-0 xl:max-w-none xl:self-start">
-                          <MeetingTrail
-                            trail={trail}
-                            meetingStartAt={meetingStartAt}
-                            onViewMoment={handleViewTrailMoment}
-                            onViewTask={onViewTask}
-                          />
-                        </aside>
-                      ) : null}
-                      </div>
-                    )}
-
-                    {activeTab === "notes" && (
-                      <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                <motion.main
+                  key={sectionKey}
+                  role="tabpanel"
+                  className="space-y-5"
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  {splitNotesTranscript ? (
+                    <div className={MEETING_DETAIL_SHELL_CLASS}>
+                      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(22rem,1fr)] 2xl:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
                         <MeetingNotesColumn
                           meetingId={meetingId}
                           prepSlot={prepSlot}
                           className={panelHeightClass}
                           onFirstEdit={handleFirstNoteEdit}
+                          showTitle
                         />
-                      </div>
-                    )}
-
-                    {activeTab === "ai" && (
-                      <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                        <div
-                          className={cn(
-                            "relative overflow-hidden",
-                            panelHeightClass
-                          )}
-                        >
-                          <div
-                            ref={aiChatScrollRef}
-                            onScroll={handleAiChatScroll}
-                            className="overflow-y-auto h-full px-1"
-                          >
-                            {chatMessages.length > 0 ? (
-                              <ChatMessagesList
-                                messages={chatMessages}
-                                currentUserName={currentUserName}
-                                teamMembers={linearTeamMembers}
-                                onSuggestionApprove={onSuggestionApprove}
-                                onSuggestionModify={onSuggestionModify}
-                                onSuggestionReject={onSuggestionReject}
-                                onViewMeeting={handleViewMeetingFromArtifact}
-                                onConfirmAction={handleConfirmAction}
-                                onConnectIntegration={
-                                  handleConnectIntegrationFromChat
-                                }
-                                onSkipConnect={handleSkipConnectFromChat}
-                                onRetryFailed={handleRetryFailed}
-                              />
-                            ) : (
-                              <div className="py-10 text-center">
-                                <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
-                                  Ask about <em className="font-light">this meeting.</em>
-                                </p>
-                                <p className="mt-2 text-small text-muted-foreground">
-                                  Answers come from what was actually said.
-                                </p>
-                                <div className="mt-5 flex flex-wrap justify-center gap-2">
-                                  {[
-                                    "What were the main decisions?",
-                                    "Summarize the action items",
-                                    "Key takeaways",
-                                  ].map((suggestion) => (
-                                    <button
-                                      key={suggestion}
-                                      type="button"
-                                      onClick={() => handleSend(suggestion)}
-                                      className="h-8 rounded-full border border-border px-3.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/25 hover:bg-foreground/[0.03]"
-                                    >
-                                      {suggestion}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          {transcriptPanel}
                         </div>
                       </div>
-                    )}
+                    </div>
+                  ) : (
+                    <>
+                      {activeTab === "overview" && (
+                        <div
+                          className={cn(
+                            showTrail &&
+                              "xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)] xl:gap-10"
+                          )}
+                        >
+                          <div className="min-w-0 space-y-5">
+                            <div className={MEETING_DETAIL_READING_CLASS}>
+                              <h2 className="text-eyebrow mb-4">
+                                {t("The short version")}
+                              </h2>
+                              <MeetingPrepGoalRecap
+                                meetingId={meetingId}
+                                calendarEventId={
+                                  activeUpcomingContext?.calendarEventId ?? null
+                                }
+                                onAskOutcome={(prompt) =>
+                                  void handleSend(prompt)
+                                }
+                                className="mb-5"
+                              />
+                              {overviewPresentation === "streaming-brief" &&
+                              displayBrief ? (
+                                <>
+                                  <article dir="auto" className="meeting-brief">
+                                    <Streamdown
+                                      mode="streaming"
+                                      plugins={{ code }}
+                                      linkSafety={STREAMDOWN_LINK_SAFETY}
+                                    >
+                                      {displayBrief}
+                                    </Streamdown>
+                                  </article>
+                                </>
+                              ) : overviewPresentation === "brief-spinner" ? (
+                                <ProcessingSkeleton
+                                  message={t("Generating meeting brief…")}
+                                  variant="centered"
+                                />
+                              ) : overviewPresentation ===
+                                "transcript-while-brief-pending" ? (
+                                <div className="space-y-4">
+                                  <p
+                                    className="text-sm text-muted-foreground"
+                                    aria-live="polite"
+                                  >
+                                    {t("Generating meeting brief…")}
+                                  </p>
+                                  {transcript ? (
+                                    <TranscriptContent
+                                      transcript={transcript}
+                                      meetingId={meetingId}
+                                      mode={meeting.mode}
+                                      participantLabelsById={
+                                        participantLabelsById
+                                      }
+                                      selfName={
+                                        userName?.split(" ")[0] ?? undefined
+                                      }
+                                      externalCounterpartLabel={
+                                        externalCounterpartLabel
+                                      }
+                                      meetingStartAt={meetingStartAt}
+                                      transcriptFocus={activeTranscriptFocus}
+                                      onAskAI={(prompt) =>
+                                        void handleSend(prompt)
+                                      }
+                                    />
+                                  ) : (
+                                    <LiveTranscriptContent
+                                      segments={liveSegments}
+                                      selfName={
+                                        userName?.split(" ")[0] ?? undefined
+                                      }
+                                      mode={meeting.mode}
+                                      meetingStartAt={meetingStartAt}
+                                    />
+                                  )}
+                                </div>
+                              ) : overviewPresentation === "brief-retry" ? (
+                                viewerAccess.canRegenerateSummary ? (
+                                  <FailedState
+                                    onRetry={handleRegenerateSummary}
+                                  />
+                                ) : (
+                                  <EmptyState
+                                    description={t(
+                                      "Summary is taking longer than expected."
+                                    )}
+                                    variant="minimal"
+                                  />
+                                )
+                              ) : isRegenerating ? (
+                                <ProcessingSkeleton
+                                  message={t("Regenerating summary…")}
+                                  variant="centered"
+                                />
+                              ) : overviewError ? (
+                                <EmptyState
+                                  description={overviewError}
+                                  variant="minimal"
+                                />
+                              ) : displayBrief ===
+                                t("Summary generation failed.") ? (
+                                viewerAccess.canRegenerateSummary ? (
+                                  <FailedState
+                                    onRetry={handleRegenerateSummary}
+                                  />
+                                ) : (
+                                  <EmptyState
+                                    description={t(
+                                      "Summary generation failed."
+                                    )}
+                                    variant="minimal"
+                                  />
+                                )
+                              ) : displayBrief ? (
+                                <>
+                                  <article dir="auto" className="meeting-brief">
+                                    <Streamdown
+                                      mode={
+                                        isOverviewStreaming
+                                          ? "streaming"
+                                          : "static"
+                                      }
+                                      plugins={{ code }}
+                                      linkSafety={STREAMDOWN_LINK_SAFETY}
+                                    >
+                                      {displayBrief}
+                                    </Streamdown>
+                                  </article>
 
-                    {activeTab === "transcript" && (
-                      <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                        {transcriptPanel}
-                      </div>
-                    )}
-                  </>
-                )}
-              </motion.main>
+                                  {connections.length > 0 && (
+                                    <div className="pt-2">
+                                      <ConnectionPill
+                                        connections={connections}
+                                        onNavigate={(_id, _type) => {}}
+                                      />
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <EmptyState
+                                  description={
+                                    hasTranscript
+                                      ? t("Brief will be generated shortly…")
+                                      : t(
+                                          "No brief available for this meeting."
+                                        )
+                                  }
+                                  variant="minimal"
+                                />
+                              )}
+                            </div>
+
+                            <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                              <MeetingTaskSuggestions
+                                meetingId={meetingId}
+                                meetingStatus={meeting.status}
+                                teamMembers={linearTeamMembers}
+                                onViewTranscriptFocus={
+                                  handleViewSuggestionInTranscript
+                                }
+                              />
+                              <MeetingSmartActions
+                                meetingId={meetingId}
+                                onViewTranscriptFocus={
+                                  handleViewActionInTranscript
+                                }
+                                onAskAI={(prompt) => void handleSend(prompt)}
+                              />
+                              {hasTranscriptOrProcessing ? (
+                                <div className="pt-4">
+                                  <MeetingRoutineOffer
+                                    meetingId={meetingId}
+                                    meetingTitle={meeting.title}
+                                  />
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+                          {showTrail ? (
+                            <aside className="mt-10 max-w-[46rem] xl:sticky xl:top-6 xl:mt-0 xl:max-w-none xl:self-start">
+                              <MeetingTrail
+                                trail={trail}
+                                meetingStartAt={meetingStartAt}
+                                onViewMoment={handleViewTrailMoment}
+                                onViewTask={onViewTask}
+                              />
+                            </aside>
+                          ) : null}
+                        </div>
+                      )}
+
+                      {activeTab === "notes" && (
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          <MeetingNotesColumn
+                            meetingId={meetingId}
+                            prepSlot={prepSlot}
+                            className={panelHeightClass}
+                            onFirstEdit={handleFirstNoteEdit}
+                          />
+                        </div>
+                      )}
+
+                      {activeTab === "ai" && (
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          <div
+                            className={cn(
+                              "relative overflow-hidden",
+                              panelHeightClass
+                            )}
+                          >
+                            <div
+                              ref={aiChatScrollRef}
+                              onScroll={handleAiChatScroll}
+                              className="overflow-y-auto h-full px-1"
+                            >
+                              {chatMessages.length > 0 ? (
+                                <ChatMessagesList
+                                  messages={chatMessages}
+                                  currentUserName={currentUserName}
+                                  teamMembers={linearTeamMembers}
+                                  onSuggestionApprove={onSuggestionApprove}
+                                  onSuggestionModify={onSuggestionModify}
+                                  onSuggestionReject={onSuggestionReject}
+                                  onViewMeeting={handleViewMeetingFromArtifact}
+                                  onConfirmAction={handleConfirmAction}
+                                  onConnectIntegration={
+                                    handleConnectIntegrationFromChat
+                                  }
+                                  onSkipConnect={handleSkipConnectFromChat}
+                                  onRetryFailed={handleRetryFailed}
+                                />
+                              ) : (
+                                <div className="py-10 text-center">
+                                  <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
+                                    {t("Ask about")}{" "}
+                                    <em className="font-light">
+                                      {t("this meeting.")}
+                                    </em>
+                                  </p>
+                                  <p className="mt-2 text-small text-muted-foreground">
+                                    {t(
+                                      "Answers come from what was actually said."
+                                    )}
+                                  </p>
+                                  <div className="mt-5 flex flex-wrap justify-center gap-2">
+                                    {[
+                                      t("What were the main decisions?"),
+                                      t("Summarize the action items"),
+                                      t("Key takeaways"),
+                                    ].map((suggestion) => (
+                                      <button
+                                        key={suggestion}
+                                        type="button"
+                                        onClick={() => handleSend(suggestion)}
+                                        className="h-8 rounded-full border border-border px-3.5 text-xs font-medium text-foreground transition-colors hover:border-foreground/25 hover:bg-foreground/[0.03]"
+                                      >
+                                        {suggestion}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {activeTab === "transcript" && (
+                        <div className={MEETING_DETAIL_CONTENT_CLASS}>
+                          {transcriptPanel}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </motion.main>
               </AnimatePresence>
             </div>
           </div>
@@ -2612,7 +2682,7 @@ export const MeetingDetail = memo(
               showSuggestions={false}
               showSpeechInput
               showFooterHints={false}
-              placeholder="Ask about this meeting..."
+              placeholder={t("Ask about this meeting…")}
               prefillMessage={askQuote.text}
               prefillNonce={askQuote.nonce}
               topContent={
@@ -2762,7 +2832,7 @@ function FailedState({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center py-8 gap-3">
       <p className="text-muted-foreground text-sm">
-        Summary generation failed.
+        {t("Summary generation failed.")}
       </p>
       <button
         type="button"
@@ -2781,7 +2851,7 @@ function FailedState({ onRetry }: { onRetry: () => void }) {
           className="w-3.5 h-3.5"
           aria-hidden="true"
         />
-        Regenerate Summary
+        {t("Regenerate Summary")}
       </button>
     </div>
   );
@@ -2815,7 +2885,10 @@ function MeetingDetailSkeleton({
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0 space-y-2">
                     {title?.trim() ? (
-                      <h1 className="text-xl font-semibold tracking-tight text-foreground truncate">
+                      <h1
+                        dir="auto"
+                        className="text-xl font-semibold tracking-tight text-foreground truncate"
+                      >
                         {title.trim()}
                       </h1>
                     ) : (
@@ -2838,7 +2911,7 @@ function MeetingDetailSkeleton({
                     className="w-4 h-4"
                     aria-hidden="true"
                   />
-                  Overview
+                  {t("Overview")}
                 </div>
                 <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 -mb-px border-primary text-foreground">
                   <HugeiconsIcon
@@ -2847,7 +2920,7 @@ function MeetingDetailSkeleton({
                     className="w-4 h-4"
                     aria-hidden="true"
                   />
-                  Transcript
+                  {t("Transcript")}
                 </div>
               </div>
             </div>
@@ -2862,7 +2935,7 @@ function MeetingDetailSkeleton({
                     connectionPhase={connectionPhase}
                   />
                 </div>
-                <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-background to-transparent" />
+                <div className="pointer-events-none absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-background to-transparent" />
               </div>
             </main>
           </div>
@@ -2900,10 +2973,16 @@ function MeetingDetailTabInlineMeta({
 }) {
   const stats = [
     transcriptStats?.wordCount != null
-      ? `${transcriptStats.wordCount.toLocaleString()} words`
+      ? transcriptStats.wordCount === 1
+        ? t("1 word")
+        : t("{count} words", {
+            count: transcriptStats.wordCount.toLocaleString(getIntlLocale()),
+          })
       : null,
     transcriptStats != null && transcriptStats.speakerCount > 0
-      ? `${transcriptStats.speakerCount} ${transcriptStats.speakerCount === 1 ? "speaker" : "speakers"}`
+      ? transcriptStats.speakerCount === 1
+        ? t("1 speaker")
+        : t("{count} speakers", { count: transcriptStats.speakerCount })
       : null,
     !duration && transcriptStats?.durationSeconds != null
       ? formatTranscriptTimestamp(transcriptStats.durationSeconds)
@@ -2938,7 +3017,9 @@ function MeetingDetailTabInlineMeta({
             />
           )}
           <span>
-            {participantCount} {participantCount === 1 ? "person" : "people"}
+            {participantCount === 1
+              ? t("1 person")
+              : t("{count} people", { count: participantCount })}
           </span>
         </span>
       )}
@@ -2962,7 +3043,7 @@ function MeetingDetailTabInlineMeta({
             weight="bold"
             className="size-3.5"
           />
-          <span>Join</span>
+          <span>{t("Join")}</span>
         </Button>
       )}
     </>
@@ -2976,17 +3057,17 @@ function MeetingQualityIndicator({
 }) {
   const config = {
     productive: {
-      label: "Productive",
+      label: t("Productive"),
       color: "text-success",
       dot: "bg-success",
     },
     moderate: {
-      label: "Moderate",
+      label: t("Moderate"),
       color: "text-warning",
       dot: "bg-warning",
     },
     "needs-attention": {
-      label: "Needs attention",
+      label: t("Needs attention"),
       color: "text-destructive",
       dot: "bg-destructive",
     },
@@ -3169,7 +3250,7 @@ const MeetingChatRow = memo(
               className={cn(
                 "text-xs font-medium block mb-1 max-w-[200px] truncate",
                 msg.role === "user" ? "text-accent/90" : "text-foreground/80",
-                msg.role === "user" && "text-right"
+                msg.role === "user" && "text-end"
               )}
             >
               {msg.role === "user" ? currentUserName : "Collabute"}
@@ -3177,7 +3258,7 @@ const MeetingChatRow = memo(
             {msg.role === "assistant" &&
               msg.retrievalSummary?.fallback.used && (
                 <span className="mb-1 inline-flex items-center rounded border border-[var(--tone-sand)]/30 bg-[var(--tone-sand)]/10 px-1.5 py-0.5 text-micro font-medium text-[var(--tone-sand)]">
-                  Fallback used
+                  {t("Fallback used")}
                 </span>
               )}
             {msg.role === "user" ? (
@@ -3191,7 +3272,9 @@ const MeetingChatRow = memo(
                   />
                 ) : null}
                 <MessageContent from="user" className="self-end">
-                  <span className="whitespace-pre-wrap">{msg.content}</span>
+                  <span dir="auto" className="whitespace-pre-wrap">
+                    {msg.content}
+                  </span>
                 </MessageContent>
               </div>
             ) : (

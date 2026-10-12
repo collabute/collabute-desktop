@@ -27,6 +27,7 @@ import {
   LinearReviewHeader,
   PriorityChip,
 } from "@renderer/features/chat/components/artifacts/linear-review-primitives";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import { useBlockerEscalation } from "@renderer/features/tasks/hooks/use-blocker-escalation";
 import { getBlockerEscalationProviderLabel } from "@renderer/features/tasks/lib/blocker-escalation-utils";
@@ -60,7 +61,10 @@ function TicketDescription({ description }: { description?: string | null }) {
 
   return (
     <div className="border-t border-border/60 px-4 py-3">
-      <div className="max-w-none text-xs leading-5 text-muted-foreground">
+      <div
+        dir="auto"
+        className="max-w-none text-xs leading-5 text-muted-foreground"
+      >
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           components={{
@@ -81,7 +85,7 @@ function TicketDescription({ description }: { description?: string | null }) {
               </strong>
             ),
             ul: ({ children }) => (
-              <ul className="my-1 space-y-0.5 pl-4">{children}</ul>
+              <ul className="my-1 space-y-0.5 ps-4">{children}</ul>
             ),
             li: ({ children }) => <li className="list-disc">{children}</li>,
           }}
@@ -111,7 +115,7 @@ export function BlockerEscalationPanel({
   const prepareResponse = escalation.prepareResponse;
   const providerLabel = target
     ? getBlockerEscalationProviderLabel(target.provider)
-    : "ticket";
+    : t("ticket");
 
   useEffect(() => {
     if (!open || !target) return;
@@ -185,7 +189,7 @@ export function BlockerEscalationPanel({
       !prepareResponse.taskPreview.pendingId
     ) {
       setActionError(
-        prepareResponse.taskPreview.error ?? "Ticket preview unavailable"
+        prepareResponse.taskPreview.error ?? t("Ticket preview unavailable")
       );
       return;
     }
@@ -195,14 +199,18 @@ export function BlockerEscalationPanel({
         const linearStatus = await window.collabute.linear.getStatus();
         if (!linearStatus.connected) {
           setActionError(
-            "Linear is not connected. Reconnect Linear in Settings > Connectors."
+            t(
+              "Linear is not connected. Reconnect Linear in Settings > Connectors."
+            )
           );
           onConnectIntegration?.();
           return;
         }
         if (!linearStatus.teamId) {
           setActionError(
-            "No default Linear team is selected. Choose a default team in Settings > Connectors."
+            t(
+              "No default Linear team is selected. Choose a default team in Settings > Connectors."
+            )
           );
           onConnectIntegration?.();
           return;
@@ -222,7 +230,7 @@ export function BlockerEscalationPanel({
       const { ticket } = await escalation.confirmTicket(modifications);
 
       if (prepareResponse.integrations.slack === "missing") {
-        setCompletionMessage(`${providerLabel} created`);
+        setCompletionMessage(t("{item} created", { item: providerLabel }));
         setStep("complete");
         return;
       }
@@ -232,7 +240,9 @@ export function BlockerEscalationPanel({
         setStep("slack");
       } catch {
         setCompletionMessage(
-          `${providerLabel} created. Slack draft could not be prepared.`
+          t("{item} created. Slack draft could not be prepared.", {
+            item: providerLabel,
+          })
         );
         setStep("complete");
       }
@@ -240,7 +250,7 @@ export function BlockerEscalationPanel({
       setActionError(
         confirmError instanceof Error
           ? confirmError.message
-          : "Failed to create ticket"
+          : t("Failed to create ticket")
       );
     }
   };
@@ -249,20 +259,22 @@ export function BlockerEscalationPanel({
     setActionError(null);
     try {
       await escalation.sendSlack(slackMessage);
-      setCompletionMessage(`${providerLabel} created and Slack message sent`);
+      setCompletionMessage(
+        t("{item} created and Slack message sent", { item: providerLabel })
+      );
       setStep("complete");
     } catch (sendError) {
       setActionError(
         sendError instanceof Error
           ? sendError.message
-          : "Failed to send Slack message"
+          : t("Failed to send Slack message")
       );
     }
   };
 
   const handleSkipSlack = () => {
     escalation.skipSlack();
-    setCompletionMessage(`${providerLabel} created`);
+    setCompletionMessage(t("{item} created", { item: providerLabel }));
     setStep("complete");
   };
 
@@ -289,10 +301,10 @@ export function BlockerEscalationPanel({
                 void window.collabute.shell.openExternal(ticket.url!)
               }
             >
-              Open ticket
+              {t("Open ticket")}
             </Button>
           ) : null}
-          <Button onClick={() => handleClose(false)}>Done</Button>
+          <Button onClick={() => handleClose(false)}>{t("Done")}</Button>
         </div>
       </div>
     );
@@ -306,9 +318,9 @@ export function BlockerEscalationPanel({
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <LinearReviewCard className="rounded-lg shadow-none">
           <LinearReviewHeader
-            eyebrow={`Step 1 of 2 · Create ${providerLabel}`}
+            eyebrow={t("Step 1 of 2 · Create {item}", { item: providerLabel })}
             title={
-              isEditing ? "Review and edit" : response.taskPreview.task.title
+              isEditing ? t("Review and edit") : response.taskPreview.task.title
             }
             trailing={
               !isEditing ? (
@@ -327,13 +339,13 @@ export function BlockerEscalationPanel({
                 <Input
                   value={editTitle}
                   onChange={(event) => setEditTitle(event.target.value)}
-                  placeholder="Ticket title"
+                  placeholder={t("Ticket title")}
                 />
                 <Textarea
                   value={editDescription}
                   onChange={(event) => setEditDescription(event.target.value)}
                   rows={6}
-                  placeholder="Ticket description"
+                  placeholder={t("Ticket description")}
                 />
               </>
             ) : null}
@@ -342,9 +354,12 @@ export function BlockerEscalationPanel({
               <div className="border-t border-border/60 pt-3">
                 <div className="flex items-center gap-2 text-caption font-medium uppercase tracking-[0.12em] text-muted-foreground">
                   <HugeiconsIcon icon={Calendar01Icon} size={12} />
-                  Meeting context
+                  {t("Meeting context")}
                 </div>
-                <p className="mt-1 text-sm font-semibold text-foreground">
+                <p
+                  dir="auto"
+                  className="mt-1 text-sm font-semibold text-foreground"
+                >
                   {meetingContext.title}
                   {meetingContext.dateLabel
                     ? ` · ${meetingContext.dateLabel}`
@@ -353,7 +368,7 @@ export function BlockerEscalationPanel({
                 {meetingContext.snippets.length > 0 ? (
                   <ul className="mt-2 space-y-1 text-xs leading-5 text-muted-foreground">
                     {meetingContext.snippets.map((snippet: string) => (
-                      <li key={snippet} className="line-clamp-2">
+                      <li key={snippet} dir="auto" className="line-clamp-2">
                         {snippet}
                       </li>
                     ))}
@@ -364,8 +379,9 @@ export function BlockerEscalationPanel({
 
             {missingTaskProvider ? (
               <p className="text-xs text-muted-foreground">
-                Connect {target?.provider === "jira" ? "Jira" : "Linear"} to
-                create a ticket from this blocker.
+                {t("Connect {provider} to create a ticket from this blocker.", {
+                  provider: target?.provider === "jira" ? "Jira" : "Linear",
+                })}
               </p>
             ) : null}
 
@@ -384,7 +400,7 @@ export function BlockerEscalationPanel({
               className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => setIsEditing((current) => !current)}
             >
-              {isEditing ? "Hide editor" : "Edit fields"}
+              {isEditing ? t("Hide editor") : t("Edit fields")}
             </button>
           ) : null}
           <Button
@@ -395,10 +411,12 @@ export function BlockerEscalationPanel({
             }}
           >
             {missingTaskProvider
-              ? `Connect ${target?.provider === "jira" ? "Jira" : "Linear"}`
+              ? t("Connect {provider}", {
+                  provider: target?.provider === "jira" ? "Jira" : "Linear",
+                })
               : escalation.isConfirming
-                ? "Creating..."
-                : `Create ${providerLabel.toLowerCase()}`}
+                ? t("Creating…")
+                : t("Create {item}", { item: providerLabel.toLowerCase() })}
           </Button>
         </div>
       </div>
@@ -415,7 +433,7 @@ export function BlockerEscalationPanel({
           <div className="rounded-xl border border-[var(--tone-mint)]/30 bg-[var(--tone-mint)]/10 px-3 py-2.5 text-sm text-[var(--tone-mint)]">
             <div className="flex items-center gap-2 font-medium">
               <HugeiconsIcon icon={CheckmarkCircle01Icon} size={16} />
-              {ticket.key} created
+              {t("{item} created", { item: ticket.key })}
             </div>
             {ticket.url ? (
               <button
@@ -425,7 +443,7 @@ export function BlockerEscalationPanel({
                   void window.collabute.shell.openExternal(ticket.url!)
                 }
               >
-                Open ticket
+                {t("Open ticket")}
               </button>
             ) : null}
           </div>
@@ -433,19 +451,19 @@ export function BlockerEscalationPanel({
 
         <div>
           <p className="text-caption font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            Step 2 of 2 · Notify team on Slack
+            {t("Step 2 of 2 · Notify team on Slack")}
           </p>
           <h3 className="mt-1 text-sm font-semibold text-foreground">
-            Review Slack message
+            {t("Review Slack message")}
           </h3>
           {draft ? (
             <p className="mt-1 text-xs text-muted-foreground">
-              To{" "}
-              <span className="font-medium text-foreground">
+              {t("To")}{" "}
+              <bdi className="font-medium text-foreground">
                 {draft.recipientType === "channel"
                   ? `#${draft.recipientName}`
                   : draft.recipientName}
-              </span>
+              </bdi>
             </p>
           ) : null}
         </div>
@@ -455,11 +473,13 @@ export function BlockerEscalationPanel({
           onChange={(event) => setSlackMessage(event.target.value)}
           rows={8}
           disabled={escalation.isLoadingSlackDraft}
-          placeholder="Draft Slack message"
+          placeholder={t("Draft Slack message")}
         />
 
         {draft?.whySuggested ? (
-          <p className="text-xs text-muted-foreground">{draft.whySuggested}</p>
+          <p dir="auto" className="text-xs text-muted-foreground">
+            {draft.whySuggested}
+          </p>
         ) : null}
 
         <div className="mt-auto space-y-2 border-t border-border/60 pt-4">
@@ -474,10 +494,10 @@ export function BlockerEscalationPanel({
               void handleSendSlack();
             }}
           >
-            {escalation.isSendingSlack ? "Sending..." : "Send to Slack"}
+            {escalation.isSendingSlack ? t("Sending…") : t("Send to Slack")}
           </Button>
           <Button variant="ghost" className="w-full" onClick={handleSkipSlack}>
-            Skip for now
+            {t("Skip for now")}
           </Button>
         </div>
       </div>
@@ -488,14 +508,14 @@ export function BlockerEscalationPanel({
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent
         className={cn(
-          "fixed inset-y-0 right-0 left-auto top-0 h-full w-[480px] max-w-[90vw] translate-x-0 translate-y-0 rounded-none border-l border-border p-0 shadow-xl",
+          "fixed inset-y-0 right-0 left-auto rtl:right-auto rtl:left-0 top-0 h-full w-[480px] max-w-[90vw] translate-x-0 translate-y-0 rounded-none border-s border-border p-0 shadow-xl",
           "flex max-h-full flex-col"
         )}
       >
-        <DialogHeader className="border-b border-border/60 px-5 py-4 text-left">
-          <DialogTitle>Escalate blocker</DialogTitle>
-          <DialogDescription>
-            {target?.blockerTitle ?? "Create a ticket and notify the team."}
+        <DialogHeader className="border-b border-border/60 px-5 py-4 text-start">
+          <DialogTitle>{t("Escalate blocker")}</DialogTitle>
+          <DialogDescription dir="auto">
+            {target?.blockerTitle ?? t("Create a ticket and notify the team.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -508,7 +528,7 @@ export function BlockerEscalationPanel({
           {escalation.isPreparing ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
               <SpinnerGapIcon className="h-6 w-6 animate-spin" />
-              Preparing ticket draft...
+              {t("Preparing ticket draft…")}
             </div>
           ) : escalation.error && !prepareResponse ? (
             <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">

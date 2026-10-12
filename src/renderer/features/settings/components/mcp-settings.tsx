@@ -1,11 +1,9 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import {
-  CheckmarkCircle01Icon,
-  Copy01Icon,
-} from "@hugeicons/core-free-icons";
+import { CheckmarkCircle01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
@@ -49,26 +47,28 @@ const AGENT_GUIDES: AgentGuide[] = [
     steps: [
       {
         id: "add-server",
-        text: "Add Collabute MCP server.",
+        text: t("Add Collabute MCP server."),
         snippets: [
           {
             id: "codex-add",
-            label: "Add server",
+            label: t("Add server"),
             code: "codex mcp add collabute --url https://api.collabute.ai/api/mcp",
           },
         ],
       },
       {
         id: "oauth",
-        text: "Open Codex MCP management and approve OAuth in browser when prompted.",
+        text: t(
+          "Open Codex MCP management and approve OAuth in browser when prompted."
+        ),
       },
       {
         id: "verify",
-        text: "Verify the MCP server is connected.",
+        text: t("Verify the MCP server is connected."),
         snippets: [
           {
             id: "codex-list",
-            label: "Verify",
+            label: t("Verify"),
             code: "codex mcp list",
           },
         ],
@@ -82,11 +82,11 @@ const AGENT_GUIDES: AgentGuide[] = [
     steps: [
       {
         id: "config",
-        text: "Add Collabute to ~/.hermes/config.yaml.",
+        text: t("Add Collabute to {path}.", { path: "~/.hermes/config.yaml" }),
         snippets: [
           {
             id: "hermes-config",
-            label: "Hermes config",
+            label: t("Hermes config"),
             code: `mcp_servers:
   collabute:
     url: https://api.collabute.ai/api/mcp
@@ -96,22 +96,24 @@ const AGENT_GUIDES: AgentGuide[] = [
       },
       {
         id: "oauth",
-        text: "Reload MCP servers, then complete OAuth approval in the browser when Hermes prompts you.",
+        text: t(
+          "Reload MCP servers, then complete OAuth approval in the browser when Hermes prompts you."
+        ),
         snippets: [
           {
             id: "hermes-reload",
-            label: "Inside Hermes",
+            label: t("Inside Hermes"),
             code: "/reload-mcp",
           },
         ],
       },
       {
         id: "verify",
-        text: "Test tool discovery after approval.",
+        text: t("Test tool discovery after approval."),
         snippets: [
           {
             id: "hermes-test",
-            label: "Verify",
+            label: t("Verify"),
             code: "hermes mcp test collabute",
           },
         ],
@@ -125,37 +127,37 @@ const AGENT_GUIDES: AgentGuide[] = [
     steps: [
       {
         id: "add-server",
-        text: "Add Collabute MCP server.",
+        text: t("Add Collabute MCP server."),
         snippets: [
           {
             id: "claude-add",
-            label: "Add server",
+            label: t("Add server"),
             code: "claude mcp add --transport http collabute https://api.collabute.ai/api/mcp",
           },
         ],
       },
       {
         id: "open-mcp",
-        text: "Start a Claude Code session and run the MCP menu command.",
+        text: t("Start a Claude Code session and run the MCP menu command."),
         snippets: [
           {
             id: "claude-mcp",
-            label: "Inside Claude session",
+            label: t("Inside Claude session"),
             code: "/mcp",
           },
         ],
       },
       {
         id: "oauth",
-        text: "Complete OAuth approval in browser.",
+        text: t("Complete OAuth approval in browser."),
       },
       {
         id: "verify",
-        text: "Verify the MCP server is connected.",
+        text: t("Verify the MCP server is connected."),
         snippets: [
           {
             id: "claude-list",
-            label: "Verify",
+            label: t("Verify"),
             code: "claude mcp list",
           },
         ],
@@ -169,16 +171,19 @@ const AGENT_GUIDES: AgentGuide[] = [
     steps: [
       {
         id: "settings",
-        text: "Open Cursor MCP settings and add a remote server.",
-        bullets: ["Name: collabute", "URL: https://api.collabute.ai/api/mcp"],
+        text: t("Open Cursor MCP settings and add a remote server."),
+        bullets: [
+          t("Name: {value}", { value: "collabute" }),
+          t("URL: {value}", { value: MCP_URL }),
+        ],
       },
       {
         id: "json-option",
-        text: "Or use URL-based config.",
+        text: t("Or use URL-based config."),
         snippets: [
           {
             id: "cursor-json",
-            label: "Cursor config",
+            label: t("Cursor config"),
             code: `{
   "mcpServers": {
     "collabute": {
@@ -191,7 +196,9 @@ const AGENT_GUIDES: AgentGuide[] = [
       },
       {
         id: "oauth",
-        text: "Open a Cursor chat/tooling session and approve OAuth in browser.",
+        text: t(
+          "Open a Cursor chat/tooling session and approve OAuth in browser."
+        ),
       },
     ],
   },
@@ -202,50 +209,52 @@ const AGENT_GUIDES: AgentGuide[] = [
     steps: [
       {
         id: "add-server",
-        text: "Start OpenCode MCP setup.",
+        text: t("Start OpenCode MCP setup."),
         snippets: [
           {
             id: "opencode-add",
-            label: "Start setup",
+            label: t("Start setup"),
             code: "opencode mcp add",
           },
         ],
       },
       {
         id: "answers",
-        text: "Use these values in the prompts.",
+        text: t("Use these values in the prompts."),
         bullets: [
-          "Location: Current project (or preferred scope)",
-          "Server name: collabute",
-          "Server type: Remote / HTTP",
-          "Server URL: https://api.collabute.ai/api/mcp",
-          "OAuth authentication: Yes",
-          "Pre-registered client ID: No (recommended)",
+          t("Location: {value} (or your preferred scope)", {
+            value: "Current project",
+          }),
+          t("Server name: {value}", { value: "collabute" }),
+          t("Server type: {value}", { value: "Remote / HTTP" }),
+          t("Server URL: {value}", { value: MCP_URL }),
+          t("OAuth authentication: {value}", { value: "Yes" }),
+          t("Pre-registered client ID: {value} (recommended)", { value: "No" }),
         ],
       },
       {
         id: "client-id",
-        text: "If a client ID is required, use a stable local value.",
+        text: t("If a client ID is required, use a stable local value."),
         snippets: [
           {
             id: "opencode-client-id",
-            label: "Client ID",
+            label: t("Client ID"),
             code: "opencode-collabute-local",
           },
         ],
       },
       {
         id: "verify",
-        text: "Authenticate and verify connection.",
+        text: t("Authenticate and verify connection."),
         snippets: [
           {
             id: "opencode-auth",
-            label: "Auth (if needed)",
+            label: t("Auth (if needed)"),
             code: "opencode mcp auth collabute",
           },
           {
             id: "opencode-list",
-            label: "Verify",
+            label: t("Verify"),
             code: "opencode mcp list",
           },
         ],
@@ -259,37 +268,37 @@ const AGENT_GUIDES: AgentGuide[] = [
     steps: [
       {
         id: "add-server",
-        text: "Add Collabute MCP as a remote HTTP server.",
+        text: t("Add Collabute MCP as a remote HTTP server."),
         snippets: [
           {
             id: "openclaw-add",
-            label: "Add server",
+            label: t("Add server"),
             code: "mcporter config add --transport http collabute https://api.collabute.ai/api/mcp",
           },
         ],
       },
       {
         id: "oauth",
-        text: "Run MCP OAuth login for the server.",
+        text: t("Run MCP OAuth login for the server."),
         snippets: [
           {
             id: "openclaw-login",
-            label: "OAuth login",
+            label: t("OAuth login"),
             code: "mcporter config login collabute",
           },
         ],
       },
       {
         id: "verify",
-        text: "Verify server and tool discovery.",
+        text: t("Verify server and tool discovery."),
         bullets: [
-          "Do not set manual Authorization headers for Collabute MCP.",
-          "If prompted by your client, keep transport as remote HTTP.",
+          t("Do not set manual Authorization headers for Collabute MCP."),
+          t("If prompted by your client, keep transport as remote HTTP."),
         ],
         snippets: [
           {
             id: "openclaw-verify",
-            label: "Verify",
+            label: t("Verify"),
             code: "mcporter list collabute --schema",
           },
         ],
@@ -303,26 +312,26 @@ const AGENT_GUIDES: AgentGuide[] = [
     steps: [
       {
         id: "add-server",
-        text: "Add Collabute MCP server.",
+        text: t("Add Collabute MCP server."),
         snippets: [
           {
             id: "amp-add",
-            label: "Add server",
+            label: t("Add server"),
             code: "amp mcp add collabute https://api.collabute.ai/api/mcp",
           },
         ],
       },
       {
         id: "oauth",
-        text: "Complete OAuth approval in browser when prompted.",
+        text: t("Complete OAuth approval in browser when prompted."),
       },
       {
         id: "verify",
-        text: "Verify the MCP server is connected.",
+        text: t("Verify the MCP server is connected."),
         snippets: [
           {
             id: "amp-list",
-            label: "Verify",
+            label: t("Verify"),
             code: "amp mcp list",
           },
         ],
@@ -363,10 +372,13 @@ function CommandSnippet({
             icon={isCopied ? CheckmarkCircle01Icon : Copy01Icon}
             className={cn("size-3", isCopied && "text-[var(--tone-mint)]")}
           />
-          {isCopied ? "Copied" : "Copy"}
+          {isCopied ? t("Copied") : t("Copy")}
         </Button>
       </div>
-      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-meta text-foreground">
+      <pre
+        dir="ltr"
+        className="overflow-x-auto px-3 py-2.5 font-mono text-meta text-foreground"
+      >
         <code>{snippet.code}</code>
       </pre>
       {copyError ? (
@@ -406,7 +418,7 @@ export function McpSettings() {
       console.error("[McpSettings] Failed to copy command:", error);
       setCopyError({
         key: snippet.id,
-        message: "Couldn't copy this command. Select it and copy manually.",
+        message: t("Couldn't copy this command. Select it and copy manually."),
       });
     }
   }, []);
@@ -426,7 +438,7 @@ export function McpSettings() {
       console.error("[McpSettings] Failed to copy MCP URL:", error);
       setCopyError({
         key: "mcp-url",
-        message: "Couldn't copy the MCP URL. Select it and copy manually.",
+        message: t("Couldn't copy the MCP URL. Select it and copy manually."),
       });
     }
   }, []);
@@ -442,11 +454,17 @@ export function McpSettings() {
   return (
     <div className="space-y-10">
       <SettingsSection
-        label="Server"
-        description="One address for every coding agent. Approve Collabute’s sign-in when your agent asks; personal access tokens aren’t used."
+        label={t("Server")}
+        description={t(
+          "One address for every coding agent. Approve Collabute’s sign-in when your agent asks; personal access tokens aren’t used."
+        )}
       >
         <SettingsRow
-          title={<span className="break-all font-mono text-small">{MCP_URL}</span>}
+          title={
+            <span dir="ltr" className="break-all font-mono text-small">
+              {MCP_URL}
+            </span>
+          }
           control={
             <Button
               type="button"
@@ -456,10 +474,15 @@ export function McpSettings() {
               onClick={handleCopyMcpUrl}
             >
               <HugeiconsIcon
-                icon={copiedKey === "mcp-url" ? CheckmarkCircle01Icon : Copy01Icon}
-                className={cn("size-3.5", copiedKey === "mcp-url" && "text-[var(--tone-mint)]")}
+                icon={
+                  copiedKey === "mcp-url" ? CheckmarkCircle01Icon : Copy01Icon
+                }
+                className={cn(
+                  "size-3.5",
+                  copiedKey === "mcp-url" && "text-[var(--tone-mint)]"
+                )}
               />
-              {copiedKey === "mcp-url" ? "Copied" : "Copy"}
+              {copiedKey === "mcp-url" ? t("Copied") : t("Copy")}
             </Button>
           }
         >
@@ -471,7 +494,7 @@ export function McpSettings() {
         </SettingsRow>
       </SettingsSection>
 
-      <SettingsSection label="1 · Pick your agent">
+      <SettingsSection label={t("1 · Pick your agent")}>
         <div className="grid grid-cols-2 gap-1 p-2 sm:grid-cols-3">
           {AGENT_GUIDES.map((agent) => {
             const selected = selectedAgentId === agent.id;
@@ -482,17 +505,26 @@ export function McpSettings() {
                 aria-pressed={selected}
                 onClick={() => setSelectedAgentId(agent.id)}
                 className={cn(
-                  "flex items-center gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors",
+                  "flex items-center gap-3 rounded-[14px] px-3 py-2.5 text-start transition-colors",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   selected ? "bg-lavender/[0.1]" : "hover:bg-foreground/[0.04]"
                 )}
               >
                 <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-[9px] bg-white ring-1 ring-black/5">
-                  <img src={agent.logo} alt="" className="size-6 object-contain" />
+                  <img
+                    src={agent.logo}
+                    alt=""
+                    className="size-6 object-contain"
+                  />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">{agent.name}</span>
+                <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">
+                  {agent.name}
+                </span>
                 {selected ? (
-                  <HugeiconsIcon icon={CheckmarkCircle01Icon} className="size-4 shrink-0 text-lavender" />
+                  <HugeiconsIcon
+                    icon={CheckmarkCircle01Icon}
+                    className="size-4 shrink-0 text-lavender"
+                  />
                 ) : null}
               </button>
             );
@@ -501,8 +533,10 @@ export function McpSettings() {
       </SettingsSection>
 
       <SettingsSection
-        label={`2 · Set up ${selectedAgent.name}`}
-        description="Then ask your agent for something simple, like finding a recent meeting, to check it can see your workspace."
+        label={t("2 · Set up {agent}", { agent: selectedAgent.name })}
+        description={t(
+          "Then ask your agent for something simple, like finding a recent meeting, to check it can see your workspace."
+        )}
       >
         <AnimatePresence mode="wait">
           <motion.ol
@@ -517,28 +551,40 @@ export function McpSettings() {
               <li key={step.id} className="space-y-2.5">
                 <div className="flex gap-3">
                   <span className="mt-px grid size-5 shrink-0 place-items-center rounded-full bg-lavender/15 font-mono text-caption text-lavender">
-                    {index + 1}
+                    {new Intl.NumberFormat(getIntlLocale()).format(index + 1)}
                   </span>
-                  <p className="text-[14px] leading-relaxed text-foreground">{step.text}</p>
+                  <p className="text-[14px] leading-relaxed text-foreground">
+                    {step.text}
+                  </p>
                 </div>
                 {step.bullets && step.bullets.length > 0 ? (
-                  <ul className="ml-8 space-y-1">
+                  <ul className="ms-8 space-y-1">
                     {step.bullets.map((bullet) => (
-                      <li key={bullet} className="flex gap-2 text-small text-muted-foreground">
-                        <span aria-hidden="true" className="mt-[9px] size-1 shrink-0 rounded-full bg-muted-foreground/60" />
+                      <li
+                        key={bullet}
+                        className="flex gap-2 text-small text-muted-foreground"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="mt-[9px] size-1 shrink-0 rounded-full bg-muted-foreground/60"
+                        />
                         {bullet}
                       </li>
                     ))}
                   </ul>
                 ) : null}
                 {step.snippets && step.snippets.length > 0 ? (
-                  <div className="ml-8 space-y-2">
+                  <div className="ms-8 space-y-2">
                     {step.snippets.map((snippet) => (
                       <CommandSnippet
                         key={snippet.id}
                         snippet={snippet}
                         isCopied={copiedKey === snippet.id}
-                        copyError={copyError?.key === snippet.id ? copyError.message : undefined}
+                        copyError={
+                          copyError?.key === snippet.id
+                            ? copyError.message
+                            : undefined
+                        }
                         onCopy={handleCopy}
                       />
                     ))}

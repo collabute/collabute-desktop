@@ -1,4 +1,5 @@
 import { Button } from "@renderer/components/ui/button";
+import { t } from "@renderer/lib/i18n";
 
 interface BrowserAgentBannerProps {
   action: string | null;
@@ -23,9 +24,12 @@ export function BrowserAgentBanner({
         <span className="relative inline-flex size-2 rounded-full bg-lavender" />
       </span>
       <p className="min-w-0 flex-1 truncate text-small text-foreground">
-        Collabute is working
+        {t("Collabute is working")}
         {action ? (
-          <span className="text-muted-foreground"> — {action}</span>
+          <span dir="auto" className="text-muted-foreground">
+            {" "}
+            — {action}
+          </span>
         ) : null}
       </p>
       <div className="flex shrink-0 items-center gap-1">
@@ -35,7 +39,7 @@ export function BrowserAgentBanner({
           className="rounded-full px-2.5"
           onClick={onTakeOver}
         >
-          Take over
+          {t("Take over")}
         </Button>
         <Button
           variant="outline"
@@ -43,7 +47,7 @@ export function BrowserAgentBanner({
           className="rounded-full px-2.5"
           onClick={onStop}
         >
-          Stop
+          {t("Stop")}
         </Button>
       </div>
     </div>

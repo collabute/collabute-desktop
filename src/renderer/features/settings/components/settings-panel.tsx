@@ -16,6 +16,7 @@ import { SidekickView } from "@renderer/features/sidekick";
 import { NotificationsSettings } from "./notifications-settings";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 
 type TabId =
   | "profile"
@@ -33,27 +34,27 @@ interface Tab {
 const tabs: Tab[] = [
   {
     id: "profile",
-    label: "Profile",
+    label: t("Profile"),
     icon: <HugeiconsIcon icon={User02Icon} className="h-4 w-4" />,
   },
   {
     id: "ai-behavior",
-    label: "AI Behavior",
+    label: t("AI Behavior"),
     icon: <HugeiconsIcon icon={SparklesIcon} className="h-4 w-4" />,
   },
   {
     id: "notifications",
-    label: "Notifications",
+    label: t("Notifications"),
     icon: <HugeiconsIcon icon={Notification01Icon} className="h-4 w-4" />,
   },
   {
     id: "integrations",
-    label: "Connectors",
+    label: t("Connectors"),
     icon: <HugeiconsIcon icon={Plug01Icon} className="h-4 w-4" />,
   },
   {
     id: "communication-agent",
-    label: "Sidekick",
+    label: t("Sidekick"),
     icon: <HugeiconsIcon icon={Chat01Icon} className="h-4 w-4" />,
   },
 ];
@@ -78,14 +79,17 @@ export function SettingsPanel({ user, isOpen, onClose }: SettingsPanelProps) {
       />
 
       {/* Panel */}
-      <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-sidebar border-l border-sidebar-border shadow-xl animate-fade-in">
+      <div className="fixed inset-y-0 end-0 z-50 flex w-full max-w-md flex-col bg-sidebar border-s border-sidebar-border shadow-xl animate-fade-in">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-sidebar-border px-6 py-4">
-          <h2 className="text-lg font-semibold text-foreground">Settings</h2>
+          <h2 className="text-lg font-semibold text-foreground">
+            {t("Settings")}
+          </h2>
           <Button
             variant="ghost"
             size="icon-sm"
             onClick={onClose}
+            aria-label={t("Close")}
             className="text-muted-foreground hover:text-foreground"
           >
             <HugeiconsIcon icon={Cancel01Icon} className="h-5 w-5" />

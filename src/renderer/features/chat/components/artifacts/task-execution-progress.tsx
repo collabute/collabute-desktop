@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
@@ -6,10 +7,7 @@ import {
   ChatCardRows,
   ChatSpinner,
 } from "@renderer/features/chat/components/chat-card";
-import {
-  ActionStateCard,
-  type ActionHeaderInfo,
-} from "./action-card-states";
+import { ActionStateCard, type ActionHeaderInfo } from "./action-card-states";
 
 interface TaskExecutionProgressProps {
   message: string;
@@ -24,7 +22,7 @@ interface TaskExecutionProgressProps {
 
 const DEFAULT_HEADER: ActionHeaderInfo = {
   provider: "linear",
-  verb: "Working",
+  verb: t("Working"),
   target: "Linear",
 };
 
@@ -36,7 +34,10 @@ export function TaskExecutionProgress({
   taskStatuses,
 }: TaskExecutionProgressProps) {
   const detail = progress
-    ? `${progress.current} of ${progress.total} done`
+    ? t("{current} of {total} done", {
+        current: progress.current,
+        total: progress.total,
+      })
     : undefined;
 
   return (
@@ -55,15 +56,21 @@ export function TaskExecutionProgress({
                 <ChatSpinner className="size-3.5" />
               ) : (
                 <HugeiconsIcon
-                  icon={task.status === "success" ? Tick02Icon : AlertCircleIcon}
+                  icon={
+                    task.status === "success" ? Tick02Icon : AlertCircleIcon
+                  }
                   aria-hidden="true"
                   className={cn(
                     "size-4 shrink-0",
-                    task.status === "success" ? "text-success" : "text-destructive"
+                    task.status === "success"
+                      ? "text-success"
+                      : "text-destructive"
                   )}
                 />
               )}
-              <span className="min-w-0 truncate text-foreground">{task.title}</span>
+              <span dir="auto" className="min-w-0 truncate text-foreground">
+                {task.title}
+              </span>
             </ChatCardRow>
           ))}
         </ChatCardRows>

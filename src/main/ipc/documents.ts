@@ -8,7 +8,10 @@ import { IPC_CHANNELS } from "../../shared/types";
 import type {
   DocumentUpload,
   DocumentUpdate,
+  DocumentUploadProgress,
+  SavedDocument,
 } from "../../shared/types/documents";
+import { tMain } from "../i18n";
 
 export function registerDocumentHandlers(
   registry: IpcHandlerRegistry,
@@ -75,7 +78,7 @@ export function registerDocumentHandlers(
       const doc = await api(`/${path(id)}`);
       const destination = await dialog.showSaveDialog({
         defaultPath: basename(doc.name),
-        title: "Save document",
+        title: tMain("Save document"),
       });
       if (destination.canceled || !destination.filePath) return;
       const response = await request(
@@ -93,83 +96,95 @@ export function registerDocumentHandlers(
   );
   registry.registerHandler(
     IPC_CHANNELS.DOCUMENTS_UPLOAD,
-    async (event, input: DocumentUpload) => {
-      if (
-        !(input.bytes instanceof ArrayBuffer) ||
-        input.bytes.byteLength > 10 * 1024 * 1024 ||
-        !input.name
-      )
-        throw new Error("Choose a document smaller than 10 MB.");
-      const ownerId = auth.getCurrentUser()?.id;
-      const form = new FormData();
-      form.append("file", new Blob([input.bytes]), input.name);
-      form.append("origin", input.origin === "chat" ? "chat" : "hub");
-      const payload = new Request("https://upload.invalid", {
-        method: "POST",
-        body: form,
-      });
-      const bytes = Buffer.from(await payload.arrayBuffer());
-      const upload = async (
-        forceRefresh = false
-      ): Promise<{ status: number; body: string }> => {
-        if (auth.getCurrentUser()?.id !== ownerId)
-          throw new Error("Upload cancelled because the account changed.");
-        const token = await auth.getFreshAccessToken({ forceRefresh });
-        if (!token) throw new Error("Please sign in to upload documents.");
-        return new Promise((resolve, reject) => {
-          const req = net.request({
-            method: "POST",
-            url: `${baseUrl()}/api/documents`,
-            redirect: "error",
-          });
-          req.setHeader("Authorization", `Bearer ${token}`);
-          req.setHeader("Content-Type", payload.headers.get("content-type")!);
-          const progress = setInterval(() => {
-            const state = req.getUploadProgress();
-            if (state.active && !event.sender.isDestroyed())
-              event.sender.send(IPC_CHANNELS.DOCUMENTS_PROGRESS, {
-                uploadId: input.uploadId,
-                sent: state.current,
-                total: state.total,
-              });
-          }, 150);
-          const timeout = setTimeout(() => {
-            req.abort();
-            reject(new Error("Upload timed out. Retry the document."));
-          }, 120000);
-          const cleanup = () => {
-            clearInterval(progress);
-            clearTimeout(timeout);
-          };
-          req.on("error", (error) => {
-            cleanup();
-            reject(error);
-          });
-          req.on("response", (response) => {
-            let body = "";
-            response.on("data", (chunk) => {
-              body += chunk.toString();
-            });
-            response.on("error", (error) => {
-              cleanup();
-              reject(error);
-            });
-            response.on("end", () => {
-              cleanup();
-              resolve({ status: response.statusCode, body });
-            });
-          });
-          req.end(bytes);
-        });
-      };
-      let result = await upload();
-      if (result.status === 401) result = await upload(true);
-      const data = JSON.parse(result.body || "{}");
-      if (result.status < 200 || result.status >= 300)
-        throw new Error(
-          data.message || data.error?.message || "Upload failed. Please retry."
-        );
-      return data;
-    }
+    (event, input: DocumentUpload) =>
+      uploadDocument(auth, baseUrl, input, (progress) => {
+        if (!event.sender.isDestroyed())
+          event.sender.send(IPC_CHANNELS.DOCUMENTS_PROGRESS, progress);
+      })
   );
+}
+
+/** Multipart upload to Documents. Also used to add chat-created files. */
+export async function uploadDocument(
+  auth: AuthService,
+  baseUrl: () => string,
+  input: DocumentUpload,
+  onProgress?: (progress: DocumentUploadProgress) => void
+): Promise<SavedDocument> {
+  if (
+    !(input.bytes instanceof ArrayBuffer) ||
+    input.bytes.byteLength > 10 * 1024 * 1024 ||
+    !input.name
+  )
+    throw new Error("Choose a document smaller than 10 MB.");
+  const ownerId = auth.getCurrentUser()?.id;
+  const form = new FormData();
+  form.append("file", new Blob([input.bytes]), input.name);
+  form.append("origin", input.origin === "chat" ? "chat" : "hub");
+  const payload = new Request("https://upload.invalid", {
+    method: "POST",
+    body: form,
+  });
+  const bytes = Buffer.from(await payload.arrayBuffer());
+  const upload = async (
+    forceRefresh = false
+  ): Promise<{ status: number; body: string }> => {
+    if (auth.getCurrentUser()?.id !== ownerId)
+      throw new Error("Upload cancelled because the account changed.");
+    const token = await auth.getFreshAccessToken({ forceRefresh });
+    if (!token) throw new Error("Please sign in to upload documents.");
+    return new Promise((resolve, reject) => {
+      const req = net.request({
+        method: "POST",
+        url: `${baseUrl()}/api/documents`,
+        redirect: "error",
+      });
+      req.setHeader("Authorization", `Bearer ${token}`);
+      req.setHeader("Content-Type", payload.headers.get("content-type")!);
+      const progress = setInterval(() => {
+        const state = req.getUploadProgress();
+        if (state.active)
+          onProgress?.({
+            uploadId: input.uploadId,
+            sent: state.current,
+            total: state.total,
+          });
+      }, 150);
+      const timeout = setTimeout(() => {
+        req.abort();
+        reject(new Error("Upload timed out. Retry the document."));
+      }, 120000);
+      const cleanup = () => {
+        clearInterval(progress);
+        clearTimeout(timeout);
+      };
+      req.on("error", (error) => {
+        cleanup();
+        reject(error);
+      });
+      req.on("response", (response) => {
+        let body = "";
+        response.on("data", (chunk) => {
+          body += chunk.toString();
+        });
+        response.on("error", (error) => {
+          cleanup();
+          reject(error);
+        });
+        response.on("end", () => {
+          cleanup();
+          resolve({ status: response.statusCode, body });
+        });
+      });
+      req.end(bytes);
+    });
+  };
+  let result = await upload();
+  if (result.status === 401) result = await upload(true);
+  const data = JSON.parse(result.body || "{}");
+  if (result.status < 200 || result.status >= 300)
+    throw new Error(
+      data.message || data.error?.message || "Upload failed. Please retry."
+    );
+  return data;
 }

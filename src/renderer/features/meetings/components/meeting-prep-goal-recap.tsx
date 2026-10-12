@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { Button } from "@renderer/components/ui/button";
 import { useMeetingPrepReport } from "@renderer/features/meetings/hooks/use-meeting-prep-report";
 import { cn } from "@renderer/lib/utils";
@@ -27,7 +28,7 @@ export function MeetingPrepGoalRecap({
   return (
     <section className={cn(PREP_CARD_CLASS, className)}>
       <p className="text-xs text-muted-foreground">
-        What you wanted from this meeting
+        {t("What you wanted from this meeting")}
       </p>
       <div className="mt-1 flex items-start gap-3">
         <p className="flex-1 whitespace-pre-wrap text-sm leading-6 text-foreground">
@@ -39,7 +40,7 @@ export function MeetingPrepGoalRecap({
           variant="outline"
           onClick={() => onAskOutcome(GOAL_OUTCOME_PROMPT)}
         >
-          Did I get it?
+          {t("Did I get it?")}
         </Button>
       </div>
     </section>

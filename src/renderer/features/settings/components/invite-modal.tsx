@@ -24,10 +24,17 @@ import {
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
 import { waitForBillingTier } from "@renderer/features/settings/lib/billing-upgrade";
 import { deepLinkUrl } from "@shared/deep-link";
+import { t } from "@renderer/lib/i18n";
 
 interface InviteModalProps {
   isOpen: boolean;
   onClose: () => void;
+}
+
+/** Plan names stay in Latin except "Free", which reads as a word. */
+function getPlanLabel(tier: BillingTier) {
+  const label = getBillingTierLabel(tier);
+  return label === "Free" ? t("Free") : label;
 }
 
 function getPendingInvitationCount(statuses: string[]) {
@@ -101,17 +108,23 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
         }
 
         if (result.billingError) {
-          const tierMessage = result.billingError.requiredTier
-            ? `Your workspace needs ${getBillingTierLabel(result.billingError.requiredTier)} before inviting more members.`
-            : result.billingError.message;
-          setError(`${tierMessage} Open Billing in Settings to continue.`);
+          setError(
+            result.billingError.requiredTier
+              ? t(
+                  "Your workspace needs {plan} before inviting more members. Open Billing in Settings to continue.",
+                  { plan: getPlanLabel(result.billingError.requiredTier) }
+                )
+              : t("{message} Open Billing in Settings to continue.", {
+                  message: result.billingError.message,
+                })
+          );
           return;
         }
 
-        setError(result.error ?? "Failed to send invitation");
+        setError(result.error ?? t("Failed to send invitation"));
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Failed to send invitation"
+          err instanceof Error ? err.message : t("Failed to send invitation")
         );
       }
     },
@@ -131,7 +144,9 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
       if (!syncedEntitlement) {
         setPendingInviteAfterBilling(null);
         setError(
-          "Billing updated, but your workspace limits are still syncing. Try sending the invite again in a moment."
+          t(
+            "Billing updated, but your workspace limits are still syncing. Try sending the invite again in a moment."
+          )
         );
         return;
       }
@@ -150,7 +165,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
 
       const trimmedEmail = email.trim().toLowerCase();
       if (!trimmedEmail) {
-        setError("Email is required");
+        setError(t("Email is required"));
         return;
       }
 
@@ -166,7 +181,10 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
       ) {
         if (!canManageBilling) {
           setError(
-            `Your workspace needs ${getBillingTierLabel(requiredTier)} before inviting more members. Ask your org admin to update billing.`
+            t(
+              "Your workspace needs {plan} before inviting more members. Ask your org admin to update billing.",
+              { plan: getPlanLabel(requiredTier) }
+            )
           );
           return;
         }
@@ -197,7 +215,10 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
         } catch (err) {
           setPendingInviteAfterBilling(null);
           setError(
-            userFacingBillingError(err, "We couldn't open billing. Try again.")
+            userFacingBillingError(
+              err,
+              t("We couldn't open billing. Try again.")
+            )
           );
         }
         return;
@@ -230,11 +251,12 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
       <div className="relative z-10 w-full max-w-sm mx-4 bg-background border border-border rounded-lg shadow-xl">
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <h2 className="text-sm font-semibold text-foreground">
-            Invite Teammate
+            {t("Invite Teammate")}
           </h2>
           <button
             type="button"
             onClick={onClose}
+            aria-label={t("Close")}
             className="p-1 text-muted-foreground hover:text-foreground transition-colors rounded"
           >
             <HugeiconsIcon
@@ -251,7 +273,7 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
               htmlFor="invite-email"
               className="text-xs font-medium text-muted-foreground"
             >
-              Email address
+              {t("Email address")}
             </label>
             <Input
               ref={inputRef}
@@ -265,18 +287,23 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Current plan: {getBillingTierLabel(currentTier)}. Reserved members:{" "}
-            {reservedTeamSize}
+            {t("Current plan: {plan}. Reserved members: {count}", {
+              plan: getPlanLabel(currentTier),
+              count: reservedTeamSize,
+            })}
           </p>
 
           {error && <p className="text-xs text-destructive">{error}</p>}
           {success && (
-            <p className="text-xs text-[var(--tone-mint)]">Invitation sent!</p>
+            <p className="text-xs text-[var(--tone-mint)]">
+              {t("Invitation sent!")}
+            </p>
           )}
           {pendingInviteAfterBilling && (
             <p className="text-xs text-muted-foreground">
-              Billing is updating. The invite will be sent after the plan change
-              completes.
+              {t(
+                "Billing is updating. The invite will be sent after the plan change completes."
+              )}
             </p>
           )}
 
@@ -287,23 +314,23 @@ export function InviteModal({ isOpen, onClose }: InviteModalProps) {
               onClick={onClose}
               disabled={isActionPending}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={isActionPending || !email.trim()}>
               {isActionPending ? (
                 createCheckout.isPending || createPortal.isPending ? (
-                  "Opening billing..."
+                  t("Opening billing…")
                 ) : (
-                  "Sending..."
+                  t("Sending…")
                 )
               ) : (
                 <>
                   <HugeiconsIcon
                     icon={Airplane01Icon}
                     weight="regular"
-                    className="w-3.5 h-3.5 mr-1.5"
+                    className="w-3.5 h-3.5 me-1.5"
                   />
-                  Send Invite
+                  {t("Send Invite")}
                 </>
               )}
             </Button>

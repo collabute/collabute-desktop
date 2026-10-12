@@ -1,7 +1,7 @@
-import * as React from "react"
-import { cva, type VariantProps } from "class-variance-authority"
+import * as React from "react";
+import { cva, type VariantProps } from "class-variance-authority";
 
-import { cn } from "@renderer/lib/utils"
+import { cn } from "@renderer/lib/utils";
 
 function BubbleGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -10,7 +10,7 @@ function BubbleGroup({ className, ...props }: React.ComponentProps<"div">) {
       className={cn("flex min-w-0 flex-col gap-2", className)}
       {...props}
     />
-  )
+  );
 }
 
 const bubbleFrameVariants = cva(
@@ -32,7 +32,7 @@ const bubbleFrameVariants = cva(
       width: "default",
     },
   }
-)
+);
 
 /** Surface styles live on BubbleContent directly — TW/shadcn descendant selectors are unreliable. */
 export const bubbleContentVariants = cva(
@@ -40,9 +40,9 @@ export const bubbleContentVariants = cva(
   {
     variants: {
       surface: {
-        user: "rounded-[20px] rounded-br-md bg-chat-raised px-3.5 py-2 text-[14px] leading-[22px] text-foreground",
+        user: "rounded-[20px] rounded-ee-md bg-chat-raised px-3.5 py-2 text-[14px] leading-[22px] text-foreground",
         assistant:
-          "w-full overflow-visible rounded-2xl rounded-bl-md border border-border/45 bg-muted/40 px-3.5 py-2.5 text-small leading-relaxed text-foreground [&_.chat-markdown]:min-w-0",
+          "w-full overflow-visible rounded-2xl rounded-es-md border border-border/45 bg-muted/40 px-3.5 py-2.5 text-small leading-relaxed text-foreground [&_.chat-markdown]:min-w-0",
         caption:
           "w-full overflow-visible px-0.5 pt-1 text-small leading-relaxed text-muted-foreground [&_.chat-markdown]:min-w-0",
         status:
@@ -53,15 +53,14 @@ export const bubbleContentVariants = cva(
       surface: "assistant",
     },
   }
-)
+);
 
 function Bubble({
   align = "start",
   width = "default",
   className,
   ...props
-}: React.ComponentProps<"div"> &
-  VariantProps<typeof bubbleFrameVariants>) {
+}: React.ComponentProps<"div"> & VariantProps<typeof bubbleFrameVariants>) {
   return (
     <div
       data-slot="bubble"
@@ -69,7 +68,7 @@ function Bubble({
       className={cn(bubbleFrameVariants({ align, width }), className)}
       {...props}
     />
-  )
+  );
 }
 
 function BubbleContent({
@@ -84,7 +83,7 @@ function BubbleContent({
       className={cn(bubbleContentVariants({ surface }), className)}
       {...props}
     />
-  )
+  );
 }
 
 const bubbleReactionsVariants = cva(
@@ -96,8 +95,8 @@ const bubbleReactionsVariants = cva(
         bottom: "bottom-0 translate-y-3/4",
       },
       align: {
-        start: "left-3",
-        end: "right-3",
+        start: "start-3",
+        end: "end-3",
       },
     },
     defaultVariants: {
@@ -105,7 +104,7 @@ const bubbleReactionsVariants = cva(
       align: "end",
     },
   }
-)
+);
 
 function BubbleReactions({
   side = "bottom",
@@ -113,8 +112,8 @@ function BubbleReactions({
   className,
   ...props
 }: React.ComponentProps<"div"> & {
-  align?: "start" | "end"
-  side?: "top" | "bottom"
+  align?: "start" | "end";
+  side?: "top" | "bottom";
 }) {
   return (
     <div
@@ -124,7 +123,7 @@ function BubbleReactions({
       className={cn(bubbleReactionsVariants({ side, align }), className)}
       {...props}
     />
-  )
+  );
 }
 
 export {
@@ -133,4 +132,4 @@ export {
   BubbleContent,
   BubbleReactions,
   bubbleFrameVariants,
-}
+};

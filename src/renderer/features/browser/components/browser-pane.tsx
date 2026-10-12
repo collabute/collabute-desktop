@@ -9,6 +9,7 @@ import type { IconSvgElement } from "@renderer/lib/hugeicons";
 import type { FillReviewResponse } from "@shared/types/browser";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { getBrowserApi } from "../lib/browser-api";
 import { resolveAddressInput } from "../lib/address-input";
 import { activeBrowserTab, useBrowserState } from "../hooks/use-browser-state";
@@ -26,7 +27,7 @@ import { BrowserTabStrip } from "./browser-tab-strip";
 import { BrowserUserStepBar } from "./browser-user-step-bar";
 import { FillReviewPanel } from "./fill-review-panel";
 
-/** Pane width at which the review docks on the right instead of below. */
+/** Pane width at which the review docks beside the page instead of below. */
 const SIDE_DOCK_MIN_WIDTH = 1000;
 
 function ignore(): undefined {
@@ -126,7 +127,7 @@ export function BrowserPane({ suspended = false, onClose }: BrowserPaneProps) {
   return (
     <section
       ref={paneRef}
-      aria-label="Browser"
+      aria-label={t("Browser")}
       className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-background"
     >
       <div className="shrink-0 border-b border-border/70 bg-sidebar/60">
@@ -143,19 +144,21 @@ export function BrowserPane({ suspended = false, onClose }: BrowserPaneProps) {
           <div className="flex items-center gap-1 px-1.5 pb-1.5">
             <ToolbarButton
               icon={ArrowLeft01Icon}
-              label="Back"
+              label={t("Back")}
+              mirrored
               disabled={!activeTab?.canGoBack}
               onClick={() => void api?.back(activeTabId).catch(ignore)}
             />
             <ToolbarButton
               icon={ArrowRight01Icon}
-              label="Forward"
+              label={t("Forward")}
+              mirrored
               disabled={!activeTab?.canGoForward}
               onClick={() => void api?.forward(activeTabId).catch(ignore)}
             />
             <ToolbarButton
               icon={Refresh01Icon}
-              label="Reload"
+              label={t("Reload")}
               disabled={!activeTab}
               onClick={() => void api?.reload(activeTabId).catch(ignore)}
             />
@@ -163,14 +166,14 @@ export function BrowserPane({ suspended = false, onClose }: BrowserPaneProps) {
               ref={addressRef}
               url={activeTab?.url ?? ""}
               onSubmit={openAddress}
-              className="ml-1"
+              className="ms-1"
             />
           </div>
         ) : null}
         <div
           aria-hidden="true"
           className={cn(
-            "h-px w-full origin-left bg-lavender/60 transition-opacity",
+            "h-px w-full origin-left rtl:origin-right bg-lavender/60 transition-opacity",
             activeTab?.loading ? "animate-pulse opacity-100" : "opacity-0"
           )}
         />
@@ -205,8 +208,11 @@ export function BrowserPane({ suspended = false, onClose }: BrowserPaneProps) {
           >
             {!pageVisible ? (
               <div className="absolute inset-0 grid place-items-center p-6 text-center">
-                <p className="max-w-[280px] truncate text-meta text-muted-foreground">
-                  {activeTab?.title || activeTab?.url || "Page"}
+                <p
+                  dir="auto"
+                  className="max-w-[280px] truncate text-meta text-muted-foreground"
+                >
+                  {activeTab?.title || activeTab?.url || t("Page")}
                 </p>
               </div>
             ) : null}
@@ -231,11 +237,14 @@ export function BrowserPane({ suspended = false, onClose }: BrowserPaneProps) {
 function ToolbarButton({
   icon,
   label,
+  mirrored = false,
   disabled,
   onClick,
 }: {
   icon: IconSvgElement;
   label: string;
+  /** Back/forward arrows point the other way in RTL. */
+  mirrored?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }) {
@@ -249,7 +258,11 @@ function ToolbarButton({
       onClick={onClick}
       className="rounded-full text-muted-foreground"
     >
-      <HugeiconsIcon icon={icon} size={16} />
+      <HugeiconsIcon
+        icon={icon}
+        size={16}
+        className={mirrored ? "rtl:-scale-x-100" : undefined}
+      />
     </Button>
   );
 }

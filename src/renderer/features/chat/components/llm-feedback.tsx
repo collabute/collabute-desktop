@@ -6,6 +6,7 @@ import {
   HELP_EVENTS,
 } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import { getPostHog } from "@renderer/lib/posthog";
 
@@ -208,7 +209,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
             type="button"
             onClick={() => handleRespond("up")}
             disabled={Boolean(response)}
-            aria-label="Mark response as helpful"
+            aria-label={t("Mark response as helpful")}
             aria-pressed={response === "up"}
             className={cn(
               "inline-flex h-7 w-7 items-center justify-center rounded-lg text-chat-faint transition-colors",
@@ -217,13 +218,17 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
               response && response !== "up" && "opacity-40"
             )}
           >
-            <HugeiconsIcon icon={ThumbsUpIcon} size={14} weight={response === "up" ? "fill" : "regular"} />
+            <HugeiconsIcon
+              icon={ThumbsUpIcon}
+              size={14}
+              weight={response === "up" ? "fill" : "regular"}
+            />
           </button>
           <button
             type="button"
             onClick={() => handleRespond("down")}
             disabled={Boolean(response)}
-            aria-label="Mark response as unhelpful"
+            aria-label={t("Mark response as unhelpful")}
             aria-pressed={response === "down"}
             className={cn(
               "inline-flex h-7 w-7 items-center justify-center rounded-lg text-chat-faint transition-colors",
@@ -232,26 +237,30 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
               response && response !== "down" && "opacity-40"
             )}
           >
-            <HugeiconsIcon icon={ThumbsDownIcon} size={14} weight={response === "down" ? "fill" : "regular"} />
+            <HugeiconsIcon
+              icon={ThumbsDownIcon}
+              size={14}
+              weight={response === "down" ? "fill" : "regular"}
+            />
           </button>
         </div>
       </div>
 
       {response === "up" && (
         <p className="mt-1.5 text-xs text-chat-faint">
-          Thanks for the feedback.
+          {t("Thanks for the feedback.")}
         </p>
       )}
 
       {response === "down" && !followUpSubmitted && (
         <div className="mt-2 max-w-md space-y-2 rounded-[14px] border border-border bg-card p-3 shadow-chat">
           <p className="text-small font-medium leading-5 text-foreground">
-            What went wrong?
+            {t("What went wrong?")}
           </p>
           <textarea
             value={followUpText}
             onChange={(event) => setFollowUpText(event.target.value)}
-            placeholder="Tell us more"
+            placeholder={t("Tell us more")}
             className="min-h-16 w-full resize-y rounded-lg border border-border bg-chat-inset px-2.5 py-2 text-small leading-5 text-foreground outline-none placeholder:text-chat-faint focus-visible:border-chat-border-strong focus-visible:ring-2 focus-visible:ring-accent/20"
             rows={3}
           />
@@ -261,7 +270,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
               onClick={skipFollowUp}
               className="h-[30px] rounded-lg px-3 text-small font-medium text-muted-foreground transition-colors hover:bg-chat-raised hover:text-foreground"
             >
-              Skip
+              {t("Skip")}
             </button>
             <button
               type="button"
@@ -269,7 +278,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
               disabled={!followUpText.trim()}
               className="h-[30px] rounded-lg bg-foreground px-3 text-small font-medium text-background transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Send feedback
+              {t("Send feedback")}
             </button>
           </div>
         </div>
@@ -277,7 +286,7 @@ export function LlmFeedback({ traceId, className }: LlmFeedbackProps) {
 
       {response === "down" && followUpSubmitted && (
         <p className="mt-1.5 text-xs text-chat-faint">
-          Thanks for the details.
+          {t("Thanks for the details.")}
         </p>
       )}
     </div>

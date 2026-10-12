@@ -5,6 +5,7 @@ import {
   VOICE_TRANSCRIPTION_SAMPLE_RATE,
   type VoiceTranscriptionTokenResponse,
 } from "@renderer/features/chat/voice-transcription";
+import { t } from "@renderer/lib/i18n";
 
 const LEVEL_COUNT = 46;
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 8_000;
@@ -94,40 +95,51 @@ function getVoiceErrorMessage(error: unknown): string {
       error.name === "NotAllowedError" ||
       error.name === "PermissionDeniedError"
     ) {
-      return "Microphone permission is required for voice input.";
+      return t("Microphone permission is required for voice input.");
     }
     if (error.name === "NotFoundError") {
-      return "No microphone was found.";
+      return t("No microphone was found.");
     }
   }
 
   if (error instanceof Error) {
     if (error.name === "AbortError") return "";
-    if (error.message === "AUTHENTICATION_REQUIRED" || error.message === "UNAUTHORIZED") {
-      return "Sign in again to use voice input.";
+    if (
+      error.message === "AUTHENTICATION_REQUIRED" ||
+      error.message === "UNAUTHORIZED"
+    ) {
+      return t("Sign in again to use voice input.");
     }
     if (error.message === "AUDIO_WORKLET_CSP_BLOCKED") {
-      return "Voice input was blocked by security settings. Restart the app and try again.";
+      return t(
+        "Voice input was blocked by security settings. Restart the app and try again."
+      );
     }
     if (
       error.message.includes("VOICE_TRANSCRIPTION_UNAVAILABLE") ||
       error.message.includes("temporarily unavailable")
     ) {
-      return "AI voice transcription is temporarily unavailable.";
+      return t("AI voice transcription is temporarily unavailable.");
     }
     if (
       error.message.includes("transcription stream closed") ||
       error.message.includes("WebSocket is already in CLOSING or CLOSED state")
     ) {
-      return "Voice transcription dropped before it finished. Please try again.";
+      return t(
+        "Voice transcription dropped before it finished. Please try again."
+      );
     }
     if (
       error.message.includes("Failed to fetch") ||
       error.message.includes("NetworkError") ||
       error.message.includes("LOAD_FAILED") ||
-      error.message.includes("Connection error on AI Gateway transcription stream")
+      error.message.includes(
+        "Connection error on AI Gateway transcription stream"
+      )
     ) {
-      return "The voice service rejected the transcription session. Try again.";
+      return t(
+        "The voice service rejected the transcription session. Try again."
+      );
     }
     // Surface gateway / SDK errors instead of a useless generic.
     if (error.message && error.message !== "Error") {
@@ -138,7 +150,7 @@ function getVoiceErrorMessage(error: unknown): string {
     }
   }
 
-  return "AI voice transcription could not start. Please try again.";
+  return t("AI voice transcription could not start. Please try again.");
 }
 
 async function fetchTranscriptionToken(
@@ -185,9 +197,8 @@ export function useComposerVoice() {
   const streamRef = useRef<MediaStream | null>(null);
   const graphRef = useRef<AudioCaptureGraph | null>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const audioControllerRef = useRef<ReadableStreamDefaultController<Uint8Array> | null>(
-    null
-  );
+  const audioControllerRef =
+    useRef<ReadableStreamDefaultController<Uint8Array> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const transcriptionTaskRef = useRef<Promise<string> | null>(null);
   const transcriptRef = useRef("");
@@ -335,9 +346,7 @@ export function useComposerVoice() {
       !getAudioContextConstructor() ||
       typeof AudioWorkletNode === "undefined"
     ) {
-      setError(
-        "Live AI voice input is not supported in this environment."
-      );
+      setError(t("Live AI voice input is not supported in this environment."));
       isStartingRef.current = false;
       setIsStarting(false);
       return false;
@@ -352,20 +361,23 @@ export function useComposerVoice() {
     abortControllerRef.current = abortController;
 
     try {
-      const [setup, stream, [{ createGateway }, { experimental_streamTranscribe }]] =
-        await Promise.all([
-          fetchTranscriptionToken(abortController.signal),
-          navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-              channelCount: 1,
-            },
-            video: false,
-          }),
-          Promise.all([import("@ai-sdk/gateway"), import("ai")]),
-        ]);
+      const [
+        setup,
+        stream,
+        [{ createGateway }, { experimental_streamTranscribe }],
+      ] = await Promise.all([
+        fetchTranscriptionToken(abortController.signal),
+        navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            channelCount: 1,
+          },
+          video: false,
+        }),
+        Promise.all([import("@ai-sdk/gateway"), import("ai")]),
+      ]);
 
       if (
         abortController.signal.aborted ||
@@ -506,7 +518,7 @@ export function useComposerVoice() {
     if (finalText === null) {
       abortControllerRef.current?.abort();
       setError(
-        "The final transcript took too long. Your captured draft was kept."
+        t("The final transcript took too long. Your captured draft was kept.")
       );
     }
 
@@ -534,8 +546,8 @@ export function useComposerVoice() {
     setIsSupported(
       Boolean(
         navigator.mediaDevices &&
-          getAudioContextConstructor() &&
-          typeof AudioWorkletNode !== "undefined"
+        getAudioContextConstructor() &&
+        typeof AudioWorkletNode !== "undefined"
       )
     );
     prefetchVoiceTranscriptionSdk();

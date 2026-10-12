@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -65,22 +66,27 @@ export function useDocumentDetail(id: string | null) {
   });
 }
 export function documentAvailability(document: SavedDocument) {
-  if (document.status === "failed") return "Needs attention";
-  if (document.status === "processing") return "Processing…";
-  if (document.status === "deleting") return "Deleting…";
-  return document.availableToAi ? "Available" : "Off";
+  if (document.status === "failed") return t("Needs attention");
+  if (document.status === "processing") return t("Processing…");
+  if (document.status === "deleting") return t("Deleting…");
+  return document.availableToAi ? t("Available") : t("Off");
 }
 export function validateDocument(
   file: Pick<File, "name" | "size">,
   capabilities: DocumentCapabilities
 ): string | null {
-  if (!capabilities.enabled) return "Document uploads are not available yet.";
+  if (!capabilities.enabled)
+    return t("Document uploads are not available yet.");
   const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
   if (!capabilities.extensions.includes(extension))
-    return `Supported formats: ${capabilities.extensions.join(", ")}.`;
-  if (!file.size) return "This file is empty.";
+    return t("Supported formats: {formats}.", {
+      formats: capabilities.extensions.join(", "),
+    });
+  if (!file.size) return t("This file is empty.");
   if (file.size > capabilities.maxBytes)
-    return `Choose a file smaller than ${Math.round(capabilities.maxBytes / 1024 / 1024)} MB.`;
+    return t("Choose a file smaller than {size} MB.", {
+      size: Math.round(capabilities.maxBytes / 1024 / 1024),
+    });
   return null;
 }
 export interface UploadItem {
@@ -182,7 +188,7 @@ export function useDocumentUploads() {
           error:
             error instanceof Error
               ? error.message
-              : "Upload failed. Please retry.",
+              : t("Upload failed. Please retry."),
         });
     } finally {
       unsubscribe();

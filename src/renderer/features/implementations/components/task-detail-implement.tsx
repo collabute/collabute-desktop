@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type { ReactNode } from "react";
 import { Button } from "@renderer/components/ui/button";
 import type { ExternalTask } from "@shared/types";
@@ -13,9 +14,7 @@ function ImplementSlotFrame({ children }: { children: ReactNode }) {
   return <div className="-mt-2 min-w-0">{children}</div>;
 }
 
-export function useTaskDetailImplementation(
-  task: ExternalTask | undefined
-) {
+export function useTaskDetailImplementation(task: ExternalTask | undefined) {
   const isExternal =
     task?.providerType?.toUpperCase() === "LINEAR" ||
     task?.providerType?.toUpperCase() === "JIRA";
@@ -47,7 +46,7 @@ export function TaskDetailImplementToolbarButton({
         className="text-muted-foreground"
         onClick={panel.followUpOnPr}
       >
-        Follow up
+        {t("Follow up")}
       </Button>
     );
   }
@@ -64,7 +63,7 @@ export function TaskDetailImplementToolbarButton({
       className="text-muted-foreground"
       onClick={panel.openStrip}
     >
-      {panel.latestRun ? "Implement again" : "Implement"}
+      {panel.latestRun ? t("Implement again") : t("Implement")}
     </Button>
   );
 }
@@ -162,9 +161,7 @@ export function TaskDetailImplementSlot({
                 }
               : undefined
           }
-          onCancel={
-            panel.canCancel ? () => void panel.cancelRun() : undefined
-          }
+          onCancel={panel.canCancel ? () => void panel.cancelRun() : undefined}
           onFollowUp={panel.canFollowUp ? panel.followUpOnPr : undefined}
           onRetry={
             panel.latestRun.status === "failed" && panel.canUse
@@ -191,7 +188,10 @@ export function TaskDetailImplementSlot({
           busyReview={panel.busyReview}
         />
         {panel.error ? (
-          <p role="alert" className="mt-1 text-caption leading-4 text-destructive">
+          <p
+            role="alert"
+            className="mt-1 text-caption leading-4 text-destructive"
+          >
             {panel.error}
           </p>
         ) : null}

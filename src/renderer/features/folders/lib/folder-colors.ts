@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 /**
  * The folder colors people can pick. These hex values are what the backend
  * stores, so they're IDs as much as colors: render them with
@@ -24,14 +25,14 @@ export function isValidFolderColor(hex: string): hex is FolderColor {
 
 /** Each stored color as a palette color that follows Night and Paper. */
 const FOLDER_DISPLAY: Record<FolderColor, { token: string; name: string }> = {
-  "#5B83B8": { token: "var(--speaker-4)", name: "Sky" },
-  "#5B987B": { token: "var(--speaker-2)", name: "Mint" },
-  "#8A7799": { token: "var(--speaker-1)", name: "Lavender" },
-  "#A47575": { token: "var(--speaker-5)", name: "Rose" },
-  "#A48856": { token: "var(--speaker-6)", name: "Sand" },
-  "#4B95A9": { token: "var(--speaker-8)", name: "Teal" },
-  "#997A8D": { token: "var(--speaker-7)", name: "Lilac" },
-  "#6A6C99": { token: "var(--speaker-3)", name: "Peach" },
+  "#5B83B8": { token: "var(--speaker-4)", name: t("Sky") },
+  "#5B987B": { token: "var(--speaker-2)", name: t("Mint") },
+  "#8A7799": { token: "var(--speaker-1)", name: t("Lavender") },
+  "#A47575": { token: "var(--speaker-5)", name: t("Rose") },
+  "#A48856": { token: "var(--speaker-6)", name: t("Sand") },
+  "#4B95A9": { token: "var(--speaker-8)", name: t("Teal") },
+  "#997A8D": { token: "var(--speaker-7)", name: t("Lilac") },
+  "#6A6C99": { token: "var(--speaker-3)", name: t("Peach") },
 };
 
 /** The color to draw a folder in. Unknown values are drawn as stored. */

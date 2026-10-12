@@ -1,5 +1,6 @@
 import { useCallback, type ReactNode } from "react";
 import type { RecordingState } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
@@ -24,7 +25,7 @@ export function HomeRedirectChatInput({
   recording,
   onStartRecording,
   onStopRecording,
-  placeholder = "Ask anything",
+  placeholder = t("Ask anything"),
   className,
   redirectContext,
   topContent,

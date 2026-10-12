@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { useDeleteSchedule } from "@renderer/features/schedules/hooks/use-schedule-queries";
+import { t } from "@renderer/lib/i18n";
 
 interface DeleteScheduleDialogProps {
   scheduleId: string;
@@ -55,14 +56,19 @@ export function DeleteScheduleDialog({
       onDeleted?.();
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Couldn't delete this routine"
+        error instanceof Error
+          ? error.message
+          : t("Couldn't delete this routine")
       );
     } finally {
       deletionStartedRef.current = false;
     }
   };
 
-  const displayName = scheduleName?.trim() || "Untitled routine";
+  const displayName = scheduleName?.trim() || t("Untitled routine");
+  const [bodyBefore, bodyAfter = ""] = t(
+    "{name} will stop running and its history will be removed. This can’t be undone."
+  ).split("{name}");
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -73,15 +79,17 @@ export function DeleteScheduleDialog({
           cancelButtonRef.current?.focus();
         }}
       >
-        <DialogHeader className="pr-6">
+        <DialogHeader className="pe-6">
           <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <HugeiconsIcon icon={Delete02Icon} className="h-4 w-4" />
           </div>
-          <DialogTitle>Delete routine?</DialogTitle>
+          <DialogTitle>{t("Delete routine?")}</DialogTitle>
           <DialogDescription className="leading-relaxed">
-            <span className="font-medium text-foreground">{displayName}</span>{" "}
-            will stop running and its history will be removed. This can&apos;t
-            be undone.
+            {bodyBefore}
+            <span dir="auto" className="font-medium text-foreground">
+              {displayName}
+            </span>
+            {bodyAfter}
           </DialogDescription>
         </DialogHeader>
 
@@ -99,7 +107,7 @@ export function DeleteScheduleDialog({
             onClick={() => onOpenChange(false)}
             disabled={deleteSchedule.isPending}
           >
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             type="button"
@@ -108,7 +116,7 @@ export function DeleteScheduleDialog({
             disabled={deleteSchedule.isPending}
             aria-busy={deleteSchedule.isPending}
           >
-            {deleteSchedule.isPending ? "Deleting…" : "Delete routine"}
+            {deleteSchedule.isPending ? t("Deleting…") : t("Delete routine")}
           </Button>
         </DialogFooter>
       </DialogContent>

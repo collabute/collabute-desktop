@@ -19,6 +19,7 @@ import { useCreateSchedule } from "../hooks/use-schedule-queries";
 import { buildFollowUpRunAt } from "../lib/routines";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { SCHEDULE_EVENTS } from "@renderer/lib/analytics/events";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 interface ScheduleCreateViewProps {
   onCreated: (scheduleId: string) => void;
@@ -35,12 +36,24 @@ type CadencePreset =
 const CONTROL_RADIUS = "rounded-[8px]";
 
 const CADENCE_PRESETS: Array<{ id: CadencePreset; label: string }> = [
-  { id: "weekday-morning", label: "Weekday mornings" },
-  { id: "monday", label: "Mondays 9:00" },
-  { id: "friday", label: "Fridays 4:00" },
-  { id: "once-3d", label: "Once in 3 days" },
-  { id: "custom", label: "Custom" },
+  { id: "weekday-morning", label: t("Weekday mornings") },
+  { id: "monday", label: t("Mondays 9:00") },
+  { id: "friday", label: t("Fridays 4:00") },
+  { id: "once-3d", label: t("Once in 3 days") },
+  { id: "custom", label: t("Custom") },
 ];
+
+/** Monday-first weekday options; values are cron day numbers (0 = Sunday). */
+const WEEKDAY_OPTIONS: Array<{ value: string; label: string }> = [
+  1, 2, 3, 4, 5, 6, 0,
+].map((day) => ({
+  value: String(day),
+  // 2023-01-01 was a Sunday; noon UTC keeps the day stable in every timezone.
+  label: new Intl.DateTimeFormat(getIntlLocale(), {
+    weekday: "long",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2023, 0, 1 + day, 12))),
+}));
 
 function buildSpec(
   preset: CadencePreset,
@@ -107,11 +120,11 @@ export function ScheduleCreateView({
     const trimmedName = name.trim();
     const trimmedPrompt = prompt.trim();
     if (!trimmedName) {
-      setError("Give this routine a name.");
+      setError(t("Give this routine a name."));
       return;
     }
     if (!trimmedPrompt) {
-      setError("Say what it should produce.");
+      setError(t("Say what it should produce."));
       return;
     }
 
@@ -135,18 +148,27 @@ export function ScheduleCreateView({
       });
       onCreated(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save this routine");
+      setError(
+        err instanceof Error ? err.message : t("Couldn't save this routine")
+      );
     }
   };
 
   return (
     <div className="flex h-full flex-col bg-background">
       <div className="flex-1 overflow-y-auto">
-        <form className={PAGE_CONTENT_CLASS} onSubmit={(event) => void handleSubmit(event)}>
+        <form
+          className={PAGE_CONTENT_CLASS}
+          onSubmit={(event) => void handleSubmit(event)}
+        >
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold text-foreground">New routine</h1>
+            <h1 className="text-lg font-semibold text-foreground">
+              {t("New routine")}
+            </h1>
             <p className="text-sm text-muted-foreground">
-              Name it, say what it should produce, then pick when it runs.
+              {t(
+                "Name it, say what it should produce, then pick when it runs."
+              )}
             </p>
           </div>
 
@@ -155,13 +177,13 @@ export function ScheduleCreateView({
           <div className="space-y-8">
             <label className="flex flex-col gap-4" htmlFor="recipe-name">
               <span className="text-xs font-medium text-muted-foreground">
-                Name
+                {t("Name")}
               </span>
               <Input
                 id="recipe-name"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="Monday brief"
+                placeholder={t("Monday brief")}
                 maxLength={200}
                 autoComplete="off"
                 spellCheck={false}
@@ -171,17 +193,22 @@ export function ScheduleCreateView({
 
             <label className="flex flex-col gap-4" htmlFor="recipe-output">
               <span className="text-xs font-medium text-muted-foreground">
-                What should it produce
+                {t("What should it produce")}
               </span>
               <Textarea
                 id="recipe-output"
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
-                placeholder="A short brief of this week’s meetings, open tasks, and blockers."
+                placeholder={t(
+                  "A short brief of this week’s meetings, open tasks, and blockers."
+                )}
                 className={cn(CONTROL_RADIUS, "min-h-[120px] text-sm")}
                 maxLength={8000}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                  if (
+                    event.key === "Enter" &&
+                    (event.metaKey || event.ctrlKey)
+                  ) {
                     event.currentTarget.form?.requestSubmit();
                   }
                 }}
@@ -191,7 +218,7 @@ export function ScheduleCreateView({
             <fieldset className="flex flex-col gap-4">
               <legend className="contents">
                 <span className="text-xs font-medium text-muted-foreground">
-                  When
+                  {t("When")}
                 </span>
               </legend>
               <div className="flex flex-wrap gap-1.5">
@@ -214,9 +241,12 @@ export function ScheduleCreateView({
               </div>
               {preset === "custom" ? (
                 <div className="grid grid-cols-2 gap-5">
-                  <label className="flex min-w-0 flex-col gap-4" htmlFor="recipe-day">
+                  <label
+                    className="flex min-w-0 flex-col gap-4"
+                    htmlFor="recipe-day"
+                  >
                     <span className="text-xs font-medium text-muted-foreground">
-                      Day
+                      {t("Day")}
                     </span>
                     <Select
                       value={customWeekday}
@@ -224,24 +254,25 @@ export function ScheduleCreateView({
                     >
                       <SelectTrigger
                         id="recipe-day"
-                        className={cn(CONTROL_RADIUS, "min-w-0 pr-3")}
+                        className={cn(CONTROL_RADIUS, "min-w-0 pe-3")}
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="1">Monday</SelectItem>
-                        <SelectItem value="2">Tuesday</SelectItem>
-                        <SelectItem value="3">Wednesday</SelectItem>
-                        <SelectItem value="4">Thursday</SelectItem>
-                        <SelectItem value="5">Friday</SelectItem>
-                        <SelectItem value="6">Saturday</SelectItem>
-                        <SelectItem value="0">Sunday</SelectItem>
+                        {WEEKDAY_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </label>
-                  <label className="flex min-w-0 flex-col gap-4" htmlFor="recipe-time">
+                  <label
+                    className="flex min-w-0 flex-col gap-4"
+                    htmlFor="recipe-time"
+                  >
                     <span className="text-xs font-medium text-muted-foreground">
-                      Time
+                      {t("Time")}
                     </span>
                     <TimePicker
                       id="recipe-time"
@@ -262,9 +293,9 @@ export function ScheduleCreateView({
                 className="mt-0.5 size-4 shrink-0 rounded-[4px] accent-primary"
               />
               <span>
-                I’ll review each brief
+                {t("I’ll review each brief")}
                 <span className="mt-1.5 block text-caption text-muted-foreground">
-                  Uncheck to let it land quietly in Inbox.
+                  {t("Uncheck to let it land quietly in Inbox.")}
                 </span>
               </span>
             </label>
@@ -278,14 +309,14 @@ export function ScheduleCreateView({
               disabled={create.isPending}
               className={CONTROL_RADIUS}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               type="submit"
               disabled={create.isPending}
               className={CONTROL_RADIUS}
             >
-              {create.isPending ? "Saving…" : "Save routine"}
+              {create.isPending ? t("Saving…") : t("Save routine")}
             </Button>
           </div>
         </form>

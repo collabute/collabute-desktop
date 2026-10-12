@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Add01Icon,
@@ -95,9 +96,9 @@ export function AccountSwitcher({
   return (
     <div
       ref={dropdownRef}
-      className="absolute bottom-full left-0 right-0 z-50 mb-2 overflow-hidden rounded-lg border border-border bg-popover shadow-xl text-small"
+      className="absolute bottom-full start-0 end-0 z-50 mb-2 overflow-hidden rounded-lg border border-border bg-popover shadow-xl text-small"
       role="menu"
-      aria-label="Accounts"
+      aria-label={t("Accounts")}
     >
       <div className="max-h-72 overflow-y-auto p-1.5">
         {visibleAccounts.map((account) => {
@@ -108,6 +109,9 @@ export function AccountSwitcher({
               type="button"
               role="menuitemradio"
               aria-checked={isActive}
+              // Identity rows (avatar, name, email) keep left-to-right order,
+              // matching how names and addresses are written.
+              dir="ltr"
               disabled={!isActive && switchDisabled}
               onClick={() => {
                 if (isActive) {
@@ -118,7 +122,7 @@ export function AccountSwitcher({
                 onClose();
               }}
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left sidebar-row-hover",
+                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start sidebar-row-hover",
                 isActive && "sidebar-glass-active",
                 !isActive && switchDisabled && "cursor-not-allowed opacity-50"
               )}
@@ -131,10 +135,16 @@ export function AccountSwitcher({
                 fallbackClassName="bg-gradient-to-br from-primary to-accent text-primary-foreground text-micro"
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-foreground">
+                <span
+                  dir="auto"
+                  className="block truncate font-medium text-foreground"
+                >
                   {account.name || account.email}
                 </span>
-                <span className="block truncate text-caption text-muted-foreground">
+                <span
+                  dir="auto"
+                  className="block truncate text-caption text-muted-foreground"
+                >
                   {account.organizationName || account.email}
                 </span>
               </span>
@@ -160,7 +170,7 @@ export function AccountSwitcher({
       <div className="p-1.5">
         <MenuItem
           icon={Add01Icon}
-          label="Add account"
+          label={t("Add account")}
           disabled={!canAddAccount || switchDisabled}
           onClick={() => {
             if (!canAddAccount || switchDisabled) return;
@@ -170,7 +180,7 @@ export function AccountSwitcher({
         />
         <MenuItem
           icon={Setting07Icon}
-          label="Settings"
+          label={t("Settings")}
           onClick={() => {
             onSettingsClick();
             onClose();
@@ -183,7 +193,7 @@ export function AccountSwitcher({
       <div className="p-1.5">
         <MenuItem
           icon={Logout03Icon}
-          label="Sign out this account"
+          label={t("Sign out this account")}
           variant="danger"
           onClick={() => {
             onLogout();
@@ -222,7 +232,7 @@ function MenuItem({
       )}
     >
       <HugeiconsIcon icon={icon} className="h-3.5 w-3.5" />
-      <span className="flex-1 text-left">{label}</span>
+      <span className="flex-1 text-start">{label}</span>
     </button>
   );
 }

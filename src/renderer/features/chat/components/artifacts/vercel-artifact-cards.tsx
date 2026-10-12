@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import type { ReactNode } from "react";
 import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -27,7 +28,9 @@ import {
 } from "@renderer/features/chat/components/chat-card";
 import { ActionCardHeader } from "./action-card-states";
 
-function formatRelativeTime(dateLike: string | null | undefined): string | null {
+function formatRelativeTime(
+  dateLike: string | null | undefined
+): string | null {
   if (!dateLike) return null;
   const date = new Date(dateLike);
   if (Number.isNaN(date.getTime())) return null;
@@ -35,11 +38,11 @@ function formatRelativeTime(dateLike: string | null | undefined): string | null 
   const diffMins = Math.floor(diffMs / 60000);
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
-  if (diffMins < 1) return "just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return date.toLocaleDateString();
+  if (diffMins < 1) return t("just now");
+  if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+  if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+  if (diffDays < 7) return t("{count}d ago", { count: diffDays });
+  return date.toLocaleDateString(getIntlLocale());
 }
 
 function normalizeUrl(url: string): string {
@@ -55,7 +58,8 @@ type DeployTone = "success" | "danger" | "pending";
 
 function deployTone(state: string | null | undefined): DeployTone {
   const normalized = (state ?? "").toLowerCase();
-  if (normalized.includes("ready") || normalized.includes("success")) return "success";
+  if (normalized.includes("ready") || normalized.includes("success"))
+    return "success";
   if (
     normalized.includes("error") ||
     normalized.includes("fail") ||
@@ -84,7 +88,10 @@ function VercelCard({
 }) {
   return (
     <ChatCard state={state}>
-      <ActionCardHeader header={{ provider: "vercel", verb, target }} status={status} />
+      <ActionCardHeader
+        header={{ provider: "vercel", verb, target }}
+        status={status}
+      />
       <ChatCardBody>{children}</ChatCardBody>
       {footer ? <ChatCardFooter>{footer}</ChatCardFooter> : null}
     </ChatCard>
@@ -96,7 +103,7 @@ function ErrorBlock({ verb, message }: { verb: string; message: string }) {
     <VercelCard
       verb={verb}
       state="failed"
-      status={<StatusPill tone="danger">Failed</StatusPill>}
+      status={<StatusPill tone="danger">{t("Failed")}</StatusPill>}
     >
       <ChatCardNotice tone="danger" role="alert" className="mt-0">
         {message}
@@ -121,7 +128,7 @@ export function VercelProjectSelectionCard({
       : null;
     return (
       <VercelCard
-        verb="Project"
+        verb={t("Project")}
         status={
           project.framework ? (
             <StatusPill tone="neutral">{project.framework}</StatusPill>
@@ -129,7 +136,9 @@ export function VercelProjectSelectionCard({
         }
         footer={
           deploymentUrl ? (
-            <ChatCardLink href={deploymentUrl}>Open latest deployment</ChatCardLink>
+            <ChatCardLink href={deploymentUrl}>
+              {t("Open latest deployment")}
+            </ChatCardLink>
           ) : null
         }
       >
@@ -157,11 +166,17 @@ export function VercelProjectSelectionCard({
 
   return (
     <VercelCard
-      verb={data.selectionKind === "team" ? "Teams" : "Projects"}
-      status={items.length > 0 ? <StatusPill tone="neutral">{items.length}</StatusPill> : null}
+      verb={data.selectionKind === "team" ? t("Teams") : t("Projects")}
+      status={
+        items.length > 0 ? (
+          <StatusPill tone="neutral">{items.length}</StatusPill>
+        ) : null
+      }
     >
       {items.length === 0 ? (
-        <p className="text-small leading-5 text-muted-foreground">No results found.</p>
+        <p className="text-small leading-5 text-muted-foreground">
+          {t("No results found.")}
+        </p>
       ) : (
         <ChatCardRows className="-mt-0.5 mb-[-14px] border-t-0">
           {items.slice(0, 8).map((name, index) => (
@@ -182,14 +197,15 @@ export function VercelDeploymentStatusCard({
 }: {
   data: VercelDeploymentStatusArtifactData;
 }) {
-  if (data.error) return <ErrorBlock verb="Deployment" message={data.error} />;
+  if (data.error)
+    return <ErrorBlock verb={t("Deployment")} message={data.error} />;
 
   const deployment = data.deployment ?? data.latestDeployment ?? null;
   if (!deployment) {
     return (
-      <VercelCard verb="Deployment">
+      <VercelCard verb={t("Deployment")}>
         <p className="text-small leading-5 text-muted-foreground">
-          No deployment details available.
+          {t("No deployment details available.")}
         </p>
       </VercelCard>
     );
@@ -209,21 +225,33 @@ export function VercelDeploymentStatusCard({
 
   return (
     <VercelCard
-      verb="Deployment"
+      verb={t("Deployment")}
       state={tone === "danger" ? "failed" : "idle"}
       status={
         <StatusPill
-          tone={tone === "success" ? "success" : tone === "danger" ? "danger" : "running"}
+          tone={
+            tone === "success"
+              ? "success"
+              : tone === "danger"
+                ? "danger"
+                : "running"
+          }
         >
           {stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1)}
         </StatusPill>
       }
-      footer={url ? <ChatCardLink href={url}>Open deployment</ChatCardLink> : null}
+      footer={
+        url ? (
+          <ChatCardLink href={url}>{t("Open deployment")}</ChatCardLink>
+        ) : null
+      }
     >
       <ChatCardTitle>
-        {hostLabel(deployment.url)?.split(".")[0] ?? "Deployment"}
+        {hostLabel(deployment.url)?.split(".")[0] ?? t("Deployment")}
       </ChatCardTitle>
-      {meta.length > 0 ? <ChatCardMeta className="mt-0.5">{meta.join(" · ")}</ChatCardMeta> : null}
+      {meta.length > 0 ? (
+        <ChatCardMeta className="mt-0.5">{meta.join(" · ")}</ChatCardMeta>
+      ) : null}
       {recent.length > 1 ? (
         <ChatCardRows className="mb-[-14px]">
           {recent.map((item, index) => {
@@ -240,7 +268,9 @@ export function VercelDeploymentStatusCard({
                   )}
                 />
                 <span className="min-w-0 flex-1 truncate text-foreground">
-                  {hostLabel(item.url)?.split(".")[0] ?? item.id?.slice(0, 8) ?? "unknown"}
+                  {hostLabel(item.url)?.split(".")[0] ??
+                    item.id?.slice(0, 8) ??
+                    "unknown"}
                 </span>
                 <span className="shrink-0 text-xs text-chat-faint">
                   {(item.state ?? "unknown").toLowerCase()}
@@ -261,7 +291,8 @@ export function VercelBuildLogSummaryCard({
 }: {
   data: VercelBuildLogSummaryArtifactData;
 }) {
-  if (data.error) return <ErrorBlock verb="Build logs" message={data.error} />;
+  if (data.error)
+    return <ErrorBlock verb={t("Build logs")} message={data.error} />;
 
   const rootCauses = Array.isArray(data.rootCauses) ? data.rootCauses : [];
   const likelyFixes = Array.isArray(data.likelyFixes) ? data.likelyFixes : [];
@@ -270,23 +301,31 @@ export function VercelBuildLogSummaryCard({
 
   return (
     <VercelCard
-      verb="Build logs"
+      verb={t("Build logs")}
       target={data.idOrUrl ? `Vercel · #${data.idOrUrl.slice(0, 8)}` : "Vercel"}
       state={failed ? "failed" : "idle"}
       status={
         failed ? (
-          <StatusPill tone="danger">{data.totalLines} errors</StatusPill>
+          <StatusPill tone="danger">
+            {t("{count} errors", { count: data.totalLines })}
+          </StatusPill>
         ) : (
-          <StatusPill tone="success">Passed</StatusPill>
+          <StatusPill tone="success">{t("Passed")}</StatusPill>
         )
       }
     >
       <ChatCardTitle>
-        {failed ? `${data.totalLines} errors found during build` : "Build completed"}
+        {failed
+          ? t("{count} errors found during build", { count: data.totalLines })
+          : t("Build completed")}
       </ChatCardTitle>
       {failed ? (
         <ChatCardRows
-          className={likelyFixes.length > 0 || sampleLogs.length > 0 ? undefined : "mb-[-14px]"}
+          className={
+            likelyFixes.length > 0 || sampleLogs.length > 0
+              ? undefined
+              : "mb-[-14px]"
+          }
         >
           {rootCauses.slice(0, 4).map((cause, index) => (
             <ChatCardRow key={`cause-${index}`}>
@@ -295,7 +334,9 @@ export function VercelBuildLogSummaryCard({
                 aria-hidden="true"
                 className="size-4 shrink-0 text-destructive"
               />
-              <span className="min-w-0 flex-1 truncate text-foreground">{cause.label}</span>
+              <span className="min-w-0 flex-1 truncate text-foreground">
+                {cause.label}
+              </span>
               <span className="shrink-0 text-xs tabular-nums text-chat-faint">
                 ×{cause.count}
               </span>
@@ -305,14 +346,21 @@ export function VercelBuildLogSummaryCard({
       ) : null}
       {likelyFixes.length > 0 ? (
         <ChatCardNotice tone="info">
-          <span className="font-medium text-foreground">Likely fix: </span>
+          <span className="font-medium text-foreground">
+            {t("Likely fix:")}{" "}
+          </span>
           {likelyFixes[0]}
         </ChatCardNotice>
       ) : null}
       {sampleLogs.length > 0 ? (
-        <pre className="mt-3 overflow-x-auto rounded-[10px] border border-border bg-chat-inset px-3 py-2 font-mono text-xs leading-5 text-muted-foreground">
+        <pre
+          dir="ltr"
+          className="mt-3 overflow-x-auto rounded-[10px] border border-border bg-chat-inset px-3 py-2 font-mono text-xs leading-5 text-muted-foreground"
+        >
           {sampleLogs.slice(0, 2).join("\n")}
-          {sampleLogs.length > 2 ? `\n… ${data.totalLines - 2} more lines` : ""}
+          {sampleLogs.length > 2
+            ? `\n… ${t("{count} more lines", { count: data.totalLines - 2 })}`
+            : ""}
         </pre>
       ) : null}
     </VercelCard>
@@ -326,7 +374,8 @@ export function VercelRuntimeIncidentSummaryCard({
 }: {
   data: VercelRuntimeIncidentSummaryArtifactData;
 }) {
-  if (data.error) return <ErrorBlock verb="Runtime incidents" message={data.error} />;
+  if (data.error)
+    return <ErrorBlock verb={t("Runtime incidents")} message={data.error} />;
 
   const incidents = Array.isArray(data.incidents) ? data.incidents : [];
   const hasIncidents = incidents.length > 0 && data.incidentCount > 0;
@@ -340,24 +389,30 @@ export function VercelRuntimeIncidentSummaryCard({
 
   return (
     <VercelCard
-      verb="Runtime incidents"
-      target="Last 24h"
+      verb={t("Runtime incidents")}
+      target={t("Last 24h")}
       state={hasIncidents ? "failed" : "idle"}
       status={
         hasIncidents ? (
-          <StatusPill tone="danger">{data.incidentCount} active</StatusPill>
+          <StatusPill tone="danger">
+            {t("{count} active", { count: data.incidentCount })}
+          </StatusPill>
         ) : (
-          <StatusPill tone="success">All clear</StatusPill>
+          <StatusPill tone="success">{t("All clear")}</StatusPill>
         )
       }
     >
       <ChatCardTitle>
         {hasIncidents
-          ? `${data.incidentCount} active incident${data.incidentCount === 1 ? "" : "s"}`
-          : "No active incidents"}
+          ? data.incidentCount === 1
+            ? t("1 active incident")
+            : t("{count} active incidents", { count: data.incidentCount })
+          : t("No active incidents")}
       </ChatCardTitle>
       {hasIncidents ? (
-        <ChatCardRows className={filterChips.length > 0 ? undefined : "mb-[-14px]"}>
+        <ChatCardRows
+          className={filterChips.length > 0 ? undefined : "mb-[-14px]"}
+        >
           {incidents.slice(0, 4).map((incident, index) => (
             <ChatCardRow key={`incident-${index}`} className="items-start">
               <span
@@ -368,10 +423,14 @@ export function VercelRuntimeIncidentSummaryCard({
                 )}
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-foreground">{incident.sampleMessage}</span>
+                <span className="block truncate text-foreground">
+                  {incident.sampleMessage}
+                </span>
                 <span className="block text-xs leading-4 text-chat-faint">
                   {[
-                    `${incident.count} occurrence${incident.count === 1 ? "" : "s"}`,
+                    incident.count === 1
+                      ? t("1 occurrence")
+                      : t("{count} occurrences", { count: incident.count }),
                     incident.statusCode ? `HTTP ${incident.statusCode}` : null,
                     incident.level,
                   ]
@@ -388,7 +447,9 @@ export function VercelRuntimeIncidentSummaryCard({
           ))}
         </ChatCardRows>
       ) : (
-        <ChatCardDescription>No incident patterns detected.</ChatCardDescription>
+        <ChatCardDescription>
+          {t("No incident patterns detected.")}
+        </ChatCardDescription>
       )}
       {filterChips.length > 0 ? (
         <PropList>
@@ -410,17 +471,22 @@ export function VercelBillingSummaryCard({
 }: {
   data: VercelBillingSummaryArtifactData;
 }) {
-  if (data.error) return <ErrorBlock verb="Usage and cost" message={data.error} />;
+  if (data.error)
+    return <ErrorBlock verb={t("Usage and cost")} message={data.error} />;
 
   const daily = Array.isArray(data.dailyTrend) ? data.dailyTrend : [];
   const maxDaily = Math.max(1, ...daily.map((entry) => entry.amount || 0));
   const topServices = Array.isArray(data.topServices) ? data.topServices : [];
-  const gaps = Array.isArray(data.optimizationGaps) ? data.optimizationGaps : [];
-  const range = `${new Date(data.from).toLocaleDateString()} – ${new Date(data.to).toLocaleDateString()}`;
+  const gaps = Array.isArray(data.optimizationGaps)
+    ? data.optimizationGaps
+    : [];
+  const range = `${new Date(data.from).toLocaleDateString(getIntlLocale())} – ${new Date(data.to).toLocaleDateString(getIntlLocale())}`;
 
   return (
-    <VercelCard verb="Usage and cost" target={range}>
-      <p className="text-xs leading-4 text-chat-faint">Current estimated cost</p>
+    <VercelCard verb={t("Usage and cost")} target={range}>
+      <p className="text-xs leading-4 text-chat-faint">
+        {t("Current estimated cost")}
+      </p>
       <p className="mt-0.5 text-2xl font-semibold tabular-nums tracking-tight text-foreground">
         {data.totalCost.currency} {data.totalCost.amount.toFixed(2)}
       </p>
@@ -429,7 +495,9 @@ export function VercelBillingSummaryCard({
           {topServices.slice(0, 3).map((service, index) => (
             <li key={`svc-${index}`}>
               <div className="mb-1 flex justify-between gap-3 text-xs leading-4">
-                <span className="truncate text-muted-foreground">{service.name}</span>
+                <span className="truncate text-muted-foreground">
+                  {service.name}
+                </span>
                 <span className="shrink-0 tabular-nums text-chat-faint">
                   {service.amount.toFixed(2)}
                 </span>
@@ -453,6 +521,7 @@ export function VercelBillingSummaryCard({
             Daily trend (last {Math.min(daily.length, 14)}d)
           </p>
           <div
+            dir="ltr"
             className="mt-1.5 flex h-11 items-end gap-1 rounded-lg border border-border bg-chat-inset px-2 py-1.5"
             aria-hidden="true"
           >
@@ -473,7 +542,7 @@ export function VercelBillingSummaryCard({
         <ChatCardNotice key={`gap-${index}`} tone="warning">
           <p className="font-medium">
             {gap.title}
-            <span className="ml-1.5 font-normal text-warning">
+            <span className="ms-1.5 font-normal text-warning">
               save ~${gap.impactUsd.toFixed(0)}
             </span>
           </p>

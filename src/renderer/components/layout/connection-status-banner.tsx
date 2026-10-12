@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 
 type ConnectionStatusBannerProps = {
   isOnline: boolean;
@@ -29,8 +30,8 @@ export function ConnectionStatusBanner({
 
   const isVisible = !isOnline || showReconnected;
   const message = isOnline
-    ? "Back online"
-    : "Connection interrupted. Reconnecting…";
+    ? t("Back online")
+    : t("Connection interrupted. Reconnecting…");
 
   if (!isVisible) {
     return null;
@@ -38,7 +39,7 @@ export function ConnectionStatusBanner({
 
   return (
     <div
-      className="fixed top-0 left-0 right-0 z-50 flex justify-center px-4"
+      className="fixed top-0 inset-x-0 z-50 flex justify-center px-4"
       aria-live="polite"
     >
       <div

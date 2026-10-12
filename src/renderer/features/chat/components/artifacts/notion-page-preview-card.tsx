@@ -1,5 +1,9 @@
+import { t } from "@renderer/lib/i18n";
 import { useState, useRef } from "react";
-import type { NotionPagePreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import type {
+  NotionPagePreviewArtifactData,
+  ConnectPromptArtifactData,
+} from "@renderer/features/chat/components/types";
 import { connectPromptFromProvider } from "@renderer/features/chat/lib/connect-prompt-continue";
 import { TaskExecutionProgress } from "./task-execution-progress";
 import { ConnectPromptCard } from "./connect-prompt-card";
@@ -36,12 +40,17 @@ function targetLabel(data: NotionPagePreviewArtifactData): string | null {
   const page = data.page;
   if (!page) return null;
   if (data.action === "create" || page.parent) {
-    const kind = page.parent?.kind === "data_source" ? "database" : "page";
+    const isDatabase = page.parent?.kind === "data_source";
     const parentName = page.parent?.name ?? page.parent?.id;
-    return parentName ? `In ${kind} “${parentName}”` : `In a Notion ${kind}`;
+    if (parentName) {
+      return isDatabase
+        ? t("In database “{name}”", { name: parentName })
+        : t("In page “{name}”", { name: parentName });
+    }
+    return isDatabase ? t("In a Notion database") : t("In a Notion page");
   }
   const target = page.pageTitle ?? page.pageId;
-  return target ? `Page: ${target}` : null;
+  return target ? t("Page: {title}", { title: target }) : null;
 }
 
 export function NotionPagePreviewCard({
@@ -65,10 +74,10 @@ export function NotionPagePreviewCard({
     try {
       const res = await onConfirm(data.pendingId, true);
       if (!res.success) {
-        setLocalError(res.error ?? "Failed to write to Notion");
+        setLocalError(res.error ?? t("Failed to write to Notion"));
       }
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "Unknown error");
+      setLocalError(err instanceof Error ? err.message : t("Unknown error"));
     }
   };
 
@@ -77,7 +86,7 @@ export function NotionPagePreviewCard({
     try {
       await onConfirm(data.pendingId, false);
     } catch {
-      setLocalError("Failed to cancel Notion action");
+      setLocalError(t("Failed to cancel Notion action"));
     }
   };
 
@@ -86,19 +95,16 @@ export function NotionPagePreviewCard({
   handleConfirmRef.current = handleConfirm;
   handleCancelRef.current = handleCancel;
 
-
-
-
   const header: ActionHeaderInfo = {
     provider: "notion",
     verb:
       data.action === "append"
-        ? "Append to page"
+        ? t("Append to page")
         : data.action === "update_properties"
-          ? "Update properties"
+          ? t("Update properties")
           : data.page?.parent?.kind === "data_source"
-            ? "Add row"
-            : "Create page",
+            ? t("Add row")
+            : t("Create page"),
     target: "Notion",
   };
 
@@ -142,15 +148,17 @@ export function NotionPagePreviewCard({
       <TaskExecutionProgress
         header={header}
         title={data.page?.title}
-        message="Writing to Notion..."
+        message={t("Writing to Notion…")}
       />
     );
   }
 
   if (state === "done") {
-    const written = result as
-      | { url?: string; title?: string; error?: string }
-      | null;
+    const written = result as {
+      url?: string;
+      title?: string;
+      error?: string;
+    } | null;
     if (written?.error) {
       return (
         <ActionStateCard
@@ -165,16 +173,20 @@ export function NotionPagePreviewCard({
       <ActionStateCard
         header={header}
         state="succeeded"
-        title={written?.title ?? data.page?.title ?? "Notion page updated"}
+        title={written?.title ?? data.page?.title ?? t("Notion page updated")}
         message={
           data.action === "create"
-            ? "Created in Notion"
+            ? t("Created in Notion")
             : data.action === "append"
-              ? "Content appended in Notion"
-              : "Properties updated in Notion"
+              ? t("Content appended in Notion")
+              : t("Properties updated in Notion")
         }
         actions={
-          written?.url ? <ChatCardLink href={written.url}>Open in Notion</ChatCardLink> : null
+          written?.url ? (
+            <ChatCardLink href={written.url}>
+              {t("Open in Notion")}
+            </ChatCardLink>
+          ) : null
         }
       />
     );
@@ -186,7 +198,7 @@ export function NotionPagePreviewCard({
         header={header}
         state="cancelled"
         title={data.page?.title}
-        message="Notion action cancelled."
+        message={t("Notion action cancelled.")}
       />
     );
   }
@@ -204,15 +216,15 @@ export function NotionPagePreviewCard({
     <ApprovalCard
       header={header}
       pendingId={data.pendingId}
-      title={page?.title ?? "Untitled page"}
+      title={page?.title ?? t("Untitled page")}
       description={target ?? undefined}
       error={error}
       approveLabel={
         data.action === "create"
-          ? "Create page"
+          ? t("Create page")
           : data.action === "append"
-            ? "Append"
-            : "Update"
+            ? t("Append")
+            : t("Update")
       }
       approveDisabled={state !== "pending"}
       busy={state !== "pending"}
@@ -220,7 +232,10 @@ export function NotionPagePreviewCard({
       onCancel={() => void handleCancel()}
     >
       {truncatedMarkdown ? (
-        <pre className="mt-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-[10px] border border-border bg-chat-inset px-3 py-2 font-sans text-small leading-5 text-muted-foreground">
+        <pre
+          dir="auto"
+          className="mt-2.5 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-[10px] border border-border bg-chat-inset px-3 py-2 font-sans text-small leading-5 text-muted-foreground"
+        >
           {truncatedMarkdown}
         </pre>
       ) : null}
@@ -228,9 +243,13 @@ export function NotionPagePreviewCard({
         <dl className="mt-2.5 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1 text-small leading-5">
           {Object.entries(properties).map(([name, value]) => (
             <div key={name} className="contents">
-              <dt className="text-chat-faint">{name}</dt>
-              <dd className="min-w-0 truncate text-foreground">
-                {Array.isArray(value) ? value.map(String).join(", ") : String(value ?? "—")}
+              <dt dir="auto" className="text-chat-faint">
+                {name}
+              </dt>
+              <dd dir="auto" className="min-w-0 truncate text-foreground">
+                {Array.isArray(value)
+                  ? value.map(String).join(", ")
+                  : String(value ?? "—")}
               </dd>
             </div>
           ))}
@@ -238,7 +257,7 @@ export function NotionPagePreviewCard({
       ) : null}
       {page?.archived === true ? (
         <PropList>
-          <PropChip tone="warning">This page will be archived</PropChip>
+          <PropChip tone="warning">{t("This page will be archived")}</PropChip>
         </PropList>
       ) : null}
     </ApprovalCard>

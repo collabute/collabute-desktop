@@ -6,6 +6,7 @@ import type {
   ScheduleSpec,
   ScheduleTrustMode,
 } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 import { formatScheduleSpec } from "./schedule-display";
 
 export type RoutineCategory = "meetings" | "rhythm" | "personal";
@@ -32,26 +33,26 @@ export interface RoutineDefinition {
 }
 
 export const ROUTINE_CATEGORY_LABEL: Record<RoutineCategory, string> = {
-  meetings: "From meetings",
-  rhythm: "Weekly rhythm",
-  personal: "Personal",
+  meetings: t("From meetings"),
+  rhythm: t("Weekly rhythm"),
+  personal: t("Personal"),
 };
 
 export const ROUTINE_SOURCE_LABEL: Record<RoutineSource, string> = {
-  meetings: "Meetings",
-  tasks: "Tasks",
-  calendar: "Calendar",
+  meetings: t("Meetings"),
+  tasks: t("Tasks"),
+  calendar: t("Calendar"),
 };
 
 export const ROUTINE_SCOPE_LABEL: Record<RoutineScope, string> = {
-  meeting: "This meeting",
-  week: "This week",
+  meeting: t("This meeting"),
+  week: t("This week"),
 };
 
 export const ROUTINE_MOMENT_LABEL: Record<RoutineMoment, string> = {
-  before: "Before a meeting",
-  after: "After a meeting",
-  week: "The week",
+  before: t("Before a meeting"),
+  after: t("After a meeting"),
+  week: t("The week"),
 };
 
 export const ROUTINE_MOMENT_ORDER: readonly RoutineMoment[] = [
@@ -69,9 +70,11 @@ export const ROUTINES: readonly RoutineDefinition[] = [
   {
     id: "pre-meeting-brief",
     slash: "pre-meeting",
-    name: "Pre-meeting brief",
-    description: "Morning of: last notes, attendees, and open tasks with those people.",
-    job: "Walk in knowing what was left open",
+    name: t("Pre-meeting brief"),
+    description: t(
+      "Morning of: last notes, attendees, and open tasks with those people."
+    ),
+    job: t("Walk in knowing what was left open"),
     category: "meetings",
     sources: ["meetings", "calendar", "tasks"],
     scope: "meeting",
@@ -80,8 +83,12 @@ export const ROUTINES: readonly RoutineDefinition[] = [
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 8 * * 1-5" }),
-    sampleBrief:
-      "Today · Design sync 10:00\nLast time: ship the empty state, defer billing.\nOpen with Maya: onboarding copy.\nAsk: is the Friday demo still on?",
+    sampleBrief: [
+      t("Today · Design sync 10:00"),
+      t("Last time: ship the empty state, defer billing."),
+      t("Open with Maya: onboarding copy."),
+      t("Ask: is the Friday demo still on?"),
+    ].join("\n"),
     prompt: `You are preparing a pre-meeting brief for meetings on my calendar today.
 
 For each meeting happening today:
@@ -96,9 +103,11 @@ Do not create tasks, events, or routines unless I ask.`,
   {
     id: "one-on-one-prep",
     slash: "one-on-one",
-    name: "1:1 prep",
-    description: "Prep for upcoming 1:1s from the last conversation and open work.",
-    job: "Walk into 1:1s with last time and open work",
+    name: t("1:1 prep"),
+    description: t(
+      "Prep for upcoming 1:1s from the last conversation and open work."
+    ),
+    job: t("Walk into 1:1s with last time and open work"),
     category: "meetings",
     sources: ["meetings", "calendar", "tasks"],
     scope: "meeting",
@@ -106,8 +115,12 @@ Do not create tasks, events, or routines unless I ask.`,
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 8 * * 1-5" }),
-    sampleBrief:
-      "1:1 with Alex · 2:00\nLast week: career chat, stalled hiring doc.\nFollow up: intro to Priya.\nSuggested: 20 min hiring, 10 min growth.",
+    sampleBrief: [
+      t("1:1 with Alex · 2:00"),
+      t("Last week: career chat, stalled hiring doc."),
+      t("Follow up: intro to Priya."),
+      t("Suggested: 20 min hiring, 10 min growth."),
+    ].join("\n"),
     prompt: `You are preparing 1:1 briefs for my upcoming one-on-one meetings (next 2 business days).
 
 For each 1:1:
@@ -121,9 +134,11 @@ If I have no 1:1s coming up, say so. Do not create tasks or routines unless I as
   {
     id: "weekly-digest",
     slash: "weekly-digest",
-    name: "Weekly meeting digest",
-    description: "Friday: decisions, open questions, and stale commitments from the week.",
-    job: "Friday: decisions, open questions, stale commitments",
+    name: t("Weekly meeting digest"),
+    description: t(
+      "Friday: decisions, open questions, and stale commitments from the week."
+    ),
+    job: t("Friday: decisions, open questions, stale commitments"),
     category: "meetings",
     sources: ["meetings", "tasks"],
     scope: "week",
@@ -131,8 +146,12 @@ If I have no 1:1s coming up, say so. Do not create tasks or routines unless I as
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 16 * * 5" }),
-    sampleBrief:
-      "This week\nDecided: pause the Q3 launch copy.\nStill open: pricing owner.\nStale: Sam still owes the customer list from Tuesday.",
+    sampleBrief: [
+      t("This week"),
+      t("Decided: pause the Q3 launch copy."),
+      t("Still open: pricing owner."),
+      t("Stale: Sam still owes the customer list from Tuesday."),
+    ].join("\n"),
     prompt: `Write a Friday digest of my meetings this week.
 
 Sections:
@@ -146,9 +165,11 @@ Use meeting notes and tasks. Be concrete (who, what, when). Do not create tasks 
   {
     id: "follow-up-reminder",
     slash: "follow-up",
-    name: "Follow-up reminder",
-    description: "A one-shot nudge to follow up on something from a meeting or chat.",
-    job: "Draft the follow-up before you forget",
+    name: t("Follow-up reminder"),
+    description: t(
+      "A one-shot nudge to follow up on something from a meeting or chat."
+    ),
+    job: t("Draft the follow-up before you forget"),
     category: "meetings",
     sources: ["meetings", "tasks"],
     scope: "meeting",
@@ -160,8 +181,11 @@ Use meeting notes and tasks. Be concrete (who, what, when). Do not create tasks 
       type: "once",
       runAt: buildFollowUpRunAt(now),
     }),
-    sampleBrief:
-      "Follow up with Priya on pricing.\nFrom Tuesday’s call: she was checking legal.\nDraft: short note asking if there’s an update.",
+    sampleBrief: [
+      t("Follow up with Priya on pricing."),
+      t("From Tuesday’s call: she was checking legal."),
+      t("Draft: short note asking if there’s an update."),
+    ].join("\n"),
     prompt: `This is a follow-up reminder.
 
 Look at my recent meetings and tasks. Remind me what I said I would follow up on, with whom, and why it matters. If a specific follow-up was mentioned when this routine was created, use that.
@@ -171,9 +195,9 @@ Keep it short. Include a suggested message I could send. Do not send anything or
   {
     id: "monday-team-brief",
     slash: "monday-brief",
-    name: "Monday team brief",
-    description: "Open tasks, blockers, and this week’s meetings.",
-    job: "Start the week knowing what’s at risk",
+    name: t("Monday team brief"),
+    description: t("Open tasks, blockers, and this week’s meetings."),
+    job: t("Start the week knowing what’s at risk"),
     category: "rhythm",
     sources: ["tasks", "calendar", "meetings"],
     scope: "week",
@@ -182,8 +206,12 @@ Keep it short. Include a suggested message I could send. Do not send anything or
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 9 * * 1" }),
-    sampleBrief:
-      "This week\nMeetings: Design sync Mon, customer call Wed.\nOpen: onboarding empty state, billing copy.\nBlocked: waiting on legal for pricing.",
+    sampleBrief: [
+      t("This week"),
+      t("Meetings: Design sync Mon, customer call Wed."),
+      t("Open: onboarding empty state, billing copy."),
+      t("Blocked: waiting on legal for pricing."),
+    ].join("\n"),
     prompt: `Write my Monday team brief.
 
 Cover:
@@ -196,9 +224,11 @@ Use my tasks, calendar, and recent meetings. Keep it scannable. Do not create ta
   {
     id: "friday-wrap",
     slash: "friday-wrap",
-    name: "Friday wrap",
-    description: "What moved this week, what’s stuck, and what next week needs.",
-    job: "Close the week: what moved, what’s stuck",
+    name: t("Friday wrap"),
+    description: t(
+      "What moved this week, what’s stuck, and what next week needs."
+    ),
+    job: t("Close the week: what moved, what’s stuck"),
     category: "rhythm",
     sources: ["tasks", "meetings"],
     scope: "week",
@@ -206,8 +236,11 @@ Use my tasks, calendar, and recent meetings. Keep it scannable. Do not create ta
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 16 * * 5" }),
-    sampleBrief:
-      "Moved: empty state shipped.\nStuck: billing copy, still no owner.\nNext week: customer call Wednesday — prep Tuesday.",
+    sampleBrief: [
+      t("Moved: empty state shipped."),
+      t("Stuck: billing copy, still no owner."),
+      t("Next week: customer call Wednesday — prep Tuesday."),
+    ].join("\n"),
     prompt: `Write a Friday wrap.
 
 Sections:
@@ -220,9 +253,9 @@ Use tasks and meetings from this week. Be honest and specific. Do not create tas
   {
     id: "stale-commitments",
     slash: "stale",
-    name: "Stale commitments",
-    description: "Meeting promises that still aren’t done.",
-    job: "Meeting promises that still aren’t done",
+    name: t("Stale commitments"),
+    description: t("Meeting promises that still aren’t done."),
+    job: t("Meeting promises that still aren’t done"),
     category: "rhythm",
     sources: ["meetings", "tasks"],
     scope: "week",
@@ -230,8 +263,11 @@ Use tasks and meetings from this week. Be honest and specific. Do not create tas
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 10 * * 1" }),
-    sampleBrief:
-      "From last Tuesday: Sam — send customer list.\nFrom 1:1: you — share the hiring doc.\nBoth older than 5 days.",
+    sampleBrief: [
+      t("From last Tuesday: Sam — send customer list."),
+      t("From 1:1: you — share the hiring doc."),
+      t("Both older than 5 days."),
+    ].join("\n"),
     prompt: `Find stale commitments from my meetings: things I or others promised that are still not done.
 
 List each with who, what, which meeting, and how old it is. Flag anything older than a week. Do not create tasks or routines unless I ask.`,
@@ -239,9 +275,9 @@ List each with who, what, which meeting, and how old it is. Flag anything older 
   {
     id: "tomorrows-rundown",
     slash: "tomorrow",
-    name: "Tomorrow’s rundown",
-    description: "Evening: tomorrow’s meetings and due tasks.",
-    job: "Tonight: tomorrow’s meetings and due work",
+    name: t("Tomorrow’s rundown"),
+    description: t("Evening: tomorrow’s meetings and due tasks."),
+    job: t("Tonight: tomorrow’s meetings and due work"),
     category: "personal",
     sources: ["calendar", "tasks", "meetings"],
     scope: "week",
@@ -249,8 +285,12 @@ List each with who, what, which meeting, and how old it is. Flag anything older 
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 18 * * 1-5" }),
-    sampleBrief:
-      "Tomorrow\n10:00 Design sync — last notes attached.\nDue: hiring doc comment.\nPrep: 15 min before the 10:00.",
+    sampleBrief: [
+      t("Tomorrow"),
+      t("10:00 Design sync — last notes attached."),
+      t("Due: hiring doc comment."),
+      t("Prep: 15 min before the 10:00."),
+    ].join("\n"),
     prompt: `Write tonight’s rundown for tomorrow.
 
 Include:
@@ -263,9 +303,9 @@ If tomorrow is light, say so. Do not create tasks or routines unless I ask.`,
   {
     id: "waiting-on",
     slash: "waiting-on",
-    name: "Waiting on",
-    description: "Twice a week: things you asked others for.",
-    job: "What you asked others for, and since when",
+    name: t("Waiting on"),
+    description: t("Twice a week: things you asked others for."),
+    job: t("What you asked others for, and since when"),
     category: "personal",
     sources: ["meetings", "tasks"],
     scope: "week",
@@ -273,8 +313,11 @@ If tomorrow is light, say so. Do not create tasks or routines unless I ask.`,
     kind: "RECURRING",
     trustMode: DEFAULT_TRUST,
     buildSpec: () => ({ type: "cron", expression: "0 10 * * 2,4" }),
-    sampleBrief:
-      "Priya — pricing from legal (Tue).\nAlex — hiring doc (last 1:1).\nNothing from me blocking them.",
+    sampleBrief: [
+      t("Priya — pricing from legal (Tue)."),
+      t("Alex — hiring doc (last 1:1)."),
+      t("Nothing from me blocking them."),
+    ].join("\n"),
     prompt: `List what I am waiting on from other people.
 
 Use meetings and tasks. For each item: who, what, since when, and whether I owe them anything first. Do not nudge anyone or create tasks unless I ask.`,
@@ -285,7 +328,9 @@ export function getRoutineById(id: string): RoutineDefinition | undefined {
   return ROUTINES.find((routine) => routine.id === id);
 }
 
-export function getRoutineBySlash(slash: string): RoutineDefinition | undefined {
+export function getRoutineBySlash(
+  slash: string
+): RoutineDefinition | undefined {
   const normalized = slash.trim().toLowerCase();
   return ROUTINES.find((routine) => routine.slash === normalized);
 }
@@ -381,6 +426,19 @@ export function buildCreateScheduleRequest(
   };
 }
 
+/** Routines saved before translation (or in English) carry the English name. */
+const ENGLISH_ROUTINE_NAME_TO_ID: Readonly<Record<string, string>> = {
+  "Pre-meeting brief": "pre-meeting-brief",
+  "1:1 prep": "one-on-one-prep",
+  "Weekly meeting digest": "weekly-digest",
+  "Follow-up reminder": "follow-up-reminder",
+  "Monday team brief": "monday-team-brief",
+  "Friday wrap": "friday-wrap",
+  "Stale commitments": "stale-commitments",
+  "Tomorrow’s rundown": "tomorrows-rundown",
+  "Waiting on": "waiting-on",
+};
+
 export function resolveScheduleCoverId(
   schedule: Pick<Schedule, "name" | "iconUrl" | "context">
 ): string {
@@ -391,6 +449,8 @@ export function resolveScheduleCoverId(
 
   const byName = ROUTINES.find((routine) => routine.name === schedule.name);
   if (byName) return byName.id;
+  const byEnglishName = ENGLISH_ROUTINE_NAME_TO_ID[schedule.name];
+  if (byEnglishName) return byEnglishName;
 
   if (typeof schedule.iconUrl === "string" && schedule.iconUrl.length > 0) {
     return schedule.iconUrl;

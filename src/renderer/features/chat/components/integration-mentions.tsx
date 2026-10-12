@@ -25,6 +25,7 @@ import {
   type IntegrationMentionOption,
   type IntegrationMentionTrigger,
 } from "@renderer/features/chat/lib/integration-mentions";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import type { IntegrationMention } from "./types";
 import type { PastedTextContext } from "@renderer/features/chat/lib/pasted-text";
@@ -273,8 +274,8 @@ export function IntegrationMentionChip({
         <button
           type="button"
           onClick={onRemove}
-          className="ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-chat-raised hover:text-foreground"
-          aria-label={`Remove ${mention.label}`}
+          className="ms-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-chat-raised hover:text-foreground"
+          aria-label={t("Remove {name}", { name: mention.label })}
         >
           <HugeiconsIcon icon={Cancel01Icon} size={11} />
         </button>
@@ -338,6 +339,7 @@ export function IntegrationMentionInlineOverlay({
   return (
     <div
       aria-hidden="true"
+      dir="auto"
       className={cn(
         "pointer-events-none absolute inset-0 overflow-hidden text-foreground",
         className
@@ -391,7 +393,7 @@ export function IntegrationMentionPicker({
   if (options.length === 0) return null;
 
   return (
-    <div className="absolute bottom-full left-0 z-40 mb-2 w-[min(22rem,calc(100vw-3rem))] overflow-hidden rounded-lg border border-border/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-xl">
+    <div className="absolute bottom-full start-0 z-40 mb-2 w-[min(22rem,calc(100vw-3rem))] overflow-hidden rounded-lg border border-border/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-xl">
       {options.map((option, index) => (
         <button
           key={option.provider}
@@ -402,7 +404,7 @@ export function IntegrationMentionPicker({
             onSelect(option);
           }}
           className={cn(
-            "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors",
+            "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-start transition-colors",
             index === selectedIndex
               ? "bg-muted/70 text-foreground"
               : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"

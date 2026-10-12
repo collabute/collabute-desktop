@@ -9,6 +9,8 @@ import type {
   StreamStepInfo,
   TaskSuggestion,
 } from "@shared/types";
+import type { ChatArtifactKind } from "@shared/types/artifacts";
+import { t } from "@renderer/lib/i18n";
 
 // Message part types following Vercel AI SDK conventions
 export interface TextPart {
@@ -86,7 +88,8 @@ export type ArtifactType =
   | "vercel_runtime_incident_summary"
   | "vercel_billing_summary"
   | "provider_result"
-  | "disambiguation_prompt";
+  | "disambiguation_prompt"
+  | "generated_file";
 export type ArtifactStatus = "loading" | "complete" | "error";
 export type ConfirmationState =
   | "pending"
@@ -330,7 +333,10 @@ export interface SchedulePreviewArtifactData {
       | { type: "once"; runAt: string }
       | { type: "cron"; expression: string }
       | { type: "rrule"; rrule: string };
-    deadlineSpec?: { type: "absolute" | "offset_hours"; value: string | number } | null;
+    deadlineSpec?: {
+      type: "absolute" | "offset_hours";
+      value: string | number;
+    } | null;
     trustMode: "ask_first" | "confirm_preview" | "auto_execute";
     delivery?: {
       inbox?: boolean;
@@ -521,6 +527,23 @@ export interface ImplementationPreviewArtifactData {
   error?: string;
 }
 
+/** A file the agent created (createArtifact), live while it is written. */
+export interface GeneratedFileArtifactData {
+  toolCallId?: string;
+  /** Set once the server row exists; needed for every action. */
+  artifactId?: string;
+  kind: ChatArtifactKind;
+  title: string;
+  version: number;
+  status: "generating" | "ready" | "error";
+  /** Source streamed so far: HTML for html/pdf, Markdown for docx. */
+  source?: string;
+  mimeType?: string;
+  sizeBytes?: number | null;
+  hasFile?: boolean;
+  error?: string;
+}
+
 export interface DisambiguationPromptArtifactData {
   type: "disambiguation_prompt";
   pendingId: string;
@@ -564,6 +587,7 @@ export interface Artifact {
     | VercelBillingSummaryArtifactData
     | ImplementationPreviewArtifactData
     | DisambiguationPromptArtifactData
+    | GeneratedFileArtifactData
     | unknown;
   error?: string;
 }
@@ -621,8 +645,8 @@ export interface ChatState {
 }
 
 export const SUGGESTED_QUESTIONS = [
-  "Summarize the meeting",
-  "What were the action items?",
-  "What were the key decisions made?",
-  "Who participated in the discussion?",
+  t("Summarize the meeting"),
+  t("What were the action items?"),
+  t("What were the key decisions made?"),
+  t("Who participated in the discussion?"),
 ] as const;

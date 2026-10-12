@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useMemo, useRef } from "react";
 import { cn } from "@renderer/lib/utils";
 import { useMeetingNotes } from "@renderer/hooks";
@@ -26,12 +27,12 @@ export function MeetingNotesPanel({
   }, [meetingId]);
 
   const saveLabel = useMemo(() => {
-    if (isSaving) return "Saving...";
-    if (!isOnline) return "Offline";
-    if (syncState === "local_only") return "Saved";
-    if (syncState === "error") return "Sync error";
-    if (syncState === "pending") return "Pending sync";
-    return "Saved";
+    if (isSaving) return t("Saving…");
+    if (!isOnline) return t("Offline");
+    if (syncState === "local_only") return t("Saved");
+    if (syncState === "error") return t("Sync error");
+    if (syncState === "pending") return t("Pending sync");
+    return t("Saved");
   }, [isOnline, isSaving, syncState]);
 
   return (
@@ -40,11 +41,11 @@ export function MeetingNotesPanel({
         "flex h-full min-h-[320px] flex-col overflow-hidden",
         className
       )}
-      aria-label="Meeting notes"
+      aria-label={t("Meeting notes")}
     >
       <div className="flex items-center justify-between px-1 py-1">
         {showTitle ? (
-          <p className="text-xs font-medium text-foreground">Notes</p>
+          <p className="text-xs font-medium text-foreground">{t("Notes")}</p>
         ) : (
           <span />
         )}
@@ -74,7 +75,7 @@ export function MeetingNotesPanel({
             void flushNow();
           }
         }}
-        placeholder="Write notes..."
+        placeholder={t("Write notes...")}
         className="h-full w-full flex-1 resize-none bg-transparent px-1 py-2 text-[15px] leading-7 text-foreground placeholder:text-muted-foreground focus:outline-none"
       />
     </section>

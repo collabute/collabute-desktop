@@ -1,3 +1,4 @@
+import { getIntlLocale } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 
 export type DateBadgeVariant = "default" | "accent";
@@ -11,7 +12,9 @@ interface DateBadgeProps {
 function getDateParts(date: string | Date): { month: string; day: string } {
   const d = date instanceof Date ? date : new Date(date);
   return {
-    month: d.toLocaleDateString("en-US", { month: "short" }).toUpperCase(),
+    month: d
+      .toLocaleDateString(getIntlLocale(), { month: "short" })
+      .toUpperCase(),
     day: d.getDate().toString(),
   };
 }

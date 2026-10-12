@@ -11,6 +11,7 @@ import {
   NOTIFICATION_TITLES,
   NOTIFICATION_BODY,
 } from "../constants/notifications";
+import { tMain } from "../i18n";
 
 const DEFAULT_SETTINGS: NotificationSettings = {
   enabled: true,
@@ -71,15 +72,19 @@ export class NotificationService extends EventEmitter {
       return;
     }
 
-    const timeText =
+    const title =
       reminder.minutesUntil <= 1
-        ? "starting now"
-        : `in ${reminder.minutesUntil} minutes`;
+        ? tMain("Meeting starting now")
+        : tMain("Meeting in {minutes} minutes", {
+            minutes: reminder.minutesUntil,
+          });
 
     const notification = new Notification({
-      title: `Meeting ${timeText}`,
+      title,
       subtitle: this.getMeetingSourceLabel(reminder.meetingUrl),
-      body: reminder.prepReady ? `${reminder.title}\nPrep is ready` : reminder.title,
+      body: reminder.prepReady
+        ? `${reminder.title}\n${tMain("Prep is ready")}`
+        : reminder.title,
       silent: !settings.sound,
       urgency: reminder.reminderType === "1min" ? "critical" : "normal",
     });
@@ -153,21 +158,21 @@ export class NotificationService extends EventEmitter {
       process.platform === "darwin" || process.platform === "win32";
 
     const notification = new Notification({
-      title: NOTIFICATION_TITLES.MEETING_DETECTED,
+      title: tMain(NOTIFICATION_TITLES.MEETING_DETECTED),
       subtitle: this.getMeetingSourceLabel(
         reminder.meetingUrl,
         reminder.sourceApp
       ),
-      body: reminder.title || NOTIFICATION_BODY.UNTITLED_MEETING,
+      body: reminder.title || tMain(NOTIFICATION_BODY.UNTITLED_MEETING),
       silent: !settings.sound,
       urgency: "critical",
       ...(supportsActions
         ? {
             actions: [
-              { type: "button", text: "Take Notes" },
-              { type: "button", text: "Later" },
+              { type: "button", text: tMain("Take Notes") },
+              { type: "button", text: tMain("Later") },
             ],
-            closeButtonText: "Later",
+            closeButtonText: tMain("Later"),
           }
         : {}),
     });
@@ -316,11 +321,10 @@ export class NotificationService extends EventEmitter {
       body,
       silent: false,
     });
-    const notificationType =
-      this.mapInboxNotificationType(notification.type);
+    const notificationType = this.mapInboxNotificationType(notification.type);
     const meetingId =
       notification.sourceType === "MEETING"
-        ? notification.sourceId ?? undefined
+        ? (notification.sourceId ?? undefined)
         : undefined;
 
     let interacted = false;
@@ -378,8 +382,8 @@ export class NotificationService extends EventEmitter {
    */
   showTranscriptReady(meetingId: string, title: string): void {
     const notification = new Notification({
-      title: NOTIFICATION_TITLES.TRANSCRIPT_READY,
-      body: title || NOTIFICATION_BODY.UNTITLED_MEETING,
+      title: tMain(NOTIFICATION_TITLES.TRANSCRIPT_READY),
+      body: title || tMain(NOTIFICATION_BODY.UNTITLED_MEETING),
       silent: false,
     });
 
@@ -465,7 +469,7 @@ export class NotificationService extends EventEmitter {
     sourceApp?: string
   ): string {
     if (!meetingUrl) {
-      return sourceApp || "Meeting";
+      return sourceApp || tMain("Meeting");
     }
     try {
       const host = new URL(meetingUrl).hostname.toLowerCase();
@@ -476,7 +480,7 @@ export class NotificationService extends EventEmitter {
       if (host.includes("slack")) return "Slack Huddle";
       return host.replace(/^www\./, "");
     } catch {
-      return sourceApp || "Meeting";
+      return sourceApp || tMain("Meeting");
     }
   }
 

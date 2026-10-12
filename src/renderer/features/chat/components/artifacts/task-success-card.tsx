@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import {
   AlertCircleIcon,
   CheckListIcon,
@@ -46,18 +47,54 @@ function formatDueDate(d?: string): string {
   if (!d) return "";
   const date = new Date(d);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(getIntlLocale(), {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
 }
 
-const ACTION_VERB = {
-  create: "Create",
-  update: "Update",
-  assign: "Assign",
-} as const;
+function actionVerb(
+  action: "create" | "update" | "assign",
+  noun: "issue" | "task"
+): string {
+  const issue = noun === "issue";
+  switch (action) {
+    case "create":
+      return issue ? t("Create issue") : t("Create task");
+    case "update":
+      return issue ? t("Update issue") : t("Update task");
+    default:
+      return issue ? t("Assign issue") : t("Assign task");
+  }
+}
+
+function bulkCreateVerb(count: number, noun: "issue" | "task"): string {
+  if (noun === "issue") {
+    return count === 1
+      ? t("Create 1 issue")
+      : t("Create {count} issues", { count });
+  }
+  return count === 1
+    ? t("Create 1 task")
+    : t("Create {count} tasks", { count });
+}
+
+function singleMessage(
+  action: "create" | "update" | "assign",
+  key: string | undefined,
+  provider: string | null
+): string {
+  if (action === "update")
+    return key ? t("Updated {key}", { key }) : t("Updated");
+  if (action === "assign")
+    return key ? t("Assigned {key}", { key }) : t("Assigned");
+  if (key && provider)
+    return t("Created {key} in {provider}", { key, provider });
+  if (key) return t("Created {key}", { key });
+  if (provider) return t("Created in {provider}", { provider });
+  return t("Created");
+}
 
 export function TaskSuccessCard({
   action,
@@ -77,30 +114,35 @@ export function TaskSuccessCard({
     verb,
     target: taskProvider.name ?? undefined,
   });
-  const viewLabel = taskProvider.name ? `View in ${taskProvider.name}` : "View task";
+  const viewLabel = taskProvider.name
+    ? t("View in {provider}", { provider: taskProvider.name })
+    : t("View task");
   const isBulk = tasks && tasks.length > 0;
   const isPartialSuccess = isBulk && failed > 0;
-  const successTasks = tasks?.filter((t) => t.success && t.task) ?? [];
-  const failedTasks = tasks?.filter((t) => !t.success) ?? [];
+  const successTasks = tasks?.filter((item) => item.success && item.task) ?? [];
+  const failedTasks = tasks?.filter((item) => !item.success) ?? [];
   const failedTitles = failedTasks
-    .map((t) => t.title ?? "Task")
+    .map((item) => item.title ?? "Task")
     .filter(Boolean);
 
   if (isBulk) {
-    const firstUrl = successTasks.find((t) => t.task?.url)?.task?.url;
+    const firstUrl = successTasks.find((item) => item.task?.url)?.task?.url;
     return (
       <ActionStateCard
         header={
           header ??
-          providerHeader(
-            `Create ${tasks!.length} ${taskProvider.noun}${tasks!.length === 1 ? "" : "s"}`
-          )
+          providerHeader(bulkCreateVerb(tasks!.length, taskProvider.noun))
         }
         state="succeeded"
         message={
           isPartialSuccess
-            ? `${created} of ${created + failed} tasks created`
-            : `${successTasks.length} task${successTasks.length !== 1 ? "s" : ""} created`
+            ? t("{created} of {total} tasks created", {
+                created,
+                total: created + failed,
+              })
+            : successTasks.length === 1
+              ? t("1 task created")
+              : t("{count} tasks created", { count: successTasks.length })
         }
         detail={subtitle}
         actions={
@@ -115,34 +157,42 @@ export function TaskSuccessCard({
                 className="h-[30px] px-3"
                 onClick={() => onRetryFailed(failedTitles)}
               >
-                Retry failed
+                {t("Retry failed")}
               </Button>
             ) : null}
           </>
         }
       >
         <ChatCardRows className="mb-[-14px] mt-0 border-t-0">
-          {tasks!.map((t, index) => (
-            <ChatCardRow key={`${t.task?.key ?? t.title ?? "task"}-${index}`}>
+          {tasks!.map((item, index) => (
+            <ChatCardRow
+              key={`${item.task?.key ?? item.title ?? "task"}-${index}`}
+            >
               <HugeiconsIcon
-                icon={t.success ? Tick02Icon : AlertCircleIcon}
+                icon={item.success ? Tick02Icon : AlertCircleIcon}
                 aria-hidden="true"
                 className={cn(
                   "size-4 shrink-0",
-                  t.success ? "text-success" : "text-destructive"
+                  item.success ? "text-success" : "text-destructive"
                 )}
               />
-              {t.task?.key ? (
+              {item.task?.key ? (
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                  {t.task.key}
+                  {item.task.key}
                 </span>
               ) : null}
-              <span className="min-w-0 flex-1 truncate text-foreground">
-                {t.task?.title ?? t.title ?? "Task"}
+              <span
+                dir="auto"
+                className="min-w-0 flex-1 truncate text-foreground"
+              >
+                {item.task?.title ?? item.title ?? t("Task")}
               </span>
-              {t.error ? (
-                <span className="min-w-0 max-w-[45%] truncate text-xs text-destructive">
-                  {t.error}
+              {item.error ? (
+                <span
+                  dir="auto"
+                  className="min-w-0 max-w-[45%] truncate text-xs text-destructive"
+                >
+                  {item.error}
                 </span>
               ) : null}
             </ChatCardRow>
@@ -155,26 +205,20 @@ export function TaskSuccessCard({
   if (task) {
     const meta: string[] = [];
     const due = formatDueDate(task.dueDate);
-    if (due) meta.push(`Due ${due}`);
+    if (due) meta.push(t("Due {date}", { date: due }));
     if (task.assignee) meta.push(task.assignee);
 
     return (
       <ActionStateCard
-        header={
-          header ?? providerHeader(`${ACTION_VERB[action]} ${taskProvider.noun}`)
-        }
+        header={header ?? providerHeader(actionVerb(action, taskProvider.noun))}
         state="succeeded"
-        title={task.title ?? "Task"}
-        message={
-          action === "create"
-            ? `Created${task.key ? ` ${task.key}` : ""}${taskProvider.name ? ` in ${taskProvider.name}` : ""}`
-            : action === "update"
-              ? `Updated${task.key ? ` ${task.key}` : ""}`
-              : `Assigned${task.key ? ` ${task.key}` : ""}`
-        }
+        title={task.title ?? t("Task")}
+        message={singleMessage(action, task.key, taskProvider.name)}
         detail={subtitle}
         actions={
-          task.url ? <ChatCardLink href={task.url}>{viewLabel}</ChatCardLink> : null
+          task.url ? (
+            <ChatCardLink href={task.url}>{viewLabel}</ChatCardLink>
+          ) : null
         }
       >
         {meta.length > 0 ? (

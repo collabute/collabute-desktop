@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import {
   Airplane01Icon,
   Award01Icon,
@@ -53,43 +54,55 @@ export interface FolderIconOption {
 export const DEFAULT_FOLDER_ICON = "folder";
 
 export const FOLDER_ICONS: readonly FolderIconOption[] = [
-  { key: "folder", label: "Folder", svg: Folder01Icon, fill: "solid" },
-  { key: "star", label: "Star", svg: StarIcon, fill: "solid" },
-  { key: "heart", label: "Heart", svg: FavouriteIcon, fill: "solid" },
-  { key: "bookmark", label: "Bookmark", svg: Bookmark02Icon, fill: "solid" },
-  { key: "flag", label: "Flag", svg: Flag01Icon, fill: "solid" },
-  { key: "bolt", label: "Bolt", svg: FlashIcon, fill: "solid" },
-  { key: "fire", label: "Fire", svg: FireIcon, fill: "solid" },
-  { key: "diamond", label: "Diamond", svg: Diamond01Icon, fill: "solid" },
-  { key: "home", label: "Home", svg: Home03Icon, fill: "cutout" },
-  { key: "briefcase", label: "Work", svg: Briefcase01Icon, fill: "cutout" },
-  { key: "target", label: "Goal", svg: Target01Icon, fill: "cutout" },
-  { key: "code", label: "Code", svg: CodeSquareIcon, fill: "cutout" },
-  { key: "globe", label: "Globe", svg: Globe02Icon, fill: "cutout" },
-  { key: "camera", label: "Camera", svg: Camera01Icon, fill: "cutout" },
-  { key: "location", label: "Place", svg: Location01Icon, fill: "cutout" },
-  { key: "lock", label: "Private", svg: LockIcon, fill: "cutout" },
-  { key: "people", label: "People", svg: UserGroupIcon, fill: "solid" },
-  { key: "idea", label: "Idea", svg: Idea01Icon, fill: "solid" },
-  { key: "book", label: "Book", svg: Book01Icon, fill: "solid" },
-  { key: "music", label: "Music", svg: MusicNote01Icon, fill: "solid" },
-  { key: "award", label: "Award", svg: Award01Icon, fill: "solid" },
-  { key: "megaphone", label: "Announce", svg: Megaphone01Icon, fill: "solid" },
-  { key: "rocket", label: "Launch", svg: Rocket01Icon, fill: "solid" },
-  { key: "smile", label: "Smile", svg: SmileIcon, fill: "cutout" },
-  { key: "settings", label: "Settings", svg: Settings01Icon, fill: "cutout" },
-  { key: "puzzle", label: "Puzzle", svg: PuzzleIcon, fill: "solid" },
-  { key: "leaf", label: "Leaf", svg: Leaf01Icon, fill: "solid" },
-  { key: "airplane", label: "Travel", svg: Airplane01Icon, fill: "solid" },
-  { key: "key", label: "Key", svg: Key01Icon, fill: "cutout" },
-  { key: "shield", label: "Shield", svg: Shield01Icon, fill: "solid" },
-  { key: "chat", label: "Chat", svg: Chat01Icon, fill: "solid" },
-  { key: "calendar", label: "Calendar", svg: Calendar01Icon, fill: "solid" },
+  { key: "folder", label: t("Folder"), svg: Folder01Icon, fill: "solid" },
+  { key: "star", label: t("Star"), svg: StarIcon, fill: "solid" },
+  { key: "heart", label: t("Heart"), svg: FavouriteIcon, fill: "solid" },
+  { key: "bookmark", label: t("Bookmark"), svg: Bookmark02Icon, fill: "solid" },
+  { key: "flag", label: t("Flag"), svg: Flag01Icon, fill: "solid" },
+  { key: "bolt", label: t("Bolt"), svg: FlashIcon, fill: "solid" },
+  { key: "fire", label: t("Fire"), svg: FireIcon, fill: "solid" },
+  { key: "diamond", label: t("Diamond"), svg: Diamond01Icon, fill: "solid" },
+  { key: "home", label: t("Home"), svg: Home03Icon, fill: "cutout" },
+  { key: "briefcase", label: t("Work"), svg: Briefcase01Icon, fill: "cutout" },
+  { key: "target", label: t("Goal"), svg: Target01Icon, fill: "cutout" },
+  { key: "code", label: t("Code"), svg: CodeSquareIcon, fill: "cutout" },
+  { key: "globe", label: t("Globe"), svg: Globe02Icon, fill: "cutout" },
+  { key: "camera", label: t("Camera"), svg: Camera01Icon, fill: "cutout" },
+  { key: "location", label: t("Place"), svg: Location01Icon, fill: "cutout" },
+  { key: "lock", label: t("Private"), svg: LockIcon, fill: "cutout" },
+  { key: "people", label: t("People"), svg: UserGroupIcon, fill: "solid" },
+  { key: "idea", label: t("Idea"), svg: Idea01Icon, fill: "solid" },
+  { key: "book", label: t("Book"), svg: Book01Icon, fill: "solid" },
+  { key: "music", label: t("Music"), svg: MusicNote01Icon, fill: "solid" },
+  { key: "award", label: t("Award"), svg: Award01Icon, fill: "solid" },
+  {
+    key: "megaphone",
+    label: t("Announce"),
+    svg: Megaphone01Icon,
+    fill: "solid",
+  },
+  { key: "rocket", label: t("Launch"), svg: Rocket01Icon, fill: "solid" },
+  { key: "smile", label: t("Smile"), svg: SmileIcon, fill: "cutout" },
+  {
+    key: "settings",
+    label: t("Settings"),
+    svg: Settings01Icon,
+    fill: "cutout",
+  },
+  { key: "puzzle", label: t("Puzzle"), svg: PuzzleIcon, fill: "solid" },
+  { key: "leaf", label: t("Leaf"), svg: Leaf01Icon, fill: "solid" },
+  { key: "airplane", label: t("Travel"), svg: Airplane01Icon, fill: "solid" },
+  { key: "key", label: t("Key"), svg: Key01Icon, fill: "cutout" },
+  { key: "shield", label: t("Shield"), svg: Shield01Icon, fill: "solid" },
+  { key: "chat", label: t("Chat"), svg: Chat01Icon, fill: "solid" },
+  { key: "calendar", label: t("Calendar"), svg: Calendar01Icon, fill: "solid" },
 ];
 
 const BY_KEY = new Map(FOLDER_ICONS.map((option) => [option.key, option]));
 
 /** The icon to draw a folder with. Unknown or empty values fall back to the folder. */
-export function folderIconOption(key: string | null | undefined): FolderIconOption {
+export function folderIconOption(
+  key: string | null | undefined
+): FolderIconOption {
   return (key && BY_KEY.get(key)) || BY_KEY.get(DEFAULT_FOLDER_ICON)!;
 }

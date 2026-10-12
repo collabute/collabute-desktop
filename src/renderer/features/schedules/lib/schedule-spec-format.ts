@@ -1,33 +1,55 @@
 import type { ScheduleSpec } from "@shared/types";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 
-const WEEKDAY_LABELS: Record<string, string> = {
-  SU: "Sun",
-  MO: "Mon",
-  TU: "Tue",
-  WE: "Wed",
-  TH: "Thu",
-  FR: "Fri",
-  SA: "Sat",
+/** Day index (0 = Sunday) for RRULE BYDAY codes. */
+const RRULE_DAY_INDEX: Record<string, number> = {
+  SU: 0,
+  MO: 1,
+  TU: 2,
+  WE: 3,
+  TH: 4,
+  FR: 5,
+  SA: 6,
 };
+
+/** Short weekday name ("Mon") for a day index (0 = Sunday) in the app language. */
+function shortWeekday(index: number): string {
+  // 2023-01-01 was a Sunday; noon UTC keeps the day stable in every timezone.
+  const date = new Date(Date.UTC(2023, 0, 1 + index, 12));
+  return new Intl.DateTimeFormat(getIntlLocale(), {
+    weekday: "short",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function joinDays(days: string[]): string {
+  return new Intl.ListFormat(getIntlLocale(), {
+    style: "short",
+    type: "unit",
+  }).format(days);
+}
 
 function formatTimeInZone(iso: string, timezone: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(getIntlLocale(), {
       timeZone: timezone,
       dateStyle: "medium",
       timeStyle: "short",
     }).format(date);
   } catch {
-    return date.toLocaleString();
+    return date.toLocaleString(getIntlLocale());
   }
 }
 
 function formatClock(hour: number, minute: number): string {
-  const h = ((hour + 11) % 12) + 1;
-  const suffix = hour >= 12 ? "PM" : "AM";
-  return `${h}:${String(minute).padStart(2, "0")} ${suffix}`;
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+  return new Intl.DateTimeFormat(getIntlLocale(), {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
 }
 
 function formatRrule(rrule: string): string {
@@ -41,17 +63,18 @@ function formatRrule(rrule: string): string {
   const clock = formatClock(hour, minute);
 
   if (freqMatch?.[1] === "DAILY") {
-    return `Daily · ${clock}`;
+    return t("Daily · {time}", { time: clock });
   }
 
   if (freqMatch?.[1] === "WEEKLY") {
-    const days = byDayMatch
-      ? byDayMatch[1]
-          .split(",")
-          .map((d) => WEEKDAY_LABELS[d] ?? d)
-          .join(", ")
-      : "week";
-    return `Every ${days} · ${clock}`;
+    if (!byDayMatch) return t("Weekly · {time}", { time: clock });
+    const days = joinDays(
+      byDayMatch[1].split(",").map((d) => {
+        const index = RRULE_DAY_INDEX[d];
+        return index === undefined ? d : shortWeekday(index);
+      })
+    );
+    return t("Every {days} · {time}", { days, time: clock });
   }
 
   return rrule;
@@ -59,7 +82,7 @@ function formatRrule(rrule: string): string {
 
 function formatCron(expression: string): string {
   const parts = expression.trim().split(/\s+/);
-  if (parts.length !== 5) return `Cron · ${expression}`;
+  if (parts.length !== 5) return t("Cron · {expression}", { expression });
 
   const [minutePart, hourPart, , , dowPart] = parts;
   const minute = Number.parseInt(minutePart, 10);
@@ -68,24 +91,20 @@ function formatCron(expression: string): string {
   const clock = hasClock ? formatClock(hour, minute) : null;
 
   if (dowPart === "*") {
-    return clock ? `Daily · ${clock}` : `Cron · ${expression}`;
+    return clock
+      ? t("Daily · {time}", { time: clock })
+      : t("Cron · {expression}", { expression });
   }
 
-  const dayMap: Record<string, string> = {
-    "0": "Sun",
-    "1": "Mon",
-    "2": "Tue",
-    "3": "Wed",
-    "4": "Thu",
-    "5": "Fri",
-    "6": "Sat",
-    "7": "Sun",
-  };
-  const days = dowPart
-    .split(",")
-    .map((d) => dayMap[d] ?? d)
-    .join(", ");
-  return clock ? `Every ${days} · ${clock}` : `Cron · ${expression}`;
+  const days = joinDays(
+    dowPart.split(",").map((d) => {
+      if (!/^[0-7]$/.test(d)) return d;
+      return shortWeekday(Number(d) % 7);
+    })
+  );
+  return clock
+    ? t("Every {days} · {time}", { days, time: clock })
+    : t("Cron · {expression}", { expression });
 }
 
 export function formatScheduleSpec(
@@ -93,7 +112,7 @@ export function formatScheduleSpec(
   timezone = "UTC"
 ): string {
   if (spec.type === "once") {
-    return `Once · ${formatTimeInZone(spec.runAt, timezone)}`;
+    return t("Once · {date}", { date: formatTimeInZone(spec.runAt, timezone) });
   }
   if (spec.type === "cron") {
     return formatCron(spec.expression);
@@ -111,14 +130,22 @@ export function formatRelativeTime(iso: string | null | undefined): string {
   const minutes = Math.round(abs / 60_000);
   const hours = Math.round(abs / 3_600_000);
   const days = Math.round(abs / 86_400_000);
+  const future = diffMs >= 0;
 
-  const suffix = diffMs >= 0 ? "" : " ago";
-  const prefix = diffMs >= 0 ? "in " : "";
-
-  if (minutes < 1) return diffMs >= 0 ? "now" : "just now";
-  if (minutes < 60) return `${prefix}${minutes}m${suffix}`;
-  if (hours < 48) return `${prefix}${hours}h${suffix}`;
-  return `${prefix}${days}d${suffix}`;
+  if (minutes < 1) return future ? t("now") : t("just now");
+  if (minutes < 60) {
+    return future
+      ? t("in {count}m", { count: minutes })
+      : t("{count}m ago", { count: minutes });
+  }
+  if (hours < 48) {
+    return future
+      ? t("in {count}h", { count: hours })
+      : t("{count}h ago", { count: hours });
+  }
+  return future
+    ? t("in {count}d", { count: days })
+    : t("{count}d ago", { count: days });
 }
 
 export function formatAbsoluteTime(

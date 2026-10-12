@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { ActionStateCard } from "./action-card-states";
 import { EMAIL_HEADER } from "./email-success-card";
 
@@ -11,8 +12,8 @@ export function EmailErrorCard({ message, title }: EmailErrorCardProps) {
     <ActionStateCard
       header={EMAIL_HEADER}
       state="failed"
-      title={title ?? "Failed to send email"}
-      message={message ?? "An error occurred. Please try again."}
+      title={title ?? t("Failed to send email")}
+      message={message ?? t("An error occurred. Please try again.")}
     />
   );
 }

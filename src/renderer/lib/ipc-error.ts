@@ -1,3 +1,5 @@
+import { getAppLanguage, t } from "@renderer/lib/i18n";
+
 const REMOTE_METHOD_PREFIX =
   /^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/;
 
@@ -10,9 +12,9 @@ const SAFE_BILLING_MESSAGE =
  * "Error invoking remote method '<channel>': Error: <message>".
  */
 export function cleanIpcErrorMessage(error: unknown): string {
-  if (!(error instanceof Error)) return "Something went wrong";
+  if (!(error instanceof Error)) return t("Something went wrong");
   const cleaned = error.message.replace(REMOTE_METHOD_PREFIX, "").trim();
-  return cleaned || "Something went wrong";
+  return cleaned || t("Something went wrong");
 }
 
 /**
@@ -24,6 +26,15 @@ export function userFacingBillingError(
   fallback: string
 ): string {
   const cleaned = cleanIpcErrorMessage(error);
-  if (SAFE_BILLING_MESSAGE.test(cleaned)) return cleaned;
+  if (SAFE_BILLING_MESSAGE.test(cleaned))
+    return localizeBillingMessage(cleaned);
   return fallback;
+}
+
+/** The gateway's billing copy is English; show the app-language version. */
+function localizeBillingMessage(message: string): string {
+  if (getAppLanguage() === "en") return message;
+  return message.startsWith("No billing customer found")
+    ? t("No billing customer found. Subscribe first.")
+    : t("Only organization admins can manage billing.");
 }

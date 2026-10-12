@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -29,9 +30,9 @@ export function DocumentCitationPreview() {
       }}
     >
       <DialogContent className="flex h-[85vh] max-w-3xl flex-col overflow-hidden p-0">
-        <DialogTitle className="sr-only">Document source</DialogTitle>
+        <DialogTitle className="sr-only">{t("Document source")}</DialogTitle>
         <DialogDescription className="sr-only">
-          The document excerpt cited in this answer.
+          {t("The document excerpt cited in this answer.")}
         </DialogDescription>
         {source && (
           <DocumentDetailPanel

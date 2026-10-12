@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import {
   getBillingTierLabel,
   getPaidTierPrice,
@@ -28,7 +29,7 @@ export interface PaywallContext {
   > | null;
 }
 
-const RESET_DATE = new Intl.DateTimeFormat("en-US", {
+const RESET_DATE = new Intl.DateTimeFormat(getIntlLocale(), {
   day: "numeric",
   month: "long",
 });
@@ -41,13 +42,19 @@ function quotaEyebrow(context: PaywallContext): string | null {
     freeQuota.meetingsLimit > 0 &&
     usage.meetingsUsed >= freeQuota.meetingsLimit
   ) {
-    return `${Math.min(usage.meetingsUsed, freeQuota.meetingsLimit)} of ${freeQuota.meetingsLimit} meetings this month`;
+    return t("{used} of {limit} meetings this month", {
+      used: Math.min(usage.meetingsUsed, freeQuota.meetingsLimit),
+      limit: freeQuota.meetingsLimit,
+    });
   }
   if (
     freeQuota.aiActionsLimit > 0 &&
     usage.aiActionsUsed >= freeQuota.aiActionsLimit
   ) {
-    return `${Math.min(usage.aiActionsUsed, freeQuota.aiActionsLimit)} of ${freeQuota.aiActionsLimit} AI actions this month`;
+    return t("{used} of {limit} AI actions this month", {
+      used: Math.min(usage.aiActionsUsed, freeQuota.aiActionsLimit),
+      limit: freeQuota.aiActionsLimit,
+    });
   }
   return null;
 }
@@ -67,63 +74,82 @@ export function getPaywallHeadline(
 
   if (request.variant === "past_due") {
     return {
-      eyebrow: "Billing",
-      title: "Your workspace billing is past due.",
-      turn: "Nothing is lost.",
-      description:
-        "Update your payment method to restore recording, AI actions, and premium connectors for everyone in your workspace.",
+      eyebrow: t("Billing"),
+      title: t("Your workspace billing is past due."),
+      turn: t("Nothing is lost."),
+      description: t(
+        "Update your payment method to restore recording, AI actions, and premium connectors for everyone in your workspace."
+      ),
     };
   }
 
   switch (request.reason) {
     case "PREMIUM_FEATURE_REQUIRES_PAID_PLAN":
       return {
-        eyebrow: "Connectors",
-        title: "Premium connectors are a paid feature.",
-        turn: "Bring the meeting into the work.",
-        description: `Connect Slack, Microsoft Teams, Notion, Jira and more with the ${tierLabel} plan.`,
+        eyebrow: t("Connectors"),
+        title: t("Premium connectors are a paid feature."),
+        turn: t("Bring the meeting into the work."),
+        description: t(
+          "Connect Slack, Microsoft Teams, Notion, Jira and more with the {plan} plan.",
+          { plan: tierLabel }
+        ),
       };
     case "FREE_QUOTA_EXCEEDED": {
       const reset = resetDate(context);
       return {
         eyebrow: quotaEyebrow(context),
-        title: "You've reached the Free plan limit.",
-        turn: "Keep the team on the same page.",
+        title: t("You've reached the Free plan limit."),
+        turn: t("Keep the team on the same page."),
         description: reset
-          ? `Your notes are safe. Upgrade to keep going, or wait until ${reset}.`
-          : "Your notes are safe. Upgrade to keep going without limits.",
+          ? t(
+              "Your notes are safe. Upgrade to keep going, or wait until {date}.",
+              {
+                date: reset,
+              }
+            )
+          : t("Your notes are safe. Upgrade to keep going without limits."),
       };
     }
     case "DICTATION_QUOTA_EXCEEDED":
       return {
-        eyebrow: "2,000 of 2,000 words this month",
-        title: "You've used this month's dictation.",
-        turn: "Keep talking.",
-        description:
-          "Free includes 2,000 dictation words a month. Pro and Business include unlimited dictation.",
+        eyebrow: t("2,000 of 2,000 words this month"),
+        title: t("You've used this month's dictation."),
+        turn: t("Keep talking."),
+        description: t(
+          "Free includes 2,000 dictation words a month. Pro and Business include unlimited dictation."
+        ),
       };
     case "TEAM_SIZE_REQUIRES_SUBSCRIPTION": {
       const size = context.entitlement?.billingTeamSize ?? 0;
       return {
-        eyebrow: size > 1 ? `${size} people on your team` : null,
-        title: "Your team has outgrown Free.",
-        turn: "Bring everyone along.",
-        description: `Free covers one seat. Move to ${tierLabel} and pay per seat to work with your whole team.`,
+        eyebrow:
+          size > 1 ? t("{count} people on your team", { count: size }) : null,
+        title: t("Your team has outgrown Free."),
+        turn: t("Bring everyone along."),
+        description: t(
+          "Free covers one seat. Move to {plan} and pay per seat to work with your whole team.",
+          { plan: tierLabel }
+        ),
       };
     }
     case "BUSINESSES_PLAN_REQUIRED":
       return {
         eyebrow: null,
-        title: "This needs the Business plan.",
-        turn: "Built for teams that need control.",
-        description: `Your current plan has reached its member limit. Business bills per seat with a ${TIER_MIN_SEATS.businesses}-seat minimum.`,
+        title: t("This needs the Business plan."),
+        turn: t("Built for teams that need control."),
+        description: t(
+          "Your current plan has reached its member limit. Business bills per seat with a {count}-seat minimum.",
+          { count: TIER_MIN_SEATS.businesses }
+        ),
       };
     default:
       return {
         eyebrow: null,
-        title: `This feature needs the ${tierLabel} plan.`,
-        turn: "One step away.",
-        description: `Upgrade your workspace to ${tierLabel} to continue.`,
+        title: t("This feature needs the {plan} plan.", { plan: tierLabel }),
+        turn: t("One step away."),
+        description: t("Upgrade your workspace to {plan} to continue.", {
+          plan: tierLabel,
+        }),
       };
   }
 }
@@ -144,13 +170,13 @@ export interface PaywallPlan {
 export const PAYWALL_PLANS: PaywallPlan[] = [
   {
     tier: "starter",
-    name: "Free",
+    name: t("Free"),
     seats: 1,
-    featuresHeading: "What's included",
+    featuresHeading: t("What's included"),
     features: [
-      "30 meetings a month",
-      "100 AI actions a month",
-      "2,000 dictation words a month",
+      t("30 meetings a month"),
+      t("100 AI actions a month"),
+      t("2,000 dictation words a month"),
       "Google Calendar & Notion",
     ],
   },
@@ -158,10 +184,10 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
     tier: "teams",
     name: "Pro",
     seats: 3,
-    featuresHeading: "Everything in Free, plus",
+    featuresHeading: t("Everything in Free, plus"),
     features: [
-      "Unlimited meetings, AI actions & dictation",
-      "Tasks and follow-ups drafted from every meeting",
+      t("Unlimited meetings, AI actions & dictation"),
+      t("Tasks and follow-ups drafted from every meeting"),
       "Slack, Linear, Jira & Microsoft Teams",
       "Vercel & iMessage",
     ],
@@ -170,12 +196,12 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
     tier: "businesses",
     name: "Business",
     seats: TIER_MIN_SEATS.businesses,
-    featuresHeading: "Everything in Pro, plus",
+    featuresHeading: t("Everything in Pro, plus"),
     features: [
-      "Priority support",
-      "SSO (SAML) set up for your workspace",
-      "Security review & DPA",
-      "Invoice billing on annual plans",
+      t("Priority support"),
+      t("SSO (SAML) set up for your workspace"),
+      t("Security review & DPA"),
+      t("Invoice billing on annual plans"),
     ],
   },
 ];
@@ -189,15 +215,17 @@ export function getPlanPriceParts(
   if (interval === "annual") {
     return {
       amount: `$${price}`,
-      cadence: "/seat/yr",
-      note: `About $${(price / 12).toFixed(2)} a month per seat`,
+      cadence: t("/seat/yr"),
+      note: t("About {price} a month per seat", {
+        price: `$${(price / 12).toFixed(2)}`,
+      }),
     };
   }
 
   return {
     amount: `$${price}`,
-    cadence: "/seat/mo",
-    note: "Per seat, billed monthly",
+    cadence: t("/seat/mo"),
+    note: t("Per seat, billed monthly"),
   };
 }
 
@@ -205,5 +233,5 @@ export function getAnnualSavingsLabel(tier: PaidBillingTier): string {
   const monthly = getPaidTierPrice(tier, "monthly") * 12;
   const annual = getPaidTierPrice(tier, "annual");
   const percent = Math.round(((monthly - annual) / monthly) * 100);
-  return `Save ${percent}%`;
+  return t("Save {percent}%", { percent });
 }

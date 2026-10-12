@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 import type { DictationOverlayCommand } from "@shared/types";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 
 const SPRING = {
   type: "spring" as const,
@@ -16,7 +17,7 @@ const SPRING = {
 const NOTICE_HOLD_MS = 1_400;
 const EASE = [0.22, 1, 0.36, 1] as const;
 const SAVED_SCALE = [1, 1.02, 1];
-const SAVED_TO_MEMORY = "Saved to memory";
+const SAVED_TO_MEMORY = t("Saved to memory");
 const CARD_SHADOW =
   "shadow-[0_10px_28px_rgb(0_0_0/0.35),inset_0_0_0_1px_rgb(255_255_255/0.07)]";
 
@@ -37,7 +38,7 @@ export function DictationOverlay() {
   const [notice, setNotice] = useState<string | null>(null);
   const [routing, setRouting] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [finishHint, setFinishHint] = useState("Tap ⌘ once to finish");
+  const [finishHint, setFinishHint] = useState(t("Tap ⌘ once to finish"));
   const reduceMotion = prefersReducedMotion();
   const leaveTimerRef = useRef(0);
   const leavingRef = useRef(false);
@@ -46,10 +47,13 @@ export function DictationOverlay() {
 
   holdThenLeaveRef.current = () => {
     window.clearTimeout(leaveTimerRef.current);
-    leaveTimerRef.current = window.setTimeout(() => {
-      leavingRef.current = true;
-      setLeaving(true);
-    }, reduceMotion ? 900 : NOTICE_HOLD_MS);
+    leaveTimerRef.current = window.setTimeout(
+      () => {
+        leavingRef.current = true;
+        setLeaving(true);
+      },
+      reduceMotion ? 900 : NOTICE_HOLD_MS
+    );
   };
 
   function resetPresence(): void {
@@ -65,7 +69,9 @@ export function DictationOverlay() {
     if (finishingRef.current) return;
     finishingRef.current = true;
     const current = voiceRef.current;
-    const text = current.isListening ? await current.stop() : current.transcript;
+    const text = current.isListening
+      ? await current.stop()
+      : current.transcript;
     if (!text.trim()) {
       sessionRef.current += 1;
       current.cancel();
@@ -133,11 +139,15 @@ export function DictationOverlay() {
 
   const message = notice ?? voice.error;
   const checking = !message && (routing || voice.isFinalizing);
-  const caption = message ? "Dictation" : checking ? "Checking" : "Listening";
+  const caption = message
+    ? t("Dictation")
+    : checking
+      ? t("Checking")
+      : t("Listening");
   const saved = message === SAVED_TO_MEMORY;
   const body =
     message ??
-    (voice.transcript || (checking ? "Finishing…" : "Start speaking"));
+    (voice.transcript || (checking ? t("Finishing…") : t("Start speaking")));
   const crossfade = reduceMotion
     ? { duration: 0 }
     : { duration: 0.34, ease: EASE };
@@ -150,7 +160,11 @@ export function DictationOverlay() {
     >
       <motion.div
         className="flex w-full max-w-[420px] flex-col items-center gap-2"
-        initial={reduceMotion ? false : { opacity: 0, y: 8, filter: "blur(6px)", scale: 0.98 }}
+        initial={
+          reduceMotion
+            ? false
+            : { opacity: 0, y: 8, filter: "blur(6px)", scale: 0.98 }
+        }
         animate={
           leaving
             ? { opacity: 0, y: 14, filter: "blur(8px)", scale: 0.97 }
@@ -188,9 +202,17 @@ export function DictationOverlay() {
             {message ? (
               <motion.div
                 key="notice"
-                initial={reduceMotion ? false : { opacity: 0, y: 8, filter: "blur(6px)" }}
+                initial={
+                  reduceMotion
+                    ? false
+                    : { opacity: 0, y: 8, filter: "blur(6px)" }
+                }
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: "blur(6px)" }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -8, filter: "blur(6px)" }
+                }
                 transition={crossfade}
               >
                 <p
@@ -207,7 +229,10 @@ export function DictationOverlay() {
                     {body}
                   </p>
                 ) : (
-                  <p className="mt-1 line-clamp-3 text-small font-medium leading-snug">
+                  <p
+                    dir="auto"
+                    className="mt-1 line-clamp-3 text-small font-medium leading-snug"
+                  >
                     {body}
                   </p>
                 )}
@@ -215,9 +240,17 @@ export function DictationOverlay() {
             ) : (
               <motion.div
                 key="live"
-                initial={reduceMotion ? false : { opacity: 0, y: 8, filter: "blur(6px)" }}
+                initial={
+                  reduceMotion
+                    ? false
+                    : { opacity: 0, y: 8, filter: "blur(6px)" }
+                }
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: "blur(6px)" }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -8, filter: "blur(6px)" }
+                }
                 transition={crossfade}
               >
                 <p
@@ -228,10 +261,15 @@ export function DictationOverlay() {
                 >
                   {caption}
                 </p>
-                <p className="mt-1 line-clamp-3 text-small font-medium leading-snug">
+                <p
+                  dir="auto"
+                  className="mt-1 line-clamp-3 text-small font-medium leading-snug"
+                >
                   {body}
                 </p>
-                <p className="mt-1 text-caption text-muted-foreground">{finishHint}</p>
+                <p className="mt-1 text-caption text-muted-foreground">
+                  {finishHint}
+                </p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -246,36 +284,40 @@ export function DictationOverlay() {
                 CARD_SHADOW
               )}
               initial={false}
-              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, filter: "blur(6px)" }}
+              exit={
+                reduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: 8, filter: "blur(6px)" }
+              }
               transition={crossfade}
             >
-            <Waveform levels={voice.levels} active={voice.isListening} />
-            <button
-              type="button"
-              className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background disabled:opacity-40"
-              title="Finish"
-              aria-label="Finish dictation"
-              disabled={voice.isFinalizing || routing}
-              onClick={() => {
-                void finish();
-              }}
-            >
-              <HugeiconsIcon icon={StopIcon} className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full text-foreground/80 hover:bg-foreground/10 hover:text-foreground disabled:opacity-40"
-              title="Discard"
-              aria-label="Discard dictation"
-              disabled={voice.isFinalizing || routing}
-              onClick={() => {
-                voice.cancel();
-                void window.collabute.dictation.discard();
-              }}
-            >
-              <HugeiconsIcon icon={Cancel01Icon} className="h-3 w-3" />
-            </button>
-          </motion.div>
+              <Waveform levels={voice.levels} active={voice.isListening} />
+              <button
+                type="button"
+                className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background disabled:opacity-40"
+                title={t("Finish")}
+                aria-label={t("Finish dictation")}
+                disabled={voice.isFinalizing || routing}
+                onClick={() => {
+                  void finish();
+                }}
+              >
+                <HugeiconsIcon icon={StopIcon} className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full text-foreground/80 hover:bg-foreground/10 hover:text-foreground disabled:opacity-40"
+                title={t("Discard")}
+                aria-label={t("Discard dictation")}
+                disabled={voice.isFinalizing || routing}
+                onClick={() => {
+                  voice.cancel();
+                  void window.collabute.dictation.discard();
+                }}
+              >
+                <HugeiconsIcon icon={Cancel01Icon} className="h-3 w-3" />
+              </button>
+            </motion.div>
           )}
         </AnimatePresence>
       </motion.div>
@@ -302,13 +344,7 @@ function SavedCheck() {
   );
 }
 
-function Waveform({
-  levels,
-  active,
-}: {
-  levels: number[];
-  active: boolean;
-}) {
+function Waveform({ levels, active }: { levels: number[]; active: boolean }) {
   const bars = 14;
   const step = Math.max(1, Math.floor(levels.length / bars));
   const samples = Array.from({ length: bars }, (_, index) => {
@@ -316,7 +352,10 @@ function Waveform({
   });
 
   return (
-    <div className="flex h-4 w-14 items-center justify-center gap-[3px]" aria-hidden="true">
+    <div
+      className="flex h-4 w-14 items-center justify-center gap-[3px]"
+      aria-hidden="true"
+    >
       {samples.map((level, index) => (
         <span
           key={index}

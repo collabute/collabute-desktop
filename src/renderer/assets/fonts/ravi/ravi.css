@@ -1,0 +1,33 @@
+/* Ravi FA-EN by Reza Bakhtiarifard: the Persian interface face. It carries
+   matching Latin glyphs, so mixed Persian and English lines share one voice. */
+@font-face {
+  font-family: "Ravi";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./ravi-400.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Ravi";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./ravi-500.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Ravi";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./ravi-600.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Ravi";
+  font-style: normal;
+  font-weight: 700 800;
+  font-display: swap;
+  src: url("./ravi-800.ttf") format("truetype");
+}

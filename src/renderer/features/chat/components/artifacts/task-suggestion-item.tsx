@@ -1,3 +1,5 @@
+import { getTaskFieldLabel } from "@renderer/features/tasks/lib/linear-task-review";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { useEffect, useMemo, useState } from "react";
@@ -27,9 +29,14 @@ type ItemState = "pending" | "editing" | "executing" | "approved" | "rejected";
 
 function toDateValue(value?: string | null): string | null {
   if (!value) return null;
-  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
+  const date = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value
+  );
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return date.toLocaleDateString(getIntlLocale(), {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 export function TaskSuggestionItem({
@@ -105,9 +112,7 @@ export function TaskSuggestionItem({
     if (!draftModifications) return [];
 
     return Object.keys(draftModifications).map((field) => {
-      if (field === "dueDate") return "Due date";
-      if (field === "assigneeId") return "Assignee";
-      return field[0]?.toUpperCase() + field.slice(1);
+      return getTaskFieldLabel(field);
     });
   }, [draftModifications]);
 
@@ -126,7 +131,7 @@ export function TaskSuggestionItem({
     try {
       const response = await onApprove(currentSuggestion.id, modifications);
       if (!response.result.success) {
-        throw new Error(response.result.error || "Failed to create task");
+        throw new Error(response.result.error || t("Failed to create task"));
       }
 
       setApprovalResult(response.result);
@@ -146,7 +151,7 @@ export function TaskSuggestionItem({
       }
     } catch (nextError) {
       setError(
-        nextError instanceof Error ? nextError.message : "Unknown error"
+        nextError instanceof Error ? nextError.message : t("Unknown error")
       );
       setState("pending");
     }
@@ -166,7 +171,7 @@ export function TaskSuggestionItem({
     try {
       const result = await onModify(currentSuggestion.id, prompt);
       if (!result.success) {
-        throw new Error(result.error || "Failed to update suggestion");
+        throw new Error(result.error || t("Failed to update suggestion"));
       }
 
       if (result.clarification) {
@@ -192,7 +197,7 @@ export function TaskSuggestionItem({
       setError(
         nextError instanceof Error
           ? nextError.message
-          : "Failed to update suggestion"
+          : t("Failed to update suggestion")
       );
       setState("editing");
     }
@@ -218,13 +223,15 @@ export function TaskSuggestionItem({
       setState("rejected");
     } catch (nextError) {
       setError(
-        nextError instanceof Error ? nextError.message : "Unknown error"
+        nextError instanceof Error ? nextError.message : t("Unknown error")
       );
       setState("pending");
     }
   };
 
-  const providerName = getTaskProviderDisplay(currentSuggestion.providerType).name;
+  const providerName = getTaskProviderDisplay(
+    currentSuggestion.providerType
+  ).name;
   const assigneeName =
     displayedAssignee?.displayName ??
     displayedAssignee?.name ??
@@ -234,9 +241,15 @@ export function TaskSuggestionItem({
   if (state === "approved") {
     return (
       <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 last:border-b-0">
-        <HugeiconsIcon icon={Tick02Icon} aria-hidden="true" className="size-4 shrink-0 text-success" />
+        <HugeiconsIcon
+          icon={Tick02Icon}
+          aria-hidden="true"
+          className="size-4 shrink-0 text-success"
+        />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium text-foreground">{displayedTitle}</span>
+          <span className="block truncate font-medium text-foreground">
+            {displayedTitle}
+          </span>
           <span className="block text-xs leading-4 text-chat-faint">
             Task created in {providerName}
           </span>
@@ -253,11 +266,20 @@ export function TaskSuggestionItem({
   if (state === "rejected") {
     return (
       <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 opacity-60 last:border-b-0">
-        <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" className="size-4 shrink-0 text-chat-faint" />
-        <span className="min-w-0 flex-1 truncate text-muted-foreground line-through">
+        <HugeiconsIcon
+          icon={Cancel01Icon}
+          aria-hidden="true"
+          className="size-4 shrink-0 text-chat-faint"
+        />
+        <span
+          dir="auto"
+          className="min-w-0 flex-1 truncate text-muted-foreground line-through"
+        >
           {displayedTitle}
         </span>
-        <span className="shrink-0 text-xs text-chat-faint">Dismissed</span>
+        <span className="shrink-0 text-xs text-chat-faint">
+          {t("Dismissed")}
+        </span>
       </li>
     );
   }
@@ -266,9 +288,13 @@ export function TaskSuggestionItem({
     return (
       <li className="flex min-w-0 items-center gap-2.5 border-b border-border px-3.5 py-2.5 text-small leading-5 last:border-b-0">
         <ChatSpinner />
-        <span className="min-w-0 flex-1 truncate text-foreground">{displayedTitle}</span>
+        <span dir="auto" className="min-w-0 flex-1 truncate text-foreground">
+          {displayedTitle}
+        </span>
         <span className="shrink-0 text-xs text-chat-faint">
-          {lastAction === "modify" ? "Updating suggestion…" : "Creating task…"}
+          {lastAction === "modify"
+            ? t("Updating suggestion…")
+            : t("Creating task…")}
         </span>
       </li>
     );
@@ -280,16 +306,25 @@ export function TaskSuggestionItem({
     <li className="border-b border-border px-3.5 py-3 last:border-b-0">
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium leading-[22px] text-foreground [overflow-wrap:anywhere]">
+          <p
+            dir="auto"
+            className="text-sm font-medium leading-[22px] text-foreground [overflow-wrap:anywhere]"
+          >
             {displayedTitle}
           </p>
           {displayedDescription && !editing ? (
-            <p className="mt-0.5 line-clamp-2 text-small leading-5 text-muted-foreground">
+            <p
+              dir="auto"
+              className="mt-0.5 line-clamp-2 text-small leading-5 text-muted-foreground"
+            >
               {displayedDescription}
             </p>
           ) : null}
           {currentSuggestion.sourceContext && !editing ? (
-            <p className="mt-1.5 line-clamp-2 border-l-2 border-chat-border-strong pl-2 text-xs leading-4 text-chat-faint">
+            <p
+              dir="auto"
+              className="mt-1.5 line-clamp-2 border-s-2 border-chat-border-strong ps-2 text-xs leading-4 text-chat-faint"
+            >
               {currentSuggestion.sourceContext}
             </p>
           ) : null}
@@ -297,20 +332,23 @@ export function TaskSuggestionItem({
             {displayedPriority && displayedPriority !== "MEDIUM" ? (
               <PropChip>{humanizeEnum(displayedPriority)}</PropChip>
             ) : null}
-            {dueValue ? <PropChip>Due {dueValue}</PropChip> : null}
+            {dueValue ? (
+              <PropChip>{t("Due {date}", { date: dueValue })}</PropChip>
+            ) : null}
             {assigneeName ? <PropChip>{assigneeName}</PropChip> : null}
             {stagedFieldLabels.map((label) => (
               <PropChip key={label} tone="changed">
-                {label} edited
+                {t("{field} edited", { field: label })}
               </PropChip>
             ))}
           </PropList>
           {currentSuggestion.lastModifiedAt ? (
             <ChatCardMeta>
-              Updated from your prompt
               {currentSuggestion.lastModificationPrompt
-                ? `: “${currentSuggestion.lastModificationPrompt}”`
-                : ""}
+                ? t("Updated from your prompt: “{prompt}”", {
+                    prompt: currentSuggestion.lastModificationPrompt,
+                  })
+                : t("Updated from your prompt")}
             </ChatCardMeta>
           ) : null}
         </div>
@@ -321,14 +359,14 @@ export function TaskSuggestionItem({
             className="h-7 px-2 text-small text-muted-foreground"
             onClick={handleReject}
           >
-            Reject
+            {t("Reject")}
           </Button>
           <Button
             size="sm"
             className="h-7 px-2.5 text-small"
             onClick={() => handleApprove(draftModifications)}
           >
-            Approve
+            {t("Approve")}
           </Button>
         </div>
       </div>
@@ -337,11 +375,13 @@ export function TaskSuggestionItem({
         open={editing}
         onToggle={() => {
           setError(null);
-          setState((current) => (current === "editing" ? "pending" : "editing"));
+          setState((current) =>
+            current === "editing" ? "pending" : "editing"
+          );
         }}
         className="mt-1.5"
       >
-        {editing ? "Hide details" : "Edit details"}
+        {editing ? t("Hide details") : t("Edit details")}
       </ChatCardDisclosure>
 
       {editing ? (

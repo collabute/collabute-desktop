@@ -8,7 +8,14 @@ export interface SpeechDraftState {
 }
 
 function isWordLikeChar(char: string | undefined): boolean {
-  return !!char && /[A-Za-z0-9]/.test(char);
+  // Letters and digits in any spaced script (Latin, Persian, Arabic…) join
+  // with a space; CJK scripts are written without spaces.
+  return (
+    !!char &&
+    /(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{N}]/u.test(
+      char
+    )
+  );
 }
 
 function normalizeSegment(text: string): string {

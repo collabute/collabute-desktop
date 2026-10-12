@@ -89,7 +89,10 @@ export function SettingsRow({
   control,
   children,
   className,
+  dir,
 }: {
+  /** Force a direction, e.g. "ltr" for identity rows with Latin names. */
+  dir?: "ltr" | "rtl";
   title: ReactNode;
   description?: ReactNode;
   /** A switch, button or value on the right. */
@@ -99,7 +102,7 @@ export function SettingsRow({
   className?: string;
 }) {
   return (
-    <div className={cn("px-5 py-4", className)}>
+    <div dir={dir} className={cn("px-5 py-4", className)}>
       <div className="flex items-center justify-between gap-6">
         <div className="min-w-0">
           <div className="text-[15px] leading-snug text-foreground">

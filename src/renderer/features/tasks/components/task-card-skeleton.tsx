@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 /** Skeleton placeholder that mirrors the ExternalTaskCard layout */
 export function TaskCardSkeleton() {
   return (
@@ -51,7 +52,7 @@ export function TasksSyncingSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground text-center animate-pulse">
-        Syncing your tasks...
+        {t("Syncing your tasks...")}
       </p>
       {Array.from({ length: count }).map((_, i) => (
         <TaskCardSkeleton key={i} />

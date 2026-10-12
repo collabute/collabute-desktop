@@ -1,6 +1,9 @@
 import { useAppShortcuts } from "@renderer/hooks/use-app-shortcuts";
 import { KeyboardShortcutsDialog } from "@renderer/components/layout/keyboard-shortcuts-dialog";
-import { hasOpenShortcutOverlay, usesMacShortcuts } from "@renderer/lib/ui/shortcuts";
+import {
+  hasOpenShortcutOverlay,
+  usesMacShortcuts,
+} from "@renderer/lib/ui/shortcuts";
 import { useMediaQuery } from "@renderer/hooks/use-media-query";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { DocumentCitationPreview } from "@renderer/features/documents/components/document-citation-preview";
@@ -134,6 +137,7 @@ import {
   type TranscriptFocus,
 } from "@renderer/features/meetings/lib/transcript-focus";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { clearPersistedQueryCache } from "@renderer/lib/cache-keys";
 import { RecordingConflictDialog } from "@renderer/features/recording/components/recording-conflict-dialog";
@@ -644,7 +648,7 @@ export function App() {
         meetingName:
           result?.activeMeetingName ??
           activeState?.meetingName ??
-          "Current recording session",
+          t("Current recording session"),
         elapsedSeconds: activeState?.elapsedSeconds ?? 0,
       };
     },
@@ -692,51 +696,52 @@ export function App() {
     retry: retryConnectivity,
   } = useConnectivity();
 
-  const resetRendererSessionState = useCallback(async (options?: {
-    preserveAuth?: boolean;
-  }) => {
-    try {
-      await queryClient.cancelQueries();
-    } catch (error) {
-      console.warn(
-        "[App] Failed to cancel queries during logout reset:",
-        error
-      );
-    }
-    queryClient.clear();
-    clearPersistedQueryCache();
-    resetSessionStateRef.current();
+  const resetRendererSessionState = useCallback(
+    async (options?: { preserveAuth?: boolean }) => {
+      try {
+        await queryClient.cancelQueries();
+      } catch (error) {
+        console.warn(
+          "[App] Failed to cancel queries during logout reset:",
+          error
+        );
+      }
+      queryClient.clear();
+      clearPersistedQueryCache();
+      resetSessionStateRef.current();
 
-    setActiveView("home");
-    setSelectedMeetingId(null);
-    setUpcomingMeetingContext(null);
-    setSelectedTaskId(null);
-    setSelectedScheduleId(null);
-    setHighlightScheduleRunId(null);
-    setIsCreatingSchedule(false);
-    setSelectedFolder(null);
-    setChatMeetingId(null);
-    setChatScheduleId(null);
-    setLastCompletedMeeting(null);
-    setSharePayload(null);
-    setGlobalSearchQuery("");
-    setHomeInputPrefill(null);
-    setRecordingConflict(null);
-    setRecordingConflictNotice(null);
-    setRecordingError(null);
+      setActiveView("home");
+      setSelectedMeetingId(null);
+      setUpcomingMeetingContext(null);
+      setSelectedTaskId(null);
+      setSelectedScheduleId(null);
+      setHighlightScheduleRunId(null);
+      setIsCreatingSchedule(false);
+      setSelectedFolder(null);
+      setChatMeetingId(null);
+      setChatScheduleId(null);
+      setLastCompletedMeeting(null);
+      setSharePayload(null);
+      setGlobalSearchQuery("");
+      setHomeInputPrefill(null);
+      setRecordingConflict(null);
+      setRecordingConflictNotice(null);
+      setRecordingError(null);
 
-    if (!options?.preserveAuth) {
-      setUser(null);
-      setIsAuthenticated(false);
-      setEntitlement(null);
-      setShowOnboardingChecklist(false);
-      setProductOnboardingTourState(null);
-      setProductOnboardingTourStepIndex(0);
-      setNeedsOnboarding(false);
-      setNeedsPersonalOnboarding(false);
-      setNeedsPermissions(false);
-    }
-  }, [queryClient]);
+      if (!options?.preserveAuth) {
+        setUser(null);
+        setIsAuthenticated(false);
+        setEntitlement(null);
+        setShowOnboardingChecklist(false);
+        setProductOnboardingTourState(null);
+        setProductOnboardingTourStepIndex(0);
+        setNeedsOnboarding(false);
+        setNeedsPersonalOnboarding(false);
+        setNeedsPermissions(false);
+      }
+    },
+    [queryClient]
+  );
 
   const refreshAccounts = useCallback(async () => {
     try {
@@ -774,7 +779,11 @@ export function App() {
 
       await refreshAccounts();
     },
-    [checkSubscriptionRequired, markOnboardingChecklistEligible, refreshAccounts]
+    [
+      checkSubscriptionRequired,
+      markOnboardingChecklistEligible,
+      refreshAccounts,
+    ]
   );
 
   // Keep meeting cache in sync with recording/transcript events
@@ -1798,7 +1807,7 @@ export function App() {
         if (result.code && EXPECTED_PRECONDITION_CODES.includes(result.code)) {
           setRecordingError(
             result.error ||
-              "Add a Google Meet or Zoom link to send the meeting notetaker."
+              t("Add a Google Meet or Zoom link to send the meeting notetaker.")
           );
           trackRecordingAction("STOPPED_ERROR", {
             errorType: "precondition_not_met",
@@ -1814,7 +1823,9 @@ export function App() {
           });
           setRecordingError(
             result.error ||
-              "Recording is not supported on this platform in the current build."
+              t(
+                "Recording is not supported on this platform in the current build."
+              )
           );
           return false;
         }
@@ -1825,7 +1836,9 @@ export function App() {
           });
           setRecordingError(
             result.error ||
-              "Windows system audio source is unavailable. Check display/audio settings."
+              t(
+                "Windows system audio source is unavailable. Check display/audio settings."
+              )
           );
           return false;
         }
@@ -1836,7 +1849,9 @@ export function App() {
           });
           setRecordingError(
             result.error ||
-              "Windows capture could not start. Check permissions and try again."
+              t(
+                "Windows capture could not start. Check permissions and try again."
+              )
           );
           return false;
         }
@@ -1849,7 +1864,8 @@ export function App() {
           return false;
         }
         setRecordingError(
-          result.error || "Recording state is syncing. Try again in a moment."
+          result.error ||
+            t("Recording state is syncing. Try again in a moment.")
         );
         trackRecordingAction("STOPPED_ERROR", {
           errorType: "recording_start_failed",
@@ -1877,7 +1893,7 @@ export function App() {
     const result = await window.collabute.recording.stop();
     if (!result.success) {
       setRecordingError(
-        result.error || "Couldn't stop recording. Please try again."
+        result.error || t("Couldn't stop recording. Please try again.")
       );
       return false;
     }
@@ -1901,7 +1917,7 @@ export function App() {
     const result = await window.collabute.recording.pause();
     if (!result.success) {
       setRecordingError(
-        result.error || "Recording state is syncing. Try again in a moment."
+        result.error || t("Recording state is syncing. Try again in a moment.")
       );
       return false;
     }
@@ -1913,7 +1929,7 @@ export function App() {
     const result = await window.collabute.recording.resume();
     if (!result.success) {
       setRecordingError(
-        result.error || "Recording state is syncing. Try again in a moment."
+        result.error || t("Recording state is syncing. Try again in a moment.")
       );
       return false;
     }
@@ -2028,7 +2044,6 @@ export function App() {
     });
   }, [activeView, selectedMeetingId, selectedTaskId]);
 
-
   const handleContinueCurrentRecording = useCallback(() => {
     if (recordingConflict?.meetingId) {
       openCurrentMeeting(recordingConflict.meetingId);
@@ -2036,7 +2051,7 @@ export function App() {
       const opened = openCurrentMeeting();
       if (!opened) {
         setRecordingConflictNotice(
-          "Use “Stop & start new” to reset the recorder and continue."
+          t("Use “Stop & start new” to reset the recorder and continue.")
         );
         return;
       }
@@ -2078,14 +2093,14 @@ export function App() {
   const handleSwitchAccount = useCallback(async (userId: string) => {
     const result = await window.collabute.auth.switchAccount(userId);
     if (!result.success && result.error === "recording_active") {
-      setRecordingError("Finish recording before switching accounts.");
+      setRecordingError(t("Finish recording before switching accounts."));
     }
   }, []);
 
   const handleAddAccount = useCallback(async () => {
     const result = await window.collabute.auth.addAccount();
     if (!result.success && result.error === "recording_active") {
-      setRecordingError("Finish recording before adding another account.");
+      setRecordingError(t("Finish recording before adding another account."));
     }
   }, []);
 
@@ -2302,7 +2317,9 @@ export function App() {
     setChatMeetingId(null);
     setChatScheduleId(null);
     setHomeInputPrefill(
-      "Create my first task in Linear from my most recent meeting and assign it to me."
+      t(
+        "Create my first task in Linear from my most recent meeting and assign it to me."
+      )
     );
     setHomeInputPrefillNonce((current) => current + 1);
   }, []);
@@ -2455,7 +2472,7 @@ export function App() {
     const iconSize = 16;
     if (selectedTaskId) {
       return {
-        title: "Task",
+        title: t("Task"),
         icon: (
           <HugeiconsIcon
             icon={TaskDaily02Icon}
@@ -2468,7 +2485,7 @@ export function App() {
     }
     if (isCreatingSchedule) {
       return {
-        title: "New routine",
+        title: t("New routine"),
         icon: (
           <HugeiconsIcon
             icon={RotateClockwiseIcon}
@@ -2481,7 +2498,7 @@ export function App() {
     }
     if (selectedScheduleId) {
       return {
-        title: "Routine",
+        title: t("Routine"),
         icon: (
           <HugeiconsIcon
             icon={RotateClockwiseIcon}
@@ -2494,7 +2511,7 @@ export function App() {
     }
     if (selectedMeetingId) {
       return {
-        title: "Meeting",
+        title: t("Meeting"),
         icon: (
           <HugeiconsIcon icon={Video02Icon} size={iconSize} weight="regular" />
         ),
@@ -2517,7 +2534,7 @@ export function App() {
     switch (activeView) {
       case "home":
         return {
-          title: "Home",
+          title: t("Home"),
           icon: (
             <HugeiconsIcon icon={Home01Icon} size={iconSize} weight="regular" />
           ),
@@ -2525,13 +2542,15 @@ export function App() {
         };
       case "documents":
         return {
-          title: "Documents",
-          icon: <HugeiconsIcon icon={File01Icon} size={iconSize} weight="regular" />,
+          title: t("Documents"),
+          icon: (
+            <HugeiconsIcon icon={File01Icon} size={iconSize} weight="regular" />
+          ),
           onBack: undefined,
         };
       case "meetings":
         return {
-          title: "Meetings",
+          title: t("Meetings"),
           icon: (
             <HugeiconsIcon
               icon={Video02Icon}
@@ -2543,7 +2562,7 @@ export function App() {
         };
       case "tasks":
         return {
-          title: "Tasks",
+          title: t("Tasks"),
           icon: (
             <HugeiconsIcon
               icon={TaskDaily02Icon}
@@ -2555,7 +2574,7 @@ export function App() {
         };
       case "schedules":
         return {
-          title: "Routines",
+          title: t("Routines"),
           icon: (
             <HugeiconsIcon
               icon={RotateClockwiseIcon}
@@ -2567,7 +2586,7 @@ export function App() {
         };
       case "inbox":
         return {
-          title: "Inbox",
+          title: t("Inbox"),
           icon: (
             <HugeiconsIcon icon={InboxIcon} size={iconSize} weight="regular" />
           ),
@@ -2582,7 +2601,7 @@ export function App() {
         };
       default:
         return {
-          title: "Home",
+          title: t("Home"),
           icon: (
             <HugeiconsIcon icon={Home01Icon} size={iconSize} weight="regular" />
           ),
@@ -2606,7 +2625,11 @@ export function App() {
     onNewChat: handleNewChat,
     onOpenSettings: () => setActiveView("settings"),
     onOpenHelp: () => setShortcutsOpen(true),
-    onUsed: (command, key) => trackShortcutUsage("USED", { target: command, shortcut: `${usesMacShortcuts() ? "meta" : "ctrl"}+${key.toLowerCase()}` }),
+    onUsed: (command, key) =>
+      trackShortcutUsage("USED", {
+        target: command,
+        shortcut: `${usesMacShortcuts() ? "meta" : "ctrl"}+${key.toLowerCase()}`,
+      }),
   });
 
   // Native mouse back navigation shares the same overlay boundary as shortcuts.
@@ -2637,10 +2660,14 @@ export function App() {
 
   // Loading fallback component for Suspense
   const LoadingFallback = ({
-    message = "Opening…",
+    message = t("Opening…"),
   }: {
     message?: string;
-  }) => <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6"><LoadingState label={message} /></div>;
+  }) => (
+    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
+      <LoadingState label={message} />
+    </div>
+  );
 
   const LiveMeetingSuspenseFallback = ({
     title,
@@ -2650,7 +2677,7 @@ export function App() {
     isLive: boolean;
   }) => {
     if (!isLive) {
-      return <LoadingFallback message="Opening meeting…" />;
+      return <LoadingFallback message={t("Opening meeting…")} />;
     }
 
     return (
@@ -2659,7 +2686,10 @@ export function App() {
           <div className="mx-auto w-full max-w-3xl">
             <header className="mb-6">
               {title?.trim() ? (
-                <h1 className="truncate text-xl font-semibold tracking-tight text-foreground">
+                <h1
+                  dir="auto"
+                  className="truncate text-xl font-semibold tracking-tight text-foreground"
+                >
                   {title.trim()}
                 </h1>
               ) : (
@@ -2668,10 +2698,10 @@ export function App() {
             </header>
             <div className="mb-5 flex border-b border-border/60">
               <div className="border-b-2 border-transparent px-4 py-3 text-sm text-muted-foreground">
-                Overview
+                {t("Overview")}
               </div>
               <div className="border-b-2 border-primary px-4 py-3 text-sm font-medium text-foreground">
-                Transcript
+                {t("Transcript")}
               </div>
             </div>
             <div className="flex flex-col items-center justify-center py-16">
@@ -2683,7 +2713,9 @@ export function App() {
                   />
                 </div>
               </div>
-              <p className="text-sm text-muted-foreground/80">Getting your meeting ready…</p>
+              <p className="text-sm text-muted-foreground/80">
+                {t("Getting your meeting ready…")}
+              </p>
             </div>
           </div>
         </div>
@@ -2726,7 +2758,9 @@ export function App() {
   }, []);
 
   const handleFolderDeleted = useCallback((folder: Folder) => {
-    setSelectedFolder((current) => (current?.id === folder.id ? null : current));
+    setSelectedFolder((current) =>
+      current?.id === folder.id ? null : current
+    );
   }, []);
 
   const handleSidebarSearchChange = useCallback((query: string) => {
@@ -2778,7 +2812,9 @@ export function App() {
   );
 
   if (loading) {
-    return withOfflineOverlay(<LoadingFallback message="Opening your workspace…" />);
+    return withOfflineOverlay(
+      <LoadingFallback message={t("Opening your workspace…")} />
+    );
   }
 
   if (!isAuthenticated) {
@@ -2816,13 +2852,17 @@ export function App() {
       <OnboardingShell
         step="permissions"
         aside={
-          <SceneNote eyebrow="How it listens" className="mt-auto max-w-[360px]">
+          <SceneNote
+            eyebrow={t("How it listens")}
+            className="mt-auto max-w-[360px]"
+          >
             <p className="font-display text-[22px] font-light italic leading-snug tracking-[-0.01em]">
-              No bot joins your calls.
+              {t("No bot joins your calls.")}
             </p>
             <p className="mt-2 text-small leading-5 text-white/75">
-              Collabute listens on your Mac while you record, and you can stop
-              it any time from the menu bar.
+              {t(
+                "Collabute listens on your Mac while you record, and you can stop it any time from the menu bar."
+              )}
             </p>
           </SceneNote>
         }
@@ -2847,7 +2887,10 @@ export function App() {
   return (
     <div className="flex flex-col h-screen min-h-0 bg-sidebar text-foreground">
       <ConnectionStatusBanner isOnline={isConnected} />
-      <KeyboardShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <KeyboardShortcutsDialog
+        open={shortcutsOpen}
+        onOpenChange={setShortcutsOpen}
+      />
       <PaywallHost />
       <FeatureIntroHost
         userId={user?.id}
@@ -2935,326 +2978,334 @@ export function App() {
                       onClick={() => setRecordingError(null)}
                       className="shrink-0 font-medium text-foreground underline-offset-2 hover:underline"
                     >
-                      Dismiss
+                      {t("Dismiss")}
                     </button>
                   </div>
                 </InlineNotice>
               </div>
             ) : null}
-            <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-tl-[var(--radius)] bg-background p-2">
-                {activeView === "settings" ? (
+            <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-ss-[var(--radius)] bg-background p-2">
+              {activeView === "settings" ? (
+                <Suspense
+                  fallback={
+                    <LoadingFallback message={t("Opening settings…")} />
+                  }
+                >
+                  <SettingsView
+                    user={user}
+                    initialTab={settingsTab}
+                    onTabChange={(tab) => setSettingsTab(tab)}
+                  />
+                </Suspense>
+              ) : selectedFolder ? (
+                selectedMeetingId ? (
                   <Suspense
-                    fallback={<LoadingFallback message="Opening settings…" />}
-                  >
-                    <SettingsView
-                      user={user}
-                      initialTab={settingsTab}
-                      onTabChange={(tab) => setSettingsTab(tab)}
-                    />
-                  </Suspense>
-                ) : selectedFolder ? (
-                  selectedMeetingId ? (
-                    <Suspense
-                      fallback={
-                        <LiveMeetingSuspenseFallback
-                          title={
-                            isLiveRecordingForMeeting(
-                              recording,
-                              selectedMeetingId
-                            )
-                              ? recording?.meetingName
-                              : null
-                          }
-                          isLive={isLiveRecordingForMeeting(
+                    fallback={
+                      <LiveMeetingSuspenseFallback
+                        title={
+                          isLiveRecordingForMeeting(
                             recording,
                             selectedMeetingId
-                          )}
-                        />
-                      }
-                    >
-                      <MeetingDetail
-                        meetingId={selectedMeetingId}
-                        onDeleted={handleMeetingDeleted}
-                        upcomingContext={upcomingMeetingContext}
-                        transcriptFocus={pendingTranscriptFocus}
-                        onTranscriptFocusConsumed={
-                          handleTranscriptFocusConsumed
+                          )
+                            ? recording?.meetingName
+                            : null
                         }
-                        onViewMeeting={handleViewMeeting}
-                        isLiveRecording={isLiveRecordingForMeeting(
+                        isLive={isLiveRecordingForMeeting(
                           recording,
                           selectedMeetingId
                         )}
-                        userName={user?.name}
-                        recording={recording}
-                        onStartRecording={startRecordingIntent}
-                        onStopRecording={stopRecordingIntent}
-                        onConnectIntegration={() => {
-                          setSettingsTab("integrations");
-                          setActiveView("settings");
-                        }}
-                        shareReadyPayload={
-                          sharePayload?.meetingId === selectedMeetingId
-                            ? sharePayload
-                            : null
-                        }
-                        onViewTask={handleViewTask}
                       />
-                    </Suspense>
-                  ) : (
-                    <FolderDetailView
-                      folder={selectedFolder}
-                      onSelectMeeting={handleSelectMeetingFromFolder}
+                    }
+                  >
+                    <MeetingDetail
+                      meetingId={selectedMeetingId}
+                      onDeleted={handleMeetingDeleted}
+                      upcomingContext={upcomingMeetingContext}
+                      transcriptFocus={pendingTranscriptFocus}
+                      onTranscriptFocusConsumed={handleTranscriptFocusConsumed}
+                      onViewMeeting={handleViewMeeting}
+                      isLiveRecording={isLiveRecordingForMeeting(
+                        recording,
+                        selectedMeetingId
+                      )}
+                      userName={user?.name}
+                      recording={recording}
+                      onStartRecording={startRecordingIntent}
+                      onStopRecording={stopRecordingIntent}
+                      onConnectIntegration={() => {
+                        setSettingsTab("integrations");
+                        setActiveView("settings");
+                      }}
+                      shareReadyPayload={
+                        sharePayload?.meetingId === selectedMeetingId
+                          ? sharePayload
+                          : null
+                      }
+                      onViewTask={handleViewTask}
                     />
-                  )
+                  </Suspense>
                 ) : (
-                  <>
-                    <DocumentCitationPreview />
-                    {activeView === "documents" && user && <DocumentsView userId={user.id} onAsk={async documents => {
-                      await handleNewChat();
-                      selectDocuments(documents);
-                    }} />}
-                    {activeView === "home" && (
-                      <HomeComponent
-                        user={user}
-                        recording={recording}
-                        messages={messages}
-                        isLoading={isChatLoading}
-                        onSendMessage={handleSendMessage}
-                        onStopGenerating={stopGenerating}
-                        onConfirmAction={confirmAction}
-                        onSubmitSelection={submitSelection}
-                        onStartRecording={startRecordingIntent}
-                        onStopRecording={stopRecordingIntent}
-                        lastCompletedMeeting={lastCompletedMeeting}
-                        onViewMeeting={handleViewMeeting}
-                        onViewSchedule={(scheduleId) =>
-                          selectSchedule(scheduleId, {
-                            activateSchedules: true,
-                          })
-                        }
-                        onViewTask={handleViewTask}
-                        onViewProjectTasks={handleViewProjectTasks}
-                        onViewUpcomingMeeting={handleViewUpcomingMeeting}
-                        onOpenSettings={() => setActiveView("settings")}
-                        onConnectIntegration={() => {
-                          setSettingsTab("integrations");
-                          setActiveView("settings");
-                        }}
-                        onOpenMcpSettings={() => {
-                          setSettingsTab("mcp");
-                          setActiveView("settings");
-                        }}
-                        prefillMessage={homeInputPrefill ?? undefined}
-                        prefillNonce={homeInputPrefillNonce}
-                        onPrefillApplied={handleHomeInputPrefillApplied}
-                        draftKey={activeHomeSessionId ?? "new"}
-                      />
-                    )}
-                    {activeView === "meetings" &&
-                      (selectedMeetingId ? (
-                        <Suspense
-                          fallback={
-                            <LiveMeetingSuspenseFallback
-                              title={
-                                isLiveRecordingForMeeting(
-                                  recording,
-                                  selectedMeetingId
-                                )
-                                  ? recording?.meetingName
-                                  : null
-                              }
-                              isLive={isLiveRecordingForMeeting(
+                  <FolderDetailView
+                    folder={selectedFolder}
+                    onSelectMeeting={handleSelectMeetingFromFolder}
+                  />
+                )
+              ) : (
+                <>
+                  <DocumentCitationPreview />
+                  {activeView === "documents" && user && (
+                    <DocumentsView
+                      userId={user.id}
+                      onAsk={async (documents) => {
+                        await handleNewChat();
+                        selectDocuments(documents);
+                      }}
+                    />
+                  )}
+                  {activeView === "home" && (
+                    <HomeComponent
+                      user={user}
+                      recording={recording}
+                      messages={messages}
+                      isLoading={isChatLoading}
+                      onSendMessage={handleSendMessage}
+                      onStopGenerating={stopGenerating}
+                      onConfirmAction={confirmAction}
+                      onSubmitSelection={submitSelection}
+                      onStartRecording={startRecordingIntent}
+                      onStopRecording={stopRecordingIntent}
+                      lastCompletedMeeting={lastCompletedMeeting}
+                      onViewMeeting={handleViewMeeting}
+                      onViewSchedule={(scheduleId) =>
+                        selectSchedule(scheduleId, {
+                          activateSchedules: true,
+                        })
+                      }
+                      onViewTask={handleViewTask}
+                      onViewProjectTasks={handleViewProjectTasks}
+                      onViewUpcomingMeeting={handleViewUpcomingMeeting}
+                      onOpenSettings={() => setActiveView("settings")}
+                      onConnectIntegration={() => {
+                        setSettingsTab("integrations");
+                        setActiveView("settings");
+                      }}
+                      onOpenMcpSettings={() => {
+                        setSettingsTab("mcp");
+                        setActiveView("settings");
+                      }}
+                      prefillMessage={homeInputPrefill ?? undefined}
+                      prefillNonce={homeInputPrefillNonce}
+                      onPrefillApplied={handleHomeInputPrefillApplied}
+                      draftKey={activeHomeSessionId ?? "new"}
+                    />
+                  )}
+                  {activeView === "meetings" &&
+                    (selectedMeetingId ? (
+                      <Suspense
+                        fallback={
+                          <LiveMeetingSuspenseFallback
+                            title={
+                              isLiveRecordingForMeeting(
                                 recording,
                                 selectedMeetingId
-                              )}
-                            />
-                          }
-                        >
-                          <MeetingDetail
-                            meetingId={selectedMeetingId}
-                            onDeleted={handleMeetingDeleted}
-                            upcomingContext={upcomingMeetingContext}
-                            transcriptFocus={pendingTranscriptFocus}
-                            onTranscriptFocusConsumed={
-                              handleTranscriptFocusConsumed
+                              )
+                                ? recording?.meetingName
+                                : null
                             }
-                            onViewMeeting={handleViewMeeting}
-                            isLiveRecording={isLiveRecordingForMeeting(
+                            isLive={isLiveRecordingForMeeting(
                               recording,
                               selectedMeetingId
                             )}
-                            userName={user?.name}
-                            recording={recording}
-                            onStartRecording={startRecordingIntent}
-                            onStopRecording={stopRecordingIntent}
-                            onConnectIntegration={() => {
-                              setSettingsTab("integrations");
-                              setActiveView("settings");
-                            }}
-                            shareReadyPayload={
-                              sharePayload?.meetingId === selectedMeetingId
-                                ? sharePayload
-                                : null
-                            }
-                            onViewTask={handleViewTask}
                           />
-                        </Suspense>
-                      ) : (
-                        <Suspense
-                          fallback={
-                            <LoadingFallback message="Loading your meetings…" />
+                        }
+                      >
+                        <MeetingDetail
+                          meetingId={selectedMeetingId}
+                          onDeleted={handleMeetingDeleted}
+                          upcomingContext={upcomingMeetingContext}
+                          transcriptFocus={pendingTranscriptFocus}
+                          onTranscriptFocusConsumed={
+                            handleTranscriptFocusConsumed
                           }
-                        >
-                          <MeetingsComponent
-                            onSelectMeeting={handleSelectMeeting}
-                            searchQuery={deferredSearchQuery}
-                          />
-                        </Suspense>
-                      ))}
-                    {activeView === "tasks" && (
-                      <Suspense
-                        fallback={
-                          <LoadingFallback message="Loading your tasks…" />
-                        }
-                      >
-                        {selectedTaskId ? (
-                          <TaskDetail
-                            taskId={selectedTaskId}
-                            onOpenSettings={() => {
-                              setSettingsTab("integrations");
-                              setActiveView("settings");
-                            }}
-                            onBackToTasks={() => setSelectedTaskId(null)}
-                            onViewProjectTasks={handleViewProjectTasks}
-                            onRedirectToHomeChat={handleRedirectToHomeChat}
-                            recording={recording}
-                            onStartRecording={startRecordingIntent}
-                            onStopRecording={stopRecordingIntent}
-                          />
-                        ) : (
-                          <TasksView
-                            onSettingsClick={(tab) => {
-                              if (tab) setSettingsTab(tab);
-                              setActiveView("settings");
-                            }}
-                            onSelectTask={(taskId) => setSelectedTaskId(taskId)}
-                            onOpenMeetingSource={handleOpenTaskSuggestionSource}
-                            projectFilterId={tasksProjectFilterId}
-                            onClearProjectFilter={() =>
-                              setTasksProjectFilterId(null)
-                            }
-                            onRedirectToHomeChat={handleRedirectToHomeChat}
-                            recording={recording}
-                            onStartRecording={startRecordingIntent}
-                            onStopRecording={stopRecordingIntent}
-                          />
-                        )}
-                      </Suspense>
-                    )}
-                    {activeView === "schedules" && (
-                      <Suspense
-                        fallback={
-                          <LoadingFallback message="Loading your routines…" />
-                        }
-                      >
-                        {isCreatingSchedule ? (
-                          <ScheduleCreateView
-                            onCreated={(scheduleId) => {
-                              setIsCreatingSchedule(false);
-                              selectSchedule(scheduleId, {
-                                activateSchedules: true,
-                              });
-                            }}
-                            onCancel={() => setIsCreatingSchedule(false)}
-                          />
-                        ) : selectedScheduleId ? (
-                          <ScheduleDetail
-                            scheduleId={selectedScheduleId}
-                            highlightRunId={highlightScheduleRunId}
-                            onBack={() => {
-                              setSelectedScheduleId(null);
-                              setHighlightScheduleRunId(null);
-                            }}
-                            onDeleted={() => {
-                              setSelectedScheduleId(null);
-                              setHighlightScheduleRunId(null);
-                            }}
-                            onOpenMeeting={(meetingId) =>
-                              selectMeeting(meetingId, {
-                                activateMeetings: true,
-                              })
-                            }
-                            onOpenInbox={() => setActiveView("inbox")}
-                            onRedirectToHomeChat={handleRedirectToHomeChat}
-                            recording={recording}
-                            onStartRecording={startRecordingIntent}
-                            onStopRecording={stopRecordingIntent}
-                          />
-                        ) : (
-                          <SchedulesView
-                            onSelectSchedule={(scheduleId) =>
-                              selectSchedule(scheduleId)
-                            }
-                            onCreateSchedule={() => {
-                              setSelectedScheduleId(null);
-                              setHighlightScheduleRunId(null);
-                              setIsCreatingSchedule(true);
-                            }}
-                            onAskInChat={(prompt) => {
-                              void handleRedirectToHomeChat(prompt);
-                            }}
-                            onRedirectToHomeChat={handleRedirectToHomeChat}
-                            recording={recording}
-                            onStartRecording={startRecordingIntent}
-                            onStopRecording={stopRecordingIntent}
-                            searchQuery={deferredSearchQuery}
-                          />
-                        )}
-                      </Suspense>
-                    )}
-                    {activeView === "inbox" && (
-                      <Suspense
-                        fallback={
-                          <LoadingFallback message="Loading inbox..." />
-                        }
-                      >
-                        <InboxView
-                          onNotificationAction={(notification) => {
-                            const scheduleLink = resolveScheduleDeepLink(
-                              notification
-                            );
-                            if (scheduleLink) {
-                              selectSchedule(scheduleLink.scheduleId, {
-                                runId: scheduleLink.runId,
-                                activateSchedules: true,
-                              });
-                              return;
-                            }
-
-                            if (
-                              notification.sourceType === "MEETING" &&
-                              notification.sourceId
-                            ) {
-                              selectMeeting(notification.sourceId, {
-                                activateMeetings: true,
-                              });
-                            }
+                          onViewMeeting={handleViewMeeting}
+                          isLiveRecording={isLiveRecordingForMeeting(
+                            recording,
+                            selectedMeetingId
+                          )}
+                          userName={user?.name}
+                          recording={recording}
+                          onStartRecording={startRecordingIntent}
+                          onStopRecording={stopRecordingIntent}
+                          onConnectIntegration={() => {
+                            setSettingsTab("integrations");
+                            setActiveView("settings");
                           }}
+                          shareReadyPayload={
+                            sharePayload?.meetingId === selectedMeetingId
+                              ? sharePayload
+                              : null
+                          }
+                          onViewTask={handleViewTask}
                         />
                       </Suspense>
-                    )}
-                    {/* TODO: Re-enable after fixing backend issues
+                    ) : (
+                      <Suspense
+                        fallback={
+                          <LoadingFallback
+                            message={t("Loading your meetings…")}
+                          />
+                        }
+                      >
+                        <MeetingsComponent
+                          onSelectMeeting={handleSelectMeeting}
+                          searchQuery={deferredSearchQuery}
+                        />
+                      </Suspense>
+                    ))}
+                  {activeView === "tasks" && (
+                    <Suspense
+                      fallback={
+                        <LoadingFallback message={t("Loading your tasks…")} />
+                      }
+                    >
+                      {selectedTaskId ? (
+                        <TaskDetail
+                          taskId={selectedTaskId}
+                          onOpenSettings={() => {
+                            setSettingsTab("integrations");
+                            setActiveView("settings");
+                          }}
+                          onBackToTasks={() => setSelectedTaskId(null)}
+                          onViewProjectTasks={handleViewProjectTasks}
+                          onRedirectToHomeChat={handleRedirectToHomeChat}
+                          recording={recording}
+                          onStartRecording={startRecordingIntent}
+                          onStopRecording={stopRecordingIntent}
+                        />
+                      ) : (
+                        <TasksView
+                          onSettingsClick={(tab) => {
+                            if (tab) setSettingsTab(tab);
+                            setActiveView("settings");
+                          }}
+                          onSelectTask={(taskId) => setSelectedTaskId(taskId)}
+                          onOpenMeetingSource={handleOpenTaskSuggestionSource}
+                          projectFilterId={tasksProjectFilterId}
+                          onClearProjectFilter={() =>
+                            setTasksProjectFilterId(null)
+                          }
+                          onRedirectToHomeChat={handleRedirectToHomeChat}
+                          recording={recording}
+                          onStartRecording={startRecordingIntent}
+                          onStopRecording={stopRecordingIntent}
+                        />
+                      )}
+                    </Suspense>
+                  )}
+                  {activeView === "schedules" && (
+                    <Suspense
+                      fallback={
+                        <LoadingFallback
+                          message={t("Loading your routines…")}
+                        />
+                      }
+                    >
+                      {isCreatingSchedule ? (
+                        <ScheduleCreateView
+                          onCreated={(scheduleId) => {
+                            setIsCreatingSchedule(false);
+                            selectSchedule(scheduleId, {
+                              activateSchedules: true,
+                            });
+                          }}
+                          onCancel={() => setIsCreatingSchedule(false)}
+                        />
+                      ) : selectedScheduleId ? (
+                        <ScheduleDetail
+                          scheduleId={selectedScheduleId}
+                          highlightRunId={highlightScheduleRunId}
+                          onBack={() => {
+                            setSelectedScheduleId(null);
+                            setHighlightScheduleRunId(null);
+                          }}
+                          onDeleted={() => {
+                            setSelectedScheduleId(null);
+                            setHighlightScheduleRunId(null);
+                          }}
+                          onOpenMeeting={(meetingId) =>
+                            selectMeeting(meetingId, {
+                              activateMeetings: true,
+                            })
+                          }
+                          onOpenInbox={() => setActiveView("inbox")}
+                          onRedirectToHomeChat={handleRedirectToHomeChat}
+                          recording={recording}
+                          onStartRecording={startRecordingIntent}
+                          onStopRecording={stopRecordingIntent}
+                        />
+                      ) : (
+                        <SchedulesView
+                          onSelectSchedule={(scheduleId) =>
+                            selectSchedule(scheduleId)
+                          }
+                          onCreateSchedule={() => {
+                            setSelectedScheduleId(null);
+                            setHighlightScheduleRunId(null);
+                            setIsCreatingSchedule(true);
+                          }}
+                          onAskInChat={(prompt) => {
+                            void handleRedirectToHomeChat(prompt);
+                          }}
+                          onRedirectToHomeChat={handleRedirectToHomeChat}
+                          recording={recording}
+                          onStartRecording={startRecordingIntent}
+                          onStopRecording={stopRecordingIntent}
+                          searchQuery={deferredSearchQuery}
+                        />
+                      )}
+                    </Suspense>
+                  )}
+                  {activeView === "inbox" && (
+                    <Suspense
+                      fallback={
+                        <LoadingFallback message={t("Loading inbox…")} />
+                      }
+                    >
+                      <InboxView
+                        onNotificationAction={(notification) => {
+                          const scheduleLink =
+                            resolveScheduleDeepLink(notification);
+                          if (scheduleLink) {
+                            selectSchedule(scheduleLink.scheduleId, {
+                              runId: scheduleLink.runId,
+                              activateSchedules: true,
+                            });
+                            return;
+                          }
+
+                          if (
+                            notification.sourceType === "MEETING" &&
+                            notification.sourceId
+                          ) {
+                            selectMeeting(notification.sourceId, {
+                              activateMeetings: true,
+                            });
+                          }
+                        }}
+                      />
+                    </Suspense>
+                  )}
+                  {/* TODO: Re-enable after fixing backend issues
                 {activeView === "insights" && (
                   <Suspense
-                    fallback={<LoadingFallback message="Loading insights..." />}
+                    fallback={<LoadingFallback message={t("Loading insights…")} />}
                   >
                     <InsightsContainerView />
                   </Suspense>
                 )}
                 */}
-                  </>
-                )}
+                </>
+              )}
             </main>
           </div>
         </div>
@@ -3314,4 +3365,3 @@ export function App() {
     </div>
   );
 }
-

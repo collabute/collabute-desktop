@@ -1,4 +1,5 @@
 import type { ChatMessagePart } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 
 export const PASTED_TEXT_COLLAPSE_MIN_CHARACTERS = 800;
 export const PASTED_TEXT_COLLAPSE_MIN_LINES = 8;
@@ -32,7 +33,7 @@ export function getPastedTextLabel(text: string): string {
       .split(/\r?\n/)
       .map((line) => line.trim())
       .find(Boolean)
-      ?.replace(/\s+/g, " ") ?? "Pasted text";
+      ?.replace(/\s+/g, " ") ?? t("Pasted text");
 
   if (firstLine.length <= PASTED_TEXT_LABEL_MAX_CHARACTERS) {
     return firstLine;

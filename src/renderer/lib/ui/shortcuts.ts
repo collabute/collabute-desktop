@@ -1,3 +1,5 @@
+import { t } from "@renderer/lib/i18n";
+
 export type AppShortcut =
   | "search"
   | "settings"
@@ -71,10 +73,10 @@ export function isEditableTarget(target: EventTarget | null) {
 }
 
 export const APP_SHORTCUTS = [
-  { label: "Search meetings", key: "K" },
-  { label: "Start a new chat", key: "O", shift: true },
-  { label: "Focus the message box", key: "L" },
-  { label: "Open settings", key: "," },
-  { label: "Go back", key: "[" },
-  { label: "Keyboard shortcuts", key: "/" },
+  { label: t("Search meetings"), key: "K" },
+  { label: t("Start a new chat"), key: "O", shift: true },
+  { label: t("Focus the message box"), key: "L" },
+  { label: t("Open settings"), key: "," },
+  { label: t("Go back"), key: "[" },
+  { label: t("Keyboard shortcuts"), key: "/" },
 ] as const;

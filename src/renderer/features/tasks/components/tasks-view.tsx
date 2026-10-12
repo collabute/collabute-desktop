@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { PAGE_CONTENT_CLASS } from "@renderer/components/layout/page-container";
 import { Tabs, type TabItem } from "@renderer/components/ui/tabs";
@@ -55,18 +56,20 @@ import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queri
 type TasksPageTab = "action-items" | "tasks";
 
 const LINEAR_RECONNECT_ERROR_CODE = "[LINEAR_RECONNECT_REQUIRED]";
-const LINEAR_RECONNECT_MESSAGE =
-  "Linear access expired. Reconnect Linear in Integrations.";
+const LINEAR_RECONNECT_MESSAGE = t(
+  "Linear access expired. Reconnect Linear in Integrations."
+);
 const JIRA_RECONNECT_ERROR_CODE = "[JIRA_RECONNECT_REQUIRED]";
-const JIRA_RECONNECT_MESSAGE =
-  "Jira access expired. Reconnect Jira in Integrations.";
+const JIRA_RECONNECT_MESSAGE = t(
+  "Jira access expired. Reconnect Jira in Integrations."
+);
 
 const PRIORITY_LABELS: Record<NormalizedTaskPriority, string> = {
-  URGENT: "Urgent",
-  HIGH: "High",
-  MEDIUM: "Medium",
-  LOW: "Low",
-  NONE: "None",
+  URGENT: t("Urgent"),
+  HIGH: t("High"),
+  MEDIUM: t("Medium"),
+  LOW: t("Low"),
+  NONE: t("None"),
 };
 
 type TasksViewProps = {
@@ -187,15 +190,15 @@ export function TasksView({
     () => [
       {
         id: "action-items",
-        label: "Action items",
+        label: t("Action items"),
         badge:
           pendingSuggestionCount > 0
             ? pendingSuggestionCount > 99
-              ? "99+"
+              ? t("{count}+", { count: 99 })
               : pendingSuggestionCount
             : undefined,
       },
-      { id: "tasks", label: "Tasks" },
+      { id: "tasks", label: t("Tasks") },
     ],
     [pendingSuggestionCount]
   );
@@ -214,7 +217,7 @@ export function TasksView({
   const projectFilterLabel = useMemo(() => {
     if (!projectFilterId) return null;
     const match = tasks.find((task) => task.projectId === projectFilterId);
-    return match?.projectName ?? "Project";
+    return match?.projectName ?? t("Project");
   }, [tasks, projectFilterId]);
 
   // ── Filtered + sorted results ────────────────────────────────
@@ -273,7 +276,7 @@ export function TasksView({
         ? [
             {
               key: `project-${projectFilterId}`,
-              label: `Project: ${projectFilterLabel}`,
+              label: t("Project: {name}", { name: projectFilterLabel }),
               onRemove: () => onClearProjectFilter?.(),
             },
           ]
@@ -282,14 +285,16 @@ export function TasksView({
         ? [
             {
               key: "today",
-              label: "Today",
+              label: t("Today"),
               onRemove: () => setTodayOnly(false),
             },
           ]
         : []),
       ...filters.priorities.map((priority) => ({
         key: `priority-${priority}`,
-        label: `Priority: ${PRIORITY_LABELS[priority]}`,
+        label: t("Priority: {priority}", {
+          priority: PRIORITY_LABELS[priority],
+        }),
         onRemove: () =>
           setFilters((prev) => ({
             ...prev,
@@ -298,7 +303,9 @@ export function TasksView({
       })),
       ...filters.assignees.map((assignee) => ({
         key: `assignee-${assignee}`,
-        label: `Assignee: ${assigneeLabelMap.get(assignee) ?? assignee}`,
+        label: t("Assignee: {name}", {
+          name: assigneeLabelMap.get(assignee) ?? assignee,
+        }),
         onRemove: () =>
           setFilters((prev) => ({
             ...prev,
@@ -329,7 +336,7 @@ export function TasksView({
       {
         onSuccess: () => setManualSyncError(null),
         onError: (err) => {
-          const message = err instanceof Error ? err.message : "Sync failed";
+          const message = err instanceof Error ? err.message : t("Sync failed");
           if (message.includes(LINEAR_RECONNECT_ERROR_CODE)) {
             setManualSyncError(LINEAR_RECONNECT_MESSAGE);
             return;
@@ -347,14 +354,29 @@ export function TasksView({
   // ── Computed flags ───────────────────────────────────────────
   const countSummary =
     visibleTasks.length === taskTotal
-      ? `${taskTotal} ${taskTotal === 1 ? "task" : "tasks"}`
-      : `${visibleTasks.length} of ${taskTotal}`;
+      ? taskTotal === 1
+        ? t("1 task")
+        : t("{count} tasks", { count: taskTotal })
+      : t("{shown} of {total}", {
+          shown: visibleTasks.length,
+          total: taskTotal,
+        });
   const headline = [
     pendingSuggestionCount > 0
-      ? `${pendingSuggestionCount} ${pendingSuggestionCount === 1 ? "action item" : "action items"} to review`
+      ? pendingSuggestionCount === 1
+        ? t("1 action item to review")
+        : t("{count} action items to review", {
+            count: pendingSuggestionCount,
+          })
       : null,
-    taskTotal > 0 ? `${taskTotal} ${taskTotal === 1 ? "task" : "tasks"}` : null,
-    isNativeTasks ? null : `Synced with ${taskProviderLabel}`,
+    taskTotal > 0
+      ? taskTotal === 1
+        ? t("1 task")
+        : t("{count} tasks", { count: taskTotal })
+      : null,
+    isNativeTasks
+      ? null
+      : t("Synced with {provider}", { provider: taskProviderLabel }),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -375,9 +397,9 @@ export function TasksView({
         >
           <header>
             <h1 className="headline-arrive font-display text-[38px] leading-[1.02] tracking-[-0.03em] text-foreground">
-              Tasks.
+              {t("Tasks.")}
               <em className="block font-light italic">
-                Nothing falls through.
+                {t("Nothing falls through.")}
               </em>
             </h1>
             {headline ? (
@@ -395,7 +417,7 @@ export function TasksView({
               tabs={taskTabs}
               activeTab={activeTab}
               onChange={setActiveTab}
-              ariaLabel="Tasks sections"
+              ariaLabel={t("Tasks sections")}
               variant="pill"
               showTrack={false}
             />
@@ -410,10 +432,10 @@ export function TasksView({
             <div className="mb-6 space-y-3">
               {needsExternalIntegration ? (
                 <InlineNotice tone="warning">
-                  Your organization prefers{" "}
-                  {getTaskProviderDisplay(taskDestination).name} for tasks.
-                  Connect it in Settings to send approved action items there
-                  instead of Collabute.
+                  {t(
+                    "Your organization prefers {provider} for tasks. Connect it in Settings to send approved action items there instead of Collabute.",
+                    { provider: getTaskProviderDisplay(taskDestination).name }
+                  )}
                 </InlineNotice>
               ) : null}
               <UnifiedTaskControls
@@ -464,7 +486,7 @@ export function TasksView({
                         size={12}
                         className={cn(isSyncing && "animate-spin")}
                       />
-                      {isSyncing ? "Syncing…" : "Sync"}
+                      {isSyncing ? t("Syncing…") : t("Sync")}
                     </button>
                   </div>
                 ) : null}
@@ -479,10 +501,10 @@ export function TasksView({
                 manualSyncError === JIRA_RECONNECT_MESSAGE) && (
                 <button
                   type="button"
-                  className="ml-2 font-medium underline underline-offset-2 hover:no-underline"
+                  className="ms-2 font-medium underline underline-offset-2 hover:no-underline"
                   onClick={() => onSettingsClick?.("integrations")}
                 >
-                  Open connectors
+                  {t("Open connectors")}
                 </button>
               )}
             </InlineNotice>
@@ -491,9 +513,9 @@ export function TasksView({
           {activeTab === "tasks" ? (
             <div className="w-full">
               {showLoadingState ? (
-                <LoadingState message="Loading your tasks…" />
+                <LoadingState message={t("Loading your tasks…")} />
               ) : showProviderLoading ? (
-                <LoadingState message="Checking your task connection…" />
+                <LoadingState message={t("Checking your task connection…")} />
               ) : tasksGate && tasks.length === 0 ? (
                 <TasksGatedState
                   onViewPlans={() =>
@@ -505,36 +527,37 @@ export function TasksView({
                   message={
                     tasksErrorDetail instanceof Error
                       ? tasksErrorDetail.message
-                      : "Failed to load tasks"
+                      : t("Failed to load tasks")
                   }
                   onRetry={() => refetchTasks()}
                 />
               ) : tasks.length === 0 ? (
                 isNativeTasks ? (
                   <TasksMessage
-                    title={
-                      <>
-                        No tasks <em className="font-light">yet.</em>
-                      </>
-                    }
-                    body="Approve an action item and it lands here."
+                    title={t("No tasks yet.")}
+                    body={t("Approve an action item and it lands here.")}
                   />
                 ) : isSyncing ||
                   (!syncStatus?.lastSyncedAt && !syncErrorMessage) ? (
                   <TasksSyncingSkeleton />
                 ) : (
                   <TasksMessage
-                    title="Nothing synced yet."
+                    title={t("Nothing synced yet.")}
                     body={
                       syncErrorMessage ??
-                      `Tasks from ${taskProviderLabel} show up here after the next sync.`
+                      t(
+                        "Tasks from {provider} show up here after the next sync.",
+                        {
+                          provider: taskProviderLabel,
+                        }
+                      )
                     }
                   />
                 )
               ) : visibleTasks.length === 0 ? (
                 <TasksMessage
-                  title="No tasks fit these filters."
-                  body="Clear a filter or try another word."
+                  title={t("No tasks fit these filters.")}
+                  body={t("Clear a filter or try another word.")}
                 />
               ) : (
                 <>
@@ -553,7 +576,7 @@ export function TasksView({
                         disabled={isFetchingNextPage}
                         className="inline-flex h-8 items-center rounded-full border border-border px-4 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground disabled:opacity-60"
                       >
-                        {isFetchingNextPage ? "Loading…" : "Load more"}
+                        {isFetchingNextPage ? t("Loading…") : t("Load more")}
                       </button>
                     </div>
                   ) : null}
@@ -566,7 +589,7 @@ export function TasksView({
 
       {/* ── Bottom: AI Chat Bar ────────────────────────── */}
       <FloatingAskBar
-        placeholder="Ask AI about your tasks…"
+        placeholder={t("Ask AI about your tasks…")}
         onRedirectToHomeChat={onRedirectToHomeChat}
         recording={recording}
         onStartRecording={onStartRecording}
@@ -607,15 +630,17 @@ function TasksMessage({
 function TasksGatedState({ onViewPlans }: { onViewPlans: () => void }) {
   return (
     <TasksMessage
-      title="Tasks are part of Pro."
-      body="Your workspace plan no longer includes task sync. Upgrade to keep working with Linear and Jira tasks."
+      title={t("Tasks are part of Pro.")}
+      body={t(
+        "Your workspace plan no longer includes task sync. Upgrade to keep working with Linear and Jira tasks."
+      )}
       action={
         <button
           type="button"
           onClick={onViewPlans}
           className="mt-5 inline-flex h-9 items-center rounded-full bg-primary px-4 text-[12.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
         >
-          See plans
+          {t("See plans")}
         </button>
       }
     />
@@ -631,7 +656,7 @@ function TasksErrorState({
 }) {
   return (
     <TasksMessage
-      title="Couldn't load your tasks."
+      title={t("Couldn't load your tasks.")}
       body={message}
       action={
         <button
@@ -640,7 +665,7 @@ function TasksErrorState({
           className="mt-5 inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
         >
           <HugeiconsIcon icon={RotateClockwiseIcon} size={13} />
-          Try again
+          {t("Try again")}
         </button>
       }
     />

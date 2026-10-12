@@ -4,6 +4,7 @@ import type {
   RecordingStatus,
   UiPreferences,
 } from "../../shared/types";
+import { getMainIntlLocale, getMainLanguage, tMain } from "../i18n";
 
 export interface TrayMenuContext {
   recordingState: {
@@ -59,7 +60,7 @@ function formatEventTime(startTime: string): string {
     return "";
   }
 
-  return date.toLocaleTimeString([], {
+  return date.toLocaleTimeString(getMainIntlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   });
@@ -68,17 +69,19 @@ function formatEventTime(startTime: string): string {
 function formatUpdateLabel(context: TrayMenuContext): string {
   switch (context.updateStatus.status) {
     case "checking":
-      return "Checking for Updates…";
+      return tMain("Checking for Updates…");
     case "available":
       return context.updateStatus.version
-        ? `Install Update ${context.updateStatus.version}`
-        : "Install Update";
+        ? tMain("Install Update {version}", {
+            version: context.updateStatus.version,
+          })
+        : tMain("Install Update");
     case "downloading":
-      return "Downloading Update…";
+      return tMain("Downloading Update…");
     case "downloaded":
-      return "Restart to Install Update";
+      return tMain("Restart to Install Update");
     default:
-      return "Check for Updates…";
+      return tMain("Check for Updates…");
   }
 }
 
@@ -86,20 +89,20 @@ export function getRecordingStatusLabel(
   context: TrayMenuContext
 ): string | null {
   const { status, meetingName, elapsedSeconds } = context.recordingState;
-  const name = meetingName?.trim() || "Meeting";
+  const name = meetingName?.trim() || tMain("Meeting");
   const elapsed = formatElapsedTime(elapsedSeconds);
 
   if (status === "starting") {
-    return `Starting ${name}…`;
+    return tMain("Starting {name}…", { name });
   }
   if (status === "recording") {
-    return `● ${name} — ${elapsed}`;
+    return tMain("● {name} — {elapsed}", { name, elapsed });
   }
   if (status === "paused") {
-    return `Paused · ${name} — ${elapsed}`;
+    return tMain("Paused · {name} — {elapsed}", { name, elapsed });
   }
   if (status === "stopping") {
-    return `Stopping ${name}…`;
+    return tMain("Stopping {name}…", { name });
   }
 
   return null;
@@ -121,13 +124,13 @@ export function buildNativeTrayMenuTemplate(
     if (context.recordingState.status === "recording") {
       template.push({
         id: "recording-toggle",
-        label: "Pause Recording",
+        label: tMain("Pause Recording"),
         click: context.onPauseRecording,
       });
     } else if (context.recordingState.status === "paused") {
       template.push({
         id: "recording-toggle",
-        label: "Resume Recording",
+        label: tMain("Resume Recording"),
         click: context.onResumeRecording,
       });
     }
@@ -138,14 +141,14 @@ export function buildNativeTrayMenuTemplate(
     ) {
       template.push({
         id: "stop-recording",
-        label: "Stop Recording",
+        label: tMain("Stop Recording"),
         click: context.onStopRecording,
       });
     }
   } else {
     template.push({
       id: "start-recording",
-      label: "Record Meeting",
+      label: tMain("Record Meeting"),
       click: context.onStartRecording,
     });
   }
@@ -155,13 +158,14 @@ export function buildNativeTrayMenuTemplate(
       { type: "separator" },
       {
         id: "upcoming-meetings",
-        label: "Upcoming Meetings",
+        label: tMain("Upcoming Meetings"),
         submenu: context.calendarEvents.map((event) => {
           const eventTime = formatEventTime(event.startTime);
+          const title = event.title || tMain("Untitled meeting");
           return {
             label: eventTime
-              ? `${event.title || "Untitled meeting"} — ${eventTime}`
-              : event.title || "Untitled meeting",
+              ? tMain("{title} — {time}", { title, time: eventTime })
+              : title,
             click: () =>
               context.onOpenMeeting(
                 event.id,
@@ -180,12 +184,12 @@ export function buildNativeTrayMenuTemplate(
     { type: "separator" },
     {
       id: "open-app",
-      label: "Open Collabute",
+      label: tMain("Open Collabute"),
       click: context.onOpenApp,
     },
     {
       id: "open-settings",
-      label: "Settings…",
+      label: tMain("Settings…"),
       click: context.onOpenSettings,
     },
     { type: "separator" },
@@ -196,7 +200,7 @@ export function buildNativeTrayMenuTemplate(
     },
     {
       id: "hide-to-tray",
-      label: "Hide to Tray on Close",
+      label: tMain("Hide to Tray on Close"),
       type: "checkbox",
       checked: context.preferences?.hideToTrayOnClose ?? true,
       click: context.onToggleHideToTray,
@@ -204,7 +208,7 @@ export function buildNativeTrayMenuTemplate(
     { type: "separator" },
     {
       id: "quit",
-      label: "Quit Collabute",
+      label: tMain("Quit Collabute"),
       click: context.onQuit,
     }
   );
@@ -214,6 +218,7 @@ export function buildNativeTrayMenuTemplate(
 
 export function getNativeTrayMenuSignature(context: TrayMenuContext): string {
   return JSON.stringify({
+    language: getMainLanguage(),
     recordingStatus: context.recordingState.status,
     meetingName: context.recordingState.meetingName,
     calendarEvents: context.calendarEvents.map((event) => ({

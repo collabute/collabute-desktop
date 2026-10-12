@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import type {
   GranolaConnectionStatus,
   GranolaImportJob,
@@ -58,26 +59,31 @@ export function granolaJobPercent(job: GranolaImportJob): number {
 export function formatGranolaJobHeadline(job: GranolaImportJob): string {
   switch (job.status) {
     case "draft":
-      return "Ready to import";
+      return t("Ready to import");
     case "queued":
-      return "Starting import…";
+      return t("Starting import…");
     case "running":
       return job.total > 0
-        ? `Importing ${granolaJobProcessed(job)} / ${job.total}`
-        : "Reading your Granola notes…";
+        ? t("Importing {done} / {total}", {
+            done: granolaJobProcessed(job),
+            total: job.total,
+          })
+        : t("Reading your Granola notes…");
     case "completed":
       return job.imported === 0
-        ? "Nothing new to import"
-        : `Imported ${job.imported} ${plural(job.imported, "note")}`;
+        ? t("Nothing new to import")
+        : job.imported === 1
+          ? t("Imported 1 note")
+          : t("Imported {count} notes", { count: job.imported });
     case "failed":
-      return "Import stopped";
+      return t("Import stopped");
   }
 }
 
 export function formatGranolaJobDetail(job: GranolaImportJob): string | null {
   const parts = [
-    job.skipped > 0 ? `${job.skipped} unchanged` : null,
-    job.failed > 0 ? `${job.failed} failed` : null,
+    job.skipped > 0 ? t("{count} unchanged", { count: job.skipped }) : null,
+    job.failed > 0 ? t("{count} failed", { count: job.failed }) : null,
   ].filter((part): part is string => part !== null);
   if (job.status === "failed" && job.error) {
     return parts.length > 0 ? `${job.error} ${parts.join(", ")}.` : job.error;
@@ -91,18 +97,26 @@ export function formatGranolaTileSubtitle(
 ): string | undefined {
   if (!status?.connected) return undefined;
   const job = status.latestJob;
-  if (job && isGranolaJobActive(job)) return "Importing…";
+  if (job && isGranolaJobActive(job)) return t("Importing…");
   if (job?.status === "completed") {
-    return `${job.imported} ${plural(job.imported, "note")} imported`;
+    return job.imported === 1
+      ? t("1 note imported")
+      : t("{count} notes imported", { count: job.imported });
   }
-  return status.keyLastFour ? `Key …${status.keyLastFour}` : undefined;
+  return status.keyLastFour
+    ? t("Key …{lastFour}", { lastFour: status.keyLastFour })
+    : undefined;
 }
 
 export function formatGranolaPreviewCount(
   preview: GranolaImportPreview
 ): string {
-  const count = `${preview.noteCount}${preview.noteCountIsPartial ? "+" : ""}`;
-  return `${count} ${plural(preview.noteCount, "note")}`;
+  if (preview.noteCountIsPartial) {
+    return t("{count}+ notes", { count: preview.noteCount });
+  }
+  return preview.noteCount === 1
+    ? t("1 note")
+    : t("{count} notes", { count: preview.noteCount });
 }
 
 export function formatGranolaPreviewRange(
@@ -121,10 +135,10 @@ export function validateGranolaCsvFile(file: {
   size: number;
 }): string | null {
   if (!/\.csv$/i.test(file.name))
-    return "Choose the .csv file Granola emailed you.";
-  if (file.size === 0) return "This CSV file is empty.";
+    return t("Choose the .csv file Granola emailed you.");
+  if (file.size === 0) return t("This CSV file is empty.");
   if (file.size > GRANOLA_CSV_MAX_BYTES)
-    return "CSV files must be under 50 MB.";
+    return t("CSV files must be under 50 MB.");
   return null;
 }
 
@@ -132,12 +146,8 @@ function formatMonthYear(iso: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(getIntlLocale(), {
     month: "short",
     year: "numeric",
   });
-}
-
-function plural(count: number, noun: string): string {
-  return count === 1 ? noun : `${noun}s`;
 }

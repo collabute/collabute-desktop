@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import {
   ChatCardHeader,
   ServiceLogo,
@@ -92,28 +93,28 @@ function missingCopy(
 } {
   if (missing === "github") {
     return {
-      message: "Connect GitHub to choose a repository.",
-      actionLabel: "Connect GitHub",
+      message: t("Connect GitHub to choose a repository."),
+      actionLabel: t("Connect GitHub"),
       target: "github",
     };
   }
   if (missing === "github_unchecked") {
     return {
-      message: "Couldn't check your GitHub connection.",
-      actionLabel: "Retry",
+      message: t("Couldn't check your GitHub connection."),
+      actionLabel: t("Retry"),
       target: "retry",
     };
   }
   if (missing === "coding_agent_unchecked") {
     return {
-      message: "Couldn't check your coding-agent connections.",
-      actionLabel: "Retry",
+      message: t("Couldn't check your coding-agent connections."),
+      actionLabel: t("Retry"),
       target: "retry",
     };
   }
   return {
-    message: "Connect Cursor or Tembo in Settings.",
-    actionLabel: "Open Settings",
+    message: t("Connect Cursor or Tembo in Settings."),
+    actionLabel: t("Open Settings"),
     target: "cursor",
   };
 }
@@ -143,7 +144,7 @@ export function ConfirmStrip({
   branchesLoading = false,
   branchesError = null,
   primaryLabel,
-  secondaryLabel = "Cancel",
+  secondaryLabel = t("Cancel"),
   busy = false,
   fieldsLocked = false,
   fixedContext = false,
@@ -164,12 +165,15 @@ export function ConfirmStrip({
 }: ConfirmStripProps) {
   const errorId = useId();
   const instructionsId = useId();
-  const connectedProviders = providerOptions.filter((option) => option.connected);
+  const connectedProviders = providerOptions.filter(
+    (option) => option.connected
+  );
   const noProvider = connectedProviders.length === 0;
   const showProviderSelect = connectedProviders.length > 1;
   const typedRepo = missing === "repos" || repoOptions.length === 0;
   const repoValue = repo?.trim() ?? "";
-  const repoLooksWrong = typedRepo && repoValue.length > 0 && !isValidRepo(repo);
+  const repoLooksWrong =
+    typedRepo && repoValue.length > 0 && !isValidRepo(repo);
 
   const blocked =
     missing === "github" || missing === "github_unchecked"
@@ -216,15 +220,15 @@ export function ConfirmStrip({
   const workSummary = summary?.trim();
   const showSummary = Boolean(
     workSummary &&
-      workSummary !== title.trim() &&
-      !title.trim().toLowerCase().includes(workSummary.toLowerCase())
+    workSummary !== title.trim() &&
+    !title.trim().toLowerCase().includes(workSummary.toLowerCase())
   );
   const consequenceText = consequence?.trim() ?? "";
   const showConsequence = Boolean(
     consequenceText &&
-      consequenceText !== title.trim() &&
-      consequenceText !== workSummary &&
-      !consequenceText.toLowerCase().startsWith(title.trim().toLowerCase())
+    consequenceText !== title.trim() &&
+    consequenceText !== workSummary &&
+    !consequenceText.toLowerCase().startsWith(title.trim().toLowerCase())
   );
 
   const lockedProvider = providerLabel(provider, providerOptions);
@@ -247,219 +251,229 @@ export function ConfirmStrip({
       {busy ? <span aria-hidden="true" className="chat-card-progress" /> : null}
       <ChatCardHeader
         logo={<ServiceLogo provider="github" />}
-        verb="Implement"
-        target="Coding agent"
+        verb={t("Implement")}
+        target={t("Coding agent")}
         status={
           blocked ? (
-            <StatusPill tone="warning">Setup needed</StatusPill>
+            <StatusPill tone="warning">{t("Setup needed")}</StatusPill>
           ) : busy ? (
-            <StatusPill tone="running">Working</StatusPill>
+            <StatusPill tone="running">{t("Working")}</StatusPill>
           ) : (
-            <StatusPill tone="pending">Needs approval</StatusPill>
+            <StatusPill tone="pending">{t("Needs approval")}</StatusPill>
           )
         }
       />
       <div className="px-3.5 pb-3.5 pt-2.5">
-      <h2
-        id={errorId + "-title"}
-        className="text-pretty text-[15px] font-medium leading-[22px] text-foreground"
-      >
-        {title}
-      </h2>
-      {showSummary ? (
-        <p className="mt-1 text-pretty text-small leading-5 text-muted-foreground">
-          {workSummary}
-        </p>
-      ) : null}
-      {showConsequence ? (
-        <p className="mt-1 text-xs leading-4 text-chat-faint">
-          {consequenceText}
-        </p>
-      ) : null}
-      {context?.trim() ? (
-        <p className="mt-1 text-caption leading-4 text-muted-foreground">
-          {context.trim()}
-        </p>
-      ) : null}
-      {note?.trim() ? (
-        <p className="mt-1.5 whitespace-pre-line text-pretty text-meta leading-4 text-foreground/80">
-          <span className="text-muted-foreground">Requested change: </span>
-          {note.trim()}
-        </p>
-      ) : null}
-
-      {blocked ? (
-        <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <p
-            role={blocked.target === "retry" ? "alert" : undefined}
-            className="text-meta leading-4 text-muted-foreground"
-          >
-            {blocked.message}
+        <h2
+          id={errorId + "-title"}
+          dir="auto"
+          className="text-pretty text-[15px] font-medium leading-[22px] text-foreground"
+        >
+          {title}
+        </h2>
+        {showSummary ? (
+          <p className="mt-1 text-pretty text-small leading-5 text-muted-foreground">
+            {workSummary}
           </p>
-          {blockedAction ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className="h-auto px-0 text-meta text-foreground"
-              onClick={blockedAction}
+        ) : null}
+        {showConsequence ? (
+          <p className="mt-1 text-xs leading-4 text-chat-faint">
+            {consequenceText}
+          </p>
+        ) : null}
+        {context?.trim() ? (
+          <p className="mt-1 text-caption leading-4 text-muted-foreground">
+            {context.trim()}
+          </p>
+        ) : null}
+        {note?.trim() ? (
+          <p className="mt-1.5 whitespace-pre-line text-pretty text-meta leading-4 text-foreground/80">
+            <span className="text-muted-foreground">
+              {t("Requested change:")}{" "}
+            </span>
+            {note.trim()}
+          </p>
+        ) : null}
+
+        {blocked ? (
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <p
+              role={blocked.target === "retry" ? "alert" : undefined}
+              className="text-meta leading-4 text-muted-foreground"
             >
-              {blocked.actionLabel}
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="-mx-3.5 -mb-3.5 mt-3 border-t border-border bg-chat-inset px-3.5 py-2.5">
-          {onChangeInstructions ? (
-            <div className="mb-3 space-y-1">
-              <label
-                htmlFor={instructionsId}
-                className="text-meta font-medium leading-4 text-foreground"
-              >
-                What should change?
-              </label>
-              <Textarea
-                id={instructionsId}
-                value={instructions}
-                onChange={(event) => onChangeInstructions(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                    event.preventDefault();
-                    submit();
-                  }
-                }}
-                disabled={fieldsDisabled}
-                maxLength={IMPLEMENTATION_PROMPT_MAX_LENGTH}
-                rows={3}
-                placeholder="Describe what to fix or add. The agent also sees the task and the pull request."
-                className={chatTextareaClass}
-              />
-            </div>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            {fixedContext ? (
-              <p className="min-w-0 truncate text-meta leading-4 text-muted-foreground">
-                {[lockedProvider, repo, branch?.trim() || null]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            ) : (
-              <QuietFieldRow>
-                {typedRepo ? (
-                  <QuietInput
-                    aria-label="Repository"
-                    value={repo ?? ""}
-                    onChange={onChangeRepo}
-                    onEnter={submit}
-                    disabled={fieldsDisabled}
-                    placeholder="owner/name"
-                    invalid={repoLooksWrong}
-                    describedBy={
-                      repoLooksWrong || error || branchesError
-                        ? errorId
-                        : undefined
-                    }
-                    className="w-44"
-                  />
-                ) : (
-                  <QuietSearchSelect
-                    aria-label="Repository"
-                    value={repo ?? ""}
-                    options={repoOptions}
-                    placeholder="Choose a repo"
-                    searchPlaceholder="Search repositories…"
-                    emptyMessage="No repositories found."
-                    onChange={onChangeRepo}
-                    disabled={fieldsDisabled}
-                  />
-                )}
-                {showBranch ? (
-                  <div className="motion-safe:animate-fade-in">
-                    <QuietSearchSelect
-                      aria-label="Branch"
-                      value={branch ?? ""}
-                      options={branchOptions}
-                      placeholder="Choose a branch"
-                      searchPlaceholder="Search branches…"
-                      emptyMessage="No branches found."
-                      loading={branchesLoading}
-                      loadingMessage="Loading branches…"
-                      errorMessage={branchesError ?? undefined}
-                      onRetry={onRetryBranches}
-                      onChange={(value) => onChangeBranch?.(value)}
-                      disabled={fieldsDisabled}
-                    />
-                  </div>
-                ) : null}
-                {showProviderSelect ? (
-                  <QuietSelect
-                    aria-label="Coding agent"
-                    value={provider ?? ""}
-                    options={providerOptions.map((option) => ({
-                      value: option.value,
-                      label: option.label,
-                      disabled: !option.connected,
-                    }))}
-                    onChange={(value) => {
-                      if (isCodingAgentProvider(value)) onChangeProvider(value);
-                    }}
-                    disabled={fieldsDisabled}
-                  />
-                ) : lockedProvider ? (
-                  <span className="text-meta leading-4 text-muted-foreground">
-                    {lockedProvider}
-                  </span>
-                ) : null}
-              </QuietFieldRow>
-            )}
-            <div className="ml-auto flex items-center gap-1">
-              {onCancel ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  className="h-[30px] px-3 text-small text-muted-foreground"
-                  disabled={busy}
-                  onClick={onCancel}
-                >
-                  {secondaryLabel}
-                </Button>
-              ) : null}
+              {blocked.message}
+            </p>
+            {blockedAction ? (
               <Button
                 type="button"
-                size="sm"
-                className="h-[30px] px-3 text-small"
-                disabled={!canConfirm}
-                onClick={submit}
+                variant="ghost"
+                size="xs"
+                className="h-auto px-0 text-meta text-foreground"
+                onClick={blockedAction}
               >
-                {busy
-                  ? primaryLabel === "Approve"
-                    ? "Approving…"
-                    : primaryLabel === "Follow up"
-                      ? "Following up…"
-                      : "Implementing…"
-                  : primaryLabel}
+                {blocked.actionLabel}
               </Button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="-mx-3.5 -mb-3.5 mt-3 border-t border-border bg-chat-inset px-3.5 py-2.5">
+            {onChangeInstructions ? (
+              <div className="mb-3 space-y-1">
+                <label
+                  htmlFor={instructionsId}
+                  className="text-meta font-medium leading-4 text-foreground"
+                >
+                  {t("What should change?")}
+                </label>
+                <Textarea
+                  id={instructionsId}
+                  value={instructions}
+                  onChange={(event) => onChangeInstructions(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" &&
+                      (event.metaKey || event.ctrlKey)
+                    ) {
+                      event.preventDefault();
+                      submit();
+                    }
+                  }}
+                  disabled={fieldsDisabled}
+                  maxLength={IMPLEMENTATION_PROMPT_MAX_LENGTH}
+                  rows={3}
+                  placeholder={t(
+                    "Describe what to fix or add. The agent also sees the task and the pull request."
+                  )}
+                  className={chatTextareaClass}
+                />
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              {fixedContext ? (
+                <p className="min-w-0 truncate text-meta leading-4 text-muted-foreground">
+                  {[lockedProvider, repo, branch?.trim() || null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              ) : (
+                <QuietFieldRow>
+                  {typedRepo ? (
+                    <QuietInput
+                      aria-label={t("Repository")}
+                      value={repo ?? ""}
+                      onChange={onChangeRepo}
+                      onEnter={submit}
+                      disabled={fieldsDisabled}
+                      placeholder="owner/name"
+                      invalid={repoLooksWrong}
+                      describedBy={
+                        repoLooksWrong || error || branchesError
+                          ? errorId
+                          : undefined
+                      }
+                      className="w-44"
+                    />
+                  ) : (
+                    <QuietSearchSelect
+                      aria-label={t("Repository")}
+                      value={repo ?? ""}
+                      options={repoOptions}
+                      placeholder={t("Choose a repo")}
+                      searchPlaceholder={t("Search repositories…")}
+                      emptyMessage={t("No repositories found.")}
+                      onChange={onChangeRepo}
+                      disabled={fieldsDisabled}
+                    />
+                  )}
+                  {showBranch ? (
+                    <div className="motion-safe:animate-fade-in">
+                      <QuietSearchSelect
+                        aria-label={t("Branch")}
+                        value={branch ?? ""}
+                        options={branchOptions}
+                        placeholder={t("Choose a branch")}
+                        searchPlaceholder={t("Search branches…")}
+                        emptyMessage={t("No branches found.")}
+                        loading={branchesLoading}
+                        loadingMessage={t("Loading branches…")}
+                        errorMessage={branchesError ?? undefined}
+                        onRetry={onRetryBranches}
+                        onChange={(value) => onChangeBranch?.(value)}
+                        disabled={fieldsDisabled}
+                      />
+                    </div>
+                  ) : null}
+                  {showProviderSelect ? (
+                    <QuietSelect
+                      aria-label={t("Coding agent")}
+                      value={provider ?? ""}
+                      options={providerOptions.map((option) => ({
+                        value: option.value,
+                        label: option.label,
+                        disabled: !option.connected,
+                      }))}
+                      onChange={(value) => {
+                        if (isCodingAgentProvider(value))
+                          onChangeProvider(value);
+                      }}
+                      disabled={fieldsDisabled}
+                    />
+                  ) : lockedProvider ? (
+                    <span className="text-meta leading-4 text-muted-foreground">
+                      {lockedProvider}
+                    </span>
+                  ) : null}
+                </QuietFieldRow>
+              )}
+              <div className="ms-auto flex items-center gap-1">
+                {onCancel ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="h-[30px] px-3 text-small text-muted-foreground"
+                    disabled={busy}
+                    onClick={onCancel}
+                  >
+                    {secondaryLabel}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-[30px] px-3 text-small"
+                  disabled={!canConfirm}
+                  onClick={submit}
+                >
+                  {busy
+                    ? primaryLabel === t("Approve")
+                      ? t("Approving…")
+                      : primaryLabel === t("Follow up")
+                        ? t("Following up…")
+                        : t("Implementing…")
+                    : primaryLabel}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {!blocked && provider ? (
-        <p className="mt-2 text-pretty text-caption leading-4 text-muted-foreground">
-          {CODING_AGENT_SETUP[provider].requirement}
-        </p>
-      ) : null}
+        {!blocked && provider ? (
+          <p className="mt-2 text-pretty text-caption leading-4 text-muted-foreground">
+            {CODING_AGENT_SETUP[provider].requirement}
+          </p>
+        ) : null}
 
-      {error || repoLooksWrong || shownBranchesError ? (
-        <p
-          id={errorId}
-          role="alert"
-          className="mt-2 text-caption leading-4 text-destructive"
-        >
-          {error ?? (repoLooksWrong ? "Enter owner/name." : shownBranchesError)}
-        </p>
-      ) : null}
+        {error || repoLooksWrong || shownBranchesError ? (
+          <p
+            id={errorId}
+            role="alert"
+            className="mt-2 text-caption leading-4 text-destructive"
+          >
+            {error ??
+              (repoLooksWrong ? t("Enter owner/name.") : shownBranchesError)}
+          </p>
+        ) : null}
       </div>
     </section>
   );

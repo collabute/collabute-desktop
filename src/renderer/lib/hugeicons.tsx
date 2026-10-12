@@ -42,6 +42,7 @@ import {
   type IconSvgElement,
 } from "@hugeicons/react";
 import { forwardRef } from "react";
+import { cn } from "./utils";
 
 type IconWeight = "thin" | "light" | "regular" | "bold" | "fill" | "duotone";
 
@@ -62,6 +63,13 @@ const WEIGHT_TO_STROKE_WIDTH: Record<IconWeight, number> = {
 
 export type HugeiconsIconProps = BaseHugeiconsIconProps & {
   weight?: IconWeight;
+  /**
+   * Flip the glyph horizontally in right-to-left languages. Use for icons
+   * that point along the reading direction (back/forward arrows, "next"
+   * chevrons, reply). Leave off for up/down arrows, send, external-link,
+   * play, checkmarks, and logos.
+   */
+  mirrorInRtl?: boolean;
 };
 
 export type IconProps = Omit<HugeiconsIconProps, "icon">;
@@ -76,11 +84,11 @@ function normalizeLoadingIcon(icon: IconSvgElement, className?: string) {
 }
 
 export const HugeiconsIcon = forwardRef<SVGSVGElement, HugeiconsIconProps>(
-  ({ strokeWidth, weight, icon, className, ...props }, ref) => (
+  ({ strokeWidth, weight, icon, className, mirrorInRtl, ...props }, ref) => (
     <BaseHugeiconsIcon
       ref={ref}
       icon={normalizeLoadingIcon(icon, className)}
-      className={className}
+      className={mirrorInRtl ? cn(className, "rtl:-scale-x-100") : className}
       strokeWidth={
         strokeWidth ??
         (weight ? WEIGHT_TO_STROKE_WIDTH[weight] : DEFAULT_ICON_STROKE_WIDTH)

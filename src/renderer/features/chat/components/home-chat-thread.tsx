@@ -16,6 +16,7 @@ import {
   isPDFType,
   getFileTypeDisplayName,
 } from "@renderer/lib/file-utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { serializeBulkRetryPrompt } from "@renderer/features/tasks/lib/linear-task-review";
 import { isResolvedReviewArtifact } from "@renderer/features/chat/components/action-tray";
 import { getConfirmationReceiptMetadata } from "@renderer/features/chat/lib/chat-confirmation";
@@ -214,8 +215,8 @@ function HomeChatEmptyState({
   onSuggestionClick: (question: string) => void;
 }) {
   const suggestions = [
-    "What's on my schedule today?",
-    "Show my recent meetings",
+    t("What's on my schedule today?"),
+    t("Show my recent meetings"),
   ];
 
   return (
@@ -228,10 +229,10 @@ function HomeChatEmptyState({
         />
       </div>
       <h3 className="text-[15px] font-medium leading-[22px] text-foreground">
-        How can I help?
+        {t("How can I help?")}
       </h3>
       <p className="mb-5 mt-1 max-w-sm text-center text-small leading-5 text-muted-foreground">
-        Ask me about your schedule, meetings, or anything else.
+        {t("Ask me about your schedule, meetings, or anything else.")}
       </p>
       <div className="flex max-w-md flex-wrap justify-center gap-1.5">
         {suggestions.map((suggestion) => (
@@ -263,7 +264,7 @@ function ChatFileAttachment({
         <AttachmentMedia variant="image">
           <img
             src={part.url}
-            alt={part.filename ?? "Image attachment"}
+            alt={part.filename ?? t("Image attachment")}
             className="max-h-[180px] object-cover"
           />
         </AttachmentMedia>
@@ -294,7 +295,7 @@ function ChatFileAttachment({
       </AttachmentMedia>
       <AttachmentContent>
         <AttachmentTitle>
-          {part.filename ?? (isPDF ? "PDF Document" : "File")}
+          {part.filename ?? (isPDF ? t("PDF document") : t("File"))}
         </AttachmentTitle>
         <AttachmentDescription>
           {isPDF ? "PDF" : getFileTypeDisplayName(part.mediaType)}
@@ -311,12 +312,12 @@ function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-chat-raised text-muted-foreground">
           <HugeiconsIcon icon={ScanIcon} size={17} weight="regular" />
         </span>
-        <span className="min-w-0 flex-1 text-left">
-          <span className="block truncate text-xs font-medium">
+        <span className="min-w-0 flex-1 text-start">
+          <span dir="auto" className="block truncate text-xs font-medium">
             {part.label}
           </span>
           <span className="block text-xs leading-4 text-chat-faint">
-            Show pasted text
+            {t("Show pasted text")}
           </span>
         </span>
         <HugeiconsIcon
@@ -328,7 +329,10 @@ function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
         />
       </summary>
       <div className="border-t border-border px-3 py-2.5">
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-5 text-muted-foreground">
+        <pre
+          dir="auto"
+          className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-5 text-muted-foreground"
+        >
           {part.text}
         </pre>
       </div>
@@ -337,7 +341,7 @@ function SentPastedTextCard({ part }: { part: HomeChatPastedTextDisplayPart }) {
 }
 
 function formatChatTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString([], {
+  return new Date(timestamp).toLocaleTimeString(getIntlLocale(), {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -445,14 +449,18 @@ const HomeChatBubble = memo(
                     />
                   ))}
                   {textContent ? (
-                    <span className="whitespace-pre-wrap">{textContent}</span>
+                    <span dir="auto" className="whitespace-pre-wrap">
+                      {textContent}
+                    </span>
                   ) : null}
                 </div>
               </BubbleContent>
             </Bubble>
-            <div className="mt-0.5 flex items-center justify-end gap-2 pr-1 text-xs leading-4 text-chat-faint opacity-0 transition-opacity duration-150 ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+            <div className="mt-0.5 flex items-center justify-end gap-2 pe-1 text-xs leading-4 text-chat-faint opacity-0 transition-opacity duration-150 ease-out group-hover/message:opacity-100 group-focus-within/message:opacity-100">
               <span>{currentUserName}</span>
-              <span className="tabular-nums">{formatChatTime(message.timestamp)}</span>
+              <span className="tabular-nums">
+                {formatChatTime(message.timestamp)}
+              </span>
             </div>
           </MessageContent>
         </Message>
@@ -475,7 +483,7 @@ const HomeChatBubble = memo(
         <MessageContent>
           {message.retrievalSummary?.fallback.used ? (
             <span className="inline-flex h-5 items-center rounded-full bg-warning/13 px-2 text-caption font-medium text-warning">
-              Fallback used
+              {t("Fallback used")}
             </span>
           ) : null}
           <AssistantGeneration

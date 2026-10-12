@@ -4,6 +4,7 @@ import type {
   HomeChatAssistantConfirmationReceiptDisplayPart,
   HomeChatDisplayPart,
   HomeChatFollowUpSuggestionsDisplayPart,
+  HomeChatGeneratedArtifactDisplayPart,
   HomeChatMessage,
   HomeChatSyncMessage,
 } from "@shared/types";
@@ -16,6 +17,11 @@ import {
   getConfirmationReceiptMetadata,
   getHiddenAssistantTextChunkIds,
 } from "./chat-confirmation";
+import {
+  buildGeneratedArtifactDisplayParts,
+  restoreGeneratedArtifact,
+} from "./generated-file-artifacts";
+import { t } from "@renderer/lib/i18n";
 
 export function buildPastedTextDisplayParts(
   pastedTexts?: PastedTextContext[]
@@ -137,7 +143,9 @@ function getPendingConfirmationDisplayPart(
   const description =
     getString(data.description) ??
     getString(task?.description) ??
-    (tasks.length > 1 ? `${tasks.length} pending items` : undefined);
+    (tasks.length > 1
+      ? t("{count} pending items", { count: tasks.length })
+      : undefined);
 
   return {
     type: "assistant_confirmation",
@@ -205,7 +213,10 @@ function restorePendingConfirmationArtifact(
   };
 }
 
-/** Persist text, receipts, and follow-up chips. Tool parts stay session-only. */
+/**
+ * Persist text, receipts, follow-up chips, and created files. Other tool
+ * parts stay session-only.
+ */
 export function buildPersistableHomeChatMessages(
   messages: ChatMessage[],
   pendingAssistantText: Record<string, string>,
@@ -280,6 +291,7 @@ export function buildPersistableHomeChatMessages(
               ...(receiptDisplayParts.length > 0
                 ? receiptDisplayParts
                 : (buildPendingConfirmationDisplayParts(message) ?? [])),
+              ...buildGeneratedArtifactDisplayParts(message),
               ...followUpDisplayParts,
             ];
 
@@ -326,6 +338,18 @@ export function buildLoadedHomeChatMessages(
             .filter((artifact): artifact is Artifact => Boolean(artifact)) ??
           [])
         : [];
+    const generatedArtifacts =
+      message.role === "assistant"
+        ? (displayParts
+            ?.filter(
+              (part): part is HomeChatGeneratedArtifactDisplayPart =>
+                part.type === "generated_artifact"
+            )
+            .map(restoreGeneratedArtifact)
+            .filter((artifact): artifact is Artifact => Boolean(artifact)) ??
+          [])
+        : [];
+    const restoredArtifacts = [...pendingArtifacts, ...generatedArtifacts];
     const hasLossyPendingApproval =
       message.role === "assistant" &&
       Boolean(
@@ -336,7 +360,7 @@ export function buildLoadedHomeChatMessages(
         )
       );
     const content = hasLossyPendingApproval
-      ? [message.content.trim(), RESTORED_APPROVAL_REGENERATION_MESSAGE]
+      ? [message.content.trim(), t(RESTORED_APPROVAL_REGENERATION_MESSAGE)]
           .filter(Boolean)
           .join("\n\n")
       : message.content;
@@ -355,7 +379,7 @@ export function buildLoadedHomeChatMessages(
           }
         : {}),
       ...(displayParts?.length ? { displayParts } : {}),
-      ...(pendingArtifacts.length ? { artifacts: pendingArtifacts } : {}),
+      ...(restoredArtifacts.length ? { artifacts: restoredArtifacts } : {}),
       ...(followUpSuggestions?.length ? { followUpSuggestions } : {}),
       timestamp: new Date(message.createdAt).getTime(),
     };

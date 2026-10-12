@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { clipboard, Notification } from "electron";
 import { backgroundOsascriptArgs } from "../../lib/background-osascript-args";
 import { normalizeDictationText } from "./dictation-text";
+import { tMain } from "../../i18n";
 
 const execFileAsync = promisify(execFile);
 const PASTE_SETTLE_MS = 180;
@@ -49,8 +50,10 @@ export async function pasteDictationText(
 function notifyCopied(): void {
   try {
     new Notification({
-      title: "Dictation copied",
-      body: "Press ⌘V to paste it. Accessibility access lets Collabute paste for you.",
+      title: tMain("Dictation copied"),
+      body: tMain(
+        "Press ⌘V to paste it. Accessibility access lets Collabute paste for you."
+      ),
     }).show();
   } catch (error) {
     console.warn("[Dictation] could not show paste notification", error);

@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Calendar01Icon,
@@ -6,7 +7,11 @@ import {
   User02Icon,
 } from "@hugeicons/core-free-icons";
 import type { ReactNode } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@renderer/components/ui/avatar";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@renderer/components/ui/avatar";
 import { Badge } from "@renderer/components/ui/badge";
 import { cn } from "@renderer/lib/utils";
 import { formatLinearDate } from "@renderer/features/tasks/lib/linear-task-review";
@@ -27,6 +32,28 @@ const CHIP_TONE_CLASSNAMES: Record<ChipTone, string> = {
   danger: "border-transparent bg-destructive/13 text-destructive",
   muted: "border-border bg-chat-raised text-chat-faint",
 };
+
+const PRIORITY_LABELS: Record<string, string> = {
+  URGENT: t("Urgent"),
+  HIGH: t("High"),
+  MEDIUM: t("Medium"),
+  LOW: t("Low"),
+  NONE: t("No priority"),
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  BACKLOG: t("Backlog"),
+  TODO: t("To do"),
+  IN_PROGRESS: t("In progress"),
+  IN_REVIEW: t("In review"),
+  DONE: t("Done"),
+  CANCELLED: t("Cancelled"),
+};
+
+/** Display label for a normalized priority (URGENT, HIGH, …). */
+export function priorityLabel(priority: string): string {
+  return PRIORITY_LABELS[priority] ?? priority;
+}
 
 export function LinearReviewCard({
   children,
@@ -66,14 +93,21 @@ export function LinearReviewHeader({
             {eyebrow}
           </p>
         ) : null}
-        <p className="mt-1 text-sm font-semibold text-foreground">{title}</p>
+        <p dir="auto" className="mt-1 text-sm font-semibold text-foreground">
+          {title}
+        </p>
         {description ? (
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          <p
+            dir="auto"
+            className="mt-1 text-xs leading-5 text-muted-foreground"
+          >
             {description}
           </p>
         ) : null}
       </div>
-      {trailing ? <div className="flex shrink-0 items-center gap-2">{trailing}</div> : null}
+      {trailing ? (
+        <div className="flex shrink-0 items-center gap-2">{trailing}</div>
+      ) : null}
     </div>
   );
 }
@@ -121,9 +155,9 @@ export function PriorityChip({
             : "muted";
 
   return (
-    <LinearMetaChip tone={tone} className={className}>
+    <LinearMetaChip tone={tone} className={cn("uppercase", className)}>
       <HugeiconsIcon icon={Tag01Icon} size={12} />
-      {normalized}
+      {PRIORITY_LABELS[normalized] ?? normalized}
     </LinearMetaChip>
   );
 }
@@ -166,8 +200,8 @@ export function StatusChip({
           : "neutral";
 
   return (
-    <LinearMetaChip tone={tone} className={className}>
-      {normalized.replaceAll("_", " ")}
+    <LinearMetaChip tone={tone} className={cn("uppercase", className)}>
+      {STATUS_LABELS[normalized] ?? normalized.replaceAll("_", " ")}
     </LinearMetaChip>
   );
 }
@@ -182,7 +216,7 @@ export function DescriptionChip({
   return (
     <LinearMetaChip tone="muted">
       <HugeiconsIcon icon={NoteIcon} size={12} />
-      Description
+      {t("Description")}
     </LinearMetaChip>
   );
 }
@@ -212,8 +246,9 @@ export function AssigneeChip({
   avatarUrl?: string | null;
   className?: string;
 }) {
-  const label = name?.trim() || email?.trim() || "Unassigned";
-  const assigned = label !== "Unassigned";
+  const assignee = name?.trim() || email?.trim() || "";
+  const assigned = assignee !== "";
+  const label = assigned ? assignee : t("Unassigned");
 
   return (
     <LinearMetaChip
@@ -230,7 +265,9 @@ export function AssigneeChip({
       ) : (
         <HugeiconsIcon icon={User02Icon} size={12} />
       )}
-      <span className="truncate">{label}</span>
+      <span dir="auto" className="truncate">
+        {label}
+      </span>
     </LinearMetaChip>
   );
 }

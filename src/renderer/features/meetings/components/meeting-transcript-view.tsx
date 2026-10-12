@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import {
   findHighlightRange,
   type TranscriptFocus,
@@ -67,7 +68,7 @@ export function resolveSavedSpeakerLabel(input: {
     return input.externalCounterpartLabel;
   }
 
-  return input.speakerLabel ?? "Speaker";
+  return input.speakerLabel ?? t("Speaker");
 }
 
 function formatTimestamp(seconds: number): string {
@@ -176,14 +177,14 @@ export function formatTranscriptBlockTimestamp(
       absoluteDate.getDate() === meetingDate.getDate();
 
     if (sameDay) {
-      return new Intl.DateTimeFormat("en-US", {
+      return new Intl.DateTimeFormat(getIntlLocale(), {
         hour: "numeric",
         minute: "2-digit",
         hour12: true,
       }).format(absoluteDate);
     }
 
-    return new Intl.DateTimeFormat("en-US", {
+    return new Intl.DateTimeFormat(getIntlLocale(), {
       weekday: "short",
       month: "short",
       day: "numeric",
@@ -211,11 +212,15 @@ function TranscriptBlockBody({
   const highlightRange = findHighlightRange(normalizedText, highlightText);
 
   if (!highlightRange) {
-    return <p className="break-words">{normalizedText}</p>;
+    return (
+      <p dir="auto" className="break-words">
+        {normalizedText}
+      </p>
+    );
   }
 
   return (
-    <p className="break-words">
+    <p dir="auto" className="break-words">
       {normalizedText.slice(0, highlightRange.start)}
       <mark className="rounded bg-accent/20 px-0.5 text-foreground">
         {normalizedText.slice(highlightRange.start, highlightRange.end)}
@@ -232,22 +237,23 @@ function TranscriptContextBanner({
   focus: TranscriptFocus;
   onViewFullTranscript: () => void;
 }) {
-  const label =
+  const heading =
     focus.extractedItemType === "action"
-      ? "action item"
+      ? t("Showing 30 seconds of context around this action item")
       : focus.extractedItemType === "decision"
-        ? "decision"
-        : "match";
+        ? t("Showing 30 seconds of context around this decision")
+        : t("Showing 30 seconds of context around this match");
 
   return (
     <div className="mb-4 rounded-xl border border-accent/30 bg-accent/5 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium text-foreground">
-            Showing 30 seconds of context around this {label}
-          </p>
+          <p className="text-sm font-medium text-foreground">{heading}</p>
           {focus.highlightText ? (
-            <p className="text-xs italic leading-relaxed text-muted-foreground">
+            <p
+              dir="auto"
+              className="text-xs italic leading-relaxed text-muted-foreground"
+            >
               “{focus.highlightText}”
             </p>
           ) : null}
@@ -257,7 +263,7 @@ function TranscriptContextBanner({
           onClick={onViewFullTranscript}
           className="shrink-0 text-xs font-medium text-accent transition-colors hover:text-accent/80"
         >
-          View full transcript
+          {t("View full transcript")}
         </button>
       </div>
     </div>
@@ -554,7 +560,7 @@ function SpeakerLegendBar({
   return (
     <div className="sticky top-0 z-20 mb-5 w-full border-b border-border bg-background/95 py-3 backdrop-blur-md">
       <div className="flex items-center gap-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <span className="text-eyebrow mr-1 shrink-0">Speakers</span>
+        <span className="text-eyebrow me-1 shrink-0">{t("Speakers")}</span>
         <div className="flex shrink-0 items-center gap-1.5">
           {speakers.map(({ speaker, colorClass }) => {
             const isActive = activeSpeaker === speaker;
@@ -577,7 +583,7 @@ function SpeakerLegendBar({
                     speakerColorToDotClass(colorClass)
                   )}
                 />
-                <span>{speaker}</span>
+                <span dir="auto">{speaker}</span>
               </button>
             );
           })}
@@ -611,7 +617,7 @@ function TranscriptTimelineCard({
     <div
       ref={blockRef}
       className={cn(
-        "group relative pl-9",
+        "group relative ps-9",
         isHighlighted &&
           "rounded-[14px] ring-2 ring-accent/40 ring-offset-2 ring-offset-background"
       )}
@@ -619,7 +625,7 @@ function TranscriptTimelineCard({
     >
       <div
         className={cn(
-          "absolute left-2.5 z-10 size-1.5 rounded-full ring-[6px] ring-background transition-transform duration-200 group-hover:scale-125",
+          "absolute start-2.5 z-10 size-1.5 rounded-full ring-[6px] ring-background transition-transform duration-200 group-hover:scale-125",
           action ? "top-6" : "top-[19px]",
           tone ? tone.dot : speakerColorToDotClass(block.colorClass)
         )}
@@ -634,10 +640,8 @@ function TranscriptTimelineCard({
       >
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span
-            className={cn(
-              "text-[12.5px] font-semibold",
-              block.colorClass
-            )}
+            dir="auto"
+            className={cn("text-[12.5px] font-semibold", block.colorClass)}
           >
             {block.speaker}
           </span>
@@ -676,7 +680,10 @@ function TranscriptTimelineCard({
               ) : null}
               {kindDisplay.verb}
             </Button>
-            <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
+            <span
+              dir="auto"
+              className="min-w-0 flex-1 truncate text-caption text-muted-foreground"
+            >
               {action.proposal.title}
             </span>
             <Button
@@ -684,7 +691,7 @@ function TranscriptTimelineCard({
               variant="ghost"
               className="rounded-full text-muted-foreground"
               onClick={() => onActionDismiss?.(action)}
-              aria-label="Dismiss suggestion"
+              aria-label={t("Dismiss suggestion")}
             >
               <HugeiconsIcon icon={Cancel01Icon} size={14} />
             </Button>
@@ -719,15 +726,15 @@ function TranscriptJumpSidebar({
   if (markers.length === 0) return null;
 
   return (
-    <aside className="sticky top-6 hidden h-fit border-l border-border pl-6 pt-16 xl:block">
-      <div className="text-eyebrow mb-6">Timeline</div>
+    <aside className="sticky top-6 hidden h-fit border-s border-border ps-6 pt-16 xl:block">
+      <div className="text-eyebrow mb-6">{t("Timeline")}</div>
       <div className="space-y-6">
         {markers.map((seconds) => (
           <button
             key={seconds}
             type="button"
             onClick={() => onJump(seconds)}
-            className="group block w-full text-left"
+            className="group block w-full text-start"
           >
             <div className="font-mono text-caption text-muted-foreground transition-colors group-hover:text-lavender">
               {formatTranscriptBlockTimestamp(seconds, meetingStartAt)}
@@ -851,7 +858,7 @@ function TranscriptTimelineView({
 
         <div className="relative space-y-2">
           {visibleBlocks.length > 0 && (
-            <div className="absolute bottom-6 left-[13px] top-6 w-px bg-border" />
+            <div className="absolute bottom-6 start-[13px] top-6 w-px bg-border" />
           )}
 
           {animateEntries ? (
@@ -937,7 +944,7 @@ export function TranscriptContent({
           message:
             error instanceof Error
               ? error.message
-              : "Couldn't complete the action",
+              : t("Couldn't complete the action"),
         }),
     });
   const handleActionDismiss = (action: DetectedAction) =>
@@ -1158,8 +1165,8 @@ export function LiveTranscriptContent({
         </div>
         <p className="text-sm text-muted-foreground/80">
           {connectionPhase === "connecting"
-            ? "Getting ready…"
-            : "Speak to begin the transcript"}
+            ? t("Getting ready…")
+            : t("Speak to begin the transcript")}
         </p>
       </div>
     );
@@ -1179,7 +1186,7 @@ export function LiveTranscriptContent({
       meetingStartAt,
       durationSeconds,
       content: (
-        <p className="break-words">
+        <p dir="auto" className="break-words">
           {block.segments.map((seg, segIdx) => {
             const isLastSegInBlock =
               isLatestBlock && segIdx === block.segments.length - 1;

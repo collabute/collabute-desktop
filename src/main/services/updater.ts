@@ -13,6 +13,7 @@ import {
   createPublicUpdateError,
   getPublicUpdateError,
 } from "../lib/get-public-update-error";
+import { tMain } from "../i18n";
 
 /** Where an update action was started; native sources get native dialogs. */
 export type UpdateSource = "app" | "native";
@@ -109,7 +110,10 @@ export class UpdaterService extends EventEmitter {
     autoUpdater.on("download-progress", (progress: ProgressInfo) => {
       const now = Date.now();
       const isComplete = progress.percent >= 100;
-      if (!isComplete && now - this.lastProgressEmitAt < PROGRESS_EMIT_INTERVAL_MS) {
+      if (
+        !isComplete &&
+        now - this.lastProgressEmitAt < PROGRESS_EMIT_INTERVAL_MS
+      ) {
         return;
       }
       this.lastProgressEmitAt = now;
@@ -185,7 +189,7 @@ export class UpdaterService extends EventEmitter {
     void dialog
       .showMessageBox(window ?? (undefined as never), {
         type: "error",
-        title: "Update Failed",
+        title: tMain("Update Failed"),
         message: error.message,
       })
       .catch((dialogError) => {
@@ -203,10 +207,12 @@ export class UpdaterService extends EventEmitter {
       window ?? (undefined as never),
       {
         type: "info",
-        title: "Update Ready",
-        message: `Version ${version} has been downloaded.`,
-        detail: "The update will be installed when you restart Collabute.",
-        buttons: ["Restart Now", "Later"],
+        title: tMain("Update Ready"),
+        message: tMain("Version {version} has been downloaded.", { version }),
+        detail: tMain(
+          "The update will be installed when you restart Collabute."
+        ),
+        buttons: [tMain("Restart Now"), tMain("Later")],
         defaultId: 0,
         cancelId: 1,
       }
@@ -515,9 +521,11 @@ export class UpdaterService extends EventEmitter {
     const window = this.mainWindow ?? BrowserWindow.getFocusedWindow();
     await dialog.showMessageBox(window ?? (undefined as never), {
       type: "info",
-      title: "No Updates Available",
-      message: "You're running the latest version.",
-      detail: `Current version: ${this.getCurrentVersion()}`,
+      title: tMain("No Updates Available"),
+      message: tMain("You're running the latest version."),
+      detail: tMain("Current version: {version}", {
+        version: this.getCurrentVersion(),
+      }),
     });
   }
 
@@ -530,10 +538,14 @@ export class UpdaterService extends EventEmitter {
       window ?? (undefined as never),
       {
         type: "info",
-        title: "Update Available",
-        message: `Version ${version ?? "new"} is available.`,
-        detail: `Current version: ${this.getCurrentVersion()}\n\nWould you like to download it now?`,
-        buttons: ["Update Now", "Later"],
+        title: tMain("Update Available"),
+        message: version
+          ? tMain("Version {version} is available.", { version })
+          : tMain("A new version is available."),
+        detail: `${tMain("Current version: {version}", {
+          version: this.getCurrentVersion(),
+        })}\n\n${tMain("Would you like to download it now?")}`,
+        buttons: [tMain("Update Now"), tMain("Later")],
         defaultId: 0,
         cancelId: 1,
       }

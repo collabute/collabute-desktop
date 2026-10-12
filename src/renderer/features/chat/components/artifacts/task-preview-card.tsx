@@ -1,10 +1,15 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { CheckListIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LinearTeamMember, NormalizedTaskStatus } from "@shared/types";
-import type { TaskPreviewArtifactData, ConnectPromptArtifactData } from "@renderer/features/chat/components/types";
+import type {
+  TaskPreviewArtifactData,
+  ConnectPromptArtifactData,
+} from "@renderer/features/chat/components/types";
 import {
-  getChangedFieldLabels,
+  getChangedFieldKeys,
   getMemberByValue,
+  getTaskFieldLabel,
   getMemberValue,
   getTaskErrorCode,
   LINEAR_PRIORITY_OPTIONS,
@@ -42,13 +47,30 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 
+function executingMessage(
+  action: string,
+  provider: string | null | undefined
+): string {
+  if (provider) {
+    if (action === "create")
+      return t("Creating task in {provider}...", { provider });
+    if (action === "update")
+      return t("Updating task in {provider}...", { provider });
+    return t("Assigning task in {provider}...", { provider });
+  }
+  if (action === "create") return t("Creating task...");
+  if (action === "update") return t("Updating task...");
+  return t("Assigning task...");
+}
+
 function formatDiffValue(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "Not set";
+  if (value === null || value === undefined || value === "")
+    return t("Not set");
   if (typeof value === "string") {
     if (value.includes("T")) {
       const parsed = new Date(value);
       if (!Number.isNaN(parsed.getTime())) {
-        return parsed.toLocaleDateString(undefined, {
+        return parsed.toLocaleDateString(getIntlLocale(), {
           month: "short",
           day: "numeric",
           year: "numeric",
@@ -91,7 +113,9 @@ function getInitialAssigneeValue(
   return null;
 }
 
-function getFallbackAssigneeLabel(data: TaskPreviewArtifactData): string | undefined {
+function getFallbackAssigneeLabel(
+  data: TaskPreviewArtifactData
+): string | undefined {
   const candidate =
     data.proposedAssignee?.name ??
     data.proposedAssignee?.email ??
@@ -167,10 +191,10 @@ export function TaskPreviewCard({
     toDateInputValue(
       (typeof data.proposedChanges?.dueDate === "string"
         ? data.proposedChanges.dueDate
-        : data.task?.dueDate ??
+        : (data.task?.dueDate ??
           (typeof data.currentValues?.dueDate === "string"
             ? data.currentValues.dueDate
-            : undefined)) ?? ""
+            : undefined))) ?? ""
     )
   );
 
@@ -184,21 +208,26 @@ export function TaskPreviewCard({
   const parsedError = error ? parseTaskError(error, errorCode) : null;
   const initialAssigneeFallbackLabel = getFallbackAssigneeLabel(data);
   const selectedAssignee = getMemberByValue(teamMembers, editAssigneeValue);
-  const changedFields = useMemo(
+  // Field keys, not labels: labels are translated, keys index the values.
+  const changedFieldKeys = useMemo(
     () =>
-      data.action === "create"
-        ? []
-        : data.action === "assign"
-          ? ["Assignee"]
-          : getChangedFieldLabels(data.currentValues, data.proposedChanges),
+      data.action === "update"
+        ? getChangedFieldKeys(data.currentValues, data.proposedChanges)
+        : [],
     [data.action, data.currentValues, data.proposedChanges]
   );
-
 
   useEffect(() => {
     setLocalError(null);
     setExpanded(false);
-    setEditTitle(data.task?.title ?? (typeof data.proposedChanges?.title === "string" ? data.proposedChanges.title : typeof data.currentValues?.title === "string" ? data.currentValues.title : ""));
+    setEditTitle(
+      data.task?.title ??
+        (typeof data.proposedChanges?.title === "string"
+          ? data.proposedChanges.title
+          : typeof data.currentValues?.title === "string"
+            ? data.currentValues.title
+            : "")
+    );
     setEditDescription(
       data.task?.description ??
         (typeof data.proposedChanges?.description === "string"
@@ -226,17 +255,17 @@ export function TaskPreviewCard({
       toDateInputValue(
         (typeof data.proposedChanges?.dueDate === "string"
           ? data.proposedChanges.dueDate
-          : data.task?.dueDate ??
+          : (data.task?.dueDate ??
             (typeof data.currentValues?.dueDate === "string"
               ? data.currentValues.dueDate
-              : undefined)) ?? ""
+              : undefined))) ?? ""
       )
     );
   }, [data.pendingId, data.action]);
 
   const validationMessage =
     data.action === "create" && !editTitle.trim()
-      ? "Task title is required."
+      ? t("Task title is required.")
       : undefined;
 
   const handleConfirm = async () => {
@@ -281,11 +310,11 @@ export function TaskPreviewCard({
     try {
       const response = await onConfirm(data.pendingId, true, modifications);
       if (!response.success) {
-        setLocalError(response.error ?? "Failed to confirm task");
+        setLocalError(response.error ?? t("Failed to confirm task"));
       }
     } catch (nextError) {
       setLocalError(
-        nextError instanceof Error ? nextError.message : "Unknown error"
+        nextError instanceof Error ? nextError.message : t("Unknown error")
       );
     }
   };
@@ -297,7 +326,7 @@ export function TaskPreviewCard({
       setLocalError(
         nextError instanceof Error
           ? nextError.message
-          : "Failed to cancel task action"
+          : t("Failed to cancel task action")
       );
     }
   };
@@ -308,18 +337,21 @@ export function TaskPreviewCard({
   const handleCancelRef = useRef(handleCancel);
   handleCancelRef.current = handleCancel;
 
-
-
   const header: ActionHeaderInfo = {
     provider: taskProvider.logo,
     icon: CheckListIcon,
-    verb: `${
-      data.action === "create"
-        ? "Create"
-        : data.action === "assign"
-          ? "Assign"
-          : "Update"
-    } ${taskProvider.noun}`,
+    verb:
+      taskProvider.noun === "issue"
+        ? data.action === "create"
+          ? t("Create issue")
+          : data.action === "assign"
+            ? t("Assign issue")
+            : t("Update issue")
+        : data.action === "create"
+          ? t("Create task")
+          : data.action === "assign"
+            ? t("Assign task")
+            : t("Update task"),
     target:
       [taskProvider.name, data.taskIdentifier].filter(Boolean).join(" · ") ||
       undefined,
@@ -331,8 +363,9 @@ export function TaskPreviewCard({
           notConnected: true,
           integrationType: "linear",
           integrationName: "Linear",
-          message:
-            "I can help with that, but Linear isn't connected yet. Connect it and I'll continue.",
+          message: t(
+            "I can help with that, but Linear isn't connected yet. Connect it and I'll continue."
+          ),
         })
     : undefined;
 
@@ -346,7 +379,7 @@ export function TaskPreviewCard({
       ? data.currentValues.title
       : undefined) ||
     data.taskIdentifier ||
-    "Untitled task";
+    t("Untitled task");
 
   if (data.error) {
     const parsed = parseTaskError(data.error);
@@ -363,7 +396,11 @@ export function TaskPreviewCard({
 
   if (data.notConnected) {
     return (
-      <TaskErrorCard header={header} kind="not_connected" onConnectLinear={connectLinear} />
+      <TaskErrorCard
+        header={header}
+        kind="not_connected"
+        onConnectLinear={connectLinear}
+      />
     );
   }
 
@@ -372,15 +409,7 @@ export function TaskPreviewCard({
       <TaskExecutionProgress
         header={header}
         title={title}
-        message={
-          `${
-            data.action === "create"
-              ? "Creating"
-              : data.action === "update"
-                ? "Updating"
-                : "Assigning"
-          } task${taskProvider.name ? ` in ${taskProvider.name}` : ""}...`
-        }
+        message={executingMessage(data.action, taskProvider.name)}
       />
     );
   }
@@ -428,22 +457,23 @@ export function TaskPreviewCard({
     initialAssigneeFallbackLabel ??
     undefined;
 
-  const diffRows =
-    data.action === "update"
-      ? changedFields.map((label) => {
-          const key = Object.keys(data.proposedChanges ?? {}).find(
-            (candidate) =>
-              candidate === label ||
-              candidate.toLowerCase() === label.toLowerCase().replaceAll(" ", "")
-          );
-          return {
-            label,
-            current: key ? data.currentValues?.[key] : undefined,
-            next: key ? data.proposedChanges?.[key] : undefined,
-          };
-        })
-      : [];
-  const dueLabel = editDueDate ? formatDiffValue(toDueDateTimestamp(editDueDate)) : null;
+  const seenDiffLabels = new Set<string>();
+  const diffRows = changedFieldKeys.flatMap((key) => {
+    const label = getTaskFieldLabel(key);
+    // Several assignee keys share one label; show the first.
+    if (seenDiffLabels.has(label)) return [];
+    seenDiffLabels.add(label);
+    return [
+      {
+        label,
+        current: data.currentValues?.[key],
+        next: data.proposedChanges?.[key],
+      },
+    ];
+  });
+  const dueLabel = editDueDate
+    ? formatDiffValue(toDueDateTimestamp(editDueDate))
+    : null;
 
   return (
     <ApprovalCard
@@ -452,7 +482,9 @@ export function TaskPreviewCard({
       title={title}
       description={
         assigneeLabel
-          ? `${data.action === "assign" ? "Assign to" : "Assignee"} · ${assigneeLabel}`
+          ? data.action === "assign"
+            ? t("Assign to · {name}", { name: assigneeLabel })
+            : t("Assignee · {name}", { name: assigneeLabel })
           : undefined
       }
       editing={expanded}
@@ -465,9 +497,9 @@ export function TaskPreviewCard({
               <button
                 type="button"
                 onClick={connectLinear}
-                className="ml-1.5 font-medium text-foreground underline underline-offset-2"
+                className="ms-1.5 font-medium text-foreground underline underline-offset-2"
               >
-                Connect Linear
+                {t("Connect Linear")}
               </button>
             ) : null}
           </span>
@@ -475,10 +507,10 @@ export function TaskPreviewCard({
       }
       approveLabel={
         data.action === "create"
-          ? "Create task"
+          ? t("Create task")
           : data.action === "assign"
-            ? "Approve assignment"
-            : "Approve changes"
+            ? t("Approve assignment")
+            : t("Approve changes")
       }
       approveDisabled={state !== "pending" || Boolean(validationMessage)}
       busy={state !== "pending"}
@@ -487,30 +519,30 @@ export function TaskPreviewCard({
       editor={
         <ChatFieldGrid>
           {data.action !== "assign" ? (
-            <ChatField label="Title" full>
+            <ChatField label={t("Title")} full>
               <Input
                 value={editTitle}
                 onChange={(event) => setEditTitle(event.target.value)}
-                placeholder="Task title"
+                placeholder={t("Task title")}
                 className={chatInputClass}
               />
             </ChatField>
           ) : null}
           {data.action !== "assign" ? (
-            <ChatField label="Description" full>
+            <ChatField label={t("Description")} full>
               <Textarea
                 value={editDescription}
                 onChange={(event) => setEditDescription(event.target.value)}
-                placeholder="Optional context for the task"
+                placeholder={t("Optional context for the task")}
                 className={chatTextareaClass}
               />
             </ChatField>
           ) : null}
           {data.action !== "assign" ? (
-            <ChatField label="Priority">
+            <ChatField label={t("Priority")}>
               <Select value={editPriority} onValueChange={setEditPriority}>
                 <SelectTrigger className={chatInputClass}>
-                  <SelectValue placeholder="Select priority" />
+                  <SelectValue placeholder={t("Select priority")} />
                 </SelectTrigger>
                 <SelectContent>
                   {LINEAR_PRIORITY_OPTIONS.map((priority) => (
@@ -523,13 +555,15 @@ export function TaskPreviewCard({
             </ChatField>
           ) : null}
           {data.action === "update" ? (
-            <ChatField label="Status">
+            <ChatField label={t("Status")}>
               <Select
                 value={editStatus}
-                onValueChange={(value) => setEditStatus(value as NormalizedTaskStatus)}
+                onValueChange={(value) =>
+                  setEditStatus(value as NormalizedTaskStatus)
+                }
               >
                 <SelectTrigger className={chatInputClass}>
-                  <SelectValue placeholder="Select status" />
+                  <SelectValue placeholder={t("Select status")} />
                 </SelectTrigger>
                 <SelectContent>
                   {LINEAR_STATUS_OPTIONS.map((status) => (
@@ -542,7 +576,7 @@ export function TaskPreviewCard({
             </ChatField>
           ) : null}
           {data.action !== "assign" ? (
-            <ChatField label="Due date">
+            <ChatField label={t("Due date")}>
               <DatePicker
                 value={editDueDate}
                 onChange={setEditDueDate}
@@ -551,7 +585,7 @@ export function TaskPreviewCard({
               />
             </ChatField>
           ) : null}
-          <ChatField label="Assignee" full={data.action === "assign"}>
+          <ChatField label={t("Assignee")} full={data.action === "assign"}>
             <div className="rounded-lg border border-border bg-chat-inset">
               <LinearAssigneePicker
                 members={teamMembers}
@@ -565,16 +599,21 @@ export function TaskPreviewCard({
       }
     >
       {editDescription.trim() && !expanded ? (
-        <p className="mt-2 line-clamp-3 text-small leading-5 text-muted-foreground">
+        <p
+          dir="auto"
+          className="mt-2 line-clamp-3 text-small leading-5 text-muted-foreground"
+        >
           {editDescription.trim()}
         </p>
       ) : null}
       {!expanded ? (
         <PropList>
-          {data.action !== "update" && editPriority && editPriority !== "MEDIUM" ? (
+          {data.action !== "update" &&
+          editPriority &&
+          editPriority !== "MEDIUM" ? (
             <PropChip>{humanizeEnum(editPriority)}</PropChip>
           ) : null}
-          {data.action !== "update" && dueLabel && dueLabel !== "Not set" ? (
+          {data.action !== "update" && dueLabel && editDueDate ? (
             <PropChip>{dueLabel}</PropChip>
           ) : null}
           {validationMessage ? (
@@ -584,7 +623,7 @@ export function TaskPreviewCard({
       ) : null}
       {diffRows.length > 0 && !expanded ? (
         <dl
-          aria-label="Current vs proposed"
+          aria-label={t("Current vs proposed")}
           className="mt-2.5 grid grid-cols-[minmax(4.5rem,auto)_1fr] gap-x-3 gap-y-1.5 text-small leading-5"
         >
           {diffRows.map((row) => (
@@ -594,7 +633,10 @@ export function TaskPreviewCard({
                 <span className="text-chat-faint line-through">
                   {humanizeEnum(formatDiffValue(row.current))}
                 </span>
-                <span aria-hidden="true" className="text-chat-faint">
+                <span
+                  aria-hidden="true"
+                  className="text-chat-faint rtl:-scale-x-100 inline-block"
+                >
                   →
                 </span>
                 <span className="min-w-0 text-foreground">

@@ -1,3 +1,4 @@
+import { getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
 import type { WeeklyReceipt } from "./weekly-receipt";
 
 /**
@@ -27,12 +28,15 @@ export interface DurationPart {
 
 /** 275 → [{4,h},{35,m}]; 45 → [{45,min}]. Units are set small and italic. */
 export function splitDuration(minutes: number): DurationPart[] {
+  const number = new Intl.NumberFormat(getIntlLocale());
   const rounded = Math.max(0, Math.round(minutes));
-  if (rounded < 60) return [{ value: String(rounded), unit: "min" }];
+  if (rounded < 60) {
+    return [{ value: number.format(rounded), unit: t("min") }];
+  }
   const hours = Math.floor(rounded / 60);
   const rest = rounded % 60;
-  const parts = [{ value: String(hours), unit: "h" }];
-  if (rest > 0) parts.push({ value: String(rest), unit: "m" });
+  const parts = [{ value: number.format(hours), unit: t("h") }];
+  if (rest > 0) parts.push({ value: number.format(rest), unit: t("m") });
   return parts;
 }
 
@@ -91,6 +95,7 @@ export async function renderWeeklyReceiptImage(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is unavailable");
   ctx.scale(scale, scale);
+  ctx.direction = isRtl() ? "rtl" : "ltr";
 
   paperPath(ctx, height);
   ctx.fillStyle = PAPER;
@@ -118,18 +123,31 @@ export async function renderWeeklyReceiptImage(
   dashedRule(ctx, y);
   y += 24;
 
+  // In Persian and Arabic the label sits on the right and the count on the left.
+  const rtl = isRtl();
+  const startX = rtl ? WIDTH - PAD_X : PAD_X;
+  const endX = rtl ? PAD_X : WIDTH - PAD_X;
+  const startAlign: CanvasTextAlign = rtl ? "right" : "left";
+  const endAlign: CanvasTextAlign = rtl ? "left" : "right";
+  const number = new Intl.NumberFormat(getIntlLocale());
+  ctx.direction = rtl ? "rtl" : "ltr";
+
   ctx.font = `500 13px ${MONO}`;
   for (const line of receipt.lines) {
     const baseline = y + 16;
-    const count = String(line.count);
+    const count = number.format(line.count);
     ctx.fillStyle = INK;
-    ctx.textAlign = "left";
-    ctx.fillText(line.label, PAD_X, baseline);
-    ctx.textAlign = "right";
-    ctx.fillText(count, WIDTH - PAD_X, baseline);
+    ctx.textAlign = startAlign;
+    ctx.fillText(line.label, startX, baseline);
+    ctx.textAlign = endAlign;
+    ctx.fillText(count, endX, baseline);
 
-    const from = PAD_X + ctx.measureText(line.label).width + 8;
-    const to = WIDTH - PAD_X - ctx.measureText(count).width - 8;
+    const labelWidth = ctx.measureText(line.label).width;
+    const countWidth = ctx.measureText(count).width;
+    const from = rtl ? PAD_X + countWidth + 8 : PAD_X + labelWidth + 8;
+    const to = rtl
+      ? WIDTH - PAD_X - labelWidth - 8
+      : WIDTH - PAD_X - countWidth - 8;
     if (to > from) {
       ctx.save();
       ctx.strokeStyle = LEADER;
@@ -148,15 +166,17 @@ export async function renderWeeklyReceiptImage(
   dashedRule(ctx, y);
   y += 24;
 
-  // Total: label left, serif duration right.
+  // Total: label at the reading start, serif duration at the end.
   const totalBaseline = y + 36;
   ctx.fillStyle = INK;
-  ctx.textAlign = "left";
+  ctx.textAlign = startAlign;
   ctx.font = `700 13px ${MONO}`;
-  ctx.letterSpacing = "2px";
-  ctx.fillText("RECORDED", PAD_X, totalBaseline);
+  ctx.letterSpacing = rtl ? "0px" : "2px";
+  ctx.fillText(t("RECORDED"), startX, totalBaseline);
   ctx.letterSpacing = "0px";
 
+  // The duration is drawn piece by piece from its left edge, so lay it out LTR.
+  ctx.direction = "ltr";
   ctx.textAlign = "left";
   const parts = splitDuration(receipt.recordedMinutes);
   const big = `500 40px ${SERIF}`;
@@ -169,7 +189,7 @@ export async function renderWeeklyReceiptImage(
     width +=
       ctx.measureText(part.unit).width + (index < parts.length - 1 ? 9 : 0);
   });
-  let x = WIDTH - PAD_X - width;
+  let x = rtl ? PAD_X : WIDTH - PAD_X - width;
   parts.forEach((part, index) => {
     ctx.font = big;
     ctx.fillText(part.value, x, totalBaseline);
@@ -183,7 +203,8 @@ export async function renderWeeklyReceiptImage(
   ctx.textAlign = "center";
   ctx.fillStyle = MUTED;
   ctx.font = `500 11.5px ${MONO}`;
-  ctx.fillText("Counted, not estimated.", WIDTH / 2, y + 12);
+  ctx.direction = rtl ? "rtl" : "ltr";
+  ctx.fillText(t("Counted, not estimated."), WIDTH / 2, y + 12);
   y += 30;
 
   // Barcode: the same rhythm as the site's repeating gradient.

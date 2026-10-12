@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
@@ -85,7 +86,9 @@ function getNotificationIcon(
         size={size}
         weight="fill"
         className={
-          kind === "schedule_run_failed" ? "text-[var(--tone-rose)]" : "text-[var(--tone-sand)]"
+          kind === "schedule_run_failed"
+            ? "text-[var(--tone-rose)]"
+            : "text-[var(--tone-sand)]"
         }
       />
     );
@@ -160,12 +163,12 @@ function formatNotificationTime(dateStr: string): string {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return date.toLocaleDateString();
+  if (diffMins < 1) return t("Just now");
+  if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+  if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+  if (diffDays === 1) return t("Yesterday");
+  if (diffDays < 7) return t("{count}d ago", { count: diffDays });
+  return date.toLocaleDateString(getIntlLocale());
 }
 
 function getDateGroup(dateStr: string): DateGroup {
@@ -188,10 +191,10 @@ function getDateGroup(dateStr: string): DateGroup {
 }
 
 const DATE_GROUP_LABELS: Record<DateGroup, string> = {
-  today: "Today",
-  yesterday: "Yesterday",
-  this_week: "This week",
-  older: "Older",
+  today: t("Today"),
+  yesterday: t("Yesterday"),
+  this_week: t("This week"),
+  older: t("Older"),
 };
 
 function NotificationRow({
@@ -283,6 +286,7 @@ function NotificationRow({
       </div>
       <div className="flex-1 min-w-0">
         <p
+          dir="auto"
           className={cn(
             "text-meta leading-snug",
             notification.read
@@ -294,7 +298,9 @@ function NotificationRow({
         </p>
         <p className="text-micro text-muted-foreground mt-0.5 line-clamp-1">
           {notification.description && (
-            <span>{notification.description} · </span>
+            <span>
+              <bdi>{notification.description}</bdi> ·{" "}
+            </span>
           )}
           <span>{formatNotificationTime(notification.createdAt)}</span>
         </p>
@@ -316,8 +322,8 @@ function NotificationRow({
               showActions ? "opacity-100" : "opacity-0 group-hover:opacity-100",
               "text-muted-foreground hover:text-foreground hover:bg-muted"
             )}
-            title="Mark as read"
-            aria-label="Mark as read"
+            title={t("Mark as read")}
+            aria-label={t("Mark as read")}
           >
             <HugeiconsIcon icon={CheckmarkCircle01Icon} size={14} />
           </button>
@@ -331,8 +337,8 @@ function NotificationRow({
             showActions ? "opacity-100" : "opacity-0 group-hover:opacity-100",
             "text-muted-foreground hover:text-destructive hover:bg-destructive/10"
           )}
-          title="Delete"
-          aria-label="Delete notification"
+          title={t("Delete")}
+          aria-label={t("Delete notification")}
         >
           <HugeiconsIcon icon={Delete02Icon} size={14} />
         </button>
@@ -401,16 +407,16 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
   };
 
   const tabs: TabItem<InboxFilter>[] = [
-    { id: "all", label: "All" },
+    { id: "all", label: t("All") },
     {
       id: "unread",
-      label: "Unread",
+      label: t("Unread"),
       badge:
         unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : undefined,
     },
     {
       id: "slack",
-      label: "Slack Suggestions",
+      label: t("Slack suggestions"),
       badge:
         slackPendingCount > 0
           ? slackPendingCount > 99
@@ -420,7 +426,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
     },
     {
       id: "teams",
-      label: "Teams Suggestions",
+      label: t("Teams suggestions"),
       badge:
         teamsPendingCount > 0
           ? teamsPendingCount > 99
@@ -463,7 +469,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
           tabs={tabs}
           activeTab={filter}
           onChange={setFilter}
-          ariaLabel="Filter notifications"
+          ariaLabel={t("Filter notifications")}
         />
         {filter !== "slack" && filter !== "teams" && unreadCount > 0 && (
           <button
@@ -472,7 +478,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
             disabled={markAllAsRead.isPending}
             className="text-sm text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 shrink-0"
           >
-            Mark all as read
+            {t("Mark all as read")}
           </button>
         )}
       </div>
@@ -480,16 +486,18 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
       <div>
         {filter === "slack" ? (
           isSlackLoading ? (
-            <LoadingState label="Loading Slack suggestions…" />
+            <LoadingState label={t("Loading Slack suggestions…")} />
           ) : slackSuggestions.length === 0 ? (
             <EmptyState
               icon={TramIcon}
-              title="No Slack suggestions"
-              description="New draft suggestions will appear here for review."
+              title={t("No Slack suggestions")}
+              description={t(
+                "New draft suggestions will appear here for review."
+              )}
             />
           ) : (
             <section>
-              <h2 className="text-label mb-3">Pending Suggestions</h2>
+              <h2 className="text-label mb-3">{t("Pending suggestions")}</h2>
               <div className="space-y-3">
                 {slackSuggestions.map((suggestion) => {
                   const metadata = (suggestion.metadata ?? {}) as Record<
@@ -509,8 +517,11 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                     >
                       <div className="flex items-center justify-between gap-3 mb-2">
                         <p className="text-xs text-muted-foreground">
-                          To{" "}
-                          <span className="text-foreground font-medium">
+                          {t("To")}{" "}
+                          <span
+                            dir="auto"
+                            className="text-foreground font-medium"
+                          >
                             {suggestion.recipientType === "channel"
                               ? `#${suggestion.recipientName}`
                               : suggestion.recipientName}
@@ -530,14 +541,19 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                           className="w-full min-h-[88px] rounded-md border border-border bg-background px-2.5 py-2 text-sm"
                         />
                       ) : (
-                        <p className="text-sm text-foreground whitespace-pre-wrap">
+                        <p
+                          dir="auto"
+                          className="text-sm text-foreground whitespace-pre-wrap"
+                        >
                           {suggestion.message}
                         </p>
                       )}
 
                       {whySuggested && (
                         <p className="mt-2 text-xs text-muted-foreground">
-                          Why suggested: {whySuggested}
+                          {t("Why suggested: {reason}", {
+                            reason: whySuggested,
+                          })}
                         </p>
                       )}
 
@@ -564,13 +580,13 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                                 message:
                                   error instanceof Error
                                     ? error.message
-                                    : "Failed to send suggestion",
+                                    : t("Failed to send suggestion"),
                               });
                             }
                           }}
                           className="px-2.5 py-1.5 text-xs rounded-md bg-accent/15 text-accent hover:bg-accent/25"
                         >
-                          Send
+                          {t("Send")}
                         </button>
 
                         {isEditing ? (
@@ -580,7 +596,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                               if (!editedMessage.trim()) {
                                 setSuggestionError({
                                   id: suggestion.id,
-                                  message: "Message cannot be empty",
+                                  message: t("Message cannot be empty"),
                                 });
                                 return;
                               }
@@ -598,13 +614,13 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                                   message:
                                     error instanceof Error
                                       ? error.message
-                                      : "Failed to update suggestion",
+                                      : t("Failed to update suggestion"),
                                 });
                               }
                             }}
                             className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
                           >
-                            Save
+                            {t("Save")}
                           </button>
                         ) : (
                           <button
@@ -615,7 +631,7 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                             }}
                             className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
                           >
-                            Edit
+                            {t("Edit")}
                           </button>
                         )}
 
@@ -641,13 +657,13 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                                 message:
                                   error instanceof Error
                                     ? error.message
-                                    : "Failed to skip suggestion",
+                                    : t("Failed to skip suggestion"),
                               });
                             }
                           }}
                           className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
                         >
-                          Skip
+                          {t("Skip")}
                         </button>
 
                         <button
@@ -676,13 +692,13 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                                 message:
                                   error instanceof Error
                                     ? error.message
-                                    : "Failed to snooze suggestion",
+                                    : t("Failed to snooze suggestion"),
                               });
                             }
                           }}
                           className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
                         >
-                          Snooze 24h
+                          {t("Snooze 24h")}
                         </button>
                       </div>
                       {suggestionError?.id === suggestion.id ? (
@@ -698,16 +714,18 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
           )
         ) : filter === "teams" ? (
           isTeamsLoading ? (
-            <LoadingState label="Loading Teams suggestions…" />
+            <LoadingState label={t("Loading Teams suggestions…")} />
           ) : teamsSuggestions.length === 0 ? (
             <EmptyState
               icon={TramIcon}
-              title="No Teams suggestions"
-              description="New draft suggestions will appear here for review."
+              title={t("No Teams suggestions")}
+              description={t(
+                "New draft suggestions will appear here for review."
+              )}
             />
           ) : (
             <section>
-              <h2 className="text-label mb-3">Pending Suggestions</h2>
+              <h2 className="text-label mb-3">{t("Pending suggestions")}</h2>
               <div className="space-y-3">
                 {teamsSuggestions.map((suggestion) => (
                   <article
@@ -716,8 +734,11 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                   >
                     <div className="flex items-center justify-between gap-3 mb-2">
                       <p className="text-xs text-muted-foreground">
-                        To{" "}
-                        <span className="text-foreground font-medium">
+                        {t("To")}{" "}
+                        <span
+                          dir="auto"
+                          className="text-foreground font-medium"
+                        >
                           {suggestion.recipientType === "channel"
                             ? `#${suggestion.recipientName}`
                             : suggestion.recipientName}
@@ -730,13 +751,18 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                       )}
                     </div>
 
-                    <p className="text-sm text-foreground whitespace-pre-wrap">
+                    <p
+                      dir="auto"
+                      className="text-sm text-foreground whitespace-pre-wrap"
+                    >
                       {suggestion.message}
                     </p>
 
                     {suggestion.aiReasoning && (
                       <p className="mt-2 text-xs text-muted-foreground">
-                        Why suggested: {suggestion.aiReasoning}
+                        {t("Why suggested: {reason}", {
+                          reason: suggestion.aiReasoning,
+                        })}
                       </p>
                     )}
 
@@ -763,13 +789,13 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                               message:
                                 error instanceof Error
                                   ? error.message
-                                  : "Failed to send suggestion",
+                                  : t("Failed to send suggestion"),
                             });
                           }
                         }}
                         className="px-2.5 py-1.5 text-xs rounded-md bg-accent/15 text-accent hover:bg-accent/25"
                       >
-                        Send
+                        {t("Send")}
                       </button>
 
                       <button
@@ -794,13 +820,13 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
                               message:
                                 error instanceof Error
                                   ? error.message
-                                  : "Failed to dismiss suggestion",
+                                  : t("Failed to dismiss suggestion"),
                             });
                           }
                         }}
                         className="px-2.5 py-1.5 text-xs rounded-md border border-border hover:bg-muted"
                       >
-                        Dismiss
+                        {t("Dismiss")}
                       </button>
                     </div>
                     {suggestionError?.id === suggestion.id ? (
@@ -814,16 +840,16 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
             </section>
           )
         ) : isLoading ? (
-          <LoadingState label="Loading notifications…" />
+          <LoadingState label={t("Loading notifications…")} />
         ) : isError && notifications.length === 0 ? (
           <InlineNotice tone="error">
-            <p>Updates could not be loaded.</p>
+            <p>{t("Updates could not be loaded.")}</p>
             <button
               type="button"
               className="mt-2 font-medium underline underline-offset-4"
               onClick={() => void refetch()}
             >
-              Try again
+              {t("Try again")}
             </button>
           </InlineNotice>
         ) : notifications.length === 0 ? (
@@ -831,13 +857,15 @@ export function InboxView({ onNotificationAction }: InboxViewProps) {
             icon={TramIcon}
             title={
               filter === "unread"
-                ? "No unread notifications"
-                : "No notifications yet"
+                ? t("No unread notifications")
+                : t("No notifications yet")
             }
             description={
               filter === "unread"
-                ? "You're all caught up"
-                : "You'll be notified when your meetings are processed and tasks are updated"
+                ? t("You're all caught up")
+                : t(
+                    "You'll be notified when your meetings are processed and tasks are updated"
+                  )
             }
           />
         ) : (

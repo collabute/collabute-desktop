@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, memo } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import type {
   SlackRecipientMatch,
   SlackShareToRecipientInput,
@@ -37,7 +38,9 @@ export const MeetingShareCard = memo(function MeetingShareCard({
   recipients,
   recipientError,
   showRecipientError = false,
-  emptyStateMessage = "No participants found. Enter an email to send the summary:",
+  emptyStateMessage = t(
+    "No participants found. Enter an email to send the summary:"
+  ),
   actionItems = [],
   onShare,
   onGenerateEmail,
@@ -91,7 +94,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
       setTimeout(onDismiss, 2000);
     } catch (error) {
       setShareError(
-        error instanceof Error ? error.message : "Failed to send to Slack"
+        error instanceof Error ? error.message : t("Failed to send to Slack")
       );
       setIsSharing(false);
     }
@@ -162,10 +165,10 @@ export const MeetingShareCard = memo(function MeetingShareCard({
           </div>
           <div>
             <h3 className="text-sm font-medium text-foreground">
-              Share to Slack
+              {t("Share to Slack")}
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Send meeting summary to a team member
+              {t("Send meeting summary to a team member")}
             </p>
           </div>
         </div>
@@ -173,7 +176,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
           type="button"
           onClick={onDismiss}
           className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-          aria-label="Dismiss"
+          aria-label={t("Dismiss")}
         >
           <CloseIcon className="w-4 h-4" />
         </button>
@@ -187,8 +190,13 @@ export const MeetingShareCard = memo(function MeetingShareCard({
             <MeetingIcon className="w-3 h-3 text-muted-foreground" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-muted-foreground mb-0.5">Meeting</p>
-            <p className="text-sm font-medium text-foreground truncate">
+            <p className="text-xs text-muted-foreground mb-0.5">
+              {t("Meeting")}
+            </p>
+            <p
+              dir="auto"
+              className="text-sm font-medium text-foreground truncate"
+            >
               {meetingTitle}
             </p>
           </div>
@@ -198,7 +206,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
         <div>
           <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
             <UserIcon className="w-3 h-3" />
-            Share with
+            {t("Share with")}
           </p>
 
           {showRecipientError && recipientError && (
@@ -215,13 +223,14 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                 value={manualEmail}
                 onChange={(e) => setManualEmail(e.target.value)}
                 placeholder="email@example.com"
+                dir="ltr"
                 className={cn(
                   "w-full px-3 py-2 rounded-lg text-sm",
                   "bg-muted/40 border border-border/60",
                   "placeholder:text-muted-foreground/60",
                   "focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent/40"
                 )}
-                aria-label="Recipient email address"
+                aria-label={t("Recipient email address")}
               />
             </div>
           ) : (
@@ -262,19 +271,20 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                     {recipient.slackUserId && (
                       <div
                         className={cn(
-                          "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-border",
+                          "absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full border-2 border-border",
                           recipient.matchConfidence === "high" &&
                             "bg-[var(--tone-mint)]",
                           recipient.matchConfidence === "medium" &&
                             "bg-[var(--tone-sand)]",
-                          recipient.matchConfidence === "low" && "bg-[var(--tone-peach)]"
+                          recipient.matchConfidence === "low" &&
+                            "bg-[var(--tone-peach)]"
                         )}
                       />
                     )}
                   </div>
 
                   {/* Info */}
-                  <div className="flex-1 min-w-0 text-left">
+                  <div className="flex-1 min-w-0 text-start">
                     <p
                       className={cn(
                         "text-sm font-medium truncate",
@@ -301,8 +311,8 @@ export const MeetingShareCard = memo(function MeetingShareCard({
                   ) : (
                     <span className="text-micro text-muted-foreground shrink-0">
                       {showRecipientError
-                        ? "Match unavailable"
-                        : "Not on Slack"}
+                        ? t("Match unavailable")
+                        : t("Not on Slack")}
                     </span>
                   )}
                 </button>
@@ -334,7 +344,7 @@ export const MeetingShareCard = memo(function MeetingShareCard({
             )}
           >
             <MailIcon className="w-4 h-4" />
-            Email Instead
+            {t("Email Instead")}
           </button>
           <button
             type="button"
@@ -354,17 +364,17 @@ export const MeetingShareCard = memo(function MeetingShareCard({
             {isShared ? (
               <>
                 <CheckIcon className="w-4 h-4" />
-                Sent
+                {t("Sent")}
               </>
             ) : isSharing ? (
               <>
                 <LoadingSpinner className="w-4 h-4" />
-                Sending…
+                {t("Sending…")}
               </>
             ) : (
               <>
                 <SendIcon className="w-4 h-4" />
-                Send to Slack
+                {t("Send to Slack")}
               </>
             )}
           </button>

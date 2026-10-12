@@ -28,7 +28,10 @@ const Switch = React.forwardRef<
     >
       <SwitchPrimitive.Thumb
         className={cn(
-          "pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform duration-180 ease-out data-[checked]:translate-x-4 data-[unchecked]:translate-x-0"
+          // The "on" position is the track's far end: right in LTR, left in RTL.
+          // The sign lives in a variable so the RTL override can't lose to
+          // the checked-state rule on CSS order.
+          "pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform duration-180 ease-out [--switch-thumb-on:1rem] rtl:[--switch-thumb-on:-1rem] data-[checked]:translate-x-(--switch-thumb-on) data-[unchecked]:translate-x-0"
         )}
       />
     </SwitchPrimitive.Root>

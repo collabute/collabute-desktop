@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import {
   useEffect,
   useId,
@@ -47,8 +48,8 @@ import { IntegrationProviderLogo } from "./integration-provider-logo";
 type ConnectTab = "api" | "csv";
 
 const CONNECT_TABS: Array<{ id: ConnectTab; label: string }> = [
-  { id: "api", label: "API key" },
-  { id: "csv", label: "CSV export" },
+  { id: "api", label: t("API key") },
+  { id: "csv", label: t("CSV export") },
 ];
 
 /**
@@ -170,7 +171,7 @@ export function GranolaImportDialog({
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="max-w-md gap-0 overflow-hidden p-0">
         <DialogHeader className="px-5 pb-2 pt-4">
-          <div className="flex items-start gap-3 pr-8">
+          <div className="flex items-start gap-3 pe-8">
             <IntegrationProviderLogo
               src="/granola-logo.png"
               alt="Granola"
@@ -179,12 +180,13 @@ export function GranolaImportDialog({
             <div className="min-w-0">
               <DialogTitle className="text-sm font-semibold tracking-tight">
                 {step === "progress"
-                  ? "Importing from Granola"
-                  : "Import from Granola"}
+                  ? t("Importing from Granola")
+                  : t("Import from Granola")}
               </DialogTitle>
               <DialogDescription>
-                Bring your Granola summaries and notes into the company brain so
-                the AI can use them.
+                {t(
+                  "Bring your Granola summaries and notes into the company brain so the AI can use them."
+                )}
               </DialogDescription>
             </div>
           </div>
@@ -258,7 +260,7 @@ function ConnectStep({
     event.preventDefault();
     const trimmed = apiKey.trim();
     if (!trimmed) {
-      setFieldError("Paste your Granola API key to connect.");
+      setFieldError(t("Paste your Granola API key to connect."));
       document.getElementById(apiKeyId)?.focus();
       return;
     }
@@ -272,7 +274,7 @@ function ConnectStep({
         tabs={CONNECT_TABS}
         activeTab={tab}
         onChange={setTab}
-        ariaLabel="Granola import method"
+        ariaLabel={t("Granola import method")}
       />
 
       {tab === "api" ? (
@@ -282,7 +284,7 @@ function ConnectStep({
               htmlFor={apiKeyId}
               className="text-xs font-medium text-muted-foreground"
             >
-              API key
+              {t("API key")}
             </label>
             <div className="relative">
               <Input
@@ -300,16 +302,16 @@ function ConnectStep({
                 spellCheck={false}
                 aria-invalid={fieldError ? true : undefined}
                 aria-describedby={fieldError ? errorId : undefined}
-                className="pr-14"
+                className="pe-14"
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
-                className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+                className="absolute end-1 top-1/2 -translate-y-1/2 text-muted-foreground"
                 onClick={() => setShowKey((current) => !current)}
               >
-                {showKey ? "Hide" : "Show"}
+                {showKey ? t("Hide") : t("Show")}
               </Button>
             </div>
             {fieldError ? (
@@ -324,13 +326,13 @@ function ConnectStep({
                 void window.collabute.shell.openExternal(GRANOLA_API_KEYS_URL)
               }
             >
-              Granola → Settings → Connectors → API keys
+              <bdi dir="ltr">Granola → Settings → Connectors → API keys</bdi>
             </button>
           </div>
           <p className="text-xs text-muted-foreground text-pretty">
-            Requires a Granola Business plan. Only summaries and your private
-            notes are imported — never transcripts. The key is encrypted and
-            deleted when you disconnect.
+            {t(
+              "Requires a Granola Business plan. Only summaries and your private notes are imported — never transcripts. The key is encrypted and deleted when you disconnect."
+            )}
           </p>
           <DialogFooter>
             <Button
@@ -340,11 +342,11 @@ function ConnectStep({
               onClick={onCancel}
               disabled={busy}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" size="sm" disabled={busy} aria-busy={busy}>
               {busy ? <Spinner /> : null}
-              {busy ? "Connecting…" : "Connect Granola"}
+              {busy ? t("Connecting…") : t("Connect Granola")}
             </Button>
           </DialogFooter>
         </form>
@@ -352,9 +354,9 @@ function ConnectStep({
         <div className="space-y-4">
           <CsvPicker busy={busy} onFile={onCsv} />
           <p className="text-xs text-muted-foreground text-pretty">
-            No Business plan needed. In Granola open Settings → Profile →
-            Generate CSV; the file arrives by email within 24 hours and includes
-            only notes you own. Granola allows one export per day.
+            {t(
+              "No Business plan needed. In Granola open Settings → Profile → Generate CSV; the file arrives by email within 24 hours and includes only notes you own. Granola allows one export per day."
+            )}
           </p>
           <DialogFooter>
             <Button
@@ -364,7 +366,7 @@ function ConnectStep({
               onClick={onCancel}
               disabled={busy}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
           </DialogFooter>
         </div>
@@ -397,18 +399,22 @@ function ReadyStep({
     <div className="space-y-4">
       {keyLastFour ? (
         <p className="text-xs text-muted-foreground">
-          Connected with key ending in{" "}
-          <span className="font-mono">{keyLastFour}</span>. This connection is
-          personal to you.
+          {t(
+            "Connected with key ending in {lastFour}. This connection is personal to you.",
+            { lastFour: keyLastFour }
+          )}
         </p>
       ) : null}
       {latestJob ? (
         <InlineNotice tone={latestJob.status === "failed" ? "warning" : "info"}>
-          Last import: {formatGranolaJobHeadline(latestJob).toLowerCase()}
-          {formatGranolaJobDetail(latestJob)
-            ? ` (${formatGranolaJobDetail(latestJob)})`
-            : ""}
-          . Re-importing only adds new or changed notes.
+          {t(
+            "Last import: {status}. Re-importing only adds new or changed notes.",
+            {
+              status: formatGranolaJobDetail(latestJob)
+                ? `${formatGranolaJobHeadline(latestJob)} (${formatGranolaJobDetail(latestJob)})`
+                : formatGranolaJobHeadline(latestJob),
+            }
+          )}
         </InlineNotice>
       ) : null}
       <div className="flex flex-col gap-2">
@@ -421,17 +427,17 @@ function ReadyStep({
           {busy && !disconnecting ? <Spinner /> : null}
           {busy && !disconnecting
             ? resumable
-              ? "Resuming…"
-              : "Reading your notes…"
+              ? t("Resuming…")
+              : t("Reading your notes…")
             : resumable
-              ? "Resume import"
-              : "Import notes from Granola"}
+              ? t("Resume import")
+              : t("Import notes from Granola")}
         </Button>
         <CsvPicker busy={busy} onFile={onCsv} compact />
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
         <span className="text-xs font-medium text-muted-foreground">
-          Danger zone
+          {t("Danger zone")}
         </span>
         <Button
           variant="destructive"
@@ -440,7 +446,7 @@ function ReadyStep({
           disabled={busy}
           className="shrink-0 border border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90"
         >
-          {disconnecting ? "Disconnecting…" : "Disconnect"}
+          {disconnecting ? t("Disconnecting…") : t("Disconnect")}
         </Button>
       </div>
     </div>
@@ -473,17 +479,22 @@ function PreviewStep({
         ) : null}
         {folders.length > 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">
-            Folders: {folders.join(", ")}
-            {extraFolders > 0 ? ` +${extraFolders} more` : ""}
+            {extraFolders > 0
+              ? t("Folders: {names} +{count} more", {
+                  names: folders.join(", "),
+                  count: extraFolders,
+                })
+              : t("Folders: {names}", { names: folders.join(", ") })}
           </p>
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground text-pretty">
         {preview.noteCountIsPartial
-          ? "Granola has more notes than we sampled; the import will fetch all of them. "
+          ? `${t("Granola has more notes than we sampled; the import will fetch all of them.")} `
           : ""}
-        Each note becomes a searchable company brain source visible to your
-        workspace. Notes without a summary are skipped.
+        {t(
+          "Each note becomes a searchable company brain source visible to your workspace. Notes without a summary are skipped."
+        )}
       </p>
       <DialogFooter>
         <Button
@@ -493,7 +504,7 @@ function PreviewStep({
           onClick={onBack}
           disabled={busy}
         >
-          Back
+          {t("Back")}
         </Button>
         <Button
           type="button"
@@ -503,7 +514,11 @@ function PreviewStep({
           aria-busy={busy}
         >
           {busy ? <Spinner /> : null}
-          {busy ? "Starting…" : `Import ${formatGranolaPreviewCount(preview)}`}
+          {busy
+            ? t("Starting…")
+            : t("Import {count}", {
+                count: formatGranolaPreviewCount(preview),
+              })}
         </Button>
       </DialogFooter>
     </div>
@@ -520,7 +535,7 @@ function ProgressStep({
   if (!job) {
     return (
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Spinner /> Checking import status…
+        <Spinner /> {t("Checking import status…")}
       </p>
     );
   }
@@ -557,7 +572,9 @@ function ProgressStep({
         <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border px-3 py-2">
           {job.failures.map((failure) => (
             <p key={failure.externalId} className="text-xs">
-              <span className="font-medium">{failure.title}</span>
+              <span className="font-medium" dir="auto">
+                {failure.title}
+              </span>
               <span className="text-muted-foreground"> — {failure.error}</span>
             </p>
           ))}
@@ -566,8 +583,10 @@ function ProgressStep({
 
       <p className="text-xs text-muted-foreground text-pretty">
         {active
-          ? "You can close this window; the import keeps running."
-          : "Imported notes are now part of the company brain and show up in AI chat."}
+          ? t("You can close this window; the import keeps running.")
+          : t(
+              "Imported notes are now part of the company brain and show up in AI chat."
+            )}
       </p>
       <DialogFooter>
         <Button
@@ -576,7 +595,7 @@ function ProgressStep({
           variant={active ? "outline" : "default"}
           onClick={onDone}
         >
-          {active ? "Close" : "Done"}
+          {active ? t("Close") : t("Done")}
         </Button>
       </DialogFooter>
     </div>
@@ -618,7 +637,9 @@ function CsvPicker({
         disabled={busy}
         className={compact ? "text-muted-foreground" : "w-full"}
       >
-        {compact ? "Import a CSV export instead" : "Choose Granola CSV export…"}
+        {compact
+          ? t("Import a CSV export instead")
+          : t("Choose Granola CSV export…")}
       </Button>
     </>
   );
@@ -628,7 +649,7 @@ function Spinner() {
   return (
     <span
       aria-hidden="true"
-      className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
+      className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-e-transparent"
     />
   );
 }

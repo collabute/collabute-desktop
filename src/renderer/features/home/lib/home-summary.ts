@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import type { DayPhase } from "./day-phase";
 
 export interface HomeSummaryInput {
@@ -18,18 +19,36 @@ export interface HomeSummary {
   lede: string;
 }
 
-function dayWord(date: Date, now: Date): string | null {
+/** Days between the starts of `date`'s day and `now`'s day. */
+function daysFrom(date: Date, now: Date): number {
   const startOf = (d: Date) =>
     new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOf(date) - startOf(now)) / 86_400_000);
-  if (days <= 0) return null;
-  if (days === 1) return "tomorrow";
-  return date.toLocaleDateString("en-US", { weekday: "long" });
+  return Math.round((startOf(date) - startOf(now)) / 86_400_000);
 }
 
 function needsYouSentence(count: number): string | null {
   if (count <= 0) return null;
-  return count === 1 ? "One thing needs you." : `${count} things need you.`;
+  return count === 1
+    ? t("One thing needs you.")
+    : t("{count} things need you.", { count });
+}
+
+function nextMeetingSentence(
+  title: string,
+  startTime: Date,
+  now: Date,
+  formatTime: (date: Date) => string
+): string {
+  const time = formatTime(startTime);
+  const days = daysFrom(startTime, now);
+  if (days <= 0) return t("Next up: {title} at {time}.", { title, time });
+  if (days === 1) {
+    return t("Next up: {title} tomorrow at {time}.", { title, time });
+  }
+  const day = startTime.toLocaleDateString(getIntlLocale(), {
+    weekday: "long",
+  });
+  return t("Next up: {title} {day} at {time}.", { title, day, time });
 }
 
 export function buildHomeSummary({
@@ -42,29 +61,31 @@ export function buildHomeSummary({
 }: HomeSummaryInput): HomeSummary {
   const needs = needsYouSentence(needsYouCount);
   const meeting = liveMeeting
-    ? `${liveMeeting.title} is happening now.`
+    ? t("{title} is happening now.", { title: liveMeeting.title })
     : nextMeeting
-      ? `Next up: ${nextMeeting.title} ${[
-          dayWord(nextMeeting.startTime, now),
-          `at ${formatTime(nextMeeting.startTime)}`,
-        ]
-          .filter(Boolean)
-          .join(" ")}.`
+      ? nextMeetingSentence(
+          nextMeeting.title,
+          nextMeeting.startTime,
+          now,
+          formatTime
+        )
       : null;
 
   if (needs) {
     return {
-      turn: "Here's what moved.",
+      turn: t("Here's what moved."),
       lede: [needs, meeting].filter(Boolean).join(" "),
     };
   }
 
   if (meeting) {
-    return { turn: "Here's what's ahead.", lede: meeting };
+    return { turn: t("Here's what's ahead."), lede: meeting };
   }
 
   return {
-    turn: phase === "night" ? "All quiet tonight." : "All quiet for now.",
-    lede: "Ask anything below, or start a recording when your next call begins.",
+    turn: phase === "night" ? t("All quiet tonight.") : t("All quiet for now."),
+    lede: t(
+      "Ask anything below, or start a recording when your next call begins."
+    ),
   };
 }

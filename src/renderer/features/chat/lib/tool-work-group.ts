@@ -3,6 +3,7 @@ import type {
   Artifact,
   AssistantMessagePart,
 } from "@renderer/features/chat/components/types";
+import { isRtl, t } from "@renderer/lib/i18n";
 
 export type ToolWorkStatus = "active" | "complete" | "error";
 
@@ -69,13 +70,17 @@ function shouldKeepInWorkLog(
   call: ToolWorkCall,
   visibleArtifacts: Artifact[]
 ): boolean {
-  const card = visibleArtifacts.find((artifact) => artifact.id === call.toolCallId);
+  const card = visibleArtifacts.find(
+    (artifact) => artifact.id === call.toolCallId
+  );
   if (!card) return true;
   if (card.status === "loading" || card.status === "error") return true;
   return false;
 }
 
-function labelStateForCalls(calls: ToolWorkCall[]): "active" | "complete" | "error" {
+function labelStateForCalls(
+  calls: ToolWorkCall[]
+): "active" | "complete" | "error" {
   if (calls.some((call) => call.status === "active")) return "active";
   if (calls.every((call) => call.status === "error")) return "error";
   return "complete";
@@ -108,10 +113,10 @@ function buildGroupLabel(calls: ToolWorkCall[]): string {
   if (labels.length <= 3) {
     return labels
       .map((label, index) => (index === 0 ? label : lowerFirst(label)))
-      .join(", ");
+      .join(isRtl() ? "، " : ", ");
   }
 
-  return `${calls.length} tool calls`;
+  return t("{count} tool calls", { count: calls.length });
 }
 
 export function buildToolWorkGroup(

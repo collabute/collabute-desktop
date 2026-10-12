@@ -5,6 +5,7 @@ import type {
   BulkTaskPreviewArtifactData,
   BulkTaskPreviewRow,
 } from "@renderer/features/chat/components/types";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 export const LINEAR_PRIORITY_OPTIONS = [
   "NONE",
@@ -24,15 +25,15 @@ export const LINEAR_STATUS_OPTIONS: NormalizedTaskStatus[] = [
 ];
 
 const FIELD_LABELS: Record<string, string> = {
-  title: "Title",
-  description: "Description",
-  priority: "Priority",
-  dueDate: "Due date",
-  assigneeEmail: "Assignee",
-  assigneeName: "Assignee",
-  assigneeExternalId: "Assignee",
-  assigneeId: "Assignee",
-  status: "Status",
+  title: t("Title"),
+  description: t("Description"),
+  priority: t("Priority"),
+  dueDate: t("Due date"),
+  assigneeEmail: t("Assignee"),
+  assigneeName: t("Assignee"),
+  assigneeExternalId: t("Assignee"),
+  assigneeId: t("Assignee"),
+  status: t("Status"),
 };
 
 function normalizeComparableValue(value: unknown): unknown {
@@ -55,10 +56,11 @@ export function formatLinearDate(value?: string | null): string | null {
     return null;
   }
 
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(getIntlLocale(), {
     month: "short",
     day: "numeric",
-    year: date.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
+    year:
+      date.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
   });
 }
 
@@ -135,10 +137,14 @@ export async function verifyLinearTaskWriteReady(): Promise<string | null> {
   try {
     const linearStatus = await window.collabute.linear.getStatus();
     if (!linearStatus.connected) {
-      return "Linear is not connected. Reconnect Linear in Settings > Connectors.";
+      return t(
+        "Linear is not connected. Reconnect Linear in Settings > Connectors."
+      );
     }
     if (!linearStatus.teamId) {
-      return "No default Linear team is selected. Choose a default team in Settings > Connectors, then try again.";
+      return t(
+        "No default Linear team is selected. Choose a default team in Settings > Connectors, then try again."
+      );
     }
   } catch (error) {
     console.warn("[LinearTaskReview] Failed to verify Linear status:", error);
@@ -163,7 +169,9 @@ export function buildBulkRetryRequest(
     .map(({ result, index }) => {
       const fallbackTask = data.tasks[index];
       const fallbackTaskIdentifier =
-        fallbackTask?.mode === "update" ? fallbackTask.taskIdentifier : undefined;
+        fallbackTask?.mode === "update"
+          ? fallbackTask.taskIdentifier
+          : undefined;
       return {
         index,
         taskIdentifier: result.taskIdentifier ?? fallbackTaskIdentifier,

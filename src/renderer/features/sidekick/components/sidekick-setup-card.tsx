@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useState } from "react";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { CheckmarkCircle01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
@@ -79,11 +80,12 @@ export function SidekickSetupCard({
         <>
           <div className="space-y-1">
             <h4 className="text-sm font-semibold text-foreground">
-              One text and you're set
+              {t("One text and you're set")}
             </h4>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Your sidekick is standing by. Send it the code below and it'll
-              text you right back.
+              {t(
+                "Your sidekick is standing by. Send it the code below and it'll text you right back."
+              )}
             </p>
           </div>
 
@@ -100,19 +102,21 @@ export function SidekickSetupCard({
                   );
                   if (!result.success) {
                     setActionError(
-                      "Couldn't open Messages. Copy the code below instead."
+                      t("Couldn't open Messages. Copy the code below instead.")
                     );
                   }
                 }
               }}
             >
-              Open Messages with your code
+              {t("Open Messages with your code")}
             </Button>
           ) : null}
 
           <div className="space-y-2 rounded-lg border border-border bg-muted/15 p-3">
             <p className="text-caption font-medium uppercase tracking-wide text-muted-foreground">
-              {setup.setupUrl ? "Or send it yourself" : "Send it from Messages"}
+              {setup.setupUrl
+                ? t("Or send it yourself")
+                : t("Send it from Messages")}
             </p>
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 break-all font-mono text-xl font-semibold tracking-[0.2em] text-foreground">
@@ -120,7 +124,7 @@ export function SidekickSetupCard({
               </code>
               <CopyButton
                 value={setup.code}
-                label="Copy setup code"
+                label={t("Copy setup code")}
                 onErrorChange={setActionError}
               />
             </div>
@@ -134,7 +138,7 @@ export function SidekickSetupCard({
                 </span>
                 <CopyButton
                   value={setup.setupPhoneNumber}
-                  label="Copy setup phone number"
+                  label={t("Copy setup phone number")}
                   onErrorChange={setActionError}
                 />
               </div>
@@ -151,7 +155,7 @@ export function SidekickSetupCard({
                 <span className="absolute inline-flex h-full w-full rounded-full bg-[var(--tone-mint)]/60 motion-safe:animate-ping" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--tone-mint)]" />
               </span>
-              Waiting for your text — this updates on its own
+              {t("Waiting for your text — this updates on its own")}
             </span>
             {secondsRemaining !== null ? (
               <span
@@ -162,7 +166,9 @@ export function SidekickSetupCard({
                     : "text-muted-foreground"
                 )}
               >
-                Code expires in {formatCountdown(secondsRemaining)}
+                {t("Code expires in {time}", {
+                  time: formatCountdown(secondsRemaining),
+                })}
               </span>
             ) : null}
           </div>
@@ -171,12 +177,16 @@ export function SidekickSetupCard({
         <>
           <div className="space-y-1">
             <h4 className="text-sm font-semibold text-foreground">
-              {isExpired ? "That code expired" : "Pick up where you left off"}
+              {isExpired
+                ? t("That code expired")
+                : t("Pick up where you left off")}
             </h4>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {isExpired
-                ? "No harm done — grab a fresh one. It only takes a second."
-                : "Your setup is still pending, but the code isn't on this device. Get a fresh one to finish."}
+                ? t("No harm done — grab a fresh one. It only takes a second.")
+                : t(
+                    "Your setup is still pending, but the code isn't on this device. Get a fresh one to finish."
+                  )}
             </p>
           </div>
           <Button
@@ -186,7 +196,7 @@ export function SidekickSetupCard({
             onClick={onGenerate}
             disabled={isGenerating}
           >
-            {isGenerating ? "Getting your code…" : "Get a new code"}
+            {isGenerating ? t("Getting your code…") : t("Get a new code")}
           </Button>
         </>
       )}
@@ -200,7 +210,7 @@ export function SidekickSetupCard({
           onClick={onCancelSetup}
           disabled={isCancelling}
         >
-          {isCancelling ? "Cancelling…" : "Cancel setup"}
+          {isCancelling ? t("Cancelling…") : t("Cancel setup")}
         </Button>
       </div>
     </div>

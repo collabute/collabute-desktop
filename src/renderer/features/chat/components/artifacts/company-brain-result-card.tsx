@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { Brain02Icon } from "@hugeicons/core-free-icons";
 import { ApprovalCard } from "./approval-card";
 import { ActionStateCard, type ActionHeaderInfo } from "./action-card-states";
@@ -20,7 +21,10 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 /**
  * Company brain changes: the approval, then the outcome, in one card.
  */
-export function CompanyBrainResultCard({ data, onConfirm }: CompanyBrainResultCardProps) {
+export function CompanyBrainResultCard({
+  data,
+  onConfirm,
+}: CompanyBrainResultCardProps) {
   const state =
     typeof data.confirmationState === "string"
       ? data.confirmationState
@@ -41,16 +45,17 @@ export function CompanyBrainResultCard({ data, onConfirm }: CompanyBrainResultCa
       : data.action === "correct" || data.action === "remove"
         ? data.action
         : "ingest";
-  const pendingId = typeof data.pendingId === "string" ? data.pendingId : undefined;
+  const pendingId =
+    typeof data.pendingId === "string" ? data.pendingId : undefined;
   const header: ActionHeaderInfo = {
     icon: Brain02Icon,
     verb:
       action === "remove"
-        ? "Remove source"
+        ? t("Remove source")
         : action === "correct"
-          ? "Apply correction"
-          : "Add source",
-    target: "Company brain",
+          ? t("Apply correction")
+          : t("Add source"),
+    target: t("Company brain"),
   };
 
   if ((state === undefined || state === "pending") && pendingId && onConfirm) {
@@ -60,14 +65,18 @@ export function CompanyBrainResultCard({ data, onConfirm }: CompanyBrainResultCa
         pendingId={pendingId}
         title={
           action === "remove"
-            ? "Remove source from the company brain?"
+            ? t("Remove source from the company brain?")
             : action === "correct"
-              ? "Apply this company brain correction?"
-              : "Add this source to the company brain?"
+              ? t("Apply this company brain correction?")
+              : t("Add this source to the company brain?")
         }
         description={sourceTitle}
         approveLabel={header.verb}
-        tone={action === "remove" || data.destructive === true ? "destructive" : "default"}
+        tone={
+          action === "remove" || data.destructive === true
+            ? "destructive"
+            : "default"
+        }
         onApprove={() => void onConfirm(pendingId, true)}
         onCancel={() => void onConfirm(pendingId, false)}
       />
@@ -80,7 +89,7 @@ export function CompanyBrainResultCard({ data, onConfirm }: CompanyBrainResultCa
         header={header}
         state="executing"
         title={sourceTitle}
-        message="Applying company brain change…"
+        message={t("Applying company brain change…")}
       />
     );
   }
@@ -94,18 +103,18 @@ export function CompanyBrainResultCard({ data, onConfirm }: CompanyBrainResultCa
       : undefined;
 
   const heading = failed
-    ? "Company brain change failed"
+    ? t("Company brain change failed")
     : cancelled
-      ? "Company brain change cancelled"
+      ? t("Company brain change cancelled")
       : action === "remove"
-        ? "Removed from company brain"
+        ? t("Removed from company brain")
         : action === "correct"
-          ? "Company brain source updated"
-          : "Saved to company brain";
+          ? t("Company brain source updated")
+          : t("Saved to company brain");
   const detail = canonicalMessage
     ? canonicalMessage
     : cancelled
-      ? "No organization memory was changed."
+      ? t("No organization memory was changed.")
       : sourceTitle;
 
   if (failed) {
@@ -114,7 +123,7 @@ export function CompanyBrainResultCard({ data, onConfirm }: CompanyBrainResultCa
         header={header}
         state="failed"
         title={heading}
-        message={detail ?? "The change could not be applied."}
+        message={detail ?? t("The change could not be applied.")}
       />
     );
   }

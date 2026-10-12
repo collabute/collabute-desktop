@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Chat01Icon,
@@ -119,17 +120,19 @@ export function MeetingSmartActions({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2.5">
-            <h3 className="text-eyebrow text-foreground">Smart actions</h3>
+            <h3 className="text-eyebrow text-foreground">
+              {t("Smart actions")}
+            </h3>
             <span className="font-mono text-caption text-muted-foreground">
               {pendingCount}
             </span>
           </div>
           <p className="mt-1.5 text-xs text-muted-foreground">
-            Spotted in the conversation. Confirm to act on them.
+            {t("Spotted in the conversation. Confirm to act on them.")}
           </p>
         </div>
         <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-accent/12 px-2 text-micro font-medium uppercase tracking-[0.08em] text-lavender">
-          Drafted by Collabute
+          {t("Drafted by Collabute")}
         </span>
       </div>
 
@@ -142,9 +145,9 @@ export function MeetingSmartActions({
             action.status === "EXECUTED" || action.status === "APPROVED";
           const isRunning = action.status === "DISPATCHING";
           const statusLabel = isDone
-            ? (meetingActionSuccessLabel(action.proposal.kind) ?? "Done")
+            ? (meetingActionSuccessLabel(action.proposal.kind) ?? t("Done"))
             : isRunning
-              ? "Working on it…"
+              ? t("Working on it…")
               : display.label;
           const feedback =
             actionFeedback?.actionId === action.id
@@ -195,8 +198,8 @@ export function MeetingSmartActions({
                     <button
                       type="button"
                       onClick={() => onViewTranscriptFocus?.(action)}
-                      className="mt-1 block max-w-full truncate text-left text-xs italic text-muted-foreground hover:text-foreground"
-                      title="View source in transcript"
+                      className="mt-1 block max-w-full truncate text-start text-xs italic text-muted-foreground hover:text-foreground"
+                      title={t("View source in transcript")}
                     >
                       “{action.span.quote}”
                     </button>
@@ -229,7 +232,7 @@ export function MeetingSmartActions({
                       variant="ghost"
                       onClick={() => handleDismiss(action)}
                       className="rounded-full text-muted-foreground"
-                      aria-label="Dismiss"
+                      aria-label={t("Dismiss")}
                     >
                       <HugeiconsIcon icon={Cancel01Icon} size={14} />
                     </Button>

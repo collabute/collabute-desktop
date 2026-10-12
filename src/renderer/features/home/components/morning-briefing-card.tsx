@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import type {
   CalendarEvent,
   ProactiveCard,
@@ -16,7 +17,10 @@ import { getSourceType } from "./source-icon";
 import { WeeklyReceiptCard } from "./weekly-receipt-card";
 
 const formatClock = (date: Date) =>
-  date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  date.toLocaleTimeString(getIntlLocale(), {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 interface ProactiveDeckProps {
   deck?: ProactiveDeckResponse | null;
@@ -64,6 +68,11 @@ export function ProactiveDeck({
       Boolean(card) && getSourceType(card as ProactiveCard) !== "integration"
   );
   const firstName = userName.trim().split(/\s+/)[0] || "there";
+  const greeting = getGreeting(now);
+  const greetingLine =
+    firstName === "there"
+      ? t("{greeting}, there.", { greeting })
+      : t("{greeting}, {name}.", { greeting, name: firstName });
 
   const rows = buildMeetingRows(meetings, now);
   const live = rows.find((row) => row.state === "live");
@@ -92,7 +101,7 @@ export function ProactiveDeck({
           style={landscapeInkStyle(phase)}
         >
           <h1 className="headline-arrive font-display text-[36px] leading-[1.02] tracking-[-0.03em] text-[var(--hero-ink)] @[720px]/home:text-[44px]">
-            {getGreeting(now)}, {firstName}.
+            {greetingLine}
             <em className="block font-light italic">{summary.turn}</em>
           </h1>
           <p className="headline-arrive-sub mt-3.5 max-w-xl text-[14.5px] font-[450] leading-6 text-[var(--hero-ink-muted)]">

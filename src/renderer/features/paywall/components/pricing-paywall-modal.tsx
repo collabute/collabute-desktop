@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useState } from "react";
@@ -126,7 +127,7 @@ export function PricingPaywallModal({
           tone: "error",
           message: userFacingBillingError(
             error,
-            "We couldn't open checkout. Try again."
+            t("We couldn't open checkout. Try again.")
           ),
         });
       }
@@ -157,7 +158,7 @@ export function PricingPaywallModal({
           tone: "error",
           message: userFacingBillingError(
             error,
-            "We couldn't open billing. Try again."
+            t("We couldn't open billing. Try again.")
           ),
         });
       }
@@ -185,15 +186,15 @@ export function PricingPaywallModal({
         setFeedback({
           tone: "success",
           message: result.alreadyRequested
-            ? "You already asked today — your admins have been notified"
-            : "Your admins have been notified",
+            ? t("You already asked today — your admins have been notified")
+            : t("Your admins have been notified"),
         });
       } catch (error) {
         setFeedback({
           tone: "error",
           message: userFacingBillingError(
             error,
-            "We couldn't send that request. Try again."
+            t("We couldn't send that request. Try again.")
           ),
         });
       }
@@ -221,8 +222,8 @@ export function PricingPaywallModal({
       >
         <div>
           <DialogClose
-            className="absolute right-5 top-5 flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            aria-label="Close"
+            className="absolute end-5 top-5 flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            aria-label={t("Close")}
           >
             <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
           </DialogClose>
@@ -273,7 +274,7 @@ export function PricingPaywallModal({
                         )}
                         onClick={() => setBillingInterval(interval)}
                       >
-                        {interval === "annual" ? "Annual" : "Monthly"}
+                        {interval === "annual" ? t("Annual") : t("Monthly")}
                         {interval === "annual" && (
                           <span
                             className={cn(
@@ -299,7 +300,11 @@ export function PricingPaywallModal({
                   const isRequested = requestedTiers.includes(plan.tier);
                   const priceParts =
                     plan.tier === "starter"
-                      ? { amount: "$0", cadence: "", note: "One seat, forever" }
+                      ? {
+                          amount: "$0",
+                          cadence: "",
+                          note: t("One seat, forever"),
+                        }
                       : getPlanPriceParts(
                           getPaidBillingTier(plan.tier),
                           billingInterval
@@ -313,9 +318,9 @@ export function PricingPaywallModal({
                   if (isCurrent) {
                     cta =
                       plan.tier === "starter"
-                        ? { label: "Your plan", disabled: true }
+                        ? { label: t("Your plan"), disabled: true }
                         : {
-                            label: "Manage plan",
+                            label: t("Manage plan"),
                             onClick: () => void handlePortal(),
                             disabled: isBusy || !canManageBilling,
                           };
@@ -324,8 +329,10 @@ export function PricingPaywallModal({
                       ? {
                           label:
                             currentTier === "starter"
-                              ? `Start ${TRIAL_DAYS}-day free trial`
-                              : `Upgrade to ${plan.name}`,
+                              ? t("Start {days}-day free trial", {
+                                  days: TRIAL_DAYS,
+                                })
+                              : t("Upgrade to {plan}", { plan: plan.name }),
                           onClick: () =>
                             currentTier === "starter"
                               ? void handleCheckout(plan.tier)
@@ -333,7 +340,9 @@ export function PricingPaywallModal({
                           disabled: isBusy,
                         }
                       : {
-                          label: isRequested ? "Requested ✓" : "Ask your admin",
+                          label: isRequested
+                            ? t("Requested ✓")
+                            : t("Ask your admin"),
                           onClick: () => void handleRequestUpgrade(plan.tier),
                           disabled: isBusy || isRequested,
                         };
@@ -373,15 +382,15 @@ export function PricingPaywallModal({
                         </h3>
                         {isCurrent ? (
                           <span className="rounded-full bg-muted px-2.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                            Current
+                            {t("Current")}
                           </span>
                         ) : plan.tier === "teams" ? (
                           <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-lavender">
-                            Most teams
+                            {t("Most teams")}
                           </span>
                         ) : plan.tier === "businesses" ? (
                           <span className="text-xs text-muted-foreground">
-                            {plan.seats}-seat minimum
+                            {t("{count}-seat minimum", { count: plan.seats })}
                           </span>
                         ) : null}
                       </div>
@@ -445,16 +454,17 @@ export function PricingPaywallModal({
 
           <footer className="mt-7 flex flex-col items-center gap-2 text-center">
             <p className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>Encrypted in transit and at rest</span>
+              <span>{t("Encrypted in transit and at rest")}</span>
               <span aria-hidden="true">·</span>
-              <span>No bot joins your calls</span>
+              <span>{t("No bot joins your calls")}</span>
               <span aria-hidden="true">·</span>
-              <span>Stripe handles billing</span>
+              <span>{t("Stripe handles billing")}</span>
             </p>
             {!canManageBilling ? (
               <p className="text-xs text-muted-foreground/80">
-                Only workspace admins can change the plan. Asking sends them a
-                note.
+                {t(
+                  "Only workspace admins can change the plan. Asking sends them a note."
+                )}
               </p>
             ) : currentTier !== "starter" && !isPastDue ? (
               <button
@@ -463,7 +473,7 @@ export function PricingPaywallModal({
                 disabled={createPortal.isPending}
                 className="text-xs font-medium text-muted-foreground underline-offset-[3px] hover:text-foreground hover:underline"
               >
-                Open billing portal
+                {t("Open billing portal")}
               </button>
             ) : null}
           </footer>
@@ -485,9 +495,9 @@ function PastDuePanel({
   return (
     <div className="mx-auto mt-8 flex max-w-[560px] flex-col items-center gap-5 rounded-[24px] border border-destructive/30 bg-destructive/[0.06] px-8 py-8 text-center">
       <p className="text-small leading-6 text-muted-foreground">
-        Premium features stay locked until the workspace payment method is
-        updated. It usually takes less than a minute in the Stripe billing
-        portal.
+        {t(
+          "Premium features stay locked until the workspace payment method is updated. It usually takes less than a minute in the Stripe billing portal."
+        )}
       </p>
       {canManageBilling ? (
         <button
@@ -496,11 +506,11 @@ function PastDuePanel({
           onClick={onUpdatePayment}
           className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
         >
-          Update payment
+          {t("Update payment")}
         </button>
       ) : (
         <p className="text-small font-medium text-foreground">
-          Ask your workspace admin to update the payment method.
+          {t("Ask your workspace admin to update the payment method.")}
         </p>
       )}
     </div>

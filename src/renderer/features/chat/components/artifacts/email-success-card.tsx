@@ -1,7 +1,12 @@
+import { t } from "@renderer/lib/i18n";
 import { ChatCardMeta } from "@renderer/features/chat/components/chat-card";
 import { ActionStateCard } from "./action-card-states";
 
-export const EMAIL_HEADER = { provider: "gmail", verb: "Send email", target: "Email" };
+export const EMAIL_HEADER = {
+  provider: "gmail",
+  verb: t("Send email"),
+  target: t("Email"),
+};
 
 interface EmailSuccessCardProps {
   subject?: string;
@@ -9,16 +14,18 @@ interface EmailSuccessCardProps {
 }
 
 export function EmailSuccessCard({ subject, to = [] }: EmailSuccessCardProps) {
-  const recipients = to.length > 0 ? to.join(", ") : "recipients";
+  const recipients = to.length > 0 ? to.join(", ") : t("recipients");
 
   return (
     <ActionStateCard
       header={EMAIL_HEADER}
       state="succeeded"
-      title={subject ?? "Email"}
-      message="Email sent"
+      title={subject ?? t("Email")}
+      message={t("Email sent")}
     >
-      <ChatCardMeta className="mt-0.5">To: {recipients}</ChatCardMeta>
+      <ChatCardMeta className="mt-0.5">
+        {t("To: {recipients}", { recipients })}
+      </ChatCardMeta>
     </ActionStateCard>
   );
 }

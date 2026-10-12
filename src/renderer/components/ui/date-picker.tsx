@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Calendar01Icon } from "@hugeicons/core-free-icons";
 import * as React from "react";
@@ -7,11 +8,19 @@ import { Button } from "./button";
 import { Calendar } from "./calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
+const DISPLAY_DATE = new Intl.DateTimeFormat(getIntlLocale(), {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "UTC",
+});
+
 interface DatePickerProps {
   value?: string;
   onChange: (value: string) => void;
   onClear?: () => void;
   placeholder?: string;
+  /** date-fns pattern. Omit to format for the app language. */
   displayFormat?: string;
   clearLabel?: string;
   className?: string;
@@ -23,9 +32,9 @@ export function DatePicker({
   value,
   onChange,
   onClear,
-  placeholder = "mm/dd/yyyy",
-  displayFormat = "MM/dd/yyyy",
-  clearLabel = "Clear date",
+  placeholder = t("Pick a date"),
+  displayFormat,
+  clearLabel = t("Clear date"),
   className,
   disabled,
 }: DatePickerProps) {
@@ -54,7 +63,15 @@ export function DatePicker({
         )}
       >
         <HugeiconsIcon icon={Calendar01Icon} className="h-4 w-4 shrink-0" />
-        {date ? format(date, displayFormat) : <span>{placeholder}</span>}
+        {date ? (
+          displayFormat ? (
+            format(date, displayFormat)
+          ) : (
+            DISPLAY_DATE.format(date)
+          )
+        ) : (
+          <span>{placeholder}</span>
+        )}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <div className="overflow-hidden rounded-[inherit]">

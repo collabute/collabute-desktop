@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { VideoCameraIcon, ScalesIcon } from "@renderer/lib/hugeicons";
@@ -40,7 +41,9 @@ export function ConnectionPill({
           className="w-1.5 h-1.5 rounded-full bg-[var(--lavender)]"
         />
         <span className="text-caption text-muted-foreground">
-          {connections.length} connection{connections.length !== 1 ? "s" : ""}
+          {connections.length === 1
+            ? t("1 connection")
+            : t("{count} connections", { count: connections.length })}
         </span>
       </div>
 
@@ -57,7 +60,7 @@ export function ConnectionPill({
               {connections.map((conn, i) => {
                 const Icon = TYPE_ICONS[conn.type] ?? VideoCameraIcon;
                 const date = conn.date
-                  ? new Date(conn.date).toLocaleDateString("en-US", {
+                  ? new Date(conn.date).toLocaleDateString(getIntlLocale(), {
                       month: "short",
                       day: "numeric",
                     })
@@ -72,7 +75,7 @@ export function ConnectionPill({
                     onClick={() => onNavigate?.(conn.id, conn.type)}
                     className={cn(
                       "flex items-center gap-2 w-full rounded-lg px-1.5 py-1",
-                      "hover:bg-muted transition-colors text-left"
+                      "hover:bg-muted transition-colors text-start"
                     )}
                   >
                     <Icon
@@ -80,7 +83,10 @@ export function ConnectionPill({
                       weight="bold"
                       className="text-muted-foreground shrink-0"
                     />
-                    <span className="text-caption text-muted-foreground truncate flex-1">
+                    <span
+                      dir="auto"
+                      className="text-caption text-muted-foreground truncate flex-1"
+                    >
                       {conn.title}
                     </span>
                     {date && (

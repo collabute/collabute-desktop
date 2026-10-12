@@ -14,6 +14,7 @@ import priorityIcon from "openmoji/black/svg/1F4CC.svg?url";
 import goalIcon from "openmoji/black/svg/1F3AF.svg?url";
 import tasksIcon from "openmoji/black/svg/1F4CB.svg?url";
 import reviewIcon from "openmoji/black/svg/1F50D.svg?url";
+import { t } from "@renderer/lib/i18n";
 
 interface OpenMojiDefinition {
   code: string;
@@ -25,85 +26,85 @@ interface OpenMojiDefinition {
 const OPENMOJI_DEFINITIONS: Record<string, OpenMojiDefinition> = {
   "🔴": {
     code: "1F534",
-    label: "Critical",
+    label: t("Critical"),
     src: criticalIcon,
     tone: "text-[var(--tone-rose)]",
   },
   "🟠": {
     code: "1F7E0",
-    label: "High priority",
+    label: t("High priority"),
     src: highIcon,
     tone: "text-[var(--tone-peach)]",
   },
   "🟡": {
     code: "1F7E1",
-    label: "Needs attention",
+    label: t("Needs attention"),
     src: attentionIcon,
     tone: "text-[var(--tone-sand)]",
   },
   "🟢": {
     code: "1F7E2",
-    label: "On track",
+    label: t("On track"),
     src: healthyIcon,
     tone: "text-[var(--tone-mint)]",
   },
   "✅": {
     code: "2705",
-    label: "Complete",
+    label: t("Complete"),
     src: completeIcon,
     tone: "text-[var(--tone-mint)]",
   },
   "⚠️": {
     code: "26A0",
-    label: "Warning",
+    label: t("Warning"),
     src: warningIcon,
     tone: "text-[var(--tone-sand)]",
   },
   "⚠": {
     code: "26A0",
-    label: "Warning",
+    label: t("Warning"),
     src: warningIcon,
     tone: "text-[var(--tone-sand)]",
   },
   "💡": {
     code: "1F4A1",
-    label: "Idea",
+    label: t("Idea"),
     src: ideaIcon,
     tone: "text-[var(--tone-sand)]",
   },
   "✨": {
     code: "2728",
-    label: "Highlight",
+    label: t("Highlight"),
     src: highlightIcon,
     tone: "text-accent",
   },
   "🚧": {
     code: "1F6A7",
-    label: "Blocked",
+    label: t("Blocked"),
     src: blockedIcon,
     tone: "text-[var(--tone-peach)]",
   },
   "📌": {
     code: "1F4CC",
-    label: "Priority",
+    label: t("Priority"),
     src: priorityIcon,
     tone: "text-accent",
   },
   "🎯": {
     code: "1F3AF",
-    label: "Goal",
+    label: t("Goal"),
     src: goalIcon,
     tone: "text-accent",
   },
   "📋": {
     code: "1F4CB",
-    label: "Tasks",
+    label: t("Tasks"),
     src: tasksIcon,
     tone: "text-muted-foreground",
   },
   "🔍": {
     code: "1F50D",
-    label: "Review",
+    label: t("Review"),
     src: reviewIcon,
     tone: "text-muted-foreground",
   },

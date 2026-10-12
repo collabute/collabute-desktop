@@ -5,34 +5,35 @@ import type {
   ScheduleSpec,
   ScheduleStatus,
 } from "@shared/types";
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 export function formatScheduleSpec(
   spec: ScheduleSpec | unknown,
   timezone?: string
 ): string {
-  if (!spec || typeof spec !== "object") return "Unknown cadence";
+  if (!spec || typeof spec !== "object") return t("Unknown cadence");
   const s = spec as ScheduleSpec;
   if (s.type === "once") {
-    return `Once · ${formatShortDateTime(s.runAt, timezone)}`;
+    return t("Once · {date}", { date: formatShortDateTime(s.runAt, timezone) });
   }
   if (s.type === "cron") {
     return humanizeCron(s.expression);
   }
   if (s.type === "rrule") {
-    return "Custom recurrence";
+    return t("Custom recurrence");
   }
-  return "Unknown cadence";
+  return t("Unknown cadence");
 }
 
-const CRON_DOW_NAMES = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
+/** Long weekday name for a cron day index (0 = Sunday) in the app language. */
+function cronDayName(index: number): string {
+  // 2023-01-01 was a Sunday; noon UTC keeps the day stable in every timezone.
+  const date = new Date(Date.UTC(2023, 0, 1 + index, 12));
+  return new Intl.DateTimeFormat(getIntlLocale(), {
+    weekday: "long",
+    timeZone: "UTC",
+  }).format(date);
+}
 
 export function humanizeCron(expression: string): string {
   const parts = expression.trim().split(/\s+/);
@@ -49,24 +50,27 @@ export function humanizeCron(expression: string): string {
   if (!time) return expression;
 
   if (dayOfMonth === "*" && (dayOfWeek === "*" || dayOfWeek === "?")) {
-    return `Every day at ${time}`;
+    return t("Every day at {time}", { time });
   }
 
   if (dayOfMonth === "*" && isWeekdayRange(dayOfWeek)) {
-    return `Every weekday at ${time}`;
+    return t("Every weekday at {time}", { time });
   }
 
   if (dayOfMonth === "*" && dayOfWeek !== "*") {
     const days = formatCronDays(dayOfWeek);
-    if (days) return `${days} at ${time}`;
+    if (days) return t("Every {days} at {time}", { days, time });
   }
 
   if (dayOfWeek === "*" && dayOfMonth === "1") {
-    return `On the 1st of each month at ${time}`;
+    return t("On the 1st of each month at {time}", { time });
   }
 
   if (dayOfWeek === "*" && /^\d+$/.test(dayOfMonth)) {
-    return `On day ${dayOfMonth} of each month at ${time}`;
+    return t("On day {day} of each month at {time}", {
+      day: Number(dayOfMonth),
+      time,
+    });
   }
 
   return expression;
@@ -80,7 +84,7 @@ function formatCronTime(minute: string, hour: string): string | null {
 
   const date = new Date();
   date.setHours(hourNum, minuteNum, 0, 0);
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getIntlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
@@ -91,6 +95,7 @@ function isWeekdayRange(dayOfWeek: string): boolean {
   return normalized === "1-5" || normalized === "MON-FRI";
 }
 
+/** "Monday, Wednesday, and Friday" in the app language, or null. */
 function formatCronDays(dayOfWeek: string): string | null {
   const normalized = dayOfWeek.toUpperCase().replace(/7/g, "0");
   const tokens = normalized.split(",").flatMap((token) => {
@@ -100,7 +105,10 @@ function formatCronDays(dayOfWeek: string): string | null {
       const start = cronDayIndex(startRaw ?? "");
       const end = cronDayIndex(endRaw ?? "");
       if (start === null || end === null || end < start) return [];
-      return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+      return Array.from(
+        { length: end - start + 1 },
+        (_, index) => start + index
+      );
     }
     const index = cronDayIndex(token);
     return index === null ? [] : [index];
@@ -109,10 +117,11 @@ function formatCronDays(dayOfWeek: string): string | null {
   const unique = [...new Set(tokens)].sort((a, b) => a - b);
   if (unique.length === 0) return null;
 
-  const names = unique.map((index) => CRON_DOW_NAMES[index]);
-  if (names.length === 1) return `Every ${names[0]}`;
-  if (names.length === 2) return `Every ${names[0]} and ${names[1]}`;
-  return `Every ${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+  const names = unique.map(cronDayName);
+  return new Intl.ListFormat(getIntlLocale(), {
+    style: "long",
+    type: "conjunction",
+  }).format(names);
 }
 
 function cronDayIndex(token: string): number | null {
@@ -139,7 +148,7 @@ export function formatShortDateTime(
 ): string {
   if (!iso) return "—";
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(getIntlLocale(), {
       weekday: "short",
       month: "short",
       day: "numeric",
@@ -160,10 +169,10 @@ export function formatRelativeTime(iso: string | null | undefined): string {
   const hours = Math.floor(abs / 3_600_000);
   const days = Math.floor(abs / 86_400_000);
 
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  if (days < 7) return `${days}d ago`;
+  if (minutes < 1) return t("just now");
+  if (minutes < 60) return t("{count}m ago", { count: minutes });
+  if (hours < 24) return t("{count}h ago", { count: hours });
+  if (days < 7) return t("{count}d ago", { count: days });
   return formatShortDateTime(iso);
 }
 
@@ -175,7 +184,12 @@ const MANUAL_RUN_TOLERANCE_MS = 60 * 1000;
 
 export type RunLifecycle = Pick<
   ScheduleRun,
-  "status" | "startedAt" | "completedAt" | "updatedAt" | "createdAt" | "scheduledFor"
+  | "status"
+  | "startedAt"
+  | "completedAt"
+  | "updatedAt"
+  | "createdAt"
+  | "scheduledFor"
 >;
 
 export function isFailedRunStatus(status: string): boolean {
@@ -187,14 +201,18 @@ export function isCompletedRunStatus(status: string): boolean {
 }
 
 export function isActiveRunStatus(status: string): boolean {
-  return status === "pending" || status === "running" || status === "in_progress";
+  return (
+    status === "pending" || status === "running" || status === "in_progress"
+  );
 }
 
 /** A "Run now" run is scheduled for the moment it was created. */
 export function isManualRun(
   run: Pick<ScheduleRun, "scheduledFor" | "createdAt">
 ): boolean {
-  const gap = Math.abs(Date.parse(run.scheduledFor) - Date.parse(run.createdAt));
+  const gap = Math.abs(
+    Date.parse(run.scheduledFor) - Date.parse(run.createdAt)
+  );
   return !Number.isNaN(gap) && gap < MANUAL_RUN_TOLERANCE_MS;
 }
 
@@ -233,16 +251,16 @@ export function isScheduleRunStale(
  * Delivery receipts are not part of the run record.
  */
 export function getRunStatusLabel(status: string, stale = false): string {
-  if (isCompletedRunStatus(status)) return "Completed";
-  if (isFailedRunStatus(status)) return "Failed";
+  if (isCompletedRunStatus(status)) return t("Completed");
+  if (isFailedRunStatus(status)) return t("Failed");
   switch (status) {
     case "pending":
-      return stale ? "Not started" : "Queued";
+      return stale ? t("Not started") : t("Queued");
     case "running":
     case "in_progress":
-      return stale ? "Taking longer than usual" : "Running";
+      return stale ? t("Taking longer than usual") : t("Running");
     case "partial":
-      return "Partially completed";
+      return t("Partially completed");
     default:
       return status;
   }
@@ -265,11 +283,11 @@ export function getDeliveryChannels(delivery: unknown): string[] {
       : { inbox: true };
 
   const channels: string[] = [];
-  if (flags.inbox !== false) channels.push("Inbox");
+  if (flags.inbox !== false) channels.push(t("Inbox"));
   if (flags.imessage === true) channels.push("iMessage");
-  if (flags.email === true) channels.push("Email");
+  if (flags.email === true) channels.push(t("Email"));
   if (flags.slack === true) channels.push("Slack");
-  return channels.length > 0 ? channels : ["Inbox"];
+  return channels.length > 0 ? channels : [t("Inbox")];
 }
 
 /** Header timing line. Pause state is carried by the badge, never repeated here. */
@@ -283,13 +301,20 @@ export function formatScheduleTiming(
   if (spec.type === "once") {
     const finished = schedule.status === "completed" || !schedule.nextRunAt;
     if (finished && schedule.lastRunAt) {
-      return `Ran ${formatShortDateTime(schedule.lastRunAt, schedule.timezone)}`;
+      return t("Ran {date}", {
+        date: formatShortDateTime(schedule.lastRunAt, schedule.timezone),
+      });
     }
-    return `Runs once · ${formatShortDateTime(spec.runAt, schedule.timezone)}`;
+    return t("Runs once · {date}", {
+      date: formatShortDateTime(spec.runAt, schedule.timezone),
+    });
   }
   const cadence = formatScheduleSpec(spec, schedule.timezone);
   if (!schedule.nextRunAt || schedule.status !== "active") return cadence;
-  return `${cadence} · Next ${formatShortDateTime(schedule.nextRunAt, schedule.timezone)}`;
+  return t("{cadence} · Next {date}", {
+    cadence,
+    date: formatShortDateTime(schedule.nextRunAt, schedule.timezone),
+  });
 }
 
 /** Schedule status folded together with last-run health for the header badge. */
@@ -334,11 +359,11 @@ export function formatHistoryGroupLabel(iso: string, now = new Date()): string {
     a.getFullYear() === b.getFullYear() &&
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate();
-  if (sameDay(date, now)) return "Today";
+  if (sameDay(date, now)) return t("Today");
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameDay(date, yesterday)) return "Yesterday";
-  return new Intl.DateTimeFormat(undefined, {
+  if (sameDay(date, yesterday)) return t("Yesterday");
+  return new Intl.DateTimeFormat(getIntlLocale(), {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -348,38 +373,64 @@ export function formatHistoryGroupLabel(iso: string, now = new Date()): string {
 export function formatNextRunLabel(
   schedule: Pick<Schedule, "nextRunAt" | "timezone" | "status">
 ): string {
-  if (schedule.status === "paused") return "Paused";
-  if (schedule.status === "completed") return "Completed";
-  if (!schedule.nextRunAt) return "No upcoming run";
+  if (schedule.status === "paused") return t("Paused");
+  if (schedule.status === "completed") return t("Completed");
+  if (!schedule.nextRunAt) return t("No upcoming run");
   const next = new Date(schedule.nextRunAt).getTime();
   const diffMs = next - Date.now();
-  if (diffMs < 0) return "Due soon";
+  if (diffMs < 0) return t("Due soon");
   const hours = Math.floor(diffMs / 3_600_000);
   const days = Math.floor(diffMs / 86_400_000);
-  if (days >= 1) return `Next run in ${days}d`;
-  if (hours >= 1) return `Next run in ${hours}h`;
-  return `Next run ${formatShortDateTime(schedule.nextRunAt, schedule.timezone)}`;
+  if (days >= 1) return t("Next run in {count}d", { count: days });
+  if (hours >= 1) return t("Next run in {count}h", { count: hours });
+  return t("Next run {date}", {
+    date: formatShortDateTime(schedule.nextRunAt, schedule.timezone),
+  });
 }
 
-export function getScheduleStatusLabel(status: ScheduleHealth | string): string {
+/** "Monday brief runs in 2d" for the routines page subheading. */
+export function formatScheduleNextRunSentence(
+  schedule: Pick<Schedule, "name" | "nextRunAt" | "timezone" | "status">
+): string {
+  const name = schedule.name;
+  if (schedule.status === "paused") return t("{name} is paused", { name });
+  if (schedule.status === "completed") return t("{name} is done", { name });
+  if (!schedule.nextRunAt) return t("{name} has no upcoming run", { name });
+  const diffMs = new Date(schedule.nextRunAt).getTime() - Date.now();
+  if (diffMs < 0) return t("{name} runs soon", { name });
+  const hours = Math.floor(diffMs / 3_600_000);
+  const days = Math.floor(diffMs / 86_400_000);
+  if (days >= 1) return t("{name} runs in {count}d", { name, count: days });
+  if (hours >= 1) return t("{name} runs in {count}h", { name, count: hours });
+  return t("{name} runs {date}", {
+    name,
+    date: formatShortDateTime(schedule.nextRunAt, schedule.timezone),
+  });
+}
+
+export function getScheduleStatusLabel(
+  status: ScheduleHealth | string
+): string {
   switch (status) {
     case "active":
-      return "Active";
+      return t("Active");
     case "paused":
-      return "Paused";
+      return t("Paused");
     case "completed":
-      return "Completed";
+      return t("Completed");
     case "failed":
-      return "Failed";
+      return t("Failed");
     case "attention":
-      return "Needs attention";
+      return t("Needs attention");
     default:
       return status;
   }
 }
 
 /** Being on is the default state, so "active" stays neutral; colour is reserved for problems. */
-export function getScheduleStatusToneClass(status: ScheduleHealth | string): string {
+export function getScheduleStatusToneClass(
+  status: ScheduleHealth | string
+): string {
   switch (status) {
     case "attention":
       return "border-warning/30 bg-warning/10 text-warning";
@@ -393,7 +444,7 @@ export function getScheduleStatusToneClass(status: ScheduleHealth | string): str
 }
 
 export function getScheduleKindLabel(kind: ScheduleKind | string): string {
-  return kind === "RECURRING" ? "Recurring" : "One-shot";
+  return kind === "RECURRING" ? t("Recurring") : t("One-shot");
 }
 
 export function getRunStatusToneClass(status: string, stale = false): string {
@@ -448,7 +499,10 @@ function plainMarkdownLine(rawLine: string): string {
   line = line.replace(/^>\s?/, "");
   line = line.replace(/^[-*+]\s+/, "");
   if (line.includes("|")) {
-    line = line.replace(/^\|/, "").replace(/\|$/, "").replace(/\s*\|\s*/g, " ");
+    line = line
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .replace(/\s*\|\s*/g, " ");
   }
 
   return stripInlineMarkdown(line);
@@ -493,26 +547,26 @@ function truncatePreview(text: string, limit: number): string {
 export function formatTrustMode(mode: string | undefined | null): string {
   switch (mode) {
     case "ask_first":
-      return "I'll ask first";
+      return t("I'll ask first");
     case "confirm_preview":
-      return "I'll draft, you approve";
+      return t("I'll draft, you approve");
     case "auto_execute":
-      return "Runs automatically";
+      return t("Runs automatically");
     default:
-      return "I'll draft, you approve";
+      return t("I'll draft, you approve");
   }
 }
 
 export function formatScheduleSource(
   source: Schedule["source"],
-  sourceMeetingId: string | null
+  _sourceMeetingId: string | null
 ): string {
   if (source === "meeting") {
-    return sourceMeetingId ? "From meeting" : "From meeting";
+    return t("From meeting");
   }
-  if (source === "chat") return "From chat";
-  if (source === "manual") return "Manual";
-  return "Unknown";
+  if (source === "chat") return t("From chat");
+  if (source === "manual") return t("Manual");
+  return t("Unknown");
 }
 
 export function formatScheduleDelivery(delivery: unknown): string {

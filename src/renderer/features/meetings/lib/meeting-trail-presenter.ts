@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import type {
   MeetingTrailMessageStep,
   MeetingTrailOrigin,
@@ -50,9 +51,9 @@ export interface TrailNode {
 }
 
 const ORIGIN_LABEL: Record<MeetingTrailOrigin["kind"], string> = {
-  decision: "Decided",
-  follow_up: "Follow-up",
-  action: "Smart action",
+  decision: t("Decided"),
+  follow_up: t("Follow-up"),
+  action: t("Smart action"),
 };
 
 const TICKET_PROVIDER_LABEL: Record<string, string> = {
@@ -60,17 +61,17 @@ const TICKET_PROVIDER_LABEL: Record<string, string> = {
   JIRA: "Jira",
   ASANA: "Asana",
   MONDAY: "Monday",
-  COLLABUTE: "Task",
+  COLLABUTE: t("Task"),
 };
 
 const TICKET_STATUS_LABEL: Record<string, string> = {
-  BACKLOG: "Backlog",
-  TODO: "To do",
-  IN_PROGRESS: "In progress",
-  IN_REVIEW: "In review",
-  DONE: "Done",
-  CANCELED: "Canceled",
-  CANCELLED: "Canceled",
+  BACKLOG: t("Backlog"),
+  TODO: t("To do"),
+  IN_PROGRESS: t("In progress"),
+  IN_REVIEW: t("In review"),
+  DONE: t("Done"),
+  CANCELED: t("Canceled"),
+  CANCELLED: t("Canceled"),
 };
 
 const AGENT_LABEL: Record<string, string> = {
@@ -79,15 +80,15 @@ const AGENT_LABEL: Record<string, string> = {
 };
 
 const RUN_STATUS_TITLE: Record<string, string> = {
-  queued: "Queued to start",
-  running: "Working on it",
-  awaiting_pr: "Opening a pull request",
-  pr_ready: "Pull request ready",
-  in_review: "Waiting for review",
-  changes_requested: "Changes requested",
-  delivered: "Delivered",
-  failed: "Couldn't finish",
-  cancelled: "Cancelled",
+  queued: t("Queued to start"),
+  running: t("Working on it"),
+  awaiting_pr: t("Opening a pull request"),
+  pr_ready: t("Pull request ready"),
+  in_review: t("Waiting for review"),
+  changes_requested: t("Changes requested"),
+  delivered: t("Delivered"),
+  failed: t("Couldn't finish"),
+  cancelled: t("Canceled"),
 };
 
 const LIVE_RUN_STATUSES = new Set(["queued", "running", "awaiting_pr"]);
@@ -104,15 +105,17 @@ export function formatMeetingClock(seconds: number): string {
 /** How long after the meeting moment a step happened: "same minute", "+12 min", "+3 h", "+2 d". */
 export function formatOffset(fromMs: number, toMs: number): string {
   const minutes = Math.round((toMs - fromMs) / 60_000);
-  if (minutes < 1) return "same minute";
-  if (minutes < 90) return `+${minutes} min`;
+  if (minutes < 1) return t("same minute");
+  if (minutes < 90) return t("+{count} min", { count: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 36) return `+${hours} h`;
-  return `+${Math.round(hours / 24)} d`;
+  if (hours < 36) return t("+{count} h", { count: hours });
+  return t("+{count} d", { count: Math.round(hours / 24) });
 }
 
 function joinMeta(parts: Array<string | null | undefined>): string | null {
-  const text = parts.filter((part): part is string => Boolean(part?.trim())).join(" · ");
+  const text = parts
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(" · ");
   return text || null;
 }
 
@@ -124,7 +127,9 @@ function diffSummary(step: {
   const files =
     step.changedFiles === null
       ? null
-      : `${step.changedFiles} ${step.changedFiles === 1 ? "file" : "files"}`;
+      : step.changedFiles === 1
+        ? t("1 file")
+        : t("{count} files", { count: step.changedFiles });
   const lines =
     step.additions === null || step.deletions === null
       ? null
@@ -136,7 +141,8 @@ export function originNode(origin: MeetingTrailOrigin): TrailNode {
   return {
     key: `origin:${origin.sourceId}`,
     label: ORIGIN_LABEL[origin.kind],
-    when: origin.startTime === null ? null : formatMeetingClock(origin.startTime),
+    when:
+      origin.startTime === null ? null : formatMeetingClock(origin.startTime),
     title: origin.title,
     meta: origin.speaker,
     quote: origin.quote,
@@ -156,12 +162,13 @@ export function stepNode(step: MeetingTrailStep, index: number): TrailNode {
         title: step.title,
         meta: joinMeta([
           step.key,
-          step.assignee ?? "Unassigned",
+          step.assignee ?? t("Unassigned"),
           TICKET_STATUS_LABEL[step.status] ?? step.status,
         ]),
         tone: step.status === "DONE" ? "mint" : "lavender",
         icon: "ticket",
-        logo: step.provider === "COLLABUTE" ? null : step.provider.toLowerCase(),
+        logo:
+          step.provider === "COLLABUTE" ? null : step.provider.toLowerCase(),
         href: step.url,
         taskId: step.taskId,
       };
@@ -170,10 +177,10 @@ export function stepNode(step: MeetingTrailStep, index: number): TrailNode {
     case "schedule":
       return {
         key,
-        label: "Routine",
+        label: t("Routine"),
         when: null,
         title: step.name,
-        meta: "Scheduled from this meeting",
+        meta: t("Scheduled from this meeting"),
         tone: "lavender",
         icon: "schedule",
       };
@@ -197,14 +204,28 @@ export function stepNode(step: MeetingTrailStep, index: number): TrailNode {
         when: null,
         title:
           step.state === "merged"
-            ? "Merged"
+            ? t("Merged")
             : step.state === "closed"
-              ? "Closed without merging"
-              : "Pull request open",
-        meta: joinMeta([step.number === null ? null : `PR #${step.number}`, diffSummary(step)]),
-        tone: step.state === "merged" ? "mint" : step.state === "closed" ? "muted" : "lavender",
+              ? t("Closed without merging")
+              : t("Pull request open"),
+        meta: joinMeta([
+          step.number === null
+            ? null
+            : t("PR #{number}", { number: String(step.number) }),
+          diffSummary(step),
+        ]),
+        tone:
+          step.state === "merged"
+            ? "mint"
+            : step.state === "closed"
+              ? "muted"
+              : "lavender",
         icon:
-          step.state === "merged" ? "pr_merged" : step.state === "closed" ? "pr_closed" : "pr_open",
+          step.state === "merged"
+            ? "pr_merged"
+            : step.state === "closed"
+              ? "pr_closed"
+              : "pr_open",
         href: step.url,
       };
   }
@@ -214,21 +235,48 @@ const MESSAGE_LABEL: Record<MeetingTrailMessageStep["channel"], string> = {
   slack: "Slack",
   teams: "Teams",
   email: "Gmail",
-  link: "Link",
+  link: t("Link"),
 };
 
+/** The gateway sends "Public link" / "Private link" as the target. */
+function sharedLinkTitle(target: string): string {
+  if (target === "Public link") return t("Shared a public link");
+  if (target === "Private link") return t("Shared a private link");
+  return t("Shared a {target}", { target: target.toLowerCase() });
+}
+
 function messageNode(step: MeetingTrailMessageStep, key: string): TrailNode {
-  const base = { key, label: MESSAGE_LABEL[step.channel], when: null, meta: null, tone: "lavender" as const };
+  const base = {
+    key,
+    label: MESSAGE_LABEL[step.channel],
+    when: null,
+    meta: null,
+    tone: "lavender" as const,
+  };
   switch (step.channel) {
     case "email":
       // The app opens a Gmail draft; whether it was sent isn't known.
-      return { ...base, title: `Gmail draft to ${step.target}`, icon: "message", logo: "gmail", href: null };
+      return {
+        ...base,
+        title: t("Gmail draft to {target}", { target: step.target }),
+        icon: "message",
+        logo: "gmail",
+        href: null,
+      };
     case "link":
-      return { ...base, title: `Shared a ${step.target.toLowerCase()}`, icon: "link", logo: null, href: null };
+      return {
+        ...base,
+        title: sharedLinkTitle(step.target),
+        icon: "link",
+        logo: null,
+        href: null,
+      };
     default:
       return {
         ...base,
-        title: step.target.startsWith("#") ? `Posted to ${step.target}` : `Sent to ${step.target}`,
+        title: step.target.startsWith("#")
+          ? t("Posted to {target}", { target: step.target })
+          : t("Sent to {target}", { target: step.target }),
         icon: "message",
         logo: step.channel,
         href: step.url,
@@ -273,7 +321,9 @@ export function threadSummary(thread: MeetingTrailThread): string {
 }
 
 /** Poll while a coding agent is working or a pull request is still open. */
-export function isTrailActive(trail: MeetingTrailResponse | null | undefined): boolean {
+export function isTrailActive(
+  trail: MeetingTrailResponse | null | undefined
+): boolean {
   if (!trail) return false;
   return trail.threads.some((thread) =>
     thread.steps.some(
@@ -284,6 +334,10 @@ export function isTrailActive(trail: MeetingTrailResponse | null | undefined): b
   );
 }
 
-export function hasTrail(trail: MeetingTrailResponse | null | undefined): trail is MeetingTrailResponse {
-  return Boolean(trail && (trail.threads.length > 0 || trail.meetingSteps.length > 0));
+export function hasTrail(
+  trail: MeetingTrailResponse | null | undefined
+): trail is MeetingTrailResponse {
+  return Boolean(
+    trail && (trail.threads.length > 0 || trail.meetingSteps.length > 0)
+  );
 }

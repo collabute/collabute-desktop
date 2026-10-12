@@ -1,7 +1,15 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, CheckmarkCircle01Icon, File01Icon, LinerIcon, Upload01Icon, UserWarning01Icon } from "@hugeicons/core-free-icons";
+import {
+  Cancel01Icon,
+  CheckmarkCircle01Icon,
+  File01Icon,
+  LinerIcon,
+  Upload01Icon,
+  UserWarning01Icon,
+} from "@hugeicons/core-free-icons";
 import { useState, useCallback } from "react";
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import { useDropzone } from "react-dropzone";
@@ -19,10 +27,10 @@ interface FeedbackUploadProps {
 }
 
 const SOURCE_TYPES: { value: FeedbackSourceType; label: string }[] = [
-  { value: "interview", label: "User Interview" },
-  { value: "survey", label: "Survey Response" },
-  { value: "support_ticket", label: "Support Ticket" },
-  { value: "manual", label: "Manual Entry" },
+  { value: "interview", label: t("User Interview") },
+  { value: "survey", label: t("Survey Response") },
+  { value: "support_ticket", label: t("Support Ticket") },
+  { value: "manual", label: t("Manual Entry") },
 ];
 
 export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
@@ -72,7 +80,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
 
   const handleSubmit = async () => {
     if (!title.trim() || !content.trim()) {
-      setErrorMessage("Title and content are required");
+      setErrorMessage(t("Title and content are required"));
       return;
     }
 
@@ -98,7 +106,9 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
     } catch (error) {
       console.error("Upload error:", error);
       setUploadStatus("error");
-      setErrorMessage(error instanceof Error ? error.message : "Upload failed");
+      setErrorMessage(
+        error instanceof Error ? error.message : t("Upload failed")
+      );
     }
   };
 
@@ -106,17 +116,17 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
     <div className="flex flex-col gap-6 p-6">
       <div>
         <h2 className="text-lg font-semibold text-foreground">
-          Upload Feedback
+          {t("Upload Feedback")}
         </h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Add user interviews, surveys, or support tickets to analyze
+          {t("Add user interviews, surveys, or support tickets to analyze")}
         </p>
       </div>
 
       {/* Source Type */}
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium text-foreground">
-          Feedback Type
+          {t("Feedback Type")}
         </label>
         <div className="flex gap-2 flex-wrap">
           {SOURCE_TYPES.map((type) => (
@@ -138,22 +148,28 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
 
       {/* Title */}
       <div className="flex flex-col gap-2">
-        <label className="text-sm font-medium text-foreground">Title</label>
+        <label className="text-sm font-medium text-foreground">
+          {t("Title")}
+        </label>
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="e.g., User interview with John from Acme Corp"
+          placeholder={t("e.g., User interview with John from Acme Corp")}
           className="bg-background border-border"
         />
       </div>
 
       {/* Content */}
       <div className="flex flex-col gap-2">
-        <label className="text-sm font-medium text-foreground">Content</label>
+        <label className="text-sm font-medium text-foreground">
+          {t("Content")}
+        </label>
         <textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          placeholder="Paste the interview transcript, survey response, or ticket content..."
+          placeholder={t(
+            "Paste the interview transcript, survey response, or ticket content..."
+          )}
           rows={8}
           className="w-full rounded-md bg-background border border-border px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent resize-none"
         />
@@ -162,7 +178,7 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       {/* File Upload */}
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium text-foreground">
-          Attachments (optional)
+          {t("Attachments (optional)")}
         </label>
         <div
           {...getRootProps()}
@@ -174,14 +190,17 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
           )}
         >
           <input {...getInputProps()} />
-          <HugeiconsIcon icon={Upload01Icon} className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
+          <HugeiconsIcon
+            icon={Upload01Icon}
+            className="w-8 h-8 mx-auto mb-2 text-muted-foreground"
+          />
           <p className="text-sm text-muted-foreground">
             {isDragActive
-              ? "Drop files here..."
-              : "Drag & drop files, or click to select"}
+              ? t("Drop files here...")
+              : t("Drag & drop files, or click to select")}
           </p>
           <p className="text-xs text-muted-foreground/70 mt-1">
-            Supports audio, PDF, Word, and text files (max 50MB)
+            {t("Supports audio, PDF, Word, and text files (max 50MB)")}
           </p>
         </div>
 
@@ -193,18 +212,30 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
                 key={index}
                 className="flex items-center gap-3 p-2 rounded-md bg-muted"
               >
-                <HugeiconsIcon icon={File01Icon} className="w-4 h-4 text-muted-foreground" />
-                <span className="text-sm text-foreground flex-1 truncate">
+                <HugeiconsIcon
+                  icon={File01Icon}
+                  className="w-4 h-4 text-muted-foreground"
+                />
+                <span
+                  dir="auto"
+                  className="text-sm text-foreground flex-1 truncate"
+                >
                   {f.file.name}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {(f.file.size / 1024 / 1024).toFixed(1)} MB
+                  {t("{size} MB", {
+                    size: Math.round((f.file.size / 1024 / 1024) * 10) / 10,
+                  })}
                 </span>
                 <button
                   onClick={() => removeFile(index)}
                   className="p-1 hover:bg-muted/80 rounded"
+                  aria-label={t("Remove file")}
                 >
-                  <HugeiconsIcon icon={Cancel01Icon} className="w-4 h-4 text-muted-foreground" />
+                  <HugeiconsIcon
+                    icon={Cancel01Icon}
+                    className="w-4 h-4 text-muted-foreground"
+                  />
                 </button>
               </div>
             ))}
@@ -215,7 +246,10 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       {/* Error Message */}
       {errorMessage && (
         <div className="flex items-center gap-2 p-3 rounded-md bg-destructive/10 border border-destructive/30">
-          <HugeiconsIcon icon={UserWarning01Icon} className="w-4 h-4 text-destructive" />
+          <HugeiconsIcon
+            icon={UserWarning01Icon}
+            className="w-4 h-4 text-destructive"
+          />
           <span className="text-sm text-destructive">{errorMessage}</span>
         </div>
       )}
@@ -223,9 +257,14 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
       {/* Success Message */}
       {uploadStatus === "success" && (
         <div className="flex items-center gap-2 p-3 rounded-md bg-[var(--tone-mint)]/10 border border-[var(--tone-mint)]/30">
-          <HugeiconsIcon icon={CheckmarkCircle01Icon} className="w-4 h-4 text-[var(--tone-mint)]" />
+          <HugeiconsIcon
+            icon={CheckmarkCircle01Icon}
+            className="w-4 h-4 text-[var(--tone-mint)]"
+          />
           <span className="text-sm text-[var(--tone-mint)]">
-            Feedback uploaded successfully! Processing will begin shortly.
+            {t(
+              "Feedback uploaded successfully! Processing will begin shortly."
+            )}
           </span>
         </div>
       )}
@@ -241,11 +280,14 @@ export function FeedbackUpload({ onUploadComplete }: FeedbackUploadProps) {
         >
           {uploadMutation.isPending ? (
             <>
-              <HugeiconsIcon icon={LinerIcon} className="w-4 h-4 mr-2 animate-spin" />
-              Uploading...
+              <HugeiconsIcon
+                icon={LinerIcon}
+                className="w-4 h-4 me-2 animate-spin"
+              />
+              {t("Uploading...")}
             </>
           ) : (
-            "Upload Feedback"
+            t("Upload Feedback")
           )}
         </Button>
       </div>

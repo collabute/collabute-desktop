@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 /* ─────────────────────────────────────────────────────────
  * ANIMATION STORYBOARD
  *
@@ -13,6 +14,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
+import { Textarea } from "@renderer/components/ui/textarea";
 import {
   useCreateFolder,
   useUpdateFolder,
@@ -62,6 +64,7 @@ export function FolderModal({
   const [name, setName] = useState("");
   const [color, setColor] = useState<string>(DEFAULT_FOLDER_COLOR);
   const [icon, setIcon] = useState<string>(DEFAULT_FOLDER_ICON);
+  const [instructions, setInstructions] = useState("");
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -76,6 +79,7 @@ export function FolderModal({
       // An older color outside the palette is kept until another is picked.
       setColor(folder?.color || DEFAULT_FOLDER_COLOR);
       setIcon(folderIconOption(folder?.icon).key);
+      setInstructions(folder?.instructions ?? "");
       setError(null);
       setTimeout(() => {
         inputRef.current?.focus();
@@ -100,16 +104,17 @@ export function FolderModal({
 
       const trimmedName = name.trim();
       if (!trimmedName) {
-        setError("Name is required");
+        setError(t("Name is required"));
         return;
       }
 
       setError(null);
+      const trimmedInstructions = instructions.trim();
 
       const onError = (err: unknown) => {
         const fallback = isEditing
-          ? "Failed to save folder"
-          : "Failed to create folder";
+          ? t("Failed to save folder")
+          : t("Failed to create folder");
         setError(err instanceof Error ? err.message : fallback);
       };
 
@@ -121,6 +126,7 @@ export function FolderModal({
               name: trimmedName,
               color,
               icon: icon === DEFAULT_FOLDER_ICON ? null : icon,
+              instructions: trimmedInstructions || null,
             },
           },
           {
@@ -139,6 +145,7 @@ export function FolderModal({
           name: trimmedName,
           color,
           ...(icon !== DEFAULT_FOLDER_ICON && { icon }),
+          ...(trimmedInstructions && { instructions: trimmedInstructions }),
         },
         {
           onSuccess: (newFolder) => {
@@ -153,6 +160,7 @@ export function FolderModal({
       name,
       color,
       icon,
+      instructions,
       folder,
       isEditing,
       createFolder,
@@ -190,16 +198,16 @@ export function FolderModal({
               scale: PANEL.initialScale,
             }}
             transition={PANEL.spring}
-            className="relative z-10 w-full max-w-sm mx-4 bg-background border border-border rounded-xl shadow-xl"
+            className="relative z-10 w-full max-w-md mx-4 max-h-[calc(100dvh-2rem)] overflow-y-auto bg-background border border-border rounded-xl shadow-xl"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <h2 className="text-sm font-semibold text-foreground">
-                {isEditing ? "Edit Folder" : "Create Folder"}
+                {isEditing ? t("Edit folder") : t("Create folder")}
               </h2>
               <button
                 onClick={onClose}
                 className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
-                aria-label="Close"
+                aria-label={t("Close")}
               >
                 <HugeiconsIcon icon={Cancel01Icon} size={16} />
               </button>
@@ -211,14 +219,14 @@ export function FolderModal({
                   htmlFor="folder-name"
                   className="text-xs font-medium text-muted-foreground"
                 >
-                  Name
+                  {t("Name")}
                 </label>
                 <Input
                   ref={inputRef}
                   id="folder-name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter folder name"
+                  placeholder={t("Enter folder name")}
                   maxLength={100}
                   disabled={isPending}
                   className="rounded-lg"
@@ -227,7 +235,7 @@ export function FolderModal({
 
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground">
-                  Color
+                  {t("Color")}
                 </label>
                 <div className="flex gap-2">
                   {FOLDER_COLORS.map((c) => (
@@ -240,7 +248,9 @@ export function FolderModal({
                       ${color === c ? "ring-2 ring-offset-2 ring-offset-background ring-foreground/30" : "hover:opacity-90"}
                     `}
                       style={{ backgroundColor: folderDisplayColor(c) }}
-                      aria-label={`${folderColorName(c)} folder color`}
+                      aria-label={t("{color} folder color", {
+                        color: folderColorName(c),
+                      })}
                       aria-pressed={color === c}
                     />
                   ))}
@@ -249,7 +259,7 @@ export function FolderModal({
 
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground">
-                  Icon
+                  {t("Icon")}
                 </label>
                 <div className="grid grid-cols-8 gap-1">
                   {FOLDER_ICONS.map((option) => {
@@ -266,7 +276,7 @@ export function FolderModal({
                             : "hover:bg-muted/60"
                         )}
                         title={option.label}
-                        aria-label={`${option.label} icon`}
+                        aria-label={t("{name} icon", { name: option.label })}
                         aria-pressed={isSelected}
                       >
                         <FilledIcon
@@ -284,6 +294,31 @@ export function FolderModal({
                 </div>
               </div>
 
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="folder-instructions"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  {t("Agent instructions")}
+                </label>
+                <Textarea
+                  id="folder-instructions"
+                  value={instructions}
+                  onChange={(e) => setInstructions(e.target.value)}
+                  placeholder={t(
+                    "e.g. These are sales calls with Acme. Keep follow-ups formal and flag any pricing questions."
+                  )}
+                  maxLength={4000}
+                  disabled={isPending}
+                  className="min-h-20 resize-none rounded-lg"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "The agent follows this whenever it chats about a meeting, task, or event in this folder."
+                  )}
+                </p>
+              </div>
+
               {error && <p className="text-xs text-destructive">{error}</p>}
 
               <div className="flex justify-end gap-2 pt-2">
@@ -294,7 +329,7 @@ export function FolderModal({
                   disabled={isPending}
                   className="rounded-lg"
                 >
-                  Cancel
+                  {t("Cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -303,11 +338,11 @@ export function FolderModal({
                 >
                   {isEditing
                     ? updateFolder.isPending
-                      ? "Saving..."
-                      : "Save"
+                      ? t("Saving…")
+                      : t("Save")
                     : createFolder.isPending
-                      ? "Creating..."
-                      : "Create"}
+                      ? t("Creating…")
+                      : t("Create")}
                 </Button>
               </div>
             </form>

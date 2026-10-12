@@ -1,4 +1,5 @@
 import { registerDocumentHandlers } from "./documents";
+import { registerArtifactHandlers } from "./artifacts";
 import { registerBrowserHandlers } from "./browser";
 import { browserService } from "../services/browser/browser-service";
 import { ClientToolExecutor } from "../services/browser/client-tool-executor";
@@ -218,11 +219,16 @@ import { ipcHandlerRegistry } from "../utils/ipc-handler-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
 import { createOAuthState } from "../utils/oauth-state-store";
 import { updaterService } from "../services/updater";
+import {
+  DEFAULT_APP_LANGUAGE,
+  normalizeAppLanguage,
+} from "../../shared/i18n/languages";
 import { posthogLogger } from "../services/posthog-logger";
 import {
   MeetingNotesStore,
   mergeMeetingNotesByUpdatedAt,
 } from "../services/meeting-notes-store";
+import { tMain } from "../i18n";
 
 function isRecordingBlockingAccountSwitch(status: string): boolean {
   return (
@@ -246,7 +252,10 @@ export function registerIpcHandlers(
     onUiPreferencesChanged?: (preferences: UiPreferences) => void;
     onThemeModeChanged?: (mode: ThemeMode) => void;
     onRecordingPillDismiss?: () => void;
-    onRecordingPillSetBounds?: (bounds: { width: number; height: number }) => void;
+    onRecordingPillSetBounds?: (bounds: {
+      width: number;
+      height: number;
+    }) => void;
     onRecordingPillDragMove?: (position: { x: number; y: number }) => void;
     onRecordingPillSnapEdge?: () => void;
     onLiveCueGet?: () => LiveCueViewState;
@@ -281,7 +290,12 @@ export function registerIpcHandlers(
     onWindowToggle?: () => void;
   }
 ): void {
-  registerDocumentHandlers(ipcHandlerRegistry, authService, () => storageService.getResolvedApiUrl());
+  registerDocumentHandlers(ipcHandlerRegistry, authService, () =>
+    storageService.getResolvedApiUrl()
+  );
+  registerArtifactHandlers(ipcHandlerRegistry, authService, () =>
+    storageService.getResolvedApiUrl()
+  );
   const activeChatRequests = new ChatRequestRegistry();
   const UI_PREFERENCES_KEY = "ui_preferences";
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
@@ -293,6 +307,7 @@ export function registerIpcHandlers(
     hideToTrayOnClose: true,
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
     browserAgentEnabled: false,
+    language: DEFAULT_APP_LANGUAGE,
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -356,7 +371,9 @@ export function registerIpcHandlers(
           parsed.hideToTrayOnClose ?? DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
         dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
         browserAgentEnabled:
-          parsed.browserAgentEnabled ?? DEFAULT_UI_PREFERENCES.browserAgentEnabled,
+          parsed.browserAgentEnabled ??
+          DEFAULT_UI_PREFERENCES.browserAgentEnabled,
+        language: normalizeAppLanguage(parsed.language),
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -377,7 +394,11 @@ export function registerIpcHandlers(
     fetchWithAuth: createFetchWithAuthRetry(authService),
     baseUrl: () => storageService.getResolvedApiUrl(),
   });
-  registerBrowserHandlers(ipcHandlerRegistry, browserService, browserToolExecutor);
+  registerBrowserHandlers(
+    ipcHandlerRegistry,
+    browserService,
+    browserToolExecutor
+  );
 
   const createMeetingCaptureClient = async (): Promise<MeetingApiClient> => {
     const token = await authService.getFreshAccessToken();
@@ -771,7 +792,9 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AUTH_ADD_ACCOUNT,
     async () => {
-      if (isRecordingBlockingAccountSwitch(recordingService.getState().status)) {
+      if (
+        isRecordingBlockingAccountSwitch(recordingService.getState().status)
+      ) {
         return { success: false, error: "recording_active" as const };
       }
       await authService.addAccount();
@@ -786,7 +809,9 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AUTH_SWITCH_ACCOUNT,
     (_, userId: string) => {
-      if (isRecordingBlockingAccountSwitch(recordingService.getState().status)) {
+      if (
+        isRecordingBlockingAccountSwitch(recordingService.getState().status)
+      ) {
         return { success: false, error: "recording_active" as const };
       }
       return authService.switchAccount(userId);
@@ -862,6 +887,10 @@ export function registerIpcHandlers(
       const next: UiPreferences = {
         ...current,
         ...updates,
+        language:
+          updates.language === undefined
+            ? current.language
+            : normalizeAppLanguage(updates.language),
         recordingPillEdge:
           updates.recordingPillEdge === undefined
             ? current.recordingPillEdge
@@ -1030,10 +1059,13 @@ export function registerIpcHandlers(
     }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.RECORDING_PILL_SNAP_EDGE, () => {
-    options?.onRecordingPillSnapEdge?.();
-    return { success: true };
-  });
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.RECORDING_PILL_SNAP_EDGE,
+    () => {
+      options?.onRecordingPillSnapEdge?.();
+      return { success: true };
+    }
+  );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LIVE_CUE_GET, () => {
     return (
@@ -1149,15 +1181,15 @@ export function registerIpcHandlers(
 
         const menu = Menu.buildFromTemplate([
           {
-            label: "Take Notes",
+            label: tMain("Take Notes"),
             click: () => finish("start-recording"),
           },
           {
-            label: "Send meeting notetaker",
+            label: tMain("Send meeting notetaker"),
             click: () => finish("send-bot"),
           },
           {
-            label: "Dismiss",
+            label: tMain("Dismiss"),
             click: () => finish("dismiss"),
           },
         ]);
@@ -2236,7 +2268,10 @@ export function registerIpcHandlers(
         controller.signal,
         () => {
           if (!sender.isDestroyed()) {
-            sender.send(IPC_CHANNELS.CHAT_STREAM, { type: "keepalive", sessionId });
+            sender.send(IPC_CHANNELS.CHAT_STREAM, {
+              type: "keepalive",
+              sessionId,
+            });
           }
         }
       );
@@ -2324,7 +2359,10 @@ export function registerIpcHandlers(
         controller.signal,
         () => {
           if (!sender.isDestroyed()) {
-            sender.send(IPC_CHANNELS.CHAT_STREAM, { type: "keepalive", sessionId });
+            sender.send(IPC_CHANNELS.CHAT_STREAM, {
+              type: "keepalive",
+              sessionId,
+            });
           }
         }
       );
@@ -3118,8 +3156,7 @@ export function registerIpcHandlers(
       if (provider === "google-calendar") {
         return {
           success: false,
-          error:
-            "Google Calendar is now managed via Settings > Connectors",
+          error: "Google Calendar is now managed via Settings > Connectors",
         };
       }
       return { success: false, error: `Unknown provider: ${provider}` };
@@ -3132,8 +3169,7 @@ export function registerIpcHandlers(
       if (provider === "google-calendar") {
         return {
           success: false,
-          error:
-            "Google Calendar is now managed via Settings > Connectors",
+          error: "Google Calendar is now managed via Settings > Connectors",
         };
       }
       return { success: false, error: `Unknown provider: ${provider}` };
@@ -3571,13 +3607,15 @@ export function registerIpcHandlers(
         };
 
         const menu = Menu.buildFromTemplate([
-          { label: "Edit Folder…", click: () => finish("edit") },
+          { label: tMain("Edit Folder…"), click: () => finish("edit") },
           {
-            label: options?.pinned ? "Unpin Folder" : "Pin Folder",
+            label: options?.pinned
+              ? tMain("Unpin Folder")
+              : tMain("Pin Folder"),
             click: () => finish(options?.pinned ? "unpin" : "pin"),
           },
           { type: "separator" },
-          { label: "Delete Folder…", click: () => finish("delete") },
+          { label: tMain("Delete Folder…"), click: () => finish("delete") },
         ]);
 
         // The close callback can run before the picked item's click does,
@@ -4327,7 +4365,9 @@ export function registerIpcHandlers(
       const response = await fetchWithAuthRetry(`${serverUrl}/api/schedules`);
       if (!response.ok) {
         const body = await response.text().catch(() => "");
-        throw new Error(body || `Failed to list schedules (${response.status})`);
+        throw new Error(
+          body || `Failed to list schedules (${response.status})`
+        );
       }
 
       const data = (await response.json()) as SchedulesListResponse;
@@ -4510,9 +4550,7 @@ export function registerIpcHandlers(
       );
       if (!response.ok) {
         const body = await response.text().catch(() => "");
-        throw new Error(
-          body || `Failed to run schedule (${response.status})`
-        );
+        throw new Error(body || `Failed to run schedule (${response.status})`);
       }
 
       return (await response.json()) as ScheduleRunNowResponse;
@@ -6741,13 +6779,19 @@ export function registerIpcHandlers(
 
       try {
         const oauthController = new AbortController();
-        const oauthTimeoutId = setTimeout(() => oauthController.abort(), 30_000);
-        const response = await fetch(`${serverUrl}/api/github/oauth/url?returnTo=desktop`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          signal: oauthController.signal,
-        }).finally(() => clearTimeout(oauthTimeoutId));
+        const oauthTimeoutId = setTimeout(
+          () => oauthController.abort(),
+          30_000
+        );
+        const response = await fetch(
+          `${serverUrl}/api/github/oauth/url?returnTo=desktop`,
+          {
+            headers: {
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            signal: oauthController.signal,
+          }
+        ).finally(() => clearTimeout(oauthTimeoutId));
 
         if (!response.ok) {
           const text = await response.text();
@@ -7140,9 +7184,7 @@ export function registerIpcHandlers(
       throw new Error("Offline");
     }
 
-    const response = await fetchWithAuthRetry(
-      `${serverUrl}/api/repo-bindings`
-    );
+    const response = await fetchWithAuthRetry(`${serverUrl}/api/repo-bindings`);
     if (response.status === 404) {
       return [];
     }
@@ -7319,7 +7361,8 @@ export function registerIpcHandlers(
   );
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.IMPLEMENTATIONS_SUGGEST,
-    (_event, taskId: string, repo?: string) => suggestImplementation(taskId, repo)
+    (_event, taskId: string, repo?: string) =>
+      suggestImplementation(taskId, repo)
   );
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.IMPLEMENTATIONS_PREFLIGHT,

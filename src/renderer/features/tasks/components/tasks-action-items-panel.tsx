@@ -1,3 +1,4 @@
+import { formatNumber, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Cancel01Icon, RotateClockwiseIcon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
@@ -39,25 +40,26 @@ function TasksIntegrationBanner({
   const destinationLabel = getTaskProviderDisplay(taskDestination).name;
 
   return (
-    <div className="relative rounded-lg border border-border/70 bg-muted/20 px-4 py-3 pr-10 text-sm text-muted-foreground">
+    <div className="relative rounded-lg border border-border/70 bg-muted/20 px-4 py-3 pe-10 text-sm text-muted-foreground">
       <button
         type="button"
         onClick={onDismiss}
-        className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-        aria-label="Dismiss connector reminder"
+        className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+        aria-label={t("Dismiss connector reminder")}
       >
         <HugeiconsIcon icon={Cancel01Icon} size={14} />
       </button>
-      Your organization sends approved action items to {destinationLabel}.
-      Connect {destinationLabel} in Settings to sync them there instead of
-      Collabute.
+      {t(
+        "Your organization sends approved action items to {provider}. Connect {provider} in Settings to sync them there instead of Collabute.",
+        { provider: destinationLabel }
+      )}
       {onSettingsClick ? (
         <button
           type="button"
           onClick={onSettingsClick}
-          className="ml-1 font-medium text-foreground underline underline-offset-2 hover:no-underline"
+          className="ms-1 font-medium text-foreground underline underline-offset-2 hover:no-underline"
         >
-          Open connectors
+          {t("Open connectors")}
         </button>
       ) : null}
     </div>
@@ -159,7 +161,7 @@ export function TasksActionItemsPanel({
         providerType: resolvedProvider,
       });
       if (!result.result.success) {
-        throw new Error(result.result.error || "Failed to create task");
+        throw new Error(result.result.error || t("Failed to create task"));
       }
       setApprovedId(id);
       if (result.result.externalTaskId) {
@@ -187,11 +189,11 @@ export function TasksActionItemsPanel({
         prompt,
       });
       if (!result.success) {
-        throw new Error(result.error || "Failed to update suggestion");
+        throw new Error(result.error || t("Failed to update suggestion"));
       }
 
       if (!result.clarification && !result.suggestion) {
-        throw new Error("Updated suggestion payload missing");
+        throw new Error(t("Updated suggestion payload missing"));
       }
 
       return result;
@@ -206,7 +208,7 @@ export function TasksActionItemsPanel({
     try {
       const result = await rejectMutation.mutateAsync(id);
       if (!result.success) {
-        throw new Error(result.error || "Failed to reject suggestion");
+        throw new Error(result.error || t("Failed to reject suggestion"));
       }
       setRejectedId(id);
     } finally {
@@ -231,7 +233,7 @@ export function TasksActionItemsPanel({
 
   if (isLoading && suggestions.length === 0) {
     return (
-      <div aria-label="Loading action items" className="space-y-3">
+      <div aria-label={t("Loading action items")} className="space-y-3">
         {[0, 1, 2].map((row) => (
           <div
             key={row}
@@ -250,10 +252,10 @@ export function TasksActionItemsPanel({
     return (
       <div className="flex flex-col items-center px-6 py-20 text-center">
         <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
-          Couldn't load action items.
+          {t("Couldn't load action items.")}
         </p>
         <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
-          {error instanceof Error ? error.message : "Please try again."}
+          {error instanceof Error ? error.message : t("Please try again.")}
         </p>
         <button
           type="button"
@@ -261,7 +263,7 @@ export function TasksActionItemsPanel({
           className="mt-5 inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-4 text-[12.5px] font-medium text-foreground transition-colors hover:border-foreground/25"
         >
           <HugeiconsIcon icon={RotateClockwiseIcon} size={13} />
-          Try again
+          {t("Try again")}
         </button>
       </div>
     );
@@ -271,11 +273,12 @@ export function TasksActionItemsPanel({
     return (
       <div className="flex flex-col items-center px-6 py-20 text-center">
         <p className="font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground">
-          All caught <em className="font-light">up.</em>
+          {t("All caught")} <em className="font-light">{t("up.")}</em>
         </p>
         <p className="mt-2 max-w-sm text-small leading-5 text-muted-foreground">
-          When a meeting or thread turns up something to do, it lands here for
-          you to approve.
+          {t(
+            "When a meeting or thread turns up something to do, it lands here for you to approve."
+          )}
         </p>
       </div>
     );
@@ -295,13 +298,13 @@ export function TasksActionItemsPanel({
 
       <div className="flex items-center justify-between gap-3 px-1">
         <p className="flex items-baseline gap-2.5" aria-live="polite">
-          <span className="text-eyebrow text-foreground">To review</span>
+          <span className="text-eyebrow text-foreground">{t("To review")}</span>
           <span className="font-mono text-caption text-muted-foreground">
-            {sortedSuggestions.length}
+            {formatNumber(sortedSuggestions.length)}
           </span>
         </p>
         <span className="inline-flex h-5 items-center rounded-full bg-accent/12 px-2 text-micro font-medium uppercase tracking-[0.08em] text-lavender">
-          Drafted by Collabute
+          {t("Drafted by Collabute")}
         </span>
       </div>
 

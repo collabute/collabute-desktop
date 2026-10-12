@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
@@ -266,6 +267,14 @@ export function useTaskChat({
           }
           break;
 
+        case "artifact":
+          if (event.artifact) {
+            setMessages((prev) =>
+              applyChatStreamEvent(prev, assistantId, event)
+            );
+          }
+          break;
+
         case "chunk":
           if (event.content) {
             pendingAssistantTextRef.current[assistantId] = `${
@@ -459,7 +468,7 @@ export function useTaskChat({
       } catch (err) {
         console.error("[useTaskChat] Send error:", err);
         const errorMessage =
-          err instanceof Error ? err.message : "Unknown error";
+          err instanceof Error ? err.message : t("Unknown error");
         flushPendingAssistantText(assistantMessage.id);
         setMessages((prev) =>
           prev.map((msg) =>

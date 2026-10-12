@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "@renderer/lib/utils";
+import { isRtl, t } from "@renderer/lib/i18n";
 import {
   clampBrowserFraction,
   DEFAULT_BROWSER_FRACTION,
@@ -24,7 +25,7 @@ import { BrowserPane } from "./browser-pane";
 const KEYBOARD_STEP = 0.02;
 
 /**
- * Chat on the left, the built-in browser on the right. With the browser
+ * Chat on the left, the built-in browser on the right (mirrored in RTL). With the browser
  * agent off or the pane closed, renders the chat alone in the same wrapper
  * so the thread and composer never remount when the pane toggles.
  */
@@ -47,10 +48,9 @@ export function BrowserSplitView({ children }: { children: ReactNode }) {
   const fractionAt = useCallback((clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return DEFAULT_BROWSER_FRACTION;
-    return clampBrowserFraction(
-      (rect.right - clientX) / rect.width,
-      rect.width
-    );
+    // The browser sits on the inline-end side: right in LTR, left in RTL.
+    const browserWidth = isRtl() ? clientX - rect.left : rect.right - clientX;
+    return clampBrowserFraction(browserWidth / rect.width, rect.width);
   }, []);
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -73,10 +73,13 @@ export function BrowserSplitView({ children }: { children: ReactNode }) {
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Moving the divider toward the chat grows the browser.
+    const growKey = isRtl() ? "ArrowRight" : "ArrowLeft";
+    const shrinkKey = isRtl() ? "ArrowLeft" : "ArrowRight";
     const step =
-      event.key === "ArrowLeft"
+      event.key === growKey
         ? KEYBOARD_STEP
-        : event.key === "ArrowRight"
+        : event.key === shrinkKey
           ? -KEYBOARD_STEP
           : 0;
     if (!step) return;
@@ -117,7 +120,7 @@ export function BrowserSplitView({ children }: { children: ReactNode }) {
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label="Resize browser"
+            aria-label={t("Resize browser")}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(browserShare * 100)}

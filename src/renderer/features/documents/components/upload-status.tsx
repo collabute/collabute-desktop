@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { Button } from "@renderer/components/ui/button";
 import { dismissUpload, useDocumentUploads } from "../lib/use-documents";
 import { excludeDocument } from "../lib/document-state";
@@ -13,7 +14,9 @@ export function UploadStatus({ origin }: { origin?: "chat" | "hub" }) {
       {visible.map((item) => (
         <div key={item.id} className="flex items-start gap-3 text-xs">
           <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">{item.name}</p>
+            <p className="truncate font-medium" dir="auto">
+              {item.name}
+            </p>
             <p
               className={
                 item.status === "failed"
@@ -24,19 +27,19 @@ export function UploadStatus({ origin }: { origin?: "chat" | "hub" }) {
               {item.status === "failed"
                 ? item.error
                 : item.status === "ready"
-                  ? "Saved to Documents"
+                  ? t("Saved to Documents")
                   : item.status === "processing"
-                    ? "Processing document…"
+                    ? t("Processing document…")
                     : item.progress === null
-                      ? "Waiting to upload…"
-                      : `Uploading ${item.progress}%`}
+                      ? t("Waiting to upload…")
+                      : t("Uploading {percent}%", { percent: item.progress })}
             </p>
             {item.status === "uploading" && item.progress !== null && (
               <progress
                 className="mt-1 h-1 w-full accent-primary"
                 max={100}
                 value={item.progress}
-                aria-label={`Uploading ${item.name}`}
+                aria-label={t("Uploading {name}", { name: item.name })}
               />
             )}
           </div>
@@ -46,7 +49,7 @@ export function UploadStatus({ origin }: { origin?: "chat" | "hub" }) {
               size="xs"
               onClick={() => void retry(item.id)}
             >
-              Retry
+              {t("Retry")}
             </Button>
           )}
           {(item.status === "failed" || item.status === "ready") && (
@@ -60,8 +63,8 @@ export function UploadStatus({ origin }: { origin?: "chat" | "hub" }) {
               }}
             >
               {item.status === "failed" && origin === "chat"
-                ? "Send without this file"
-                : "Dismiss"}
+                ? t("Send without this file")
+                : t("Dismiss")}
             </Button>
           )}
         </div>

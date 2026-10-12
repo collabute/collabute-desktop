@@ -11,6 +11,7 @@ import {
 import { Button } from "@renderer/components/ui/button";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
+import { t } from "@renderer/lib/i18n";
 import {
   PRODUCT_ONBOARDING_TOUR_ID,
   PRODUCT_ONBOARDING_TOUR_TARGETS,
@@ -51,25 +52,28 @@ export function ProductOnboardingTour({
     () => [
       {
         target: PRODUCT_ONBOARDING_TOUR_TARGETS.connectIntegration,
-        title: "Connect your first workspace",
-        content:
-          "Start from Home. Use this to connect Linear or Slack, then come back here for meeting capture and chat.",
+        title: t("Connect your first workspace"),
+        content: t(
+          "Start from Home. Use this to connect Linear or Slack, then come back here for meeting capture and chat."
+        ),
         placement: "bottom",
         skipBeacon: true,
       },
       {
         target: PRODUCT_ONBOARDING_TOUR_TARGETS.captureMeeting,
-        title: "Capture or replay a meeting",
-        content:
-          "Use the record control for your first meeting. This step completes when capture starts or your first meeting is available to review.",
+        title: t("Capture or replay a meeting"),
+        content: t(
+          "Use the record control for your first meeting. This step completes when capture starts or your first meeting is available to review."
+        ),
         placement: "bottom-end",
         skipBeacon: true,
       },
       {
         target: PRODUCT_ONBOARDING_TOUR_TARGETS.askChat,
-        title: "Ask Collabute",
-        content:
-          "Ask a question about your meetings, schedule, or next actions. This step completes after your first chat message.",
+        title: t("Ask Collabute"),
+        content: t(
+          "Ask a question about your meetings, schedule, or next actions. This step completes after your first chat message."
+        ),
         placement: "top",
         skipBeacon: true,
       },
@@ -173,11 +177,11 @@ export function ProductOnboardingTour({
       stepIndex={stepIndex}
       steps={steps}
       locale={{
-        back: "Back",
-        close: "Close",
-        last: "Done",
-        next: "Next",
-        skip: "Skip",
+        back: t("Back"),
+        close: t("Close"),
+        last: t("Done"),
+        next: t("Next"),
+        skip: t("Skip"),
       }}
       tooltipComponent={ProductOnboardingTooltip}
       styles={{
@@ -223,7 +227,10 @@ function ProductOnboardingTooltip({
       <div className="border-b border-border/60 px-4 py-3">
         <div className="mb-2 flex items-center justify-between gap-3">
           <span className="rounded-md border border-border/70 bg-muted/55 px-2 py-1 text-caption font-medium text-muted-foreground">
-            Step {progress} of {size}
+            {t("Step {current} of {total}", {
+              current: progress,
+              total: size,
+            })}
           </span>
           <div className="flex items-center gap-1.5" aria-hidden="true">
             {Array.from({ length: size }).map((_, dotIndex) => (
@@ -257,12 +264,12 @@ function ProductOnboardingTooltip({
           <button
             {...skipProps}
             type="button"
-            className="mr-auto rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
+            className="me-auto rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/60"
           >
-            Skip
+            {t("Skip")}
           </button>
         ) : (
-          <span className="mr-auto" />
+          <span className="me-auto" />
         )}
         {index > 0 ? (
           <Button
@@ -272,7 +279,7 @@ function ProductOnboardingTooltip({
             size="sm"
             className="min-w-16"
           >
-            Back
+            {t("Back")}
           </Button>
         ) : null}
         <Button
@@ -282,7 +289,7 @@ function ProductOnboardingTooltip({
           size="sm"
           className="min-w-20 shadow-sm"
         >
-          {isLastStep ? "Done" : "Next"}
+          {isLastStep ? t("Done") : t("Next")}
         </Button>
       </div>
     </section>

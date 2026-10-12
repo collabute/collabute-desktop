@@ -17,6 +17,7 @@ import {
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { DICTATION_EVENTS } from "@renderer/lib/analytics/events";
+import { t } from "@renderer/lib/i18n";
 
 const ACTIVE_SPEECH_STATUSES = new Set<SpeechInputState["status"]>([
   "requesting-permission",
@@ -53,7 +54,12 @@ export function useSpeechDictation({
   const sessionStartedAtRef = useRef<number | null>(null);
 
   const speechState = useMemo<SpeechInputState>(() => {
-    if (voice.error && !voice.isListening && !voice.isStarting && !voice.isFinalizing) {
+    if (
+      voice.error &&
+      !voice.isListening &&
+      !voice.isStarting &&
+      !voice.isFinalizing
+    ) {
       return {
         status: "error",
         sessionId: null,
@@ -117,7 +123,12 @@ export function useSpeechDictation({
       if (!prev) return prev;
       return applySpeechInterim(prev, voice.transcript);
     });
-  }, [voice.isFinalizing, voice.isListening, voice.isStarting, voice.transcript]);
+  }, [
+    voice.isFinalizing,
+    voice.isListening,
+    voice.isStarting,
+    voice.transcript,
+  ]);
 
   useEffect(() => {
     if (!meetingRecordingActive) return;
@@ -267,16 +278,18 @@ export function useSpeechDictation({
       return speechState.error;
     }
     if (speechState.status === "connecting") {
-      return "Starting dictation...";
+      return t("Starting dictation...");
     }
     if (speechState.status === "listening") {
-      return "Listening. Press Esc to stop.";
+      return t("Listening. Press Esc to stop.");
     }
     if (speechState.status === "finalizing") {
-      return "Stopping dictation...";
+      return t("Stopping dictation...");
     }
     if (meetingRecordingActive) {
-      return "Speech input is unavailable while meeting recording is active.";
+      return t(
+        "Speech input is unavailable while meeting recording is active."
+      );
     }
     return null;
   }, [meetingRecordingActive, speechState.error, speechState.status]);
@@ -301,9 +314,9 @@ export function useSpeechDictation({
     showOverlay,
     isSpeechDisabled: !voice.isSupported || meetingRecordingActive,
     speechDisabledReason: !voice.isSupported
-      ? "Live AI voice input is not supported in this environment."
+      ? t("Live AI voice input is not supported in this environment.")
       : meetingRecordingActive
-        ? "Speech input is unavailable while meeting recording is active."
+        ? t("Speech input is unavailable while meeting recording is active.")
         : undefined,
     speechFeedback,
     onToggleSpeechInput: toggleSpeechInput,

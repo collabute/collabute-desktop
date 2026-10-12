@@ -8,6 +8,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { UserStepReason } from "@shared/types/browser";
 import { Button } from "@renderer/components/ui/button";
+import { t } from "@renderer/lib/i18n";
 
 const REASON_ICON: Record<UserStepReason, IconSvgElement> = {
   sign_in: Login01Icon,
@@ -46,13 +47,16 @@ export function BrowserUserStepBar({
         <HugeiconsIcon icon={REASON_ICON[reason]} size={16} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-small font-medium leading-snug text-foreground">
+        <p
+          dir="auto"
+          className="text-small font-medium leading-snug text-foreground"
+        >
           {message}
         </p>
         <p className="mt-0.5 text-meta leading-snug text-muted-foreground">
           {reason === "sign_in"
-            ? "Collabute picks up automatically once you're in."
-            : "Collabute continues when you press I'm done."}
+            ? t("Collabute picks up automatically once you're in.")
+            : t("Collabute continues when you press I'm done.")}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
@@ -62,10 +66,10 @@ export function BrowserUserStepBar({
           className="rounded-full px-2.5"
           onClick={onStop}
         >
-          Stop
+          {t("Stop")}
         </Button>
         <Button size="sm" className="rounded-full px-3" onClick={onDone}>
-          I&apos;m done
+          {t("I'm done")}
         </Button>
       </div>
     </div>

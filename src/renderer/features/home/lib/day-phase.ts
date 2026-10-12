@@ -1,3 +1,5 @@
+import { t } from "@renderer/lib/i18n";
+
 export type DayPhase = "dawn" | "morning" | "afternoon" | "evening" | "night";
 
 /** Hour each phase starts, in local time. Night wraps past midnight. */
@@ -35,8 +37,8 @@ export function msUntilNextDayPhase(date: Date): number {
 
 export function getGreeting(date: Date): string {
   const hour = date.getHours();
-  if (hour < 5) return "Working late";
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+  if (hour < 5) return t("Working late");
+  if (hour < 12) return t("Good morning");
+  if (hour < 17) return t("Good afternoon");
+  return t("Good evening");
 }

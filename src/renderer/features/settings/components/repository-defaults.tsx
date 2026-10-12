@@ -4,7 +4,10 @@ import type {
   RepoBinding,
   UpsertRepoBindingInput,
 } from "@shared/types";
-import { isCodingAgentProvider, isRepoFullName } from "@shared/lib/implementation";
+import {
+  isCodingAgentProvider,
+  isRepoFullName,
+} from "@shared/lib/implementation";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import {
@@ -19,13 +22,17 @@ import {
   useGithubRepos,
 } from "@renderer/features/implementations/hooks/use-implementation-queries";
 import { useCodingAgentStatus } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
-import { useJiraProjects, useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
+import {
+  useJiraProjects,
+  useJiraStatus,
+} from "@renderer/features/integrations/hooks/use-jira-queries";
 import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
 import {
   useLinearStatus,
   useLinearTeams,
 } from "@renderer/features/tasks/hooks/use-external-task-queries";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
+import { t } from "@renderer/lib/i18n";
 import {
   useCreateRepoBinding,
   useDeleteRepoBinding,
@@ -60,7 +67,7 @@ const emptyDraft: Draft = {
 function providerLabel(provider: CodingAgentProvider | null): string {
   if (provider === "tembo") return "Tembo";
   if (provider === "cursor") return "Cursor";
-  return "No preference";
+  return t("No preference");
 }
 
 function draftFromBinding(binding: RepoBinding): Draft {
@@ -86,8 +93,10 @@ function draftToInput(draft: Draft): UpsertRepoBindingInput {
     repoFullName: draft.repoFullName.trim(),
     baseBranch: draft.baseBranch.trim(),
     preferredProvider: draft.preferredProvider,
-    linearTeamId: draft.scope === "linear" ? draft.linearTeamId.trim() || null : null,
-    jiraProjectId: draft.scope === "jira" ? draft.jiraProjectId.trim() || null : null,
+    linearTeamId:
+      draft.scope === "linear" ? draft.linearTeamId.trim() || null : null,
+    jiraProjectId:
+      draft.scope === "jira" ? draft.jiraProjectId.trim() || null : null,
     folderId: draft.scope === "folder" ? draft.folderId : null,
   };
 }
@@ -102,15 +111,15 @@ function BindingScopeLabel({
   jiraLabel: string | null;
 }) {
   if (binding.linearTeamId) {
-    return <>{linearLabel ?? "Linear team"}</>;
+    return <>{linearLabel ?? t("Linear team")}</>;
   }
   if (binding.jiraProjectId) {
-    return <>{jiraLabel ?? "Jira project"}</>;
+    return <>{jiraLabel ?? t("Jira project")}</>;
   }
   if (binding.folderId) {
-    return <>Folder</>;
+    return <>{t("Folder")}</>;
   }
-  return <>Organization</>;
+  return <>{t("Organization")}</>;
 }
 
 export function RepositoryDefaultsSettings({
@@ -146,7 +155,7 @@ export function RepositoryDefaultsSettings({
   };
   const agentOptionLabel = (provider: CodingAgentProvider): string =>
     agentDisconnected(provider)
-      ? `${providerLabel(provider)} (not connected)`
+      ? t("{provider} (not connected)", { provider: providerLabel(provider) })
       : providerLabel(provider);
 
   const linearOptions = useMemo(
@@ -198,16 +207,16 @@ export function RepositoryDefaultsSettings({
   const formBusy = createBinding.isPending || updateBinding.isPending;
   const scopeOptions = useMemo(() => {
     const options: { value: ScopeChoice; label: string }[] = [
-      { value: "organization", label: "Organization" },
+      { value: "organization", label: t("Organization") },
     ];
     if (linearConnected || draft?.scope === "linear") {
-      options.push({ value: "linear", label: "Linear team" });
+      options.push({ value: "linear", label: t("Linear team") });
     }
     if (jiraConnected || draft?.scope === "jira") {
-      options.push({ value: "jira", label: "Jira project" });
+      options.push({ value: "jira", label: t("Jira project") });
     }
     if (draft?.folderId) {
-      options.push({ value: "folder", label: "Folder" });
+      options.push({ value: "folder", label: t("Folder") });
     }
     return options;
   }, [draft?.folderId, draft?.scope, jiraConnected, linearConnected]);
@@ -248,19 +257,19 @@ export function RepositoryDefaultsSettings({
   const saveDraft = async () => {
     if (!draft) return;
     if (!isRepoFullName(draft.repoFullName)) {
-      setFormError("Use owner/name.");
+      setFormError(t("Use owner/name."));
       return;
     }
     if (!draft.baseBranch.trim()) {
-      setFormError("Choose a branch.");
+      setFormError(t("Choose a branch."));
       return;
     }
     if (draft.scope === "linear" && !draft.linearTeamId.trim()) {
-      setFormError("Choose a Linear team.");
+      setFormError(t("Choose a Linear team."));
       return;
     }
     if (draft.scope === "jira" && !draft.jiraProjectId.trim()) {
-      setFormError("Choose a Jira project.");
+      setFormError(t("Choose a Jira project."));
       return;
     }
 
@@ -296,25 +305,22 @@ export function RepositoryDefaultsSettings({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <label className="text-xs font-medium text-muted-foreground">
-          Repository defaults
+          {t("Repository defaults")}
         </label>
         {canConfigure && !draft ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={openCreate}
-          >
-            Add
+          <Button type="button" variant="ghost" size="xs" onClick={openCreate}>
+            {t("Add")}
           </Button>
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground">
-        Prefill Implement with a repo, branch, and Cursor or Tembo.
+        {t("Prefill Implement with a repo, branch, and Cursor or Tembo.")}
       </p>
 
       {bindingsQuery.isLoading ? (
-        <p className="text-xs text-muted-foreground">Loading defaults…</p>
+        <p className="text-xs text-muted-foreground">
+          {t("Loading defaults…")}
+        </p>
       ) : bindingsQuery.isError ? (
         <div className="flex items-center gap-2 text-xs text-destructive">
           <span>{cleanIpcErrorMessage(bindingsQuery.error)}</span>
@@ -323,11 +329,11 @@ export function RepositoryDefaultsSettings({
             onClick={() => void bindingsQuery.refetch()}
             className="underline hover:no-underline"
           >
-            Retry
+            {t("Retry")}
           </button>
         </div>
       ) : bindings.length === 0 && !draft ? (
-        <p className="text-xs text-muted-foreground">No defaults yet.</p>
+        <p className="text-xs text-muted-foreground">{t("No defaults yet.")}</p>
       ) : (
         <ul className="space-y-1">
           {bindings.map((binding) => (
@@ -347,12 +353,12 @@ export function RepositoryDefaultsSettings({
                     binding={binding}
                     linearLabel={
                       binding.linearTeamId
-                        ? linearNameById.get(binding.linearTeamId) ?? null
+                        ? (linearNameById.get(binding.linearTeamId) ?? null)
                         : null
                     }
                     jiraLabel={
                       binding.jiraProjectId
-                        ? jiraNameById.get(binding.jiraProjectId) ?? null
+                        ? (jiraNameById.get(binding.jiraProjectId) ?? null)
                         : null
                     }
                   />
@@ -360,8 +366,12 @@ export function RepositoryDefaultsSettings({
                 {binding.preferredProvider &&
                 agentDisconnected(binding.preferredProvider) ? (
                   <p className="text-xs text-warning">
-                    {providerLabel(binding.preferredProvider)} isn't connected,
-                    so Implement won't use it here.
+                    {t(
+                      "{provider} isn't connected, so Implement won't use it here.",
+                      {
+                        provider: providerLabel(binding.preferredProvider),
+                      }
+                    )}
                   </p>
                 ) : null}
               </div>
@@ -369,7 +379,7 @@ export function RepositoryDefaultsSettings({
                 confirmDeleteId === binding.id ? (
                   <div className="flex shrink-0 items-center gap-1">
                     <span className="text-xs text-muted-foreground">
-                      Delete this default?
+                      {t("Delete this default?")}
                     </span>
                     <Button
                       type="button"
@@ -378,7 +388,7 @@ export function RepositoryDefaultsSettings({
                       onClick={() => setConfirmDeleteId(null)}
                       disabled={busyId === binding.id}
                     >
-                      Cancel
+                      {t("Cancel")}
                     </Button>
                     <Button
                       type="button"
@@ -388,7 +398,7 @@ export function RepositoryDefaultsSettings({
                       onClick={() => void removeBinding(binding.id)}
                       disabled={busyId === binding.id}
                     >
-                      {busyId === binding.id ? "Deleting…" : "Delete"}
+                      {busyId === binding.id ? t("Deleting…") : t("Delete")}
                     </Button>
                   </div>
                 ) : (
@@ -400,7 +410,7 @@ export function RepositoryDefaultsSettings({
                       onClick={() => openEdit(binding)}
                       disabled={formBusy}
                     >
-                      Edit
+                      {t("Edit")}
                     </Button>
                     <Button
                       type="button"
@@ -409,7 +419,7 @@ export function RepositoryDefaultsSettings({
                       onClick={() => setConfirmDeleteId(binding.id)}
                       disabled={busyId === binding.id}
                     >
-                      Delete
+                      {t("Delete")}
                     </Button>
                   </div>
                 )
@@ -429,7 +439,9 @@ export function RepositoryDefaultsSettings({
             <SelectTrigger className="w-full">
               <SelectValue
                 placeholder={
-                  reposQuery.isLoading ? "Loading repositories…" : "Repository"
+                  reposQuery.isLoading
+                    ? t("Loading repositories…")
+                    : t("Repository")
                 }
               />
             </SelectTrigger>
@@ -450,7 +462,7 @@ export function RepositoryDefaultsSettings({
           {reposQuery.isError ? (
             <div className="flex items-center gap-2 text-xs text-destructive">
               <span>
-                Couldn't load repositories.{" "}
+                {t("Couldn't load repositories.")}{" "}
                 {cleanIpcErrorMessage(reposQuery.error)}
               </span>
               <button
@@ -458,13 +470,14 @@ export function RepositoryDefaultsSettings({
                 onClick={() => void reposQuery.refetch()}
                 className="underline hover:no-underline"
               >
-                Retry
+                {t("Retry")}
               </button>
             </div>
           ) : !reposQuery.isLoading && repoOptions.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              No repositories found. Give the Collabute GitHub App access to a
-              repository first.
+              {t(
+                "No repositories found. Give the Collabute GitHub App access to a repository first."
+              )}
             </p>
           ) : null}
 
@@ -478,7 +491,7 @@ export function RepositoryDefaultsSettings({
               }
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Branch" />
+                <SelectValue placeholder={t("Branch")} />
               </SelectTrigger>
               <SelectContent>
                 {branchOptions.map((name) => (
@@ -490,7 +503,7 @@ export function RepositoryDefaultsSettings({
             </Select>
           ) : (
             <Input
-              aria-label="Branch"
+              aria-label={t("Branch")}
               value={draft.baseBranch}
               onChange={(event) =>
                 setDraft((current) =>
@@ -499,7 +512,9 @@ export function RepositoryDefaultsSettings({
                     : current
                 )
               }
-              placeholder={branchesQuery.isLoading ? "Loading branches…" : "Branch"}
+              placeholder={
+                branchesQuery.isLoading ? t("Loading branches…") : t("Branch")
+              }
               className="h-8 text-xs"
             />
           )}
@@ -520,11 +535,15 @@ export function RepositoryDefaultsSettings({
             }
           >
             <SelectTrigger className="w-full">
-              <SelectValue placeholder="Provider" />
+              <SelectValue placeholder={t("Provider")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE_PROVIDER}>No preference</SelectItem>
-              <SelectItem value="cursor">{agentOptionLabel("cursor")}</SelectItem>
+              <SelectItem value={NONE_PROVIDER}>
+                {t("No preference")}
+              </SelectItem>
+              <SelectItem value="cursor">
+                {agentOptionLabel("cursor")}
+              </SelectItem>
               <SelectItem value="tembo">{agentOptionLabel("tembo")}</SelectItem>
             </SelectContent>
           </Select>
@@ -548,7 +567,7 @@ export function RepositoryDefaultsSettings({
             }
           >
             <SelectTrigger className="w-full">
-              <SelectValue placeholder="Scope" />
+              <SelectValue placeholder={t("Scope")} />
             </SelectTrigger>
             <SelectContent>
               {scopeOptions.map((option) => (
@@ -569,7 +588,7 @@ export function RepositoryDefaultsSettings({
               }
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Linear team" />
+                <SelectValue placeholder={t("Linear team")} />
               </SelectTrigger>
               <SelectContent>
                 {linearOptions.map((option) => (
@@ -591,7 +610,7 @@ export function RepositoryDefaultsSettings({
               }
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Jira project" />
+                <SelectValue placeholder={t("Jira project")} />
               </SelectTrigger>
               <SelectContent>
                 {(jiraProjects.data ?? []).map((project) => (
@@ -611,7 +630,7 @@ export function RepositoryDefaultsSettings({
               onClick={cancelForm}
               disabled={formBusy}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               type="button"
@@ -620,7 +639,7 @@ export function RepositoryDefaultsSettings({
               onClick={() => void saveDraft()}
               disabled={formBusy}
             >
-              {editingId ? "Save" : "Add default"}
+              {editingId ? t("Save") : t("Add default")}
             </Button>
           </div>
         </div>

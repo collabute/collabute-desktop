@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { forwardRef } from "react";
 import { cn } from "@renderer/lib/utils";
 
@@ -50,7 +51,7 @@ export const IntegrationSettingsIconButton = forwardRef<
   HTMLButtonElement,
   IntegrationSettingsIconButtonProps
 >(function IntegrationSettingsIconButton(
-  { onClick, className, "aria-label": ariaLabel = "Integration settings" },
+  { onClick, className, "aria-label": ariaLabel = t("Integration settings") },
   ref
 ) {
   return (

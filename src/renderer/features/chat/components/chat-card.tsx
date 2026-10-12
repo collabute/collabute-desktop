@@ -16,6 +16,7 @@ import {
   integrationLogoSrc,
   integrationLogoTile,
 } from "@renderer/features/chat/components/integration-logos";
+import { t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 
 export type ChatCardState =
@@ -161,13 +162,13 @@ export const CHAT_STATE_PILL: Record<
   ChatCardState,
   { tone: ChatStatusTone; label: string } | null
 > = {
-  preparing: { tone: "neutral", label: "Preparing" },
-  pending: { tone: "pending", label: "Needs approval" },
-  running: { tone: "running", label: "Working" },
-  done: { tone: "success", label: "Done" },
-  failed: { tone: "danger", label: "Failed" },
-  cancelled: { tone: "neutral", label: "Cancelled" },
-  expired: { tone: "warning", label: "Expired" },
+  preparing: { tone: "neutral", label: t("Preparing") },
+  pending: { tone: "pending", label: t("Needs approval") },
+  running: { tone: "running", label: t("Working") },
+  done: { tone: "success", label: t("Done") },
+  failed: { tone: "danger", label: t("Failed") },
+  cancelled: { tone: "neutral", label: t("Cancelled") },
+  expired: { tone: "warning", label: t("Expired") },
   idle: null,
 };
 
@@ -315,7 +316,7 @@ export function ChatCardFooter({
       )}
     >
       {hint ? <div className="min-w-0">{hint}</div> : null}
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
         {children}
       </div>
     </footer>
@@ -331,7 +332,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 }
 
 export function ConfirmHotkeyHint({
-  approveLabel = "to approve",
+  approveLabel = t("to approve"),
 }: {
   approveLabel?: string;
 }) {
@@ -343,7 +344,7 @@ export function ConfirmHotkeyHint({
         ·
       </span>
       <Kbd>esc</Kbd>
-      <span>to cancel</span>
+      <span>{t("to cancel")}</span>
     </span>
   );
 }
@@ -504,7 +505,7 @@ export const chatTextareaClass = cn(
 );
 
 export function ChatCardSkeleton({
-  label = "Preparing",
+  label = t("Preparing"),
   verb,
   logo,
 }: {

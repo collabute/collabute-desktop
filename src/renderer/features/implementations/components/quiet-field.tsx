@@ -1,4 +1,11 @@
-import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
+import { t } from "@renderer/lib/i18n";
+import {
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { CaretDownIcon } from "@renderer/lib/hugeicons";
 import { Input } from "@renderer/components/ui/input";
 import {
@@ -63,7 +70,7 @@ export function QuietSelect({
         {selected?.label ??
           (value || (
             <span className="text-muted-foreground">
-              {placeholder ?? "Choose"}
+              {placeholder ?? t("Choose")}
             </span>
           ))}
       </SelectTrigger>
@@ -99,7 +106,7 @@ export function QuietSearchSelect({
   searchPlaceholder,
   emptyMessage,
   loading = false,
-  loadingMessage = "Loading…",
+  loadingMessage = t("Loading…"),
   errorMessage,
   onRetry,
   "aria-label": ariaLabel,
@@ -127,7 +134,8 @@ export function QuietSearchSelect({
 
   const filtered = deferredQuery
     ? options.filter((option) => {
-        const haystack = `${option.label} ${option.value} ${option.hint ?? ""}`.toLowerCase();
+        const haystack =
+          `${option.label} ${option.value} ${option.hint ?? ""}`.toLowerCase();
         return haystack.includes(deferredQuery);
       })
     : options;
@@ -152,8 +160,8 @@ export function QuietSearchSelect({
     : loading
       ? loadingMessage
       : deferredQuery
-        ? "No matches."
-        : (emptyMessage ?? "Nothing to choose.");
+        ? t("No matches.")
+        : (emptyMessage ?? t("Nothing to choose."));
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -166,7 +174,7 @@ export function QuietSearchSelect({
           disabled={disabled}
           className={cn(
             quietControlClassName,
-            "inline-flex w-44 items-center justify-between gap-1 text-left disabled:cursor-not-allowed disabled:opacity-50",
+            "inline-flex w-44 items-center justify-between gap-1 text-start disabled:cursor-not-allowed disabled:opacity-50",
             className
           )}
         >
@@ -176,7 +184,8 @@ export function QuietSearchSelect({
               selected ? "text-foreground" : "text-muted-foreground"
             )}
           >
-            {selected?.label ?? (loading ? loadingMessage : (placeholder ?? "Choose"))}
+            {selected?.label ??
+              (loading ? loadingMessage : (placeholder ?? t("Choose")))}
           </span>
           <CaretDownIcon
             className="h-3 w-3 shrink-0 text-muted-foreground"
@@ -195,7 +204,7 @@ export function QuietSearchSelect({
             ref={inputRef}
             value={searchQuery}
             onValueChange={setSearchQuery}
-            placeholder={searchPlaceholder ?? "Search…"}
+            placeholder={searchPlaceholder ?? t("Search…")}
             className="h-9 py-2 text-meta"
           />
           <CommandList className="min-h-0 max-h-56 p-1">
@@ -214,7 +223,7 @@ export function QuietSearchSelect({
                     }}
                     className="mt-1 block w-full text-meta font-medium text-foreground underline-offset-2 hover:underline"
                   >
-                    Retry
+                    {t("Retry")}
                   </button>
                 ) : null}
               </CommandEmpty>

@@ -22,7 +22,7 @@ export function RoutineCard({
       <button
         type="button"
         onClick={() => onSelect(routine)}
-        className="group flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-card text-left transition-colors duration-[var(--motion-fast)] hover:border-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="group flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-card text-start transition-colors duration-[var(--motion-fast)] hover:border-foreground/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <div className="relative aspect-[16/10] overflow-hidden bg-muted/40">
           <img
@@ -30,7 +30,7 @@ export function RoutineCard({
             alt=""
             className="h-full w-full object-cover transition-transform duration-500 ease-[var(--ease-settle)] group-hover:scale-[1.035]"
           />
-          <span className="absolute left-3 top-3 inline-flex h-5 items-center rounded-full bg-black/45 px-2 text-micro font-medium uppercase tracking-[0.08em] text-white/85 backdrop-blur-md">
+          <span className="absolute start-3 top-3 inline-flex h-5 items-center rounded-full bg-black/45 px-2 text-micro font-medium uppercase tracking-[0.08em] text-white/85 backdrop-blur-md">
             {ROUTINE_SCOPE_LABEL[routine.scope]}
           </span>
         </div>
@@ -51,7 +51,7 @@ export function RoutineCard({
       type="button"
       onClick={() => onSelect(routine)}
       className={cn(
-        "group flex w-full items-center gap-3.5 border-b border-border px-4 py-3 text-left last:border-b-0",
+        "group flex w-full items-center gap-3.5 border-b border-border px-4 py-3 text-start last:border-b-0",
         "transition-colors duration-[var(--motion-fast)] hover:bg-foreground/[0.025]",
         "focus-visible:bg-foreground/[0.04] focus-visible:outline-none"
       )}

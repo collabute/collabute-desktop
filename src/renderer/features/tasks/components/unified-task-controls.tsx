@@ -22,21 +22,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@renderer/components/ui/select";
+import { t } from "@renderer/lib/i18n";
 import type { FilterOption, TaskSortOption } from "./tasks-listing";
 
 /* ─── Constants ─────────────────────────────────────────── */
 
 const SORT_OPTIONS: { value: TaskSortOption; label: string }[] = [
-  { value: "newest", label: "Newest" },
-  { value: "oldest", label: "Oldest" },
+  { value: "newest", label: t("Newest") },
+  { value: "oldest", label: t("Oldest") },
 ];
 
 const PRIORITY_OPTIONS: { value: NormalizedTaskPriority; label: string }[] = [
-  { value: "URGENT", label: "Urgent" },
-  { value: "HIGH", label: "High" },
-  { value: "MEDIUM", label: "Medium" },
-  { value: "LOW", label: "Low" },
-  { value: "NONE", label: "None" },
+  { value: "URGENT", label: t("Urgent") },
+  { value: "HIGH", label: t("High") },
+  { value: "MEDIUM", label: t("Medium") },
+  { value: "LOW", label: t("Low") },
+  { value: "NONE", label: t("None") },
 ];
 
 /* ─── Unified filters interface ─────────────────────────── */
@@ -118,10 +119,10 @@ export function UnifiedTaskControls({
         type="button"
         onClick={onTodayToggle}
         className={chipClassName(todayOnly ? "active" : "idle")}
-        aria-label="Filter tasks created today"
+        aria-label={t("Filter tasks created today")}
         aria-pressed={todayOnly}
       >
-        Today
+        {t("Today")}
       </button>
 
       <Select
@@ -129,14 +130,14 @@ export function UnifiedTaskControls({
         onValueChange={(value) => onSortChange(value as TaskSortOption)}
       >
         <SelectTrigger
-          aria-label="Sort"
+          aria-label={t("Sort")}
           className={chipClassName(
             "idle",
-            "w-auto justify-start gap-1.5 bg-transparent py-0 pr-2.5 text-foreground"
+            "w-auto justify-start gap-1.5 bg-transparent py-0 pe-2.5 text-foreground"
           )}
         >
-          <span className="text-muted-foreground">Sort</span>
-          <SelectValue placeholder="Newest" />
+          <span className="text-muted-foreground">{t("Sort")}</span>
+          <SelectValue placeholder={t("Newest")} />
         </SelectTrigger>
         <SelectContent align="start">
           {SORT_OPTIONS.map((option) => (
@@ -151,20 +152,20 @@ export function UnifiedTaskControls({
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label="Filters"
+            aria-label={t("Filters")}
             className={chipClassName(
               activeFilterCount > 0 ? "engaged" : "idle"
             )}
           >
             <HugeiconsIcon icon={SlidersHorizontalIcon} size={13} />
-            Filters
+            {t("Filters")}
             {activeFilterCount > 0 && <ChipCount count={activeFilterCount} />}
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[340px] p-3.5">
           <div className="space-y-4">
             <section>
-              <p className="text-eyebrow mb-1.5">Priority</p>
+              <p className="text-eyebrow mb-1.5">{t("Priority")}</p>
               <div className="space-y-0.5">
                 {PRIORITY_OPTIONS.map((priority) => (
                   <FilterCheckboxRow
@@ -187,11 +188,11 @@ export function UnifiedTaskControls({
             </section>
 
             <section>
-              <p className="text-eyebrow mb-1.5">Assignee</p>
+              <p className="text-eyebrow mb-1.5">{t("Assignee")}</p>
               <div className="max-h-40 space-y-0.5 overflow-y-auto">
                 {assigneeOptions.length === 0 ? (
                   <p className="px-2 py-1 text-xs text-muted-foreground">
-                    No assignees yet
+                    {t("No assignees yet")}
                   </p>
                 ) : (
                   assigneeOptions.map((assignee) => (
@@ -222,10 +223,10 @@ export function UnifiedTaskControls({
       <ToolbarSearchField
         value={search}
         onChange={onSearchChange}
-        placeholder="Search tasks"
-        ariaLabel="Search tasks"
+        placeholder={t("Search tasks")}
+        ariaLabel={t("Search tasks")}
         inputRef={searchInputRef}
-        className="ml-auto w-full sm:w-[240px]"
+        className="ms-auto w-full sm:w-[240px]"
       />
     </div>
   );

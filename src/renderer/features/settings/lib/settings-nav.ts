@@ -10,6 +10,7 @@ import {
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import type { SettingsTabId } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 
 export interface SettingsSubTab {
   id: SettingsTabId;
@@ -45,65 +46,75 @@ export interface SettingsNavGroup {
 
 export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
   {
-    label: "Personal",
+    label: t("Personal"),
     items: [
       {
-        label: "Profile",
-        headline: { title: "Profile.", turn: "Make it yours." },
+        label: t("Profile"),
+        headline: { title: t("Profile."), turn: t("Make it yours.") },
         icon: User02Icon,
-        tabs: [{ id: "profile", label: "Profile" }],
+        tabs: [{ id: "profile", label: t("Profile") }],
       },
       {
-        label: "Notifications",
-        headline: { title: "Notifications.", turn: "Only what matters." },
+        label: t("Notifications"),
+        headline: { title: t("Notifications."), turn: t("Only what matters.") },
         icon: Notification01Icon,
-        tabs: [{ id: "notifications", label: "Notifications" }],
+        tabs: [{ id: "notifications", label: t("Notifications") }],
       },
       {
-        label: "Dictation",
-        headline: { title: "Dictation.", turn: "Talk, don’t type." },
+        label: t("Dictation"),
+        headline: { title: t("Dictation."), turn: t("Talk, don’t type.") },
         icon: Mic02Icon,
-        tabs: [{ id: "dictation", label: "Dictation" }],
+        tabs: [{ id: "dictation", label: t("Dictation") }],
       },
       {
-        label: "AI Behavior",
-        headline: { title: "AI behavior.", turn: "How Collabute works with you." },
+        label: t("AI Behavior"),
+        headline: {
+          title: t("AI behavior."),
+          turn: t("How Collabute works with you."),
+        },
         icon: SparklesIcon,
         tabs: [
-          { id: "ai-behavior", label: "Assistant" },
-          { id: "communication-agent", label: "Sidekick" },
+          { id: "ai-behavior", label: t("Assistant") },
+          { id: "communication-agent", label: t("Sidekick") },
         ],
       },
     ],
   },
   {
-    label: "Workspace",
+    label: t("Workspace"),
     items: [
       {
-        label: "Connectors",
-        headline: { title: "Connectors.", turn: "Bring your tools along." },
+        label: t("Connectors"),
+        headline: {
+          title: t("Connectors."),
+          turn: t("Bring your tools along."),
+        },
         icon: Plug01Icon,
         tabs: [
-          { id: "integrations", label: "Apps" },
+          { id: "integrations", label: t("Apps") },
           { id: "mcp", label: "MCP" },
         ],
       },
       {
-        label: "Team",
-        headline: { title: "Team.", turn: "Who’s in the room." },
+        label: t("Team"),
+        headline: { title: t("Team."), turn: t("Who’s in the room.") },
         icon: UserGroupIcon,
         tabs: [
-          { id: "team", label: "Members" },
-          { id: "organization", label: "Organization", requiresOrgView: true },
+          { id: "team", label: t("Members") },
+          {
+            id: "organization",
+            label: t("Organization"),
+            requiresOrgView: true,
+          },
         ],
       },
       {
-        label: "Billing",
-        headline: { title: "Billing.", turn: "Plans and seats." },
+        label: t("Billing"),
+        headline: { title: t("Billing."), turn: t("Plans and seats.") },
         icon: CreditCardIcon,
         tabs: [
-          { id: "billing", label: "Plan" },
-          { id: "refer", label: "Refer & earn" },
+          { id: "billing", label: t("Plan") },
+          { id: "refer", label: t("Refer & earn") },
         ],
       },
     ],
@@ -112,12 +123,12 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
 
 /** Pinned to the bottom of the settings sidebar, above the version line. */
 export const SETTINGS_HELP_ITEM: SettingsNavItem = {
-  label: "Help",
-  headline: { title: "Help.", turn: "We’re listening." },
+  label: t("Help"),
+  headline: { title: t("Help."), turn: t("We’re listening.") },
   icon: CustomerSupportIcon,
   tabs: [
-    { id: "support", label: "New request" },
-    { id: "support-requests", label: "My requests" },
+    { id: "support", label: t("New request") },
+    { id: "support-requests", label: t("My requests") },
   ],
 };
 
@@ -126,7 +137,7 @@ export const SETTINGS_ABOUT_TAB: SettingsTabId = "about";
 
 export const SETTINGS_ABOUT_HEADLINE: SettingsHeadlineCopy = {
   title: "Collabute.",
-  turn: "What’s running.",
+  turn: t("What’s running."),
 };
 
 const ALL_NAV_ITEMS: readonly SettingsNavItem[] = [
@@ -137,7 +148,9 @@ const ALL_NAV_ITEMS: readonly SettingsNavItem[] = [
 export function getSettingsNavItem(
   tab: SettingsTabId
 ): SettingsNavItem | undefined {
-  return ALL_NAV_ITEMS.find((item) => item.tabs.some((t) => t.id === tab));
+  return ALL_NAV_ITEMS.find((item) =>
+    item.tabs.some((entry) => entry.id === tab)
+  );
 }
 
 export function getVisibleSettingsTabs(

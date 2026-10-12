@@ -1,11 +1,18 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Calendar01Icon, CheckmarkCircle01Icon, Clock01Icon, SparklesIcon, Ticket01Icon } from "@hugeicons/core-free-icons";
+import {
+  Calendar01Icon,
+  CheckmarkCircle01Icon,
+  Clock01Icon,
+  SparklesIcon,
+  Ticket01Icon,
+} from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import { Card, CardContent } from "@renderer/components/ui/card";
 import { CommandInput } from "@renderer/features/home/components/command-input";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import { RecordingIndicator } from "@renderer/features/home/components/recording-indicator";
 import type { AuthUser, RecordingState } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 
 interface InsightCard {
   id: string;
@@ -51,64 +58,74 @@ const DEFAULT_INSIGHTS: InsightCard[] = [
   {
     id: "1",
     icon: "clock",
-    title: "Sprint Planning in 30 minutes",
-    description: "4 action items from last sprint need review",
+    title: t("Sprint Planning in 30 minutes"),
+    description: t("4 action items from last sprint need review"),
   },
   {
     id: "2",
     icon: "ticket",
-    title: "3 high-priority tickets need approval",
-    description: "Recommended by AI from yesterday's standup",
+    title: t("3 high-priority tickets need approval"),
+    description: t("Recommended by AI from yesterday's standup"),
   },
   {
     id: "3",
     icon: "check",
-    title: "2 decisions made by CTO require context",
-    description: "Related to API architecture changes",
+    title: t("2 decisions made by CTO require context"),
+    description: t("Related to API architecture changes"),
   },
 ];
 
 const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
-  { id: "prep", label: "Prep me for meeting", variant: "primary" },
-  { id: "tickets", label: "Show tickets", variant: "secondary" },
-  { id: "decisions", label: "View decisions", variant: "secondary" },
+  { id: "prep", label: t("Prep me for meeting"), variant: "primary" },
+  { id: "tickets", label: t("Show tickets"), variant: "secondary" },
+  { id: "decisions", label: t("View decisions"), variant: "secondary" },
 ];
 
 const DEFAULT_INFO_CARDS: InfoCard[] = [
   {
     id: "meeting",
     type: "meeting",
-    title: "NEXT MEETING",
-    subtitle: "Backend APIs",
-    detail: "Starting in 30 minutes",
-    action: "Prep ready",
+    title: t("Next meeting"),
+    subtitle: t("Backend APIs"),
+    detail: t("Starting in 30 minutes"),
+    action: t("Prep ready"),
   },
   {
     id: "approvals",
     type: "approvals",
-    title: "PENDING APPROVALS",
-    subtitle: "2 tickets",
-    detail: "AI-recommended from meetings",
-    action: "Review now",
+    title: t("Pending approvals"),
+    subtitle: t("2 tickets"),
+    detail: t("AI-recommended from meetings"),
+    action: t("Review now"),
   },
   {
     id: "decisions",
     type: "decisions",
-    title: "TEAM DECISIONS",
-    subtitle: "3 new decisions",
-    detail: "By CTO, requires context",
-    action: "View context",
+    title: t("Team decisions"),
+    subtitle: t("3 new decisions"),
+    detail: t("By CTO, requires context"),
+    action: t("View context"),
   },
 ];
 
 function getInsightIcon(type: InsightCard["icon"]) {
   switch (type) {
     case "clock":
-      return <HugeiconsIcon icon={Clock01Icon} weight="fill" className="w-5 h-5" />;
+      return (
+        <HugeiconsIcon icon={Clock01Icon} weight="fill" className="w-5 h-5" />
+      );
     case "ticket":
-      return <HugeiconsIcon icon={Ticket01Icon} weight="fill" className="w-5 h-5" />;
+      return (
+        <HugeiconsIcon icon={Ticket01Icon} weight="fill" className="w-5 h-5" />
+      );
     case "check":
-      return <HugeiconsIcon icon={CheckmarkCircle01Icon} weight="fill" className="w-5 h-5" />;
+      return (
+        <HugeiconsIcon
+          icon={CheckmarkCircle01Icon}
+          weight="fill"
+          className="w-5 h-5"
+        />
+      );
   }
 }
 
@@ -116,15 +133,27 @@ function getInfoCardIcon(type: InfoCard["type"]) {
   switch (type) {
     case "meeting":
       return (
-        <HugeiconsIcon icon={Calendar01Icon} weight="fill" className="w-4 h-4 text-muted-foreground" />
+        <HugeiconsIcon
+          icon={Calendar01Icon}
+          weight="fill"
+          className="w-4 h-4 text-muted-foreground"
+        />
       );
     case "approvals":
       return (
-        <HugeiconsIcon icon={Ticket01Icon} weight="fill" className="w-4 h-4 text-muted-foreground" />
+        <HugeiconsIcon
+          icon={Ticket01Icon}
+          weight="fill"
+          className="w-4 h-4 text-muted-foreground"
+        />
       );
     case "decisions":
       return (
-        <HugeiconsIcon icon={CheckmarkCircle01Icon} weight="fill" className="w-4 h-4 text-muted-foreground" />
+        <HugeiconsIcon
+          icon={CheckmarkCircle01Icon}
+          weight="fill"
+          className="w-4 h-4 text-muted-foreground"
+        />
       );
   }
 }
@@ -137,8 +166,8 @@ export function HomeView({
   onStopRecording,
   onQuickAction,
 }: HomeViewProps) {
-  const firstName = user?.name?.split(" ")[0] || "there";
-  const greeting = getTimeBasedGreeting();
+  const firstName = user?.name?.split(" ")[0] || t("there");
+  const greeting = getTimeBasedGreeting(firstName);
 
   const handleQuickAction = (action: QuickAction) => {
     if (onQuickAction) {
@@ -154,11 +183,12 @@ export function HomeView({
           {/* Greeting */}
           <div className="text-center py-8">
             <h1 className="text-3xl font-semibold text-foreground">
-              {greeting}, {firstName}
+              {greeting}
             </h1>
             <p className="text-muted-foreground mt-2">
-              I've analyzed your schedule and context. Here's what needs your
-              attention:
+              {t(
+                "I’ve analyzed your schedule and context. Here’s what needs your attention:"
+              )}
             </p>
           </div>
 
@@ -196,7 +226,11 @@ export function HomeView({
                 className="gap-2"
               >
                 {action.variant === "primary" && (
-                  <HugeiconsIcon icon={SparklesIcon} weight="fill" className="w-4 h-4" />
+                  <HugeiconsIcon
+                    icon={SparklesIcon}
+                    weight="fill"
+                    className="w-4 h-4"
+                  />
                 )}
                 {action.label}
               </Button>
@@ -244,9 +278,9 @@ export function HomeView({
   );
 }
 
-function getTimeBasedGreeting(): string {
+function getTimeBasedGreeting(name: string): string {
   const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return t("Good morning, {name}", { name });
+  if (hour < 17) return t("Good afternoon, {name}", { name });
+  return t("Good evening, {name}", { name });
 }

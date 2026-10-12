@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Delete02Icon,
@@ -105,7 +106,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
     return (
       <div className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
         <HugeiconsIcon icon={LinerIcon} className="h-4 w-4 animate-spin" />
-        Loading channels...
+        {t("Loading channels...")}
       </div>
     );
   }
@@ -116,7 +117,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
       {monitors && monitors.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">
-            Monitored channels
+            {t("Monitored channels")}
           </span>
           {monitors.map((monitor: ChannelMonitor) => {
             const channel = channelById.get(monitor.channelId);
@@ -127,7 +128,8 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                 key={monitor.id}
                 className={cn(
                   "flex items-center justify-between px-3 py-2 rounded-md border border-border bg-muted/30",
-                  !isReadable && "border-[var(--tone-sand)]/40 bg-[var(--tone-sand)]/10"
+                  !isReadable &&
+                    "border-[var(--tone-sand)]/40 bg-[var(--tone-sand)]/10"
                 )}
               >
                 <div className="flex items-center gap-2">
@@ -141,12 +143,14 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                   {monitor.filterKeywords &&
                     monitor.filterKeywords.length > 0 && (
                       <span className="text-xs text-muted-foreground">
-                        ({monitor.filterKeywords.length} keywords)
+                        {t("({count} keywords)", {
+                          count: monitor.filterKeywords.length,
+                        })}
                       </span>
                     )}
                   {!isReadable && (
                     <span className="text-xs text-[var(--tone-sand)]">
-                      Invite bot first
+                      {t("Invite bot first")}
                     </span>
                   )}
                 </div>
@@ -173,7 +177,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                       updateMonitor.isPending || deleteMonitor.isPending
                     }
                     aria-label={`Remove ${monitor.channelName ?? monitor.channelId}`}
-                    title="Remove channel"
+                    title={t("Remove channel")}
                   >
                     <HugeiconsIcon
                       icon={Delete02Icon}
@@ -191,7 +195,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
       {adding ? (
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">
-            Select channels to monitor
+            {t("Select channels to monitor")}
           </span>
           <div className="max-h-48 overflow-y-auto rounded-md border border-border">
             {unmonitoredChannels.length > 0 ? (
@@ -203,7 +207,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                     key={channel.id}
                     htmlFor={`slack-channel-${channel.id}`}
                     className={cn(
-                      "flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-sm text-left transition-colors hover:bg-muted/50",
+                      "flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-sm text-start transition-colors hover:bg-muted/50",
                       selectedChannelIds.includes(channel.id) && "bg-muted/50",
                       isSavingSelection && "cursor-not-allowed opacity-70",
                       !isReadable &&
@@ -226,8 +230,8 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
                         </span>
                       ) : null}
                       {!isReadable ? (
-                        <span className="ml-auto shrink-0 text-xs text-[var(--tone-sand)]">
-                          Invite bot first
+                        <span className="ms-auto shrink-0 text-xs text-[var(--tone-sand)]">
+                          {t("Invite bot first")}
                         </span>
                       ) : null}
                     </span>
@@ -236,7 +240,7 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
               })
             ) : (
               <div className="px-3 py-4 text-sm text-muted-foreground text-center">
-                All available channels are monitored
+                {t("All available channels are monitored")}
               </div>
             )}
           </div>
@@ -250,12 +254,14 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
             disabled={isSavingSelection}
           >
             {isSavingSelection
-              ? "Saving..."
-              : selectedChannelIds.length > 0
-                ? `Add ${selectedChannelIds.length} channel${
-                    selectedChannelIds.length === 1 ? "" : "s"
-                  }`
-                : "Apply"}
+              ? t("Saving…")
+              : selectedChannelIds.length === 1
+                ? t("Add 1 channel")
+                : selectedChannelIds.length > 1
+                  ? t("Add {count} channels", {
+                      count: selectedChannelIds.length,
+                    })
+                  : t("Apply")}
           </Button>
         </div>
       ) : (
@@ -268,13 +274,13 @@ export function SlackChannelPicker({ compact }: SlackChannelPickerProps) {
           }}
           className={compact ? "self-start" : ""}
         >
-          Add channels
+          {t("Add channels")}
         </Button>
       )}
 
       {/* Guidance text */}
       <p className="text-xs text-muted-foreground">
-        The bot must be a member of a channel before it can be monitored.
+        {t("The bot must be a member of a channel before it can be monitored.")}
       </p>
     </div>
   );

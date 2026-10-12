@@ -36,7 +36,10 @@ export function SidebarFolderList({
   const updateFolder = useUpdateFolder();
   // While a drag is in flight (and until its save settles) this holds the
   // order on screen, so the row doesn't jump back before the cache catches up.
-  const [dragOrder, setDragOrder] = useState<Record<FolderGroup, string[]> | null>(null);
+  const [dragOrder, setDragOrder] = useState<Record<
+    FolderGroup,
+    string[]
+  > | null>(null);
   const draggedRef = useRef(false);
 
   const byId = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders]);
@@ -143,12 +146,17 @@ export function SidebarFolderList({
                 )}
                 title={isCompact ? folder.name : undefined}
               >
-                <FolderGlyph icon={folder.icon} color={folder.color} size={16} />
+                <FolderGlyph
+                  icon={folder.icon}
+                  color={folder.color}
+                  size={16}
+                />
                 {!isCompact && (
                   <>
                     <span
+                      dir="auto"
                       className={cn(
-                        "flex-1 truncate text-left transition-colors",
+                        "flex-1 truncate text-start transition-colors",
                         isSelected
                           ? "text-foreground"
                           : "text-muted-foreground group-hover:text-foreground"
@@ -179,7 +187,10 @@ export function SidebarFolderList({
       {showDivider && (
         <div
           role="separator"
-          className={cn("my-1.5 h-px bg-border/60", isCompact ? "mx-2" : "mx-2.5")}
+          className={cn(
+            "my-1.5 h-px bg-border/60",
+            isCompact ? "mx-2" : "mx-2.5"
+          )}
         />
       )}
       {renderGroup("others")}

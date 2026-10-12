@@ -1,3 +1,4 @@
+import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Clock01Icon, Video02Icon } from "@hugeicons/core-free-icons";
 import { useEffect, useMemo, useState } from "react";
@@ -28,13 +29,16 @@ function formatRelativeTime(dateStr: string): string {
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
 
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffMins < 1) return t("Just now");
+  if (diffMins < 60) return t("{count}m ago", { count: diffMins });
+  if (diffHours < 24) return t("{count}h ago", { count: diffHours });
+  if (diffDays === 1) return t("Yesterday");
+  if (diffDays < 7) return t("{count}d ago", { count: diffDays });
 
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return date.toLocaleDateString(getIntlLocale(), {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 export function SearchCommandDialog({
@@ -114,14 +118,16 @@ export function SearchCommandDialog({
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput
-        aria-label="Search meetings"
-        placeholder="Search meetings…"
+        aria-label={t("Search meetings")}
+        placeholder={t("Search meetings…")}
         value={query}
         onValueChange={setQuery}
       />
       <CommandList>
         {!isLoading && !isError && (
-          <CommandEmpty>No matching meetings. Try another title.</CommandEmpty>
+          <CommandEmpty>
+            {t("No matching meetings. Try another title.")}
+          </CommandEmpty>
         )}
         {isError && !data && (
           <div role="alert" className="p-4 text-sm text-muted-foreground">
@@ -131,7 +137,7 @@ export function SearchCommandDialog({
               className="font-medium underline underline-offset-4"
               onClick={() => void refetch()}
             >
-              Try again
+              {t("Try again")}
             </button>
           </div>
         )}
@@ -141,7 +147,7 @@ export function SearchCommandDialog({
               role="status"
               className="py-6 text-center text-sm text-muted-foreground"
             >
-              Loading your meetings…
+              {t("Loading your meetings…")}
             </div>
           ) : (
             sortedMeetings.slice(0, 10).map((meeting) => {
@@ -154,7 +160,7 @@ export function SearchCommandDialog({
                 : meeting.createdAt
                   ? formatRelativeTime(meeting.createdAt)
                   : "";
-              const title = meeting.title ?? "Untitled meeting";
+              const title = meeting.title ?? t("Untitled meeting");
 
               return (
                 <CommandItem
@@ -188,7 +194,7 @@ export function SearchCommandDialog({
             className="text-muted-foreground"
           >
             <HugeiconsIcon icon={Video02Icon} size={16} />
-            View all meetings
+            {t("View all meetings")}
           </CommandItem>
         )}
       </CommandList>

@@ -7,6 +7,7 @@ import type {
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { BLOCKER_ESCALATION_EVENTS } from "@renderer/lib/analytics/events";
 import { extractCreatedTicketFromConfirmResult } from "@renderer/features/tasks/lib/blocker-escalation-utils";
+import { t } from "@renderer/lib/i18n";
 
 export function useBlockerEscalation() {
   const [prepareResponse, setPrepareResponse] =
@@ -56,7 +57,11 @@ export function useBlockerEscalation() {
         prepareError instanceof Error
           ? prepareError.message
           : "Failed to prepare blocker escalation";
-      setError(message);
+      setError(
+        prepareError instanceof Error
+          ? prepareError.message
+          : t("Failed to prepare blocker escalation")
+      );
       trackEvent(BLOCKER_ESCALATION_EVENTS.FAILED, {
         stage: "prepare",
         message,
@@ -71,7 +76,7 @@ export function useBlockerEscalation() {
     async (modifications?: Record<string, unknown>) => {
       const pendingId = prepareResponse?.taskPreview.pendingId;
       if (!pendingId) {
-        throw new Error("Missing pending ticket preview");
+        throw new Error(t("Missing pending ticket preview"));
       }
 
       setIsConfirming(true);
@@ -85,7 +90,7 @@ export function useBlockerEscalation() {
         });
 
         if (!response.success) {
-          throw new Error(response.error ?? "Failed to create ticket");
+          throw new Error(response.error ?? t("Failed to create ticket"));
         }
 
         const result = response.result ?? {};
@@ -104,7 +109,11 @@ export function useBlockerEscalation() {
           confirmError instanceof Error
             ? confirmError.message
             : "Failed to create ticket";
-        setError(message);
+        setError(
+          confirmError instanceof Error
+            ? confirmError.message
+            : t("Failed to create ticket")
+        );
         trackEvent(BLOCKER_ESCALATION_EVENTS.FAILED, {
           stage: "confirm_ticket",
           message,
@@ -120,15 +129,15 @@ export function useBlockerEscalation() {
   const loadSlackDraft = useCallback(
     async (ticket: { key: string; url?: string; title: string }) => {
       if (!prepareResponse?.sessionId) {
-        throw new Error("Missing escalation session");
+        throw new Error(t("Missing escalation session"));
       }
 
       setIsLoadingSlackDraft(true);
       setError(null);
 
       try {
-        const response = await window.collabute.blockerEscalation.createSlackDraft(
-          {
+        const response =
+          await window.collabute.blockerEscalation.createSlackDraft({
             sessionId: prepareResponse.sessionId,
             body: {
               ticketKey: ticket.key,
@@ -137,8 +146,7 @@ export function useBlockerEscalation() {
               blockerTitle: prepareResponse.taskPreview.task.title,
               meetingTitle: prepareResponse.meetingContext?.title,
             },
-          }
-        );
+          });
         setSlackDraft(response);
         return response;
       } catch (draftError) {
@@ -146,7 +154,11 @@ export function useBlockerEscalation() {
           draftError instanceof Error
             ? draftError.message
             : "Failed to prepare Slack message";
-        setError(message);
+        setError(
+          draftError instanceof Error
+            ? draftError.message
+            : t("Failed to prepare Slack message")
+        );
         trackEvent(BLOCKER_ESCALATION_EVENTS.FAILED, {
           stage: "slack_draft",
           message,
@@ -162,7 +174,7 @@ export function useBlockerEscalation() {
   const sendSlack = useCallback(
     async (message: string) => {
       if (!slackDraft?.slackSuggestionId) {
-        throw new Error("Missing Slack suggestion");
+        throw new Error(t("Missing Slack suggestion"));
       }
 
       setIsSendingSlack(true);
@@ -188,7 +200,11 @@ export function useBlockerEscalation() {
           sendError instanceof Error
             ? sendError.message
             : "Failed to send Slack message";
-        setError(messageText);
+        setError(
+          sendError instanceof Error
+            ? sendError.message
+            : t("Failed to send Slack message")
+        );
         trackEvent(BLOCKER_ESCALATION_EVENTS.FAILED, {
           stage: "slack_send",
           message: messageText,

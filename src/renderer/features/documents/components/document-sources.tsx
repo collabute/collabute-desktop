@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -44,17 +45,19 @@ export function DocumentSources({
                   key={doc.id}
                   className="inline-flex max-w-[220px] items-center gap-1 rounded-lg bg-muted px-2 py-1 text-xs"
                 >
-                  <span className="truncate" title={doc.name}>
+                  <span className="truncate" title={doc.name} dir="auto">
                     {doc.name}
                   </span>
                   {doc.status !== "ready" && (
                     <span className="text-muted-foreground">
-                      {doc.status === "failed" ? "Failed" : "Processing"}
+                      {doc.status === "failed" ? t("Failed") : t("Processing")}
                     </span>
                   )}
                   <button
                     className="px-1 text-muted-foreground hover:text-foreground"
-                    aria-label={`Remove ${doc.name} from this chat`}
+                    aria-label={t("Remove {name} from this chat", {
+                      name: doc.name,
+                    })}
                     onClick={() => excludeDocument(doc.id)}
                   >
                     ×
@@ -70,13 +73,13 @@ export function DocumentSources({
           )}
           {state.loading && (
             <p role="status" className="text-xs text-muted-foreground">
-              Loading document sources…
+              {t("Loading document sources…")}
             </p>
           )}
           {hasUploads && (
             <>
               <p className="text-caption text-muted-foreground">
-                Saved to Documents · Only you · Available in future chats
+                {t("Saved to Documents · Only you · Available in future chats")}
               </p>
               <UploadStatus origin="chat" />
             </>
@@ -85,14 +88,14 @@ export function DocumentSources({
       )}
       <Dialog open={pickerOpen} onOpenChange={onPickerOpenChange}>
         <DialogContent className="max-w-lg">
-          <DialogTitle>Choose from Documents</DialogTitle>
+          <DialogTitle>{t("Choose from Documents")}</DialogTitle>
           <DialogDescription>
-            Select up to five documents to use in this chat.
+            {t("Select up to five documents to use in this chat.")}
           </DialogDescription>
           <input
             autoFocus
-            aria-label="Search saved documents"
-            placeholder="Search documents…"
+            aria-label={t("Search saved documents")}
+            placeholder={t("Search documents…")}
             className="my-4 h-9 w-full rounded-lg border bg-background px-3 text-sm"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -100,15 +103,15 @@ export function DocumentSources({
           <div className="max-h-80 space-y-1 overflow-auto">
             {query.isPending ? (
               <p role="status" className="text-sm text-muted-foreground">
-                Loading documents…
+                {t("Loading documents…")}
               </p>
             ) : query.isError ? (
               <>
                 <p role="alert" className="text-sm">
-                  Could not load documents.
+                  {t("Could not load documents.")}
                 </p>
                 <Button variant="ghost" onClick={() => void query.refetch()}>
-                  Retry
+                  {t("Retry")}
                 </Button>
               </>
             ) : (
@@ -138,12 +141,17 @@ export function DocumentSources({
                       }
                     />
                     <span className="min-w-0 text-sm">
-                      <span className="block truncate">{doc.name}</span>
+                      <span className="block truncate" dir="auto">
+                        {doc.name}
+                      </span>
                       <span className="text-xs text-muted-foreground">
-                        {doc.access === "private" ? "Only you" : "Workspace"} ·{" "}
+                        {doc.access === "private"
+                          ? t("Only you")
+                          : t("Workspace")}{" "}
+                        ·{" "}
                         {doc.status === "ready"
-                          ? "Ready"
-                          : "Processing or needs attention"}
+                          ? t("Ready")
+                          : t("Processing or needs attention")}
                       </span>
                     </span>
                   </label>
@@ -151,12 +159,14 @@ export function DocumentSources({
             )}
             {!query.isPending && !query.isError && !documents.length && (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                Upload a document to get started.
+                {t("Upload a document to get started.")}
               </p>
             )}
           </div>
           <div className="mt-4 flex justify-end">
-            <Button onClick={() => onPickerOpenChange(false)}>Done</Button>
+            <Button onClick={() => onPickerOpenChange(false)}>
+              {t("Done")}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

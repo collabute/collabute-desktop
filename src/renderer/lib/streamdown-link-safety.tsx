@@ -9,6 +9,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { cn } from "./utils";
 import { Button } from "@renderer/components/ui/button";
+import { t } from "@renderer/lib/i18n";
 
 function ElectronLinkSafetyModal({
   url,
@@ -63,9 +64,10 @@ function ElectronLinkSafetyModal({
         role="presentation"
       >
         <button
-          className="absolute right-4 top-4 rounded-md p-1 text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
+          className="absolute end-4 top-4 rounded-md p-1 text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
           onClick={onClose}
-          title="Close"
+          title={t("Close")}
+          aria-label={t("Close")}
           type="button"
         >
           <HugeiconsIcon icon={Cancel01Icon} className="h-4 w-4" />
@@ -74,10 +76,10 @@ function ElectronLinkSafetyModal({
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2 text-lg font-semibold">
             <HugeiconsIcon icon={Link01Icon} className="h-5 w-5" />
-            <span>Open external link?</span>
+            <span>{t("Open external link?")}</span>
           </div>
           <p className="text-sm text-muted-foreground">
-            You&apos;re about to visit an external website.
+            {t("You’re about to visit an external website.")}
           </p>
         </div>
 
@@ -86,6 +88,7 @@ function ElectronLinkSafetyModal({
             "break-all rounded-md bg-muted p-3 font-mono text-sm",
             url.length > 100 && "max-h-32 overflow-y-auto"
           )}
+          dir="ltr"
         >
           {url}
         </div>
@@ -99,19 +102,22 @@ function ElectronLinkSafetyModal({
           >
             {copied ? (
               <>
-                <HugeiconsIcon icon={CheckmarkCircle01Icon} className="h-3.5 w-3.5" />
-                Copied
+                <HugeiconsIcon
+                  icon={CheckmarkCircle01Icon}
+                  className="h-3.5 w-3.5"
+                />
+                {t("Copied")}
               </>
             ) : (
               <>
                 <HugeiconsIcon icon={Copy01Icon} className="h-3.5 w-3.5" />
-                Copy link
+                {t("Copy link")}
               </>
             )}
           </Button>
           <Button className="flex-1" onClick={handleOpen} type="button">
             <HugeiconsIcon icon={Link01Icon} className="h-3.5 w-3.5" />
-            Open link
+            {t("Open link")}
           </Button>
         </div>
       </div>

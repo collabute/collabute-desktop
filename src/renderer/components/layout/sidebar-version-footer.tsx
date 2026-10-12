@@ -4,21 +4,22 @@ import { cn } from "@renderer/lib/utils";
 import { useAppVersion } from "@renderer/features/settings/hooks/use-app-version";
 import { useUpdateStatus } from "@renderer/features/settings/hooks/use-update-status";
 import type { UpdateStatus } from "@shared/types";
+import { t } from "@renderer/lib/i18n";
 
 function getUpdateLabel(status: UpdateStatus): string {
   switch (status.status) {
     case "checking":
-      return "Checking…";
+      return t("Checking…");
     case "available":
-      return "Update available";
+      return t("Update available");
     case "downloading":
-      return "Downloading update";
+      return t("Downloading update");
     case "downloaded":
-      return "Restart to update";
+      return t("Restart to update");
     case "not-available":
-      return "Up to date";
+      return t("Up to date");
     default:
-      return "Check for updates";
+      return t("Check for updates");
   }
 }
 
@@ -45,7 +46,9 @@ export function SidebarVersionFooter({
   const version = useAppVersion();
   const { status } = useUpdateStatus();
   const updateLabel = getUpdateLabel(status);
-  const label = version ? `v${version} · ${updateLabel}` : updateLabel;
+  const label = version
+    ? t("v{version} · {status}", { version, status: updateLabel })
+    : updateLabel;
   const showDot = hasPendingUpdate(status);
 
   return (
@@ -81,7 +84,7 @@ export function SidebarVersionFooter({
           aria-hidden
           className={cn(
             "size-1.5 shrink-0 rounded-full bg-primary",
-            isCompact && "absolute right-1.5 top-1.5"
+            isCompact && "absolute end-1.5 top-1.5"
           )}
         />
       )}

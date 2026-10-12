@@ -1,4 +1,5 @@
 import { cn } from "@renderer/lib/utils";
+import { t } from "@renderer/lib/i18n";
 import { IntegrationProviderLogo } from "@renderer/features/integrations/components";
 import { SIDEKICK_PITCH_MESSAGES } from "../lib/sidekick-state";
 
@@ -6,7 +7,7 @@ export function SidekickLogo({ className }: { className?: string }) {
   return (
     <IntegrationProviderLogo
       src="/imessage-logo.png"
-      alt="Sidekick over iMessage"
+      alt={t("Sidekick over iMessage")}
       className={className}
     />
   );
@@ -27,7 +28,7 @@ export function MessageBubble({
   return (
     <div
       className={cn(
-        "w-fit max-w-[320px] rounded-2xl rounded-bl-[6px] bg-muted px-3.5 py-2 text-small leading-relaxed text-foreground",
+        "w-fit max-w-[320px] rounded-2xl rounded-es-[6px] bg-muted px-3.5 py-2 text-small leading-relaxed text-foreground",
         className
       )}
     >

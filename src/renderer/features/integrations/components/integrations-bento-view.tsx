@@ -1,3 +1,4 @@
+import { t } from "@renderer/lib/i18n";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -27,7 +28,7 @@ type IntegrationsBentoViewProps = {
 };
 
 export function IntegrationsBentoView({
-  title = "Your tools",
+  title = t("Your tools"),
   errorMessage,
   categories,
   manageDialog,
@@ -49,7 +50,7 @@ export function IntegrationsBentoView({
 
   const filterOptions = useMemo(
     () => [
-      { id: "all", label: "All", count: allProviders.length },
+      { id: "all", label: t("All"), count: allProviders.length },
       ...categories.map((category) => ({
         id: category.id,
         label: category.title,
@@ -79,7 +80,9 @@ export function IntegrationsBentoView({
         ) : null}
       </div>
 
-      {errorMessage ? <InlineNotice tone="error">{errorMessage}</InlineNotice> : null}
+      {errorMessage ? (
+        <InlineNotice tone="error">{errorMessage}</InlineNotice>
+      ) : null}
 
       {providerDialog}
       {manageDialog}
