@@ -385,12 +385,27 @@ export function EnhancedChatInput({
         documentsEnabled && hasExplicitDocumentContext(documentState.context)
           ? documentState.context
           : undefined;
+      const attachedDocuments = documentContext
+        ? documentState.selected
+            .filter(
+              (doc) =>
+                documentContext.selectedIds.includes(doc.id) &&
+                !documentContext.excludedIds.includes(doc.id)
+            )
+            .map(({ id, name }) => ({ id, name }))
+        : [];
 
       try {
         onSend(
           message,
           attachments.length > 0 ? attachments : undefined,
-          documentContext ? { ...sendOptions, documentContext } : sendOptions
+          documentContext
+            ? {
+                ...sendOptions,
+                documentContext,
+                ...(attachedDocuments.length ? { attachedDocuments } : {}),
+              }
+            : sendOptions
         );
         setInput("");
         setAttachments([]);
@@ -408,6 +423,7 @@ export function EnhancedChatInput({
       documentBlocked,
       documentsEnabled,
       documentState.context,
+      documentState.selected,
       displayValue,
       inputBlocked,
       mentionComposer,

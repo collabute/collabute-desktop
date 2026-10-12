@@ -4,6 +4,7 @@ import {
   buildLoadedHomeChatMessages,
   buildPersistableHomeChatMessages,
   buildPastedTextDisplayParts,
+  buildUserDisplayParts,
   RESTORED_APPROVAL_REGENERATION_MESSAGE,
 } from "./home-chat-persistence";
 import { appendConfirmationContinuationMessage } from "./chat-confirmation";
@@ -26,6 +27,40 @@ describe("home chat display-part persistence", () => {
       },
     ]);
     expect(buildPastedTextDisplayParts()).toBeUndefined();
+  });
+
+  it("shows attached documents on the sent message and keeps them on reload", () => {
+    const displayParts = buildUserDisplayParts(
+      [{ label: "Notes", text: "body" }],
+      [{ id: "doc_0123456789abcdef0123456789abcdef", name: "context.pdf" }]
+    );
+    expect(displayParts).toEqual([
+      {
+        type: "attached_document",
+        documentId: "doc_0123456789abcdef0123456789abcdef",
+        name: "context.pdf",
+      },
+      { type: "pasted_text", label: "Notes", text: "body" },
+    ]);
+    expect(buildUserDisplayParts()).toBeUndefined();
+
+    const [synced] = buildPersistableHomeChatMessages(
+      [
+        {
+          id: "user-1",
+          role: "user",
+          content: "Save this to my context",
+          displayParts,
+          timestamp: 1,
+        },
+      ],
+      {}
+    );
+    expect(synced.displayParts).toEqual(displayParts);
+    const [loaded] = buildLoadedHomeChatMessages([
+      { id: "1", createdAt: new Date(1).toISOString(), ...synced },
+    ]);
+    expect(loaded.displayParts).toEqual(displayParts);
   });
 
   it("syncs exact pasted display metadata separately from message content", () => {
