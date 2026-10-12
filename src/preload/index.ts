@@ -78,6 +78,7 @@ import type {
   Folder,
   CreateFolderRequest,
   UpdateFolderRequest,
+  FolderContextMenuAction,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -1418,6 +1419,14 @@ const collabuteAPI = {
 
     delete: (folderId: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_DELETE, folderId),
+
+    reorder: (folderIds: string[]): Promise<Folder[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_REORDER, folderIds),
+
+    showContextMenu: (options: {
+      pinned: boolean;
+    }): Promise<FolderContextMenuAction> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FOLDERS_SHOW_CONTEXT_MENU, options),
 
     addItems: (
       folderId: string,

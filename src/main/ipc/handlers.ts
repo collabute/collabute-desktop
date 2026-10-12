@@ -52,6 +52,7 @@ import type {
   Folder,
   CreateFolderRequest,
   UpdateFolderRequest,
+  FolderContextMenuAction,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -3516,6 +3517,76 @@ export function registerIpcHandlers(
         console.error("[Folders] Error deleting folder:", error);
         return { success: false };
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.FOLDERS_REORDER,
+    async (_, folderIds: string[]): Promise<Folder[]> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      ensureOnlineOrThrow("FOLDERS_REORDER");
+
+      try {
+        const response = await fetch(`${serverUrl}/api/folders/order`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ folderIds }),
+        });
+
+        if (!response.ok) {
+          const errorData = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          throw new Error(errorData.message ?? `Error: ${response.status}`);
+        }
+
+        const data = (await response.json()) as { folders: Folder[] };
+        return data.folders ?? [];
+      } catch (error) {
+        console.error("[Folders] Error reordering folders:", error);
+        throw error;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.FOLDERS_SHOW_CONTEXT_MENU,
+    async (event, options: { pinned: boolean }) => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      return await new Promise<FolderContextMenuAction>((resolve) => {
+        let settled = false;
+        const finish = (action: FolderContextMenuAction) => {
+          if (settled) return;
+          settled = true;
+          resolve(action);
+        };
+
+        const menu = Menu.buildFromTemplate([
+          { label: "Edit Folder…", click: () => finish("edit") },
+          {
+            label: options?.pinned ? "Unpin Folder" : "Pin Folder",
+            click: () => finish(options?.pinned ? "unpin" : "pin"),
+          },
+          { type: "separator" },
+          { label: "Delete Folder…", click: () => finish("delete") },
+        ]);
+
+        // The close callback can run before the picked item's click does,
+        // so give the click a moment to land first.
+        menu.popup({
+          window: window ?? undefined,
+          callback: () => setTimeout(() => finish("none"), 100),
+        });
+      });
     }
   );
 

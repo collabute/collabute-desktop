@@ -1619,6 +1619,8 @@ export const IPC_CHANNELS = {
   FOLDERS_REMOVE_ITEM: "folders:remove-item",
   FOLDERS_GET_ITEM_FOLDERS: "folders:get-item-folders",
   FOLDERS_GET_ITEMS: "folders:get-items",
+  FOLDERS_REORDER: "folders:reorder",
+  FOLDERS_SHOW_CONTEXT_MENU: "folders:show-context-menu",
 
   // Google Calendar OAuth
   GOOGLE_CALENDAR_CONNECT: "google-calendar:connect",
@@ -2211,6 +2213,8 @@ export interface Folder {
   color: string;
   icon: string | null;
   sortOrder: number;
+  /** Pinned folders sit above the rest. Older gateways leave it out. */
+  pinned?: boolean;
   counts: FolderCounts;
   createdAt: string;
   updatedAt: string;
@@ -2227,7 +2231,10 @@ export interface UpdateFolderRequest {
   color?: string;
   icon?: string | null;
   sortOrder?: number;
+  pinned?: boolean;
 }
+
+export type FolderContextMenuAction = "edit" | "pin" | "unpin" | "delete" | "none";
 
 export type FolderItemType = "meeting" | "task" | "event";
 
