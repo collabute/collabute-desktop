@@ -9,6 +9,7 @@ import {
   ALWAYS_VISIBLE_TOOLS,
   ARTIFACT_TYPE_REGISTRY,
   INLINE_ARTIFACT_TYPES_WITH_TRACE,
+  getArtifactRole,
   isEvidenceArtifactType,
 } from "@renderer/features/chat/lib/artifact-registry";
 import {
@@ -105,14 +106,35 @@ function connectPromptProvider(artifact: Artifact): string | null {
   return typeof integrationType === "string" ? integrationType : null;
 }
 
+/** True when the turn drove the built-in browser (any `browser*` tool call). */
+export function isBrowserRun(
+  parts: ReadonlyArray<{ type: string; toolName?: string }> | undefined
+): boolean {
+  return Boolean(
+    parts?.some(
+      (part) =>
+        part.type === "tool_call" &&
+        typeof part.toolName === "string" &&
+        part.toolName.startsWith("browser")
+    )
+  );
+}
+
 /** Defense for persisted/replayed messages. Apply already drops evidence. */
 export function filterVisibleArtifacts(
-  artifacts: Artifact[] | undefined
+  artifacts: Artifact[] | undefined,
+  options: { browserRun?: boolean } = {}
 ): Artifact[] {
   const seenConnectProviders = new Set<string>();
   return (
     artifacts?.filter((artifact) => {
       if (!shouldRenderInlineArtifactWithTrace(artifact)) {
+        return false;
+      }
+
+      // In a browser run, meetings and documents are sources for the page,
+      // not the answer; only cards that need the user stay.
+      if (options.browserRun && getArtifactRole(artifact.type) !== "hitl") {
         return false;
       }
 

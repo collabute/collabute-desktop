@@ -5,6 +5,7 @@ import type {
   UpdateFolderRequest,
   FolderItemType,
 } from "@shared/types";
+import { sortFolders } from "@renderer/features/folders/lib/folder-order";
 
 const THIRTY_MINUTES = 30 * 60 * 1000;
 
@@ -21,7 +22,7 @@ export const folderKeys = {
 export function useFolders() {
   return useQuery({
     queryKey: folderKeys.list(),
-    queryFn: () => window.collabute.folders.list(),
+    queryFn: async () => sortFolders(await window.collabute.folders.list()),
     staleTime: THIRTY_MINUTES,
     gcTime: 60 * 60 * 1000, // 1 hour — folders rarely change
   });
@@ -68,8 +69,47 @@ export function useUpdateFolder() {
     }) => window.collabute.folders.update(folderId, data),
     onSuccess: (updatedFolder) => {
       queryClient.setQueryData<Folder[]>(folderKeys.list(), (old) =>
-        old?.map((f) => (f.id === updatedFolder.id ? updatedFolder : f))
+        old
+          ? sortFolders(
+              old.map((f) => (f.id === updatedFolder.id ? updatedFolder : f))
+            )
+          : old
       );
+    },
+  });
+}
+
+/** Save a new folder order. `folderIds` lists every folder, top to bottom. */
+export function useReorderFolders() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (folderIds: string[]) =>
+      window.collabute.folders.reorder(folderIds),
+    onMutate: async (folderIds) => {
+      await queryClient.cancelQueries({ queryKey: folderKeys.list() });
+      const previous = queryClient.getQueryData<Folder[]>(folderKeys.list());
+
+      if (previous) {
+        const byId = new Map(previous.map((f) => [f.id, f]));
+        const reordered = folderIds
+          .map((id, index) => {
+            const folder = byId.get(id);
+            return folder ? { ...folder, sortOrder: index } : null;
+          })
+          .filter((f): f is Folder => f !== null);
+        queryClient.setQueryData<Folder[]>(folderKeys.list(), reordered);
+      }
+
+      return { previous };
+    },
+    onError: (_, __, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(folderKeys.list(), context.previous);
+      }
+    },
+    onSuccess: (folders) => {
+      queryClient.setQueryData<Folder[]>(folderKeys.list(), sortFolders(folders));
     },
   });
 }
@@ -79,7 +119,11 @@ export function useDeleteFolder() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (folderId: string) => window.collabute.folders.delete(folderId),
+    mutationFn: async (folderId: string) => {
+      const result = await window.collabute.folders.delete(folderId);
+      if (!result.success) throw new Error("Couldn't delete the folder");
+      return result;
+    },
     onSuccess: (_, folderId) => {
       queryClient.setQueryData<Folder[]>(folderKeys.list(), (old) =>
         old?.filter((f) => f.id !== folderId)

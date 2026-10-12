@@ -9,7 +9,10 @@ import {
   type ReactNode,
 } from "react";
 import type { RetrievalSummaryPayload } from "@shared/types";
-import { filterVisibleArtifacts } from "@renderer/features/chat/lib/artifact-filter";
+import {
+  filterVisibleArtifacts,
+  isBrowserRun,
+} from "@renderer/features/chat/lib/artifact-filter";
 import { getHiddenAssistantTextChunkIds } from "@renderer/features/chat/lib/chat-confirmation";
 import { cn } from "@renderer/lib/utils";
 import {
@@ -181,8 +184,10 @@ export function AssistantGeneration({
 
   const { timelineItems, toolGroup, fallbackText, hasConnectCard } =
     useMemo(() => {
-      const visibleArtifacts = filterVisibleArtifacts(message.artifacts);
       const parts: AssistantMessagePart[] = message.assistantParts ?? [];
+      const visibleArtifacts = filterVisibleArtifacts(message.artifacts, {
+        browserRun: isBrowserRun(parts),
+      });
       const hasParts = parts.length > 0;
       const rawItems = hasParts
         ? buildAssistantTimeline(

@@ -60,6 +60,7 @@ import type {
   Folder,
   CreateFolderRequest,
   UpdateFolderRequest,
+  FolderContextMenuAction,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -205,6 +206,7 @@ import type { AppEnvironmentInfo } from "../lib/release-environment";
 type UnsubscribeFn = () => void;
 
 export interface CollabuteAPI {
+  browser: import("./browser").BrowserAPI;
   documents: import("./documents").DocumentsBridge;
   permissions: {
     check: () => Promise<PermissionState>;
@@ -757,6 +759,12 @@ export interface CollabuteAPI {
     create: (data: CreateFolderRequest) => Promise<Folder>;
     update: (folderId: string, data: UpdateFolderRequest) => Promise<Folder>;
     delete: (folderId: string) => Promise<{ success: boolean }>;
+    /** Saves the order of every folder, ids listed top to bottom. */
+    reorder: (folderIds: string[]) => Promise<Folder[]>;
+    /** Opens the native right-click menu for a folder and resolves with the pick. */
+    showContextMenu: (options: {
+      pinned: boolean;
+    }) => Promise<FolderContextMenuAction>;
     addItems: (
       folderId: string,
       items: FolderItem[]

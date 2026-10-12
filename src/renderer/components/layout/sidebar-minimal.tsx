@@ -78,7 +78,7 @@ import {
   type AppEnvironmentInfo,
 } from "@shared/lib/release-environment";
 import { useHomeChatSessions } from "@renderer/features/chat/hooks/use-home-chat-sessions";
-import { folderDisplayColor } from "@renderer/features/folders/lib/folder-colors";
+import { SidebarFolderList } from "@renderer/features/folders/components/sidebar-folder-list";
 
 type ActiveView =
   | "home"
@@ -106,6 +106,8 @@ interface SidebarMinimalProps {
   onOpenHomeChatSession?: (sessionId: string) => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
+  onEditFolder?: (folder: Folder) => void;
+  onDeleteFolder?: (folder: Folder) => void;
   selectedFolderId?: string | null;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
@@ -161,6 +163,8 @@ export const SidebarMinimal = memo(function SidebarMinimal({
   onOpenHomeChatSession,
   onCreateFolder,
   onSelectFolder,
+  onEditFolder,
+  onDeleteFolder,
   selectedFolderId,
   onSelectMeeting,
   onViewAllResults,
@@ -369,10 +373,6 @@ export const SidebarMinimal = memo(function SidebarMinimal({
     { id: "schedules", icon: RotateClockwiseIcon, label: "Routines" },
     // { id: "insights", icon: LightbulbIcon, label: "Insights" }, // TODO: Re-enable after fixing backend issues
   ];
-
-  const getTotalCount = (folder: Folder): number => {
-    return folder.counts.meetings + folder.counts.tasks + folder.counts.events;
-  };
 
   const integrationStatusItems = useMemo(() => {
     const items: Array<{
@@ -913,7 +913,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               </div>
             )}
             {(foldersExpanded || isCompact) && (
-              <div className="flex-1 overflow-y-auto space-y-0.5">
+              <motion.div layoutScroll className="flex-1 overflow-y-auto">
                 {folders.length === 0 ? (
                   isCompact ? (
                     <button
@@ -940,49 +940,16 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     />
                   )
                 ) : (
-                  folders.map((folder) => {
-                    const isSelected = selectedFolderId === folder.id;
-                    return (
-                      <button
-                        key={folder.id}
-                        type="button"
-                        onClick={() => onSelectFolder?.(folder)}
-                        className={cn(
-                          "group sidebar-row-hover flex items-center rounded-md",
-                          isCompact
-                            ? "justify-center p-2 mx-auto"
-                            : "w-full gap-2 px-2.5 py-1.5",
-                          isSelected && "sidebar-glass-active"
-                        )}
-                        title={isCompact ? folder.name : undefined}
-                      >
-                        <HugeiconsIcon
-                          icon={Folder01Icon}
-                          size={16}
-                          style={{ color: folderDisplayColor(folder.color) }}
-                        />
-                        {!isCompact && (
-                          <>
-                            <span
-                              className={cn(
-                                "flex-1 truncate text-left transition-colors",
-                                isSelected
-                                  ? "text-foreground"
-                                  : "text-muted-foreground group-hover:text-foreground"
-                              )}
-                            >
-                              {folder.name}
-                            </span>
-                            <span className="text-small text-muted-foreground/70">
-                              {getTotalCount(folder)}
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    );
-                  })
+                  <SidebarFolderList
+                    folders={folders}
+                    isCompact={isCompact}
+                    selectedFolderId={selectedFolderId}
+                    onSelectFolder={onSelectFolder}
+                    onEditFolder={onEditFolder}
+                    onDeleteFolder={onDeleteFolder}
+                  />
                 )}
-              </div>
+              </motion.div>
             )}
           </div>
         )}

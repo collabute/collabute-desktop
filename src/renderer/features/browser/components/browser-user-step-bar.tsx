@@ -1,0 +1,73 @@
+import { HugeiconsIcon } from "@renderer/lib/hugeicons";
+import type { IconSvgElement } from "@renderer/lib/hugeicons";
+import {
+  Login01Icon,
+  PuzzleIcon,
+  SecurityCheckIcon,
+  UserCheck01Icon,
+} from "@hugeicons/core-free-icons";
+import type { UserStepReason } from "@shared/types/browser";
+import { Button } from "@renderer/components/ui/button";
+
+const REASON_ICON: Record<UserStepReason, IconSvgElement> = {
+  sign_in: Login01Icon,
+  captcha: PuzzleIcon,
+  verification: SecurityCheckIcon,
+  other: UserCheck01Icon,
+};
+
+interface BrowserUserStepBarProps {
+  reason: UserStepReason;
+  message: string;
+  onDone: () => void;
+  onStop: () => void;
+}
+
+/**
+ * Shown instead of "Collabute is working" while the agent waits for a step
+ * only the user can do. The page below stays live and focused.
+ */
+export function BrowserUserStepBar({
+  reason,
+  message,
+  onDone,
+  onStop,
+}: BrowserUserStepBarProps) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-3 border-b border-lavender/25 bg-lavender/[0.09] px-3 py-2.5 animate-fade-in"
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-8 shrink-0 place-items-center rounded-full bg-lavender/15 text-lavender"
+      >
+        <HugeiconsIcon icon={REASON_ICON[reason]} size={16} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-small font-medium leading-snug text-foreground">
+          {message}
+        </p>
+        <p className="mt-0.5 text-meta leading-snug text-muted-foreground">
+          {reason === "sign_in"
+            ? "Collabute picks up automatically once you're in."
+            : "Collabute continues when you press I'm done."}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button
+          variant="ghost"
+          size="xs"
+          className="rounded-full px-2.5"
+          onClick={onStop}
+        >
+          Stop
+        </Button>
+        <Button size="sm" className="rounded-full px-3" onClick={onDone}>
+          I&apos;m done
+        </Button>
+      </div>
+    </div>
+  );
+}

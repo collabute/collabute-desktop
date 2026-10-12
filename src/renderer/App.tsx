@@ -8,7 +8,6 @@ import { DocumentsView } from "@renderer/features/documents/components/documents
 import { selectDocuments } from "@renderer/features/documents/lib/document-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  Folder01Icon,
   File01Icon,
   Home01Icon,
   InboxIcon,
@@ -48,6 +47,10 @@ import type {
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
+import {
+  BrowserToggleButton,
+  startFillReviewSync,
+} from "@renderer/features/browser";
 import type {
   PendingHomeChatSend,
   RedirectHomeChatContext,
@@ -61,7 +64,11 @@ import {
   ConnectionStatusBanner,
   OfflineOverlay,
 } from "@renderer/components/layout";
-import { CreateFolderModal } from "@renderer/features/folders/components";
+import {
+  DeleteFolderDialog,
+  FolderGlyph,
+  FolderModal,
+} from "@renderer/features/folders/components";
 import { FolderDetailView } from "@renderer/features/folders/components/folder-detail-view";
 import {
   LoginScreen,
@@ -271,6 +278,9 @@ export function App() {
   const { providerType: activeProviderType } = useActiveTaskProvider();
   const { data: integrationsStatus } = useIntegrationsStatus();
 
+  // Fill reviews can arrive before the browser pane mounts.
+  useEffect(startFillReviewSync, []);
+
   // Track app-level performance
   useEffect(() => {
     performanceMetrics.markRenderStart("App");
@@ -322,6 +332,11 @@ export function App() {
   const [productOnboardingTourStepIndex, setProductOnboardingTourStepIndex] =
     useState(0);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
+  // Kept after the dialogs close so their exit animations still show the folder.
+  const [folderToEdit, setFolderToEdit] = useState<Folder | null>(null);
+  const [isEditFolderOpen, setIsEditFolderOpen] = useState(false);
+  const [folderToDelete, setFolderToDelete] = useState<Folder | null>(null);
+  const [isDeleteFolderOpen, setIsDeleteFolderOpen] = useState(false);
   const [lastCompletedMeeting, setLastCompletedMeeting] =
     useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
@@ -2490,11 +2505,10 @@ export function App() {
       return {
         title: selectedFolder.name,
         icon: (
-          <HugeiconsIcon
-            icon={Folder01Icon}
+          <FolderGlyph
+            icon={selectedFolder.icon}
+            color={selectedFolder.color}
             size={iconSize}
-            weight="regular"
-            style={{ color: selectedFolder.color }}
           />
         ),
         onBack: handleHeaderBack,
@@ -2695,6 +2709,26 @@ export function App() {
     setIsCreateFolderOpen(true);
   }, []);
 
+  const handleEditFolder = useCallback((folder: Folder) => {
+    setFolderToEdit(folder);
+    setIsEditFolderOpen(true);
+  }, []);
+
+  const handleDeleteFolder = useCallback((folder: Folder) => {
+    setFolderToDelete(folder);
+    setIsDeleteFolderOpen(true);
+  }, []);
+
+  const handleFolderSaved = useCallback((folder: Folder) => {
+    setSelectedFolder((current) =>
+      current?.id === folder.id ? folder : current
+    );
+  }, []);
+
+  const handleFolderDeleted = useCallback((folder: Folder) => {
+    setSelectedFolder((current) => (current?.id === folder.id ? null : current));
+  }, []);
+
   const handleSidebarSearchChange = useCallback((query: string) => {
     setGlobalSearchQuery(query);
   }, []);
@@ -2853,6 +2887,8 @@ export function App() {
             onOpenHomeChatSession={handleOpenHomeChatSession}
             onCreateFolder={handleCreateFolderClick}
             onSelectFolder={handleSelectFolder}
+            onEditFolder={handleEditFolder}
+            onDeleteFolder={handleDeleteFolder}
             selectedFolderId={selectedFolder?.id}
             searchQuery={globalSearchQuery}
             onSearchChange={handleSidebarSearchChange}
@@ -2883,6 +2919,11 @@ export function App() {
               pageIcon={pageHeader.icon}
               onBack={pageHeader.onBack}
               onOpenShortcuts={() => setShortcutsOpen(true)}
+              actions={
+                activeView === "home" && !selectedFolder ? (
+                  <BrowserToggleButton />
+                ) : undefined
+              }
             />
             {recordingError ? (
               <div className="border-b border-border bg-background px-3 py-2">
@@ -3219,9 +3260,21 @@ export function App() {
         </div>
       </div>
 
-      <CreateFolderModal
+      <FolderModal
         isOpen={isCreateFolderOpen}
         onClose={() => setIsCreateFolderOpen(false)}
+      />
+      <FolderModal
+        isOpen={isEditFolderOpen}
+        folder={folderToEdit}
+        onClose={() => setIsEditFolderOpen(false)}
+        onSaved={handleFolderSaved}
+      />
+      <DeleteFolderDialog
+        folder={folderToDelete}
+        open={isDeleteFolderOpen}
+        onOpenChange={setIsDeleteFolderOpen}
+        onDeleted={handleFolderDeleted}
       />
       {isInviteModalOpen && (
         <Suspense fallback={null}>

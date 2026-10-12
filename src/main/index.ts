@@ -16,6 +16,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { registerIpcHandlers } from "./ipc/handlers";
+import { browserService } from "./services/browser/browser-service";
 import { PermissionsService } from "./services/permissions";
 import { StorageService } from "./services/storage";
 import { RecordingService } from "./services/recording";
@@ -168,6 +169,7 @@ class CollabuteApp {
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
+    browserAgentEnabled: false,
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -2040,6 +2042,9 @@ class CollabuteApp {
           parsed.hideToTrayOnClose ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
         dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
+        browserAgentEnabled:
+          parsed.browserAgentEnabled ??
+          CollabuteApp.DEFAULT_UI_PREFERENCES.browserAgentEnabled,
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;
@@ -3227,6 +3232,8 @@ class CollabuteApp {
     });
 
     updaterService.setMainWindow(this.mainWindow);
+    // Browser tabs attach to this window lazily, on first use.
+    browserService.setMainWindow(this.mainWindow);
 
     // Diagnostic: log renderer load failures
     this.mainWindow.webContents.on(

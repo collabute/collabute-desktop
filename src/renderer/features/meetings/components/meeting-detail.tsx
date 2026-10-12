@@ -35,7 +35,7 @@ import {
   type ChatSendOptions,
 } from "@renderer/features/chat/components/integration-mentions";
 import {
-  CreateFolderModal,
+  FolderModal,
   FolderPicker,
 } from "@renderer/features/folders/components";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
@@ -2195,7 +2195,7 @@ export const MeetingDetail = memo(
                   anchorRef={folderButtonRef}
                 />
 
-                <CreateFolderModal
+                <FolderModal
                   isOpen={showCreateFolderModal}
                   onClose={() => setShowCreateFolderModal(false)}
                   onCreated={(folder) => handleToggleFolder(folder.id, true)}

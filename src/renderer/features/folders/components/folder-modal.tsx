@@ -13,14 +13,23 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
-import { useCreateFolder } from "@renderer/features/folders/hooks/use-folder-queries";
+import {
+  useCreateFolder,
+  useUpdateFolder,
+} from "@renderer/features/folders/hooks/use-folder-queries";
 import {
   FOLDER_COLORS,
   folderColorName,
   folderDisplayColor,
   DEFAULT_FOLDER_COLOR,
-  type FolderColor,
 } from "@renderer/features/folders/lib/folder-colors";
+import {
+  DEFAULT_FOLDER_ICON,
+  FOLDER_ICONS,
+  folderIconOption,
+} from "@renderer/features/folders/lib/folder-icons";
+import { FilledIcon } from "@renderer/features/folders/components/folder-glyph";
+import { cn } from "@renderer/lib/utils";
 import type { Folder } from "@shared/types";
 
 const TIMING = {
@@ -34,32 +43,46 @@ const PANEL = {
   spring: { type: "spring" as const, stiffness: 400, damping: 30 },
 };
 
-interface CreateFolderModalProps {
+interface FolderModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** The folder to edit. Leave empty to create a new one. */
+  folder?: Folder | null;
   onCreated?: (folder: Folder) => void;
+  onSaved?: (folder: Folder) => void;
 }
 
-export function CreateFolderModal({
+export function FolderModal({
   isOpen,
   onClose,
+  folder,
   onCreated,
-}: CreateFolderModalProps) {
+  onSaved,
+}: FolderModalProps) {
   const [name, setName] = useState("");
-  const [color, setColor] = useState<FolderColor>(DEFAULT_FOLDER_COLOR);
+  const [color, setColor] = useState<string>(DEFAULT_FOLDER_COLOR);
+  const [icon, setIcon] = useState<string>(DEFAULT_FOLDER_ICON);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const createFolder = useCreateFolder();
+  const updateFolder = useUpdateFolder();
+  const isEditing = Boolean(folder);
+  const isPending = createFolder.isPending || updateFolder.isPending;
 
   useEffect(() => {
     if (isOpen) {
-      setName("");
-      setColor(DEFAULT_FOLDER_COLOR);
+      setName(folder?.name ?? "");
+      // An older color outside the palette is kept until another is picked.
+      setColor(folder?.color || DEFAULT_FOLDER_COLOR);
+      setIcon(folderIconOption(folder?.icon).key);
       setError(null);
-      setTimeout(() => inputRef.current?.focus(), 100);
+      setTimeout(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }, 100);
     }
-  }, [isOpen]);
+  }, [isOpen, folder]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -83,22 +106,61 @@ export function CreateFolderModal({
 
       setError(null);
 
+      const onError = (err: unknown) => {
+        const fallback = isEditing
+          ? "Failed to save folder"
+          : "Failed to create folder";
+        setError(err instanceof Error ? err.message : fallback);
+      };
+
+      if (folder) {
+        updateFolder.mutate(
+          {
+            folderId: folder.id,
+            data: {
+              name: trimmedName,
+              color,
+              icon: icon === DEFAULT_FOLDER_ICON ? null : icon,
+            },
+          },
+          {
+            onSuccess: (updated) => {
+              onSaved?.(updated);
+              onClose();
+            },
+            onError,
+          }
+        );
+        return;
+      }
+
       createFolder.mutate(
-        { name: trimmedName, color },
+        {
+          name: trimmedName,
+          color,
+          ...(icon !== DEFAULT_FOLDER_ICON && { icon }),
+        },
         {
           onSuccess: (newFolder) => {
             onCreated?.(newFolder);
             onClose();
           },
-          onError: (err) => {
-            const message =
-              err instanceof Error ? err.message : "Failed to create folder";
-            setError(message);
-          },
+          onError,
         }
       );
     },
-    [name, color, createFolder, onClose, onCreated]
+    [
+      name,
+      color,
+      icon,
+      folder,
+      isEditing,
+      createFolder,
+      updateFolder,
+      onClose,
+      onCreated,
+      onSaved,
+    ]
   );
 
   return (
@@ -132,7 +194,7 @@ export function CreateFolderModal({
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <h2 className="text-sm font-semibold text-foreground">
-                Create Folder
+                {isEditing ? "Edit Folder" : "Create Folder"}
               </h2>
               <button
                 onClick={onClose}
@@ -158,7 +220,7 @@ export function CreateFolderModal({
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Enter folder name"
                   maxLength={100}
-                  disabled={createFolder.isPending}
+                  disabled={isPending}
                   className="rounded-lg"
                 />
               </div>
@@ -185,6 +247,43 @@ export function CreateFolderModal({
                 </div>
               </div>
 
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Icon
+                </label>
+                <div className="grid grid-cols-8 gap-1">
+                  {FOLDER_ICONS.map((option) => {
+                    const isSelected = icon === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        onClick={() => setIcon(option.key)}
+                        className={cn(
+                          "flex h-8 w-full items-center justify-center rounded-lg transition-colors",
+                          isSelected
+                            ? "bg-muted ring-1 ring-foreground/20"
+                            : "hover:bg-muted/60"
+                        )}
+                        title={option.label}
+                        aria-label={`${option.label} icon`}
+                        aria-pressed={isSelected}
+                      >
+                        <FilledIcon
+                          option={option}
+                          size={16}
+                          style={{
+                            color: isSelected
+                              ? folderDisplayColor(color)
+                              : "var(--muted-foreground)",
+                          }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {error && <p className="text-xs text-destructive">{error}</p>}
 
               <div className="flex justify-end gap-2 pt-2">
@@ -192,17 +291,23 @@ export function CreateFolderModal({
                   type="button"
                   variant="outline"
                   onClick={onClose}
-                  disabled={createFolder.isPending}
+                  disabled={isPending}
                   className="rounded-lg"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
-                  disabled={createFolder.isPending || !name.trim()}
+                  disabled={isPending || !name.trim()}
                   className="rounded-lg"
                 >
-                  {createFolder.isPending ? "Creating..." : "Create"}
+                  {isEditing
+                    ? updateFolder.isPending
+                      ? "Saving..."
+                      : "Save"
+                    : createFolder.isPending
+                      ? "Creating..."
+                      : "Create"}
                 </Button>
               </div>
             </form>

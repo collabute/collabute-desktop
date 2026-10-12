@@ -1,4 +1,8 @@
 import { registerDocumentHandlers } from "./documents";
+import { registerBrowserHandlers } from "./browser";
+import { browserService } from "../services/browser/browser-service";
+import { ClientToolExecutor } from "../services/browser/client-tool-executor";
+import { ChatToolBridge } from "../services/browser/chat-tool-bridge";
 import { readPrepReportResponse } from "./prep-report-fetch";
 import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
 import { app, BrowserWindow, clipboard, Menu } from "electron";
@@ -48,6 +52,7 @@ import type {
   Folder,
   CreateFolderRequest,
   UpdateFolderRequest,
+  FolderContextMenuAction,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -287,6 +292,7 @@ export function registerIpcHandlers(
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
+    browserAgentEnabled: false,
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -349,11 +355,29 @@ export function registerIpcHandlers(
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ?? DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
         dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
+        browserAgentEnabled:
+          parsed.browserAgentEnabled ?? DEFAULT_UI_PREFERENCES.browserAgentEnabled,
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
     }
   };
+
+  const isBrowserAgentEnabled = () =>
+    parseUiPreferences(storageService.getSecure(UI_PREFERENCES_KEY))
+      .browserAgentEnabled;
+  const browserToolExecutor = new ClientToolExecutor(
+    browserService,
+    isBrowserAgentEnabled
+  );
+  const chatToolBridge = new ChatToolBridge({
+    executor: browserToolExecutor,
+    service: browserService,
+    isEnabled: isBrowserAgentEnabled,
+    fetchWithAuth: createFetchWithAuthRetry(authService),
+    baseUrl: () => storageService.getResolvedApiUrl(),
+  });
+  registerBrowserHandlers(ipcHandlerRegistry, browserService, browserToolExecutor);
 
   const createMeetingCaptureClient = async (): Promise<MeetingApiClient> => {
     const token = await authService.getFreshAccessToken();
@@ -2206,11 +2230,22 @@ export function registerIpcHandlers(
         activeChatRequests.cancelSender(senderId);
       };
       sender.once("destroyed", cancelWhenDestroyed);
+      // Browser tool calls run here in main; the event still reaches the UI.
+      const clientTools = chatToolBridge.observe(
+        request.conversationId ?? sessionId,
+        controller.signal,
+        () => {
+          if (!sender.isDestroyed()) {
+            sender.send(IPC_CHANNELS.CHAT_STREAM, { type: "keepalive", sessionId });
+          }
+        }
+      );
 
       void chatClient
         .sendMessage(
-          request,
+          chatToolBridge.decorateRequest(request),
           (streamEvent: ChatStreamEvent) => {
+            clientTools.onEvent(streamEvent);
             if (sender.isDestroyed()) return;
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               ...streamEvent,
@@ -2231,6 +2266,8 @@ export function registerIpcHandlers(
           }
         })
         .finally(() => {
+          // Done, error, or abort: the server no longer waits on browser calls.
+          clientTools.end();
           sender.removeListener("destroyed", cancelWhenDestroyed);
           activeChatRequests.complete(senderId, sessionId, controller);
         });
@@ -2281,14 +2318,25 @@ export function registerIpcHandlers(
         activeChatRequests.cancelSender(senderId);
       };
       sender.once("destroyed", cancelWhenDestroyed);
+      // Browser tool calls run here in main; the event still reaches the UI.
+      const clientTools = chatToolBridge.observe(
+        request.conversationId ?? sessionId,
+        controller.signal,
+        () => {
+          if (!sender.isDestroyed()) {
+            sender.send(IPC_CHANNELS.CHAT_STREAM, { type: "keepalive", sessionId });
+          }
+        }
+      );
 
       // Pass file parts directly to the ChatClient. Startup happens in the
       // background so the renderer remains responsive before response headers.
       void chatClient
         .sendMessageWithFiles(
-          request,
+          chatToolBridge.decorateRequest(request),
           fileParts,
           (streamEvent: ChatStreamEvent) => {
+            clientTools.onEvent(streamEvent);
             if (sender.isDestroyed()) return;
             sender.send(IPC_CHANNELS.CHAT_STREAM, {
               ...streamEvent,
@@ -2309,6 +2357,8 @@ export function registerIpcHandlers(
           }
         })
         .finally(() => {
+          // Done, error, or abort: the server no longer waits on browser calls.
+          clientTools.end();
           sender.removeListener("destroyed", cancelWhenDestroyed);
           activeChatRequests.complete(senderId, sessionId, controller);
         });
@@ -3467,6 +3517,76 @@ export function registerIpcHandlers(
         console.error("[Folders] Error deleting folder:", error);
         return { success: false };
       }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.FOLDERS_REORDER,
+    async (_, folderIds: string[]): Promise<Folder[]> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      ensureOnlineOrThrow("FOLDERS_REORDER");
+
+      try {
+        const response = await fetch(`${serverUrl}/api/folders/order`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({ folderIds }),
+        });
+
+        if (!response.ok) {
+          const errorData = (await response.json().catch(() => ({}))) as {
+            message?: string;
+          };
+          throw new Error(errorData.message ?? `Error: ${response.status}`);
+        }
+
+        const data = (await response.json()) as { folders: Folder[] };
+        return data.folders ?? [];
+      } catch (error) {
+        console.error("[Folders] Error reordering folders:", error);
+        throw error;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.FOLDERS_SHOW_CONTEXT_MENU,
+    async (event, options: { pinned: boolean }) => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      return await new Promise<FolderContextMenuAction>((resolve) => {
+        let settled = false;
+        const finish = (action: FolderContextMenuAction) => {
+          if (settled) return;
+          settled = true;
+          resolve(action);
+        };
+
+        const menu = Menu.buildFromTemplate([
+          { label: "Edit Folder…", click: () => finish("edit") },
+          {
+            label: options?.pinned ? "Unpin Folder" : "Pin Folder",
+            click: () => finish(options?.pinned ? "unpin" : "pin"),
+          },
+          { type: "separator" },
+          { label: "Delete Folder…", click: () => finish("delete") },
+        ]);
+
+        // The close callback can run before the picked item's click does,
+        // so give the click a moment to land first.
+        menu.popup({
+          window: window ?? undefined,
+          callback: () => setTimeout(() => finish("none"), 100),
+        });
+      });
     }
   );
 
