@@ -122,6 +122,8 @@ export interface BrowserFillResult {
   skipped: { ref: string; label: string }[];
   askUser: { ref: string; label: string }[];
   refused: { ref: string; label: string; reason: string }[];
+  // The page's Next/Continue button after a fill, for multi-page forms.
+  nextButton?: { ref: string; label: string };
 }
 
 export interface BrowserAPI {

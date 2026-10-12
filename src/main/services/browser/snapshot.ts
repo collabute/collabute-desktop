@@ -199,6 +199,24 @@ export function isSubmitLike(el: RawElement, label: string): boolean {
   return false;
 }
 
+const FORWARD_PAGING_TEXT =
+  /^(?:next|next (?:step|page|section)|continue|save (?:and|&) (?:continue|next))\s*[.!→›>»]*$/i;
+
+/** The page's "Next"/"Continue" button, if it has one the agent may click. */
+export function findForwardPagingButton(
+  elements: RawElement[]
+): { ref: string; label: string } | null {
+  for (const raw of elements) {
+    if (raw.kind !== "button") continue;
+    const item = analyzeElement(raw);
+    if (item.submitLike || item.sensitive) continue;
+    if (FORWARD_PAGING_TEXT.test(clean(item.label))) {
+      return { ref: raw.ref, label: item.label };
+    }
+  }
+  return null;
+}
+
 export function analyzeElement(raw: RawElement): AnalyzedElement {
   const label = resolveLabel(raw);
   const limitText = [label, raw.labels.question, raw.helpText]

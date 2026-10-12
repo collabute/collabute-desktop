@@ -15,7 +15,7 @@ import type { BrowserService } from "./browser-service";
 import { ClientToolError, toClientToolError } from "./errors";
 import { isPrivateNetworkUrl, normalizeAddress, originOf } from "./navigation-policy";
 import { parseCheckboxValue } from "../../../shared/lib/checkbox-value";
-import { analyzeElement, fillKind, formatSnapshot, isFillable } from "./snapshot";
+import { analyzeElement, fillKind, findForwardPagingButton, formatSnapshot, isFillable } from "./snapshot";
 import { looksLikeSignIn } from "./sign-in";
 
 export interface ExecuteContext {
@@ -356,7 +356,7 @@ export class ClientToolExecutor {
         );
       }
       const isLink = element.kind === "link" && isNavigationHref(element.href, before);
-      if (isLink && element.href) assertPublicUrl(new URL(element.href, before).toString());
+      if (isLink && element.href) assertPublicUrl(new URL(element.href, before).toString(), before);
       if (!isLink && !this.service.isWriteAllowed(conversationId, originOf(before))) {
         throw new ClientToolError(
           "ORIGIN_NOT_ALLOWED",
@@ -498,6 +498,13 @@ export class ClientToolExecutor {
       }
     }
     await page.markFilled(written).catch(() => undefined);
+    // Point the agent at the way forward on multi-page forms.
+    try {
+      const next = findForwardPagingButton((await page.snapshot()).elements);
+      if (next) result.nextButton = next;
+    } catch {
+      // A hint only; the fill already happened.
+    }
     return result;
   }
 
@@ -560,13 +567,22 @@ function sameAnswer(field: FillReviewField, a: string, b: string): boolean {
   return a === b;
 }
 
-function assertPublicUrl(url: string): void {
-  if (isPrivateNetworkUrl(url)) {
+/**
+ * The agent may not reach into local or private networks. Staying on the
+ * private site the user already opened in this tab is fine.
+ */
+function assertPublicUrl(url: string, currentUrl?: string): void {
+  if (isPrivateNetworkUrl(url) && !(currentUrl && sameOrigin(url, currentUrl))) {
     throw new ClientToolError(
       "NAVIGATION_FAILED",
       `The agent can't open local or private network addresses (${url}). The user can open it from the address bar.`
     );
   }
+}
+
+function sameOrigin(a: string, b: string): boolean {
+  const origin = originOf(a);
+  return origin !== null && origin === originOf(b);
 }
 
 async function signInRequired(page: AgentPage): Promise<boolean> {

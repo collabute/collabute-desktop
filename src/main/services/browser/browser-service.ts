@@ -414,9 +414,15 @@ export class BrowserService {
   ): void {
     const decision = classifyNavigation(url);
     if (decision === "allow") {
-      // The agent never reaches localhost or private networks, even through
-      // a page redirect; the user's own navigations aren't restricted.
-      if (!byUser && this.isAgentDriving(tab) && isPrivateNetworkUrl(url)) {
+      // The agent never reaches into localhost or private networks, even
+      // through a page redirect. Staying on the private site the user opened
+      // is fine, and the user's own navigations aren't restricted.
+      if (
+        !byUser &&
+        this.isAgentDriving(tab) &&
+        isPrivateNetworkUrl(url) &&
+        originOf(url) !== originOf(tab.view.webContents.getURL())
+      ) {
         tab.blockedAgentUrl = url;
         prevent();
       }
@@ -452,7 +458,12 @@ export class BrowserService {
       // Only a popup right after the user's own click or keypress is theirs.
       const userInitiated =
         !this.isAgentDriving(tab) && Date.now() - tab.lastUserInputAt <= USER_INPUT_NAV_MS;
-      if (!userInitiated && this.isAgentDriving(tab) && isPrivateNetworkUrl(url)) {
+      if (
+        !userInitiated &&
+        this.isAgentDriving(tab) &&
+        isPrivateNetworkUrl(url) &&
+        originOf(url) !== originOf(tab.view.webContents.getURL())
+      ) {
         tab.blockedAgentUrl = url;
         return { action: "deny" };
       }

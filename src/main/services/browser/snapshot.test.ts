@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   analyzeElement,
+  findForwardPagingButton,
   formatElementLine,
   formatSnapshot,
   isSensitiveField,
@@ -349,5 +350,22 @@ describe("radio groups and selects", () => {
       '[e10] radio "Are people using your product?" options=["Yes","No"] value=""',
       '[e11] radio "Have you incorporated?" options=["Yes","No"] value="Yes"',
     ]);
+  });
+});
+
+describe("findForwardPagingButton", () => {
+  const button = (ref: string, text: string, extra: Record<string, unknown> = {}) =>
+    ({
+      ref,
+      kind: "button",
+      labels: { text },
+      ...extra,
+    }) as unknown as Parameters<typeof findForwardPagingButton>[0][number];
+
+  it("finds Next and Continue, never Submit or Back", () => {
+    expect(findForwardPagingButton([button("e1", "Back"), button("e2", "Next")])).toEqual({ ref: "e2", label: "Next" });
+    expect(findForwardPagingButton([button("e3", "Save and continue")])?.ref).toBe("e3");
+    expect(findForwardPagingButton([button("e4", "Submit application", { buttonType: "submit" })])).toBeNull();
+    expect(findForwardPagingButton([button("e5", "Continue to payment")])).toBeNull();
   });
 });
