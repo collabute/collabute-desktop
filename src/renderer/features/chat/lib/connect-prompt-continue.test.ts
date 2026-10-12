@@ -1,11 +1,15 @@
 import { describe, expect, it } from "bun:test";
-import type { ChatMessage } from "@renderer/features/chat/components/types";
+import type {
+  ChatMessage,
+  ConnectPromptArtifactData,
+  IntegrationType,
+} from "@renderer/features/chat/components/types";
 import {
   askedForCalendarInResume,
   appendOutgoingTurn,
   buildConnectContinueMessage,
   buildSkipContinueMessage,
-  calendarProvidersToOffer,
+  connectChoicesFor,
   connectPromptTitle,
   connectResumeSendOptions,
   dismissConnectPromptArtifacts,
@@ -32,6 +36,19 @@ function assistant(
     content: "",
     timestamp: 2,
     artifacts,
+  };
+}
+
+function connectPrompt(
+  integrationType: IntegrationType,
+  integrationName: string
+): ConnectPromptArtifactData {
+  return {
+    type: "connect_prompt",
+    notConnected: true,
+    integrationType,
+    integrationName,
+    message: "",
   };
 }
 
@@ -160,17 +177,20 @@ describe("connect-prompt-continue", () => {
   });
 
   it("merges skipped integrations without duplicates", () => {
-    expect(mergeSkippedIntegrations(["slack"], "microsoft_teams")).toEqual([
+    const teams = connectPrompt("microsoft_teams", "Microsoft Teams");
+    expect(mergeSkippedIntegrations(["slack"], teams)).toEqual([
       "slack",
       "microsoft_teams",
     ]);
-    expect(
-      mergeSkippedIntegrations(["microsoft_teams"], "microsoft_teams")
-    ).toEqual(["microsoft_teams"]);
-    expect(mergeSkippedIntegrations([], "outlook_calendar")).toEqual([
-      "google_calendar",
-      "outlook_calendar",
+    expect(mergeSkippedIntegrations(["microsoft_teams"], teams)).toEqual([
+      "microsoft_teams",
     ]);
+    expect(
+      mergeSkippedIntegrations([], connectPrompt("outlook_calendar", "Outlook Calendar"))
+    ).toEqual(["google_calendar", "outlook_calendar"]);
+    expect(
+      mergeSkippedIntegrations([], connectPrompt("linear", "Linear or Jira"))
+    ).toEqual(["linear", "jira"]);
   });
 
   it("hides the default connect assistant sentence", () => {
@@ -240,13 +260,57 @@ describe("connect-prompt-continue", () => {
     );
   });
 
-  it("offers both calendars until one is already connected", () => {
-    expect(calendarProvidersToOffer(null)).toEqual([
-      "google_calendar",
-      "outlook_calendar",
+  it("offers every provider that fits the ask", () => {
+    const providers = (choices: ReturnType<typeof connectChoicesFor>) =>
+      choices.map(({ provider, supported }) => [provider, supported]);
+
+    expect(
+      providers(connectChoicesFor(connectPrompt("outlook_calendar", "Outlook Calendar")))
+    ).toEqual([
+      ["google_calendar", true],
+      ["outlook_calendar", true],
     ]);
-    expect(calendarProvidersToOffer({ google: true, outlook: false })).toEqual([
-      "outlook_calendar",
+    expect(
+      providers(
+        connectChoicesFor({
+          ...connectPrompt("outlook_calendar", "Outlook Calendar"),
+          toolName: "prepareCreateCalendarEvent",
+        })
+      )
+    ).toEqual([
+      ["outlook_calendar", true],
+      ["google_calendar", false],
+    ]);
+    expect(
+      providers(connectChoicesFor(connectPrompt("linear", "Linear or Jira")))
+    ).toEqual([
+      ["linear", true],
+      ["jira", true],
+    ]);
+    expect(connectChoicesFor(connectPrompt("slack", "Slack"))).toEqual([]);
+  });
+
+  it("uses the options the gateway sends", () => {
+    expect(
+      connectChoicesFor({
+        ...connectPrompt("outlook_calendar", "Outlook Calendar"),
+        options: [
+          { provider: "outlook_calendar", name: "Outlook Calendar" },
+          {
+            provider: "google_calendar",
+            supported: false,
+            note: "Can't create events yet",
+          },
+        ],
+      })
+    ).toEqual([
+      { provider: "outlook_calendar", name: "Outlook Calendar", supported: true },
+      {
+        provider: "google_calendar",
+        name: "Google Calendar",
+        supported: false,
+        note: "Can't create events yet",
+      },
     ]);
   });
 

@@ -48,6 +48,45 @@ describe("ConnectPromptCard", () => {
     expect(html).toContain('aria-label="Connect Outlook Calendar"');
   });
 
+  it("keeps Google listed but not connectable when only Outlook can create events", () => {
+    const html = renderToStaticMarkup(
+      <ConnectPromptCard
+        integrationType="outlook_calendar"
+        integrationName="Outlook Calendar"
+        message="I can help with that, but Outlook Calendar isn't connected yet. Connect it and I'll continue."
+        scope="calendar.write"
+        toolName="prepareCreateCalendarEvent"
+        onConnect={() => {}}
+        onSkip={() => {}}
+      />
+    );
+
+    expect(html).toContain("Connect a calendar");
+    expect(html).toContain('aria-label="Connect Outlook Calendar"');
+    expect(html).toContain("Google Calendar");
+    expect(html).toContain("Can&#x27;t create events yet");
+    expect(html).not.toContain('aria-label="Connect Google Calendar"');
+  });
+
+  it("lets the user pick Linear or Jira for tasks", () => {
+    const html = renderToStaticMarkup(
+      <ConnectPromptCard
+        integrationType="linear"
+        integrationName="Linear or Jira"
+        message="I can help with that, but Linear or Jira isn't connected yet. Connect it and I'll continue."
+        requiredAction="open_settings"
+        toolName="getMyTasks"
+        onConnect={() => {}}
+        onSkip={() => {}}
+      />
+    );
+
+    expect(html).toContain("Connect a task tracker");
+    expect(html).toContain('aria-label="Connect Linear"');
+    expect(html).toContain('aria-label="Connect Jira"');
+    expect(html).toContain('aria-label="Skip connecting a task tracker"');
+  });
+
   it("keeps admin action labels and still offers Skip", () => {
     const html = renderToStaticMarkup(
       <ConnectPromptCard

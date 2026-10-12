@@ -132,7 +132,7 @@ export const TaskAIStrip = memo(function TaskAIStrip({
           ...data.resume?.providerContext,
           skippedIntegrations: mergeSkippedIntegrations(
             data.resume?.providerContext?.skippedIntegrations,
-            data.integrationType
+            data
           ),
         },
       });

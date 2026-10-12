@@ -1,11 +1,13 @@
-"""Builds the two Liquid Glass layers of the app icon from public/logo.png.
+"""Builds the Liquid Glass layer of the app icon from public/logo.png.
 
-The mark is split into the grainy conic disc and the white tab, so macOS can
-give each its own glass. The circle was fitted from the logo's edge (centre
-and radius below); the tab is drawn as vector geometry on the same circle.
+The mark is one glass layer. Split into a disc and a tab, macOS drew a rim
+and shadow on the tab's edge, and that showed as a grey seam across the white
+where the two meet. The circle was fitted from the logo's edge (centre and
+radius below); the tab outline is drawn as vector geometry on the same circle,
+so the layer's edge stays clean.
 
-Run from the repo root with Pillow and numpy installed, then copy the PNGs
-into assets/icons/AppIcon.icon/Assets/ and run scripts/brand/build-app-icon.sh.
+Run from the repo root with Pillow and numpy installed, then run
+scripts/brand/build-app-icon.sh.
 """
 from PIL import Image, ImageDraw
 import numpy as np
@@ -40,11 +42,18 @@ tab_alpha = np.array(m.resize((size, size), Image.LANCZOS)).astype(float) / 255
 yy, xx = np.mgrid[0:size, 0:size] + 0.5
 dist = np.hypot(xx - CX, yy - CY)
 circle_alpha = np.clip(R - dist + 0.5, 0, 1)
-# Under the tab the original is hidden; fill it from the mirrored lower-right quadrant (same dark grain).
+# Under the tab, fill the disc from the mirrored lower-right quadrant (same dark
+# grain) wherever the tab touches, so the logo's own anti-aliased tab edge can't
+# show through as a light line along the curve. Not on the tab's left edge:
+# the disc there is the white top of the gradient, and dark grain would draw a seam.
 mirror_y = np.clip((2 * CY - yy).astype(int), 0, size - 1)
 mirrored = src[mirror_y, xx.astype(int)]
-covered = tab_alpha[..., None] > 0.999
-disc_rgb = np.where(covered, mirrored[..., :3], src[..., :3])
+under_tab = (tab_alpha > 0) & (xx > CX + 1)
+disc_rgb = np.where(under_tab[..., None], mirrored[..., :3], src[..., :3])
+# White tab over the disc ("over" compositing), as one layer.
+mark_alpha = tab_alpha + circle_alpha * (1 - tab_alpha)
+weight = (circle_alpha * (1 - tab_alpha))[..., None]
+mark_rgb = (255.0 * tab_alpha[..., None] + disc_rgb * weight) / np.maximum(mark_alpha[..., None], 1e-6)
 
 def place(rgb, alpha, path, mark_px=720, canvas=1024):
     out = np.zeros((size, size, 4)); out[..., :3] = rgb; out[..., 3] = alpha * 255
@@ -54,7 +63,5 @@ def place(rgb, alpha, path, mark_px=720, canvas=1024):
     c = Image.new('RGBA', (canvas, canvas), (0, 0, 0, 0)); c.alpha_composite(img, ((canvas - mark_px) // 2,) * 2)
     c.save(path)
     return c
-disc = place(disc_rgb, circle_alpha, 'assets/icons/AppIcon.icon/Assets/disc.png')
-tab = place(np.full(src[..., :3].shape, 255.0), tab_alpha, 'assets/icons/AppIcon.icon/Assets/tab.png')
-flat = Image.new('RGBA', (1024, 1024), (13, 12, 16, 255)); flat.alpha_composite(disc); flat.alpha_composite(tab)
+place(mark_rgb, mark_alpha, 'assets/icons/AppIcon.icon/Assets/mark.png')
 

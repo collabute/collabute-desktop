@@ -18,7 +18,6 @@ import { ActionCardHeader } from "./action-card-states";
 import { useEffect, useState } from "react";
 import {
   getConnectPromptActionLabel,
-  getIntegrationProviderLabel,
   inferRequiredAction,
   normalizeIntegrationProvider,
 } from "@renderer/features/integrations/lib/integration-requirements";
@@ -27,9 +26,11 @@ import type {
   IntegrationType,
 } from "@renderer/features/chat/components/types";
 import {
-  calendarProvidersToOffer,
+  connectChoicesFor,
+  connectChooserNoun,
   connectPromptSubtitle,
   connectPromptTitle,
+  connectedInSnapshot,
   isCalendarConnectProvider,
 } from "@renderer/features/chat/lib/connect-prompt-continue";
 
@@ -42,6 +43,7 @@ interface ConnectPromptCardProps {
   resume?: ConnectPromptArtifactData["resume"];
   availableProjects?: ConnectPromptArtifactData["availableProjects"];
   scope?: ConnectPromptArtifactData["scope"];
+  options?: ConnectPromptArtifactData["options"];
   toolName?: string;
   onConnect?: (options?: {
     projectId?: string;
@@ -61,6 +63,7 @@ export function ConnectPromptCard({
   resume,
   availableProjects,
   scope,
+  options,
   toolName,
   onConnect,
   onSkip,
@@ -79,10 +82,7 @@ export function ConnectPromptCard({
     availableProjects?.[0]?.id ?? ""
   );
   const [loadingProjects, setLoadingProjects] = useState(false);
-  const [calendarStatus, setCalendarStatus] = useState<{
-    google: boolean;
-    outlook: boolean;
-  } | null>(null);
+  const [connected, setConnected] = useState<Record<string, boolean>>({});
   const normalizedProvider = normalizeIntegrationProvider(integrationType);
   const action = inferRequiredAction({
     integrationType,
@@ -118,18 +118,20 @@ export function ConnectPromptCard({
               : "Choose a default Jira project before using this workflow."
             : "";
   const busy = state === "connecting" || loadingProjects;
-  const calendarChoices =
-    isCalendarConnectProvider(integrationType) &&
-    (action === "connect" || action === "reconnect")
-      ? calendarProvidersToOffer(calendarStatus)
+  const choices =
+    action === "connect" || action === "reconnect" || action === "open_settings"
+      ? connectChoicesFor({
+          integrationType,
+          integrationName,
+          message,
+          options,
+          scope,
+          toolName,
+        })
       : [];
-  const showCalendarChooser = calendarChoices.length > 1;
-  const displayProvider =
-    calendarChoices.length === 1 ? calendarChoices[0] : integrationType;
-  const displayName =
-    calendarChoices.length === 1
-      ? getIntegrationProviderLabel(displayProvider, integrationName)
-      : integrationName;
+  const showChooser = choices.length > 1;
+  const choiceKey = choices.map((option) => option.provider).join(",");
+  const chooserNoun = connectChooserNoun(choices);
   const primaryLabel =
     state === "connecting"
       ? needsPosthogProjectPicker
@@ -144,52 +146,39 @@ export function ConnectPromptCard({
           : actionLabel;
 
   useEffect(() => {
-    if (!isCalendarConnectProvider(integrationType)) return;
+    if (!choiceKey.includes(",")) return;
     const getAll = window.collabute?.integrations?.getAllStatuses;
+    const providers = choiceKey.split(",");
     let cancelled = false;
-    const apply = (google: boolean, outlook: boolean) => {
-      if (!cancelled) setCalendarStatus({ google, outlook });
-    };
     const refresh = () => {
       if (!getAll) return;
       void getAll()
         .then((snapshot) => {
-          apply(
-            Boolean(snapshot.google?.connected),
-            Boolean(snapshot.outlook?.connected)
+          if (cancelled) return;
+          setConnected(
+            Object.fromEntries(
+              providers.map((provider) => [
+                provider,
+                connectedInSnapshot(snapshot, provider),
+              ])
+            )
           );
         })
         .catch(() => {
-          // Status unknown: keep offering both calendars instead of guessing one.
+          // Status unknown: every row keeps its Connect button.
         });
     };
     refresh();
-    const unsubGoogle = window.collabute?.googleCalendar?.onCallback?.((result) => {
-      if (result.success) {
-        setCalendarStatus((prev) => ({
-          google: true,
-          outlook: prev?.outlook ?? false,
-        }));
-      }
-      refresh();
-    });
-    const unsubOutlook = window.collabute?.outlookCalendar?.onCallback?.(
-      (result) => {
-        if (result.success) {
-          setCalendarStatus((prev) => ({
-            google: prev?.google ?? false,
-            outlook: true,
-          }));
-        }
-        refresh();
-      }
-    );
+    const unsubscribers = [
+      window.collabute?.googleCalendar?.onCallback?.(refresh),
+      window.collabute?.outlookCalendar?.onCallback?.(refresh),
+      window.collabute?.integrations?.onCallback?.(refresh),
+    ];
     return () => {
       cancelled = true;
-      unsubGoogle?.();
-      unsubOutlook?.();
+      for (const unsubscribe of unsubscribers) unsubscribe?.();
     };
-  }, [integrationType]);
+  }, [choiceKey]);
 
   useEffect(() => {
     if (!needsPosthogProjectPicker) return;
@@ -237,21 +226,18 @@ export function ConnectPromptCard({
       return;
     }
     setState("connecting");
-    setConnectingProvider(provider ?? displayProvider);
+    setConnectingProvider(provider ?? integrationType);
     setLocalError(null);
     try {
-      const chosen = provider ?? displayProvider;
+      const chosen = provider ?? integrationType;
       await onConnect({
         ...(needsPosthogProjectPicker ? { projectId: selectedProjectId } : {}),
         ...(isCalendarConnectProvider(chosen) || chosen !== integrationType
           ? { provider: chosen }
           : {}),
       });
-      if (chosen === "google_calendar" || chosen === "outlook_calendar") {
-        setCalendarStatus((prev) => ({
-          google: chosen === "google_calendar" ? true : Boolean(prev?.google),
-          outlook: chosen === "outlook_calendar" ? true : Boolean(prev?.outlook),
-        }));
+      if (showChooser) {
+        setConnected((prev) => ({ ...prev, [chosen]: true }));
       }
       setState("idle");
       setConnectingProvider(null);
@@ -288,8 +274,8 @@ export function ConnectPromptCard({
       onClick={() => void handleSkip()}
       disabled={busy}
       aria-label={
-        isCalendarConnectProvider(integrationType)
-          ? "Skip connecting a calendar"
+        showChooser
+          ? `Skip connecting ${chooserNoun}`
           : `Skip connecting ${integrationName}`
       }
       className="h-[30px] px-3 text-small text-muted-foreground"
@@ -319,42 +305,56 @@ export function ConnectPromptCard({
             ? "Not connected"
             : "Setup needed";
 
-  const content = showCalendarChooser ? (
+  const content = showChooser ? (
     <ChatCard
       data-slot="connect-prompt-card"
       role="group"
-      aria-label="Connect a calendar"
+      aria-label={`Connect ${chooserNoun}`}
       state="pending"
     >
       <ActionCardHeader
-        header={{ icon: Calendar03Icon, verb: "Connect a calendar" }}
-        status={<StatusPill tone="warning">Not connected</StatusPill>}
+        header={{
+          icon: chooserNoun === "a calendar" ? Calendar03Icon : Plug01Icon,
+          verb: `Connect ${chooserNoun}`,
+        }}
+        status={
+          <StatusPill tone="warning">
+            {action === "reconnect" ? "Expired" : "Not connected"}
+          </StatusPill>
+        }
       />
       <ChatCardBody>
         <ChatCardDescription className="mt-0">
           {connectPromptSubtitle(toolName, supportingCopy)}
         </ChatCardDescription>
         <ChatCardRows className="mb-[-14px]">
-          {calendarChoices.map((provider) => {
+          {choices.map(({ provider, name, supported, note }) => {
             const connectingThis = connectingProvider === provider;
-            const providerLabel = getIntegrationProviderLabel(provider);
+            const isConnected = connected[provider] === true;
+            const sideNote = [isConnected ? "Connected" : null, supported ? null : note]
+              .filter(Boolean)
+              .join(" · ");
             return (
               <ChatCardRow key={provider}>
                 <ServiceLogo provider={provider} />
                 <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                  {providerLabel}
+                  {name}
                 </span>
-                {canConnect ? (
+                {supported && !isConnected && canConnect ? (
                   <Button
                     type="button"
                     size="sm"
                     className="h-7 px-2.5 text-small"
-                    aria-label={`Connect ${providerLabel}`}
+                    aria-label={`Connect ${name}`}
                     disabled={busy}
                     onClick={() => void handleConnect(provider)}
                   >
                     {connectingThis ? "Connecting…" : "Connect"}
                   </Button>
+                ) : sideNote ? (
+                  <span className="shrink-0 text-small text-muted-foreground">
+                    {sideNote}
+                  </span>
                 ) : null}
               </ChatCardRow>
             );
@@ -372,14 +372,14 @@ export function ConnectPromptCard({
     <ChatCard data-slot="connect-prompt-card" state="pending">
       <ActionCardHeader
         header={{
-          provider: displayProvider,
+          provider: integrationType,
           icon: Plug01Icon,
           verb: headerVerb,
         }}
         status={<StatusPill tone="warning">{pillLabel}</StatusPill>}
       />
       <ChatCardBody>
-        <ChatCardTitle>{connectPromptTitle(displayName, scope)}</ChatCardTitle>
+        <ChatCardTitle>{connectPromptTitle(integrationName, scope)}</ChatCardTitle>
         <ChatCardDescription clamp={false}>
           {connectPromptSubtitle(toolName, supportingCopy)}
         </ChatCardDescription>
@@ -414,7 +414,7 @@ export function ConnectPromptCard({
             type="button"
             size="sm"
             className="h-[30px] px-3 text-small"
-            aria-label={`${primaryLabel} ${displayName}`}
+            aria-label={`${primaryLabel} ${integrationName}`}
             disabled={busy || (needsPosthogProjectPicker && !selectedProjectId)}
             onClick={() => void handleConnect()}
           >

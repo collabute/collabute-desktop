@@ -599,6 +599,7 @@ export function ArtifactRenderer({
             resume={connectData.resume}
             availableProjects={connectData.availableProjects}
             scope={connectData.scope}
+            options={connectData.options}
             toolName={artifact.toolName}
             layout={layout}
             hasPrecedingText={hasPrecedingText}
