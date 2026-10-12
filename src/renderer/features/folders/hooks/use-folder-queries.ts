@@ -16,6 +16,7 @@ export const folderKeys = {
   list: () => [...folderKeyRoot, "list"] as const,
   itemFolders: (itemType: FolderItemType, itemId: string) =>
     [...folderKeyRoot, "item", itemType, itemId] as const,
+  items: (folderId: string) => [...folderKeyRoot, "items", folderId] as const,
 };
 
 /** Fetch all folders */
@@ -177,13 +178,14 @@ export function useAddToFolder() {
         );
       }
     },
-    onSettled: (_, __, { itemType, itemId }) => {
+    onSettled: (_, __, { folderId, itemType, itemId }) => {
       // Refetch to ensure consistency
       queryClient.invalidateQueries({
         queryKey: folderKeys.itemFolders(itemType, itemId),
       });
-      // Also refresh folder list to update counts
+      // Also refresh folder list to update counts, and the folder's contents
       queryClient.invalidateQueries({ queryKey: folderKeys.list() });
+      queryClient.invalidateQueries({ queryKey: folderKeys.items(folderId) });
     },
   });
 }
@@ -227,11 +229,12 @@ export function useRemoveFromFolder() {
         );
       }
     },
-    onSettled: (_, __, { itemType, itemId }) => {
+    onSettled: (_, __, { folderId, itemType, itemId }) => {
       queryClient.invalidateQueries({
         queryKey: folderKeys.itemFolders(itemType, itemId),
       });
       queryClient.invalidateQueries({ queryKey: folderKeys.list() });
+      queryClient.invalidateQueries({ queryKey: folderKeys.items(folderId) });
     },
   });
 }
@@ -259,17 +262,16 @@ export function useToggleItemFolder() {
   };
 }
 
-/** Query key for folder items */
-const folderItemsKey = (folderId: string) =>
-  [...folderKeyRoot, "items", folderId] as const;
-
-/** Fetch items in a folder */
+/**
+ * Fetch items in a folder. The cache is saved across restarts, so it always
+ * refetches on open: the saved copy shows at once, then the server's replaces it.
+ */
 export function useFolderItems(folderId: string) {
   return useQuery({
-    queryKey: folderItemsKey(folderId),
+    queryKey: folderKeys.items(folderId),
     queryFn: () => window.collabute.folders.getItems(folderId),
     enabled: Boolean(folderId),
-    staleTime: THIRTY_MINUTES,
+    staleTime: 0,
     gcTime: 60 * 60 * 1000,
   });
 }

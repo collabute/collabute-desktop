@@ -881,7 +881,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                 <button
                   type="button"
                   onClick={() => setFoldersExpanded(!foldersExpanded)}
-                  className="flex items-center gap-1 text-small font-medium text-muted-foreground hover:text-foreground transition-colors uppercase tracking-wide"
+                  className="flex items-center gap-1 text-small font-medium text-muted-foreground hover:text-foreground transition-colors"
                 >
                   Folders
                   <HugeiconsIcon
@@ -913,7 +913,14 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               </div>
             )}
             {(foldersExpanded || isCompact) && (
-              <motion.div layoutScroll className="flex-1 overflow-y-auto">
+              <motion.div
+                layoutScroll
+                className="flex-1 overflow-y-auto"
+                // A click on the empty space below the folders starts a new one.
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) onCreateFolder?.();
+                }}
+              >
                 {folders.length === 0 ? (
                   isCompact ? (
                     <button

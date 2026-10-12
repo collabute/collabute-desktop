@@ -13,6 +13,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
+import { Textarea } from "@renderer/components/ui/textarea";
 import {
   useCreateFolder,
   useUpdateFolder,
@@ -62,6 +63,7 @@ export function FolderModal({
   const [name, setName] = useState("");
   const [color, setColor] = useState<string>(DEFAULT_FOLDER_COLOR);
   const [icon, setIcon] = useState<string>(DEFAULT_FOLDER_ICON);
+  const [instructions, setInstructions] = useState("");
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -76,6 +78,7 @@ export function FolderModal({
       // An older color outside the palette is kept until another is picked.
       setColor(folder?.color || DEFAULT_FOLDER_COLOR);
       setIcon(folderIconOption(folder?.icon).key);
+      setInstructions(folder?.instructions ?? "");
       setError(null);
       setTimeout(() => {
         inputRef.current?.focus();
@@ -105,6 +108,7 @@ export function FolderModal({
       }
 
       setError(null);
+      const trimmedInstructions = instructions.trim();
 
       const onError = (err: unknown) => {
         const fallback = isEditing
@@ -121,6 +125,7 @@ export function FolderModal({
               name: trimmedName,
               color,
               icon: icon === DEFAULT_FOLDER_ICON ? null : icon,
+              instructions: trimmedInstructions || null,
             },
           },
           {
@@ -139,6 +144,7 @@ export function FolderModal({
           name: trimmedName,
           color,
           ...(icon !== DEFAULT_FOLDER_ICON && { icon }),
+          ...(trimmedInstructions && { instructions: trimmedInstructions }),
         },
         {
           onSuccess: (newFolder) => {
@@ -153,6 +159,7 @@ export function FolderModal({
       name,
       color,
       icon,
+      instructions,
       folder,
       isEditing,
       createFolder,
@@ -190,7 +197,7 @@ export function FolderModal({
               scale: PANEL.initialScale,
             }}
             transition={PANEL.spring}
-            className="relative z-10 w-full max-w-sm mx-4 bg-background border border-border rounded-xl shadow-xl"
+            className="relative z-10 w-full max-w-md mx-4 max-h-[calc(100dvh-2rem)] overflow-y-auto bg-background border border-border rounded-xl shadow-xl"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <h2 className="text-sm font-semibold text-foreground">
@@ -282,6 +289,28 @@ export function FolderModal({
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="folder-instructions"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Agent instructions
+                </label>
+                <Textarea
+                  id="folder-instructions"
+                  value={instructions}
+                  onChange={(e) => setInstructions(e.target.value)}
+                  placeholder="e.g. These are sales calls with Acme. Keep follow-ups formal and flag any pricing questions."
+                  maxLength={4000}
+                  disabled={isPending}
+                  className="min-h-20 resize-none rounded-lg"
+                />
+                <p className="text-xs text-muted-foreground">
+                  The agent follows this whenever it chats about a meeting,
+                  task, or event in this folder.
+                </p>
               </div>
 
               {error && <p className="text-xs text-destructive">{error}</p>}

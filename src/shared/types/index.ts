@@ -2215,6 +2215,8 @@ export interface Folder {
   sortOrder: number;
   /** Pinned folders sit above the rest. Older gateways leave it out. */
   pinned?: boolean;
+  /** Guidance the chat agent follows for anything in this folder. */
+  instructions?: string | null;
   counts: FolderCounts;
   createdAt: string;
   updatedAt: string;
@@ -2224,6 +2226,7 @@ export interface CreateFolderRequest {
   name: string;
   color?: string;
   icon?: string;
+  instructions?: string;
 }
 
 export interface UpdateFolderRequest {
@@ -2232,6 +2235,7 @@ export interface UpdateFolderRequest {
   icon?: string | null;
   sortOrder?: number;
   pinned?: boolean;
+  instructions?: string | null;
 }
 
 export type FolderContextMenuAction = "edit" | "pin" | "unpin" | "delete" | "none";
