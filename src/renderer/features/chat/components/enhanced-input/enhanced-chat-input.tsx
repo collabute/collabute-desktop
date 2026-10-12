@@ -876,70 +876,16 @@ export function EnhancedChatInput({
             )}
             <motion.div
               className={cn(
-                "relative flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-card shadow-chat",
+                "relative flex min-w-0 flex-col overflow-hidden rounded-[24px] border border-border bg-card shadow-chat",
                 "transition-[border-color,box-shadow] duration-150",
                 "focus-within:border-chat-border-strong focus-within:ring-[3px] focus-within:ring-accent/14",
                 isDragActive && showAttachments && "border-accent/60"
               )}
               transition={{ duration: 0.15 }}
             >
-          {/* Message field */}
-            {/* Textarea */}
-            <div className="relative min-w-0 overflow-hidden">
-              <IntegrationMentionInlineOverlay
-                value={displayValue}
-                mentions={mentionComposer.integrationMentions}
-                placeholder={defaultPlaceholder}
-                active={inlineMentionOverlayActive}
-                scrollTop={mentionOverlayScroll.top}
-                scrollLeft={mentionOverlayScroll.left}
-                className="px-3.5 pb-1.5 pt-3 text-sm leading-[22px]"
-              />
-              <textarea
-                data-chat-composer
-                aria-label="Message"
-                ref={textareaRef}
-                value={displayValue}
-                onChange={(e) => {
-                  const nextValue = e.target.value;
-                  setInput(nextValue);
-                  mentionComposer.updateTrigger(
-                    nextValue,
-                    e.target.selectionStart
-                  );
-                }}
-                onKeyDown={handleKeyDown}
-                onPaste={handlePaste}
-                onKeyUp={() => mentionComposer.updateTrigger()}
-                onClick={() => mentionComposer.updateTrigger()}
-                onScroll={handleEditorScroll}
-                placeholder={defaultPlaceholder}
-                disabled={inputBlocked}
-                readOnly={speechReadOnly}
-                rows={1}
-                className={cn(
-                  "block w-full resize-none bg-transparent px-3.5 pb-1.5 pt-3 text-sm leading-[22px]",
-                  "text-foreground placeholder:text-chat-faint",
-                  "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
-                  "min-h-[46px] max-h-[200px] overflow-y-auto transition-colors",
-                  inlineMentionOverlayActive &&
-                    "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30",
-                  showOverlay &&
-                    "text-transparent placeholder:text-transparent caret-transparent selection:bg-transparent",
-                  speechReadOnly && "cursor-default"
-                )}
-              />
-              {showOverlay && (
-                <DictationOverlay
-                  overlayRef={overlayRef}
-                  draftState={draftState}
-                  placeholder={defaultPlaceholder}
-                />
-              )}
-            </div>
-
-          {/* Toolbar */}
-          <div className="flex items-center gap-0.5 px-2 pb-2 pt-1">
+          {/* One row: attach, message, mic or send. Buttons stay on the
+              last line while a Shift+Enter message grows. */}
+          <div className="flex items-end gap-1 p-2">
             {/* Attachment button */}
             {showAttachments && (
               <button
@@ -947,7 +893,7 @@ export function EnhancedChatInput({
                 onClick={() => documentsEnabled ? setAttachmentMenuOpen(!attachmentMenuOpen) : handleAttachmentClick()}
                 disabled={inputBlocked || attachments.length >= 5}
                 className={cn(
-                  "grid size-8 shrink-0 place-items-center rounded-lg transition-colors",
+                  "grid size-8 shrink-0 place-items-center rounded-full transition-colors",
                   "text-chat-faint hover:bg-chat-raised hover:text-foreground",
                   "disabled:cursor-not-allowed disabled:opacity-40"
                 )}
@@ -972,7 +918,60 @@ export function EnhancedChatInput({
               className="hidden"
             />
 
-            <div className="flex-1" />
+            {/* Textarea */}
+            <div className="relative min-w-0 flex-1 overflow-hidden">
+              <IntegrationMentionInlineOverlay
+                value={displayValue}
+                mentions={mentionComposer.integrationMentions}
+                placeholder={defaultPlaceholder}
+                active={inlineMentionOverlayActive}
+                scrollTop={mentionOverlayScroll.top}
+                scrollLeft={mentionOverlayScroll.left}
+                className="px-1 py-[5px] text-sm leading-[22px]"
+              />
+              <textarea
+                data-chat-composer
+                aria-label="Message"
+                ref={textareaRef}
+                value={displayValue}
+                onChange={(e) => {
+                  const nextValue = e.target.value;
+                  setInput(nextValue);
+                  mentionComposer.updateTrigger(
+                    nextValue,
+                    e.target.selectionStart
+                  );
+                }}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                onKeyUp={() => mentionComposer.updateTrigger()}
+                onClick={() => mentionComposer.updateTrigger()}
+                onScroll={handleEditorScroll}
+                placeholder={defaultPlaceholder}
+                disabled={inputBlocked}
+                readOnly={speechReadOnly}
+                rows={1}
+                className={cn(
+                  "block w-full resize-none bg-transparent px-1 py-[5px] text-sm leading-[22px]",
+                  "text-foreground placeholder:text-chat-faint",
+                  "focus:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+                  "min-h-8 max-h-[200px] overflow-y-auto transition-colors",
+                  inlineMentionOverlayActive &&
+                    "text-transparent placeholder:text-transparent caret-foreground selection:bg-accent/30",
+                  showOverlay &&
+                    "text-transparent placeholder:text-transparent caret-transparent selection:bg-transparent",
+                  speechReadOnly && "cursor-default"
+                )}
+              />
+              {showOverlay && (
+                <DictationOverlay
+                  overlayRef={overlayRef}
+                  draftState={draftState}
+                  placeholder={defaultPlaceholder}
+                />
+              )}
+            </div>
+
             {/* Action button — mic while dictating; else STT when empty, submit when typed */}
             <InputActionSlot
               showSubmit={
@@ -1285,7 +1284,7 @@ function SpeechInputButton({
         isError ? { duration: 0.28 } : { duration: 0.18, ease: "easeOut" }
       }
       className={cn(
-        "relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors shrink-0",
+        "relative flex h-8 w-8 items-center justify-center rounded-full transition-colors shrink-0",
         disabled
           ? "cursor-not-allowed text-chat-faint/50"
           : isListening
@@ -1298,7 +1297,7 @@ function SpeechInputButton({
       <AnimatePresence>
         {isListening && (
           <motion.span
-            className="absolute inset-0 rounded-lg border border-accent/30"
+            className="absolute inset-0 rounded-full border border-accent/30"
             initial={{ opacity: 0.3, scale: 0.9 }}
             animate={{ opacity: [0.25, 0.7, 0.25], scale: [0.9, 1.12, 0.9] }}
             exit={{ opacity: 0, scale: 0.9 }}
@@ -1351,7 +1350,7 @@ function DictationOverlay({
       ref={overlayRef}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-0 overflow-hidden px-3.5 pb-1.5 pt-3 text-sm leading-[22px]",
+        "pointer-events-none absolute inset-0 overflow-hidden px-1 py-[5px] text-sm leading-[22px]",
         "whitespace-pre-wrap break-words text-foreground"
       )}
     >
@@ -1413,7 +1412,7 @@ function SubmitButton({
         onClick={onStop}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-chat-raised text-foreground transition-colors hover:bg-chat-raised/70"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-raised text-foreground transition-colors hover:bg-chat-raised/70"
         aria-label="Stop generating"
         title="Stop generating"
       >
@@ -1429,7 +1428,7 @@ function SubmitButton({
       whileHover={disabled ? {} : { scale: 1.1 }}
       whileTap={disabled ? {} : { scale: 0.9 }}
       className={cn(
-        "flex h-8 w-8 items-center justify-center rounded-lg transition-[background-color,opacity] shrink-0",
+        "flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,opacity] shrink-0",
         disabled
           ? "cursor-not-allowed bg-foreground text-background opacity-25"
           : "bg-foreground text-background hover:bg-foreground/85"
