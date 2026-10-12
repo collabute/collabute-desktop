@@ -402,6 +402,22 @@ Error codes from the desktop: `NO_TAB`, `NAVIGATION_FAILED`, `REF_NOT_FOUND`,
 | `browserClick` | `{ tabId?, ref }` | `{ tabId, url, title, navigated }` | 30000 |
 | `browserScroll` | `{ tabId?, direction: 'up'\|'down', pages?: number }` | `{ tabId, atTop, atBottom }` | 15000 |
 | `browserWaitFor` | `{ tabId?, text: string, timeoutMs?: number }` | `{ tabId, found }` | 30000 |
+| `browserWaitForUser` | `{ tabId?, reason: 'sign_in'\|'captcha'\|'verification'\|'other', message }` | `{ tabId, status: 'done'\|'cancelled'\|'timeout', url, title }` | 540000 |
+
+Added after live testing:
+- `browserOpen` and `browserSnapshot` results carry `signInRequired: boolean`.
+- `browserFill` results carry `nextButton?: { ref, label }`, the page's
+  Next/Continue button after a fill. The server adds a `nextStep`
+  instruction, and the following step's tool choice is forced to
+  `browserClick`. Models otherwise stop after page one.
+- `browserWaitForUser` shows a prompt bar in the pane ("Sign in to … — I'll
+  continue once you're in") with **I'm done** and **Stop**. For `sign_in` it
+  resolves on its own once the tab leaves the sign-in page. The model calls
+  it instead of ending the turn.
+- Browser runs use low reasoning effort. They also get a "Known profile"
+  block: user and org basics plus the title and description from the
+  company homepage, cached for a day. Meetings can be about clients, so
+  the homepage is the authority for what the company does.
 
 Values for `browserFill`: text fields get the text. Checkboxes get
 `"true"`/`"false"`. Selects and radio groups get the option label. `source` is
@@ -465,6 +481,7 @@ closeTab(tabId: string): Promise<void>
 activateTab(tabId: string): Promise<void>
 back(tabId?: string): Promise<void>; forward(tabId?: string): Promise<void>; reload(tabId?: string): Promise<void>
 stopAgent(): Promise<void>
+finishUserStep(): Promise<void>                       // user finished the step browserWaitForUser waits on
 onFillReview(cb: (r: FillReviewRequest) => void): () => void
 respondFillReview(r: FillReviewResponse): Promise<void>
 getPendingFillReviews(): Promise<FillReviewRequest[]>  // reviews sent before the pane mounted
@@ -473,7 +490,8 @@ onFillReviewEnded(cb: (reviewId: string) => void): () => void // answered, stopp
 type BrowserState = {
   tabs: { tabId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean }[];
   activeTabId: string | null;
-  agent: { active: boolean; tabId: string | null; action: string | null }; // action e.g. "Reading page", "Filling 12 fields"
+  agent: { active: boolean; tabId: string | null; action: string | null; // action e.g. "Reading page", "Filling 12 fields"
+           waitingForUser?: { reason: 'sign_in' | 'captcha' | 'verification' | 'other'; message: string } | null };
 };
 type FillReviewRequest = {
   reviewId: string; tabId: string; url: string;

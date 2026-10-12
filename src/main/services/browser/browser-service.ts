@@ -152,6 +152,9 @@ export class BrowserService {
         sandbox: true,
         webSecurity: true,
         spellcheck: true,
+        // The agent keeps working while the window is hidden in the tray or
+        // covered; throttled timers would stall page scripts mid-fill.
+        backgroundThrottling: false,
       },
     });
     view.setBackgroundColor("#ffffff");
