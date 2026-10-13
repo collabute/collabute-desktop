@@ -384,6 +384,9 @@ export interface CollabuteAPI {
       }>,
       sessionId?: string
     ) => Promise<{ success: boolean; error?: string }>;
+    cancel: (
+      sessionId: string
+    ) => Promise<{ success: boolean; cancelled: boolean }>;
     onStream: (callback: (event: QAStreamEvent) => void) => UnsubscribeFn;
   };
 

@@ -647,6 +647,11 @@ const collabuteAPI = {
         sessionId
       ),
 
+    cancel: (
+      sessionId: string
+    ): Promise<{ success: boolean; cancelled: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.QA_CANCEL, sessionId),
+
     onStream: (callback: (event: QAStreamEvent) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, event: QAStreamEvent) =>
         callback(event);

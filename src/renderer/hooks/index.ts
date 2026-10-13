@@ -44,6 +44,7 @@ export {
 
 // Chat hook
 export { useChat } from "@renderer/features/chat/hooks/use-chat";
+export { useMessageQueue } from "@renderer/features/chat/hooks/use-message-queue";
 export {
   homeChatSessionKeys,
   useHomeChatSessions,

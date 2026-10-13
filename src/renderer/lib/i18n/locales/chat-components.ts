@@ -206,4 +206,34 @@ export default defineTranslations({
   "{size} KB": { fa: "{size} کیلوبایت", ar: "{size} ك.ب" },
   "{size} MB": { fa: "{size} مگابایت", ar: "{size} م.ب" },
   "Remove attachment": { fa: "حذف پیوست", ar: "إزالة المرفق" },
+  // Queued messages
+  "Queued messages": { fa: "پیام‌های در صف", ar: "الرسائل في قائمة الانتظار" },
+  "Sends when Collabute finishes replying": {
+    fa: "وقتی پاسخ Collabute تمام شود ارسال می‌شود",
+    ar: "تُرسل عندما ينتهي Collabute من الرد",
+  },
+  "Waiting to send": { fa: "در انتظار ارسال", ar: "في انتظار الإرسال" },
+  "1 pasted text": { fa: "۱ متن چسبانده‌شده", ar: "نص ملصق واحد" },
+  "{count} pasted texts": {
+    fa: "{count} متن چسبانده‌شده",
+    ar: "{count} نصوص ملصقة",
+  },
+  "Stop the current reply and send this now": {
+    fa: "پاسخ فعلی را متوقف کن و این را همین حالا بفرست",
+    ar: "أوقف الرد الحالي وأرسل هذه الرسالة الآن",
+  },
+  "Send now": { fa: "همین حالا بفرست", ar: "أرسل الآن" },
+  "Edit queued message": {
+    fa: "ویرایش پیام در صف",
+    ar: "تعديل الرسالة في قائمة الانتظار",
+  },
+  "Remove queued message": {
+    fa: "حذف پیام از صف",
+    ar: "إزالة الرسالة من قائمة الانتظار",
+  },
+  Remove: { fa: "حذف", ar: "إزالة" },
+  "Queue message": {
+    fa: "افزودن پیام به صف",
+    ar: "إضافة الرسالة إلى قائمة الانتظار",
+  },
 });

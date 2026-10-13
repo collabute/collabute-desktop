@@ -38,6 +38,7 @@ import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-i
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
+import type { MessageQueue } from "@renderer/features/chat/hooks/use-message-queue";
 import {
   buildUpcomingParticipantPreviews,
   type UpcomingMeetingContext,
@@ -67,6 +68,7 @@ interface HomeViewMinimalProps {
     options?: ChatSendOptions
   ) => void;
   onStopGenerating: () => void;
+  messageQueue?: MessageQueue;
   onConfirmAction?: (
     pendingId: string,
     confirmed: boolean,
@@ -248,6 +250,7 @@ export const HomeViewMinimal = memo(
     isLoading,
     onSendMessage,
     onStopGenerating,
+    messageQueue,
     onConfirmAction,
     onStartRecording,
     onStopRecording,
@@ -759,6 +762,7 @@ export const HomeViewMinimal = memo(
             isLoading={isLoading}
             onSend={handleSendMessage}
             onStopGenerating={onStopGenerating}
+            messageQueue={messageQueue}
             onStartRecording={handleStartRecording}
             onStopRecording={onStopRecording}
             contextType="home"
@@ -808,6 +812,7 @@ export const HomeViewMinimal = memo(
         nextProps.recording?.elapsedSeconds &&
       prevProps.messages === nextProps.messages &&
       prevProps.isLoading === nextProps.isLoading &&
+      prevProps.messageQueue === nextProps.messageQueue &&
       prevProps.lastCompletedMeeting?.id ===
         nextProps.lastCompletedMeeting?.id &&
       prevProps.lastCompletedMeeting?.status ===

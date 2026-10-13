@@ -1571,6 +1571,7 @@ export const IPC_CHANNELS = {
   QA_ASK: "qa:ask",
   QA_ASK_WITH_FILES: "qa:ask-with-files",
   QA_STREAM: "qa:stream",
+  QA_CANCEL: "qa:cancel",
   QA_STATUS: "qa:status",
 
   // General Chat
