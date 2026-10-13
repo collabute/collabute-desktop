@@ -980,8 +980,9 @@ export function EnhancedChatInput({
               transition={{ duration: 0.15 }}
             >
               {/* One row: attach, message, mic or send. Buttons stay on the
-              last line while a Shift+Enter message grows. */}
-              <div className="flex items-end gap-1 p-2">
+              last line while a Shift+Enter message grows. Send stays on the
+              right in RTL too; only the text inside runs right to left. */}
+              <div className="flex items-end gap-1 p-2 rtl:flex-row-reverse">
                 {/* Attachment button */}
                 {showAttachments && (
                   <button
