@@ -7,12 +7,19 @@ import {
 } from "@renderer/features/chat/voice-transcription";
 import { t } from "@renderer/lib/i18n";
 
+import {
+  createPcmChunker,
+  pcmBytesFor,
+} from "@renderer/features/chat/lib/pcm-chunker";
+
 const LEVEL_COUNT = 46;
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 8_000;
 const EMPTY_LEVELS = Array.from({ length: LEVEL_COUNT }, (_, index) => {
   return 0.16 + ((index * 7) % 5) * 0.035;
 });
 const PCM_WORKLET_NAME = "collabute-pcm-capture";
+// Stream ~100 ms per frame; the worklet emits ~3 ms blocks.
+const AUDIO_CHUNK_BYTES = pcmBytesFor(100, VOICE_TRANSCRIPTION_SAMPLE_RATE);
 const PCM_WORKLET_SOURCE = `
 class CollabutePcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -89,7 +96,39 @@ function getAudioContextConstructor(): AudioContextConstructor | undefined {
   );
 }
 
-function getVoiceErrorMessage(error: unknown): string {
+/**
+ * The gateway can reject with a plain object ({ type, message, code })
+ * instead of an Error. Turn it into one so the user sees the real reason.
+ */
+function toVoiceError(error: unknown): unknown {
+  if (error instanceof Error || error instanceof DOMException) return error;
+  if (error && typeof error === "object") {
+    const record = error as Record<string, unknown>;
+    const nested =
+      record.error && typeof record.error === "object"
+        ? (record.error as Record<string, unknown>)
+        : null;
+    const message =
+      (typeof record.message === "string" && record.message) ||
+      (nested && typeof nested.message === "string" && nested.message) ||
+      (typeof record.code === "string" && record.code) ||
+      JSON.stringify(error);
+    return new Error(message);
+  }
+  return typeof error === "string" ? new Error(error) : error;
+}
+
+function describeVoiceError(error: unknown): string {
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return String(error);
+  }
+}
+
+function getVoiceErrorMessage(rawError: unknown): string {
+  const error = toVoiceError(rawError);
   if (error instanceof DOMException) {
     if (
       error.name === "NotAllowedError" ||
@@ -199,6 +238,7 @@ export function useComposerVoice() {
   const animationFrameRef = useRef<number | null>(null);
   const audioControllerRef =
     useRef<ReadableStreamDefaultController<Uint8Array> | null>(null);
+  const audioChunkerRef = useRef(createPcmChunker(AUDIO_CHUNK_BYTES));
   const abortControllerRef = useRef<AbortController | null>(null);
   const transcriptionTaskRef = useRef<Promise<string> | null>(null);
   const transcriptRef = useRef("");
@@ -233,8 +273,10 @@ export function useComposerVoice() {
   const closeAudioInput = useCallback(() => {
     const controller = audioControllerRef.current;
     audioControllerRef.current = null;
+    const tail = audioChunkerRef.current.flush();
     if (!controller) return;
     try {
+      if (tail) controller.enqueue(tail);
       controller.close();
     } catch {
       // The Gateway may already have cancelled the readable stream.
@@ -311,10 +353,14 @@ export function useComposerVoice() {
       processor.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
         const controller = audioControllerRef.current;
         if (!controller) return;
+        const chunk = audioChunkerRef.current.push(new Uint8Array(event.data));
+        if (!chunk) return;
         try {
-          controller.enqueue(new Uint8Array(event.data));
+          controller.enqueue(chunk);
         } catch {
-          // The model has already closed the stream.
+          // The service closed the stream; stop sending into it.
+          audioControllerRef.current = null;
+          audioChunkerRef.current.clear();
         }
       };
 
@@ -391,10 +437,12 @@ export function useComposerVoice() {
 
       const audio = new ReadableStream<Uint8Array>({
         start(controller) {
+          audioChunkerRef.current.clear();
           audioControllerRef.current = controller;
         },
         cancel() {
           audioControllerRef.current = null;
+          audioChunkerRef.current.clear();
         },
       });
       await startAudioCapture(stream);
@@ -447,7 +495,7 @@ export function useComposerVoice() {
           if (!abortController.signal.aborted) {
             console.error(
               "[voice-transcription] stream failed:",
-              transcriptionError
+              describeVoiceError(transcriptionError)
             );
           }
           const capturedTranscript = transcriptRef.current.trim();

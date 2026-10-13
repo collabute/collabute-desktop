@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  evictHomeSessionMessages,
   prefetchHomeSessionMessages,
   takeHomeSessionMessages,
 } from "./home-session-message-cache";
@@ -33,6 +34,22 @@ describe("home session message cache", () => {
     const result = await takeHomeSessionMessages("session-retry", load);
 
     expect(result).toEqual({ messages: ["session-retry"] });
+    expect(calls).toBe(2);
+  });
+
+  it("forgets a prefetched chat after it is deleted", async () => {
+    let calls = 0;
+    const load = async (sessionId: string) => {
+      calls += 1;
+      return { messages: [sessionId, calls] };
+    };
+
+    prefetchHomeSessionMessages("session-deleted", load);
+    await Promise.resolve();
+    evictHomeSessionMessages("session-deleted");
+    const result = await takeHomeSessionMessages("session-deleted", load);
+
+    expect(result).toEqual({ messages: ["session-deleted", 2] });
     expect(calls).toBe(2);
   });
 });

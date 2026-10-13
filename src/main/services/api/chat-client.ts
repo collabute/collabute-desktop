@@ -2,8 +2,10 @@ import type {
   ChatStreamEvent,
   ChatRequest,
   ChatMessagePart,
+  HomeChatHistoryResponse,
   HomeChatSessionSummary,
   HomeChatSessionMessagesResponse,
+  MeetingChatSummary,
   HomeChatSyncMessage,
 } from "../../../shared/types";
 
@@ -231,7 +233,7 @@ export class ChatClient {
     this.config.token = token;
   }
 
-  async listHomeSessions(): Promise<HomeChatSessionSummary[]> {
+  async listHomeSessions(): Promise<HomeChatHistoryResponse> {
     const url = `${this.config.baseUrl}/api/chat/home/sessions`;
     const response = await fetch(url, {
       method: "GET",
@@ -245,8 +247,44 @@ export class ChatClient {
 
     const result = (await response.json()) as {
       sessions: HomeChatSessionSummary[];
+      meetingChats?: MeetingChatSummary[];
     };
-    return result.sessions;
+    return {
+      sessions: result.sessions,
+      meetingChats: result.meetingChats ?? [],
+    };
+  }
+
+  async renameHomeSession(sessionId: string, title: string): Promise<void> {
+    const url = `${this.config.baseUrl}/api/chat/home/sessions/${encodeURIComponent(sessionId)}`;
+    const response = await fetch(url, {
+      method: "PATCH",
+      headers: {
+        ...this.headers,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ title }),
+    });
+
+    if (!response.ok) {
+      const errorText = await this.parseApiError(response);
+      throw new Error(errorText);
+    }
+  }
+
+  /** Deletes the user's conversation in a meeting's chat tab. */
+  async deleteMeetingChat(meetingId: string): Promise<void> {
+    const url = `${this.config.baseUrl}/api/chat/home/meeting-chats/${encodeURIComponent(meetingId)}`;
+    const response = await fetch(url, {
+      method: "DELETE",
+      headers: this.headers,
+    });
+
+    // Already gone counts as deleted.
+    if (!response.ok && response.status !== 404) {
+      const errorText = await this.parseApiError(response);
+      throw new Error(errorText);
+    }
   }
 
   async getHomeSessionMessages(
@@ -281,6 +319,21 @@ export class ChatClient {
     });
 
     if (!response.ok) {
+      const errorText = await this.parseApiError(response);
+      throw new Error(errorText);
+    }
+  }
+
+  /** Deletes the chat and everything the agent learned from it. */
+  async deleteHomeSession(sessionId: string): Promise<void> {
+    const url = `${this.config.baseUrl}/api/chat/home/sessions/${encodeURIComponent(sessionId)}`;
+    const response = await fetch(url, {
+      method: "DELETE",
+      headers: this.headers,
+    });
+
+    // Already gone counts as deleted.
+    if (!response.ok && response.status !== 404) {
       const errorText = await this.parseApiError(response);
       throw new Error(errorText);
     }

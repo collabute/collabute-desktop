@@ -232,6 +232,9 @@ interface MeetingDetailProps {
   upcomingContext?: UpcomingMeetingContext | null;
   transcriptFocus?: TranscriptFocus | null;
   onTranscriptFocusConsumed?: () => void;
+  /** Open the chat tab once, e.g. when picked from the sidebar chat history. */
+  openChat?: boolean;
+  onOpenChatConsumed?: () => void;
   onViewMeeting?: (
     meetingId: string,
     transcriptFocus?: TranscriptFocus | null
@@ -284,6 +287,8 @@ export const MeetingDetail = memo(
     upcomingContext = null,
     transcriptFocus = null,
     onTranscriptFocusConsumed,
+    openChat = false,
+    onOpenChatConsumed,
     onViewMeeting,
     isLiveRecording = false,
     userName,
@@ -801,6 +806,12 @@ export const MeetingDetail = memo(
       setActiveTab("transcript");
       onTranscriptFocusConsumed?.();
     }, [meetingId, onTranscriptFocusConsumed, transcriptFocus]);
+
+    useEffect(() => {
+      if (!openChat) return;
+      openAiTab();
+      onOpenChatConsumed?.();
+    }, [meetingId, onOpenChatConsumed, openAiTab, openChat]);
 
     const handleViewMeetingFromArtifact = useCallback(
       (targetMeetingId: string, focus?: TranscriptFocus | null) => {
@@ -2270,7 +2281,7 @@ export const MeetingDetail = memo(
                           ? [
                               {
                                 id: "ai" as const,
-                                label: t("Ask"),
+                                label: t("Chat"),
                               },
                             ]
                           : []),
@@ -2706,6 +2717,8 @@ export const MeetingDetail = memo(
   (prevProps, nextProps) => {
     return (
       prevProps.meetingId === nextProps.meetingId &&
+      prevProps.openChat === nextProps.openChat &&
+      prevProps.onOpenChatConsumed === nextProps.onOpenChatConsumed &&
       prevProps.upcomingContext === nextProps.upcomingContext &&
       prevProps.isLiveRecording === nextProps.isLiveRecording &&
       prevProps.userName === nextProps.userName &&

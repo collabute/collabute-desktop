@@ -205,6 +205,33 @@ export default defineTranslations({
     ar: "تعذّر نسخ العنوان. حاول مرة أخرى.",
   },
   "Copy title": { fa: "کپی عنوان", ar: "نسخ العنوان" },
+  "Delete chat…": { fa: "حذف گفتگو…", ar: "حذف المحادثة…" },
+  "Rename chat": { fa: "تغییر نام گفتگو", ar: "إعادة تسمية المحادثة" },
+  "Chat title": { fa: "عنوان گفتگو", ar: "عنوان المحادثة" },
+  "Couldn't rename this chat. Check your connection and try again.": {
+    fa: "نام این گفتگو تغییر نکرد. اتصال خود را بررسی کنید و دوباره امتحان کنید.",
+    ar: "تعذّرت إعادة تسمية هذه المحادثة. تحقّق من اتصالك وحاول مرة أخرى.",
+  },
+  "Meeting chat: {title}": {
+    fa: "گفتگوی جلسه: {title}",
+    ar: "محادثة الاجتماع: {title}",
+  },
+  "Your chat about {title} will be deleted. The meeting, its notes, and its transcript stay. This can't be undone.":
+    {
+      fa: "گفتگوی شما درباره {title} حذف می‌شود. خود جلسه، یادداشت‌ها و رونوشت آن باقی می‌مانند. این کار برگشت‌پذیر نیست.",
+      ar: "سيتم حذف محادثتك حول {title}. يبقى الاجتماع وملاحظاته ونصّه. لا يمكن التراجع عن ذلك.",
+    },
+  "Delete chat?": { fa: "گفتگو حذف شود؟", ar: "حذف المحادثة؟" },
+  "Delete chat": { fa: "حذف گفتگو", ar: "حذف المحادثة" },
+  "{title} will be deleted, and Collabute will forget what it learned from this chat. This can't be undone.":
+    {
+      fa: "{title} حذف می‌شود و Collabute هر چه از این گفتگو یاد گرفته را فراموش می‌کند. این کار برگشت‌پذیر نیست.",
+      ar: "سيتم حذف {title}، وسينسى Collabute ما تعلّمه من هذه المحادثة. لا يمكن التراجع عن ذلك.",
+    },
+  "Couldn't delete this chat. Check your connection and try again.": {
+    fa: "این گفتگو حذف نشد. اتصال خود را بررسی کنید و دوباره امتحان کنید.",
+    ar: "تعذّر حذف هذه المحادثة. تحقّق من اتصالك وحاول مرة أخرى.",
+  },
   "Could not open meeting details. Please try again.": {
     fa: "جزئیات جلسه باز نشد. دوباره امتحان کنید.",
     ar: "تعذّر فتح تفاصيل الاجتماع. يُرجى المحاولة مرة أخرى.",

@@ -43,7 +43,7 @@ import type {
   QAStreamEvent,
   ChatRequest,
   ChatStreamEvent,
-  HomeChatSessionSummary,
+  HomeChatHistoryResponse,
   HomeChatSessionMessagesResponse,
   HomeChatSyncMessage,
   TaskChatMessage,
@@ -769,7 +769,7 @@ const collabuteAPI = {
       modifications?: Record<string, unknown>;
     }) => ipcRenderer.invoke(IPC_CHANNELS.CHAT_CONFIRM_ACTION, payload),
 
-    listHomeSessions: (): Promise<HomeChatSessionSummary[]> =>
+    listHomeSessions: (): Promise<HomeChatHistoryResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.HOME_CHAT_SESSIONS_LIST),
 
     getHomeSessionMessages: (
@@ -786,6 +786,19 @@ const collabuteAPI = {
         sessionId,
         messages
       ),
+
+    deleteHomeSession: (sessionId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.HOME_CHAT_SESSION_DELETE, sessionId),
+
+    renameHomeSession: (sessionId: string, title: string): Promise<void> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.HOME_CHAT_SESSION_RENAME,
+        sessionId,
+        title
+      ),
+
+    deleteMeetingChat: (meetingId: string): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CHAT_DELETE, meetingId),
   },
 
   morningBriefing: {
