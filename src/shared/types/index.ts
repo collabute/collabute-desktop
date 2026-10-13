@@ -1228,8 +1228,39 @@ export interface HomeChatSessionSummary {
   id: string;
   title: string;
   preview: string;
+  /** Missing from servers older than chat history sorting. */
+  createdAt?: string;
   updatedAt: string;
 }
+
+/** The user's conversation in a meeting's chat tab. */
+export interface MeetingChatSummary {
+  meetingId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HomeChatHistoryResponse {
+  sessions: HomeChatSessionSummary[];
+  meetingChats: MeetingChatSummary[];
+}
+
+/** One row in the sidebar chat history: a home chat or a meeting chat. */
+export type ChatHistoryItem =
+  | {
+      kind: "home";
+      id: string;
+      title: string;
+      createdAt: string;
+    }
+  | {
+      kind: "meeting";
+      id: string;
+      meetingId: string;
+      title: string;
+      createdAt: string;
+    };
 
 export interface HomeChatPastedTextDisplayPart {
   type: "pasted_text";
@@ -1551,6 +1582,9 @@ export const IPC_CHANNELS = {
   HOME_CHAT_SESSIONS_LIST: "home-chat:sessions-list",
   HOME_CHAT_SESSION_MESSAGES: "home-chat:session-messages",
   HOME_CHAT_SESSION_SYNC: "home-chat:session-sync",
+  HOME_CHAT_SESSION_DELETE: "home-chat:session-delete",
+  HOME_CHAT_SESSION_RENAME: "home-chat:session-rename",
+  MEETING_CHAT_DELETE: "meeting-chat:delete",
   PROACTIVE_DECK_GET: "proactive-deck:get",
   BLOCKER_ESCALATION_PREPARE: "blocker-escalation:prepare",
   BLOCKER_ESCALATION_SLACK_DRAFT: "blocker-escalation:slack-draft",

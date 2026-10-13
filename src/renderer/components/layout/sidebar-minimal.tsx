@@ -78,6 +78,7 @@ import { isLiveRecordingSession } from "@renderer/features/recording/lib/is-live
 import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
 import {
   type AuthUser,
+  type ChatHistoryItem,
   type Folder,
   type RecordingState,
   type PermissionState,
@@ -116,6 +117,8 @@ interface SidebarMinimalProps {
   activeHomeSessionId?: string | null;
   onNewChat?: () => void;
   onOpenHomeChatSession?: (sessionId: string) => void;
+  onHomeChatSessionDeleted?: (item: ChatHistoryItem) => void;
+  onOpenMeetingChat?: (meetingId: string) => void;
   onCreateFolder?: () => void;
   onSelectFolder?: (folder: Folder) => void;
   onEditFolder?: (folder: Folder) => void;
@@ -173,6 +176,8 @@ export const SidebarMinimal = memo(function SidebarMinimal({
   onNewChat,
   activeHomeSessionId,
   onOpenHomeChatSession,
+  onHomeChatSessionDeleted,
+  onOpenMeetingChat,
   onCreateFolder,
   onSelectFolder,
   onEditFolder,
@@ -858,6 +863,8 @@ export const SidebarMinimal = memo(function SidebarMinimal({
               }
               onNewChat={onNewChat}
               onOpenSession={onOpenHomeChatSession}
+              onSessionDeleted={onHomeChatSessionDeleted}
+              onOpenMeetingChat={onOpenMeetingChat}
             />
           )}
           {isSettingsView

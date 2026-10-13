@@ -46,6 +46,7 @@ import type {
   SettingsTabId,
   TrayNavigationEvent,
   TaskSuggestion,
+  ChatHistoryItem,
 } from "@shared/types";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
@@ -365,6 +366,7 @@ export function App() {
   const [homeInputPrefillNonce, setHomeInputPrefillNonce] = useState(0);
   const [pendingHomeChatSend, setPendingHomeChatSend] =
     useState<PendingHomeChatSend | null>(null);
+  const [pendingMeetingChatOpen, setPendingMeetingChatOpen] = useState(false);
   const [pendingTranscriptFocus, setPendingTranscriptFocus] =
     useState<TranscriptFocus | null>(null);
   const prevRecordingStatus = useRef<string | null>(null);
@@ -2153,6 +2155,34 @@ export function App() {
     [finalizeHomeChatSession, loadHomeSession]
   );
 
+  const handleHomeChatSessionDeleted = useCallback(
+    (item: ChatHistoryItem) => {
+      if (item.kind !== "home" || activeHomeSessionId !== item.id) return;
+      // Clear without finalizing: syncing would recreate the deleted chat.
+      clearMessages();
+      setPendingHomeChatSend(null);
+    },
+    [activeHomeSessionId, clearMessages]
+  );
+
+  const handleOpenMeetingChat = useCallback(
+    async (meetingId: string) => {
+      if (activeView === "home") {
+        await finalizeHomeChatSession();
+      }
+      setSelectedFolder(null);
+      setSelectedTaskId(null);
+      setSelectedScheduleId(null);
+      setPendingMeetingChatOpen(true);
+      selectMeeting(meetingId, { activateMeetings: true, urgent: true });
+    },
+    [activeView, finalizeHomeChatSession, selectMeeting]
+  );
+
+  const handleMeetingChatOpenConsumed = useCallback(() => {
+    setPendingMeetingChatOpen(false);
+  }, []);
+
   const handleSelectMeeting = useCallback(
     (id: string) => {
       trackEvent(MEETING_LIBRARY_EVENTS.MEETING_CLICKED, {
@@ -2928,6 +2958,8 @@ export function App() {
             activeHomeSessionId={activeHomeSessionId}
             onNewChat={handleNewChat}
             onOpenHomeChatSession={handleOpenHomeChatSession}
+            onHomeChatSessionDeleted={handleHomeChatSessionDeleted}
+            onOpenMeetingChat={handleOpenMeetingChat}
             onCreateFolder={handleCreateFolderClick}
             onSelectFolder={handleSelectFolder}
             onEditFolder={handleEditFolder}
@@ -3023,6 +3055,8 @@ export function App() {
                       upcomingContext={upcomingMeetingContext}
                       transcriptFocus={pendingTranscriptFocus}
                       onTranscriptFocusConsumed={handleTranscriptFocusConsumed}
+                      openChat={pendingMeetingChatOpen}
+                      onOpenChatConsumed={handleMeetingChatOpenConsumed}
                       onViewMeeting={handleViewMeeting}
                       isLiveRecording={isLiveRecordingForMeeting(
                         recording,
@@ -3127,6 +3161,8 @@ export function App() {
                           onTranscriptFocusConsumed={
                             handleTranscriptFocusConsumed
                           }
+                          openChat={pendingMeetingChatOpen}
+                          onOpenChatConsumed={handleMeetingChatOpenConsumed}
                           onViewMeeting={handleViewMeeting}
                           isLiveRecording={isLiveRecordingForMeeting(
                             recording,

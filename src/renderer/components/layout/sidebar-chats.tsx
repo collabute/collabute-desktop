@@ -5,22 +5,27 @@ import {
   Chat01Icon,
   ChevronDown,
   PlusSignIcon,
+  Video02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
-import { t, getIntlLocale, isRtl } from "@renderer/lib/i18n";
+import { t, isRtl } from "@renderer/lib/i18n";
 import { usesMacShortcuts } from "@renderer/lib/ui/shortcuts";
-import type { HomeChatSessionSummary } from "@shared/types";
+import type { ChatHistoryItem } from "@shared/types";
 import { prefetchHomeSessionMessages } from "@renderer/features/chat/lib/home-session-message-cache";
+import { DeleteChatDialog } from "@renderer/features/chat/components/delete-chat-dialog";
+import { useRenameHomeChatSession } from "@renderer/features/chat/hooks/use-home-chat-sessions";
 
 interface SidebarChatsProps {
   compact: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  sessions: HomeChatSessionSummary[];
+  sessions: ChatHistoryItem[];
   activeSessionId?: string | null;
   onNewChat?: () => void;
   onOpenSession?: (id: string) => void;
+  onOpenMeetingChat?: (meetingId: string) => void;
+  onSessionDeleted?: (item: ChatHistoryItem) => void;
 }
 
 export function SidebarChats({
@@ -31,16 +36,30 @@ export function SidebarChats({
   activeSessionId,
   onNewChat,
   onOpenSession,
+  onOpenMeetingChat,
+  onSessionDeleted,
 }: SidebarChatsProps) {
   const panelId = useId();
   const disclosureRef = useRef<HTMLButtonElement>(null);
   const reduceMotion = useReducedMotion();
-  const returnFocus = useCallback(() => {
-    disclosureRef.current?.focus();
+  const [itemToDelete, setItemToDelete] = useState<ChatHistoryItem | null>(
+    null
+  );
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const requestDelete = useCallback((item: ChatHistoryItem) => {
+    setItemToDelete(item);
+    setIsDeleteOpen(true);
   }, []);
-  const closeList = useCallback(() => {
-    onOpenChange(false);
-  }, [onOpenChange]);
+  const openItem = useCallback(
+    (item: ChatHistoryItem) => {
+      if (item.kind === "meeting") {
+        onOpenMeetingChat?.(item.meetingId);
+      } else {
+        onOpenSession?.(item.id);
+      }
+    },
+    [onOpenMeetingChat, onOpenSession]
+  );
   return (
     <div className="mb-3 space-y-2">
       {onNewChat && (
@@ -117,18 +136,18 @@ export function SidebarChats({
             transition={{ duration: reduceMotion ? 0 : 0.18, ease: "easeOut" }}
             className="overflow-hidden"
           >
-            <div className="space-y-0.5 pt-0.5">
+            {/* Long histories scroll here instead of pushing the nav down. */}
+            <div className="max-h-[min(40vh,18rem)] space-y-0.5 overflow-y-auto overscroll-contain pt-0.5">
               {sessions.length ? (
-                sessions.map((session) => (
+                sessions.map((item) => (
                   <RecentChatRow
-                    key={session.id}
-                    session={session}
+                    key={item.id}
+                    item={item}
                     compact={compact}
                     visible={open}
-                    active={activeSessionId === session.id}
-                    onOpenSession={onOpenSession}
-                    onCloseList={closeList}
-                    onReturnFocus={returnFocus}
+                    active={item.kind === "home" && activeSessionId === item.id}
+                    onOpenItem={openItem}
+                    onRequestDelete={requestDelete}
                   />
                 ))
               ) : (
@@ -145,6 +164,12 @@ export function SidebarChats({
           </motion.div>
         </div>
       )}
+      <DeleteChatDialog
+        item={itemToDelete}
+        open={isDeleteOpen}
+        onOpenChange={setIsDeleteOpen}
+        onDeleted={onSessionDeleted}
+      />
     </div>
   );
 }
@@ -159,36 +184,35 @@ const loadHomeSessionPayload = (sessionId: string) => {
   return chat.getHomeSessionMessages(sessionId);
 };
 
+const MENU_ITEM_CLASS =
+  "cursor-default rounded-lg px-2 py-2 text-small outline-none data-[highlighted]:bg-muted";
+
 const RecentChatRow = memo(
   function RecentChatRow({
-    session,
+    item,
     compact,
     visible,
     active,
-    onOpenSession,
-    onCloseList,
-    onReturnFocus,
+    onOpenItem,
+    onRequestDelete,
   }: {
-    session: HomeChatSessionSummary;
+    item: ChatHistoryItem;
     compact: boolean;
     visible: boolean;
     active: boolean;
-    onOpenSession: (id: string) => void;
-    onCloseList: () => void;
-    onReturnFocus: () => void;
+    onOpenItem: (item: ChatHistoryItem) => void;
+    onRequestDelete: (item: ChatHistoryItem) => void;
   }) {
-    const [copyStatus, setCopyStatus] = useState("");
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [renaming, setRenaming] = useState(false);
+    const [renameFailed, setRenameFailed] = useState(false);
+    const renameInputRef = useRef<HTMLInputElement>(null);
+    const savingRenameRef = useRef(false);
     const hoverTimerRef = useRef<number | null>(null);
-    const title = session.title.trim() || t("Untitled chat");
-    const date = new Date(session.updatedAt);
-    const updated = Number.isNaN(date.getTime())
-      ? ""
-      : t("Updated {date}", {
-          date: date.toLocaleString(getIntlLocale(), {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }),
-        });
+    const renameChat = useRenameHomeChatSession();
+    const title =
+      item.title.trim() ||
+      (item.kind === "meeting" ? t("Untitled meeting") : t("Untitled chat"));
 
     const clearHoverTimer = () => {
       if (hoverTimerRef.current == null) return;
@@ -204,53 +228,140 @@ const RecentChatRow = memo(
       };
     }, []);
 
+    useEffect(() => {
+      if (!renaming) return;
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }, [renaming]);
+
     const openChat = () => {
       clearHoverTimer();
-      onOpenSession(session.id);
-      onCloseList();
-      onReturnFocus();
+      onOpenItem(item);
+    };
+
+    const finishRename = async (nextTitle: string) => {
+      // Enter saves, then the input's blur would save again.
+      if (savingRenameRef.current) return;
+      const trimmed = nextTitle.trim();
+      if (item.kind !== "home" || !trimmed || trimmed === title) {
+        setRenaming(false);
+        setRenameFailed(false);
+        return;
+      }
+      savingRenameRef.current = true;
+      try {
+        await renameChat.mutateAsync({ sessionId: item.id, title: trimmed });
+        setRenaming(false);
+        setRenameFailed(false);
+      } catch {
+        setRenameFailed(true);
+        window.setTimeout(() => renameInputRef.current?.focus(), 0);
+      } finally {
+        savingRenameRef.current = false;
+      }
+    };
+
+    // Let the menu finish closing and return focus before the next step.
+    const afterMenuCloses = (action: () => void) => {
+      window.setTimeout(action, 0);
     };
 
     return (
       <div
+        onContextMenu={(event) => {
+          if (compact || renaming) return;
+          event.preventDefault();
+          setMenuOpen(true);
+        }}
         className={cn(
-          "group/chat relative flex h-[34px] items-center rounded-lg transition-colors hover:bg-sidebar-accent/60 focus-within:bg-sidebar-accent/60",
+          "group/chat relative flex h-[34px] shrink-0 items-center rounded-lg transition-colors hover:bg-sidebar-accent/60 focus-within:bg-sidebar-accent/60",
           active && "bg-sidebar-accent text-foreground"
         )}
       >
-        <button
-          type="button"
-          tabIndex={visible ? 0 : -1}
-          onClick={openChat}
-          onMouseEnter={() => {
-            if (active) return;
-            clearHoverTimer();
-            hoverTimerRef.current = window.setTimeout(() => {
-              prefetchHomeSessionMessages(session.id, loadHomeSessionPayload);
-            }, HOVER_PREFETCH_MS);
-          }}
-          onMouseLeave={clearHoverTimer}
-          aria-current={active ? "page" : undefined}
-          aria-label={title}
-          title={[title, updated].filter(Boolean).join("\n")}
-          className={cn(
-            "h-full min-w-0 flex-1 rounded-lg text-start text-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-            active
-              ? "text-foreground"
-              : "text-muted-foreground hover:text-foreground",
-            compact ? "flex items-center justify-center" : "px-3 pe-8"
-          )}
-        >
-          {compact ? (
-            <HugeiconsIcon icon={Chat01Icon} size={14} />
-          ) : (
-            <span className="block truncate" dir="auto">
-              {title}
-            </span>
-          )}
-        </button>
-        {!compact && (
-          <Menu.Root onOpenChange={() => setCopyStatus("")}>
+        {renaming ? (
+          <input
+            ref={renameInputRef}
+            defaultValue={title}
+            maxLength={200}
+            dir="auto"
+            aria-label={t("Chat title")}
+            aria-invalid={renameFailed || undefined}
+            title={
+              renameFailed
+                ? t("Couldn't rename this chat. Check your connection and try again.")
+                : undefined
+            }
+            disabled={renameChat.isPending}
+            onBlur={(event) => void finishRename(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void finishRename(event.currentTarget.value);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setRenaming(false);
+                setRenameFailed(false);
+              }
+            }}
+            className={cn(
+              "mx-1 h-[28px] min-w-0 flex-1 rounded-md border bg-background px-2 text-small text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              renameFailed ? "border-destructive" : "border-border"
+            )}
+          />
+        ) : (
+          <button
+            type="button"
+            tabIndex={visible ? 0 : -1}
+            onClick={openChat}
+            onMouseEnter={() => {
+              if (active || item.kind !== "home") return;
+              clearHoverTimer();
+              hoverTimerRef.current = window.setTimeout(() => {
+                prefetchHomeSessionMessages(item.id, loadHomeSessionPayload);
+              }, HOVER_PREFETCH_MS);
+            }}
+            onMouseLeave={clearHoverTimer}
+            aria-current={active ? "page" : undefined}
+            aria-label={
+              item.kind === "meeting"
+                ? t("Meeting chat: {title}", { title })
+                : title
+            }
+            title={title}
+            className={cn(
+              "h-full min-w-0 flex-1 rounded-lg text-start text-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              active
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+              compact
+                ? "flex items-center justify-center"
+                : "flex items-center gap-2 px-3 pe-8"
+            )}
+          >
+            {compact ? (
+              <HugeiconsIcon
+                icon={item.kind === "meeting" ? Video02Icon : Chat01Icon}
+                size={14}
+              />
+            ) : (
+              <>
+                {item.kind === "meeting" && (
+                  <HugeiconsIcon
+                    icon={Video02Icon}
+                    size={13}
+                    className="shrink-0 opacity-70"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="block min-w-0 truncate" dir="auto">
+                  {title}
+                </span>
+              </>
+            )}
+          </button>
+        )}
+        {!compact && !renaming && (
+          <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
             <Menu.Trigger asChild>
               <button
                 type="button"
@@ -273,58 +384,32 @@ const RecentChatRow = memo(
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content
-                onCloseAutoFocus={(event) => {
-                  // Opening a chat collapses its row; focus stays on the disclosure.
-                  if (!visible) {
-                    event.preventDefault();
-                    onReturnFocus();
-                  }
-                }}
                 align="start"
                 // Radix sides are physical; open toward the content area.
                 side={isRtl() ? "left" : "right"}
                 sideOffset={6}
                 collisionPadding={8}
-                className="ui-popover z-50 w-56 max-w-[calc(100vw-1rem)] rounded-[var(--radius-panel)] border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-floating)]"
+                className="ui-popover z-50 w-48 max-w-[calc(100vw-1rem)] rounded-[var(--radius-panel)] border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-floating)]"
               >
-                <Menu.Label className="px-2 py-2">
-                  <span
-                    className="block break-words text-xs font-medium"
-                    dir="auto"
+                {item.kind === "home" && (
+                  <Menu.Item
+                    onSelect={() =>
+                      afterMenuCloses(() => {
+                        setRenameFailed(false);
+                        setRenaming(true);
+                      })
+                    }
+                    className={MENU_ITEM_CLASS}
                   >
-                    {title}
-                  </span>
-                  <span className="mt-1 block text-caption font-normal text-muted-foreground">
-                    {updated}
-                  </span>
-                </Menu.Label>
-                <Menu.Separator className="my-1 h-px bg-border" />
-                <Menu.Item
-                  onSelect={openChat}
-                  className="cursor-default rounded-lg px-2 py-2 text-small outline-none data-[highlighted]:bg-muted"
-                >
-                  {t("Open chat")}
-                </Menu.Item>
-                <Menu.Item
-                  onSelect={(event) => {
-                    event.preventDefault();
-                    void navigator.clipboard.writeText(title).then(
-                      () => setCopyStatus(t("Title copied")),
-                      () => setCopyStatus(t("Could not copy title. Try again."))
-                    );
-                  }}
-                  className="cursor-default rounded-lg px-2 py-2 text-small outline-none data-[highlighted]:bg-muted"
-                >
-                  {t("Copy title")}
-                </Menu.Item>
-                {copyStatus && (
-                  <p
-                    role="status"
-                    className="px-2 py-2 text-xs text-muted-foreground"
-                  >
-                    {copyStatus}
-                  </p>
+                    {t("Rename chat")}
+                  </Menu.Item>
                 )}
+                <Menu.Item
+                  onSelect={() => afterMenuCloses(() => onRequestDelete(item))}
+                  className="cursor-default rounded-lg px-2 py-2 text-small text-destructive outline-none data-[highlighted]:bg-destructive/10"
+                >
+                  {t("Delete chat…")}
+                </Menu.Item>
               </Menu.Content>
             </Menu.Portal>
           </Menu.Root>
@@ -333,13 +418,12 @@ const RecentChatRow = memo(
     );
   },
   (prev, next) =>
-    prev.session.id === next.session.id &&
-    prev.session.title === next.session.title &&
-    prev.session.updatedAt === next.session.updatedAt &&
+    prev.item.id === next.item.id &&
+    prev.item.title === next.item.title &&
+    prev.item.kind === next.item.kind &&
     prev.compact === next.compact &&
     prev.visible === next.visible &&
     prev.active === next.active &&
-    prev.onOpenSession === next.onOpenSession &&
-    prev.onCloseList === next.onCloseList &&
-    prev.onReturnFocus === next.onReturnFocus
+    prev.onOpenItem === next.onOpenItem &&
+    prev.onRequestDelete === next.onRequestDelete
 );

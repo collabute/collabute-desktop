@@ -30,7 +30,7 @@ import type {
   QAStreamEvent,
   ChatRequest,
   ChatStreamEvent,
-  HomeChatSessionSummary,
+  HomeChatHistoryResponse,
   HomeChatSessionMessagesResponse,
   HomeChatSyncMessage,
   AudioDevice,
@@ -415,7 +415,7 @@ export interface CollabuteAPI {
       result?: Record<string, unknown>;
       error?: string;
     }>;
-    listHomeSessions: () => Promise<HomeChatSessionSummary[]>;
+    listHomeSessions: () => Promise<HomeChatHistoryResponse>;
     getHomeSessionMessages: (
       sessionId: string
     ) => Promise<HomeChatSessionMessagesResponse>;
@@ -423,6 +423,11 @@ export interface CollabuteAPI {
       sessionId: string,
       messages: HomeChatSyncMessage[]
     ) => Promise<void>;
+    /** Deletes the chat and everything the agent learned from it. */
+    deleteHomeSession: (sessionId: string) => Promise<void>;
+    renameHomeSession: (sessionId: string, title: string) => Promise<void>;
+    /** Deletes the user's conversation in a meeting's chat tab. */
+    deleteMeetingChat: (meetingId: string) => Promise<void>;
   };
 
   taskChat: {

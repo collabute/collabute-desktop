@@ -2610,7 +2610,7 @@ export function registerIpcHandlers(
 
       if (isOffline()) {
         warnOffline("HOME_CHAT_SESSIONS_LIST");
-        return [];
+        return { sessions: [], meetingChats: [] };
       }
 
       const chatClient = new ChatClient({
@@ -2667,6 +2667,78 @@ export function registerIpcHandlers(
       });
 
       await chatClient.syncHomeSession(sessionId, messages);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.HOME_CHAT_SESSION_DELETE,
+    async (_, sessionId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("HOME_CHAT_SESSION_DELETE");
+        throw new Error("Offline");
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      await chatClient.deleteHomeSession(sessionId);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.HOME_CHAT_SESSION_RENAME,
+    async (_, sessionId: string, title: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("HOME_CHAT_SESSION_RENAME");
+        throw new Error("Offline");
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      await chatClient.renameHomeSession(sessionId, title);
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_CHAT_DELETE,
+    async (_, meetingId: string) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("MEETING_CHAT_DELETE");
+        throw new Error("Offline");
+      }
+
+      const chatClient = new ChatClient({
+        baseUrl: serverUrl,
+        token: tokens.accessToken,
+      });
+
+      await chatClient.deleteMeetingChat(meetingId);
     }
   );
 

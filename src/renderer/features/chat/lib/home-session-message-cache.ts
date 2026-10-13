@@ -20,6 +20,12 @@ export const readFreshHomeSessionMessages = <T>(
   return entry.messages as T;
 };
 
+/** Drop a deleted chat so reopening can't show its messages. */
+export const evictHomeSessionMessages = (sessionId: string): void => {
+  cache.delete(sessionId);
+  inflight.delete(sessionId);
+};
+
 export const prefetchHomeSessionMessages = <T>(
   sessionId: string,
   load: (sessionId: string) => Promise<T>
