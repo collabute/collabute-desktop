@@ -180,6 +180,8 @@ import type {
   ReferralInfo,
   ReferralHistoryItem,
   CreditBalance,
+  McpConnection,
+  ApiKey,
   CreditTransactionsResponse,
   BillingInterval,
   BillingTier,
@@ -1034,6 +1036,17 @@ export interface CollabuteAPI {
       role: string;
     }) => Promise<{ success: boolean; error?: string }>;
     skip: () => Promise<{ success: boolean; error?: string }>;
+  };
+
+  agentAccess: {
+    listMcpConnections: () => Promise<McpConnection[] | null>;
+    revokeMcpConnection: (
+      connectionId: string
+    ) => Promise<{ success: boolean; error?: string }>;
+    listApiKeys: () => Promise<ApiKey[] | null>;
+    revokeApiKey: (
+      keyId: string
+    ) => Promise<{ success: boolean; error?: string }>;
   };
 
   referral: {

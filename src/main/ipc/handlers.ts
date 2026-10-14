@@ -10228,6 +10228,93 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Agent access handlers (MCP apps and API keys)
+  // ============================================
+
+  const listAgentAccess = async (channel: string, path: string) => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) return null;
+
+    if (isOffline()) {
+      warnOffline(channel);
+      return null;
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}${path}`, {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      if (!response.ok) return null;
+      return response.json();
+    } catch (error) {
+      console.error(`[AgentAccess] Error loading ${path}:`, error);
+      return null;
+    }
+  };
+
+  const revokeAgentAccess = async (channel: string, path: string) => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    if (isOffline()) {
+      warnOffline(channel);
+      return { success: false, error: "Offline" };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}${path}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, error: error.message || "Failed to revoke" };
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error(`[AgentAccess] Error revoking ${path}:`, error);
+      return { success: false, error: "Network error" };
+    }
+  };
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_ACCESS_LIST_MCP_CONNECTIONS,
+    async () =>
+      listAgentAccess("AGENT_ACCESS_LIST_MCP_CONNECTIONS", "/api/mcp-connections")
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_ACCESS_REVOKE_MCP_CONNECTION,
+    async (_, connectionId: string) =>
+      revokeAgentAccess(
+        "AGENT_ACCESS_REVOKE_MCP_CONNECTION",
+        `/api/mcp-connections/${encodeURIComponent(connectionId)}`
+      )
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_ACCESS_LIST_API_KEYS,
+    async () => listAgentAccess("AGENT_ACCESS_LIST_API_KEYS", "/api/agent-tokens")
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_ACCESS_REVOKE_API_KEY,
+    async (_, keyId: string) =>
+      revokeAgentAccess(
+        "AGENT_ACCESS_REVOKE_API_KEY",
+        `/api/agent-tokens/${encodeURIComponent(keyId)}`
+      )
+  );
+
+  // ============================================
   // Referral handlers
   // ============================================
 

@@ -193,6 +193,8 @@ import type {
   ReferralInfo,
   ReferralHistoryItem,
   CreditBalance,
+  McpConnection,
+  ApiKey,
   CreditTransactionsResponse,
   BillingInterval,
   BillingTier,
@@ -2392,6 +2394,27 @@ const collabuteAPI = {
 
     skip: (): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SKIP),
+  },
+
+  agentAccess: {
+    listMcpConnections: (): Promise<McpConnection[] | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_ACCESS_LIST_MCP_CONNECTIONS),
+
+    revokeMcpConnection: (
+      connectionId: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.AGENT_ACCESS_REVOKE_MCP_CONNECTION,
+        connectionId
+      ),
+
+    listApiKeys: (): Promise<ApiKey[] | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_ACCESS_LIST_API_KEYS),
+
+    revokeApiKey: (
+      keyId: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_ACCESS_REVOKE_API_KEY, keyId),
   },
 
   referral: {
