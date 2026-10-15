@@ -1,6 +1,7 @@
 import type {
   ChatProviderContext,
   AutonomyDecision,
+  CodingAgentProvider,
   HomeChatAssistantConfirmationReceiptDisplayPart,
   HomeChatDisplayPart,
   IntegrationMentionProvider,
@@ -521,7 +522,7 @@ export interface ImplementationPreviewArtifactData {
   taskKey?: string;
   title?: string;
   suggestedRepo?: string | null;
-  suggestedProvider?: "cursor" | "tembo" | null;
+  suggestedProvider?: CodingAgentProvider | null;
   suggestedBranch?: string | null;
   requiresConfirmation: boolean;
   error?: string;

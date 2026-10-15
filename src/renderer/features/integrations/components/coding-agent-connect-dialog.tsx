@@ -19,6 +19,20 @@ import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import { CODING_AGENT_SETUP } from "@shared/lib/implementation";
 import type { CodingAgentProvider } from "@shared/types";
 
+type ProviderCopy = {
+  label: string;
+  description: string;
+  placeholder: string;
+  keyLink: string;
+  trust: string;
+  logoSrc: string;
+  inputName: string;
+  keyUrl: string;
+  keySteps: string;
+  requirement: string;
+  accessUrl: string;
+};
+
 const PROVIDER_COPY = {
   cursor: {
     label: "Cursor",
@@ -28,7 +42,6 @@ const PROVIDER_COPY = {
     trust: t("{app} writes to GitHub; Collabute only starts runs.", {
       app: "Cursor",
     }),
-    logoSrc: "/mcp-agents/cursor.png",
     inputName: "cursor-api-key",
     ...CODING_AGENT_SETUP.cursor,
   },
@@ -40,11 +53,21 @@ const PROVIDER_COPY = {
     trust: t("{app} writes to GitHub; Collabute only starts runs.", {
       app: "Tembo",
     }),
-    logoSrc: "/tembo-logo.png",
     inputName: "tembo-api-key",
     ...CODING_AGENT_SETUP.tembo,
   },
-} as const;
+  devin: {
+    label: "Devin",
+    description: t("Paste a service-user API key."),
+    placeholder: "cog_…",
+    keyLink: t("Get a key in {app}", { app: "Devin" }),
+    trust: t("{app} writes to GitHub; Collabute only starts runs.", {
+      app: "Devin",
+    }),
+    inputName: "devin-api-key",
+    ...CODING_AGENT_SETUP.devin,
+  },
+} satisfies Record<CodingAgentProvider, ProviderCopy>;
 
 type ConnectInput = {
   apiKey: string;

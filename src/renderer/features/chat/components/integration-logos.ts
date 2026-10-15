@@ -1,3 +1,8 @@
+import {
+  CODING_AGENT_SETUP,
+  mapCodingAgentProviders,
+} from "@shared/lib/implementation";
+
 // Logos for the services the agent acts on. Keys cover integration ids,
 // integration types, and the provider names artifacts carry.
 const INTEGRATION_LOGOS: Record<string, string> = {
@@ -16,7 +21,7 @@ const INTEGRATION_LOGOS: Record<string, string> = {
   github: "/github-invertocat-black.png",
   posthog: "/posthog-logo-stacked.png",
   notion: "/notion-logo.png",
-  tembo: "/tembo-logo.png",
+  ...mapCodingAgentProviders((provider) => CODING_AGENT_SETUP[provider].logoSrc),
 };
 
 // Marks that are black on transparent need a tile so they read in dark mode.

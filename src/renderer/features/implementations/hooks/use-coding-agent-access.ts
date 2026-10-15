@@ -1,5 +1,10 @@
 import { useMemo } from "react";
-import type { IntegrationSettings } from "@shared/types";
+import {
+  CODING_AGENT_PROVIDERS,
+  type CodingAgentProvider,
+  type IntegrationSettings,
+} from "@shared/types";
+import { mapCodingAgentProviders } from "@shared/lib/implementation";
 import {
   useIntegrationSettings,
   useMyPermissions,
@@ -38,6 +43,21 @@ export function canUseCodingAgentSetting(
   return roleIsAllowed(settings.allowedRoles, role);
 }
 
+/** Which coding agents this role may use, from the org's settings rows. */
+export function codingAgentAccess(
+  settings: IntegrationSettings[],
+  role: string | null
+): Record<CodingAgentProvider, boolean> {
+  return mapCodingAgentProviders((provider) =>
+    canUseCodingAgentSetting(
+      settings.find(
+        (item) => item.integrationType.trim().toLowerCase() === provider
+      ),
+      role
+    )
+  );
+}
+
 export function useCanUseCodingAgent() {
   const settingsQuery = useIntegrationSettings();
   const permissionsQuery = useMyPermissions();
@@ -45,39 +65,22 @@ export function useCanUseCodingAgent() {
   const accessFailed = settingsQuery.isError || permissionsQuery.isError;
 
   return useMemo(() => {
-    if (isLoading) {
+    if (isLoading || accessFailed) {
       return {
-        canUse: false,
-        canUseCursor: false,
-        canUseTembo: false,
-        isLoading: true,
+        canUseAny: false,
+        canUse: mapCodingAgentProviders(() => false),
+        isLoading,
       };
     }
 
-    if (accessFailed) {
-      return {
-        canUse: false,
-        canUseCursor: false,
-        canUseTembo: false,
-        isLoading: false,
-      };
-    }
-
-    const role = permissionsQuery.data?.role ?? null;
-    const settings = settingsQuery.data ?? [];
-    const cursor = settings.find(
-      (item) => item.integrationType.trim().toLowerCase() === "cursor"
+    const canUse = codingAgentAccess(
+      settingsQuery.data ?? [],
+      permissionsQuery.data?.role ?? null
     );
-    const tembo = settings.find(
-      (item) => item.integrationType.trim().toLowerCase() === "tembo"
-    );
-    const canUseCursor = canUseCodingAgentSetting(cursor, role);
-    const canUseTembo = canUseCodingAgentSetting(tembo, role);
 
     return {
-      canUse: canUseCursor || canUseTembo,
-      canUseCursor,
-      canUseTembo,
+      canUseAny: CODING_AGENT_PROVIDERS.some((provider) => canUse[provider]),
+      canUse,
       isLoading: false,
     };
   }, [

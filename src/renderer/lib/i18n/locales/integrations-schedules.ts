@@ -657,6 +657,10 @@ export default defineTranslations({
   },
   "Integration settings": { fa: "تنظیمات یکپارچه‌سازی", ar: "إعدادات التكامل" },
   "Paste an API key.": { fa: "یک کلید API بچسبانید.", ar: "الصق مفتاح API." },
+  "Paste a service-user API key.": {
+    fa: "کلید API یک service user را بچسبانید.",
+    ar: "الصق مفتاح API الخاص بـ service user.",
+  },
   "Get a key in {app}": {
     fa: "دریافت کلید در {app}",
     ar: "احصل على مفتاح في {app}",

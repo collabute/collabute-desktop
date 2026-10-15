@@ -3057,7 +3057,10 @@ export interface McpProviderConnectInput {
   allowedProjects?: string[];
 }
 
-export type CodingAgentProvider = "cursor" | "tembo";
+/** Cloud coding agents, in the order the UI lists them. */
+export const CODING_AGENT_PROVIDERS = ["cursor", "tembo", "devin"] as const;
+
+export type CodingAgentProvider = (typeof CODING_AGENT_PROVIDERS)[number];
 
 export interface CodingAgentConnectionStatus {
   connected: boolean;

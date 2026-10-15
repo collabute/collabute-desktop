@@ -29,9 +29,9 @@ export default defineTranslations({
     ar: "الإعدادات الافتراضية للمستودع",
   },
   Add: { fa: "افزودن", ar: "إضافة" },
-  "Prefill Implement with a repo, branch, and Cursor or Tembo.": {
-    fa: "پیاده‌سازی را از پیش با یک مخزن، شاخه و Cursor یا Tembo پر کنید.",
-    ar: "املأ التنفيذ مسبقًا بمستودع وفرع وCursor أو Tembo.",
+  "Prefill Implement with a repo, branch, and coding agent.": {
+    fa: "پیاده‌سازی را از پیش با یک مخزن، شاخه و عامل کدنویسی پر کنید.",
+    ar: "املأ التنفيذ مسبقًا بمستودع وفرع ووكيل برمجة.",
   },
   "Loading defaults…": {
     fa: "در حال بارگذاری پیش‌فرض‌ها…",

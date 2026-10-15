@@ -156,6 +156,11 @@ export default defineTranslations({
     fa: "کارهای Tembo را با کلید API خودتان اجرا کنید. هزینه از حساب Tembo شما کسر می‌شود.",
     ar: "شغّل مهام Tembo باستخدام مفتاح API الخاص بك. تُحتسب التكلفة على حسابك في Tembo.",
   },
+  "Launch Devin sessions with a service-user API key. Billed on your Devin account.":
+    {
+      fa: "جلسه‌های Devin را با کلید API یک service user اجرا کنید. هزینه از حساب Devin شما کسر می‌شود.",
+      ar: "شغّل جلسات Devin باستخدام مفتاح API الخاص بـ service user. تُحتسب التكلفة على حسابك في Devin.",
+    },
   Communication: { fa: "ارتباطات", ar: "التواصل" },
   "Share meeting outcomes with your team": {
     fa: "نتیجهٔ جلسه‌ها را با تیمتان به اشتراک بگذارید",
@@ -247,10 +252,10 @@ export default defineTranslations({
     fa: "هیچ پروژه‌ای در حساب PostHog متصل پیدا نشد",
     ar: "لم يتم العثور على مشاريع في حساب PostHog المتصل",
   },
-  "The AI assistant can read repositories, issues, pull requests, files, and Actions. Pull request writes stay with Cursor or Tembo.":
+  "The AI assistant can read repositories, issues, pull requests, files, and Actions. Pull request writes stay with your coding agent.":
     {
-      fa: "دستیار هوش مصنوعی می‌تواند مخزن‌ها، ایشوها، pull requestها، فایل‌ها و Actions را بخواند. ساختن و تغییر pull requestها بر عهدهٔ Cursor یا Tembo است.",
-      ar: "يمكن للمساعد الذكي قراءة المستودعات والمشكلات وطلبات السحب والملفات وActions. أما الكتابة في طلبات السحب فتبقى لـ Cursor أو Tembo.",
+      fa: "دستیار هوش مصنوعی می‌تواند مخزن‌ها، ایشوها، pull requestها، فایل‌ها و Actions را بخواند. ساختن و تغییر pull requestها بر عهدهٔ عامل کدنویسی شماست.",
+      ar: "يمكن للمساعد الذكي قراءة المستودعات والمشكلات وطلبات السحب والملفات وActions. أما الكتابة في طلبات السحب فتبقى لوكيل البرمجة لديك.",
     },
   "The AI assistant can search, read, and (with your confirmation) create or update pages the connected Notion account shared with Collabute. This connection is personal to you.":
     {

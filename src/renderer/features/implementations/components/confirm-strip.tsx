@@ -73,7 +73,7 @@ export type ConfirmStripProps = {
   onRetryConnections?: () => void;
   onConfirm: () => void;
   onCancel?: () => void;
-  onOpenSettings?: (target: "github" | "cursor" | "tembo") => void;
+  onOpenSettings?: (target: "github" | CodingAgentProvider) => void;
 };
 
 function isValidRepo(value: string | null): boolean {
@@ -89,7 +89,7 @@ function missingCopy(
 ): {
   message: string;
   actionLabel: string;
-  target: "github" | "cursor" | "tembo" | "retry";
+  target: "github" | CodingAgentProvider | "retry";
 } {
   if (missing === "github") {
     return {
@@ -113,7 +113,7 @@ function missingCopy(
     };
   }
   return {
-    message: t("Connect Cursor or Tembo in Settings."),
+    message: t("Connect Cursor, Tembo, or Devin in Settings."),
     actionLabel: t("Open Settings"),
     target: "cursor",
   };

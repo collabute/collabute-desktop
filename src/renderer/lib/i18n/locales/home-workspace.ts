@@ -330,9 +330,9 @@ export default defineTranslations({
     fa: "اتصال‌های عامل کدنویسی بررسی نشد.",
     ar: "تعذّر التحقق من اتصالات وكيل البرمجة.",
   },
-  "Connect Cursor or Tembo in Settings.": {
-    fa: "Cursor یا Tembo را در تنظیمات وصل کنید.",
-    ar: "اربط Cursor أو Tembo من الإعدادات.",
+  "Connect Cursor, Tembo, or Devin in Settings.": {
+    fa: "Cursor، Tembo یا Devin را در تنظیمات وصل کنید.",
+    ar: "اربط Cursor أو Tembo أو Devin من الإعدادات.",
   },
   "Open Settings": { fa: "باز کردن تنظیمات", ar: "فتح الإعدادات" },
   "Requested change:": { fa: "تغییر درخواستی:", ar: "التغيير المطلوب:" },

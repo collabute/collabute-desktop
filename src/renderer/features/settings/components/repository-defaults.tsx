@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
-import type {
-  CodingAgentProvider,
-  RepoBinding,
-  UpsertRepoBindingInput,
+import {
+  CODING_AGENT_PROVIDERS,
+  type CodingAgentProvider,
+  type RepoBinding,
+  type UpsertRepoBindingInput,
 } from "@shared/types";
 import {
+  codingAgentLabel,
   isCodingAgentProvider,
   isRepoFullName,
 } from "@shared/lib/implementation";
@@ -21,7 +23,7 @@ import {
   useGithubBranches,
   useGithubRepos,
 } from "@renderer/features/implementations/hooks/use-implementation-queries";
-import { useCodingAgentStatus } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
+import { useCodingAgentStatuses } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import {
   useJiraProjects,
   useJiraStatus,
@@ -65,9 +67,7 @@ const emptyDraft: Draft = {
 };
 
 function providerLabel(provider: CodingAgentProvider | null): string {
-  if (provider === "tembo") return "Tembo";
-  if (provider === "cursor") return "Cursor";
-  return t("No preference");
+  return provider ? codingAgentLabel(provider) : t("No preference");
 }
 
 function draftFromBinding(binding: RepoBinding): Draft {
@@ -135,8 +135,7 @@ export function RepositoryDefaultsSettings({
   const jiraConnected = jiraStatus.data?.connected === true;
   const linearTeams = useLinearTeams(linearConnected);
   const jiraProjects = useJiraProjects(jiraConnected);
-  const cursorStatus = useCodingAgentStatus("cursor");
-  const temboStatus = useCodingAgentStatus("tembo");
+  const agentStatuses = useCodingAgentStatuses();
   const createBinding = useCreateRepoBinding();
   const updateBinding = useUpdateRepoBinding();
   const deleteBinding = useDeleteRepoBinding();
@@ -150,8 +149,7 @@ export function RepositoryDefaultsSettings({
   // Only a definite "not connected" warns; a pending or failed check doesn't.
   const agentDisconnected = (provider: CodingAgentProvider | null): boolean => {
     if (!provider) return false;
-    const status = provider === "cursor" ? cursorStatus : temboStatus;
-    return status.data?.connected === false;
+    return agentStatuses[provider].data?.connected === false;
   };
   const agentOptionLabel = (provider: CodingAgentProvider): string =>
     agentDisconnected(provider)
@@ -314,7 +312,7 @@ export function RepositoryDefaultsSettings({
         ) : null}
       </div>
       <p className="text-xs text-muted-foreground">
-        {t("Prefill Implement with a repo, branch, and Cursor or Tembo.")}
+        {t("Prefill Implement with a repo, branch, and coding agent.")}
       </p>
 
       {bindingsQuery.isLoading ? (
@@ -541,10 +539,11 @@ export function RepositoryDefaultsSettings({
               <SelectItem value={NONE_PROVIDER}>
                 {t("No preference")}
               </SelectItem>
-              <SelectItem value="cursor">
-                {agentOptionLabel("cursor")}
-              </SelectItem>
-              <SelectItem value="tembo">{agentOptionLabel("tembo")}</SelectItem>
+              {CODING_AGENT_PROVIDERS.map((provider) => (
+                <SelectItem key={provider} value={provider}>
+                  {agentOptionLabel(provider)}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 
