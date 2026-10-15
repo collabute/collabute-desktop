@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import type { ImplementationRunStatus } from "../types";
+import {
+  CODING_AGENT_PROVIDERS,
+  type CodingAgentProvider,
+  type ImplementationRunStatus,
+} from "../types";
 import {
   assertCreateImplementationInput,
   assertImplementationPreflightInput,
@@ -7,6 +11,8 @@ import {
   canCancelImplementation,
   canFollowUpImplementation,
   canReviewImplementationStatus,
+  CODING_AGENT_SETUP,
+  codingAgentLabel,
   disconnectedCodingAgentStatus,
   formatImplementationReviewMeta,
   implementationElapsedLabel,
@@ -18,12 +24,14 @@ import {
   implementationSlowMessage,
   implementationStatusLabel,
   isActiveImplementationStatus,
+  isCodingAgentProvider,
   isFollowUpProposal,
   isImplementationSlow,
   isProposalAlreadyLaunchedError,
   isProposalNoLongerPendingError,
   isTerminalImplementationStatus,
   joinPreflightErrors,
+  mapCodingAgentProviders,
   parseCancelImplementationResult,
   parseCodingAgentConnectionStatus,
   parseGithubBranchSummaries,
@@ -103,6 +111,51 @@ describe("parseGithubBranchSummaries", () => {
   });
 });
 
+describe("coding agent providers", () => {
+  it("lists Cursor, Tembo, then Devin", () => {
+    expect([...CODING_AGENT_PROVIDERS]).toEqual(["cursor", "tembo", "devin"]);
+    expect(CODING_AGENT_PROVIDERS.map(codingAgentLabel)).toEqual([
+      "Cursor",
+      "Tembo",
+      "Devin",
+    ]);
+  });
+
+  it("recognizes only known providers", () => {
+    for (const provider of CODING_AGENT_PROVIDERS) {
+      expect(isCodingAgentProvider(provider)).toBe(true);
+    }
+    expect(isCodingAgentProvider("Devin")).toBe(false);
+    expect(isCodingAgentProvider("other")).toBe(false);
+    expect(isCodingAgentProvider(null)).toBe(false);
+  });
+
+  it("doesn't label an unknown provider as Cursor", () => {
+    expect(codingAgentLabel("other" as CodingAgentProvider)).toBe("other");
+  });
+
+  it("has setup copy for every provider", () => {
+    for (const provider of CODING_AGENT_PROVIDERS) {
+      expect(CODING_AGENT_SETUP[provider].keyUrl).toStartWith("https://");
+      expect(CODING_AGENT_SETUP[provider].keySteps.length).toBeGreaterThan(0);
+    }
+    expect(CODING_AGENT_SETUP.devin.keyUrl).toBe(
+      "https://app.devin.ai/settings"
+    );
+    expect(CODING_AGENT_SETUP.devin.accessUrl).toBe(
+      "https://app.devin.ai/settings/connections/github"
+    );
+  });
+
+  it("maps a value per provider", () => {
+    expect(mapCodingAgentProviders((provider) => provider.length)).toEqual({
+      cursor: 6,
+      tembo: 5,
+      devin: 5,
+    });
+  });
+});
+
 describe("implementation parsers", () => {
   it("requires owner/name and a coding-agent provider on create", () => {
     expect(
@@ -132,6 +185,20 @@ describe("implementation parsers", () => {
         provider: "cursor",
       })
     ).toThrow("Use owner/name.");
+    expect(
+      assertCreateImplementationInput({
+        taskId: "task_1",
+        repo: "acme/api",
+        provider: "devin",
+      }).provider
+    ).toBe("devin");
+    expect(() =>
+      assertCreateImplementationInput({
+        taskId: "task_1",
+        repo: "acme/api",
+        provider: "other",
+      })
+    ).toThrow("Choose a coding agent.");
     expect(
       assertCreateImplementationInput({
         taskId: "task_1",
@@ -725,7 +792,7 @@ describe("implementation run progress", () => {
   });
 
   it("maps common vendor failures to a next step", () => {
-    const failed = (provider: "cursor" | "tembo", error: string) =>
+    const failed = (provider: CodingAgentProvider, error: string) =>
       implementationFailureHint({ provider, status: "failed", error })?.action;
     expect(
       failed(
@@ -755,6 +822,48 @@ describe("implementation run progress", () => {
       "retry"
     );
     expect(failed("cursor", "Something else broke")).toBeUndefined();
+  });
+
+  it("maps Devin failures to a next step", () => {
+    const hint = (error: string) =>
+      implementationFailureHint({ provider: "devin", status: "failed", error });
+    expect(
+      hint(
+        "Devin does not have access to acme/api. Add the repository to Devin's GitHub connection, then try again."
+      )
+    ).toEqual({
+      message:
+        "Add this repository to Devin's GitHub connection, then try again.",
+      action: "agent",
+    });
+    for (const reason of [
+      "out of credits",
+      "payment declined",
+      "usage limit reached",
+      "contract expired",
+    ]) {
+      expect(hint(`Devin stopped: ${reason}`)).toEqual({
+        message:
+          "Check your Devin plan, credits, and usage limits, then try again.",
+        action: "retry",
+      });
+    }
+    expect(hint("The Devin session failed.")?.action).toBe("retry");
+    expect(hint("No devin connection for this organization")).toEqual({
+      message: "The Devin API key no longer works. Replace it in Settings.",
+      action: "integrations",
+    });
+    expect(hint("Devin rejected this API key (401)")?.action).toBe(
+      "integrations"
+    );
+    expect(hint("Devin rejected this API key (403)")?.action).toBe(
+      "integrations"
+    );
+    expect(
+      hint(
+        "This Devin key isn't tied to an organization. Use a service-user key."
+      )?.action
+    ).toBe("integrations");
     expect(
       implementationFailureHint({
         provider: "cursor",

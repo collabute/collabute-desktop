@@ -111,7 +111,7 @@ export function assertUpsertRepoBindingInput(
     input.preferredProvider !== null &&
     !isCodingAgentProvider(input.preferredProvider)
   ) {
-    throw new Error("Choose Cursor or Tembo.");
+    throw new Error("Choose a coding agent.");
   }
 
   const linearTeamId = asNullableScopeId(input.linearTeamId);

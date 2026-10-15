@@ -259,8 +259,10 @@ the prompt.
 5. **Review is the exfiltration check.** Every value leaving Collabute for a
    page shows in the Fill review card with its source first.
 6. **Visible control.** While the agent drives a tab, an overlay shows
-   "Collabute is working" with **Stop** and **Take over**. Taking over cancels
-   pending calls.
+   "Collabute is working" with **Stop** and **Take over**. Stop ends the run.
+   Take over pauses it: in-flight calls fail with `USER_TOOK_OVER`, the server
+   forces `browserWaitForUser`, and the run continues when the user presses
+   **Hand back** or moves to another page.
 7. **Isolation.** The browser session never shares cookies with the app
    session. CDP is attached only to agent tabs, and no debugging port is opened.
 
@@ -414,6 +416,10 @@ Added after live testing:
   continue once you're in") with **I'm done** and **Stop**. For `sign_in` it
   resolves on its own once the tab leaves the sign-in page. The model calls
   it instead of ending the turn.
+- Every other user step (and Take over) also resolves on its own once the
+  user is on another page (path, query or `#/` route changed) and hasn't
+  clicked or typed for 1.5s. The pane counts down 3s first, with **Keep
+  control** to turn that off. The result is `done` with the new url.
 - Browser runs use low reasoning effort. They also get a "Known profile"
   block: user and org basics plus the title and description from the
   company homepage, cached for a day. Meetings can be about clients, so

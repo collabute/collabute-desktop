@@ -297,6 +297,7 @@ export function registerIpcHandlers(
     storageService.getResolvedApiUrl()
   );
   const activeChatRequests = new ChatRequestRegistry();
+  const activeQaRequests = new ChatRequestRegistry();
   const UI_PREFERENCES_KEY = "ui_preferences";
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
@@ -2132,6 +2133,58 @@ export function registerIpcHandlers(
     }
   );
 
+  // Meeting chat streams keep running after the IPC call returns, so the
+  // controller stays registered until the stream ends or the user stops it.
+  const runQaStream = async (
+    sender: Electron.WebContents,
+    sessionId: string | undefined,
+    logLabel: string,
+    start: (
+      onEvent: (streamEvent: QAStreamEvent) => void,
+      signal: AbortSignal
+    ) => Promise<unknown>
+  ): Promise<{ success: boolean; error?: string }> => {
+    const controller = new AbortController();
+    const senderId = sender.id;
+    if (sessionId) activeQaRequests.register(senderId, sessionId, controller);
+    const complete = () => {
+      if (sessionId) {
+        activeQaRequests.complete(senderId, sessionId, controller);
+      }
+    };
+
+    try {
+      await start((streamEvent) => {
+        if (streamEvent.type === "done" || streamEvent.type === "error") {
+          complete();
+        }
+        if (controller.signal.aborted || sender.isDestroyed()) return;
+        sender.send(IPC_CHANNELS.QA_STREAM, { ...streamEvent, sessionId });
+      }, controller.signal);
+      return { success: true };
+    } catch (error) {
+      complete();
+      if (controller.signal.aborted) return { success: true };
+      console.error(logLabel, error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  };
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.QA_CANCEL,
+    (event, sessionId: string) => {
+      if (!sessionId) {
+        return { success: false, cancelled: false };
+      }
+
+      const cancelled = activeQaRequests.cancel(event.sender.id, sessionId);
+      return { success: true, cancelled };
+    }
+  );
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.QA_ASK,
     async (
@@ -2156,24 +2209,14 @@ export function registerIpcHandlers(
         baseUrl: serverUrl,
         token: tokens.accessToken,
       });
-      const sender = event.sender;
 
-      try {
-        await qaClient.askQuestion(
-          meetingId,
-          request,
-          (streamEvent: QAStreamEvent) => {
-            sender.send(IPC_CHANNELS.QA_STREAM, { ...streamEvent, sessionId });
-          }
-        );
-        return { success: true };
-      } catch (error) {
-        console.error("[QA] Error:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
+      return runQaStream(
+        event.sender,
+        sessionId,
+        "[QA] Error:",
+        (onEvent, signal) =>
+          qaClient.askQuestion(meetingId, request, onEvent, signal)
+      );
     }
   );
 
@@ -2208,25 +2251,20 @@ export function registerIpcHandlers(
         baseUrl: serverUrl,
         token: tokens.accessToken,
       });
-      const sender = event.sender;
 
-      try {
-        await qaClient.askQuestionWithFiles(
-          meetingId,
-          request,
-          fileParts,
-          (streamEvent: QAStreamEvent) => {
-            sender.send(IPC_CHANNELS.QA_STREAM, { ...streamEvent, sessionId });
-          }
-        );
-        return { success: true };
-      } catch (error) {
-        console.error("[QA] Error with files:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
+      return runQaStream(
+        event.sender,
+        sessionId,
+        "[QA] Error with files:",
+        (onEvent, signal) =>
+          qaClient.askQuestionWithFiles(
+            meetingId,
+            request,
+            fileParts,
+            onEvent,
+            signal
+          )
+      );
     }
   );
 
@@ -10187,6 +10225,93 @@ export function registerIpcHandlers(
         };
       }
     }
+  );
+
+  // ============================================
+  // Agent access handlers (MCP apps and API keys)
+  // ============================================
+
+  const listAgentAccess = async (channel: string, path: string) => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) return null;
+
+    if (isOffline()) {
+      warnOffline(channel);
+      return null;
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}${path}`, {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      if (!response.ok) return null;
+      return response.json();
+    } catch (error) {
+      console.error(`[AgentAccess] Error loading ${path}:`, error);
+      return null;
+    }
+  };
+
+  const revokeAgentAccess = async (channel: string, path: string) => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+
+    if (!tokens?.accessToken) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    if (isOffline()) {
+      warnOffline(channel);
+      return { success: false, error: "Offline" };
+    }
+
+    try {
+      const response = await fetch(`${serverUrl}${path}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        return { success: false, error: error.message || "Failed to revoke" };
+      }
+
+      return { success: true };
+    } catch (error) {
+      console.error(`[AgentAccess] Error revoking ${path}:`, error);
+      return { success: false, error: "Network error" };
+    }
+  };
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_ACCESS_LIST_MCP_CONNECTIONS,
+    async () =>
+      listAgentAccess("AGENT_ACCESS_LIST_MCP_CONNECTIONS", "/api/mcp-connections")
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_ACCESS_REVOKE_MCP_CONNECTION,
+    async (_, connectionId: string) =>
+      revokeAgentAccess(
+        "AGENT_ACCESS_REVOKE_MCP_CONNECTION",
+        `/api/mcp-connections/${encodeURIComponent(connectionId)}`
+      )
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_ACCESS_LIST_API_KEYS,
+    async () => listAgentAccess("AGENT_ACCESS_LIST_API_KEYS", "/api/agent-tokens")
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.AGENT_ACCESS_REVOKE_API_KEY,
+    async (_, keyId: string) =>
+      revokeAgentAccess(
+        "AGENT_ACCESS_REVOKE_API_KEY",
+        `/api/agent-tokens/${encodeURIComponent(keyId)}`
+      )
   );
 
   // ============================================

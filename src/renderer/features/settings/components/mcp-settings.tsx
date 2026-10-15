@@ -7,6 +7,12 @@ import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
+import {
+  useApiKeys,
+  useMcpConnections,
+  useRevokeApiKey,
+  useRevokeMcpConnection,
+} from "../hooks/use-agent-access-queries";
 
 const MCP_URL = "https://api.collabute.ai/api/mcp";
 
@@ -390,6 +396,120 @@ function CommandSnippet({
   );
 }
 
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat(getIntlLocale(), {
+    dateStyle: "medium",
+  }).format(new Date(value));
+}
+
+function RevokeButton({
+  pending,
+  onClick,
+}: {
+  pending: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="rounded-full"
+      disabled={pending}
+      onClick={onClick}
+    >
+      {pending ? t("Revoking…") : t("Revoke")}
+    </Button>
+  );
+}
+
+function ConnectedApps() {
+  const connections = useMcpConnections();
+  const revoke = useRevokeMcpConnection();
+
+  return (
+    <SettingsSection
+      label={t("Connected apps")}
+      description={t(
+        "Apps you’ve approved to use Collabute over MCP. Revoke one to sign it out right away."
+      )}
+    >
+      {connections.isLoading ? (
+        <SettingsRow title={t("Loading…")} />
+      ) : connections.isError ? (
+        <div className="px-5 py-4">
+          <InlineNotice tone="error">{connections.error.message}</InlineNotice>
+        </div>
+      ) : connections.data && connections.data.length > 0 ? (
+        connections.data.map((connection) => (
+          <SettingsRow
+            key={connection.id}
+            title={connection.clientName ?? connection.clientId}
+            description={[
+              connection.lastUsedAt
+                ? t("Last used {date}", {
+                    date: formatDate(connection.lastUsedAt),
+                  })
+                : t("Not used yet"),
+              t("Connected {date}", { date: formatDate(connection.grantedAt) }),
+            ].join(" · ")}
+            control={
+              <RevokeButton
+                pending={revoke.isPending && revoke.variables === connection.id}
+                onClick={() => revoke.mutate(connection.id)}
+              />
+            }
+          />
+        ))
+      ) : (
+        <SettingsRow title={t("No apps are connected yet.")} />
+      )}
+      {revoke.isError ? (
+        <div className="px-5 py-4">
+          <InlineNotice tone="error">{revoke.error.message}</InlineNotice>
+        </div>
+      ) : null}
+    </SettingsSection>
+  );
+}
+
+/** Hidden when there are no active keys; the app doesn't create them. */
+function ApiKeys() {
+  const keys = useApiKeys();
+  const revoke = useRevokeApiKey();
+
+  if (!keys.data || keys.data.length === 0) return null;
+
+  return (
+    <SettingsSection label={t("API keys")}>
+      {keys.data.map((key) => (
+        <SettingsRow
+          key={key.id}
+          title={key.name}
+          description={[
+            key.tokenPrefix,
+            key.lastUsedAt
+              ? t("Last used {date}", { date: formatDate(key.lastUsedAt) })
+              : t("Not used yet"),
+            t("Expires {date}", { date: formatDate(key.expiresAt) }),
+          ].join(" · ")}
+          control={
+            <RevokeButton
+              pending={revoke.isPending && revoke.variables === key.id}
+              onClick={() => revoke.mutate(key.id)}
+            />
+          }
+        />
+      ))}
+      {revoke.isError ? (
+        <div className="px-5 py-4">
+          <InlineNotice tone="error">{revoke.error.message}</InlineNotice>
+        </div>
+      ) : null}
+    </SettingsSection>
+  );
+}
+
 export function McpSettings() {
   const [selectedAgentId, setSelectedAgentId] = useState<AgentId>("codex");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -595,6 +715,9 @@ export function McpSettings() {
           </motion.ol>
         </AnimatePresence>
       </SettingsSection>
+
+      <ConnectedApps />
+      <ApiKeys />
     </div>
   );
 }

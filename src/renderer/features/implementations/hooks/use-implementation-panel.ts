@@ -1,14 +1,15 @@
 import { t } from "@renderer/lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type {
-  CodingAgentProvider,
-  ImplementationProposal,
-  ImplementationRun,
+import {
+  CODING_AGENT_PROVIDERS,
+  type CodingAgentProvider,
+  type ImplementationProposal,
+  type ImplementationRun,
 } from "@shared/types";
 import {
   codingAgentStatusCheckFailed,
-  useCodingAgentStatus,
+  useCodingAgentStatuses,
 } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
 import { useGithubMcpStatus } from "@renderer/features/integrations/hooks/use-mcp-provider-queries";
 import {
@@ -101,16 +102,16 @@ export function useImplementationPanel(options: {
 
   const access = useCanUseCodingAgent();
   const githubStatus = useGithubMcpStatus();
-  const cursorStatus = useCodingAgentStatus("cursor");
-  const temboStatus = useCodingAgentStatus("tembo");
+  const agentStatuses = useCodingAgentStatuses();
   const githubConnected = githubStatus.data?.connected === true;
-  const cursorConnected = cursorStatus.data?.connected === true;
-  const temboConnected = temboStatus.data?.connected === true;
-  const cursorReady = access.canUseCursor && cursorConnected;
-  const temboReady = access.canUseTembo && temboConnected;
+  const agentConnected = (agent: CodingAgentProvider) =>
+    agentStatuses[agent].data?.connected === true;
+  const agentReady = (agent: CodingAgentProvider) =>
+    access.canUse[agent] && agentConnected(agent);
+  const readyProviders = CODING_AGENT_PROVIDERS.filter(agentReady);
 
   const reposQuery = useGithubRepos(
-    options.enabled && githubConnected && access.canUse
+    options.enabled && githubConnected && access.canUseAny
   );
   const listQuery = useImplementationList(options.taskId, options.enabled);
   const suggestQuery = useImplementationSuggest(
@@ -131,7 +132,7 @@ export function useImplementationPanel(options: {
     optimisticQuery.data ?? null
   );
   const reviewCandidate = Boolean(
-    access.canUse &&
+    access.canUseAny &&
     latestRun &&
     !latestRun.id.startsWith("pending:") &&
     canReviewImplementationStatus(latestRun.status)
@@ -189,25 +190,16 @@ export function useImplementationPanel(options: {
   const suggestedProvider =
     options.suggestedProvider ?? suggestQuery.data?.preferredProvider ?? null;
 
-  const defaultProvider = useMemo<CodingAgentProvider | null>(() => {
-    if (suggestedProvider === "cursor" && cursorReady) {
-      return "cursor";
-    }
-    if (suggestedProvider === "tembo" && temboReady) {
-      return "tembo";
-    }
-    if (cursorReady && cursorStatus.data?.isDefault) return "cursor";
-    if (temboReady && temboStatus.data?.isDefault) return "tembo";
-    if (cursorReady) return "cursor";
-    if (temboReady) return "tembo";
-    return null;
-  }, [
-    cursorReady,
-    temboReady,
-    cursorStatus.data?.isDefault,
-    suggestedProvider,
-    temboStatus.data?.isDefault,
-  ]);
+  // Suggested agent first, then the org default, then the first ready one.
+  const defaultProvider: CodingAgentProvider | null =
+    (suggestedProvider && readyProviders.includes(suggestedProvider)
+      ? suggestedProvider
+      : null) ??
+    readyProviders.find(
+      (candidate) => agentStatuses[candidate].data?.isDefault
+    ) ??
+    readyProviders[0] ??
+    null;
 
   const [phase, setPhase] = useState<ImplementationPanelPhase>(
     options.initiallyOpen ? "confirming" : "idle"
@@ -232,7 +224,7 @@ export function useImplementationPanel(options: {
   const branchRepoRef = useRef<string | null>(defaultRepo);
   const branchesQuery = useGithubBranches(
     repo,
-    options.enabled && githubConnected && access.canUse
+    options.enabled && githubConnected && access.canUseAny
   );
 
   useEffect(() => {
@@ -368,21 +360,38 @@ export function useImplementationPanel(options: {
     );
   }, [optimisticQuery.data, options.taskId, queryClient, serverRun]);
 
-  // Until each status answers, "not connected" would flash "Connect Cursor
-  // or Tembo".
+  // Until each status answers, "not connected" would flash the connect
+  // prompt.
   const connectionsReady =
     !githubStatus.isLoading &&
-    !cursorStatus.isLoading &&
-    !temboStatus.isLoading;
+    CODING_AGENT_PROVIDERS.every(
+      (candidate) => !agentStatuses[candidate].isLoading
+    );
   const reposReady = !githubConnected || !reposQuery.isLoading;
   // Until runs load, an active run may exist; offering the strip then would
   // start a duplicate.
   const runsReady = !options.enabled || !listQuery.isLoading;
   const isResolving =
     access.isLoading || !connectionsReady || !reposReady || !runsReady;
-  const codingAgentCheckFailed =
-    (access.canUseCursor && codingAgentStatusCheckFailed(cursorStatus)) ||
-    (access.canUseTembo && codingAgentStatusCheckFailed(temboStatus));
+  const codingAgentCheckFailed = CODING_AGENT_PROVIDERS.some(
+    (candidate) =>
+      access.canUse[candidate] &&
+      codingAgentStatusCheckFailed(agentStatuses[candidate])
+  );
+  const anyAgentReady = readyProviders.length > 0;
+  // The user named an agent (e.g. "have Devin do it") that can't run here.
+  // The strip falls back to a ready agent, so it must say so rather than
+  // quietly running a different one.
+  const requestedProvider = options.suggestedProvider ?? null;
+  const requestedProviderUnavailable =
+    requestedProvider && connectionsReady && !agentReady(requestedProvider)
+      ? {
+          provider: requestedProvider,
+          reason: access.canUse[requestedProvider]
+            ? ("not_connected" as const)
+            : ("no_access" as const),
+        }
+      : null;
 
   // Main throws when the GitHub check fails (403 aside); that isn't
   // "not connected", so offer a retry instead of "Connect GitHub".
@@ -393,15 +402,14 @@ export function useImplementationPanel(options: {
     if (isResolving) return null;
     if (githubCheckFailed) return "github_unchecked";
     if (!githubConnected) return "github";
-    if (!cursorReady && !temboReady) {
+    if (!anyAgentReady) {
       return codingAgentCheckFailed ? "coding_agent_unchecked" : "coding_agent";
     }
     if (listedRepos.length === 0) return "repos";
     return null;
   }, [
+    anyAgentReady,
     codingAgentCheckFailed,
-    cursorReady,
-    temboReady,
     githubCheckFailed,
     githubConnected,
     isResolving,
@@ -415,29 +423,13 @@ export function useImplementationPanel(options: {
     return listedRepos;
   }, [listedRepos, repo]);
 
-  const providerOptions = useMemo(
-    () => [
-      ...(access.canUseCursor
-        ? [
-            {
-              value: "cursor" as const,
-              label: "Cursor",
-              connected: cursorConnected,
-            },
-          ]
-        : []),
-      ...(access.canUseTembo
-        ? [
-            {
-              value: "tembo" as const,
-              label: "Tembo",
-              connected: temboConnected,
-            },
-          ]
-        : []),
-    ],
-    [access.canUseCursor, access.canUseTembo, cursorConnected, temboConnected]
-  );
+  const providerOptions = CODING_AGENT_PROVIDERS.filter(
+    (candidate) => access.canUse[candidate]
+  ).map((candidate) => ({
+    value: candidate,
+    label: codingAgentLabel(candidate),
+    connected: agentConnected(candidate),
+  }));
 
   const isFollowUp = Boolean(followUpRunId);
   const proposalIsFollowUp = Boolean(
@@ -572,7 +564,7 @@ export function useImplementationPanel(options: {
   }, [latestRun, options.taskId, phase, proposal, rejectMutation, setError]);
 
   const implement = useCallback(async () => {
-    if (!access.canUse || access.isLoading) return;
+    if (!access.canUseAny || access.isLoading) return;
     if (!provider || !repo) return;
     if (!isRepoFullName(repo)) {
       setError(t("Use owner/name."));
@@ -663,7 +655,7 @@ export function useImplementationPanel(options: {
       setPreflightBusy(false);
     }
   }, [
-    access.canUse,
+    access.canUseAny,
     access.isLoading,
     beginLaunch,
     branch,
@@ -683,7 +675,7 @@ export function useImplementationPanel(options: {
   ]);
 
   const approve = useCallback(async () => {
-    if (!access.canUse || access.isLoading) return;
+    if (!access.canUseAny || access.isLoading) return;
     if (!proposal?.proposalId || proposal.autoApproved === true) {
       setError(t("Nothing to approve."));
       return;
@@ -720,7 +712,7 @@ export function useImplementationPanel(options: {
       inFlightRef.current = false;
     }
   }, [
-    access.canUse,
+    access.canUseAny,
     access.isLoading,
     approveMutation,
     beginLaunch,
@@ -731,7 +723,7 @@ export function useImplementationPanel(options: {
   ]);
 
   const cancelRun = useCallback(async () => {
-    if (!access.canUse || access.isLoading) return;
+    if (!access.canUseAny || access.isLoading) return;
     if (!latestRun || !canCancelImplementation(latestRun)) return;
     const launchedFor = options.taskId;
     if (inFlightRef.current) return;
@@ -751,7 +743,7 @@ export function useImplementationPanel(options: {
       inFlightRef.current = false;
     }
   }, [
-    access.canUse,
+    access.canUseAny,
     access.isLoading,
     cancelMutation,
     latestRun,
@@ -760,7 +752,7 @@ export function useImplementationPanel(options: {
   ]);
 
   const acceptReview = useCallback(async () => {
-    if (!access.canUse || access.isLoading) return;
+    if (!access.canUseAny || access.isLoading) return;
     if (!latestRun || latestRun.id.startsWith("pending:")) return;
     if (!canReviewImplementationStatus(latestRun.status)) return;
     const launchedFor = options.taskId;
@@ -780,7 +772,7 @@ export function useImplementationPanel(options: {
       inFlightRef.current = false;
     }
   }, [
-    access.canUse,
+    access.canUseAny,
     access.isLoading,
     latestRun,
     options.taskId,
@@ -791,7 +783,7 @@ export function useImplementationPanel(options: {
   /** Resolves true once the gateway took the request, so the note can go. */
   const requestChanges = useCallback(
     async (note?: string): Promise<boolean> => {
-      if (!access.canUse || access.isLoading) return false;
+      if (!access.canUseAny || access.isLoading) return false;
       if (!latestRun || latestRun.id.startsWith("pending:")) return false;
       if (!canReviewImplementationStatus(latestRun.status)) return false;
       const launchedFor = options.taskId;
@@ -820,7 +812,7 @@ export function useImplementationPanel(options: {
       }
     },
     [
-      access.canUse,
+      access.canUseAny,
       access.isLoading,
       latestRun,
       options.taskId,
@@ -830,7 +822,7 @@ export function useImplementationPanel(options: {
   );
 
   const retryFailed = useCallback(() => {
-    if (!access.canUse || access.isLoading) return;
+    if (!access.canUseAny || access.isLoading) return;
     setFollowUpRunId(null);
     setFollowUpPrompt("");
     if (latestRun) {
@@ -851,7 +843,7 @@ export function useImplementationPanel(options: {
     setError(null);
     setPhase("confirming");
   }, [
-    access.canUse,
+    access.canUseAny,
     access.isLoading,
     latestRun,
     options.taskId,
@@ -862,7 +854,7 @@ export function useImplementationPanel(options: {
   ]);
 
   return {
-    canUse: access.canUse,
+    canUse: access.canUseAny,
     accessReady: !access.isLoading,
     isResolving,
     hasPendingApproval,
@@ -887,16 +879,20 @@ export function useImplementationPanel(options: {
       if (githubCheckFailed) {
         void githubStatus.refetch();
       }
-      if (codingAgentStatusCheckFailed(cursorStatus)) {
-        void cursorStatus.refetch();
-      }
-      if (codingAgentStatusCheckFailed(temboStatus)) {
-        void temboStatus.refetch();
+      for (const candidate of CODING_AGENT_PROVIDERS) {
+        if (codingAgentStatusCheckFailed(agentStatuses[candidate])) {
+          void agentStatuses[candidate].refetch();
+        }
       }
     },
     provider,
     setProvider,
     providerOptions,
+    requestedProviderUnavailable:
+      requestedProviderUnavailable &&
+      provider !== requestedProviderUnavailable.provider
+        ? requestedProviderUnavailable
+        : null,
     missing,
     error,
     latestRun,
@@ -913,9 +909,9 @@ export function useImplementationPanel(options: {
     showRunRow,
     canOfferImplementAgain,
     canCancel:
-      access.canUse && latestRun != null && canCancelImplementation(latestRun),
+      access.canUseAny && latestRun != null && canCancelImplementation(latestRun),
     canFollowUp: Boolean(
-      latestRun && canFollowUpImplementation(latestRun) && access.canUse
+      latestRun && canFollowUpImplementation(latestRun) && access.canUseAny
     ),
     canAccept,
     canRequestChanges,

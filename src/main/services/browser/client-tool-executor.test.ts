@@ -32,11 +32,12 @@ function setup(
   let onReview: (r: FillReviewRequest) => void = () => undefined;
   let probe = { url: URL_, hasVisiblePasswordField: true, pageText: "Sign in", visibleFieldCount: 2 };
   let pageChanged: () => void = () => undefined;
+  let currentUrl = URL_;
   const agentStates: BrowserState["agent"][] = [];
   const userSteps: [string, boolean][] = [];
 
   const page = {
-    url: () => URL_,
+    url: () => currentUrl,
     title: () => "Form",
     describe: async (refs: string[]) =>
       refs.map((r) =>
@@ -79,6 +80,8 @@ function setup(
     ensureVisible: async () => true,
     getTab: () => ({ id: "t1" }),
     activateTab: () => undefined,
+    lastUserInputAt: () => 0,
+    isLoading: () => false,
     getAgentPage: () => page,
     setAgentState: (agent: BrowserState["agent"]) => agentStates.push(agent),
     setUserStep: (tabId: string, active: boolean) => userSteps.push([tabId, active]),
@@ -120,6 +123,10 @@ function setup(
       probe = next;
     },
     changePage: () => pageChanged(),
+    goTo: (url: string) => {
+      currentUrl = url;
+      pageChanged();
+    },
     respondWith: (fn: (r: FillReviewRequest) => void) => {
       onReview = fn;
     },
@@ -339,5 +346,133 @@ describe("browserWaitForUser", () => {
     });
     expect(env.approved).toEqual([]);
     env.executor.finishUserStep(); // no-op with nothing waiting
+  });
+});
+
+describe("Take over", () => {
+  const wait = (timeoutMs = 540_000) =>
+    call("browserWaitForUser", { reason: "other", message: "Your turn" }, timeoutMs);
+
+  it("pauses the run: calls fail with USER_TOOK_OVER until the wait call picks the user up", async () => {
+    const env = setup([field("e1")]);
+    const fill = env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "Acme" }] }, 600_000), {
+      conversationId: "c1",
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    env.executor.takeOver("t1");
+    expect(await fill).toMatchObject({ ok: false, error: { code: "USER_TOOK_OVER" } });
+    expect(env.writes).toEqual([]);
+    // The pane keeps saying the user is in control, not "idle".
+    expect(env.agentStates.at(-1)).toMatchObject({ active: true, waitingForUser: { takenOver: true } });
+
+    const snapshot = await env.executor.execute(call("browserSnapshot", {}), { conversationId: "c1" });
+    expect(snapshot).toMatchObject({ ok: false, error: { code: "USER_TOOK_OVER" } });
+
+    const pending = env.executor.execute(wait(), { conversationId: "c1" });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(env.agentStates.at(-1)).toMatchObject({ waitingForUser: { takenOver: true, autoResume: true } });
+    env.executor.finishUserStep(); // Hand back
+    expect(await pending).toMatchObject({ ok: true, result: { status: "done", tabId: "t1" } });
+    expect(env.agentStates.at(-1)?.active).toBe(false);
+  });
+
+  it("answers the wait at once when the user handed back before it arrived", async () => {
+    const env = setup([field("e1")]);
+    const fill = env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "Acme" }] }, 600_000), {
+      conversationId: "c1",
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    env.executor.takeOver("t1");
+    await fill;
+    env.executor.finishUserStep();
+    expect(await env.executor.execute(wait(), { conversationId: "c1" })).toMatchObject({
+      ok: true,
+      result: { status: "done" },
+    });
+    // Back to normal: calls run again.
+    const snapshot = await env.executor.execute(call("browserListTabs", {}), { conversationId: "c1" });
+    expect(snapshot.ok).toBe(true);
+  });
+
+  it("continues on its own once the user is on another page and leaves it alone", async () => {
+    const env = setup([field("e1")]);
+    const fill = env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "Acme" }] }, 600_000), {
+      conversationId: "c1",
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    env.executor.takeOver("t1");
+    await fill;
+    // The user clicks Next before the model's wait call arrives.
+    env.goTo("https://apply.example.com/form/step-2");
+    const pending = env.executor.execute(wait(), { conversationId: "c1" });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(env.agentStates.at(-1)?.waitingForUser?.resumeAt).toBeGreaterThan(Date.now());
+    expect(await pending).toMatchObject({ ok: true, result: { status: "done", url: "https://apply.example.com/form/step-2" } });
+  }, 8_000);
+
+  it("Stop during a takeover refuses the run's later calls", async () => {
+    const env = setup([field("e1")]);
+    const stream = new AbortController();
+    const fill = env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "Acme" }] }, 600_000), {
+      conversationId: "c1",
+      signal: stream.signal,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    env.executor.takeOver("t1");
+    await fill;
+    env.executor.stopAgent();
+    expect(await env.executor.execute(wait(), { conversationId: "c1", signal: stream.signal })).toMatchObject({
+      ok: false,
+      error: { code: "STOPPED_BY_USER" },
+    });
+    expect(env.agentStates.at(-1)).toEqual({ active: false, tabId: null, action: null });
+  });
+
+  it("ends the takeover when the chat stream ends", async () => {
+    const env = setup([field("e1")]);
+    const stream = new AbortController();
+    const fill = env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "Acme" }] }, 600_000), {
+      conversationId: "c1",
+      signal: stream.signal,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    env.executor.takeOver("t1");
+    await fill;
+    stream.abort();
+    expect(env.agentStates.at(-1)).toEqual({ active: false, tabId: null, action: null });
+    const snapshot = await env.executor.execute(call("browserListTabs", {}), { conversationId: "c1" });
+    expect(snapshot.ok).toBe(true);
+  });
+});
+
+describe("browserWaitForUser on a page change", () => {
+  it("continues after a countdown once the user moved to another page", async () => {
+    const env = setup([]);
+    const pending = env.executor.execute(call("browserWaitForUser", { reason: "verification", message: "Enter the code" }, 540_000), {
+      conversationId: "c1",
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    env.goTo("https://apply.example.com/form#section-2"); // an anchor isn't a new page
+    await new Promise((r) => setTimeout(r, 400));
+    expect(env.agentStates.at(-1)?.waitingForUser?.resumeAt ?? null).toBeNull();
+    env.goTo("https://apply.example.com/dashboard");
+    expect(await pending).toMatchObject({ ok: true, result: { status: "done" } });
+    expect(env.approved).toEqual(["https://apply.example.com"]);
+  }, 8_000);
+
+  it("Keep control turns the automatic continue off", async () => {
+    const env = setup([]);
+    const pending = env.executor.execute(call("browserWaitForUser", { reason: "other", message: "Your turn" }, 540_000), {
+      conversationId: "c1",
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    env.executor.keepControl();
+    env.goTo("https://apply.example.com/next");
+    await new Promise((r) => setTimeout(r, 600));
+    const last = env.agentStates.at(-1)?.waitingForUser;
+    expect(last).toMatchObject({ autoResume: false });
+    expect(last?.resumeAt ?? null).toBeNull();
+    env.executor.finishUserStep();
+    expect(await pending).toMatchObject({ ok: true, result: { status: "done" } });
   });
 });

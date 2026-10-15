@@ -63,4 +63,38 @@ export const FEATURE_INTROS: FeatureIntro[] = [
       },
     ],
   },
+  {
+    id: "2026.42-steer-agent",
+    version: "2026.42.0",
+    title: t("Steer the agent"),
+    description: t(
+      "Stop or queue replies, take the browser and hand it back, and send work to Devin."
+    ),
+    railStyle: "numbered-features",
+    eyebrow: t("Key features"),
+    items: [
+      {
+        title: t("Stop and queue"),
+        description: t("Stop a reply anytime. New messages wait their turn."),
+        image: "2026.42-steer-agent-1.png",
+      },
+      {
+        title: t("Take over, hand back"),
+        description: t("Take the browser for a step. The agent carries on."),
+        image: "2026.42-steer-agent-2.png",
+      },
+      {
+        title: t("Devin"),
+        description: t(
+          "Send implementations to Devin, next to Cursor and Tembo."
+        ),
+        image: "2026.42-steer-agent-3.png",
+      },
+      {
+        title: t("Revoke access"),
+        description: t("Disconnect MCP apps and API keys in Settings."),
+        image: "2026.42-steer-agent-4.png",
+      },
+    ],
+  },
 ];

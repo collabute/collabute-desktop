@@ -92,6 +92,20 @@ describe("repo binding parsers", () => {
       jiraProjectId: null,
       folderId: null,
     });
+    expect(
+      assertUpsertRepoBindingInput({
+        repoFullName: "acme/api",
+        baseBranch: "main",
+        preferredProvider: "devin",
+      }).preferredProvider
+    ).toBe("devin");
+    expect(() =>
+      assertUpsertRepoBindingInput({
+        repoFullName: "acme/api",
+        baseBranch: "main",
+        preferredProvider: "other",
+      })
+    ).toThrow("Choose a coding agent.");
     expect(() =>
       assertUpsertRepoBindingInput({
         repoFullName: "api",

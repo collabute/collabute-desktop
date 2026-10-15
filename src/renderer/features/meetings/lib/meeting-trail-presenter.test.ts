@@ -127,6 +127,15 @@ describe("meeting trail presenter", () => {
     });
   });
 
+  it("labels each coding agent and uses its logo", () => {
+    const run = thread.steps[1];
+    if (run.type !== "agent_run") throw new Error("fixture");
+    expect(stepNode(run, 0)).toMatchObject({ label: "Cursor", logo: "cursor" });
+    expect(stepNode({ ...run, provider: "tembo" }, 0)).toMatchObject({ label: "Tembo", logo: "tembo" });
+    expect(stepNode({ ...run, provider: "devin" }, 0)).toMatchObject({ label: "Devin", logo: "devin" });
+    expect(stepNode({ ...run, provider: "other" }, 0)).toMatchObject({ label: "other", logo: null });
+  });
+
   it("shows a run as live and a failed run in rose", () => {
     const run = thread.steps[1];
     if (run.type !== "agent_run") throw new Error("fixture");

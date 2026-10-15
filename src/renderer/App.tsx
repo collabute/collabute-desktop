@@ -85,6 +85,7 @@ import { ProductOnboardingTour } from "@renderer/features/onboarding/components/
 import {
   useChat,
   useInvalidateHomeChatSessions,
+  useMessageQueue,
   useMeetingInvalidation,
   useMeetingModeSync,
   usePostHogPageview,
@@ -672,6 +673,8 @@ export function App() {
     messages,
     activeHomeSessionId,
     isLoading: isChatLoading,
+    completedTurns: completedChatTurns,
+    threadKey: chatThreadKey,
     sendMessage,
     confirmAction,
     submitSelection,
@@ -2244,6 +2247,13 @@ export function App() {
     [entitlement, sendMessage, showSubscriptionGate]
   );
 
+  const homeMessageQueue = useMessageQueue({
+    send: handleSendMessage,
+    isBusy: isChatLoading,
+    completedTurns: completedChatTurns,
+    resetKey: `${chatThreadKey}:${meetingIdForChat ?? ""}:${chatScheduleId ?? ""}`,
+  });
+
   useEffect(() => {
     if (activeView !== "home" || !pendingHomeChatSend) {
       return;
@@ -3104,6 +3114,7 @@ export function App() {
                       isLoading={isChatLoading}
                       onSendMessage={handleSendMessage}
                       onStopGenerating={stopGenerating}
+                      messageQueue={homeMessageQueue}
                       onConfirmAction={confirmAction}
                       onSubmitSelection={submitSelection}
                       onStartRecording={startRecordingIntent}

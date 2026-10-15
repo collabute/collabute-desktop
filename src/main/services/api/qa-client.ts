@@ -20,6 +20,19 @@ export interface FilePart {
   filename?: string;
 }
 
+/** A controller that also aborts when the caller's signal does. */
+function linkAbortController(signal?: AbortSignal): AbortController {
+  const controller = new AbortController();
+  if (signal?.aborted) {
+    controller.abort();
+  } else {
+    signal?.addEventListener("abort", () => controller.abort(), {
+      once: true,
+    });
+  }
+  return controller;
+}
+
 export class QAClient {
   private config: QAClientConfig;
 
@@ -93,9 +106,10 @@ export class QAClient {
   async askQuestion(
     meetingId: string,
     request: QARequest,
-    onEvent: QAStreamCallback
+    onEvent: QAStreamCallback,
+    signal?: AbortSignal
   ): Promise<() => void> {
-    const controller = new AbortController();
+    const controller = linkAbortController(signal);
     const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/stream`;
 
     console.log("[QAClient] Asking question:", {
@@ -162,9 +176,10 @@ export class QAClient {
     meetingId: string,
     request: QARequest,
     fileParts: FilePart[],
-    onEvent: QAStreamCallback
+    onEvent: QAStreamCallback,
+    signal?: AbortSignal
   ): Promise<() => void> {
-    const controller = new AbortController();
+    const controller = linkAbortController(signal);
     const url = `${this.config.baseUrl}/api/meetings/${meetingId}/qa/stream`;
 
     console.log("[QAClient] Asking question with files:", {

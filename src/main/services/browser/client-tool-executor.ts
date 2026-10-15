@@ -3,6 +3,7 @@ import type {
   BrowserFillResult,
   BrowserWaitForUserResult,
   UserStepReason,
+  UserStepState,
   BrowserToolName,
   ClientToolCall,
   ClientToolResult,
@@ -32,11 +33,33 @@ const DEFAULT_READ_CHARS = 20_000;
 const SIGN_IN_SETTLE_MS = 1_500;
 const USER_STEP_MESSAGE_MAX = 160;
 const USER_STEP_REASONS: readonly UserStepReason[] = ["sign_in", "captcha", "verification", "other"];
-
+// After Take over, how long the model gets to call browserWaitForUser before
+// the run counts as over (an older server, or the model ended its turn).
+const TAKEOVER_PICKUP_MS = 60_000;
+const TAKEOVER_MESSAGE = "You're in control.";
+// Once the user is on another page: how long they must leave it alone, then
+// how long the countdown runs before the agent continues.
+const RESUME_IDLE_MS = 1_500;
+const RESUME_COUNTDOWN_MS = 3_000;
+const RESUME_POLL_MS = 250;
 
 interface Inflight {
   controller: AbortController;
   conversationId: string;
+  waitsForUser: boolean;
+  // The chat stream's signal: aborted when the stream ends.
+  streamSignal?: AbortSignal;
+}
+
+// The user pressed Take over; waiting for the model's browserWaitForUser.
+interface Takeover {
+  tabId: string;
+  // The page when they took over. Leaving it counts as moving on.
+  startUrl: string;
+  handedBack: boolean;
+  autoResume: boolean;
+  streamSignal?: AbortSignal;
+  release: () => void;
 }
 
 interface PendingReview {
@@ -60,6 +83,11 @@ export class ClientToolExecutor {
   private running = 0;
   // Finishers for browserWaitForUser calls waiting on the user.
   private readonly userSteps = new Set<() => void>();
+  // Turn off the automatic continue for those calls (Keep control).
+  private readonly keepControls = new Set<() => void>();
+  private takeover: Takeover | null = null;
+  // Chat streams the user stopped: their later calls are refused.
+  private readonly stoppedStreams = new WeakSet<AbortSignal>();
 
   constructor(
     private readonly service: BrowserService,
@@ -69,6 +97,23 @@ export class ClientToolExecutor {
   async execute(call: ClientToolCall, ctx: ExecuteContext): Promise<ClientToolResult> {
     if (!this.isEnabled() || !this.service.hasWindow()) {
       return fail(call.callId, new ClientToolError("BROWSER_DISABLED", "The Collabute browser is turned off on this device."));
+    }
+    if (ctx.signal && this.stoppedStreams.has(ctx.signal)) {
+      return fail(call.callId, new ClientToolError("STOPPED_BY_USER", "Stopped by the user."));
+    }
+    // While the user has the tab, only browserWaitForUser (which waits for
+    // them) runs. Once they've handed back, the run just carries on.
+    if (this.takeover && call.name !== "browserWaitForUser" && call.name !== "browserListTabs") {
+      if (!this.takeover.handedBack) {
+        return fail(
+          call.callId,
+          new ClientToolError(
+            "USER_TOOK_OVER",
+            "The user took over the tab. Call browserWaitForUser; it returns when they hand it back or move to another page."
+          )
+        );
+      }
+      this.endTakeover();
     }
 
     const controller = new AbortController();
@@ -83,12 +128,17 @@ export class ClientToolExecutor {
       () => controller.abort(new ClientToolError("TIMEOUT", `${call.name} took longer than ${Math.round(budget / 1000)}s.`)),
       budget
     );
-    this.inflight.set(call.callId, { controller, conversationId: ctx.conversationId });
-    this.running += 1;
-
     // A user step resolves itself on stop/timeout ("cancelled"/"timeout"),
     // so it isn't raced against the abort signal like other calls.
     const waitsForUser = call.name === "browserWaitForUser";
+    this.inflight.set(call.callId, {
+      controller,
+      conversationId: ctx.conversationId,
+      waitsForUser,
+      streamSignal: ctx.signal,
+    });
+    this.running += 1;
+
     try {
       const work = this.run(call, ctx.conversationId, controller.signal, deadline);
       const result = waitsForUser ? await work : await abortable(work, controller.signal);
@@ -104,29 +154,121 @@ export class ClientToolExecutor {
       ctx.signal?.removeEventListener("abort", stopFromChat);
       this.inflight.delete(call.callId);
       this.running -= 1;
-      if (this.running === 0) {
+      // During a takeover the pane keeps saying the user is in control.
+      if (this.running === 0 && !this.takeover) {
         this.service.setAgentState({ active: false, tabId: null, action: null });
       }
     }
   }
 
-  /** Stop / Take over: fails every in-flight call and cancels pending reviews. */
+  /** Stop: fails every in-flight call and cancels pending reviews. */
   stopAgent(): void {
-    for (const { controller } of this.inflight.values()) {
+    // A stopped run may still send calls (e.g. the wait after Take over).
+    if (this.takeover?.streamSignal) this.stoppedStreams.add(this.takeover.streamSignal);
+    this.endTakeover();
+    for (const { controller, streamSignal } of this.inflight.values()) {
+      if (streamSignal) this.stoppedStreams.add(streamSignal);
       controller.abort(new ClientToolError("STOPPED_BY_USER", "Stopped by the user."));
     }
-    for (const review of this.reviews.values()) review.resolve(null);
-    this.reviews.clear();
+    this.cancelReviews();
   }
 
-  /** The user says they finished the step the agent is waiting on. No-op if none. */
+  /**
+   * Take over pauses the agent instead of ending its run. In-flight calls fail
+   * with USER_TOOK_OVER, the model calls browserWaitForUser, and that call
+   * returns when the user hands back or moves to another page.
+   */
+  takeOver(tabId?: string): void {
+    const state = this.service.getState();
+    const tab = this.service.getTab(tabId ?? state.agent.tabId ?? state.activeTabId);
+    if (!tab) return;
+    const running = [...this.inflight.values()].filter((entry) => !entry.waitsForUser);
+    if (running.length && !this.takeover) {
+      const streamSignal = running.find((entry) => entry.streamSignal)?.streamSignal;
+      const onStreamEnd = () => this.endTakeover();
+      const pickup = setTimeout(onStreamEnd, TAKEOVER_PICKUP_MS);
+      streamSignal?.addEventListener("abort", onStreamEnd, { once: true });
+      // Set before aborting so the failing calls don't reset the pane.
+      this.takeover = {
+        tabId: tab.id,
+        startUrl: this.service.getAgentPage(tab.id)?.url() ?? "",
+        handedBack: false,
+        autoResume: true,
+        streamSignal,
+        release: () => {
+          clearTimeout(pickup);
+          streamSignal?.removeEventListener("abort", onStreamEnd);
+        },
+      };
+      this.service.setUserStep(tab.id, true);
+      this.publishTakeover();
+      for (const { controller } of running) {
+        controller.abort(new ClientToolError("USER_TOOK_OVER", "The user took over the tab."));
+      }
+      this.cancelReviews();
+    }
+    this.service.activateTab(tab.id);
+    this.service.focusTab(tab.id);
+  }
+
+  /**
+   * The user finished the step the agent is waiting on, or hands the tab back
+   * after Take over. No-op if neither.
+   */
   finishUserStep(): void {
+    const takeover = this.takeover;
+    if (takeover && !takeover.handedBack) {
+      takeover.handedBack = true;
+      this.service.setAgentState({ active: true, tabId: takeover.tabId, action: "Picking up", waitingForUser: null });
+    }
     for (const finish of [...this.userSteps]) finish();
+  }
+
+  /** Keep control: don't continue on a page change; only Hand back / I'm done does. */
+  keepControl(): void {
+    if (this.takeover && !this.takeover.handedBack) {
+      this.takeover.autoResume = false;
+      this.publishTakeover();
+    }
+    for (const keep of [...this.keepControls]) keep();
   }
 
   /** Reviews still waiting for the user (the pane may mount after they were sent). */
   getPendingReviews(): FillReviewRequest[] {
     return [...this.reviews.values()].map((review) => review.request);
+  }
+
+  private cancelReviews(): void {
+    for (const review of this.reviews.values()) review.resolve(null);
+    this.reviews.clear();
+  }
+
+  private publishTakeover(): void {
+    const takeover = this.takeover;
+    if (!takeover) return;
+    this.service.setAgentState({
+      active: true,
+      tabId: takeover.tabId,
+      action: null,
+      waitingForUser: { reason: "other", message: TAKEOVER_MESSAGE, takenOver: true, autoResume: takeover.autoResume },
+    });
+  }
+
+  /** Hands a takeover to the browserWaitForUser call that waits for it. */
+  private adoptTakeover(): Takeover | null {
+    const takeover = this.takeover;
+    if (!takeover) return null;
+    this.takeover = null;
+    takeover.release();
+    return takeover;
+  }
+
+  /** A takeover nobody will pick up (Stop, stream end, no wait call): the tab is the user's. */
+  private endTakeover(): void {
+    const takeover = this.adoptTakeover();
+    if (!takeover) return;
+    this.service.setUserStep(takeover.tabId, false);
+    if (this.running === 0) this.service.setAgentState({ active: false, tabId: null, action: null });
   }
 
   respondFillReview(response: FillReviewResponse): void {
@@ -263,9 +405,11 @@ export class ClientToolExecutor {
 
   /**
    * Hands the tab to the user for a step only they can do (sign in, captcha,
-   * a verification code) and waits. Ends when they press "I'm done", when a
-   * sign-in page is left behind, on Stop / stream end ("cancelled"), or on
-   * timeout. The site they end up on is approved for this conversation.
+   * a verification code), or waits for them after Take over. Ends when they
+   * press "I'm done" / "Hand back", when they move to another page and leave
+   * it alone for a moment (a sign-in: once it's left behind), on Stop /
+   * stream end ("cancelled"), or on timeout. The site they end up on is
+   * approved for this conversation.
    */
   private async waitForUser(
     args: Record<string, unknown>,
@@ -273,52 +417,100 @@ export class ClientToolExecutor {
     signal: AbortSignal,
     deadline: number
   ): Promise<BrowserWaitForUserResult> {
-    const reason = USER_STEP_REASONS.find((r) => r === args.reason) ?? "other";
-    const message = (stringArg(args, "message") ?? "Finish this step on the page, then press I'm done.")
-      .replace(/\s+/g, " ")
-      .slice(0, USER_STEP_MESSAGE_MAX);
-    const { id, page } = this.resolveTab(args, "Waiting for you");
+    const takeover = this.adoptTakeover();
+    const reason = takeover ? "other" : (USER_STEP_REASONS.find((r) => r === args.reason) ?? "other");
+    const message = takeover
+      ? TAKEOVER_MESSAGE
+      : (stringArg(args, "message") ?? "Finish this step on the page, then press I'm done.")
+          .replace(/\s+/g, " ")
+          .slice(0, USER_STEP_MESSAGE_MAX);
+    // Stay on the tab the user took over unless the model names one.
+    const { id, page } = this.resolveTab(
+      takeover && !stringArg(args, "tabId") ? { ...args, tabId: takeover.tabId } : args,
+      "Waiting for you"
+    );
+    // Moving on from the page they were handed (or took over) continues the run.
+    const startKey = stepKey(takeover?.startUrl || page.url());
+    let autoResume = takeover?.autoResume ?? true;
+    let resumeAt: number | null = null;
+    const publish = () => {
+      const waitingForUser: UserStepState = { reason, message, takenOver: Boolean(takeover), resumeAt, autoResume };
+      this.service.setAgentState({ active: true, tabId: id, action: "Waiting for you", waitingForUser });
+    };
     this.service.setUserStep(id, true);
-    this.service.setAgentState({ active: true, tabId: id, action: "Waiting for you", waitingForUser: { reason, message } });
-    this.service.focusTab(id);
+    publish();
+    // After Take over the user already has the page; don't move their focus.
+    if (!takeover) this.service.focusTab(id);
 
     let status: BrowserWaitForUserResult["status"];
     try {
-      status = await new Promise<BrowserWaitForUserResult["status"]>((resolve) => {
-        let settled = false;
-        let settleTimer: ReturnType<typeof setTimeout> | null = null;
-        const finish = (next: BrowserWaitForUserResult["status"]) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          if (settleTimer) clearTimeout(settleTimer);
-          signal.removeEventListener("abort", onAbort);
-          this.userSteps.delete(done);
-          unwatch();
-          resolve(next);
-        };
-        const done = () => finish("done");
-        const onAbort = () => finish("cancelled");
-        // Answer "timeout" a moment before the call's own deadline.
-        const timer = setTimeout(() => finish("timeout"), Math.max(0, deadline - Date.now() - 1_000));
-        const unwatch =
-          reason === "sign_in"
-            ? this.service.watchPageChanges(id, () => {
-                if (settleTimer) clearTimeout(settleTimer);
-                settleTimer = setTimeout(() => {
-                  void page
-                    .signInProbe()
-                    .then((probe) => {
-                      if (!looksLikeSignIn(probe)) done();
-                    })
-                    .catch(() => undefined);
-                }, SIGN_IN_SETTLE_MS);
-              })
-            : () => undefined;
-        this.userSteps.add(done);
-        signal.addEventListener("abort", onAbort, { once: true });
-        if (signal.aborted) onAbort();
-      });
+      status = takeover?.handedBack
+        ? "done"
+        : await new Promise<BrowserWaitForUserResult["status"]>((resolve) => {
+            let settled = false;
+            let settleTimer: ReturnType<typeof setTimeout> | null = null;
+            const finish = (next: BrowserWaitForUserResult["status"]) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              if (settleTimer) clearTimeout(settleTimer);
+              if (poll) clearInterval(poll);
+              signal.removeEventListener("abort", onAbort);
+              this.userSteps.delete(done);
+              this.keepControls.delete(keepControl);
+              unwatch();
+              resolve(next);
+            };
+            const done = () => finish("done");
+            const onAbort = () => finish("cancelled");
+            const keepControl = () => {
+              autoResume = false;
+              resumeAt = null;
+              publish();
+            };
+            // Answer "timeout" a moment before the call's own deadline.
+            const timer = setTimeout(() => finish("timeout"), Math.max(0, deadline - Date.now() - 1_000));
+            const unwatch =
+              reason === "sign_in"
+                ? this.service.watchPageChanges(id, () => {
+                    if (settleTimer) clearTimeout(settleTimer);
+                    settleTimer = setTimeout(() => {
+                      void page
+                        .signInProbe()
+                        .then((probe) => {
+                          if (!looksLikeSignIn(probe)) done();
+                        })
+                        .catch(() => undefined);
+                    }, SIGN_IN_SETTLE_MS);
+                  })
+                : () => undefined;
+            // On another page and left alone: count down, then continue. Any
+            // click or keypress restarts the wait. A sign-in can span several
+            // pages, so it uses the probe above instead.
+            const poll =
+              reason === "sign_in"
+                ? null
+                : setInterval(() => {
+                    if (!autoResume) return;
+                    const moved = !this.service.isLoading(id) && stepKey(page.url()) !== startKey;
+                    const idle = Date.now() - this.service.lastUserInputAt(id) >= RESUME_IDLE_MS;
+                    if (!moved || !idle) {
+                      if (resumeAt !== null) {
+                        resumeAt = null;
+                        publish();
+                      }
+                    } else if (resumeAt === null) {
+                      resumeAt = Date.now() + RESUME_COUNTDOWN_MS;
+                      publish();
+                    } else if (Date.now() >= resumeAt) {
+                      done();
+                    }
+                  }, RESUME_POLL_MS);
+            this.userSteps.add(done);
+            this.keepControls.add(keepControl);
+            signal.addEventListener("abort", onAbort, { once: true });
+            if (signal.aborted) onAbort();
+          });
     } finally {
       this.service.setUserStep(id, false);
       this.service.setAgentState({ active: true, tabId: id, action: null, waitingForUser: null });
@@ -631,6 +823,20 @@ function parseFillFields(value: unknown): { ref: string; value: string; source?:
     });
   }
   return [...byRef.values()];
+}
+
+/**
+ * A page's identity for "the user moved on": origin, path and query, plus
+ * hash routes (#/step-2) but not in-page anchors (#section).
+ */
+function stepKey(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const hashRoute = /^#[!/]/.test(parsed.hash) ? parsed.hash : "";
+    return `${parsed.origin}${parsed.pathname}${parsed.search}${hashRoute}`;
+  } catch {
+    return url;
+  }
 }
 
 function fail(callId: string, error: ClientToolError): ClientToolResult {

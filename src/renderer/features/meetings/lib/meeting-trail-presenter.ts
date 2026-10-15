@@ -1,4 +1,8 @@
 import { t } from "@renderer/lib/i18n";
+import {
+  codingAgentLabel,
+  isCodingAgentProvider,
+} from "@shared/lib/implementation";
 import type {
   MeetingTrailMessageStep,
   MeetingTrailOrigin,
@@ -72,11 +76,6 @@ const TICKET_STATUS_LABEL: Record<string, string> = {
   DONE: t("Done"),
   CANCELED: t("Canceled"),
   CANCELLED: t("Canceled"),
-};
-
-const AGENT_LABEL: Record<string, string> = {
-  cursor: "Cursor",
-  tembo: "Tembo",
 };
 
 const RUN_STATUS_TITLE: Record<string, string> = {
@@ -187,13 +186,15 @@ export function stepNode(step: MeetingTrailStep, index: number): TrailNode {
     case "agent_run":
       return {
         key,
-        label: AGENT_LABEL[step.provider] ?? step.provider,
+        label: isCodingAgentProvider(step.provider)
+          ? codingAgentLabel(step.provider)
+          : step.provider,
         when: null,
         title: RUN_STATUS_TITLE[step.status] ?? step.status,
         meta: step.branch ?? step.repoFullName,
         tone: step.status === "failed" ? "rose" : "lavender",
         icon: "agent",
-        logo: step.provider === "tembo" ? "tembo" : null,
+        logo: isCodingAgentProvider(step.provider) ? step.provider : null,
         href: step.agentUrl,
         live: LIVE_RUN_STATUSES.has(step.status),
       };

@@ -1448,6 +1448,8 @@ export const IPC_CHANNELS = {
   BROWSER_RELOAD: "browser:reload",
   BROWSER_STOP_AGENT: "browser:stop-agent",
   BROWSER_FINISH_USER_STEP: "browser:finish-user-step",
+  BROWSER_TAKE_OVER: "browser:take-over",
+  BROWSER_KEEP_CONTROL: "browser:keep-control",
   BROWSER_RESPOND_FILL_REVIEW: "browser:respond-fill-review",
   BROWSER_GET_PENDING_FILL_REVIEWS: "browser:get-pending-fill-reviews",
   BROWSER_FILL_REVIEW_ENDED: "browser:fill-review-ended",
@@ -1571,6 +1573,7 @@ export const IPC_CHANNELS = {
   QA_ASK: "qa:ask",
   QA_ASK_WITH_FILES: "qa:ask-with-files",
   QA_STREAM: "qa:stream",
+  QA_CANCEL: "qa:cancel",
   QA_STATUS: "qa:status",
 
   // General Chat
@@ -1907,6 +1910,12 @@ export const IPC_CHANNELS = {
   REFERRAL_GET_HISTORY: "referral:get-history",
   REFERRAL_CREDITS_BALANCE: "referral:credits-balance",
   REFERRAL_CREDITS_TRANSACTIONS: "referral:credits-transactions",
+
+  // Agent access (MCP apps and API keys)
+  AGENT_ACCESS_LIST_MCP_CONNECTIONS: "agent-access:list-mcp-connections",
+  AGENT_ACCESS_REVOKE_MCP_CONNECTION: "agent-access:revoke-mcp-connection",
+  AGENT_ACCESS_LIST_API_KEYS: "agent-access:list-api-keys",
+  AGENT_ACCESS_REVOKE_API_KEY: "agent-access:revoke-api-key",
 
   // Team
   TEAM_LIST_MEMBERS: "team:list-members",
@@ -3050,7 +3059,10 @@ export interface McpProviderConnectInput {
   allowedProjects?: string[];
 }
 
-export type CodingAgentProvider = "cursor" | "tembo";
+/** Cloud coding agents, in the order the UI lists them. */
+export const CODING_AGENT_PROVIDERS = ["cursor", "tembo", "devin"] as const;
+
+export type CodingAgentProvider = (typeof CODING_AGENT_PROVIDERS)[number];
 
 export interface CodingAgentConnectionStatus {
   connected: boolean;
@@ -4098,6 +4110,29 @@ export interface ReferralHistoryItem {
   createdAt: string;
   onboardedAt: string | null;
   convertedAt: string | null;
+}
+
+/** An app connected to Collabute over MCP (an OAuth grant). */
+export interface McpConnection {
+  id: string;
+  clientId: string;
+  clientName: string | null;
+  scopes: string[];
+  grantedAt: string;
+  lastUsedAt: string | null;
+}
+
+/** A personal access token. The secret itself is never returned. */
+export interface ApiKey {
+  id: string;
+  name: string;
+  tokenPrefix: string;
+  scopes: string[];
+  lastUsedAt: string | null;
+  expiresAt: string;
+  createdAt: string;
+  revokedAt: string | null;
+  status: "active" | "expired" | "revoked";
 }
 
 export interface CreditBalance {

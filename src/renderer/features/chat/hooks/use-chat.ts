@@ -113,6 +113,10 @@ interface UseChatReturn {
   activeHomeSessionId: string | null;
   messages: ChatMessage[];
   isLoading: boolean;
+  /** Goes up by one each time a reply finishes on its own. */
+  completedTurns: number;
+  /** Changes when the thread is cleared, reset, or replaced by another chat. */
+  threadKey: number;
   error: string | null;
   sendMessage: (
     question: string,
@@ -175,6 +179,8 @@ export function useChat({
   const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [completedTurns, setCompletedTurns] = useState(0);
+  const [threadKey, setThreadKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const pendingFollowUpSuggestionsRef = useRef<Record<string, string[]>>({});
@@ -391,6 +397,7 @@ export function useChat({
       }
 
       setIsLoading(false);
+      if (state === "done") setCompletedTurns((count) => count + 1);
       currentAssistantIdRef.current = null;
       currentSessionIdRef.current = null;
       activeConversationContextRef.current = null;
@@ -1286,6 +1293,7 @@ export function useChat({
     detachChatUploads();
     sendGenerationRef.current += 1;
     cancelActiveStream();
+    setThreadKey((key) => key + 1);
     const contextKey = getConversationContextKey(meetingId, scheduleId);
     conversationIdByContextRef.current = clearConversationContext(
       conversationIdByContextRef.current,
@@ -1315,6 +1323,7 @@ export function useChat({
     resetDocumentUploads();
     sendGenerationRef.current += 1;
     cancelActiveStream();
+    setThreadKey((key) => key + 1);
     messagesRef.current = [];
     pendingFollowUpSuggestionsRef.current = {};
     setMessages([]);
@@ -1337,6 +1346,7 @@ export function useChat({
     async (sessionId: string) => {
       sendGenerationRef.current += 1;
       cancelActiveStream();
+      setThreadKey((key) => key + 1);
       const chat = getChatBridge();
       if (typeof chat?.getHomeSessionMessages !== "function") {
         console.warn(
@@ -1496,6 +1506,8 @@ export function useChat({
         : null,
     messages,
     isLoading,
+    completedTurns,
+    threadKey,
     error,
     sendMessage,
     confirmAction,

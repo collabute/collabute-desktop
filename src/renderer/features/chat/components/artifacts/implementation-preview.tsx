@@ -1,5 +1,6 @@
 import { t } from "@renderer/lib/i18n";
 import type { ImplementationPreviewArtifactData } from "@renderer/features/chat/components/types";
+import type { CodingAgentProvider } from "@shared/types";
 import { Button } from "@renderer/components/ui/button";
 import { ConfirmStrip } from "@renderer/features/implementations/components/confirm-strip";
 import { ImplementationRunRow } from "@renderer/features/implementations/components/implementation-run-row";
@@ -88,7 +89,7 @@ export function ImplementationPreview({
 }: {
   data?: ImplementationPreviewArtifactData | null;
   artifactError?: string | null;
-  onOpenSettings?: (target: "github" | "cursor" | "tembo") => void;
+  onOpenSettings?: (target: "github" | CodingAgentProvider) => void;
 }) {
   const taskId = data?.taskId ?? "";
   const prepareError = data?.error?.trim() || artifactError?.trim() || null;
@@ -260,6 +261,7 @@ export function ImplementationPreview({
         onRetryConnections={panel.retryConnections}
         provider={panel.provider}
         providerOptions={panel.providerOptions}
+        requestedProviderUnavailable={panel.requestedProviderUnavailable}
         primaryLabel={panel.primaryLabel}
         busy={panel.busy}
         fieldsLocked={panel.fieldsLocked}

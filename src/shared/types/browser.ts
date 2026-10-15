@@ -28,6 +28,8 @@ export type ClientToolErrorCode =
   | "SENSITIVE_FIELD"
   | "ORIGIN_NOT_ALLOWED"
   | "STOPPED_BY_USER"
+  // The user pressed Take over; the agent should wait for them (browserWaitForUser).
+  | "USER_TOOK_OVER"
   | "TIMEOUT"
   | "BROWSER_DISABLED"
   | "INTERNAL";
@@ -65,8 +67,20 @@ export interface BrowserState {
     action: string | null;
     // Set while the agent waits for the user to do a step only they can do
     // (sign in, solve a captcha). The pane shows `message` with a Done button.
-    waitingForUser?: { reason: UserStepReason; message: string } | null;
+    waitingForUser?: UserStepState | null;
   };
+}
+
+export interface UserStepState {
+  reason: UserStepReason;
+  message: string;
+  // The user pressed Take over: the pane says they're in control and offers Hand back.
+  takenOver?: boolean;
+  // The user moved to another page and went idle: the agent continues at this
+  // time (epoch ms) unless they press Keep control or touch the page.
+  resumeAt?: number | null;
+  // False once the user pressed Keep control: only Hand back / I'm done continues.
+  autoResume?: boolean;
 }
 
 export type UserStepReason = "sign_in" | "captcha" | "verification" | "other";
@@ -141,8 +155,14 @@ export interface BrowserAPI {
   forward: (tabId?: string) => Promise<void>;
   reload: (tabId?: string) => Promise<void>;
   stopAgent: () => Promise<void>;
-  // The user finished the step the agent is waiting on (browserWaitForUser).
+  // Pauses the agent and hands the tab to the user. It continues when they
+  // hand back or move to another page.
+  takeOver: (tabId?: string) => Promise<void>;
+  // The user finished the step the agent is waiting on (browserWaitForUser),
+  // or hands the tab back after Take over.
   finishUserStep: () => Promise<void>;
+  // Cancels the automatic continue after a page change; only Hand back continues.
+  keepControl: () => Promise<void>;
   onFillReview: (cb: (request: FillReviewRequest) => void) => () => void;
   respondFillReview: (response: FillReviewResponse) => Promise<void>;
   // Reviews still waiting for an answer (for a pane that mounts late).

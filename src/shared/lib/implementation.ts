@@ -1,4 +1,5 @@
 import {
+  CODING_AGENT_PROVIDERS,
   IMPLEMENTATION_REVIEW_ACTIONS,
   IMPLEMENTATION_RUN_STATUSES,
   type CodingAgentConnectionStatus,
@@ -61,7 +62,10 @@ export function isRepoFullName(value: string): boolean {
 export function isCodingAgentProvider(
   value: unknown
 ): value is CodingAgentProvider {
-  return value === "cursor" || value === "tembo";
+  return (
+    typeof value === "string" &&
+    (CODING_AGENT_PROVIDERS as readonly string[]).includes(value)
+  );
 }
 
 /** First non-empty branch. Never invents `main`. */
@@ -137,16 +141,39 @@ export function canFollowUpImplementation(run: {
   return Boolean(run.prUrl && canFollowUpImplementationStatus(run.status));
 }
 
+const CODING_AGENT_LABELS: Record<CodingAgentProvider, string> = {
+  cursor: "Cursor",
+  tembo: "Tembo",
+  devin: "Devin",
+};
+
 export function codingAgentLabel(provider: CodingAgentProvider): string {
-  return provider === "tembo" ? "Tembo" : "Cursor";
+  return CODING_AGENT_LABELS[provider] ?? provider;
+}
+
+/** Builds a value per coding agent, keyed by provider. */
+export function mapCodingAgentProviders<T>(
+  pick: (provider: CodingAgentProvider) => T
+): Record<CodingAgentProvider, T> {
+  return Object.fromEntries(
+    CODING_AGENT_PROVIDERS.map((provider) => [provider, pick(provider)])
+  ) as Record<CodingAgentProvider, T>;
 }
 
 /** Where each vendor issues API keys, and what it needs before it can open PRs. */
 export const CODING_AGENT_SETUP: Record<
   CodingAgentProvider,
-  { keyUrl: string; keySteps: string; requirement: string; accessUrl: string }
+  {
+    /** App icon in `public/`, with its own background. */
+    logoSrc: string;
+    keyUrl: string;
+    keySteps: string;
+    requirement: string;
+    accessUrl: string;
+  }
 > = {
   cursor: {
+    logoSrc: "/mcp-agents/cursor.png",
     keyUrl: "https://cursor.com/dashboard/api",
     accessUrl: "https://cursor.com/dashboard/cloud-agents",
     get keySteps() {
@@ -159,6 +186,7 @@ export const CODING_AGENT_SETUP: Record<
     },
   },
   tembo: {
+    logoSrc: "/tembo-logo.png",
     keyUrl: "https://app.tembo.io",
     accessUrl: "https://app.tembo.io",
     get keySteps() {
@@ -167,6 +195,21 @@ export const CODING_AGENT_SETUP: Record<
     get requirement() {
       return tShared(
         "Tembo only works on repositories you've enabled in Tembo."
+      );
+    },
+  },
+  devin: {
+    logoSrc: "/devin-logo.png",
+    keyUrl: "https://app.devin.ai/settings",
+    accessUrl: "https://app.devin.ai/settings/connections/github",
+    get keySteps() {
+      return tShared(
+        "Devin → Settings → Devin API → Service users → add one with the Member role, then copy its key (shown once)."
+      );
+    },
+    get requirement() {
+      return tShared(
+        "Needs a Devin Teams or Enterprise plan, and Devin's GitHub connection must include the repository."
       );
     },
   },
@@ -339,11 +382,45 @@ export function implementationFailureHint(
       action: "agent",
     };
   }
+  if (error.includes("devin does not have access")) {
+    return {
+      message: tShared(
+        "Add this repository to Devin's GitHub connection, then try again."
+      ),
+      action: "agent",
+    };
+  }
+  // Checked before "expired": a Devin stop can read "contract expired".
+  if (error.includes("devin stopped")) {
+    return {
+      message: tShared(
+        "Check your Devin plan, credits, and usage limits, then try again."
+      ),
+      action: "retry",
+    };
+  }
+  if (error.includes("devin session failed")) {
+    return {
+      message: tShared(
+        "Open the session in Devin to see what went wrong, then try again."
+      ),
+      action: "retry",
+    };
+  }
+  if (error.includes("isn't tied to an organization")) {
+    return {
+      message: tShared(
+        "Use a Devin service-user key from your organization's settings. Replace it in Settings."
+      ),
+      action: "integrations",
+    };
+  }
   if (
     error.includes("rejected this api key") ||
     error.includes("invalid user api key") ||
     error.includes("no cursor connection") ||
-    error.includes("no tembo connection")
+    error.includes("no tembo connection") ||
+    error.includes("no devin connection")
   ) {
     return {
       message: tShared(
@@ -419,7 +496,7 @@ export function assertCreateImplementationInput(
   }
 
   if (!isCodingAgentProvider(input.provider)) {
-    throw new Error(tShared("Choose Cursor or Tembo."));
+    throw new Error(tShared("Choose a coding agent."));
   }
 
   const branch = asTrimmedString(input.branch);
@@ -840,7 +917,7 @@ export function assertImplementationPreflightInput(
     input.provider !== null &&
     !isCodingAgentProvider(input.provider)
   ) {
-    throw new Error(tShared("Choose Cursor or Tembo."));
+    throw new Error(tShared("Choose a coding agent."));
   }
 
   return {

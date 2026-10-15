@@ -34,6 +34,16 @@ export default defineTranslations({
     fa: "Tembo فقط روی مخزن‌هایی کار می‌کند که در Tembo فعال کرده‌اید.",
     ar: "يعمل Tembo فقط على المستودعات التي فعّلتها فيه.",
   },
+  "Devin → Settings → Devin API → Service users → add one with the Member role, then copy its key (shown once).":
+    {
+      fa: "Devin ← Settings ← Devin API ← Service users ← یک کاربر با نقش Member بسازید و کلیدش را کپی کنید (فقط یک بار نمایش داده می‌شود).",
+      ar: "Devin ← Settings ← Devin API ← Service users ← أضف مستخدمًا بدور Member، ثم انسخ مفتاحه (يظهر مرة واحدة فقط).",
+    },
+  "Needs a Devin Teams or Enterprise plan, and Devin's GitHub connection must include the repository.":
+    {
+      fa: "به پلن Teams یا Enterprise در Devin نیاز دارد و اتصال GitHub در Devin باید شامل این مخزن باشد.",
+      ar: "يتطلب خطة Devin Teams أو Enterprise، ويجب أن يشمل اتصال GitHub في Devin هذا المستودع.",
+    },
   "{agent} finished but hasn't opened the pull request yet. If none appears, this run is marked failed with the agent's explanation.":
     {
       fa: "{agent} کارش تمام شد اما هنوز pull request باز نکرده. اگر بازی نشد، این اجرا با توضیح عامل ناموفق ثبت می‌شود.",
@@ -67,6 +77,23 @@ export default defineTranslations({
     fa: "این مخزن را در Tembo فعال کنید و دوباره امتحان کنید.",
     ar: "فعّل هذا المستودع في Tembo، ثم حاول مرة أخرى.",
   },
+  "Add this repository to Devin's GitHub connection, then try again.": {
+    fa: "این مخزن را به اتصال GitHub در Devin اضافه کنید و دوباره امتحان کنید.",
+    ar: "أضف هذا المستودع إلى اتصال GitHub في Devin، ثم حاول مرة أخرى.",
+  },
+  "Check your Devin plan, credits, and usage limits, then try again.": {
+    fa: "پلن، اعتبار و محدودیت‌های مصرف Devin را بررسی کنید و دوباره امتحان کنید.",
+    ar: "تحقق من خطة Devin والرصيد وحدود الاستخدام، ثم حاول مرة أخرى.",
+  },
+  "Open the session in Devin to see what went wrong, then try again.": {
+    fa: "جلسه را در Devin باز کنید تا ببینید چه مشکلی پیش آمده، سپس دوباره امتحان کنید.",
+    ar: "افتح الجلسة في Devin لمعرفة سبب المشكلة، ثم حاول مرة أخرى.",
+  },
+  "Use a Devin service-user key from your organization's settings. Replace it in Settings.":
+    {
+      fa: "از کلید یک service user در تنظیمات سازمان Devin استفاده کنید. آن را در تنظیمات عوض کنید.",
+      ar: "استخدم مفتاح service user من إعدادات مؤسستك في Devin. استبدله من الإعدادات.",
+    },
   "The {agent} API key no longer works. Replace it in Settings.": {
     fa: "کلید API مربوط به {agent} دیگر کار نمی‌کند. آن را در تنظیمات عوض کنید.",
     ar: "مفتاح API الخاص بـ {agent} لم يعد يعمل. استبدله من الإعدادات.",
@@ -83,9 +110,9 @@ export default defineTranslations({
     fa: "به شکل owner/name بنویسید.",
     ar: "استخدم الصيغة owner/name.",
   },
-  "Choose Cursor or Tembo.": {
-    fa: "Cursor یا Tembo را انتخاب کنید.",
-    ar: "اختر Cursor أو Tembo.",
+  "Choose a coding agent.": {
+    fa: "یک عامل کدنویسی انتخاب کنید.",
+    ar: "اختر وكيل برمجة.",
   },
   "CI failing": { fa: "CI ناموفق", ar: "CI فاشل" },
   "CI passing": { fa: "CI موفق", ar: "CI ناجح" },

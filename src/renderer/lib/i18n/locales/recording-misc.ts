@@ -621,6 +621,35 @@ export default defineTranslations({
     fa: "ظاهری تازه، هماهنگ با collabute.ai. یکی را در تنظیمات انتخاب کنید.",
     ar: "مظهر جديد يطابق collabute.ai. اختر واحدًا من الإعدادات.",
   },
+  "Steer the agent": { fa: "هدایت دستیار", ar: "وجّه الوكيل" },
+  "Stop or queue replies, take the browser and hand it back, and send work to Devin.":
+    {
+      fa: "پاسخ‌ها را متوقف یا در صف بگذارید، مرورگر را در دست بگیرید و برگردانید، و کار را به Devin بسپارید.",
+      ar: "أوقف الردود أو ضعها في قائمة انتظار، وتولَّ المتصفح ثم أعده، وأرسل العمل إلى Devin.",
+    },
+  "Stop and queue": { fa: "توقف و صف", ar: "إيقاف وانتظار" },
+  "Stop a reply anytime. New messages wait their turn.": {
+    fa: "هر وقت خواستید پاسخ را متوقف کنید. پیام‌های تازه منتظر نوبتشان می‌مانند.",
+    ar: "أوقف الرد في أي وقت. تنتظر الرسائل الجديدة دورها.",
+  },
+  "Take over, hand back": {
+    fa: "در دست بگیرید، برگردانید",
+    ar: "تولَّ ثم أعد",
+  },
+  "Take the browser for a step. The agent carries on.": {
+    fa: "برای یک مرحله مرورگر را در دست بگیرید. دستیار ادامه می‌دهد.",
+    ar: "تولَّ المتصفح لخطوة واحدة. ويتابع الوكيل بعدها.",
+  },
+  Devin: { fa: "Devin", ar: "Devin" },
+  "Send implementations to Devin, next to Cursor and Tembo.": {
+    fa: "پیاده‌سازی‌ها را به Devin بسپارید، در کنار Cursor و Tembo.",
+    ar: "أرسل التنفيذ إلى Devin، إلى جانب Cursor وTembo.",
+  },
+  "Revoke access": { fa: "لغو دسترسی", ar: "إلغاء الوصول" },
+  "Disconnect MCP apps and API keys in Settings.": {
+    fa: "برنامه‌های MCP و کلیدهای API را در تنظیمات قطع کنید.",
+    ar: "افصل تطبيقات MCP ومفاتيح API من الإعدادات.",
+  },
   "What’s new": { fa: "تازه‌ها", ar: "الجديد" },
   "Maybe later": { fa: "شاید بعداً", ar: "ربما لاحقًا" },
   "Got it": { fa: "فهمیدم", ar: "حسنًا" },

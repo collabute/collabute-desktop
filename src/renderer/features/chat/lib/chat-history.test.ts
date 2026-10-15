@@ -38,7 +38,28 @@ describe("buildChatRequestHistory", () => {
       message({ role: "assistant", content: "failed", error: "Nope" }),
     ]);
 
-    expect(history).toEqual([{ role: "user", content: "hello" }]);
+    expect(history).toEqual([
+      { role: "user", content: "hello" },
+      { role: "assistant", content: '[The reply to "hello" did not finish.]' },
+    ]);
+  });
+
+  it("marks a question whose reply was stopped before any text arrived", () => {
+    const history = buildChatRequestHistory([
+      message({ role: "user", content: "Write a long essay" }),
+      message({ role: "user", content: "Make it about whiteboards" }),
+      message({ role: "assistant", content: "Whiteboards…" }),
+    ]);
+
+    expect(history).toEqual([
+      { role: "user", content: "Write a long essay" },
+      {
+        role: "assistant",
+        content: '[The reply to "Write a long essay" did not finish.]',
+      },
+      { role: "user", content: "Make it about whiteboards" },
+      { role: "assistant", content: "Whiteboards…" },
+    ]);
   });
 
   it("keeps pasted display context out of model history", () => {
@@ -56,9 +77,10 @@ describe("buildChatRequestHistory", () => {
       }),
     ]);
 
-    expect(history).toEqual([
-      { role: "user", content: "Attach this to my memory" },
-    ]);
+    expect(history[0]).toEqual({
+      role: "user",
+      content: "Attach this to my memory",
+    });
     expect(JSON.stringify(history)).not.toContain("exact pasted body");
   });
 

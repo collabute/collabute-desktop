@@ -69,6 +69,8 @@ import {
   type PastedTextAttachment,
 } from "@renderer/features/chat/lib/pasted-text";
 import { appendPrefill } from "./append-prefill";
+import { QueuedMessages } from "@renderer/features/chat/components/queued-messages";
+import type { MessageQueue } from "@renderer/features/chat/hooks/use-message-queue";
 
 let claimedBootText: string | null = null;
 
@@ -104,6 +106,8 @@ export interface EnhancedChatInputProps extends Omit<
   ) => void;
   isLoading: boolean;
   onStopGenerating?: () => void;
+  /** Messages sent during a reply wait here instead of stopping it. */
+  messageQueue?: MessageQueue;
 
   // Recording (simplified - no mic selector)
   recording?: RecordingState | null;
@@ -143,6 +147,7 @@ export function EnhancedChatInput({
   isLoading,
   onSend,
   onStopGenerating,
+  messageQueue,
   onStartRecording,
   onStopRecording,
   meetingId,
@@ -297,6 +302,7 @@ export function EnhancedChatInput({
 
   const status: ChatStatus = isLoading ? "streaming" : "idle";
   const inputBlocked = isLoading && !onStopGenerating;
+  const queueing = isLoading && Boolean(messageQueue);
 
   const {
     isSpeechSupported,
@@ -395,8 +401,9 @@ export function EnhancedChatInput({
             .map(({ id, name }) => ({ id, name }))
         : [];
 
+      const send = queueing && messageQueue ? messageQueue.enqueue : onSend;
       try {
-        onSend(
+        send(
           message,
           attachments.length > 0 ? attachments : undefined,
           documentContext
@@ -427,8 +434,10 @@ export function EnhancedChatInput({
       displayValue,
       inputBlocked,
       mentionComposer,
+      messageQueue,
       onSend,
       pastedTexts,
+      queueing,
     ]
   );
 
@@ -890,6 +899,9 @@ export function EnhancedChatInput({
             {pastedTextError}
           </p>
         )}
+        {messageQueue && (
+          <QueuedMessages queue={messageQueue} isReplying={isLoading} />
+        )}
         <div className="flex items-center gap-1.5">
           <div className="relative min-w-0 flex-1">
             {showCommands && isCommandMode && !suppressCommandPalette && (
@@ -968,8 +980,9 @@ export function EnhancedChatInput({
               transition={{ duration: 0.15 }}
             >
               {/* One row: attach, message, mic or send. Buttons stay on the
-              last line while a Shift+Enter message grows. */}
-              <div className="flex items-end gap-1 p-2">
+              last line while a Shift+Enter message grows. Send stays on the
+              right in RTL too; only the text inside runs right to left. */}
+              <div className="flex items-end gap-1 p-2 rtl:flex-row-reverse">
                 {/* Attachment button */}
                 {showAttachments && (
                   <button
@@ -1068,6 +1081,18 @@ export function EnhancedChatInput({
                   )}
                 </div>
 
+                {/* While a reply streams, typed text gets its own send button
+                so Stop stays in place. */}
+                {status === "streaming" &&
+                  onStopGenerating &&
+                  !speechReadOnly &&
+                  Boolean(sendableValue.trim() || pastedTexts.length > 0) && (
+                    <QueueSubmitButton
+                      queues={Boolean(messageQueue)}
+                      disabled={documentBlocked}
+                    />
+                  )}
+
                 {/* Action button — mic while dictating; else STT when empty, submit when typed */}
                 <InputActionSlot
                   showSubmit={
@@ -1083,7 +1108,6 @@ export function EnhancedChatInput({
                     speechReadOnly
                   }
                   status={status}
-                  hasContent={Boolean(sendableValue || pastedTexts.length > 0)}
                   onStop={onStopGenerating}
                   speechState={speechState}
                   isSpeechDisabled={isSpeechDisabled}
@@ -1296,7 +1320,6 @@ interface InputActionSlotProps {
   showSpeech: boolean;
   submitDisabled: boolean;
   status: ChatStatus;
-  hasContent: boolean;
   onStop?: () => void;
   speechState: ReturnType<typeof useSpeechDictation>["speechState"];
   isSpeechDisabled: boolean;
@@ -1309,7 +1332,6 @@ function InputActionSlot({
   showSpeech,
   submitDisabled,
   status,
-  hasContent,
   onStop,
   speechState,
   isSpeechDisabled,
@@ -1336,7 +1358,6 @@ function InputActionSlot({
             <SubmitButton
               disabled={submitDisabled}
               status={status}
-              hasContent={hasContent}
               onStop={onStop}
             />
           </motion.div>
@@ -1504,21 +1525,45 @@ function DictationOverlay({
   );
 }
 
+// Sends typed text while a reply streams. With a queue it waits its turn.
+function QueueSubmitButton({
+  queues,
+  disabled,
+}: {
+  queues: boolean;
+  disabled: boolean;
+}) {
+  const label = queues ? t("Queue message") : t("Send message");
+  return (
+    <motion.button
+      type="submit"
+      disabled={disabled}
+      initial={{ opacity: 0, scale: 0.82 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.15, ease: "easeOut" }}
+      whileHover={disabled ? {} : { scale: 1.1 }}
+      whileTap={disabled ? {} : { scale: 0.9 }}
+      className={cn(
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-[background-color,opacity]",
+        disabled ? "cursor-not-allowed opacity-25" : "hover:bg-foreground/85"
+      )}
+      aria-label={label}
+      title={label}
+    >
+      <HugeiconsIcon icon={ArrowUp02Icon} size={16} strokeWidth={1.5} />
+    </motion.button>
+  );
+}
+
 // Submit button component
 interface SubmitButtonProps {
   disabled: boolean;
   status: ChatStatus;
-  hasContent: boolean;
   onStop?: () => void;
 }
 
-function SubmitButton({
-  disabled,
-  status,
-  hasContent,
-  onStop,
-}: SubmitButtonProps) {
-  if (status === "streaming" && !hasContent && onStop) {
+function SubmitButton({ disabled, status, onStop }: SubmitButtonProps) {
+  if (status === "streaming" && onStop) {
     return (
       <motion.button
         type="button"

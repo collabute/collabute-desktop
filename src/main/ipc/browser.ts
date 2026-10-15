@@ -64,6 +64,12 @@ export function registerBrowserHandlers(
   registry.registerHandler(IPC_CHANNELS.BROWSER_FINISH_USER_STEP, () => {
     executor.finishUserStep();
   });
+  registry.registerHandler(IPC_CHANNELS.BROWSER_TAKE_OVER, (_, tabId: unknown) => {
+    executor.takeOver(optionalId(tabId));
+  });
+  registry.registerHandler(IPC_CHANNELS.BROWSER_KEEP_CONTROL, () => {
+    executor.keepControl();
+  });
   registry.registerHandler(IPC_CHANNELS.BROWSER_GET_PENDING_FILL_REVIEWS, () =>
     executor.getPendingReviews()
   );

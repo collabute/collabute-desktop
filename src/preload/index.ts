@@ -193,6 +193,8 @@ import type {
   ReferralInfo,
   ReferralHistoryItem,
   CreditBalance,
+  McpConnection,
+  ApiKey,
   CreditTransactionsResponse,
   BillingInterval,
   BillingTier,
@@ -647,6 +649,11 @@ const collabuteAPI = {
         sessionId
       ),
 
+    cancel: (
+      sessionId: string
+    ): Promise<{ success: boolean; cancelled: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.QA_CANCEL, sessionId),
+
     onStream: (callback: (event: QAStreamEvent) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, event: QAStreamEvent) =>
         callback(event);
@@ -677,6 +684,8 @@ const collabuteAPI = {
     reload: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_RELOAD, tabId),
     stopAgent: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_STOP_AGENT),
     finishUserStep: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_FINISH_USER_STEP),
+    takeOver: (tabId?: string) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_TAKE_OVER, tabId),
+    keepControl: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_KEEP_CONTROL),
     onFillReview: (callback) => {
       const handler = (_: Electron.IpcRendererEvent, request: FillReviewRequest) => callback(request);
       ipcRenderer.on(IPC_CHANNELS.BROWSER_FILL_REVIEW, handler);
@@ -2387,6 +2396,27 @@ const collabuteAPI = {
 
     skip: (): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.ONBOARDING_SKIP),
+  },
+
+  agentAccess: {
+    listMcpConnections: (): Promise<McpConnection[] | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_ACCESS_LIST_MCP_CONNECTIONS),
+
+    revokeMcpConnection: (
+      connectionId: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.AGENT_ACCESS_REVOKE_MCP_CONNECTION,
+        connectionId
+      ),
+
+    listApiKeys: (): Promise<ApiKey[] | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_ACCESS_LIST_API_KEYS),
+
+    revokeApiKey: (
+      keyId: string
+    ): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_ACCESS_REVOKE_API_KEY, keyId),
   },
 
   referral: {

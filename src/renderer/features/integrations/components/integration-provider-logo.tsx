@@ -6,7 +6,7 @@ type IntegrationProviderLogoProps = {
   darkSrc?: string;
   className?: string;
   size?: "card" | "tile";
-  /** App-icon logos (Cursor, Tembo) carry their own background, so they fill the frame. */
+  /** App-icon logos (Cursor, Tembo, Devin) carry their own background, so they fill the frame. */
   fill?: boolean;
 };
 

@@ -322,6 +322,14 @@ export default defineTranslations({
     ar: "اربط GitHub لاختيار مستودع.",
   },
   "Connect GitHub": { fa: "اتصال GitHub", ar: "ربط GitHub" },
+  "{requested} isn't connected, so this runs on {agent}.": {
+    fa: "{requested} وصل نیست، پس این کار با {agent} انجام می‌شود.",
+    ar: "{requested} غير متصل، لذا سيعمل هذا عبر {agent}.",
+  },
+  "You don't have access to {requested}, so this runs on {agent}.": {
+    fa: "به {requested} دسترسی ندارید، پس این کار با {agent} انجام می‌شود.",
+    ar: "ليس لديك وصول إلى {requested}، لذا سيعمل هذا عبر {agent}.",
+  },
   "Couldn't check your GitHub connection.": {
     fa: "اتصال GitHub شما بررسی نشد.",
     ar: "تعذّر التحقق من اتصال GitHub.",
@@ -330,9 +338,9 @@ export default defineTranslations({
     fa: "اتصال‌های عامل کدنویسی بررسی نشد.",
     ar: "تعذّر التحقق من اتصالات وكيل البرمجة.",
   },
-  "Connect Cursor or Tembo in Settings.": {
-    fa: "Cursor یا Tembo را در تنظیمات وصل کنید.",
-    ar: "اربط Cursor أو Tembo من الإعدادات.",
+  "Connect Cursor, Tembo, or Devin in Settings.": {
+    fa: "Cursor، Tembo یا Devin را در تنظیمات وصل کنید.",
+    ar: "اربط Cursor أو Tembo أو Devin من الإعدادات.",
   },
   "Open Settings": { fa: "باز کردن تنظیمات", ar: "فتح الإعدادات" },
   "Requested change:": { fa: "تغییر درخواستی:", ar: "التغيير المطلوب:" },

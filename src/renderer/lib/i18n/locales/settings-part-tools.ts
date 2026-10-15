@@ -29,9 +29,9 @@ export default defineTranslations({
     ar: "الإعدادات الافتراضية للمستودع",
   },
   Add: { fa: "افزودن", ar: "إضافة" },
-  "Prefill Implement with a repo, branch, and Cursor or Tembo.": {
-    fa: "پیاده‌سازی را از پیش با یک مخزن، شاخه و Cursor یا Tembo پر کنید.",
-    ar: "املأ التنفيذ مسبقًا بمستودع وفرع وCursor أو Tembo.",
+  "Prefill Implement with a repo, branch, and coding agent.": {
+    fa: "پیاده‌سازی را از پیش با یک مخزن، شاخه و عامل کدنویسی پر کنید.",
+    ar: "املأ التنفيذ مسبقًا بمستودع وفرع ووكيل برمجة.",
   },
   "Loading defaults…": {
     fa: "در حال بارگذاری پیش‌فرض‌ها…",
@@ -207,6 +207,35 @@ export default defineTranslations({
     ar: "تعذّر نسخ رابط MCP. حدّده وانسخه يدويًا.",
   },
   Server: { fa: "سرور", ar: "الخادم" },
+  Revoke: { fa: "لغو دسترسی", ar: "إلغاء الوصول" },
+  "Revoking…": { fa: "در حال لغو دسترسی…", ar: "جارٍ إلغاء الوصول…" },
+  "Connected apps": { fa: "برنامه‌های متصل", ar: "التطبيقات المتصلة" },
+  "Apps you’ve approved to use Collabute over MCP. Revoke one to sign it out right away.":
+    {
+      fa: "برنامه‌هایی که اجازه داده‌اید از طریق MCP از Collabute استفاده کنند. با لغو دسترسی، آن برنامه فوراً خارج می‌شود.",
+      ar: "التطبيقات التي سمحت لها باستخدام Collabute عبر MCP. ألغِ وصول أحدها لتسجيل خروجه فورًا.",
+    },
+  "API keys": { fa: "کلیدهای API", ar: "مفاتيح API" },
+  "Not used yet": { fa: "هنوز استفاده نشده", ar: "لم يُستخدم بعد" },
+  "Last used {date}": { fa: "آخرین استفاده {date}", ar: "آخر استخدام {date}" },
+  "Connected {date}": { fa: "متصل‌شده در {date}", ar: "متصل منذ {date}" },
+  "Expires {date}": { fa: "انقضا {date}", ar: "ينتهي في {date}" },
+  "No apps are connected yet.": {
+    fa: "هنوز هیچ برنامه‌ای متصل نیست.",
+    ar: "لا توجد تطبيقات متصلة بعد.",
+  },
+  "Couldn't load connected apps.": {
+    fa: "برنامه‌های متصل بارگذاری نشدند.",
+    ar: "تعذّر تحميل التطبيقات المتصلة.",
+  },
+  "Couldn't revoke this app.": {
+    fa: "دسترسی این برنامه لغو نشد.",
+    ar: "تعذّر إلغاء وصول هذا التطبيق.",
+  },
+  "Couldn't revoke this key.": {
+    fa: "این کلید لغو نشد.",
+    ar: "تعذّر إلغاء هذا المفتاح.",
+  },
   "One address for every coding agent. Approve Collabute’s sign-in when your agent asks; personal access tokens aren’t used.":
     {
       fa: "یک نشانی برای همه عامل‌های کدنویسی. وقتی عامل شما خواست، ورود Collabute را تأیید کنید؛ توکن دسترسی شخصی لازم نیست.",

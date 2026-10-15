@@ -41,6 +41,7 @@ import {
 } from "@renderer/features/folders/components";
 import { AssistantGeneration } from "@renderer/features/chat/components/assistant-generation";
 import { useReasoningBuffer } from "@renderer/features/chat/hooks/use-reasoning-buffer";
+import { useMessageQueue } from "@renderer/features/chat/hooks/use-message-queue";
 import { MessageContent } from "@renderer/features/chat/components/message";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -510,6 +511,7 @@ export const MeetingDetail = memo(
     const sectionKey = splitNotesTranscript ? "split" : activeTab;
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [isChatLoading, setIsChatLoading] = useState(false);
+    const [completedChatTurns, setCompletedChatTurns] = useState(0);
     const [isRegenerating, setIsRegenerating] = useState(false);
     const [localBrief, setLocalBrief] = useState<string | null>(null);
     const [streamedBrief, setStreamedBrief] = useState<string | null>(null);
@@ -1120,6 +1122,7 @@ export const MeetingDetail = memo(
                 )
               );
               setIsChatLoading(false);
+              setCompletedChatTurns((count) => count + 1);
               currentAssistantIdRef.current = null;
               currentSessionIdRef.current = null;
               break;
@@ -1150,13 +1153,41 @@ export const MeetingDetail = memo(
       upsertTraceStep,
     ]);
 
-    const handleSend = useCallback(
+    // Stop the reply in progress. Text that already arrived stays.
+    const stopMeetingChat = useCallback(() => {
+      const sessionId = currentSessionIdRef.current;
+      const assistantId = currentAssistantIdRef.current;
+      if (!sessionId) return;
+      currentSessionIdRef.current = null;
+      currentAssistantIdRef.current = null;
+      void window.collabute.qa.cancel(sessionId).catch((cancelError) => {
+        console.warn("[MeetingDetail] Failed to stop the reply:", cancelError);
+      });
+      if (assistantId) {
+        flushPendingAssistantText(assistantId);
+        flushReasoning();
+        // An empty reply has nothing worth keeping.
+        setChatMessages((prev) =>
+          prev.flatMap((msg) => {
+            if (msg.id !== assistantId) return [msg];
+            const hasOutput =
+              msg.content.trim() ||
+              msg.artifacts?.some((artifact) => artifact.status !== "loading");
+            return hasOutput ? [{ ...msg, isStreaming: false }] : [];
+          })
+        );
+      }
+      setIsChatLoading(false);
+    }, [flushPendingAssistantText, flushReasoning]);
+
+    /** Sends right away, stopping any reply in progress. */
+    const sendMeetingMessage = useCallback(
       async (
         message: string,
         attachments?: File[],
         options?: ChatSendOptions
       ) => {
-        if (isChatLoading) return;
+        stopMeetingChat();
 
         openAiTab();
 
@@ -1295,7 +1326,7 @@ export const MeetingDetail = memo(
                   sessionId
                 );
 
-          if (!result.success) {
+          if (!result.success && currentSessionIdRef.current === sessionId) {
             const errorMessage = result.error ?? t("Failed to get response");
             setChatMessages((prev) =>
               prev.map((msg) =>
@@ -1309,6 +1340,7 @@ export const MeetingDetail = memo(
             currentSessionIdRef.current = null;
           }
         } catch (err) {
+          if (currentSessionIdRef.current !== sessionId) return;
           const rawErrorMessage =
             err instanceof Error ? err.message : t("Unknown error");
           const errorMessage = isRetrievalContractErrorMessage(rawErrorMessage)
@@ -1328,7 +1360,28 @@ export const MeetingDetail = memo(
           currentSessionIdRef.current = null;
         }
       },
-      [isChatLoading, meeting, meetingId, openAiTab]
+      [meeting, meetingId, openAiTab, stopMeetingChat]
+    );
+
+    const meetingMessageQueue = useMessageQueue({
+      send: sendMeetingMessage,
+      isBusy: isChatLoading,
+      completedTurns: completedChatTurns,
+      resetKey: meetingId,
+    });
+    const enqueueMeetingMessage = meetingMessageQueue.enqueue;
+
+    // Asks from the transcript, chips, and retries wait for the reply in
+    // progress instead of cutting it off.
+    const handleSend = useCallback(
+      (message: string, attachments?: File[], options?: ChatSendOptions) => {
+        if (isChatLoading && !options?.hidden) {
+          openAiTab();
+          return enqueueMeetingMessage(message, attachments, options);
+        }
+        return sendMeetingMessage(message, attachments, options);
+      },
+      [enqueueMeetingMessage, isChatLoading, openAiTab, sendMeetingMessage]
     );
 
     // Stable ref so the MeetingChatRow memo comparator keeps skipping
@@ -2682,6 +2735,8 @@ export const MeetingDetail = memo(
               className={cn(MEETING_DETAIL_CONTENT_CLASS, "min-h-[72px]")}
               isLoading={isChatLoading}
               onSend={handleSend}
+              onStopGenerating={stopMeetingChat}
+              messageQueue={meetingMessageQueue}
               recording={isLiveRecording ? recording : undefined}
               onStartRecording={isLiveRecording ? onStartRecording : undefined}
               onStopRecording={isLiveRecording ? onStopRecording : undefined}
