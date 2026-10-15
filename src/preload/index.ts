@@ -684,6 +684,8 @@ const collabuteAPI = {
     reload: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_RELOAD, tabId),
     stopAgent: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_STOP_AGENT),
     finishUserStep: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_FINISH_USER_STEP),
+    takeOver: (tabId?: string) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_TAKE_OVER, tabId),
+    keepControl: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_KEEP_CONTROL),
     onFillReview: (callback) => {
       const handler = (_: Electron.IpcRendererEvent, request: FillReviewRequest) => callback(request);
       ipcRenderer.on(IPC_CHANNELS.BROWSER_FILL_REVIEW, handler);

@@ -106,12 +106,11 @@ export function BrowserPane({ suspended = false, onClose }: BrowserPaneProps) {
     await api?.stopAgent().catch(ignore);
   }, [api]);
 
+  // Pauses the agent; it continues when the user hands back or moves on.
   const takeOver = useCallback(async () => {
-    const tabId = state.agent.tabId ?? activeTabId;
-    await stopAgent();
-    // Activating the agent's tab hands it back to the user with focus.
-    if (tabId) await api?.activateTab(tabId).catch(ignore);
-  }, [activeTabId, api, state.agent.tabId, stopAgent]);
+    clearFillReviews();
+    await api?.takeOver(state.agent.tabId ?? activeTabId ?? undefined).catch(ignore);
+  }, [activeTabId, api, state.agent.tabId]);
 
   const handleRespond = useCallback(
     (response: FillReviewResponse) => {
@@ -181,9 +180,9 @@ export function BrowserPane({ suspended = false, onClose }: BrowserPaneProps) {
 
       {state.agent.waitingForUser ? (
         <BrowserUserStepBar
-          reason={state.agent.waitingForUser.reason}
-          message={state.agent.waitingForUser.message}
+          step={state.agent.waitingForUser}
           onDone={() => void api?.finishUserStep().catch(ignore)}
+          onKeepControl={() => void api?.keepControl().catch(ignore)}
           onStop={() => void stopAgent()}
         />
       ) : state.agent.active ? (

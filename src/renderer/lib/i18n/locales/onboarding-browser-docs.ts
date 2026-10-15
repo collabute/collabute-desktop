@@ -384,6 +384,25 @@ export default defineTranslations({
     ar: "يتابع Collabute عند الضغط على «انتهيت».",
   },
   "I'm done": { fa: "تمام شد", ar: "انتهيت" },
+  "Collabute continues when you go to the next page or press I'm done.": {
+    fa: "وقتی به صفحه بعد بروید یا «تمام شد» را بزنید، Collabute ادامه می‌دهد.",
+    ar: "يتابع Collabute عند انتقالك إلى الصفحة التالية أو الضغط على «انتهيت».",
+  },
+  "You're in control": { fa: "کنترل دست شماست", ar: "أنت المتحكم الآن" },
+  "Collabute continues when you go to the next page or press Hand back.": {
+    fa: "وقتی به صفحه بعد بروید یا «واگذاری» را بزنید، Collabute ادامه می‌دهد.",
+    ar: "يتابع Collabute عند انتقالك إلى الصفحة التالية أو الضغط على «أعِد التحكم».",
+  },
+  "Collabute continues when you press Hand back.": {
+    fa: "وقتی «واگذاری» را بزنید، Collabute ادامه می‌دهد.",
+    ar: "يتابع Collabute عند الضغط على «أعِد التحكم».",
+  },
+  "Continuing on this page in {seconds}s…": {
+    fa: "ادامه در این صفحه تا {seconds} ثانیه دیگر…",
+    ar: "المتابعة في هذه الصفحة خلال {seconds} ث…",
+  },
+  "Keep control": { fa: "کنترل را نگه دار", ar: "احتفظ بالتحكم" },
+  "Hand back": { fa: "واگذاری", ar: "أعِد التحكم" },
   "Fill out the form on this page using what you know about me and the company.":
     {
       fa: "فرم این صفحه را با اطلاعاتی که درباره من و شرکت داری پر کن.",

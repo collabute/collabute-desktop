@@ -287,6 +287,16 @@ export class BrowserService {
     if (tab && !tab.view.webContents.isDestroyed()) tab.view.webContents.focus();
   }
 
+  /** When the user last clicked or typed in the tab (0 if never). */
+  lastUserInputAt(tabId: string): number {
+    return this.tabs.get(tabId)?.lastUserInputAt ?? 0;
+  }
+
+  isLoading(tabId: string): boolean {
+    const tab = this.tabs.get(tabId);
+    return Boolean(tab && !tab.view.webContents.isDestroyed() && tab.view.webContents.isLoading());
+  }
+
   /** Calls `onChange` when the tab finishes loading or changes URL in-page. */
   watchPageChanges(tabId: string, onChange: () => void): () => void {
     const tab = this.tabs.get(tabId);
