@@ -45,6 +45,11 @@ export type ConfirmStripProps = {
     label: string;
     connected: boolean;
   }>;
+  /** The agent the user asked for can't run, so `provider` is a fallback. */
+  requestedProviderUnavailable?: {
+    provider: CodingAgentProvider;
+    reason: "not_connected" | "no_access";
+  } | null;
   branch?: string | null;
   branchOptions?: { value: string; label: string; hint?: string }[];
   branchesLoading?: boolean;
@@ -139,6 +144,7 @@ export function ConfirmStrip({
   repoRequired,
   provider,
   providerOptions,
+  requestedProviderUnavailable,
   branch,
   branchOptions = [],
   branchesLoading = false,
@@ -457,6 +463,36 @@ export function ConfirmStrip({
             </div>
           </div>
         )}
+
+        {!blocked && provider && requestedProviderUnavailable ? (
+          <p className="mt-2 text-pretty text-caption leading-4 text-foreground">
+            {requestedProviderUnavailable.reason === "not_connected"
+              ? t("{requested} isn't connected, so this runs on {agent}.", {
+                  requested: codingAgentLabel(requestedProviderUnavailable.provider),
+                  agent: codingAgentLabel(provider),
+                })
+              : t("You don't have access to {requested}, so this runs on {agent}.", {
+                  requested: codingAgentLabel(requestedProviderUnavailable.provider),
+                  agent: codingAgentLabel(provider),
+                })}{" "}
+            {requestedProviderUnavailable.reason === "not_connected" &&
+            onOpenSettings ? (
+              <button
+                type="button"
+                className="font-medium underline underline-offset-2"
+                onClick={() =>
+                  onOpenSettings(requestedProviderUnavailable.provider)
+                }
+              >
+                {t("Connect {provider}", {
+                  provider: codingAgentLabel(
+                    requestedProviderUnavailable.provider
+                  ),
+                })}
+              </button>
+            ) : null}
+          </p>
+        ) : null}
 
         {!blocked && provider ? (
           <p className="mt-2 text-pretty text-caption leading-4 text-muted-foreground">

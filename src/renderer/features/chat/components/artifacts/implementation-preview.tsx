@@ -261,6 +261,7 @@ export function ImplementationPreview({
         onRetryConnections={panel.retryConnections}
         provider={panel.provider}
         providerOptions={panel.providerOptions}
+        requestedProviderUnavailable={panel.requestedProviderUnavailable}
         primaryLabel={panel.primaryLabel}
         busy={panel.busy}
         fieldsLocked={panel.fieldsLocked}

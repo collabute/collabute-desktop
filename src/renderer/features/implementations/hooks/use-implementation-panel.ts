@@ -379,6 +379,19 @@ export function useImplementationPanel(options: {
       codingAgentStatusCheckFailed(agentStatuses[candidate])
   );
   const anyAgentReady = readyProviders.length > 0;
+  // The user named an agent (e.g. "have Devin do it") that can't run here.
+  // The strip falls back to a ready agent, so it must say so rather than
+  // quietly running a different one.
+  const requestedProvider = options.suggestedProvider ?? null;
+  const requestedProviderUnavailable =
+    requestedProvider && connectionsReady && !agentReady(requestedProvider)
+      ? {
+          provider: requestedProvider,
+          reason: access.canUse[requestedProvider]
+            ? ("not_connected" as const)
+            : ("no_access" as const),
+        }
+      : null;
 
   // Main throws when the GitHub check fails (403 aside); that isn't
   // "not connected", so offer a retry instead of "Connect GitHub".
@@ -875,6 +888,11 @@ export function useImplementationPanel(options: {
     provider,
     setProvider,
     providerOptions,
+    requestedProviderUnavailable:
+      requestedProviderUnavailable &&
+      provider !== requestedProviderUnavailable.provider
+        ? requestedProviderUnavailable
+        : null,
     missing,
     error,
     latestRun,
