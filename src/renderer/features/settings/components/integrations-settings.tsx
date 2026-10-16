@@ -108,6 +108,7 @@ import {
 } from "@shared/types";
 import { DEFAULT_CODING_AGENT_ALLOWED_ROLES } from "@renderer/features/implementations/hooks/use-coding-agent-access";
 import { RepositoryDefaultsSettings } from "./repository-defaults";
+import { useCalendarProviderTiles } from "./calendars/use-calendar-provider-tiles";
 
 const CODING_AGENT_TILES: Record<
   CodingAgentProvider,
@@ -368,6 +369,24 @@ export function IntegrationsSettings({
       queryKey: integrationsStatusKeys.snapshot(),
     });
   }, [queryClient]);
+
+  const {
+    calendarTiles: caldavCalendarTiles,
+    schedulingTiles,
+    dialogs: calendarProviderDialogs,
+  } = useCalendarProviderTiles({
+    snapshot: {
+      caldav: integrationsStatus?.caldav ?? {
+        connected: false,
+        accountCount: 0,
+        needsReauth: false,
+      },
+      calendly: integrationsStatus?.calendly ?? { connected: false },
+      calcom: integrationsStatus?.calcom ?? { connected: false },
+    },
+    onError: setErrorMessage,
+    onChanged: invalidateIntegrationsStatus,
+  });
 
   const googleStatusFromApi = integrationsStatus?.google ?? {
     connected: false,
@@ -1702,7 +1721,16 @@ export function IntegrationsSettings({
           onManage: () => setManageDialog("outlook"),
           onReconnect: handleConnectOutlook,
         },
+        ...caldavCalendarTiles,
       ],
+    },
+    {
+      id: "scheduling",
+      title: t("Scheduling"),
+      description: t(
+        "Adds booking details — invitee answers, event type — to your meetings. Works with or without a connected calendar."
+      ),
+      providers: schedulingTiles,
     },
     {
       id: "task-management",
@@ -2754,6 +2782,7 @@ export function IntegrationsSettings({
             open={granolaDialogOpen}
             onOpenChange={setGranolaDialogOpen}
           />
+          {calendarProviderDialogs}
         </>
       }
     />

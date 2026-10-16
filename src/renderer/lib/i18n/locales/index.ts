@@ -14,6 +14,7 @@ import integrationsSchedules from "./integrations-schedules";
 import homeWorkspace from "./home-workspace";
 import onboardingBrowserDocs from "./onboarding-browser-docs";
 import recordingMisc from "./recording-misc";
+import calendarProviders from "./calendar-providers";
 
 /** Every area table. `common` comes first so area files can override it. */
 export const TRANSLATION_TABLES: readonly TranslationTable[] = [
@@ -32,4 +33,5 @@ export const TRANSLATION_TABLES: readonly TranslationTable[] = [
   homeWorkspace,
   onboardingBrowserDocs,
   recordingMisc,
+  calendarProviders,
 ];

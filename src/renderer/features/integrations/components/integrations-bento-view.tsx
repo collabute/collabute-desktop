@@ -15,6 +15,8 @@ export type IntegrationProviderConfig = IntegrationProviderCardProps & {
 export type IntegrationCategoryConfig = {
   id: string;
   title: string;
+  /** One line shown above the grid when this category is filtered. */
+  description?: string;
   providers: Omit<IntegrationProviderConfig, "categoryId">[];
 };
 
@@ -67,6 +69,10 @@ export function IntegrationsBentoView({
     );
   }, [allProviders, selectedCategoryId]);
 
+  const selectedDescription = categories.find(
+    (category) => category.id === selectedCategoryId
+  )?.description;
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
@@ -86,6 +92,12 @@ export function IntegrationsBentoView({
 
       {providerDialog}
       {manageDialog}
+
+      {selectedDescription ? (
+        <p className="-mt-2 max-w-[60ch] text-xs leading-relaxed text-muted-foreground">
+          {selectedDescription}
+        </p>
+      ) : null}
 
       <IntegrationProviderGrid>
         {visibleProviders.map((provider) => (
