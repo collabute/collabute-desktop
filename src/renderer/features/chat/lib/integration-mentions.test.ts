@@ -18,6 +18,9 @@ function snapshot(
   return {
     google: { connected: false },
     outlook: { connected: false },
+    caldav: { connected: false, accountCount: 0, needsReauth: false },
+    calendly: { connected: false },
+    calcom: { connected: false },
     linear: { connected: false, teamId: null, teamName: null, lastSyncedAt: null },
     jira: {
       connected: false,

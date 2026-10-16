@@ -382,6 +382,29 @@ describe("ArtifactRenderer incidental connect prompts", () => {
     expect(html).toContain('aria-label="Connect Outlook Calendar"');
     expect(html).not.toContain("Connect Outlook Calendar</button>");
     expect(html).not.toContain("go connect");
+    expect(html).toContain("CalDAV Calendar");
+    expect(html).not.toContain('aria-label="Connect CalDAV Calendar"');
+    expect(html).not.toContain("Calendly");
+  });
+
+  it("does not render a CalDAV connect chip from a background read", () => {
+    const artifact: Artifact = {
+      id: "tool-caldav",
+      type: "connect_prompt",
+      status: "complete",
+      toolName: "getUpcomingCalendarEvents",
+      data: {
+        type: "connect_prompt",
+        notConnected: true,
+        integrationType: "caldav_calendar",
+        integrationName: "CalDAV Calendar",
+        message: "CalDAV Calendar is not connected.",
+      },
+    };
+
+    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+
+    expect(html).toBe("");
   });
 });
 

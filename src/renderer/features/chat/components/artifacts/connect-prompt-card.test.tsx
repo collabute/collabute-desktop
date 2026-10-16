@@ -26,7 +26,7 @@ describe("ConnectPromptCard", () => {
     expect(html).not.toContain("Connect it and I'll continue");
   });
 
-  it("lets the user pick Google or Outlook for a calendar connect", () => {
+  it("lets the user pick Google, Outlook, or CalDAV for a calendar connect", () => {
     const html = renderToStaticMarkup(
       <ConnectPromptCard
         integrationType="outlook_calendar"
@@ -46,6 +46,9 @@ describe("ConnectPromptCard", () => {
     expect(html).not.toContain("calendar.read");
     expect(html).toContain('aria-label="Connect Google Calendar"');
     expect(html).toContain('aria-label="Connect Outlook Calendar"');
+    expect(html).toContain('aria-label="Connect CalDAV Calendar"');
+    expect(html).not.toContain("Calendly");
+    expect(html).not.toContain("Cal.com");
   });
 
   it("keeps Google listed but not connectable when only Outlook can create events", () => {
@@ -66,6 +69,24 @@ describe("ConnectPromptCard", () => {
     expect(html).toContain("Google Calendar");
     expect(html).toContain("Can&#x27;t create events yet");
     expect(html).not.toContain('aria-label="Connect Google Calendar"');
+    expect(html).toContain("CalDAV Calendar");
+    expect(html).not.toContain('aria-label="Connect CalDAV Calendar"');
+  });
+
+  it("offers a booking source on its own, not as a calendar choice", () => {
+    const html = renderToStaticMarkup(
+      <ConnectPromptCard
+        integrationType="calendly"
+        integrationName="Calendly"
+        message="I can help with that, but Calendly isn't connected yet. Connect it and I'll continue."
+        onConnect={() => {}}
+        onSkip={() => {}}
+      />
+    );
+
+    expect(html).toContain("Calendly");
+    expect(html).not.toContain("Connect a calendar");
+    expect(html).not.toContain("Google Calendar");
   });
 
   it("lets the user pick Linear or Jira for tasks", () => {

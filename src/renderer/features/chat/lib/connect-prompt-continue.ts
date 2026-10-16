@@ -20,7 +20,7 @@ export function buildSkipContinueMessage(
   integrationType?: string
 ): string {
   if (isCalendarConnectProvider(integrationType)) {
-    return "Continue without a calendar. Do not ask me to connect Google Calendar or Outlook Calendar. Answer with the other context you have.";
+    return "Continue without a calendar. Do not ask me to connect Google Calendar, Outlook Calendar, or a CalDAV calendar. Answer with the other context you have.";
   }
   return `Continue without ${integrationName}. Do not ask me to connect it. Answer with the other context you have.`;
 }
@@ -112,16 +112,23 @@ export function appendOutgoingTurn<T extends Pick<ChatMessage, "artifacts">>(
   return [...dismissed, userMessage, assistantMessage];
 }
 
+/**
+ * Calendars the agent can read events from. Calendly and Cal.com are booking
+ * sources, not calendars, so they never stand in for one here.
+ */
 export const CALENDAR_CONNECT_PROVIDERS = [
   "google_calendar",
   "outlook_calendar",
+  "caldav_calendar",
 ] as const;
 
 export function isCalendarConnectProvider(
   integrationType?: string | null
 ): boolean {
   const provider = normalizeIntegrationProvider(integrationType);
-  return provider === "google_calendar" || provider === "outlook_calendar";
+  return (CALENDAR_CONNECT_PROVIDERS as readonly string[]).includes(
+    provider ?? ""
+  );
 }
 
 export interface ConnectChoice {
@@ -185,8 +192,16 @@ export function connectChoicesFor(data: ConnectChoiceSource): ConnectChoice[] {
             supported: false,
             note: t("Can't create events yet"),
           }),
+          choice("caldav_calendar", {
+            supported: false,
+            note: t("Can't create events yet"),
+          }),
         ]
-      : [choice("google_calendar"), choice("outlook_calendar")];
+      : [
+          choice("google_calendar"),
+          choice("outlook_calendar"),
+          choice("caldav_calendar"),
+        ];
   }
   if (isGenericTaskProvider(data)) {
     return [choice("linear"), choice("jira")];
@@ -198,6 +213,9 @@ const SNAPSHOT_KEY: Partial<Record<string, keyof IntegrationsStatusSnapshot>> =
   {
     google_calendar: "google",
     outlook_calendar: "outlook",
+    caldav_calendar: "caldav",
+    calendly: "calendly",
+    calcom: "calcom",
     linear: "linear",
     jira: "jira",
     slack: "slack",

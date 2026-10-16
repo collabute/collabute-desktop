@@ -1183,6 +1183,9 @@ export interface ChatStreamEvent {
 export type IntegrationMentionProvider =
   | "google_calendar"
   | "outlook_calendar"
+  | "caldav_calendar"
+  | "calendly"
+  | "calcom"
   | "linear"
   | "jira"
   | "slack"
@@ -1707,6 +1710,26 @@ export const IPC_CHANNELS = {
   OUTLOOK_CALENDAR_DISCONNECT: "outlook-calendar:disconnect",
   OUTLOOK_CALENDAR_STATUS: "outlook-calendar:status",
 
+  // CalDAV calendars (iCloud, Fastmail, Yahoo, Zoho, Nextcloud, any server)
+  CALDAV_LIST_ACCOUNTS: "caldav:list-accounts",
+  CALDAV_CONNECT: "caldav:connect",
+  CALDAV_UPDATE_CALENDARS: "caldav:update-calendars",
+  CALDAV_REAUTH: "caldav:reauth",
+  CALDAV_DISCONNECT: "caldav:disconnect",
+  CALDAV_STATUS: "caldav:status",
+
+  // Calendly OAuth (booking source)
+  CALENDLY_CONNECT: "calendly:connect",
+  CALENDLY_CALLBACK: "calendly:callback",
+  CALENDLY_DISCONNECT: "calendly:disconnect",
+  CALENDLY_STATUS: "calendly:status",
+
+  // Cal.com OAuth (booking source)
+  CALCOM_CONNECT: "calcom:connect",
+  CALCOM_CALLBACK: "calcom:callback",
+  CALCOM_DISCONNECT: "calcom:disconnect",
+  CALCOM_STATUS: "calcom:status",
+
   // Inbox (user notifications)
   INBOX_LIST: "inbox:list",
   INBOX_MARK_READ: "inbox:mark-read",
@@ -2200,9 +2223,33 @@ export interface CalendarWatchSyncCompletedEvent {
   skipped?: number;
 }
 
+export type CalendarEventProvider =
+  | "google"
+  | "outlook"
+  | "caldav"
+  | "calendly"
+  | "calcom";
+
+export interface CalendarEventBooking {
+  provider: BookingProvider;
+  bookingId: string;
+  eventTypeName: string | null;
+  status: string;
+  invitees: Array<{
+    name: string | null;
+    email: string;
+    timezone: string | null;
+  }>;
+  formAnswers: Array<{ question: string; answer: string }>;
+  rescheduleUrl: string | null;
+  cancelUrl: string | null;
+}
+
 export interface CalendarEvent {
   id: string;
-  provider?: "google" | "outlook";
+  provider?: CalendarEventProvider;
+  /** Set when a Calendly or Cal.com booking matches this event. */
+  booking?: CalendarEventBooking | null;
   title: string;
   startTime: string;
   endTime: string;
@@ -2418,6 +2465,121 @@ export interface OutlookCalendarConnectResult {
 export interface OutlookCalendarCallbackResult {
   success: boolean;
   email?: string;
+  error?: string;
+}
+
+// CalDAV calendar types (gateway /api/caldav)
+export const CALDAV_PRESETS = [
+  "icloud",
+  "fastmail",
+  "yahoo",
+  "zoho",
+  "nextcloud",
+  "generic",
+] as const;
+
+export type CaldavPreset = (typeof CALDAV_PRESETS)[number];
+
+export interface CaldavCalendar {
+  id: string;
+  url: string;
+  displayName: string | null;
+  color: string | null;
+  readOnly: boolean;
+  syncEnabled: boolean;
+  isDefaultForWrites: boolean;
+  lastSyncAt: string | null;
+}
+
+export interface CaldavAccount {
+  id: string;
+  preset: CaldavPreset;
+  serverUrl: string;
+  username: string;
+  email: string | null;
+  displayName: string | null;
+  status: "active" | "needs_reauth" | "error";
+  lastError: string | null;
+  lastSyncAt: string | null;
+  calendars: CaldavCalendar[];
+}
+
+/** Gateway codes, plus the desktop-only offline / auth / input failures. */
+export type CaldavErrorCode =
+  | "invalid_credentials"
+  | "server_not_found"
+  | "not_caldav"
+  | "needs_server_url"
+  | "rate_limited"
+  | "unknown"
+  | "offline"
+  | "not_authenticated"
+  | "invalid_input";
+
+export interface CaldavError {
+  code: CaldavErrorCode;
+  message: string;
+}
+
+export interface CaldavConnectInput {
+  preset: CaldavPreset;
+  username: string;
+  password: string;
+  serverUrl?: string;
+}
+
+export interface CaldavCalendarChange {
+  id: string;
+  syncEnabled?: boolean;
+  isDefaultForWrites?: boolean;
+}
+
+export type CaldavAccountResult =
+  | { success: true; account: CaldavAccount }
+  | { success: false; error: CaldavError };
+
+export type CaldavAccountsResult =
+  | { success: true; accounts: CaldavAccount[] }
+  | { success: false; error: CaldavError };
+
+export type CaldavDisconnectResult =
+  | { success: true }
+  | { success: false; error: CaldavError };
+
+export interface CaldavStatus {
+  connected: boolean;
+  accountCount: number;
+  needsReauth: boolean;
+}
+
+// Calendly / Cal.com booking sources
+export type BookingProvider = "calendly" | "calcom";
+
+export interface BookingProviderCapabilities {
+  realtimeUpdates: boolean;
+  scheduleMeetings: boolean;
+  cancelMeetings: boolean;
+  rescheduleMeetings: boolean;
+  schedulingLinks: boolean;
+}
+
+export interface BookingProviderStatus {
+  connected: boolean;
+  email?: string;
+  displayName?: string;
+  needsReauth?: boolean;
+  webhookStatus?: "active" | "unavailable_plan" | "error" | null;
+  capabilities?: BookingProviderCapabilities;
+}
+
+export interface BookingProviderConnectResult {
+  success: boolean;
+  pending?: boolean;
+  error?: string;
+}
+
+export interface BookingProviderCallbackResult {
+  success: boolean;
   error?: string;
 }
 
@@ -3368,6 +3530,9 @@ export interface TeamsIntegrationStatus {
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   outlook: OutlookCalendarStatus;
+  caldav: CaldavStatus;
+  calendly: BookingProviderStatus;
+  calcom: BookingProviderStatus;
   linear: LinearIntegrationStatus;
   jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;

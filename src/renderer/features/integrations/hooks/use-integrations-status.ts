@@ -12,6 +12,13 @@ export function normalizeIntegrationsStatusSnapshot(
   return {
     google: snapshot?.google ?? { connected: false },
     outlook: snapshot?.outlook ?? { connected: false },
+    caldav: snapshot?.caldav ?? {
+      connected: false,
+      accountCount: 0,
+      needsReauth: false,
+    },
+    calendly: snapshot?.calendly ?? { connected: false },
+    calcom: snapshot?.calcom ?? { connected: false },
     linear: snapshot?.linear ?? {
       connected: false,
       teamId: null,
