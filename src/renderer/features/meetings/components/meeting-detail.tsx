@@ -1394,6 +1394,13 @@ export const MeetingDetail = memo(
       [handleSend]
     );
 
+    const handleSendFollowUp = useCallback(
+      (message: string) => {
+        void handleSend(message);
+      },
+      [handleSend]
+    );
+
     const handleConnectIntegrationFromChat = useCallback(
       async (
         integrationType: string,
@@ -2686,6 +2693,7 @@ export const MeetingDetail = memo(
                                   }
                                   onSkipConnect={handleSkipConnectFromChat}
                                   onRetryFailed={handleRetryFailed}
+                                  onSendFollowUp={handleSendFollowUp}
                                 />
                               ) : (
                                 <div className="py-10 text-center">
@@ -3171,6 +3179,7 @@ function ChatMessagesList({
   onConnectIntegration,
   onSkipConnect,
   onRetryFailed,
+  onSendFollowUp,
 }: {
   messages: ChatMessage[];
   currentUserName: string;
@@ -3207,6 +3216,7 @@ function ChatMessagesList({
     artifactId: string
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
+  onSendFollowUp?: (message: string) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
 
@@ -3229,6 +3239,7 @@ function ChatMessagesList({
           onConnectIntegration={onConnectIntegration}
           onSkipConnect={onSkipConnect}
           onRetryFailed={onRetryFailed}
+          onSendFollowUp={onSendFollowUp}
         />
       ))}
     </div>
@@ -3274,6 +3285,7 @@ interface MeetingChatRowProps {
     artifactId: string
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
+  onSendFollowUp?: (message: string) => void;
 }
 
 // Memoized per-message row: re-renders only when its own message (or a
@@ -3295,6 +3307,7 @@ const MeetingChatRow = memo(
     onConnectIntegration,
     onSkipConnect,
     onRetryFailed,
+    onSendFollowUp,
   }: MeetingChatRowProps) {
     const isAssistant = msg.role === "assistant";
     const showDivider = isAssistant && !isLastMessage;
@@ -3365,6 +3378,7 @@ const MeetingChatRow = memo(
                     onConnectIntegration,
                     onSkipConnect,
                     onRetryFailed,
+                    onSendFollowUp,
                   }}
                   footer={
                     !msg.isStreaming && !msg.error && msg.content ? (
@@ -3403,7 +3417,8 @@ const MeetingChatRow = memo(
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onConnectIntegration === next.onConnectIntegration &&
     prev.onSkipConnect === next.onSkipConnect &&
-    prev.onRetryFailed === next.onRetryFailed
+    prev.onRetryFailed === next.onRetryFailed &&
+    prev.onSendFollowUp === next.onSendFollowUp
 );
 
 MeetingChatRow.displayName = "MeetingChatRow";

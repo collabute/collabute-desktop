@@ -394,6 +394,114 @@ describe("home chat display-part persistence", () => {
     }
   });
 
+  it("persists pending CalDAV delete and booking approvals for the sync allowlist", () => {
+    const persisted = buildPersistableHomeChatMessages(
+      [
+        {
+          id: "assistant-booking",
+          role: "assistant",
+          content: "Here are the changes.",
+          timestamp: 1,
+          artifacts: [
+            {
+              id: "tool-delete",
+              type: "calendar_event_preview",
+              status: "complete",
+              toolName: "prepareDeleteCalendarEvent",
+              data: {
+                type: "calendar_event_preview",
+                action: "delete",
+                provider: "caldav",
+                calendarName: "Home",
+                applyToSeries: false,
+                destructive: true,
+                pendingId: "pending-delete",
+                requiresConfirmation: true,
+                event: {
+                  title: "Dentist",
+                  startTime: "2026-10-21T15:00:00.000Z",
+                  endTime: "2026-10-21T16:00:00.000Z",
+                },
+              },
+            },
+            {
+              id: "tool-cancel",
+              type: "booking_action_preview",
+              status: "complete",
+              toolName: "prepareCancelBooking",
+              data: {
+                type: "booking_action_preview",
+                action: "cancel",
+                provider: "calendly",
+                destructive: true,
+                pendingId: "pending-cancel",
+                requiresConfirmation: true,
+                bookingTitle: "Intro with Jane",
+              },
+            },
+            {
+              id: "tool-link",
+              type: "booking_action_preview",
+              status: "complete",
+              toolName: "prepareCreateSchedulingLink",
+              data: {
+                type: "booking_action_preview",
+                action: "create_scheduling_link",
+                provider: "calcom",
+                destructive: false,
+                pendingId: "pending-link",
+                requiresConfirmation: true,
+                eventTypeName: "30 Minute Intro",
+              },
+            },
+          ],
+        },
+      ],
+      {}
+    );
+
+    expect(persisted[0]?.displayParts).toEqual([
+      {
+        type: "assistant_confirmation",
+        pendingId: "pending-delete",
+        artifactType: "calendar_event_preview",
+        toolName: "prepareDeleteCalendarEvent",
+        preview: {
+          action: "delete",
+          title: "Dentist",
+          destructive: true,
+          requiresConfirmation: true,
+        },
+        confirmationState: "pending",
+      },
+      {
+        type: "assistant_confirmation",
+        pendingId: "pending-cancel",
+        artifactType: "booking_action_preview",
+        toolName: "prepareCancelBooking",
+        preview: {
+          action: "cancel",
+          title: "Intro with Jane",
+          destructive: true,
+          requiresConfirmation: true,
+        },
+        confirmationState: "pending",
+      },
+      {
+        type: "assistant_confirmation",
+        pendingId: "pending-link",
+        artifactType: "booking_action_preview",
+        toolName: "prepareCreateSchedulingLink",
+        preview: {
+          action: "create_scheduling_link",
+          title: "30 Minute Intro",
+          requiresConfirmation: true,
+        },
+        confirmationState: "pending",
+      },
+    ]);
+  });
+
   it("persists and reloads structured follow-up suggestions", () => {
     const persisted = buildPersistableHomeChatMessages(
       [

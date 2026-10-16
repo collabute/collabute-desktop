@@ -402,4 +402,126 @@ export default defineTranslations({
   },
   Reschedule: { fa: "تغییر زمان", ar: "إعادة الجدولة" },
   "Cancel booking": { fa: "لغو رزرو", ar: "إلغاء الحجز" },
+
+  // Chat: CalDAV event cards
+  "Adds to {calendar} · {source}": {
+    fa: "افزودن به {calendar} · {source}",
+    ar: "إضافة إلى {calendar} · {source}",
+  },
+  "{calendar} · {source}": {
+    fa: "{calendar} · {source}",
+    ar: "{calendar} · {source}",
+  },
+  "Delete event": { fa: "حذف رویداد", ar: "حذف الحدث" },
+  "Delete series": { fa: "حذف کل مجموعه", ar: "حذف السلسلة" },
+  "Failed to delete event": {
+    fa: "حذف رویداد ناموفق بود",
+    ar: "تعذّر حذف الحدث",
+  },
+  "Tell the assistant which calendar to use:": {
+    fa: "به دستیار بگویید از کدام تقویم استفاده کند:",
+    ar: "أخبر المساعد بالتقويم الذي يستخدمه:",
+  },
+  "Available calendars": { fa: "تقویم‌های موجود", ar: "التقويمات المتاحة" },
+  "Deleting calendar event…": {
+    fa: "در حال حذف رویداد تقویم…",
+    ar: "جارٍ حذف حدث التقويم…",
+  },
+  "Delete every event in this repeating series from your calendar? This can't be undone.":
+    {
+      fa: "همهٔ رویدادهای این مجموعهٔ تکرارشونده از تقویمتان حذف شود؟ این کار برگشت‌پذیر نیست.",
+      ar: "هل تريد حذف كل أحداث هذه السلسلة المتكررة من تقويمك؟ لا يمكن التراجع عن ذلك.",
+    },
+  "Delete this event from your calendar?": {
+    fa: "این رویداد از تقویمتان حذف شود؟",
+    ar: "هل تريد حذف هذا الحدث من تقويمك؟",
+  },
+  "Changes apply to every event in this repeating series.": {
+    fa: "تغییرات روی همهٔ رویدادهای این مجموعهٔ تکرارشونده اعمال می‌شود.",
+    ar: "تنطبق التغييرات على كل أحداث هذه السلسلة المتكررة.",
+  },
+  "Time zone: {zone}": { fa: "منطقهٔ زمانی: {zone}", ar: "المنطقة الزمنية: {zone}" },
+  "Event deleted": { fa: "رویداد حذف شد", ar: "تم حذف الحدث" },
+  "Event deletion cancelled": {
+    fa: "حذف رویداد لغو شد",
+    ar: "تم إلغاء حذف الحدث",
+  },
+
+  // Chat: Calendly / Cal.com booking cards
+  "Book meeting": { fa: "رزرو جلسه", ar: "حجز اجتماع" },
+  "Reschedule booking": { fa: "تغییر زمان رزرو", ar: "إعادة جدولة الحجز" },
+  "Create scheduling link": {
+    fa: "ساخت لینک زمان‌بندی",
+    ar: "إنشاء رابط جدولة",
+  },
+  "Send a scheduling link instead": {
+    fa: "به‌جایش لینک زمان‌بندی بفرست",
+    ar: "أرسل رابط جدولة بدلًا من ذلك",
+  },
+  "Reusable link": { fa: "لینک چندبارمصرف", ar: "رابط قابل لإعادة الاستخدام" },
+  "Single-use link: works for one booking": {
+    fa: "لینک یک‌بارمصرف: فقط برای یک رزرو کار می‌کند",
+    ar: "رابط لمرة واحدة: يصلح لحجز واحد",
+  },
+  "With {name} ({email})": {
+    fa: "با {name} ({email})",
+    ar: "مع {name} ({email})",
+  },
+  "With {email}": { fa: "با {email}", ar: "مع {email}" },
+  "Their time: {time} ({zone})": {
+    fa: "به وقت آن‌ها: {time} ({zone})",
+    ar: "بتوقيتهم: {time} ({zone})",
+  },
+  Guests: { fa: "مهمانان", ar: "الضيوف" },
+  "Cancel this booking? The invitee is notified and the time frees up.": {
+    fa: "این رزرو لغو شود؟ به مهمان اطلاع داده می‌شود و آن زمان آزاد می‌شود.",
+    ar: "هل تريد إلغاء هذا الحجز؟ سيُبلَّغ المدعو ويصبح الوقت متاحًا.",
+  },
+  "Reason: {reason}": { fa: "دلیل: {reason}", ar: "السبب: {reason}" },
+  "Currently {time}": { fa: "الان: {time}", ar: "حاليًا: {time}" },
+  "Booked meeting": { fa: "جلسهٔ رزروشده", ar: "اجتماع محجوز" },
+  Booking: { fa: "رزرو", ar: "حجز" },
+  "Move to {time}": { fa: "انتقال به {time}", ar: "نقل إلى {time}" },
+  "Create link": { fa: "ساخت لینک", ar: "إنشاء الرابط" },
+  "Booking the meeting…": {
+    fa: "در حال رزرو جلسه…",
+    ar: "جارٍ حجز الاجتماع…",
+  },
+  "Cancelling the booking…": {
+    fa: "در حال لغو رزرو…",
+    ar: "جارٍ إلغاء الحجز…",
+  },
+  "Rescheduling…": { fa: "در حال تغییر زمان…", ar: "جارٍ إعادة الجدولة…" },
+  "Creating the link…": { fa: "در حال ساخت لینک…", ar: "جارٍ إنشاء الرابط…" },
+  "Scheduling link ready": {
+    fa: "لینک زمان‌بندی آماده است",
+    ar: "رابط الجدولة جاهز",
+  },
+  "Meeting booked": { fa: "جلسه رزرو شد", ar: "تم حجز الاجتماع" },
+  "Open meeting link": { fa: "باز کردن لینک جلسه", ar: "فتح رابط الاجتماع" },
+  "Booked for {time}": { fa: "رزرو برای {time}", ar: "محجوز في {time}" },
+  "Reschedule link ready": {
+    fa: "لینک تغییر زمان آماده است",
+    ar: "رابط إعادة الجدولة جاهز",
+  },
+  Rescheduled: { fa: "زمانش تغییر کرد", ar: "تمت إعادة الجدولة" },
+  "Open reschedule page": {
+    fa: "باز کردن صفحهٔ تغییر زمان",
+    ar: "فتح صفحة إعادة الجدولة",
+  },
+  "Now {time}": { fa: "اکنون: {time}", ar: "الآن: {time}" },
+  "Booking action cancelled": {
+    fa: "اقدام رزرو لغو شد",
+    ar: "تم إلغاء إجراء الحجز",
+  },
+  "Keep booking": { fa: "رزرو بماند", ar: "الإبقاء على الحجز" },
+  "Calendly didn't return a reschedule link for this booking.": {
+    fa: "Calendly برای این رزرو لینک تغییر زمان برنگرداند.",
+    ar: "لم يُرجع Calendly رابط إعادة جدولة لهذا الحجز.",
+  },
+  "Calendly reschedules on its own page. Pick a new time there.": {
+    fa: "Calendly تغییر زمان را در صفحهٔ خودش انجام می‌دهد. زمان جدید را آنجا انتخاب کنید.",
+    ar: "يعيد Calendly الجدولة من صفحته الخاصة. اختر وقتًا جديدًا هناك.",
+  },
+  "Scheduling link": { fa: "لینک زمان‌بندی", ar: "رابط الجدولة" },
 });

@@ -14,7 +14,16 @@ import { CalendarEventErrorCard } from "./calendar-event-error-card";
 import { CalendarEventCancelledCard } from "./calendar-event-cancelled-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import { ApprovalCard } from "./approval-card";
+import { ActionStateCard } from "./action-card-states";
 import {
+  calendarIntegrationType,
+  calendarProviderLabel,
+  useCaldavCalendarSource,
+  type CaldavCalendarSource,
+} from "./calendar-provider-display";
+import {
+  ChatCardMeta,
+  ChatCardNotice,
   ChatField,
   ChatFieldGrid,
   PropChip,
@@ -23,6 +32,7 @@ import {
   chatTextareaClass,
 } from "@renderer/features/chat/components/chat-card";
 import { Input } from "@renderer/components/ui/input";
+import type { CaldavCalendarExecutedResult } from "@shared/types/calendar-actions";
 
 function toDatetimeLocalValue(iso: string): string {
   const d = new Date(iso);
@@ -85,8 +95,18 @@ export function CalendarEventPreviewCard({
   );
   const state = data.confirmationState ?? "pending";
   const result = data.confirmationResult ?? null;
-  const providerLabel =
-    data.provider === "google" ? "Google Calendar" : "Outlook Calendar";
+  const providerLabel = calendarProviderLabel(data.provider);
+  const isCaldav = data.provider === "caldav";
+  const isDelete = data.action === "delete";
+  const action: "create" | "update" | "delete" =
+    data.action === "update" || data.action === "delete"
+      ? data.action
+      : "create";
+  const source = useCaldavCalendarSource(data.provider, data.calendarName);
+  const header = calendarHeader(data.provider, action, {
+    calendarName: data.calendarName,
+    source,
+  });
   const error =
     (typeof data.confirmationError === "string"
       ? data.confirmationError
@@ -112,7 +132,9 @@ export function CalendarEventPreviewCard({
         editLocation !== event?.location ||
         attendeesList.join(", ") !== (event?.attendees?.join(", ") ?? "");
 
-      if (hasEdits || data.action === "update") {
+      // CalDAV ignores modifications server-side, so it has no editor and
+      // sends none.
+      if (!isCaldav && (hasEdits || data.action === "update")) {
         modifications = {
           title: editTitle,
           startTime: startISO,
@@ -153,14 +175,16 @@ export function CalendarEventPreviewCard({
       <CalendarEventErrorCard
         message={data.error}
         provider={data.provider}
-        action={data.action === "update" ? "update" : "create"}
+        action={action}
+        calendarName={data.calendarName}
+        source={source}
+        calendars={data.calendars}
       />
     );
   }
 
   if (data.notConnected) {
-    const integrationType =
-      data.provider === "google" ? "google_calendar" : "outlook_calendar";
+    const integrationType = calendarIntegrationType(data.provider);
     const connectData = connectPromptFromProvider(
       integrationType,
       providerLabel,
@@ -186,16 +210,27 @@ export function CalendarEventPreviewCard({
   }
 
   if (state === "executing") {
-    const isUpdate = data.action === "update";
     return (
       <TaskExecutionProgress
-        header={calendarHeader(data.provider, isUpdate ? "update" : "create")}
+        header={header}
         title={editTitle || event?.title}
         message={
-          isUpdate
+          action === "update"
             ? t("Updating calendar event…")
-            : t("Creating calendar event…")
+            : action === "delete"
+              ? t("Deleting calendar event…")
+              : t("Creating calendar event…")
         }
+      />
+    );
+  }
+
+  if (state === "done" && result && isCaldavExecutedResult(result)) {
+    return (
+      <CaldavEventResultCard
+        result={result}
+        fallbackTitle={editTitle || event?.title}
+        source={source}
       />
     );
   }
@@ -229,8 +264,47 @@ export function CalendarEventPreviewCard({
       <CalendarEventCancelledCard
         title={editTitle || event?.title}
         provider={data.provider}
-        action={data.action === "update" ? "update" : "create"}
+        action={action}
+        calendarName={data.calendarName}
+        source={source}
       />
+    );
+  }
+
+  if (isDelete) {
+    const series = data.applyToSeries === true;
+    return (
+      <ApprovalCard
+        header={header}
+        pendingId={data.pendingId}
+        title={event?.title?.trim() || t("Untitled event")}
+        description={
+          formatWhen(event?.startTime ?? "", event?.endTime ?? "") ?? undefined
+        }
+        error={error}
+        tone="destructive"
+        approveLabel={series ? t("Delete series") : t("Delete event")}
+        approveDisabled={state !== "pending"}
+        busy={state !== "pending"}
+        onApprove={() => void handleConfirm()}
+        onCancel={() => void handleCancel()}
+      >
+        <ChatCardNotice tone="warning">
+          {series
+            ? t(
+                "Delete every event in this repeating series from your calendar? This can't be undone."
+              )
+            : t("Delete this event from your calendar?")}
+        </ChatCardNotice>
+        {event?.location ? (
+          <p
+            dir="auto"
+            className="mt-2 line-clamp-1 text-small leading-5 text-muted-foreground"
+          >
+            {event.location}
+          </p>
+        ) : null}
+      </ApprovalCard>
     );
   }
 
@@ -243,17 +317,21 @@ export function CalendarEventPreviewCard({
     .map((entry) => entry.trim())
     .filter(Boolean);
 
+  const localTimeZone = getLocalTimeZone();
+  const eventTimeZone = event?.timeZone?.trim();
+  const showTimeZone =
+    isCaldav && Boolean(eventTimeZone) && eventTimeZone !== localTimeZone;
+
   return (
     <ApprovalCard
-      header={calendarHeader(
-        data.provider,
-        data.action === "update" ? "update" : "create"
-      )}
+      header={header}
       pendingId={data.pendingId}
       title={editTitle.trim() || t("Untitled event")}
       description={whenLabel ?? t("Choose a start and end time")}
-      editing={editing}
-      onToggleEdit={() => setEditing((current) => !current)}
+      editing={isCaldav ? false : editing}
+      onToggleEdit={
+        isCaldav ? undefined : () => setEditing((current) => !current)
+      }
       error={error}
       approveLabel={
         data.action === "update" ? t("Update event") : t("Create event")
@@ -268,59 +346,71 @@ export function CalendarEventPreviewCard({
       onApprove={() => void handleConfirm()}
       onCancel={() => void handleCancel()}
       editor={
-        <ChatFieldGrid>
-          <ChatField label={t("Title")} full>
-            <Input
-              value={editTitle}
-              onChange={(e) => setEditTitle(e.target.value)}
-              placeholder={t("Event title")}
-              className={chatInputClass}
-            />
-          </ChatField>
-          <ChatField label={t("Start")}>
-            <Input
-              type="datetime-local"
-              value={editStartTime}
-              onChange={(e) => setEditStartTime(e.target.value)}
-              className={chatInputClass}
-            />
-          </ChatField>
-          <ChatField label={t("End")}>
-            <Input
-              type="datetime-local"
-              value={editEndTime}
-              onChange={(e) => setEditEndTime(e.target.value)}
-              className={chatInputClass}
-            />
-          </ChatField>
-          <ChatField label={t("Attendees (comma-separated emails)")} full>
-            <Input
-              value={editAttendees}
-              onChange={(e) => setEditAttendees(e.target.value)}
-              placeholder="email@example.com, other@example.com"
-              className={chatInputClass}
-            />
-          </ChatField>
-          <ChatField label={t("Location")}>
-            <Input
-              value={editLocation}
-              onChange={(e) => setEditLocation(e.target.value)}
-              placeholder={t("Meeting room or address")}
-              className={chatInputClass}
-            />
-          </ChatField>
-          <ChatField label={t("Description")} full>
-            <textarea
-              value={editDescription}
-              onChange={(e) => setEditDescription(e.target.value)}
-              placeholder={t("Add details…")}
-              rows={2}
-              className={chatTextareaClass}
-            />
-          </ChatField>
-        </ChatFieldGrid>
+        isCaldav ? undefined : (
+          <ChatFieldGrid>
+            <ChatField label={t("Title")} full>
+              <Input
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder={t("Event title")}
+                className={chatInputClass}
+              />
+            </ChatField>
+            <ChatField label={t("Start")}>
+              <Input
+                type="datetime-local"
+                value={editStartTime}
+                onChange={(e) => setEditStartTime(e.target.value)}
+                className={chatInputClass}
+              />
+            </ChatField>
+            <ChatField label={t("End")}>
+              <Input
+                type="datetime-local"
+                value={editEndTime}
+                onChange={(e) => setEditEndTime(e.target.value)}
+                className={chatInputClass}
+              />
+            </ChatField>
+            <ChatField label={t("Attendees (comma-separated emails)")} full>
+              <Input
+                value={editAttendees}
+                onChange={(e) => setEditAttendees(e.target.value)}
+                placeholder="email@example.com, other@example.com"
+                className={chatInputClass}
+              />
+            </ChatField>
+            <ChatField label={t("Location")}>
+              <Input
+                value={editLocation}
+                onChange={(e) => setEditLocation(e.target.value)}
+                placeholder={t("Meeting room or address")}
+                className={chatInputClass}
+              />
+            </ChatField>
+            <ChatField label={t("Description")} full>
+              <textarea
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder={t("Add details…")}
+                rows={2}
+                className={chatTextareaClass}
+              />
+            </ChatField>
+          </ChatFieldGrid>
+        )
       }
     >
+      {isCaldav && data.action === "update" && data.applyToSeries ? (
+        <ChatCardNotice tone="info">
+          {t("Changes apply to every event in this repeating series.")}
+        </ChatCardNotice>
+      ) : null}
+      {showTimeZone ? (
+        <PropList>
+          <PropChip>{t("Time zone: {zone}", { zone: eventTimeZone })}</PropChip>
+        </PropList>
+      ) : null}
       {!editing && (editLocation || editDescription) ? (
         <p
           dir="auto"
@@ -342,6 +432,65 @@ export function CalendarEventPreviewCard({
         </PropList>
       ) : null}
     </ApprovalCard>
+  );
+}
+
+function getLocalTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
+type CaldavExecutedSuccess = Extract<
+  CaldavCalendarExecutedResult,
+  { message: string }
+>;
+
+/** Successful CalDAV result; failures arrive as a confirmation error instead. */
+export function isCaldavExecutedResult(
+  result: Record<string, unknown>
+): result is CaldavExecutedSuccess & Record<string, unknown> {
+  return (
+    result.type === "calendar_executed" &&
+    result.provider === "caldav" &&
+    typeof result.error !== "string" &&
+    Boolean(result.event) &&
+    typeof result.event === "object"
+  );
+}
+
+function CaldavEventResultCard({
+  result,
+  fallbackTitle,
+  source,
+}: {
+  result: CaldavExecutedSuccess;
+  fallbackTitle?: string;
+  source?: CaldavCalendarSource;
+}) {
+  const calendarName = result.event.calendar?.name ?? result.calendarName;
+  const when = formatWhen(result.event.startTime, result.event.endTime);
+  return (
+    <ActionStateCard
+      header={calendarHeader("caldav", result.action, {
+        calendarName,
+        source,
+      })}
+      state="succeeded"
+      title={result.event.title || fallbackTitle || t("Calendar event")}
+      message={
+        result.message ||
+        (result.action === "delete"
+          ? t("Event deleted")
+          : result.action === "update"
+            ? t("Event updated")
+            : t("Event created"))
+      }
+    >
+      {when ? <ChatCardMeta className="mt-0.5">{when}</ChatCardMeta> : null}
+    </ActionStateCard>
   );
 }
 

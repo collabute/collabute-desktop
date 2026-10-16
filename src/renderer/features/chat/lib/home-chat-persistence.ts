@@ -72,6 +72,7 @@ const PERSISTABLE_CONFIRMATION_ARTIFACT_TYPES =
     "task_preview",
     "bulk_task_preview",
     "calendar_event_preview",
+    "booking_action_preview",
     "schedule_preview",
     "email_preview",
     "notion_page_preview",
@@ -88,6 +89,11 @@ const PERSISTABLE_CONFIRMATION_ACTIONS = new Set<
   "assign",
   "append",
   "update_properties",
+  "delete",
+  "cancel",
+  "book_meeting",
+  "create_scheduling_link",
+  "reschedule",
 ]);
 
 export const RESTORED_APPROVAL_REGENERATION_MESSAGE =
@@ -156,6 +162,8 @@ function getPendingConfirmationDisplayPart(
     getString(page?.title) ??
     getString(page?.pageTitle) ??
     getString(tasks[0]?.title) ??
+    getString(data.bookingTitle) ??
+    getString(data.eventTypeName) ??
     getString(data.taskIdentifier);
   const description =
     getString(data.description) ??

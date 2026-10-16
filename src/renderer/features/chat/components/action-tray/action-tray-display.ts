@@ -1,5 +1,6 @@
 import type { Artifact } from "@renderer/features/chat/components/types";
 import type {
+  BookingActionPreviewArtifactData,
   BulkTaskPreviewArtifactData,
   CalendarEventPreviewArtifactData,
   EmailPreviewArtifactData,
@@ -114,7 +115,32 @@ export function getReviewArtifactPresentation(
         title: event?.title?.trim() || t("Untitled event"),
         description: formatCalendarRange(event?.startTime, event?.endTime),
         badge:
-          data.provider === "google" ? "Google Calendar" : "Outlook Calendar",
+          data.provider === "google"
+            ? "Google Calendar"
+            : data.provider === "caldav"
+              ? data.calendarName?.trim() || "CalDAV Calendar"
+              : "Outlook Calendar",
+      };
+    }
+    case "booking_action_preview": {
+      const data = artifact.data as BookingActionPreviewArtifactData;
+      const isExisting =
+        data.action === "cancel" || data.action === "reschedule";
+      return {
+        title:
+          (isExisting ? data.bookingTitle?.trim() : undefined) ||
+          data.eventTypeName?.trim() ||
+          t("Booking"),
+        description:
+          data.action === "create_scheduling_link"
+            ? t("Scheduling link")
+            : formatCalendarRange(
+                data.action === "cancel"
+                  ? (data.currentStartTime ?? data.startTime)
+                  : data.startTime,
+                data.action === "cancel" ? undefined : data.endTime
+              ) || undefined,
+        badge: data.provider === "calcom" ? "Cal.com" : "Calendly",
       };
     }
     case "email_preview": {

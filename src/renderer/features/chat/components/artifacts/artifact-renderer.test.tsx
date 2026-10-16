@@ -439,3 +439,151 @@ describe("ArtifactRenderer meeting list dumps", () => {
     expect(html).not.toContain("Google Meet");
   });
 });
+
+describe("ArtifactRenderer calendar and booking writes", () => {
+  const onConfirmAction = async () => ({ success: true });
+
+  it("renders a booking approval card", () => {
+    const artifact: Artifact = {
+      id: "tool-book",
+      type: "booking_action_preview",
+      status: "complete",
+      toolName: "prepareBookMeeting",
+      data: {
+        type: "booking_action_preview",
+        action: "book_meeting",
+        provider: "calendly",
+        destructive: false,
+        pendingId: "pending-book",
+        requiresConfirmation: true,
+        eventTypeName: "30 Minute Intro",
+        startTime: "2026-10-21T15:00:00.000Z",
+        endTime: "2026-10-21T15:30:00.000Z",
+        invitee: { name: "Jane Doe", email: "jane@acme.com" },
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer artifact={artifact} onConfirmAction={onConfirmAction} />
+    );
+
+    expect(html).toContain("Book meeting");
+    expect(html).toContain("30 Minute Intro");
+    expect(html).toContain("With Jane Doe (jane@acme.com)");
+  });
+
+  it("keeps the booking fallback on a terminal failure instead of the generic card", () => {
+    const artifact: Artifact = {
+      id: "tool-book-failed",
+      type: "booking_action_preview",
+      status: "complete",
+      toolName: "prepareBookMeeting",
+      data: {
+        type: "booking_action_preview",
+        action: "book_meeting",
+        provider: "calendly",
+        pendingId: "pending-book-failed",
+        confirmationState: "cancelled",
+        confirmationError: "Calendly needs a paid plan to book directly.",
+        confirmationResult: {
+          type: "booking_executed",
+          action: "book_meeting",
+          provider: "calendly",
+          code: "plan_required",
+          error: "Calendly needs a paid plan to book directly.",
+          disabled: true,
+          fallback: "create_scheduling_link",
+        },
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer
+        artifact={artifact}
+        onConfirmAction={onConfirmAction}
+        onSendFollowUp={() => {}}
+      />
+    );
+
+    expect(html).not.toContain("Action could not be completed");
+    expect(html).toContain("Calendly needs a paid plan to book directly.");
+    expect(html).toContain("Send a scheduling link instead");
+  });
+
+  it("renders the Calendly reschedule link without an approval", () => {
+    const artifact: Artifact = {
+      id: "tool-reschedule",
+      type: "booking_reschedule_link",
+      status: "complete",
+      toolName: "prepareRescheduleBooking",
+      data: {
+        type: "booking_reschedule_link",
+        provider: "calendly",
+        bookingId: "bk_1",
+        bookingTitle: "Intro with Jane",
+        currentStartTime: "2026-10-21T15:00:00.000Z",
+        rescheduleUrl: "https://calendly.com/reschedulings/abc",
+      },
+    };
+
+    const html = renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />);
+
+    expect(html).toContain("Open reschedule page");
+    expect(html).not.toContain("Needs approval");
+  });
+
+  it("renders a CalDAV delete preview as destructive", () => {
+    const artifact: Artifact = {
+      id: "tool-delete",
+      type: "calendar_event_preview",
+      status: "complete",
+      toolName: "prepareDeleteCalendarEvent",
+      data: {
+        type: "calendar_event_preview",
+        action: "delete",
+        provider: "caldav",
+        calendarName: "Home",
+        applyToSeries: false,
+        destructive: true,
+        pendingId: "pending-delete",
+        requiresConfirmation: true,
+        event: {
+          title: "Dentist",
+          startTime: "2026-10-21T15:00:00.000Z",
+          endTime: "2026-10-21T16:00:00.000Z",
+        },
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ArtifactRenderer artifact={artifact} onConfirmAction={onConfirmAction} />
+    );
+
+    expect(html).toContain("Delete this event from your calendar?");
+    expect(html).toContain("Home · CalDAV");
+  });
+
+  it("renders nothing for read-only booking results", () => {
+    for (const [toolName, data] of [
+      [
+        "listBookingEventTypes",
+        { type: "booking_event_types", eventTypes: [] },
+      ],
+      [
+        "getBookingAvailableTimes",
+        { type: "booking_available_times", slots: [] },
+      ],
+    ] as const) {
+      const artifact: Artifact = {
+        id: `tool-${toolName}`,
+        type: "provider_result",
+        status: "complete",
+        toolName,
+        data,
+      };
+      expect(
+        renderToStaticMarkup(<ArtifactRenderer artifact={artifact} />)
+      ).toBe("");
+    }
+  });
+});

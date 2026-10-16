@@ -1283,6 +1283,7 @@ export type HomeChatAssistantConfirmationArtifactType =
   | "task_preview"
   | "bulk_task_preview"
   | "calendar_event_preview"
+  | "booking_action_preview"
   | "schedule_preview"
   | "email_preview"
   | "notion_page_preview";
@@ -1301,7 +1302,12 @@ export interface HomeChatAssistantConfirmationDisplayPart {
       | "update"
       | "assign"
       | "append"
-      | "update_properties";
+      | "update_properties"
+      | "delete"
+      | "cancel"
+      | "book_meeting"
+      | "create_scheduling_link"
+      | "reschedule";
     title?: string;
     description?: string;
     providerType?: string;
