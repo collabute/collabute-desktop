@@ -1,11 +1,8 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { clipboard, Notification } from "electron";
-import { backgroundOsascriptArgs } from "../../lib/background-osascript-args";
+import { clipboard, Notification, systemPreferences } from "electron";
 import { normalizeDictationText } from "./dictation-text";
+import { postCommandV } from "./post-command-v";
 import { tMain } from "../../i18n";
 
-const execFileAsync = promisify(execFile);
 const PASTE_SETTLE_MS = 180;
 
 export type DictationPasteResult = "pasted" | "copied" | "empty";
@@ -23,15 +20,18 @@ export async function pasteDictationText(
 
   const previous = clipboard.readText();
   clipboard.writeText(text);
+
+  // CGEventPost drops events silently without Accessibility, so check first.
+  if (!systemPreferences.isTrustedAccessibilityClient(false)) {
+    console.warn("[Dictation] paste skipped: Accessibility is not granted");
+    notifyCopied();
+    return "copied";
+  }
+
   await delay(40);
 
   try {
-    await execFileAsync(
-      "/usr/bin/osascript",
-      backgroundOsascriptArgs(
-        'tell application "System Events" to keystroke "v" using command down'
-      )
-    );
+    if (!postCommandV()) throw new Error("CoreGraphics is unavailable");
   } catch (error) {
     console.warn("[Dictation] paste keystroke failed", error);
     notifyCopied();

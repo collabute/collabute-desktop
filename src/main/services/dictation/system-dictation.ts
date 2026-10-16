@@ -29,6 +29,7 @@ import type {
 } from "../../../shared/types";
 import { IPC_CHANNELS } from "../../../shared/types";
 import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
+import { requestMacAccessibility } from "../../lib/request-mac-accessibility";
 import { tMain } from "../../i18n";
 import { createDictationTapDetector } from "./command-double-tap";
 import {
@@ -357,6 +358,17 @@ export class SystemDictationController {
       return;
     }
 
+    // A combo shortcut works without Accessibility, but pasting does not. Ask
+    // before listening: a dialog mid-dictation would steal the target app's focus.
+    if (
+      !this.promptedThisLaunch &&
+      !systemPreferences.isTrustedAccessibilityClient(false)
+    ) {
+      this.promptedThisLaunch = true;
+      void this.promptForAccessibility();
+      return;
+    }
+
     this.session = "open";
     this.reveal();
     this.publish({
@@ -609,7 +621,12 @@ export class SystemDictationController {
     const choice = await dialog.showMessageBox({
       type: "info",
       title: tMain("Dictate into any app"),
-      message: tMain("Double-tap ⌘ to turn speech into text."),
+      message:
+        this.shortcut.kind === "modifier"
+          ? tMain("Double-tap ⌘ to turn speech into text.")
+          : tMain("Press {key} to turn speech into text.", {
+              key: dictationShortcutParts(this.shortcut).join(" "),
+            }),
       detail: tMain(
         "Collabute pastes the text into whichever app you are typing in. macOS needs Accessibility access to hear that shortcut and to paste."
       ),
@@ -620,7 +637,7 @@ export class SystemDictationController {
 
     this.prompting = false;
     if (this.disposed || choice.response !== 0) return;
-    systemPreferences.isTrustedAccessibilityClient(true);
+    requestMacAccessibility();
   }
 }
 

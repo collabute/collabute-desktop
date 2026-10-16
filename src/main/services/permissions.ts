@@ -16,6 +16,7 @@ import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
 import { readMacNotificationPermissionStatus } from "../lib/get-mac-notification-auth-status";
 import { requestMacNotificationPermission } from "../lib/request-mac-notification-permission";
+import { requestMacAccessibility } from "../lib/request-mac-accessibility";
 import { tMain } from "../i18n";
 
 type MediaAccessType = "microphone" | "camera" | "screen";
@@ -251,23 +252,7 @@ export class PermissionsService {
       return "granted";
     }
 
-    const isTrusted = systemPreferences.isTrustedAccessibilityClient(true);
-
-    if (!isTrusted) {
-      await dialog.showMessageBox({
-        type: "info",
-        title: tMain("Accessibility Permission Required"),
-        message: tMain(
-          "Collabute needs Accessibility permission to detect active meetings."
-        ),
-        detail: tMain(
-          "Please enable Collabute in System Preferences → Security & Privacy → Privacy → Accessibility."
-        ),
-        buttons: [tMain("Open System Preferences"), tMain("Later")],
-      });
-    }
-
-    return isTrusted ? "granted" : "denied";
+    return requestMacAccessibility() ? "granted" : "not-determined";
   }
 
   private async requestScreenRecording(): Promise<PermissionStatus> {
