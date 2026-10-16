@@ -4,6 +4,7 @@ import type { TrayMenuContext } from "./native-tray-menu";
 import {
   buildNativeTrayMenuTemplate,
   formatElapsedTime,
+  formatTrayBookingLine,
 } from "./native-tray-menu";
 
 const noop = () => {};
@@ -94,5 +95,56 @@ describe("native tray menu", () => {
     expect(itemById(template, "recording-toggle")?.label).toBe(
       "Resume Recording"
     );
+  });
+
+  it("adds a booking line under booked upcoming meetings", () => {
+    const context = createContext({
+      status: "idle",
+      meetingName: null,
+      elapsedSeconds: 0,
+    });
+    context.calendarEvents = [
+      {
+        id: "evt-1",
+        provider: "caldav",
+        title: "Intro call",
+        startTime: "2026-10-20T15:00:00.000Z",
+        endTime: "2026-10-20T15:30:00.000Z",
+        meetingUrl: null,
+        attendees: [],
+        booking: {
+          provider: "calendly",
+          bookingId: "bk_1",
+          eventTypeName: "30 Minute Intro",
+          status: "active",
+          invitees: [
+            { name: "Jane Doe", email: "jane@acme.com", timezone: null },
+          ],
+          formAnswers: [],
+          rescheduleUrl: null,
+          cancelUrl: null,
+        },
+      },
+      {
+        id: "evt-2",
+        title: "Standup",
+        startTime: "2026-10-20T16:00:00.000Z",
+        endTime: "2026-10-20T16:15:00.000Z",
+        meetingUrl: null,
+        attendees: [],
+      },
+    ];
+
+    const upcoming = itemById(
+      buildNativeTrayMenuTemplate(context),
+      "upcoming-meetings"
+    );
+    const submenu = upcoming?.submenu as MenuItemConstructorOptions[];
+
+    expect(formatTrayBookingLine(context.calendarEvents[0])).toBe(
+      "Booked via Calendly · Jane Doe"
+    );
+    expect(submenu[0]?.sublabel).toBe("Booked via Calendly · Jane Doe");
+    expect(submenu[1]?.sublabel).toBeUndefined();
   });
 });

@@ -56,6 +56,14 @@ const main = defineTranslations({
   },
   Meeting: { fa: "جلسه", ar: "اجتماع" },
   "Untitled meeting": { fa: "جلسه بدون عنوان", ar: "اجتماع بلا عنوان" },
+  "Booked via {source}": {
+    fa: "رزروشده با {source}",
+    ar: "محجوز عبر {source}",
+  },
+  "Booked via {source} · {name}": {
+    fa: "رزروشده با {source} · {name}",
+    ar: "محجوز عبر {source} · {name}",
+  },
 
   // Recording notifications
   "Recording already in progress": {

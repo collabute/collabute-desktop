@@ -66,6 +66,19 @@ function formatEventTime(startTime: string): string {
   });
 }
 
+/** Second line for booked events: "Booked via Calendly · Jane Doe". */
+export function formatTrayBookingLine(event: CalendarEvent): string | null {
+  const booking = event.booking;
+  if (!booking) return null;
+  const source = booking.provider === "calcom" ? "Cal.com" : "Calendly";
+  const invitee = (booking.invitees ?? [])
+    .map((entry) => entry.name?.trim() || entry.email.trim())
+    .find(Boolean);
+  return invitee
+    ? tMain("Booked via {source} · {name}", { source, name: invitee })
+    : tMain("Booked via {source}", { source });
+}
+
 function formatUpdateLabel(context: TrayMenuContext): string {
   switch (context.updateStatus.status) {
     case "checking":
@@ -162,10 +175,12 @@ export function buildNativeTrayMenuTemplate(
         submenu: context.calendarEvents.map((event) => {
           const eventTime = formatEventTime(event.startTime);
           const title = event.title || tMain("Untitled meeting");
+          const bookingLine = formatTrayBookingLine(event);
           return {
             label: eventTime
               ? tMain("{title} — {time}", { title, time: eventTime })
               : title,
+            ...(bookingLine ? { sublabel: bookingLine } : {}),
             click: () =>
               context.onOpenMeeting(
                 event.id,
@@ -227,6 +242,7 @@ export function getNativeTrayMenuSignature(context: TrayMenuContext): string {
       startTime: event.startTime,
       endTime: event.endTime,
       meetingUrl: event.meetingUrl,
+      booking: formatTrayBookingLine(event),
     })),
     updateStatus: context.updateStatus,
     appVersion: context.appVersion,

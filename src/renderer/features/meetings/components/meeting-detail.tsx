@@ -50,6 +50,7 @@ import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import { MeetingNotesColumn } from "./meeting-notes-column";
 import { MeetingPrepSlot } from "./meeting-prep-slot";
+import { MeetingBookingSlot } from "./calendar-booking-details";
 import { MeetingPrepGoalRecap } from "./meeting-prep-goal-recap";
 import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import { MeetingSmartActions } from "./meeting-smart-actions";
@@ -2001,19 +2002,24 @@ export const MeetingDetail = memo(
     const showAiTab = isUpcomingMeeting || hasTranscriptOrProcessing;
     const panelHeightClass = "h-[calc(100vh-280px)]";
     const prepSlot = (
-      <MeetingPrepSlot
-        key={meetingId}
-        meetingId={meetingId}
-        calendarEventId={activeUpcomingContext?.calendarEventId ?? null}
-        startAt={meetingStartAt}
-        isUpcoming={isUpcomingMeeting}
-        onAsk={handleAskAgent}
-        onOpenSource={
-          onViewMeeting
-            ? (sourceMeetingId) => onViewMeeting(sourceMeetingId)
-            : undefined
-        }
-      />
+      <>
+        <MeetingBookingSlot
+          calendarEventId={activeUpcomingContext?.calendarEventId ?? null}
+        />
+        <MeetingPrepSlot
+          key={meetingId}
+          meetingId={meetingId}
+          calendarEventId={activeUpcomingContext?.calendarEventId ?? null}
+          startAt={meetingStartAt}
+          isUpcoming={isUpcomingMeeting}
+          onAsk={handleAskAgent}
+          onOpenSource={
+            onViewMeeting
+              ? (sourceMeetingId) => onViewMeeting(sourceMeetingId)
+              : undefined
+          }
+        />
+      </>
     );
     const transcriptDisplayStats = hasTranscriptOrProcessing
       ? getTranscriptDisplayStats({

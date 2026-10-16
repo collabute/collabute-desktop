@@ -1,5 +1,9 @@
 import { getIntlLocale, t } from "@renderer/lib/i18n";
-import type { MeetingStatus } from "@shared/types";
+import type {
+  CalendarEventBooking,
+  CalendarEventProvider,
+  MeetingStatus,
+} from "@shared/types";
 
 export type BriefingMeetingProvider =
   | "google-meet"
@@ -16,6 +20,10 @@ export type BriefingMeetingItem = {
   endTime?: string | null;
   status?: "PROCESSING" | "TRANSCRIPT_READY" | "COMPLETED" | "FAILED";
   prep?: { mode: "question" | "report" } | null;
+  /** Which calendar the event came from; only drives the fallback logo. */
+  calendarProvider?: CalendarEventProvider;
+  /** Calendly / Cal.com booking that matches the event. */
+  booking?: Pick<CalendarEventBooking, "provider" | "eventTypeName"> | null;
 };
 
 type BriefingMeetingStatusSnapshot = {
