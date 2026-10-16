@@ -170,6 +170,10 @@ const main = defineTranslations({
     fa: "برای تبدیل گفتار به متن، دو بار ⌘ را بزنید.",
     ar: "انقر ⌘ مرتين لتحويل الكلام إلى نص.",
   },
+  "Press {key} to turn speech into text.": {
+    fa: "برای تبدیل گفتار به متن، {key} را بزنید.",
+    ar: "اضغط {key} لتحويل الكلام إلى نص.",
+  },
   "Collabute pastes the text into whichever app you are typing in. macOS needs Accessibility access to hear that shortcut and to paste.":
     {
       fa: "Collabute متن را در هر برنامه‌ای که در آن تایپ می‌کنید می‌چسباند. macOS برای شنیدن این میان‌بر و چسباندن، به دسترسی Accessibility نیاز دارد.",
@@ -193,17 +197,9 @@ const main = defineTranslations({
     fa: "نسخه جدیدی در دسترس است.",
     ar: "يتوفر إصدار جديد.",
   },
-  "Accessibility Permission Required": {
-    fa: "مجوز Accessibility لازم است",
-    ar: "يلزم إذن Accessibility",
-  },
   "Allow Meeting Audio on Your Mac": {
     fa: "اجازه صدای جلسه روی مک",
     ar: "السماح بصوت الاجتماعات على Mac",
-  },
-  "Collabute needs Accessibility permission to detect active meetings.": {
-    fa: "Collabute برای تشخیص جلسه‌های فعال به مجوز Accessibility نیاز دارد.",
-    ar: "يحتاج Collabute إلى إذن Accessibility لاكتشاف الاجتماعات النشطة.",
   },
   "Collabute needs Screen & System Audio Recording access to capture audio from Zoom, Meet, and Teams.":
     {
@@ -263,21 +259,12 @@ const main = defineTranslations({
     ar: "لم يتم اكتشاف ميكروفون. وصّل ميكروفونًا وحاول مرة أخرى.",
   },
   "Not Now": { fa: "الان نه", ar: "ليس الآن" },
-  "Open System Preferences": {
-    fa: "باز کردن تنظیمات سیستم",
-    ar: "فتح تفضيلات النظام",
-  },
   "Open System Settings": {
     fa: "باز کردن تنظیمات سیستم",
     ar: "فتح إعدادات النظام",
   },
   "Pin Folder": { fa: "سنجاق کردن پوشه", ar: "تثبيت المجلد" },
   "Unpin Folder": { fa: "برداشتن سنجاق پوشه", ar: "إلغاء تثبيت المجلد" },
-  "Please enable Collabute in System Preferences → Security & Privacy → Privacy → Accessibility.":
-    {
-      fa: "لطفاً Collabute را در System Preferences ← Security & Privacy ← Privacy ← Accessibility فعال کنید.",
-      ar: "يُرجى تفعيل Collabute في System Preferences ← Security & Privacy ← Privacy ← Accessibility.",
-    },
   "Prep is ready": { fa: "آمادگی جلسه حاضر است", ar: "التحضير جاهز" },
   "Press ⌘V to paste it. Accessibility access lets Collabute paste for you.": {
     fa: "برای چسباندن ⌘V را بزنید. با دسترسی Accessibility، Collabute خودش می‌چسباند.",

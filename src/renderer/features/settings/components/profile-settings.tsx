@@ -210,7 +210,7 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
   }, [loadPermissions]);
 
   const handleRequestPermission = async (
-    type: "microphone" | "screen" | "notifications"
+    type: "microphone" | "screen" | "notifications" | "accessibility"
   ) => {
     await window.collabute.permissions.request(type);
     const perms = await window.collabute.permissions.check();
@@ -469,6 +469,17 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
           status={permissions?.notifications ?? "not-determined"}
           onRequest={() => handleRequestPermission("notifications")}
         />
+        {isMac ? (
+          <PermissionRow
+            label={t("Accessibility")}
+            description={t(
+              "Lets dictation hear its shortcut and paste text into the app you are using."
+            )}
+            status={permissions?.accessibility ?? "not-determined"}
+            onRequest={() => handleRequestPermission("accessibility")}
+            opensSystemPrefs
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection label={t("Privacy")}>
