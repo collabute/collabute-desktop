@@ -441,6 +441,7 @@ export function normalizeBookingProviderStatus(
   const data = (value ?? {}) as BookingProviderStatus;
   return {
     connected: data.connected === true,
+    available: data.available !== false,
     email: typeof data.email === "string" ? data.email : undefined,
     displayName:
       typeof data.displayName === "string" ? data.displayName : undefined,

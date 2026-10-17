@@ -271,7 +271,13 @@ export function useCalendarProviderTiles({
 
   return {
     calendarTiles: [caldavTile("icloud"), caldavTile("other")],
-    schedulingTiles: [bookingTile("calendly"), bookingTile("calcom")],
+    schedulingTiles: (["calendly", "calcom"] as const)
+      .filter(
+        (provider) =>
+          booking[provider].status.connected ||
+          booking[provider].status.available !== false
+      )
+      .map(bookingTile),
     dialogs,
   };
 }

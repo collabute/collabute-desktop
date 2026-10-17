@@ -2571,6 +2571,8 @@ export interface BookingProviderCapabilities {
 
 export interface BookingProviderStatus {
   connected: boolean;
+  /** False when the gateway has the provider switched off; hide it. */
+  available?: boolean;
   email?: string;
   displayName?: string;
   needsReauth?: boolean;
