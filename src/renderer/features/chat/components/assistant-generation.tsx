@@ -40,6 +40,7 @@ type ArtifactRendererProps = Pick<
   | "onSkipConnect"
   | "onConfirmAction"
   | "onRetryFailed"
+  | "onSendFollowUp"
   | "onDisambiguationSelect"
   | "onSuggestionApprove"
   | "onSuggestionModify"

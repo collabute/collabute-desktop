@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Yahoo">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#6001d2"/>
+  <path d="M13 20h8.6l6.2 13 6.4-13h8.4L31.8 40.6V48h-7.6v-7.4Z" fill="#ffffff"/>
+  <path d="M45.4 18h7.2l-3.4 20h-4.6Z" fill="#ffffff"/>
+  <circle cx="47.2" cy="44.6" r="3.6" fill="#ffffff"/>
+</svg>

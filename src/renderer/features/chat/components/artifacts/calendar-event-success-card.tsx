@@ -3,7 +3,13 @@ import {
   ChatCardLink,
   ChatCardMeta,
 } from "@renderer/features/chat/components/chat-card";
+import type { CalendarPreviewProvider } from "@renderer/features/chat/components/types";
 import { ActionStateCard } from "./action-card-states";
+import {
+  DEFAULT_CALDAV_SOURCE,
+  caldavTarget,
+  type CaldavCalendarSource,
+} from "./calendar-provider-display";
 
 interface CalendarEventSuccessCardProps {
   event?: {
@@ -17,7 +23,7 @@ interface CalendarEventSuccessCardProps {
   };
   title?: string;
   action?: "create" | "update";
-  provider?: "google" | "outlook";
+  provider?: CalendarPreviewProvider;
 }
 
 function formatEventTime(
@@ -43,13 +49,28 @@ function formatEventTime(
 }
 
 export function calendarHeader(
-  provider: "google" | "outlook" | undefined,
-  action: "create" | "update" | undefined
+  provider: CalendarPreviewProvider | undefined,
+  action: "create" | "update" | "delete" | undefined,
+  caldav?: { calendarName?: string; source?: CaldavCalendarSource }
 ) {
+  const verb =
+    action === "update"
+      ? t("Update event")
+      : action === "delete"
+        ? t("Delete event")
+        : t("Create event");
+  if (provider === "caldav") {
+    const source = caldav?.source ?? DEFAULT_CALDAV_SOURCE;
+    return {
+      provider: source.logo,
+      verb,
+      target: caldavTarget(action, caldav?.calendarName, source),
+    };
+  }
   const google = provider === "google";
   return {
     provider: google ? "google_calendar" : "outlook",
-    verb: action === "update" ? t("Update event") : t("Create event"),
+    verb,
     target: google ? "Google Calendar" : "Outlook Calendar",
   };
 }

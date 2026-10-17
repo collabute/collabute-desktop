@@ -192,6 +192,8 @@ export function ConnectPromptCard({
     const unsubscribers = [
       window.collabute?.googleCalendar?.onCallback?.(refresh),
       window.collabute?.outlookCalendar?.onCallback?.(refresh),
+      window.collabute?.calendly?.onCallback?.(refresh),
+      window.collabute?.calcom?.onCallback?.(refresh),
       window.collabute?.integrations?.onCallback?.(refresh),
     ];
     return () => {

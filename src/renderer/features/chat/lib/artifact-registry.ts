@@ -62,7 +62,24 @@ export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
   },
   calendar_event_preview: {
     role: "hitl",
-    tools: ["prepareCreateCalendarEvent", "prepareUpdateCalendarEvent"],
+    tools: [
+      "prepareCreateCalendarEvent",
+      "prepareUpdateCalendarEvent",
+      "prepareDeleteCalendarEvent",
+    ],
+  },
+  booking_action_preview: {
+    role: "hitl",
+    tools: [
+      "prepareCreateSchedulingLink",
+      "prepareBookMeeting",
+      "prepareCancelBooking",
+      "prepareRescheduleBooking",
+    ],
+  },
+  booking_reschedule_link: {
+    role: "hitl",
+    // Result override only: prepareRescheduleBooking returns it for Calendly.
   },
   schedule_preview: {
     role: "hitl",

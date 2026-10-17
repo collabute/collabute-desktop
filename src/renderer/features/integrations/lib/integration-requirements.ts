@@ -10,6 +10,9 @@ import type { IntegrationMentionProvider } from "@shared/types";
 export const CANONICAL_INTEGRATION_PROVIDERS = [
   "google_calendar",
   "outlook_calendar",
+  "caldav_calendar",
+  "calendly",
+  "calcom",
   "linear",
   "jira",
   "slack",
@@ -26,6 +29,9 @@ export type CanonicalIntegrationProvider =
 const PROVIDER_LABELS: Record<CanonicalIntegrationProvider, string> = {
   google_calendar: "Google Calendar",
   outlook_calendar: "Outlook Calendar",
+  caldav_calendar: "CalDAV Calendar",
+  calendly: "Calendly",
+  calcom: "Cal.com",
   linear: "Linear",
   jira: "Jira",
   slack: "Slack",
@@ -48,6 +54,19 @@ export function normalizeIntegrationProvider(
     case "outlook-calendar":
     case "outlook_calendar":
       return "outlook_calendar";
+    case "caldav":
+    case "caldav-calendar":
+    case "caldav_calendar":
+    case "icloud":
+    case "icloud-calendar":
+    case "icloud_calendar":
+      return "caldav_calendar";
+    case "calendly":
+      return "calendly";
+    case "calcom":
+    case "cal.com":
+    case "cal_com":
+      return "calcom";
     case "linear":
     case "jira":
       return provider;
