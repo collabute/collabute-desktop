@@ -46,6 +46,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private config: AudioStreamConfig | null = null;
   private sequenceNumber = 0;
   private isConnected = false;
+  private hasConnected = false;
+  private authRejections = 0;
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private isDestroyed = false;
@@ -76,6 +78,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.config = { ...config, token };
     this.sequenceNumber = 0;
     this.isSendingPaused = false;
+    this.hasConnected = false;
+    this.authRejections = 0;
 
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -116,6 +120,11 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         clearTimeout(timeout);
         this.isConnected = true;
         this.reconnectAttempts = 0;
+        this.authRejections = 0;
+        if (!this.hasConnected) {
+          this.hasConnected = true;
+          this.socket?.io.reconnectionAttempts(Infinity);
+        }
         this.forcedAuthRefreshAttempted = false;
         this.joinMeeting();
         this.emit("connected");
@@ -157,12 +166,17 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
           // our credentials; transport errors just retry with a fresh-enough
           // access token.
           const authRejected = isAuthConnectError(error);
+          this.authRejections = authRejected ? this.authRejections + 1 : 0;
           this.forceRefreshNextConnect = authRejected;
           void this.refreshSocketAuth("connect_error", {
             forceRefresh: authRejected && !this.forcedAuthRefreshAttempted,
           });
 
-          if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+          if (
+            this.authRejections >= this.maxReconnectAttempts ||
+            (!this.hasConnected &&
+              this.reconnectAttempts >= this.maxReconnectAttempts)
+          ) {
             const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
             console.error("[AudioStreamClient]", errorMsg);
             this.emit("error", new Error(errorMsg));
@@ -482,6 +496,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.socket = null;
     this.config = null;
     this.isConnected = false;
+    this.hasConnected = false;
     this.isSendingPaused = false;
     this.sequenceNumber = 0;
     this.chunkQueue = [];

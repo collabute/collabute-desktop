@@ -68,6 +68,10 @@ export function resolveSavedSpeakerLabel(input: {
     return input.externalCounterpartLabel;
   }
 
+  if (input.speakerLabel?.startsWith("them-")) {
+    return formatSpeakerLabel(input.speakerLabel);
+  }
+
   return input.speakerLabel ?? t("Speaker");
 }
 
