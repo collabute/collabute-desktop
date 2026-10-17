@@ -1,0 +1,177 @@
+import { describe, expect, it, mock } from "bun:test";
+import { EventEmitter } from "node:events";
+
+class FakeManager extends EventEmitter {
+  opts: Record<string, unknown> = {};
+  attempts: number;
+
+  constructor(attempts: number) {
+    super();
+    this.attempts = attempts;
+  }
+
+  reconnectionAttempts(value: number): this {
+    this.attempts = value;
+    return this;
+  }
+}
+
+class FakeSocket extends EventEmitter {
+  connected = false;
+  auth: unknown;
+  io: FakeManager;
+  emitted: Array<{ event: string; payload: unknown }> = [];
+
+  constructor(options: { reconnectionAttempts: number; auth: unknown }) {
+    super();
+    this.io = new FakeManager(options.reconnectionAttempts);
+    this.auth = options.auth;
+  }
+
+  override emit(event: string, ...args: unknown[]): boolean {
+    if (event !== "connect" && event !== "disconnect" && event !== "connect_error") {
+      this.emitted.push({ event, payload: args[0] });
+    }
+    return super.emit(event, ...args);
+  }
+
+  serverEmit(event: string, ...args: unknown[]): void {
+    super.emit(event, ...args);
+  }
+
+  connect(): this {
+    return this;
+  }
+
+  disconnect(): this {
+    this.connected = false;
+    return this;
+  }
+}
+
+const sockets: FakeSocket[] = [];
+
+mock.module("socket.io-client", () => ({
+  io: (_url: string, options: { reconnectionAttempts: number; auth: unknown }) => {
+    const socket = new FakeSocket(options);
+    sockets.push(socket);
+    return socket;
+  },
+}));
+
+const { AudioStreamClient } = await import("./audio-stream-client");
+
+function connectError(message = "websocket error") {
+  return Object.assign(new Error(message), { type: "TransportError" });
+}
+
+function audioChunk() {
+  return {
+    chunk: {
+      source: "microphone",
+      duration: 0.5,
+      sampleRate: 16000,
+      channels: 1,
+      samples: 8000,
+    },
+    data: Buffer.from([0, 0, 0, 0]),
+  } as unknown as Parameters<InstanceType<typeof AudioStreamClient>["sendChunk"]>[0];
+}
+
+describe("AudioStreamClient reconnects", () => {
+  it("keeps reconnecting for the rest of the meeting once it has connected", async () => {
+    const client = new AudioStreamClient();
+    const errors: Error[] = [];
+    client.on("error", (error) => errors.push(error));
+
+    const connecting = client.connect({
+      serverUrl: "http://localhost:8080",
+      wsBaseUrl: "http://localhost:8080",
+      token: "token",
+      meetingId: "meeting-1",
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const socket = sockets.at(-1)!;
+    socket.connected = true;
+    socket.serverEmit("connect");
+    await connecting;
+
+    expect(socket.io.attempts).toBe(Infinity);
+
+    socket.connected = false;
+    socket.serverEmit("disconnect", "transport close");
+    for (let attempt = 0; attempt < 12; attempt++) {
+      socket.serverEmit("connect_error", connectError());
+    }
+
+    expect(errors).toHaveLength(0);
+    client.sendChunk(audioChunk());
+    expect(client.getSequenceNumber()).toBe(1);
+
+    socket.connected = true;
+    socket.serverEmit("connect");
+    expect(client.getIsConnected()).toBe(true);
+    expect(
+      socket.emitted.filter((entry) => entry.event === "meeting:join")
+    ).toHaveLength(2);
+
+    client.destroy();
+  });
+
+  it("stops after repeated auth rejections instead of rotating tokens forever", async () => {
+    const client = new AudioStreamClient();
+    const errors: Error[] = [];
+    client.on("error", (error) => errors.push(error));
+
+    const connecting = client.connect({
+      serverUrl: "http://localhost:8080",
+      wsBaseUrl: "http://localhost:8080",
+      token: "token",
+      meetingId: "meeting-1",
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const socket = sockets.at(-1)!;
+    socket.connected = true;
+    socket.serverEmit("connect");
+    await connecting;
+
+    socket.connected = false;
+    socket.serverEmit("disconnect", "transport close");
+    for (let attempt = 0; attempt < 5; attempt++) {
+      socket.serverEmit(
+        "connect_error",
+        Object.assign(new Error("Unauthorized"), { type: "UnauthorizedError" })
+      );
+    }
+
+    expect(errors).toHaveLength(1);
+    client.destroy();
+  });
+
+  it("still gives up when the first connection never succeeds", async () => {
+    const client = new AudioStreamClient();
+    const errors: Error[] = [];
+    client.on("error", (error) => errors.push(error));
+
+    const connecting = client.connect({
+      serverUrl: "http://localhost:8080",
+      wsBaseUrl: "http://localhost:8080",
+      token: "token",
+      meetingId: "meeting-1",
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const socket = sockets.at(-1)!;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      socket.serverEmit("connect_error", connectError());
+    }
+
+    await expect(connecting).rejects.toThrow("websocket error");
+    expect(errors).toHaveLength(1);
+    expect(socket.io.attempts).toBe(5);
+
+    client.destroy();
+  });
+});
