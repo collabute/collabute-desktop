@@ -155,6 +155,7 @@ export function HomeChatThread({
                     onSkipConnect={onSkipConnect}
                     onConfirmAction={onConfirmAction}
                     onRetryFailed={handleRetryFailed}
+                    onSendFollowUp={onSuggestionClick}
                     onDisambiguationSelect={onDisambiguationSelect}
                   />
                 </MessageScrollerItem>
@@ -382,6 +383,7 @@ const HomeChatBubble = memo(
     onSkipConnect,
     onConfirmAction,
     onRetryFailed,
+    onSendFollowUp,
     onDisambiguationSelect,
   }: {
     message: ChatMessage;
@@ -408,6 +410,7 @@ const HomeChatBubble = memo(
       error?: string;
     }>;
     onRetryFailed?: (payload: BulkRetryRequest) => void;
+    onSendFollowUp?: (message: string) => void;
     onDisambiguationSelect?: (
       pendingId: string,
       optionId: string
@@ -513,6 +516,7 @@ const HomeChatBubble = memo(
       onSkipConnect,
       onConfirmAction,
       onRetryFailed,
+      onSendFollowUp,
       onDisambiguationSelect,
     };
 
@@ -547,6 +551,7 @@ const HomeChatBubble = memo(
     prev.onSkipConnect === next.onSkipConnect &&
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onRetryFailed === next.onRetryFailed &&
+    prev.onSendFollowUp === next.onSendFollowUp &&
     prev.onDisambiguationSelect === next.onDisambiguationSelect
 );
 

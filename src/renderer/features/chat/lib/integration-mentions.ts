@@ -38,6 +38,35 @@ const INTEGRATION_CONFIG: Record<
     iconSrc: "/Microsoft_Outlook-Logo.wine-4240596842.png",
     keywords: ["calendar", "outlook", "microsoft", "schedule", "events"],
   },
+  caldav_calendar: {
+    provider: "caldav_calendar",
+    label: "CalDAV Calendar",
+    iconSrc: "/caldav-logo.svg",
+    keywords: [
+      "calendar",
+      "caldav",
+      "icloud",
+      "apple",
+      "fastmail",
+      "yahoo",
+      "zoho",
+      "nextcloud",
+      "schedule",
+      "events",
+    ],
+  },
+  calendly: {
+    provider: "calendly",
+    label: "Calendly",
+    iconSrc: "/calendly-logo.svg",
+    keywords: ["calendly", "bookings", "scheduling", "invitees"],
+  },
+  calcom: {
+    provider: "calcom",
+    label: "Cal.com",
+    iconSrc: "/calcom-logo.svg",
+    keywords: ["cal.com", "calcom", "bookings", "scheduling", "invitees"],
+  },
   linear: {
     provider: "linear",
     label: "Linear",
@@ -113,6 +142,18 @@ export function buildConnectedIntegrationMentionOptions(
 
   if (snapshot.outlook?.connected) {
     options.push(withSubtitle("outlook_calendar", snapshot.outlook.email));
+  }
+
+  if (snapshot.caldav?.connected) {
+    options.push(withSubtitle("caldav_calendar"));
+  }
+
+  if (snapshot.calendly?.connected) {
+    options.push(withSubtitle("calendly", snapshot.calendly.email));
+  }
+
+  if (snapshot.calcom?.connected) {
+    options.push(withSubtitle("calcom", snapshot.calcom.email));
   }
 
   if (snapshot.linear?.connected) {

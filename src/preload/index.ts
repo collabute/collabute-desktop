@@ -88,6 +88,15 @@ import type {
   OutlookCalendarStatus,
   OutlookCalendarConnectResult,
   OutlookCalendarCallbackResult,
+  CaldavAccountResult,
+  CaldavAccountsResult,
+  CaldavCalendarChange,
+  CaldavConnectInput,
+  CaldavDisconnectResult,
+  CaldavStatus,
+  BookingProviderCallbackResult,
+  BookingProviderConnectResult,
+  BookingProviderStatus,
   InboxNotification,
   Schedule,
   CreateScheduleInput,
@@ -214,6 +223,35 @@ import type {
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
+
+function createBookingProviderBridge(channels: {
+  connect: string;
+  callback: string;
+  disconnect: string;
+  status: string;
+}) {
+  return {
+    connect: (): Promise<BookingProviderConnectResult> =>
+      ipcRenderer.invoke(channels.connect),
+
+    disconnect: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(channels.disconnect),
+
+    getStatus: (): Promise<BookingProviderStatus> =>
+      ipcRenderer.invoke(channels.status),
+
+    onCallback: (
+      callback: (result: BookingProviderCallbackResult) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: BookingProviderCallbackResult
+      ) => callback(result);
+      ipcRenderer.on(channels.callback, handler);
+      return () => ipcRenderer.removeListener(channels.callback, handler);
+    },
+  };
+}
 
 const collabuteAPI = {
   permissions: {
@@ -1547,6 +1585,50 @@ const collabuteAPI = {
         );
     },
   },
+
+  caldav: {
+    listAccounts: (): Promise<CaldavAccountsResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALDAV_LIST_ACCOUNTS),
+
+    connect: (input: CaldavConnectInput): Promise<CaldavAccountResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALDAV_CONNECT, input),
+
+    updateCalendars: (
+      accountId: string,
+      changes: CaldavCalendarChange[]
+    ): Promise<CaldavAccountResult> =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.CALDAV_UPDATE_CALENDARS,
+        accountId,
+        changes
+      ),
+
+    reauth: (
+      accountId: string,
+      password: string
+    ): Promise<CaldavAccountResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALDAV_REAUTH, accountId, password),
+
+    disconnect: (accountId: string): Promise<CaldavDisconnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALDAV_DISCONNECT, accountId),
+
+    getStatus: (): Promise<CaldavStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CALDAV_STATUS),
+  },
+
+  calendly: createBookingProviderBridge({
+    connect: IPC_CHANNELS.CALENDLY_CONNECT,
+    callback: IPC_CHANNELS.CALENDLY_CALLBACK,
+    disconnect: IPC_CHANNELS.CALENDLY_DISCONNECT,
+    status: IPC_CHANNELS.CALENDLY_STATUS,
+  }),
+
+  calcom: createBookingProviderBridge({
+    connect: IPC_CHANNELS.CALCOM_CONNECT,
+    callback: IPC_CHANNELS.CALCOM_CALLBACK,
+    disconnect: IPC_CHANNELS.CALCOM_DISCONNECT,
+    status: IPC_CHANNELS.CALCOM_STATUS,
+  }),
 
   notificationPreferences: {
     get: (): Promise<NotificationPreferencesResponse> =>

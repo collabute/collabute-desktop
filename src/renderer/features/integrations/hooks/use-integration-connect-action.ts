@@ -7,7 +7,9 @@ import {
   normalizeIntegrationProvider,
   type CanonicalIntegrationProvider,
 } from "@renderer/features/integrations/lib/integration-requirements";
+import { calendarKeys } from "@renderer/hooks/query-keys";
 import { integrationsStatusKeys } from "./use-integrations-status";
+import { caldavKeys } from "./use-caldav-queries";
 
 interface IntegrationConnectActionOptions {
   onOpenSettings?: (provider?: CanonicalIntegrationProvider | null) => void;
@@ -89,6 +91,16 @@ function waitForPendingConnection(
       );
     }
 
+    if (provider === "calendly" || provider === "calcom") {
+      const label = provider === "calendly" ? "Calendly" : "Cal.com";
+      unsubs.push(
+        window.collabute[provider].onCallback((result) => {
+          if (result.success) succeed();
+          else fail(result.error ?? `${label} connection failed`);
+        })
+      );
+    }
+
     unsubs.push(
       window.collabute.integrations.onCallback((data) => {
         if (normalizeIntegrationProvider(data.provider) !== provider) return;
@@ -106,6 +118,10 @@ function waitForPendingConnection(
           }
           if (provider === "google_calendar") {
             const status = await window.collabute.googleCalendar.getStatus();
+            if (status.connected) succeed();
+          }
+          if (provider === "calendly" || provider === "calcom") {
+            const status = await window.collabute[provider].getStatus();
             if (status.connected) succeed();
           }
         } catch {
@@ -137,6 +153,10 @@ export function useIntegrationConnectAction({
         queryClient.invalidateQueries({ queryKey: ["outlook"] }),
         queryClient.invalidateQueries({ queryKey: ["outlook_calendar"] }),
         queryClient.invalidateQueries({ queryKey: ["outlook-calendar"] }),
+        queryClient.invalidateQueries({ queryKey: caldavKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ["calendly"] }),
+        queryClient.invalidateQueries({ queryKey: ["calcom"] }),
+        queryClient.invalidateQueries({ queryKey: calendarKeys.all }),
         queryClient.invalidateQueries({ queryKey: ["linear"] }),
         queryClient.invalidateQueries({ queryKey: ["jira"] }),
         queryClient.invalidateQueries({ queryKey: ["slack"] }),
@@ -177,8 +197,11 @@ export function useIntegrationConnectAction({
       const normalizedProvider = normalizeIntegrationProvider(provider);
       const action = data ? inferRequiredAction(data) : "connect";
 
+      // CalDAV needs an app-specific password, which only the Settings
+      // dialog collects; there is no one-click browser flow to start here.
       if (
         !normalizedProvider ||
+        normalizedProvider === "caldav_calendar" ||
         action === "ask_admin" ||
         action === "upgrade" ||
         action === "resolve_conflict" ||
@@ -241,6 +264,12 @@ export function useIntegrationConnectAction({
             break;
           case "outlook_calendar":
             result = await window.collabute.outlookCalendar.connect();
+            break;
+          case "calendly":
+            result = await window.collabute.calendly.connect();
+            break;
+          case "calcom":
+            result = await window.collabute.calcom.connect();
             break;
           case "linear":
             result = await window.collabute.linear.connect();

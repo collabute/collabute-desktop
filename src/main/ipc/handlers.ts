@@ -1,6 +1,11 @@
 import { registerDocumentHandlers } from "./documents";
 import { registerArtifactHandlers } from "./artifacts";
 import { registerBrowserHandlers } from "./browser";
+import {
+  normalizeBookingProviderStatus,
+  normalizeCaldavStatus,
+  registerCalendarProviderHandlers,
+} from "./calendar-providers";
 import { browserService } from "../services/browser/browser-service";
 import { ClientToolExecutor } from "../services/browser/client-tool-executor";
 import { ChatToolBridge } from "../services/browser/chat-tool-bridge";
@@ -418,6 +423,13 @@ export function registerIpcHandlers(
     console.warn(`[IPC] Offline: ${label}`);
   };
   const fetchWithAuthRetry = createFetchWithAuthRetry(authService);
+  registerCalendarProviderHandlers({
+    registry: ipcHandlerRegistry,
+    auth: authService,
+    baseUrl: () => storageService.getResolvedApiUrl(),
+    isOffline,
+    warnOffline,
+  });
   const ensureOnlineOrThrow = (label: string) => {
     if (!networkMonitor.isOnline()) {
       warnOffline(label);
@@ -5940,6 +5952,9 @@ export function registerIpcHandlers(
       const disconnectedStatus = {
         google: { connected: false } as GoogleCalendarStatus,
         outlook: { connected: false } as OutlookCalendarStatus,
+        caldav: normalizeCaldavStatus(null),
+        calendly: normalizeBookingProviderStatus(null),
+        calcom: normalizeBookingProviderStatus(null),
         linear: {
           connected: false,
           teamId: null as string | null,
@@ -6040,6 +6055,9 @@ export function registerIpcHandlers(
           posthogResult,
           githubResult,
           notionResult,
+          caldavResult,
+          calendlyResult,
+          calcomResult,
         ] = await Promise.allSettled([
           fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
           fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
@@ -6052,10 +6070,16 @@ export function registerIpcHandlers(
           fetch(`${serverUrl}/api/posthog/status`, { headers }),
           fetch(`${serverUrl}/api/github/status`, { headers }),
           fetch(`${serverUrl}/api/notion/status`, { headers }),
+          fetch(`${serverUrl}/api/caldav/status`, { headers }),
+          fetch(`${serverUrl}/api/calendly-oauth/status`, { headers }),
+          fetch(`${serverUrl}/api/calcom-oauth/status`, { headers }),
         ]);
 
         const google = { ...disconnectedStatus.google };
         const outlook = { ...disconnectedStatus.outlook };
+        let caldav = { ...disconnectedStatus.caldav };
+        let calendly = { ...disconnectedStatus.calendly };
+        let calcom = { ...disconnectedStatus.calcom };
         const linear = { ...disconnectedStatus.linear };
         const jira = { ...disconnectedStatus.jira };
         const slack = { ...disconnectedStatus.slack };
@@ -6079,6 +6103,22 @@ export function registerIpcHandlers(
           outlook.connected = outlookData.connected;
           outlook.email = outlookData.email;
           outlook.needsReauth = outlookData.needsReauth;
+        }
+
+        if (caldavResult.status === "fulfilled" && caldavResult.value.ok) {
+          caldav = normalizeCaldavStatus(await caldavResult.value.json());
+        }
+
+        if (calendlyResult.status === "fulfilled" && calendlyResult.value.ok) {
+          calendly = normalizeBookingProviderStatus(
+            await calendlyResult.value.json()
+          );
+        }
+
+        if (calcomResult.status === "fulfilled" && calcomResult.value.ok) {
+          calcom = normalizeBookingProviderStatus(
+            await calcomResult.value.json()
+          );
         }
 
         if (linearResult.status === "fulfilled" && linearResult.value.ok) {
@@ -6220,6 +6260,9 @@ export function registerIpcHandlers(
         return {
           google,
           outlook,
+          caldav,
+          calendly,
+          calcom,
           linear,
           jira,
           slack,

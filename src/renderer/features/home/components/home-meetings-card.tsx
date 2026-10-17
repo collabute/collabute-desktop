@@ -89,8 +89,24 @@ export function buildMeetingRows(
   return rows;
 }
 
-function ProviderTile({ provider }: { provider: BriefingMeetingProvider }) {
-  const asset = PROVIDER_ASSETS[provider];
+/** With no video link, a booking or CalDAV source says more than a calendar glyph. */
+function fallbackAsset(
+  meeting: BriefingMeetingItem
+): { src: string; label: string } | undefined {
+  if (meeting.booking?.provider === "calendly") {
+    return { src: "/calendly-logo.svg", label: "Calendly" };
+  }
+  if (meeting.booking?.provider === "calcom") {
+    return { src: "/calcom-logo.svg", label: "Cal.com" };
+  }
+  if (meeting.calendarProvider === "caldav") {
+    return { src: "/caldav-logo.svg", label: "CalDAV" };
+  }
+  return undefined;
+}
+
+function ProviderTile({ meeting }: { meeting: BriefingMeetingItem }) {
+  const asset = PROVIDER_ASSETS[meeting.provider] ?? fallbackAsset(meeting);
   return (
     <span
       className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[#f6f3f8] ring-1 ring-black/5"
@@ -149,6 +165,14 @@ function rowMeta(row: MeetingRowModel, now: Date): React.ReactNode {
 
   const parts: string[] = [];
   if (meeting.prep) parts.push(t("Prep is ready"));
+  if (meeting.booking) {
+    parts.push(
+      meeting.booking.eventTypeName?.trim() ||
+        t("Booked via {source}", {
+          source: meeting.booking.provider === "calcom" ? "Cal.com" : "Calendly",
+        })
+    );
+  }
   if (start && !isSameDay(start, now)) {
     const tomorrow = new Date(now);
     tomorrow.setDate(now.getDate() + 1);
@@ -262,7 +286,7 @@ export function HomeMeetingsCard({
                       {rowMeta(row, now)}
                     </span>
                   </span>
-                  <ProviderTile provider={row.meeting.provider} />
+                  <ProviderTile meeting={row.meeting} />
                 </button>
               </li>
             );

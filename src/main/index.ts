@@ -64,6 +64,7 @@ import { setMainLanguage, tMain } from "./i18n";
 import { updaterService } from "./services/updater";
 import {
   IPC_CHANNELS,
+  type BookingProvider,
   type CalendarEvent,
   type CalendarEventReminder,
   type DesktopCaptureMode,
@@ -89,6 +90,7 @@ import { timerRegistry } from "./utils/timer-registry";
 import { ipcBroadcaster } from "./utils/ipc-broadcaster";
 import { mainProcessMonitor } from "./utils/performance-monitor";
 import { consumeOAuthState } from "./utils/oauth-state-store";
+import { BOOKING_PROVIDER_CONFIG } from "./ipc/calendar-providers";
 import { posthogLogger } from "./services/posthog-logger";
 import {
   isHostnameAllowed,
@@ -2667,6 +2669,14 @@ class CollabuteApp {
         void this.handleOutlookOAuthComplete(parsed);
       }
 
+      if (route === BOOKING_PROVIDER_CONFIG.calendly.completeRoute) {
+        this.handleBookingOAuthComplete("calendly", parsed);
+      }
+
+      if (route === BOOKING_PROVIDER_CONFIG.calcom.completeRoute) {
+        this.handleBookingOAuthComplete("calcom", parsed);
+      }
+
       // Generic open/focus: collabute://open — used by integration success pages
       if (route === "open") {
         if (parsed.searchParams.get("integration") === "teams") {
@@ -2834,6 +2844,68 @@ class CollabuteApp {
     }).catch((syncError) => {
       console.warn(
         "[App] Initial Outlook sync after connect failed:",
+        syncError
+      );
+    });
+  }
+
+  private handleBookingOAuthComplete(
+    provider: BookingProvider,
+    parsed: URL
+  ): void {
+    const config = BOOKING_PROVIDER_CONFIG[provider];
+    // Same CSRF guard as Outlook: the state must match the nonce created when
+    // the connect handler opened the browser.
+    if (!consumeOAuthState(provider, parsed.searchParams.get("state"))) {
+      console.error(
+        `[App] ${config.label} OAuth completion rejected: state mismatch`
+      );
+      if (this.mainWindow) {
+        this.mainWindow.webContents.send(config.channels.callback, {
+          success: false,
+          error: "OAuth state mismatch",
+        });
+      }
+      return;
+    }
+
+    const status = parsed.searchParams.get("status");
+    const error = parsed.searchParams.get("error");
+    const success = status === "success";
+
+    if (this.mainWindow) {
+      this.mainWindow.webContents.send(config.channels.callback, {
+        success,
+        error: success
+          ? undefined
+          : (error ?? `${config.label} connection failed`),
+      });
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    }
+
+    if (!success) {
+      console.error(
+        `[App] ${config.label} OAuth failed:`,
+        error ?? "Unknown error"
+      );
+      return;
+    }
+
+    const tokens = this.authService.getTokens();
+    if (!tokens?.accessToken) {
+      return;
+    }
+
+    const gatewayUrl = this.storageService.getResolvedApiUrl();
+    void fetch(`${gatewayUrl}/api/calendar/sync`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens.accessToken}`,
+      },
+    }).catch((syncError) => {
+      console.warn(
+        `[App] Initial sync after ${config.label} connect failed:`,
         syncError
       );
     });

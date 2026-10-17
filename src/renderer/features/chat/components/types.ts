@@ -11,6 +11,10 @@ import type {
   TaskSuggestion,
 } from "@shared/types";
 import type { ChatArtifactKind } from "@shared/types/artifacts";
+import type {
+  BookingActionPreviewPayload,
+  BookingRescheduleLinkPayload,
+} from "@shared/types/calendar-actions";
 import { t } from "@renderer/lib/i18n";
 
 // Message part types following Vercel AI SDK conventions
@@ -77,6 +81,8 @@ export type ArtifactType =
   | "task_preview"
   | "bulk_task_preview"
   | "calendar_event_preview"
+  | "booking_action_preview"
+  | "booking_reschedule_link"
   | "schedule_preview"
   | "email_preview"
   | "notion_page_preview"
@@ -298,10 +304,18 @@ export interface BulkRetryRequest {
   }>;
 }
 
+export type CalendarPreviewProvider = "google" | "outlook" | "caldav";
+
 export interface CalendarEventPreviewArtifactData {
   type: "calendar_event_preview";
-  action?: "create" | "update";
-  provider?: "google" | "outlook";
+  /** "delete" is CalDAV-only and always destructive. */
+  action?: "create" | "update" | "delete";
+  provider?: CalendarPreviewProvider;
+  /** CalDAV: the calendar the event lands in or is removed from. */
+  calendarName?: string;
+  /** CalDAV: the change applies to the whole repeating series. */
+  applyToSeries?: boolean;
+  destructive?: boolean;
   pendingId: string;
   notConnected?: boolean;
   event?: {
@@ -311,6 +325,8 @@ export interface CalendarEventPreviewArtifactData {
     attendees?: string[];
     description?: string;
     location?: string;
+    /** CalDAV create only. */
+    timeZone?: string;
   };
   currentValues?: Record<string, unknown>;
   proposedChanges?: Record<string, unknown>;
@@ -319,7 +335,17 @@ export interface CalendarEventPreviewArtifactData {
   confirmationResult?: Record<string, unknown>;
   confirmationError?: string;
   error?: string;
+  /** On an error: calendars the user can pick from ("which calendar?"). */
+  calendars?: string[];
 }
+
+export type BookingActionPreviewArtifactData = BookingActionPreviewPayload & {
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+};
+
+export type BookingRescheduleLinkArtifactData = BookingRescheduleLinkPayload;
 
 export interface SchedulePreviewArtifactData {
   type: "schedule_preview";

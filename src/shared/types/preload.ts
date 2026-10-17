@@ -1,4 +1,13 @@
 import type {
+  BookingProviderCallbackResult,
+  BookingProviderConnectResult,
+  BookingProviderStatus,
+  CaldavAccountResult,
+  CaldavAccountsResult,
+  CaldavCalendarChange,
+  CaldavConnectInput,
+  CaldavDisconnectResult,
+  CaldavStatus,
   PermissionType,
   PermissionState,
   PermissionStatus,
@@ -206,6 +215,16 @@ import type {
 import type { AppEnvironmentInfo } from "../lib/release-environment";
 
 type UnsubscribeFn = () => void;
+
+/** Calendly and Cal.com share one browser-OAuth bridge shape. */
+export interface BookingProviderBridge {
+  getStatus: () => Promise<BookingProviderStatus>;
+  connect: () => Promise<BookingProviderConnectResult>;
+  disconnect: () => Promise<{ success: boolean }>;
+  onCallback: (
+    callback: (result: BookingProviderCallbackResult) => void
+  ) => UnsubscribeFn;
+}
 
 export interface CollabuteAPI {
   browser: import("./browser").BrowserAPI;
@@ -731,6 +750,24 @@ export interface CollabuteAPI {
       }) => void
     ) => UnsubscribeFn;
   };
+
+  caldav: {
+    listAccounts: () => Promise<CaldavAccountsResult>;
+    connect: (input: CaldavConnectInput) => Promise<CaldavAccountResult>;
+    updateCalendars: (
+      accountId: string,
+      changes: CaldavCalendarChange[]
+    ) => Promise<CaldavAccountResult>;
+    reauth: (
+      accountId: string,
+      password: string
+    ) => Promise<CaldavAccountResult>;
+    disconnect: (accountId: string) => Promise<CaldavDisconnectResult>;
+    getStatus: () => Promise<CaldavStatus>;
+  };
+
+  calendly: BookingProviderBridge;
+  calcom: BookingProviderBridge;
 
   notifications: {
     getSettings: () => Promise<NotificationSettings>;

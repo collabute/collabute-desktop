@@ -22,6 +22,27 @@ describe("integration requirement artifacts", () => {
     expect(normalizeIntegrationProvider("TASK_PROVIDER")).toBeNull();
   });
 
+  it("normalizes CalDAV, iCloud, Calendly, and Cal.com keys", () => {
+    expect(normalizeIntegrationProvider("caldav")).toBe("caldav_calendar");
+    expect(normalizeIntegrationProvider("icloud")).toBe("caldav_calendar");
+    expect(normalizeIntegrationProvider("icloud_calendar")).toBe(
+      "caldav_calendar"
+    );
+    expect(normalizeIntegrationProvider("calendly")).toBe("calendly");
+    expect(normalizeIntegrationProvider("cal.com")).toBe("calcom");
+    expect(
+      getConnectPromptActionLabel(
+        normalizeConnectPromptData({
+          type: "connect_prompt",
+          notConnected: true,
+          integrationType: "calcom",
+          integrationName: "",
+          message: "Connect Cal.com to see booking answers.",
+        })
+      )
+    ).toBe("Connect Cal.com");
+  });
+
   it("recognizes first-class connect prompts", () => {
     const prompt = normalizeConnectPromptData({
       type: "connect_prompt",

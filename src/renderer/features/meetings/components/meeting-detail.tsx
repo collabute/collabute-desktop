@@ -50,6 +50,7 @@ import { MeetingShareCompact } from "./meeting-share-compact";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import { MeetingNotesColumn } from "./meeting-notes-column";
 import { MeetingPrepSlot } from "./meeting-prep-slot";
+import { MeetingBookingSlot } from "./calendar-booking-details";
 import { MeetingPrepGoalRecap } from "./meeting-prep-goal-recap";
 import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import { MeetingSmartActions } from "./meeting-smart-actions";
@@ -1393,6 +1394,13 @@ export const MeetingDetail = memo(
       [handleSend]
     );
 
+    const handleSendFollowUp = useCallback(
+      (message: string) => {
+        void handleSend(message);
+      },
+      [handleSend]
+    );
+
     const handleConnectIntegrationFromChat = useCallback(
       async (
         integrationType: string,
@@ -2001,19 +2009,24 @@ export const MeetingDetail = memo(
     const showAiTab = isUpcomingMeeting || hasTranscriptOrProcessing;
     const panelHeightClass = "h-[calc(100vh-280px)]";
     const prepSlot = (
-      <MeetingPrepSlot
-        key={meetingId}
-        meetingId={meetingId}
-        calendarEventId={activeUpcomingContext?.calendarEventId ?? null}
-        startAt={meetingStartAt}
-        isUpcoming={isUpcomingMeeting}
-        onAsk={handleAskAgent}
-        onOpenSource={
-          onViewMeeting
-            ? (sourceMeetingId) => onViewMeeting(sourceMeetingId)
-            : undefined
-        }
-      />
+      <>
+        <MeetingBookingSlot
+          calendarEventId={activeUpcomingContext?.calendarEventId ?? null}
+        />
+        <MeetingPrepSlot
+          key={meetingId}
+          meetingId={meetingId}
+          calendarEventId={activeUpcomingContext?.calendarEventId ?? null}
+          startAt={meetingStartAt}
+          isUpcoming={isUpcomingMeeting}
+          onAsk={handleAskAgent}
+          onOpenSource={
+            onViewMeeting
+              ? (sourceMeetingId) => onViewMeeting(sourceMeetingId)
+              : undefined
+          }
+        />
+      </>
     );
     const transcriptDisplayStats = hasTranscriptOrProcessing
       ? getTranscriptDisplayStats({
@@ -2680,6 +2693,7 @@ export const MeetingDetail = memo(
                                   }
                                   onSkipConnect={handleSkipConnectFromChat}
                                   onRetryFailed={handleRetryFailed}
+                                  onSendFollowUp={handleSendFollowUp}
                                 />
                               ) : (
                                 <div className="py-10 text-center">
@@ -3165,6 +3179,7 @@ function ChatMessagesList({
   onConnectIntegration,
   onSkipConnect,
   onRetryFailed,
+  onSendFollowUp,
 }: {
   messages: ChatMessage[];
   currentUserName: string;
@@ -3201,6 +3216,7 @@ function ChatMessagesList({
     artifactId: string
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
+  onSendFollowUp?: (message: string) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
 
@@ -3223,6 +3239,7 @@ function ChatMessagesList({
           onConnectIntegration={onConnectIntegration}
           onSkipConnect={onSkipConnect}
           onRetryFailed={onRetryFailed}
+          onSendFollowUp={onSendFollowUp}
         />
       ))}
     </div>
@@ -3268,6 +3285,7 @@ interface MeetingChatRowProps {
     artifactId: string
   ) => Promise<void> | void;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
+  onSendFollowUp?: (message: string) => void;
 }
 
 // Memoized per-message row: re-renders only when its own message (or a
@@ -3289,6 +3307,7 @@ const MeetingChatRow = memo(
     onConnectIntegration,
     onSkipConnect,
     onRetryFailed,
+    onSendFollowUp,
   }: MeetingChatRowProps) {
     const isAssistant = msg.role === "assistant";
     const showDivider = isAssistant && !isLastMessage;
@@ -3359,6 +3378,7 @@ const MeetingChatRow = memo(
                     onConnectIntegration,
                     onSkipConnect,
                     onRetryFailed,
+                    onSendFollowUp,
                   }}
                   footer={
                     !msg.isStreaming && !msg.error && msg.content ? (
@@ -3397,7 +3417,8 @@ const MeetingChatRow = memo(
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onConnectIntegration === next.onConnectIntegration &&
     prev.onSkipConnect === next.onSkipConnect &&
-    prev.onRetryFailed === next.onRetryFailed
+    prev.onRetryFailed === next.onRetryFailed &&
+    prev.onSendFollowUp === next.onSendFollowUp
 );
 
 MeetingChatRow.displayName = "MeetingChatRow";

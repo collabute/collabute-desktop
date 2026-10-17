@@ -296,6 +296,13 @@ export const HomeViewMinimal = memo(
         startTime: event.startTime,
         endTime: event.endTime,
         prep: event.prep ?? null,
+        calendarProvider: event.provider,
+        booking: event.booking
+          ? {
+              provider: event.booking.provider,
+              eventTypeName: event.booking.eventTypeName,
+            }
+          : null,
       }));
 
       if (lastCompletedMeeting) {

@@ -60,7 +60,7 @@ describe("connect-prompt-continue", () => {
     expect(
       buildSkipContinueMessage("Outlook Calendar", "outlook_calendar")
     ).toBe(
-      "Continue without a calendar. Do not ask me to connect Google Calendar or Outlook Calendar. Answer with the other context you have."
+      "Continue without a calendar. Do not ask me to connect Google Calendar, Outlook Calendar, or a CalDAV calendar. Answer with the other context you have."
     );
   });
 
@@ -187,7 +187,7 @@ describe("connect-prompt-continue", () => {
     ]);
     expect(
       mergeSkippedIntegrations([], connectPrompt("outlook_calendar", "Outlook Calendar"))
-    ).toEqual(["google_calendar", "outlook_calendar"]);
+    ).toEqual(["google_calendar", "outlook_calendar", "caldav_calendar"]);
     expect(
       mergeSkippedIntegrations([], connectPrompt("linear", "Linear or Jira"))
     ).toEqual(["linear", "jira"]);
@@ -269,6 +269,7 @@ describe("connect-prompt-continue", () => {
     ).toEqual([
       ["google_calendar", true],
       ["outlook_calendar", true],
+      ["caldav_calendar", true],
     ]);
     expect(
       providers(
@@ -280,7 +281,18 @@ describe("connect-prompt-continue", () => {
     ).toEqual([
       ["outlook_calendar", true],
       ["google_calendar", false],
+      ["caldav_calendar", false],
     ]);
+    expect(
+      providers(connectChoicesFor(connectPrompt("caldav_calendar", "CalDAV Calendar")))
+    ).toEqual([
+      ["google_calendar", true],
+      ["outlook_calendar", true],
+      ["caldav_calendar", true],
+    ]);
+    // Booking sources are not calendars: no calendar chooser for them.
+    expect(connectChoicesFor(connectPrompt("calendly", "Calendly"))).toEqual([]);
+    expect(connectChoicesFor(connectPrompt("calcom", "Cal.com"))).toEqual([]);
     expect(
       providers(connectChoicesFor(connectPrompt("linear", "Linear or Jira")))
     ).toEqual([
@@ -349,7 +361,7 @@ describe("connect-prompt-continue", () => {
     );
     expect(providerContextAfterConnect(data)).toMatchObject({
       mentionedIntegrations: ["google_calendar"],
-      skippedIntegrations: ["outlook_calendar"],
+      skippedIntegrations: ["outlook_calendar", "caldav_calendar"],
     });
     expect(connectResumeSendOptions(data, { artifactId: "cal-1" })).toMatchObject({
       hidden: true,

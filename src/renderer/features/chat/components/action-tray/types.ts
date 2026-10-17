@@ -2,6 +2,7 @@ import type {
   Artifact,
   BulkTaskPreviewArtifactData,
   CalendarEventPreviewArtifactData,
+  BookingActionPreviewArtifactData,
   SchedulePreviewArtifactData,
   ConnectPromptArtifactData,
   EmailPreviewArtifactData,
@@ -211,7 +212,38 @@ function toChatAction(artifact: Artifact): ChatAction | null {
       approveLabel:
         calendarData.action === "update"
           ? t("Approve update")
-          : t("Create event"),
+          : calendarData.action === "delete"
+            ? t("Delete event")
+            : t("Create event"),
+      cancelLabel: t("Cancel"),
+      reviewLabel: t("Review details"),
+    };
+  }
+
+  if (artifact.type === "booking_action_preview") {
+    const bookingData = artifact.data as BookingActionPreviewArtifactData;
+    if (!bookingData.pendingId || bookingData.error) {
+      return null;
+    }
+
+    const presentation = getReviewArtifactPresentation(artifact);
+
+    return {
+      kind: "review_artifact",
+      pendingId: bookingData.pendingId,
+      title: presentation?.title ?? t("Booking"),
+      description: presentation?.description,
+      badge: presentation?.badge,
+      sourceTool: artifact.toolName,
+      artifact,
+      approveLabel:
+        bookingData.action === "book_meeting"
+          ? t("Book meeting")
+          : bookingData.action === "cancel"
+            ? t("Cancel booking")
+            : bookingData.action === "reschedule"
+              ? t("Reschedule")
+              : t("Create link"),
       cancelLabel: t("Cancel"),
       reviewLabel: t("Review details"),
     };
@@ -420,6 +452,7 @@ const REVIEW_ARTIFACT_TYPES = new Set<string>([
   "task_preview",
   "bulk_task_preview",
   "calendar_event_preview",
+  "booking_action_preview",
   "schedule_preview",
   "email_preview",
   "notion_page_preview",

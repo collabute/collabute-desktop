@@ -7,6 +7,8 @@ import type {
   BulkTaskPreviewArtifactData,
   BulkRetryRequest,
   CalendarEventPreviewArtifactData,
+  BookingActionPreviewArtifactData,
+  BookingRescheduleLinkArtifactData,
   SchedulePreviewArtifactData,
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
@@ -33,6 +35,10 @@ import { BulkTaskPreviewCard } from "./bulk-task-preview-card";
 import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
+import {
+  BookingActionCard,
+  BookingRescheduleLinkCard,
+} from "./booking-action-card";
 import { SchedulePreviewCard } from "./schedule-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
 import { NotionPagePreviewCard } from "./notion-page-preview-card";
@@ -94,6 +100,8 @@ interface ArtifactRendererProps {
     error?: string;
   }>;
   onRetryFailed?: (payload: BulkRetryRequest) => void;
+  /** Sends a chat message as the user, e.g. a card's suggested next step. */
+  onSendFollowUp?: (message: string) => void;
   onDisambiguationSelect?: (
     pendingId: string,
     optionId: string
@@ -247,6 +255,7 @@ export function ArtifactRenderer({
   onSkipConnect,
   onConfirmAction,
   onRetryFailed,
+  onSendFollowUp,
   onDisambiguationSelect,
   layout = "standalone",
   hasPrecedingText = true,
@@ -321,9 +330,11 @@ export function ArtifactRenderer({
         ? completeData.confirmationError.trim()
         : undefined;
 
+    // Booking cards show their own failure (with the scheduling-link fallback).
     if (
       terminalConfirmationError &&
-      artifact.type !== "company_brain_preview"
+      artifact.type !== "company_brain_preview" &&
+      artifact.type !== "booking_action_preview"
     ) {
       return (
         <ActionStateCard
@@ -504,6 +515,25 @@ export function ArtifactRenderer({
             }
           />
         );
+      }
+
+      case "booking_action_preview": {
+        const bookingData = artifact.data as BookingActionPreviewArtifactData;
+        if (!bookingData) return null;
+        if (bookingData.pendingId && !onConfirmAction) return null;
+        return (
+          <BookingActionCard
+            data={bookingData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
+            onSendFollowUp={onSendFollowUp}
+          />
+        );
+      }
+
+      case "booking_reschedule_link": {
+        const linkData = artifact.data as BookingRescheduleLinkArtifactData;
+        if (!linkData) return null;
+        return <BookingRescheduleLinkCard data={linkData} />;
       }
 
       case "schedule_preview": {
