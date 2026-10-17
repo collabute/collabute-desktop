@@ -97,4 +97,42 @@ export const FEATURE_INTROS: FeatureIntro[] = [
       },
     ],
   },
+  {
+    id: "2026.43-calendars",
+    version: "2026.43.0",
+    title: t("iCloud and Calendly"),
+    description: t(
+      "Connect iCloud and other calendars, and see Calendly bookings on your meetings."
+    ),
+    railStyle: "numbered-features",
+    eyebrow: t("Key features"),
+    items: [
+      {
+        title: t("iCloud Calendar"),
+        description: t(
+          "Connect with an app-specific password, then pick calendars."
+        ),
+        image: "2026.43-calendars-1.png",
+      },
+      {
+        title: t("Any CalDAV calendar"),
+        description: t("Fastmail, Yahoo, Zoho, Nextcloud, or your own server."),
+        image: "2026.43-calendars-2.png",
+      },
+      {
+        title: t("Calendly bookings"),
+        description: t(
+          "Invitee answers and the event type show on the meeting."
+        ),
+        image: "2026.43-calendars-3.png",
+      },
+      {
+        title: t("Book from chat"),
+        description: t(
+          "Ask for a scheduling link, or book and cancel meetings."
+        ),
+        image: "2026.43-calendars-4.png",
+      },
+    ],
+  },
 ];

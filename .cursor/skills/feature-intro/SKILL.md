@@ -1,6 +1,6 @@
 ---
 name: feature-intro
-description: Author an in-app feature intro for a Collabute Desktop develop-to-master release. Use when a release PR needs What's New copy, a catalog entry, or a schematic intro image via OpenRouter.
+description: Author an in-app feature intro for a Collabute Desktop develop-to-master release. Use when a release PR needs What's New copy, a catalog entry, or intro images (the feature's real UI on a collabute.ai landscape).
 ---
 
 # Feature intro
@@ -59,20 +59,27 @@ description: Unlock a seamless automation experience that empowers your team to 
 
 ## Image
 
+Each image is the feature's **real UI** sitting on a **collabute.ai landscape**, the same look as the feature section on the website: the landscape fills the frame, and the UI sits in the middle as a frosted card.
+
+1. Add a slide for each item to `INTROS` in [`test-results/feature-intro/preview.tsx`](../../../test-results/feature-intro/preview.tsx). Render the shipped components with fixture data, never a mockup. Use realistic names and copy, and no real customer data. Set `dialog: true` for components that open in a dialog, and `expand` to click a disclosure open first.
+2. Generate:
+
 ```bash
-bun run generate:feature-intro-image -- <id> <slide> "<scene: 2-6 labeled nodes and arrows>"
-# writes src/renderer/assets/feature-intros/<id>-<slide>.png
+bun run generate:feature-intro-image -- <id> <slide>
+# writes src/renderer/assets/feature-intros/<id>-<slide>.png (1536×1024)
 ```
 
-Reads `OPENROUTER_API_KEY` from the environment or local `.env` (gitignored). Put the key in `.env` or export it for the one command — never commit it, never add it to CI or the packaged app. Collabute's OpenRouter workspace only allows zero-data-retention endpoints, so the script uses `google/gemini-3-pro-image` (it has one; `openai/gpt-image-1` does not) through chat completions with `provider.zdr` set. Override with `FEATURE_INTRO_IMAGE_MODEL` only for another ZDR-capable image model. The script sends a locked prompt plus [`scripts/feature-intro/style-reference.jpg`](../../../scripts/feature-intro/style-reference.jpg), which is drawn by `scripts/brand/generate-feature-intro-reference.ts` (re-run it if the palette changes).
+The script starts its own Vite server, screenshots `[data-intro-capture]` at 2x, and composites it onto a plate from [`scripts/feature-intro/backgrounds/`](../../../scripts/feature-intro/backgrounds/). Odd slides get `lavender-hills` and even slides get `dusk-lake`; pick one with `--background <name|path>`. Both plates come from the website (`collabute-landing/public/assets`), so add new website landscapes there when the site gets them. `--theme dark` captures the UI in Night.
 
-Pass only the **scene** (nodes + flow). Do not rewrite the style prompt.
+Playwright isn't a desktop dependency. The script uses `PLAYWRIGHT_MODULE` if it's set, otherwise the copy in `../collabute-landing/node_modules`.
 
-**Must look like:** lavender-grey paper (`#f4f0f6`), near-white capsule pills with a hairline border, plum ink labels in sentence case, thin soft-plum connector lines with small open arrowheads, tiny line icons, 2–6 labels, lots of whitespace. At most one deep violet (`#6b3fa0`) pill for the step Collabute does. The modal frames the image as a card in both Night and Paper, so keep the paper background edge to edge.
+**Optional new landscape:** `--landscape "<scene, no UI or text>"` paints a fresh plate with OpenRouter, using the website plates as style references, and saves it next to them. It reads `OPENROUTER_API_KEY` from the environment or local `.env` (gitignored). Never commit the key or add it to CI. Collabute's OpenRouter workspace only allows zero-data-retention endpoints, so the script uses `google/gemini-3-pro-image` with `provider.zdr` set. The website plates need no key.
 
-**Forbidden:** photorealism, people/faces, 3D gloss, neon, decorative gradients, blue accents, title case, real-app screenshots, text walls, mascots, isometric cities.
+**Must look like:** a soft photographic dusk landscape (lavender, rose and violet sky, hills, meadows or water) and a crisp, legible UI card in the middle. One card per image.
 
-Open the PNG. Regenerate if it looks like AI slop. Humans review the image in the PR.
+**Forbidden:** AI-drawn UI, made-up screens, people or faces, text painted into the landscape, more than one card.
+
+Open each PNG and check that the text is sharp, that nothing is focused or hovered by accident, and that dates and times read correctly. Humans review the images in the PR.
 
 ## After writing
 

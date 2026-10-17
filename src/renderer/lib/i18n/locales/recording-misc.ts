@@ -650,6 +650,32 @@ export default defineTranslations({
     fa: "برنامه‌های MCP و کلیدهای API را در تنظیمات قطع کنید.",
     ar: "افصل تطبيقات MCP ومفاتيح API من الإعدادات.",
   },
+  "iCloud and Calendly": { fa: "iCloud و Calendly", ar: "iCloud وCalendly" },
+  "Connect iCloud and other calendars, and see Calendly bookings on your meetings.":
+    {
+      fa: "iCloud و تقویم‌های دیگر را وصل کنید و رزروهای Calendly را روی جلسه‌هایتان ببینید.",
+      ar: "اربط iCloud والتقويمات الأخرى، واعرض حجوزات Calendly على اجتماعاتك.",
+    },
+  "iCloud Calendar": { fa: "تقویم iCloud", ar: "تقويم iCloud" },
+  "Connect with an app-specific password, then pick calendars.": {
+    fa: "با یک رمز مخصوص برنامه وصل شوید، سپس تقویم‌ها را انتخاب کنید.",
+    ar: "اتصل بكلمة مرور خاصة بالتطبيق، ثم اختر التقويمات.",
+  },
+  "Any CalDAV calendar": { fa: "هر تقویم CalDAV", ar: "أي تقويم CalDAV" },
+  "Fastmail, Yahoo, Zoho, Nextcloud, or your own server.": {
+    fa: "Fastmail، Yahoo، Zoho، Nextcloud یا سرور خودتان.",
+    ar: "Fastmail أو Yahoo أو Zoho أو Nextcloud أو خادمك الخاص.",
+  },
+  "Calendly bookings": { fa: "رزروهای Calendly", ar: "حجوزات Calendly" },
+  "Invitee answers and the event type show on the meeting.": {
+    fa: "پاسخ‌های مهمان و نوع رویداد روی جلسه نمایش داده می‌شوند.",
+    ar: "تظهر إجابات المدعو ونوع الحدث على الاجتماع.",
+  },
+  "Book from chat": { fa: "رزرو از گفتگو", ar: "الحجز من المحادثة" },
+  "Ask for a scheduling link, or book and cancel meetings.": {
+    fa: "یک لینک زمان‌بندی بخواهید، یا جلسه رزرو و لغو کنید.",
+    ar: "اطلب رابط جدولة، أو احجز الاجتماعات وألغها.",
+  },
   "What’s new": { fa: "تازه‌ها", ar: "الجديد" },
   "Maybe later": { fa: "شاید بعداً", ar: "ربما لاحقًا" },
   "Got it": { fa: "فهمیدم", ar: "حسنًا" },
