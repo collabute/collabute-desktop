@@ -114,11 +114,18 @@ export function registerCalendarProviderHandlers({
   };
 
   const syncCalendarsInBackground = () => {
-    void request(`${baseUrl()}/api/calendar/sync`, { method: "POST" }).catch(
-      (error) => {
+    void request(`${baseUrl()}/api/calendar/sync`, { method: "POST" })
+      .then((response) => {
+        if (!response.ok) {
+          console.warn(
+            "[CalDAV] Calendar sync after change failed:",
+            response.status
+          );
+        }
+      })
+      .catch((error) => {
         console.warn("[CalDAV] Calendar sync after change failed:", error);
-      }
-    );
+      });
   };
 
   const accountResult = async (
@@ -338,12 +345,9 @@ export function registerCalendarProviderHandlers({
             config.completeRoute
           )}?state=${encodeURIComponent(state)}`;
 
-          const response = await fetch(`${baseUrl()}${config.prefix}/auth-url`, {
+          const response = await request(`${baseUrl()}${config.prefix}/auth-url`, {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ returnUri }),
           });
 
@@ -384,9 +388,7 @@ export function registerCalendarProviderHandlers({
           return { connected: false };
         }
         try {
-          const response = await fetch(`${baseUrl()}${config.prefix}/status`, {
-            headers: { Authorization: `Bearer ${tokens.accessToken}` },
-          });
+          const response = await request(`${baseUrl()}${config.prefix}/status`);
           if (!response.ok) return { connected: false };
           return normalizeBookingProviderStatus(await response.json());
         } catch (error) {
@@ -406,12 +408,9 @@ export function registerCalendarProviderHandlers({
           return { success: false };
         }
         try {
-          const response = await fetch(
+          const response = await request(
             `${baseUrl()}${config.prefix}/disconnect`,
-            {
-              method: "POST",
-              headers: { Authorization: `Bearer ${tokens.accessToken}` },
-            }
+            { method: "POST" }
           );
           return { success: response.ok };
         } catch (error) {
