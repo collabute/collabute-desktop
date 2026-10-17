@@ -68,7 +68,9 @@ export function resolveSavedSpeakerLabel(input: {
     return input.externalCounterpartLabel;
   }
 
-  return input.speakerLabel ?? t("Speaker");
+  return input.speakerLabel
+    ? formatSpeakerLabel(input.speakerLabel, undefined, input.selfName)
+    : t("Speaker");
 }
 
 function formatTimestamp(seconds: number): string {

@@ -28,6 +28,26 @@ describe("meeting-detail transcript labeling", () => {
     ).toBe("Ava Johnson");
   });
 
+  it("shows unnamed diarized speakers as numbered speakers, not raw labels", () => {
+    expect(
+      resolveSavedSpeakerLabel({
+        speakerId: null,
+        speakerLabel: "them-0",
+        participantLabelsById: new Map(),
+        selfName: "Behrooz",
+        externalCounterpartLabel: null,
+      })
+    ).toBe("Speaker 1");
+    expect(
+      resolveSavedSpeakerLabel({
+        speakerId: null,
+        speakerLabel: "them-2",
+        participantLabelsById: new Map(),
+        selfName: "Behrooz",
+      })
+    ).toBe("Speaker 3");
+  });
+
   it("prefers participant preview display names for email-based labels", () => {
     const resolveParticipantEmailLabel = (
       meetingDetailModule as Record<string, unknown>
