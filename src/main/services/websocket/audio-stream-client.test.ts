@@ -119,6 +119,37 @@ describe("AudioStreamClient reconnects", () => {
     client.destroy();
   });
 
+  it("stops after repeated auth rejections instead of rotating tokens forever", async () => {
+    const client = new AudioStreamClient();
+    const errors: Error[] = [];
+    client.on("error", (error) => errors.push(error));
+
+    const connecting = client.connect({
+      serverUrl: "http://localhost:8080",
+      wsBaseUrl: "http://localhost:8080",
+      token: "token",
+      meetingId: "meeting-1",
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const socket = sockets.at(-1)!;
+    socket.connected = true;
+    socket.serverEmit("connect");
+    await connecting;
+
+    socket.connected = false;
+    socket.serverEmit("disconnect", "transport close");
+    for (let attempt = 0; attempt < 5; attempt++) {
+      socket.serverEmit(
+        "connect_error",
+        Object.assign(new Error("Unauthorized"), { type: "UnauthorizedError" })
+      );
+    }
+
+    expect(errors).toHaveLength(1);
+    client.destroy();
+  });
+
   it("still gives up when the first connection never succeeds", async () => {
     const client = new AudioStreamClient();
     const errors: Error[] = [];
