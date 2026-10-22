@@ -458,6 +458,15 @@ const collabuteAPI = {
     failed: (message: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
 
+    /** Agent mode: hand the finished transcript to the voice agent. */
+    submitAgent: (text: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_AGENT_SUBMIT, text),
+
+    /** Agent mode: the spoken reply finished playing (or was stopped). */
+    agentSpoken: (): void => {
+      ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
+    },
+
     /** Live state for the notch HUD; fire-and-forget, sent many times a second. */
     hud: (update: DictationHudUpdate): void => {
       ipcRenderer.send(IPC_CHANNELS.DICTATION_HUD, update);

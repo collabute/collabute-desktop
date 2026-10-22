@@ -294,6 +294,18 @@ export default defineTranslations({
     fa: "برای صحبت نگه دارید. برای پایان رها کنید.",
     ar: "اضغط مطولًا للكلام. اترك للإنهاء.",
   },
+  "Talk to Collabute": {
+    fa: "صحبت با Collabute",
+    ar: "تحدث إلى Collabute",
+  },
+  "Off while dictation uses ⌘. Switch dictation to Hold fn to use a ⌘ double-tap for the agent.": {
+    fa: "تا وقتی دیکته از ⌘ استفاده می‌کند خاموش است. دیکته را روی «نگه داشتن fn» بگذارید تا دو بار زدن ⌘ برای دستیار باشد.",
+    ar: "متوقف ما دام الإملاء يستخدم ⌘. اجعل الإملاء على «الضغط المطول على fn» لتستخدم النقر المزدوج على ⌘ للمساعد.",
+  },
+  "Double-tap ⌘ and say what you need. Collabute does it and answers out loud.": {
+    fa: "دو بار ⌘ را بزنید و بگویید چه می‌خواهید. Collabute انجامش می‌دهد و با صدا جواب می‌دهد.",
+    ar: "انقر ⌘ مرتين وقل ما تحتاجه. ينفّذه Collabute ويجيب بصوت مسموع.",
+  },
   "Hold fn": {
     fa: "نگه داشتن fn",
     ar: "الضغط المطول على fn",

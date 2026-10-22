@@ -5,6 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 import type { DictationOverlayCommand } from "@shared/types";
 import { captionTail } from "@shared/types/notch";
+import { SpeechPlayer } from "../lib/speech-player";
+
+/** Agent mode ends a request after this much quiet once words have arrived. */
+const AGENT_SILENCE_MS = 1_300;
+/** A follow-up window closes if nobody starts speaking in this time. */
+const FOLLOW_UP_WINDOW_MS = 5_000;
+/** Hard stop for one spoken request. */
+const AGENT_MAX_MS = 60_000;
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
 
@@ -45,6 +53,18 @@ export function DictationOverlay() {
   const leavingRef = useRef(false);
   const closedRef = useRef(false);
   const holdThenLeaveRef = useRef<() => void>(() => {});
+  const [mode, setMode] = useState<"dictate" | "agent">("dictate");
+  const modeRef = useRef<"dictate" | "agent">("dictate");
+  const followUpRef = useRef(false);
+  const startedAtRef = useRef(0);
+  const transcriptChangedAtRef = useRef(0);
+  const playerRef = useRef<SpeechPlayer | null>(null);
+  if (!playerRef.current) {
+    playerRef.current = new SpeechPlayer({
+      onLevel: (level) => window.collabute.dictation.hud({ type: "level", value: level }),
+      onDone: () => window.collabute.dictation.agentSpoken(),
+    });
+  }
 
   holdThenLeaveRef.current = () => {
     window.clearTimeout(leaveTimerRef.current);
@@ -80,6 +100,13 @@ export function DictationOverlay() {
       await window.collabute.dictation.discard();
       return;
     }
+    if (modeRef.current === "agent") {
+      // The agent takes it from here; main drives the notch while it works.
+      sessionRef.current += 1;
+      finishingRef.current = false;
+      await window.collabute.dictation.submitAgent(text);
+      return;
+    }
     setRouting(true);
     const result = await window.collabute.dictation.commit(text);
     finishingRef.current = false;
@@ -95,10 +122,31 @@ export function DictationOverlay() {
     document.body.style.background = "transparent";
 
     const handle = (command: DictationOverlayCommand) => {
+      if (command.type === "speak-start") {
+        playerRef.current?.start();
+        return;
+      }
+      if (command.type === "speak-chunk") {
+        playerRef.current?.push(command.data);
+        return;
+      }
+      if (command.type === "speak-end") {
+        playerRef.current?.end();
+        return;
+      }
+      if (command.type === "speak-stop") {
+        playerRef.current?.stop();
+        return;
+      }
       if (command.type === "start") {
         finishingRef.current = false;
         resetPresence();
         setFinishHint(command.finishHint);
+        modeRef.current = command.mode ?? "dictate";
+        setMode(modeRef.current);
+        followUpRef.current = command.followUp === true;
+        startedAtRef.current = Date.now();
+        transcriptChangedAtRef.current = 0;
         const session = sessionRef.current + 1;
         sessionRef.current = session;
         void voiceRef.current.start().then((started) => {
@@ -131,6 +179,35 @@ export function DictationOverlay() {
       unsubscribe();
     };
   }, []);
+
+  // Agent requests end on their own: after a pause once words have arrived,
+  // or when nobody speaks during a follow-up window. ⌘ still ends them too.
+  useEffect(() => {
+    if (voice.transcript) transcriptChangedAtRef.current = Date.now();
+  }, [voice.transcript]);
+
+  useEffect(() => {
+    if (mode !== "agent" || !voice.isListening) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const heard = voiceRef.current.transcript.trim().length > 0;
+      const quietFor = now - transcriptChangedAtRef.current;
+      if (heard && quietFor > AGENT_SILENCE_MS) {
+        void finish();
+      } else if (
+        !heard &&
+        followUpRef.current &&
+        now - startedAtRef.current > FOLLOW_UP_WINDOW_MS
+      ) {
+        sessionRef.current += 1;
+        voiceRef.current.cancel();
+        void window.collabute.dictation.discard();
+      } else if (now - startedAtRef.current > AGENT_MAX_MS) {
+        void finish();
+      }
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [mode, voice.isListening]);
 
   // Feed the notch HUD. When the notch draws, this window stays hidden but
   // still runs the mic and transcription.

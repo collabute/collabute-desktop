@@ -38,7 +38,7 @@ import {
 import { SpeechInputService } from "./services/speech-input";
 import {
   DEFAULT_DICTATION_SHORTCUT,
-  normalizeDictationShortcut,
+  migrateDictationShortcutForAgent,
 } from "../shared/dictation-shortcut";
 import { parseDictationHistory } from "../shared/dictation-history";
 import {
@@ -259,6 +259,7 @@ class CollabuteApp {
       this.recordingService
     );
     this.uiPreferences = this.loadUiPreferences();
+    if (this.uiPreferencesNeedSave) this.persistUiPreferences();
     setMainLanguage(this.uiPreferences.language);
     this.dictationHistory = this.loadDictationHistory();
     this.systemDictation = new SystemDictationController({
@@ -293,6 +294,10 @@ class CollabuteApp {
           accessToken: this.authService.getTokens()?.accessToken ?? "",
           transcript,
         }),
+      voiceAgent: {
+        getApiUrl: () => this.storageService.getResolvedApiUrl(),
+        getAccessToken: () => this.authService.getFreshAccessToken(),
+      },
     });
 
     // Global error handlers for main process
@@ -2030,6 +2035,24 @@ class CollabuteApp {
     }
   }
 
+  /** Stored prefs needed a one-time migration; saved after loading. */
+  private uiPreferencesNeedSave = false;
+
+  private migrateDictationShortcut(parsed: Partial<UiPreferences>): {
+    dictationShortcut: UiPreferences["dictationShortcut"];
+    dictationShortcutMigratedForAgent: true;
+  } {
+    const { shortcut, changed } = migrateDictationShortcutForAgent(
+      parsed.dictationShortcut,
+      parsed.dictationShortcutMigratedForAgent === true
+    );
+    if (changed) this.uiPreferencesNeedSave = true;
+    return {
+      dictationShortcut: shortcut,
+      dictationShortcutMigratedForAgent: true,
+    };
+  }
+
   private loadUiPreferences(): UiPreferences {
     const raw = this.storageService.getSecure(CollabuteApp.UI_PREFERENCES_KEY);
     if (!raw) {
@@ -2060,7 +2083,7 @@ class CollabuteApp {
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
-        dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
+        ...this.migrateDictationShortcut(parsed),
         browserAgentEnabled:
           parsed.browserAgentEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.browserAgentEnabled,

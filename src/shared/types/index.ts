@@ -417,10 +417,22 @@ export interface SpeechInputState {
 }
 
 export type DictationOverlayCommand =
-  | { type: "start"; finishHint: string }
+  | {
+      type: "start";
+      finishHint: string;
+      /** "agent": the transcript goes to the voice agent instead of the cursor. */
+      mode?: "dictate" | "agent";
+      /** Listening right after a spoken reply; gives up if nobody speaks. */
+      followUp?: boolean;
+    }
   | { type: "stop" }
   | { type: "cancel" }
-  | { type: "notice"; message: string };
+  | { type: "notice"; message: string }
+  // A spoken reply, streamed as PCM chunks (s16le, mono, 24 kHz).
+  | { type: "speak-start" }
+  | { type: "speak-chunk"; data: Uint8Array }
+  | { type: "speak-end" }
+  | { type: "speak-stop" };
 
 export interface SpeechInputStartResponse {
   success: boolean;
@@ -1541,6 +1553,8 @@ export const IPC_CHANNELS = {
   DICTATION_GET_ALLOWANCE: "dictation:get-allowance",
   DICTATION_GET_FN_USAGE: "dictation:get-fn-usage",
   DICTATION_HUD: "dictation:hud",
+  VOICE_AGENT_SUBMIT: "voice-agent:submit",
+  VOICE_AGENT_SPOKEN: "voice-agent:spoken",
   DICTATION_OPEN_KEYBOARD_SETTINGS: "dictation:open-keyboard-settings",
   DICTATION_ALLOWANCE: "dictation:allowance",
   DICTATION_PAYWALL: "dictation:paywall",
@@ -2331,6 +2345,8 @@ export interface UiPreferences {
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
   dictationShortcut: DictationShortcut;
+  /** Set once the ⌘ double-tap was handed from dictation to the voice agent. */
+  dictationShortcutMigratedForAgent?: boolean;
   // Beta: built-in browser the chat agent can read and fill.
   browserAgentEnabled: boolean;
   /** Interface language. The renderer keeps a copy in localStorage for boot. */
