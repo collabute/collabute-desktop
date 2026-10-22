@@ -3390,13 +3390,12 @@ class CollabuteApp {
     });
 
     // Forward renderer console messages to main process stdout for debugging packaged apps
-    this.mainWindow.webContents.on(
-      "console-message",
-      (_event, level, message, line, sourceId) => {
-        const levelTag = ["VERBOSE", "INFO", "WARN", "ERROR"][level] ?? "LOG";
-        console.log(`[Renderer:${levelTag}] ${message} (${sourceId}:${line})`);
-      }
-    );
+    this.mainWindow.webContents.on("console-message", (event) => {
+      const levelTag = event.level === "warning" ? "WARN" : event.level.toUpperCase();
+      console.log(
+        `[Renderer:${levelTag}] ${event.message} (${event.sourceId}:${event.lineNumber})`
+      );
+    });
 
     if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
       this.mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
