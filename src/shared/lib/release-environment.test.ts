@@ -28,9 +28,9 @@ describe("resolveUserDataSuffix", () => {
       resolveUserDataSuffix({
         isPackaged: false,
         releaseEnvironment: "dev",
-        apiUrl: "https://collabute-gateway-dev.up.railway.app",
+        apiUrl: "https://api-dev.collabute.ai",
       })
-    ).toBe("local-collabute-gateway-dev.up.railway.app");
+    ).toBe("local-api-dev.collabute.ai");
   });
 
   test("separates packaged non-production builds", () => {
@@ -38,9 +38,9 @@ describe("resolveUserDataSuffix", () => {
       resolveUserDataSuffix({
         isPackaged: true,
         releaseEnvironment: "dev",
-        apiUrl: "https://collabute-gateway-dev.up.railway.app",
+        apiUrl: "https://api-dev.collabute.ai",
       })
-    ).toBe("dev-collabute-gateway-dev.up.railway.app");
+    ).toBe("dev-api-dev.collabute.ai");
   });
 });
 
@@ -50,13 +50,13 @@ describe("resolveAppEnvironmentInfo", () => {
       resolveAppEnvironmentInfo({
         releaseEnvironment: "dev",
         productName: "Collabute Dev",
-        apiUrl: "https://collabute-gateway-dev.up.railway.app",
+        apiUrl: "https://api-dev.collabute.ai",
       })
     ).toEqual({
       environment: "dev",
       label: "DEV",
       productName: "Collabute Dev",
-      apiOrigin: "https://collabute-gateway-dev.up.railway.app",
+      apiOrigin: "https://api-dev.collabute.ai",
       isConfigurationConsistent: true,
     });
   });
@@ -94,12 +94,12 @@ describe("resolveAppEnvironmentInfo", () => {
     const devEnvironment = resolveAppEnvironmentInfo({
       releaseEnvironment: "dev",
       productName: "Collabute Dev",
-      apiUrl: "https://collabute-gateway-dev.up.railway.app",
+      apiUrl: "https://api-dev.collabute.ai",
     });
     const productionMismatch = resolveAppEnvironmentInfo({
       releaseEnvironment: "production",
       productName: "Collabute",
-      apiUrl: "https://collabute-gateway-dev.up.railway.app",
+      apiUrl: "https://api-dev.collabute.ai",
     });
 
     expect(shouldShowAppEnvironmentBadge(devEnvironment)).toBe(true);

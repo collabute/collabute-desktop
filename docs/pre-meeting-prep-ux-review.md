@@ -11,7 +11,7 @@ The note itself is well grounded, but the interaction only goes one way. When th
 
 ## What shipped
 
-- Every 5 minutes, a Railway cron job (`CalendarNotificationService.maybeSendBriefing`) picks up events starting within 15 minutes. It builds facts, asks the model for a `report` (a markdown note) or a single `question`, stores the result in `meeting_prep_reports`, then texts the short `imessage` version to the user through iMessage, Slack or Teams.
+- Every 5 minutes, a cron job (`CalendarNotificationService.maybeSendBriefing`, EventBridge Scheduler on AWS) picks up events starting within 15 minutes. It builds facts, asks the model for a `report` (a markdown note) or a single `question`, stores the result in `meeting_prep_reports`, then texts the short `imessage` version to the user through iMessage, Slack or Teams.
 - On desktop, `MeetingNotesColumn` renders `MeetingPrepNote` above the user's own notes.
 - Selecting at least 8 characters of the note shows a floating "Ask agent" button. It quotes the selection into the composer, and replies stream inline in the Notes column through `useMeetingNotesChat`.
 

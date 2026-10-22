@@ -6,8 +6,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
-export COLLABUTE_WS_URL="https://collabute-gateway-dev.up.railway.app"
+export COLLABUTE_API_URL="https://api-dev.collabute.ai"
+export COLLABUTE_WS_URL="https://api-dev.collabute.ai"
 export COLLABUTE_RELEASE_ENV="dev"
 export COLLABUTE_PRODUCT_NAME="Collabute Dev"
 export COLLABUTE_APP_BUNDLE_ID="com.collabute.desktop.dev"
