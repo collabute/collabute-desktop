@@ -3,16 +3,20 @@ import {
   BrowserWindow,
   dialog,
   globalShortcut,
+  ipcMain,
   Notification,
   powerSaveBlocker,
   screen,
+  shell,
   systemPreferences,
 } from "electron";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
+  isHoldToTalkShortcut,
   dictationShortcutsMatch,
   normalizeDictationShortcut,
   parseDictationShortcutUpdate,
@@ -23,6 +27,9 @@ import {
   type DictationHistoryEntry,
 } from "../../../shared/dictation-history";
 import type { DictationAllowance } from "../../../shared/dictation-allowance";
+import type { FnKeyUsage } from "../../../shared/dictation-fn-key";
+import type { DictationHudUpdate } from "../../../shared/types/notch";
+import { notchService } from "../notch/notch-service";
 import type {
   DictationOverlayCommand,
   RecordingState,
@@ -32,6 +39,10 @@ import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
 import { requestMacAccessibility } from "../../lib/request-mac-accessibility";
 import { tMain } from "../../i18n";
 import { createDictationTapDetector } from "./command-double-tap";
+import {
+  createHoldToTalkDetector,
+  HOLD_TO_TALK_START_MS,
+} from "./hold-to-talk";
 import {
   DictationTapPermissionDenied,
   DictationTapUnavailable,
@@ -74,6 +85,13 @@ export class SystemDictationController {
   private trustPoll: NodeJS.Timeout | null = null;
   private unsubscribeRecording: (() => void) | null = null;
   private readonly detector = createDictationTapDetector();
+  private readonly holdDetector = createHoldToTalkDetector();
+  private holdTimer: NodeJS.Timeout | null = null;
+  /** fn came up while the allowance check was still running. */
+  private releasedBeforeOpen = false;
+  /** This session draws in the native notch; the overlay window stays hidden. */
+  private notchMode = false;
+  private noticeTimer: NodeJS.Timeout | null = null;
   private promptedThisLaunch = false;
   private shortcut: DictationShortcut = DEFAULT_DICTATION_SHORTCUT;
   private history: DictationHistoryEntry[] = [];
@@ -99,7 +117,11 @@ export class SystemDictationController {
   destroy(): void {
     if (this.disposed) return;
     this.disposed = true;
+    ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
+    this.clearNoticeTimer();
+    notchService.stop();
     this.clearTrustPoll();
+    this.clearHoldTimer();
     this.clearCombo();
     this.releaseTap();
     this.unsubscribeRecording?.();
@@ -111,6 +133,10 @@ export class SystemDictationController {
   }
 
   private registerIpc(): void {
+    ipcMain.on(IPC_CHANNELS.DICTATION_HUD, (_event, update: DictationHudUpdate) => {
+      this.onHud(update);
+    });
+
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_READY, () => {
       if (this.disposed) return;
       this.rendererReady = true;
@@ -191,6 +217,19 @@ export class SystemDictationController {
     );
 
     ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_FN_USAGE,
+      () => readFnKeyUsage()
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS,
+      async () => {
+        await shell.openExternal(KEYBOARD_SETTINGS_URL);
+        return { success: true };
+      }
+    );
+
+    ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_GET_ALLOWANCE,
       () => {
         return this.options.readAllowance();
@@ -260,7 +299,11 @@ export class SystemDictationController {
         {
           onReady: () => {
             this.clearTrustPoll();
-            console.log(`[Dictation] Listening for a ${modifier} double-tap`);
+            console.log(
+              isHoldToTalkShortcut(this.shortcut)
+                ? `[Dictation] Listening for ${modifier} held down`
+                : `[Dictation] Listening for a ${modifier} double-tap`
+            );
           },
           onCommandFlag: (commandDown) => {
             this.onSample({ commandDown, otherKey: false });
@@ -313,6 +356,10 @@ export class SystemDictationController {
 
   private onSample(sample: { commandDown: boolean; otherKey: boolean }): void {
     if (this.disposed || this.capturing) return;
+    if (isHoldToTalkShortcut(this.shortcut)) {
+      this.onHoldSample(sample);
+      return;
+    }
     const listening = this.session === "open";
     const action = this.detector.push({ ...sample, at: Date.now() }, listening);
     if (action === "stop") {
@@ -320,6 +367,38 @@ export class SystemDictationController {
       return;
     }
     if (action === "start") this.begin();
+  }
+
+  private onHoldSample(sample: {
+    commandDown: boolean;
+    otherKey: boolean;
+  }): void {
+    const action = this.holdDetector.push({ ...sample, at: Date.now() });
+    if (action === "arm") {
+      this.clearHoldTimer();
+      this.holdTimer = setTimeout(() => {
+        this.holdTimer = null;
+        if (this.holdDetector.fire(Date.now())) this.begin();
+      }, HOLD_TO_TALK_START_MS);
+      return;
+    }
+    if (action === "disarm") {
+      this.clearHoldTimer();
+      return;
+    }
+    if (action !== "stop") return;
+    this.clearHoldTimer();
+    if (this.session === "open") {
+      this.publish({ type: "stop" });
+    } else if (this.starting) {
+      this.releasedBeforeOpen = true;
+    }
+  }
+
+  private clearHoldTimer(): void {
+    if (!this.holdTimer) return;
+    clearTimeout(this.holdTimer);
+    this.holdTimer = null;
   }
 
   private toggle(): void {
@@ -339,6 +418,7 @@ export class SystemDictationController {
     }
 
     this.starting = true;
+    this.releasedBeforeOpen = false;
     void this.openIfAllowed().finally(() => {
       this.starting = false;
     });
@@ -347,6 +427,10 @@ export class SystemDictationController {
   private async openIfAllowed(): Promise<void> {
     const allowance = await this.options.readAllowance().catch(() => null);
     if (this.disposed || this.session === "open") return;
+    if (this.releasedBeforeOpen) {
+      this.releasedBeforeOpen = false;
+      return;
+    }
     if (allowance && !allowance.allowed) {
       const reason = allowance.reason ?? "DICTATION_QUOTA_EXCEEDED";
       this.options.requestPaywall(reason);
@@ -371,6 +455,7 @@ export class SystemDictationController {
 
     this.session = "open";
     this.reveal();
+    if (this.notchMode) notchService.setState({ kind: "dictating" });
     this.publish({
       type: "start",
       finishHint: localizedFinishHint(this.shortcut),
@@ -414,6 +499,8 @@ export class SystemDictationController {
   private bindShortcut(): boolean {
     this.clearCombo();
     this.releaseTap();
+    this.clearHoldTimer();
+    this.holdDetector.reset();
     if (this.disposed) return true;
 
     if (this.shortcut.kind === "combo") {
@@ -444,7 +531,42 @@ export class SystemDictationController {
   private showNotice(message: string): void {
     this.session = "idle";
     this.reveal();
+    if (this.notchMode) this.showNotchNotice(message, "info");
     this.publish({ type: "notice", message });
+  }
+
+  /** Live transcript and mic level from the overlay renderer, drawn in the notch. */
+  private onHud(update: DictationHudUpdate): void {
+    if (!this.notchMode || this.disposed) return;
+    if (update.type === "level") {
+      if (this.session === "open") notchService.setLevel(update.value);
+      return;
+    }
+    if (update.type === "error") {
+      this.showNotchNotice(update.message, "error");
+      return;
+    }
+    if (this.session !== "open" || this.noticeTimer) return;
+    notchService.setState(
+      update.phase === "finishing"
+        ? { kind: "finishing", caption: update.caption }
+        : { kind: "dictating", caption: update.caption }
+    );
+  }
+
+  private showNotchNotice(message: string, tone: "info" | "error"): void {
+    this.clearNoticeTimer();
+    notchService.setState({ kind: "notice", title: message, tone });
+    this.noticeTimer = setTimeout(() => {
+      this.noticeTimer = null;
+      if (this.session !== "open") notchService.setState({ kind: "idle" });
+    }, 2_400);
+  }
+
+  private clearNoticeTimer(): void {
+    if (!this.noticeTimer) return;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
   }
 
   private onRecordingState(state: RecordingState): void {
@@ -494,6 +616,14 @@ export class SystemDictationController {
 
   private reveal(): void {
     const overlay = this.ensureWindow();
+    // The overlay renderer still owns the mic and transcription; with the
+    // notch available it just never shows.
+    this.notchMode =
+      process.env.COLLABUTE_NOTCH !== "0" && notchService.isAvailable();
+    if (this.notchMode) {
+      this.clearNoticeTimer();
+      return;
+    }
     placeDictationWindow(overlay);
     if (!overlay.isVisible()) {
       overlay.showInactive();
@@ -501,6 +631,9 @@ export class SystemDictationController {
   }
 
   private hide(): void {
+    if (this.notchMode && !this.noticeTimer) {
+      notchService.setState({ kind: "idle" });
+    }
     if (!this.window || this.window.isDestroyed()) return;
     if (this.languageStale) {
       this.languageStale = false;
@@ -657,7 +790,37 @@ function placeDictationWindow(overlay: BrowserWindow): void {
 
 function localizedFinishHint(shortcut: DictationShortcut): string {
   const key = dictationShortcutParts(shortcut).join(" ");
+  if (isHoldToTalkShortcut(shortcut)) {
+    return tMain("Release {key} to finish", { key });
+  }
   return shortcut.kind === "modifier"
     ? tMain("Tap {key} once to finish", { key })
     : tMain("Press {key} to finish", { key });
+}
+
+const KEYBOARD_SETTINGS_URL =
+  "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
+
+/**
+ * What macOS does when fn (Globe) is pressed on its own. Anything but
+ * "nothing" also fires when fn is released after hold-to-talk.
+ */
+function readFnKeyUsage(): Promise<FnKeyUsage> {
+  return new Promise((resolve) => {
+    execFile(
+      "defaults",
+      ["read", "com.apple.HIToolbox", "AppleFnUsageType"],
+      { timeout: 2_000 },
+      (error, stdout) => {
+        // The key is missing until the user changes the setting once.
+        if (error) return resolve("unknown");
+        const value = Number.parseInt(stdout.trim(), 10);
+        if (value === 0) return resolve("nothing");
+        if (value === 1) return resolve("input-source");
+        if (value === 2) return resolve("emoji");
+        if (value === 3) return resolve("dictation");
+        resolve("unknown");
+      }
+    );
+  });
 }

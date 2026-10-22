@@ -1539,6 +1539,9 @@ export const IPC_CHANNELS = {
   DICTATION_GET_HISTORY: "dictation:get-history",
   DICTATION_HISTORY_CHANGED: "dictation:history-changed",
   DICTATION_GET_ALLOWANCE: "dictation:get-allowance",
+  DICTATION_GET_FN_USAGE: "dictation:get-fn-usage",
+  DICTATION_HUD: "dictation:hud",
+  DICTATION_OPEN_KEYBOARD_SETTINGS: "dictation:open-keyboard-settings",
   DICTATION_ALLOWANCE: "dictation:allowance",
   DICTATION_PAYWALL: "dictation:paywall",
 

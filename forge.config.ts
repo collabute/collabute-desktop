@@ -37,6 +37,7 @@ if (process.platform === "darwin") {
   // older macOS keeps app-icon.icns.
   extraResources.push("./assets/icons/mac/Assets.car");
   extraResources.push("./resources/bin/collabute-audio");
+  extraResources.push("./resources/bin/collabute-notch");
   extraResources.push("./resources/helpers/CollabuteSpeechHelper.app");
   extraResources.push("./node_modules/koffi");
   extraResources.push(

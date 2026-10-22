@@ -8,9 +8,11 @@ import {
   type DictationHistoryEntry,
 } from "@shared/dictation-history";
 import type { DictationAllowance } from "@shared/dictation-allowance";
+import type { FnKeyUsage } from "@shared/dictation-fn-key";
 import {
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
+  isHoldToTalkShortcut,
   isModifierKey,
   modifierFromKey,
   shortcutFromCapture,
@@ -57,6 +59,7 @@ export function DictationSettings() {
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [allowance, setAllowance] = useState<DictationAllowance | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [fnUsage, setFnUsage] = useState<FnKeyUsage>("nothing");
   const copiedTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -85,6 +88,23 @@ export function DictationSettings() {
       unsubscribeAllowance();
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
+    };
+  }, [isMac]);
+
+  // The macOS setting can change while Settings is open, so re-read on focus.
+  useEffect(() => {
+    if (!isMac) return;
+    let active = true;
+    const read = () => {
+      void window.collabute.dictation.getFnKeyUsage().then((usage) => {
+        if (active) setFnUsage(usage);
+      });
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", read);
     };
   }, [isMac]);
 
@@ -172,13 +192,17 @@ export function DictationSettings() {
   }
 
   const keys = dictationShortcutParts(shortcut);
-  // A modifier shortcut is a double-tap, so show the key twice.
-  const shownKeys = shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
+  const holdToTalk = isHoldToTalkShortcut(shortcut);
+  // Other modifier shortcuts are a double-tap, so show the key twice.
+  const shownKeys =
+    shortcut.kind === "modifier" && !holdToTalk ? [...keys, ...keys] : keys;
   const detail = capturing
     ? t("Press a shortcut. Escape cancels.")
-    : shortcut.kind === "modifier"
-      ? t("Double-tap to start talking. Tap once to finish.")
-      : t("Press to start talking. Press again to finish.");
+    : holdToTalk
+      ? t("Hold to talk. Let go to finish.")
+      : shortcut.kind === "modifier"
+        ? t("Double-tap to start talking. Tap once to finish.")
+        : t("Press to start talking. Press again to finish.");
 
   return (
     <div className="space-y-10">
@@ -230,6 +254,20 @@ export function DictationSettings() {
               >
                 {capturing ? t("Cancel") : t("Change")}
               </Button>
+              {!holdToTalk ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={saving || capturing}
+                  onClick={() => {
+                    void save({ kind: "modifier", modifier: "fn" });
+                  }}
+                >
+                  {t("Hold fn")}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -251,6 +289,27 @@ export function DictationSettings() {
             </p>
           ) : null}
         </SettingsRow>
+        {holdToTalk && fnUsage !== "nothing" ? (
+          <SettingsRow
+            title={t("Stop fn from opening other things")}
+            description={t(
+              "macOS also acts when you let go of fn. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”."
+            )}
+            control={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => {
+                  void window.collabute.dictation.openKeyboardSettings();
+                }}
+              >
+                {t("Open Keyboard settings")}
+              </Button>
+            }
+          />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection label={t("Recent")}>

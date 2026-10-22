@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { parseDictationHistory } from "../shared/dictation-history";
 import { parseDictationAllowance } from "../shared/dictation-allowance";
+import type { FnKeyUsage } from "../shared/dictation-fn-key";
+import type { DictationHudUpdate } from "../shared/types/notch";
 import { IPC_CHANNELS } from "../shared/types";
 import type {
   BrowserAPI,
@@ -456,6 +458,11 @@ const collabuteAPI = {
     failed: (message: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
 
+    /** Live state for the notch HUD; fire-and-forget, sent many times a second. */
+    hud: (update: DictationHudUpdate): void => {
+      ipcRenderer.send(IPC_CHANNELS.DICTATION_HUD, update);
+    },
+
     getShortcut: (): Promise<DictationShortcut> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_SHORTCUT),
 
@@ -488,6 +495,12 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_HISTORY_CHANGED, handler);
     },
+
+    getFnKeyUsage: (): Promise<FnKeyUsage> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_FN_USAGE),
+
+    openKeyboardSettings: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS),
 
     getAllowance: (): Promise<DictationAllowance | null> =>
       ipcRenderer

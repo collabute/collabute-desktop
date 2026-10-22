@@ -1,3 +1,5 @@
+import type { FnKeyUsage } from "../dictation-fn-key";
+import type { DictationHudUpdate } from "./notch";
 import type {
   BookingProviderCallbackResult,
   BookingProviderConnectResult,
@@ -329,6 +331,7 @@ export interface CollabuteAPI {
     commit: (text: string) => Promise<{ success: boolean; action: "paste" | "memory" }>;
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
+    hud: (update: DictationHudUpdate) => void;
     getShortcut: () => Promise<DictationShortcut>;
     setShortcut: (shortcut: DictationShortcut) => Promise<{
       success: boolean;
@@ -342,6 +345,8 @@ export interface CollabuteAPI {
       callback: (entries: DictationHistoryEntry[]) => void
     ) => UnsubscribeFn;
     getAllowance: () => Promise<DictationAllowance | null>;
+    getFnKeyUsage: () => Promise<FnKeyUsage>;
+    openKeyboardSettings: () => Promise<{ success: boolean }>;
     onAllowance: (
       callback: (allowance: DictationAllowance) => void
     ) => UnsubscribeFn;
