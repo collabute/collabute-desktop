@@ -73,10 +73,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
           turn: t("How Collabute works with you."),
         },
         icon: SparklesIcon,
-        tabs: [
-          { id: "ai-behavior", label: t("Assistant") },
-          { id: "communication-agent", label: t("Sidekick") },
-        ],
+        tabs: [{ id: "ai-behavior", label: t("Assistant") }],
       },
     ],
   },
