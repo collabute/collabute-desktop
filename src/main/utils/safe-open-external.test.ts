@@ -1,7 +1,11 @@
 import { describe, expect, it, mock } from "bun:test";
 
+// Bun shares module mocks across test files in one run, so every electron
+// mock lists the same exports (artifact-preview imports `session`).
 mock.module("electron", () => ({
   app: { isPackaged: true },
+  BrowserWindow: class {},
+  session: {},
   shell: { openExternal: mock(async () => undefined) },
 }));
 
