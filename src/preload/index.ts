@@ -1162,6 +1162,11 @@ const collabuteAPI = {
     setPreferences: (updates: Partial<UiPreferences>): Promise<UiPreferences> =>
       ipcRenderer.invoke(IPC_CHANNELS.UI_PREFERENCES_SET, updates),
 
+    syncLanguage: (
+      language: UiPreferences["language"]
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UI_LANGUAGE_SYNC, language),
+
     setThemeMode: (mode: ThemeMode): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.UI_THEME_SET, mode),
 

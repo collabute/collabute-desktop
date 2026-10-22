@@ -1,6 +1,7 @@
 import {
   APP_LANGUAGE_INFO,
   buildAgentLanguageHint,
+  isAppLanguage,
   normalizeAppLanguage,
   type AppLanguage,
   type TextDirection,
@@ -98,9 +99,36 @@ export function applyInitialLanguage(): void {
   document.documentElement.dir = currentInfo.dir;
 }
 
+/** Longest a language change waits for the server to save it before reloading. */
+const SERVER_LANGUAGE_SAVE_WAIT_MS = 1500;
+
+/**
+ * Save the language on the server, which writes meeting overviews and titles
+ * in it. Never throws and waits at most a moment; the main process finishes
+ * the request even after this window reloads.
+ */
+async function saveLanguageOnServer(language: AppLanguage): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const save = window.collabute?.ui?.syncLanguage?.(language);
+    if (!save) return;
+    await Promise.race([
+      save.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, SERVER_LANGUAGE_SAVE_WAIT_MS);
+      }),
+    ]);
+  } catch {
+    // Offline or signed out: the next launch saves it.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Persist a new language and reload so every window, string, and layout
- * picks it up. The main process keeps a copy for the tray and notifications.
+ * picks it up. The main process keeps a copy for the tray and notifications,
+ * and the server one for meeting overviews.
  */
 export async function changeAppLanguage(language: AppLanguage): Promise<void> {
   if (language === currentLanguage) return;
@@ -112,12 +140,15 @@ export async function changeAppLanguage(language: AppLanguage): Promise<void> {
   await window.collabute?.ui
     ?.setPreferences?.({ language })
     .catch(() => undefined);
+  await saveLanguageOnServer(language);
   window.location.reload();
 }
 
 /**
  * The renderer's stored language wins. Push it to the main process at boot
- * in case the two drifted (storage cleared, older build wrote prefs).
+ * in case the two drifted (storage cleared, older build wrote prefs), and to
+ * the server so choices made before it stored them count too. Users who never
+ * picked a language are left unsaved, so their organization's default applies.
  */
 export async function syncLanguageWithMain(): Promise<void> {
   try {
@@ -127,5 +158,18 @@ export async function syncLanguageWithMain(): Promise<void> {
     }
   } catch {
     // Main process not ready; the next change will sync it.
+  }
+  if (hasChosenLanguage()) {
+    void saveLanguageOnServer(currentLanguage);
+  }
+}
+
+function hasChosenLanguage(): boolean {
+  try {
+    return isAppLanguage(
+      globalThis.localStorage?.getItem(LANGUAGE_STORAGE_KEY)
+    );
+  } catch {
+    return false;
   }
 }

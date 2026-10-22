@@ -1632,6 +1632,7 @@ export const IPC_CHANNELS = {
   APP_QUIT: "app:quit",
   UI_PREFERENCES_GET: "ui:preferences:get",
   UI_PREFERENCES_SET: "ui:preferences:set",
+  UI_LANGUAGE_SYNC: "ui:language:sync",
   MEETING_CAPTURE_AUTOMATION_GET: "meeting-capture:automation:get",
   MEETING_CAPTURE_AUTOMATION_SET: "meeting-capture:automation:set",
   MEETING_CAPTURE_UPCOMING_GET: "meeting-capture:upcoming:get",

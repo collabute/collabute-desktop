@@ -605,6 +605,10 @@ export interface CollabuteAPI {
   ui: {
     getPreferences: () => Promise<UiPreferences>;
     setPreferences: (updates: Partial<UiPreferences>) => Promise<UiPreferences>;
+    /** Save the app language on the server, which writes meeting overviews in it. */
+    syncLanguage: (
+      language: UiPreferences["language"]
+    ) => Promise<{ success: boolean }>;
     setThemeMode: (mode: ThemeMode) => Promise<{ success: boolean }>;
     dismissRecordingPill: () => Promise<{ success: boolean }>;
     setRecordingPillBounds: (bounds: {

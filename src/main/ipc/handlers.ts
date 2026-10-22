@@ -226,6 +226,7 @@ import { createOAuthState } from "../utils/oauth-state-store";
 import { updaterService } from "../services/updater";
 import {
   DEFAULT_APP_LANGUAGE,
+  isAppLanguage,
   normalizeAppLanguage,
 } from "../../shared/i18n/languages";
 import { posthogLogger } from "../services/posthog-logger";
@@ -912,6 +913,41 @@ export function registerIpcHandlers(
       storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
       options?.onUiPreferencesChanged?.(next);
       return next;
+    }
+  );
+
+  // Meeting overviews and titles are written in the recording user's app
+  // language, so the gateway keeps a copy. Runs here so it finishes even when
+  // the renderer reloads straight after a language change.
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.UI_LANGUAGE_SYNC,
+    async (_, language: unknown): Promise<{ success: boolean }> => {
+      if (!isAppLanguage(language) || !authService.isAuthenticated()) {
+        return { success: false };
+      }
+      if (isOffline()) {
+        warnOffline("UI_LANGUAGE_SYNC");
+        return { success: false };
+      }
+
+      try {
+        const response = await fetchWithAuthRetry(
+          `${storageService.getResolvedApiUrl()}/api/auth/language`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ language }),
+            signal: AbortSignal.timeout(10_000),
+          }
+        );
+        if (!response.ok) {
+          console.warn("[UI] Failed to save app language:", response.status);
+        }
+        return { success: response.ok };
+      } catch (error) {
+        console.warn("[UI] Failed to save app language:", error);
+        return { success: false };
+      }
     }
   );
 
