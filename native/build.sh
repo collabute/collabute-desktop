@@ -56,3 +56,11 @@ EOF
 
 echo "Build complete: $OUTPUT_DIR/collabute-audio"
 echo "Speech helper app prepared: $HELPER_APP_DIR"
+
+echo "Building CollabuteNotch..."
+cd "$SCRIPT_DIR/CollabuteNotch"
+swift build -c release
+NOTCH_BINARY="$(swift build -c release --show-bin-path)/collabute-notch"
+cp "$NOTCH_BINARY" "$OUTPUT_DIR/collabute-notch"
+chmod +x "$OUTPUT_DIR/collabute-notch"
+echo "Build complete: $OUTPUT_DIR/collabute-notch"

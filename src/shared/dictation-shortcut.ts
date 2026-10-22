@@ -1,4 +1,4 @@
-export type DictationModifier = "command" | "control" | "option" | "shift";
+export type DictationModifier = "command" | "control" | "option" | "shift" | "fn";
 
 export type DictationShortcut =
   | { kind: "modifier"; modifier: DictationModifier }
@@ -142,9 +142,15 @@ export function dictationShortcutParts(shortcut: DictationShortcut): string[] {
 
 export function dictationFinishHint(shortcut: DictationShortcut): string {
   const label = dictationShortcutParts(shortcut).join(" ");
+  if (isHoldToTalkShortcut(shortcut)) return `Release ${label} to finish`;
   return shortcut.kind === "modifier"
     ? `Tap ${label} once to finish`
     : `Press ${label} to finish`;
+}
+
+/** fn is held while talking. The other modifiers are double-tapped. */
+export function isHoldToTalkShortcut(shortcut: DictationShortcut): boolean {
+  return shortcut.kind === "modifier" && shortcut.modifier === "fn";
 }
 
 export function dictationShortcutsMatch(
@@ -177,11 +183,13 @@ function isDictationModifier(value: unknown): value is DictationModifier {
     value === "command" ||
     value === "control" ||
     value === "option" ||
-    value === "shift"
+    value === "shift" ||
+    value === "fn"
   );
 }
 
 function modifierGlyph(modifier: DictationModifier): string {
+  if (modifier === "fn") return "fn";
   if (modifier === "control") return "⌃";
   if (modifier === "option") return "⌥";
   if (modifier === "shift") return "⇧";

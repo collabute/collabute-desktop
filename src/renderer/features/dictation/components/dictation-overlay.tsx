@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 import type { DictationOverlayCommand } from "@shared/types";
+import { captionTail } from "@shared/types/notch";
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
 
@@ -131,8 +132,29 @@ export function DictationOverlay() {
     };
   }, []);
 
+  // Feed the notch HUD. When the notch draws, this window stays hidden but
+  // still runs the mic and transcription.
+  const finishingPhase = routing || voice.isFinalizing;
+  useEffect(() => {
+    if (!voice.isListening && !finishingPhase) return;
+    window.collabute.dictation.hud({
+      type: "phase",
+      phase: finishingPhase ? "finishing" : "listening",
+      caption: captionTail(voice.transcript),
+    });
+  }, [voice.transcript, voice.isListening, finishingPhase]);
+
+  useEffect(() => {
+    if (!voice.isListening) return;
+    const latest = voice.levels[voice.levels.length - 1];
+    if (latest != null) {
+      window.collabute.dictation.hud({ type: "level", value: latest });
+    }
+  }, [voice.levels, voice.isListening]);
+
   useEffect(() => {
     if (!voice.error) return;
+    window.collabute.dictation.hud({ type: "error", message: voice.error });
     void window.collabute.dictation.failed(voice.error);
     holdThenLeaveRef.current();
   }, [voice.error]);

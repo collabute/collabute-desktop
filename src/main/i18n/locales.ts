@@ -195,6 +195,10 @@ const main = defineTranslations({
     fa: "برای پایان یک بار {key} را بزنید",
     ar: "انقر {key} مرة للإنهاء",
   },
+  "Release {key} to finish": {
+    fa: "برای پایان {key} را رها کنید",
+    ar: "اترك {key} للإنهاء",
+  },
   "Press {key} to finish": {
     fa: "برای پایان {key} را بزنید",
     ar: "اضغط {key} للإنهاء",

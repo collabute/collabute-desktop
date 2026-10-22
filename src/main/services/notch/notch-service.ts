@@ -1,0 +1,136 @@
+import { app } from "electron";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import type { NotchHudState } from "../../../shared/types/notch";
+
+const BINARY = "collabute-notch";
+const MAX_RESTARTS = 3;
+const RESTART_WINDOW_MS = 60_000;
+const LEVEL_INTERVAL_MS = 1000 / 30;
+
+/**
+ * Runs the native notch HUD (native/CollabuteNotch) and feeds it state as
+ * JSON lines on stdin. The helper only draws; this side owns the state.
+ * If the helper is missing or keeps crashing, isAvailable() turns false and
+ * callers fall back to their Electron overlays.
+ */
+export class NotchService {
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private state: NotchHudState = { kind: "idle" };
+  private restarts: number[] = [];
+  private failed = false;
+  private stopped = false;
+  private lastLevelAt = 0;
+
+  isAvailable(): boolean {
+    return (
+      process.platform === "darwin" &&
+      !this.failed &&
+      !this.stopped &&
+      existsSync(this.binaryPath())
+    );
+  }
+
+  setState(state: NotchHudState): void {
+    this.state = state;
+    if (!this.ensureRunning()) return;
+    this.write({ type: "state", state });
+  }
+
+  /** Mic or playback level, 0–1. Throttled to the notch's 30Hz redraw. */
+  setLevel(value: number): void {
+    const now = Date.now();
+    if (now - this.lastLevelAt < LEVEL_INTERVAL_MS) return;
+    this.lastLevelAt = now;
+    if (!this.child) return;
+    this.write({ type: "level", value: Math.max(0, Math.min(1, value)) });
+  }
+
+  stop(): void {
+    this.stopped = true;
+    const child = this.child;
+    this.child = null;
+    // Closing stdin makes the helper exit on its own.
+    child?.stdin.end();
+    setTimeout(() => child?.kill(), 1_000).unref();
+  }
+
+  private ensureRunning(): boolean {
+    if (this.child) return true;
+    if (!this.isAvailable()) return false;
+
+    const binaryPath = this.binaryPath();
+    const child = spawn(binaryPath, [], { stdio: ["pipe", "pipe", "pipe"] });
+    this.child = child;
+
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      if (line.includes('"ready"')) {
+        console.log("[Notch] ready", line);
+      }
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      console.warn("[Notch]", chunk.toString().trim());
+    });
+    child.stdin.on("error", () => {
+      // The helper exited; the exit handler decides whether to restart.
+    });
+    child.on("exit", (code, signal) => {
+      if (this.child === child) this.child = null;
+      if (this.stopped) return;
+      console.warn(`[Notch] helper exited (code ${code}, signal ${signal})`);
+      this.recordCrash();
+      if (!this.failed && this.state.kind !== "idle") {
+        this.setState(this.state);
+      }
+    });
+    child.on("error", (error) => {
+      console.warn("[Notch] could not start helper", error);
+      if (this.child === child) this.child = null;
+      this.failed = true;
+    });
+    return true;
+  }
+
+  private recordCrash(): void {
+    const now = Date.now();
+    this.restarts = [
+      ...this.restarts.filter((at) => now - at < RESTART_WINDOW_MS),
+      now,
+    ];
+    if (this.restarts.length > MAX_RESTARTS) {
+      console.warn("[Notch] helper keeps crashing; using the classic overlay");
+      this.failed = true;
+    }
+  }
+
+  private write(message: unknown): void {
+    const stdin = this.child?.stdin;
+    if (!stdin || stdin.destroyed) return;
+    stdin.write(`${JSON.stringify(message)}\n`);
+  }
+
+  private binaryPath(): string {
+    if (!app.isPackaged) {
+      return path.join(
+        app.getAppPath(),
+        "native",
+        "CollabuteNotch",
+        ".build",
+        "release",
+        BINARY
+      );
+    }
+    // Forge copies extra resources by basename; electron-builder keeps bin/.
+    const candidates = [
+      path.join(process.resourcesPath, BINARY),
+      path.join(process.resourcesPath, "bin", BINARY),
+    ];
+    return (
+      candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]
+    );
+  }
+}
+
+export const notchService = new NotchService();

@@ -290,6 +290,26 @@ export default defineTranslations({
     fa: "برای شروع صحبت دو بار بزنید. برای پایان یک بار بزنید.",
     ar: "انقر مرتين لبدء الكلام. انقر مرة للإنهاء.",
   },
+  "Hold to talk. Let go to finish.": {
+    fa: "برای صحبت نگه دارید. برای پایان رها کنید.",
+    ar: "اضغط مطولًا للكلام. اترك للإنهاء.",
+  },
+  "Hold fn": {
+    fa: "نگه داشتن fn",
+    ar: "الضغط المطول على fn",
+  },
+  "Stop fn from opening other things": {
+    fa: "جلوگیری از باز شدن چیزهای دیگر با fn",
+    ar: "منع fn من فتح أشياء أخرى",
+  },
+  "macOS also acts when you let go of fn. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”.": {
+    fa: "macOS هم وقتی fn را رها می‌کنید کاری انجام می‌دهد. در تنظیمات Keyboard، گزینهٔ «Press 🌐 key to» را روی «Do Nothing» بگذارید.",
+    ar: "يتصرف macOS أيضًا عند ترك fn. في إعدادات Keyboard، اضبط «Press 🌐 key to» على «Do Nothing».",
+  },
+  "Open Keyboard settings": {
+    fa: "باز کردن تنظیمات Keyboard",
+    ar: "فتح إعدادات Keyboard",
+  },
   "Press to start talking. Press again to finish.": {
     fa: "برای شروع صحبت بزنید. برای پایان دوباره بزنید.",
     ar: "اضغط لبدء الكلام. اضغط مرة أخرى للإنهاء.",
