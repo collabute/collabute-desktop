@@ -1,0 +1,106 @@
+/** Events from POST /api/chat/voice-turn (mirrors meeting-service voice-turn.helpers). */
+export type VoiceTurnEvent =
+  | { type: "conversation"; conversationId: string }
+  | { type: "status"; text: string }
+  | {
+      type: "reply";
+      conversationId: string;
+      spoken: string;
+      title: string;
+      detail: string;
+      text: string;
+      confirmation: { pendingId: string; kind: string } | null;
+    }
+  | { type: "error"; error: string };
+
+/** Screen context sent with a turn. Reference data for the agent, never instructions. */
+export interface VoiceTurnContext {
+  appName?: string;
+  windowTitle?: string;
+  url?: string;
+  selectedText?: string;
+}
+
+/**
+ * Splits buffered SSE text into complete `data:` events and the unfinished
+ * remainder. Comment lines (": keepalive") and malformed JSON are skipped.
+ */
+export function parseSseEvents<T>(buffer: string): {
+  events: T[];
+  rest: string;
+} {
+  const blocks = buffer.split(/\r?\n\r?\n/);
+  const rest = blocks.pop() ?? "";
+  const events: T[] = [];
+  for (const block of blocks) {
+    const data = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!data) continue;
+    try {
+      events.push(JSON.parse(data) as T);
+    } catch {
+      // A malformed event shouldn't end the turn.
+    }
+  }
+  return { events, rest };
+}
+
+const YES = new Set([
+  "yes",
+  "yeah",
+  "yep",
+  "yup",
+  "sure",
+  "ok",
+  "okay",
+  "do it",
+  "go ahead",
+  "send it",
+  "confirm",
+  "yes please",
+  "please do",
+  "go for it",
+  "sounds good",
+  "yes send it",
+  "yeah send it",
+  "yes do it",
+  "yeah do it",
+  "ok do it",
+  "okay do it",
+  "yes go ahead",
+  "yeah go ahead",
+]);
+const NO = new Set([
+  "no",
+  "nope",
+  "nah",
+  "cancel",
+  "stop",
+  "don't",
+  "dont",
+  "no thanks",
+  "never mind",
+  "nevermind",
+  "not now",
+  "hold on",
+  "wait",
+]);
+
+/**
+ * Reads a short spoken answer to "Should I …?". Only a short, clear phrase
+ * counts; anything longer is a new request, never an approval.
+ */
+export function classifyConfirmation(transcript: string): "yes" | "no" | null {
+  const text = transcript
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s']/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text || text.split(" ").length > 4) return null;
+  if (YES.has(text)) return "yes";
+  if (NO.has(text)) return "no";
+  return null;
+}

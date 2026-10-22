@@ -28,8 +28,22 @@ import {
 } from "../../../shared/dictation-history";
 import type { DictationAllowance } from "../../../shared/dictation-allowance";
 import type { FnKeyUsage } from "../../../shared/dictation-fn-key";
-import type { DictationHudUpdate } from "../../../shared/types/notch";
+import type {
+  DictationHudUpdate,
+  NotchHudState,
+} from "../../../shared/types/notch";
 import { notchService } from "../notch/notch-service";
+import {
+  classifyConfirmation,
+  type VoiceTurnContext,
+} from "../../../shared/voice-agent";
+import {
+  confirmPendingAction,
+  runVoiceTurn,
+  streamSpeech,
+  type VoiceAgentAuth,
+} from "../voice/voice-agent-client";
+import { captureVoiceContext } from "../voice/context-snapshot";
 import type {
   DictationOverlayCommand,
   RecordingState,
@@ -70,7 +84,12 @@ interface SystemDictationOptions {
   recordTranscript: (transcript: string) => Promise<DictationAllowance | null>;
   requestPaywall: (reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE") => void;
   routeTranscript: (transcript: string) => Promise<DictationRouteAction>;
+  /** Enables the voice agent (double-tap ⌘). */
+  voiceAgent?: VoiceAgentAuth;
 }
+
+/** A spoken conversation continues if the next request comes within this. */
+const AGENT_CONVERSATION_MS = 2 * 60_000;
 
 export class SystemDictationController {
   private window: BrowserWindow | null = null;
@@ -92,6 +111,17 @@ export class SystemDictationController {
   /** This session draws in the native notch; the overlay window stays hidden. */
   private notchMode = false;
   private noticeTimer: NodeJS.Timeout | null = null;
+  /** What the open session's transcript is for. */
+  private mode: "dictate" | "agent" = "dictate";
+  private stopAgentTap: (() => void) | null = null;
+  private readonly agentDetector = createDictationTapDetector();
+  private agentConversation: { id: string; at: number } | null = null;
+  private pendingConfirmation: { pendingId: string; kind: string; at: number } | null =
+    null;
+  private agentTurn: AbortController | null = null;
+  private agentContext: Promise<VoiceTurnContext> | null = null;
+  private speaking = false;
+  private listenAfterSpeech = false;
   private promptedThisLaunch = false;
   private shortcut: DictationShortcut = DEFAULT_DICTATION_SHORTCUT;
   private history: DictationHistoryEntry[] = [];
@@ -118,6 +148,9 @@ export class SystemDictationController {
     if (this.disposed) return;
     this.disposed = true;
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
+    ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
+    this.agentTurn?.abort();
+    this.releaseAgentTap();
     this.clearNoticeTimer();
     notchService.stop();
     this.clearTrustPoll();
@@ -136,6 +169,23 @@ export class SystemDictationController {
     ipcMain.on(IPC_CHANNELS.DICTATION_HUD, (_event, update: DictationHudUpdate) => {
       this.onHud(update);
     });
+
+    ipcMain.on(IPC_CHANNELS.VOICE_AGENT_SPOKEN, () => {
+      this.onSpoken();
+    });
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.VOICE_AGENT_SUBMIT,
+      (_event, text: unknown) => {
+        if (this.disposed) return { success: false };
+        this.session = "idle";
+        // The notch moves straight on to "Thinking…", so only the window hides.
+        this.hide({ keepNotch: true });
+        const transcript = typeof text === "string" ? text.trim() : "";
+        if (transcript) void this.handleAgentTranscript(transcript);
+        return { success: true };
+      }
+    );
 
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_READY, () => {
       if (this.disposed) return;
@@ -299,6 +349,7 @@ export class SystemDictationController {
         {
           onReady: () => {
             this.clearTrustPoll();
+            this.startAgentTap();
             console.log(
               isHoldToTalkShortcut(this.shortcut)
                 ? `[Dictation] Listening for ${modifier} held down`
@@ -453,6 +504,7 @@ export class SystemDictationController {
       return;
     }
 
+    this.mode = "dictate";
     this.session = "open";
     this.reveal();
     if (this.notchMode) notchService.setState({ kind: "dictating" });
@@ -499,6 +551,7 @@ export class SystemDictationController {
   private bindShortcut(): boolean {
     this.clearCombo();
     this.releaseTap();
+    this.releaseAgentTap();
     this.clearHoldTimer();
     this.holdDetector.reset();
     if (this.disposed) return true;
@@ -513,12 +566,232 @@ export class SystemDictationController {
       if (!registered) return false;
       this.comboAccelerator = this.shortcut.accelerator;
       this.clearTrustPoll();
+      this.startAgentTap();
       console.log(`[Dictation] Listening for ${this.shortcut.accelerator}`);
       return true;
     }
 
     this.tapUnavailable = false;
     this.ensureListening();
+    return true;
+  }
+
+  // ---- Voice agent (double-tap ⌘) ----------------------------------------
+
+  /**
+   * Listens for ⌘ double-taps for the agent. Off when dictation itself uses
+   * ⌘, when not signed in to an API, or until Accessibility is granted.
+   */
+  private startAgentTap(): void {
+    if (this.disposed || this.stopAgentTap || !this.options.voiceAgent) return;
+    if (process.platform !== "darwin") return;
+    if (this.shortcut.kind === "modifier" && this.shortcut.modifier === "command") {
+      console.log("[VoiceAgent] Off: dictation uses the ⌘ double-tap");
+      return;
+    }
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) return;
+    this.stopAgentTap = startMacCommandTap(
+      {
+        onReady: () => console.log("[VoiceAgent] Listening for a ⌘ double-tap"),
+        onCommandFlag: (down) => this.onAgentSample({ commandDown: down, otherKey: false }),
+        onOtherKeyDown: () => this.onAgentSample({ commandDown: true, otherKey: true }),
+        onFailed: (error) => {
+          console.warn("[VoiceAgent] ⌘ listener failed", error);
+          this.releaseAgentTap();
+        },
+      },
+      "command"
+    );
+  }
+
+  private releaseAgentTap(): void {
+    const stop = this.stopAgentTap;
+    this.stopAgentTap = null;
+    stop?.();
+  }
+
+  private onAgentSample(sample: { commandDown: boolean; otherKey: boolean }): void {
+    if (this.disposed || this.capturing) return;
+    const listening = this.session === "open" && this.mode === "agent";
+    const action = this.agentDetector.push({ ...sample, at: Date.now() }, listening);
+    if (action === "stop") {
+      this.publish({ type: "stop" });
+      return;
+    }
+    if (action === "start") this.beginAgent(false);
+  }
+
+  private beginAgent(followUp: boolean): void {
+    if (this.disposed || this.starting) return;
+    if (this.session === "open") return;
+    if (this.options.isMeetingRecordingActive()) {
+      this.showNotice(tMain("The agent pauses while a meeting is recording."));
+      return;
+    }
+    // Barge-in: a new request silences the current reply.
+    this.stopSpeaking();
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+
+    this.mode = "agent";
+    this.session = "open";
+    this.reveal();
+    if (this.notchMode) notchService.setState({ kind: "agentListening" });
+    if (!followUp) this.agentContext = captureVoiceContext();
+    this.publish({
+      type: "start",
+      mode: "agent",
+      followUp,
+      finishHint: tMain("Tap ⌘ to finish"),
+    });
+  }
+
+  private async handleAgentTranscript(transcript: string): Promise<void> {
+    const pending = this.pendingConfirmation;
+    if (pending && Date.now() - pending.at < AGENT_CONVERSATION_MS) {
+      const answer = classifyConfirmation(transcript);
+      if (answer) {
+        await this.answerConfirmation(pending.pendingId, answer === "yes");
+        return;
+      }
+    }
+    await this.runAgentTurn(transcript);
+  }
+
+  private async runAgentTurn(transcript: string): Promise<void> {
+    const auth = this.options.voiceAgent;
+    if (!auth) return;
+    const abort = new AbortController();
+    this.agentTurn = abort;
+    this.setAgentState({ kind: "working", status: tMain("Thinking…") });
+
+    const recent =
+      this.agentConversation &&
+      Date.now() - this.agentConversation.at < AGENT_CONVERSATION_MS
+        ? this.agentConversation.id
+        : undefined;
+    const context = await withTimeout(this.agentContext, 400, {});
+
+    try {
+      for await (const event of runVoiceTurn(
+        auth,
+        { transcript, conversationId: recent, context },
+        abort.signal
+      )) {
+        if (abort.signal.aborted) return;
+        if (event.type === "status") {
+          this.setAgentState({ kind: "working", status: event.text });
+        } else if (event.type === "error") {
+          this.showNotchNotice(event.error, "error");
+          return;
+        } else if (event.type === "reply") {
+          this.agentConversation = { id: event.conversationId, at: Date.now() };
+          this.pendingConfirmation = event.confirmation
+            ? { ...event.confirmation, at: Date.now() }
+            : null;
+          this.setAgentState({
+            kind: "speaking",
+            title: event.title,
+            detail: event.detail,
+          });
+          await this.speak(event.spoken, true);
+          return;
+        }
+      }
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      console.warn("[VoiceAgent] turn failed", error);
+      this.showNotchNotice(tMain("Couldn't reach Collabute. Try again."), "error");
+    } finally {
+      if (this.agentTurn === abort) this.agentTurn = null;
+    }
+  }
+
+  private async answerConfirmation(pendingId: string, yes: boolean): Promise<void> {
+    const auth = this.options.voiceAgent;
+    if (!auth) return;
+    this.pendingConfirmation = null;
+    this.setAgentState({
+      kind: "working",
+      status: yes ? tMain("Doing it…") : tMain("Cancelling…"),
+    });
+    try {
+      await confirmPendingAction(auth, pendingId, yes);
+      this.setAgentState({ kind: "speaking", title: yes ? tMain("Done") : tMain("Cancelled") });
+      await this.speak(yes ? tMain("Done.") : tMain("Okay, I won't."), false);
+    } catch (error) {
+      console.warn("[VoiceAgent] confirmation failed", error);
+      this.showNotchNotice(tMain("That didn't go through. Try again."), "error");
+    }
+  }
+
+  /**
+   * Streams the reply in Sarah's voice to the voice window, which plays it.
+   * When playback ends, onSpoken opens the follow-up window if asked.
+   */
+  private async speak(text: string, listenAfter: boolean): Promise<void> {
+    const auth = this.options.voiceAgent;
+    if (!auth || !this.sendNow({ type: "speak-start" })) {
+      this.idleSoon();
+      return;
+    }
+    this.speaking = true;
+    this.listenAfterSpeech = listenAfter;
+    try {
+      await streamSpeech(
+        auth,
+        text,
+        (chunk) => {
+          if (this.speaking) this.sendNow({ type: "speak-chunk", data: chunk });
+        },
+        this.agentTurn?.signal
+      );
+    } catch (error) {
+      console.warn("[VoiceAgent] speech failed", error);
+      this.speaking = false;
+      this.sendNow({ type: "speak-stop" });
+      this.idleSoon();
+      return;
+    }
+    if (this.speaking) this.sendNow({ type: "speak-end" });
+  }
+
+  private onSpoken(): void {
+    if (!this.speaking || this.disposed) return;
+    this.speaking = false;
+    if (this.listenAfterSpeech && !this.options.isMeetingRecordingActive()) {
+      this.beginAgent(true);
+      return;
+    }
+    this.idleSoon();
+  }
+
+  private stopSpeaking(): void {
+    if (!this.speaking) return;
+    this.speaking = false;
+    this.sendNow({ type: "speak-stop" });
+  }
+
+  private setAgentState(state: NotchHudState): void {
+    if (this.notchMode || notchService.isAvailable()) notchService.setState(state);
+  }
+
+  /** Leaves the last card up briefly, then returns the notch to idle. */
+  private idleSoon(): void {
+    this.clearNoticeTimer();
+    this.noticeTimer = setTimeout(() => {
+      this.noticeTimer = null;
+      if (this.session !== "open" && !this.speaking) {
+        notchService.setState({ kind: "idle" });
+      }
+    }, 3_500);
+  }
+
+  /** Sends straight to the voice window, bypassing the one-slot command queue. */
+  private sendNow(command: DictationOverlayCommand): boolean {
+    const overlay = this.window;
+    if (!this.rendererReady || !overlay || overlay.isDestroyed()) return false;
+    overlay.webContents.send(IPC_CHANNELS.DICTATION_COMMAND, command);
     return true;
   }
 
@@ -539,7 +812,7 @@ export class SystemDictationController {
   private onHud(update: DictationHudUpdate): void {
     if (!this.notchMode || this.disposed) return;
     if (update.type === "level") {
-      if (this.session === "open") notchService.setLevel(update.value);
+      if (this.session === "open" || this.speaking) notchService.setLevel(update.value);
       return;
     }
     if (update.type === "error") {
@@ -547,6 +820,14 @@ export class SystemDictationController {
       return;
     }
     if (this.session !== "open" || this.noticeTimer) return;
+    if (this.mode === "agent") {
+      notchService.setState(
+        update.phase === "finishing"
+          ? { kind: "working", status: tMain("Thinking…") }
+          : { kind: "agentListening", transcript: update.caption }
+      );
+      return;
+    }
     notchService.setState(
       update.phase === "finishing"
         ? { kind: "finishing", caption: update.caption }
@@ -630,8 +911,8 @@ export class SystemDictationController {
     }
   }
 
-  private hide(): void {
-    if (this.notchMode && !this.noticeTimer) {
+  private hide(options: { keepNotch?: boolean } = {}): void {
+    if (this.notchMode && !this.noticeTimer && !options.keepNotch) {
       notchService.setState({ kind: "idle" });
     }
     if (!this.window || this.window.isDestroyed()) return;
@@ -823,4 +1104,16 @@ function readFnKeyUsage(): Promise<FnKeyUsage> {
       }
     );
   });
+}
+
+function withTimeout<T>(
+  promise: Promise<T> | null,
+  ms: number,
+  fallback: T
+): Promise<T> {
+  if (!promise) return Promise.resolve(fallback);
+  return Promise.race([
+    promise.catch(() => fallback),
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
 }

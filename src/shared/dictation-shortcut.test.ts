@@ -3,6 +3,7 @@ import {
   DEFAULT_DICTATION_SHORTCUT,
   dictationFinishHint,
   dictationShortcutParts,
+  migrateDictationShortcutForAgent,
   normalizeDictationShortcut,
   shortcutFromCapture,
 } from "./dictation-shortcut";
@@ -17,7 +18,7 @@ describe("dictation shortcut", () => {
         altKey: false,
         shiftKey: false,
       })
-    ).toEqual({ shortcut: DEFAULT_DICTATION_SHORTCUT });
+    ).toEqual({ shortcut: { kind: "modifier", modifier: "command" } });
   });
 
   it("accepts a combination", () => {
@@ -58,10 +59,13 @@ describe("dictation shortcut", () => {
   });
 
   it("describes how to finish", () => {
-    expect(dictationShortcutParts(DEFAULT_DICTATION_SHORTCUT)).toEqual(["⌘"]);
+    expect(dictationShortcutParts(DEFAULT_DICTATION_SHORTCUT)).toEqual(["fn"]);
     expect(dictationFinishHint(DEFAULT_DICTATION_SHORTCUT)).toBe(
-      "Tap ⌘ once to finish"
+      "Release fn to finish"
     );
+    expect(
+      dictationFinishHint({ kind: "modifier", modifier: "command" })
+    ).toBe("Tap ⌘ once to finish");
     expect(
       dictationFinishHint({ kind: "combo", accelerator: "Control+Space" })
     ).toBe("Press ⌃ Space to finish");
@@ -74,5 +78,33 @@ describe("dictation shortcut", () => {
     expect(
       normalizeDictationShortcut({ kind: "modifier", modifier: "control" })
     ).toEqual({ kind: "modifier", modifier: "control" });
+  });
+
+  it("moves a stored ⌘ shortcut to fn once, for the voice agent", () => {
+    expect(
+      migrateDictationShortcutForAgent(
+        { kind: "modifier", modifier: "command" },
+        false
+      )
+    ).toEqual({ shortcut: DEFAULT_DICTATION_SHORTCUT, changed: true });
+    // After the one-time move, a ⌘ choice is the user's and stays.
+    expect(
+      migrateDictationShortcutForAgent(
+        { kind: "modifier", modifier: "command" },
+        true
+      )
+    ).toEqual({
+      shortcut: { kind: "modifier", modifier: "command" },
+      changed: false,
+    });
+    expect(
+      migrateDictationShortcutForAgent(
+        { kind: "combo", accelerator: "Control+Space" },
+        false
+      )
+    ).toEqual({
+      shortcut: { kind: "combo", accelerator: "Control+Space" },
+      changed: true,
+    });
   });
 });

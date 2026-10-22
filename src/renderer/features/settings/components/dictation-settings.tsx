@@ -289,6 +289,30 @@ export function DictationSettings() {
             </p>
           ) : null}
         </SettingsRow>
+        <SettingsRow
+          title={t("Talk to Collabute")}
+          description={
+            shortcut.kind === "modifier" && shortcut.modifier === "command"
+              ? t(
+                  "Off while dictation uses ⌘. Switch dictation to Hold fn to use a ⌘ double-tap for the agent."
+                )
+              : t(
+                  "Double-tap ⌘ and say what you need. Collabute does it and answers out loud."
+                )
+          }
+          control={
+            <div dir="ltr" className="flex gap-1.5" aria-hidden="true">
+              {["⌘", "⌘"].map((key, index) => (
+                <kbd
+                  key={`agent-${index}`}
+                  className="grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-small text-foreground"
+                >
+                  {key}
+                </kbd>
+              ))}
+            </div>
+          }
+        />
         {holdToTalk && fnUsage !== "nothing" ? (
           <SettingsRow
             title={t("Stop fn from opening other things")}

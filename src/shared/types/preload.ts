@@ -332,6 +332,8 @@ export interface CollabuteAPI {
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
+    submitAgent: (text: string) => Promise<{ success: boolean }>;
+    agentSpoken: () => void;
     getShortcut: () => Promise<DictationShortcut>;
     setShortcut: (shortcut: DictationShortcut) => Promise<{
       success: boolean;

@@ -195,6 +195,50 @@ const main = defineTranslations({
     fa: "برای پایان یک بار {key} را بزنید",
     ar: "انقر {key} مرة للإنهاء",
   },
+  "The agent pauses while a meeting is recording.": {
+    fa: "دستیار در زمان ضبط جلسه متوقف می‌شود.",
+    ar: "يتوقف المساعد أثناء تسجيل اجتماع.",
+  },
+  "Tap ⌘ to finish": {
+    fa: "برای پایان ⌘ را بزنید",
+    ar: "انقر ⌘ للإنهاء",
+  },
+  "Thinking…": {
+    fa: "در حال فکر کردن…",
+    ar: "جارٍ التفكير…",
+  },
+  "Couldn't reach Collabute. Try again.": {
+    fa: "به Collabute دسترسی نشد. دوباره امتحان کنید.",
+    ar: "تعذّر الوصول إلى Collabute. حاول مرة أخرى.",
+  },
+  "Doing it…": {
+    fa: "در حال انجام…",
+    ar: "جارٍ التنفيذ…",
+  },
+  "Cancelling…": {
+    fa: "در حال لغو…",
+    ar: "جارٍ الإلغاء…",
+  },
+  Done: {
+    fa: "انجام شد",
+    ar: "تم",
+  },
+  Cancelled: {
+    fa: "لغو شد",
+    ar: "أُلغي",
+  },
+  "Done.": {
+    fa: "انجام شد.",
+    ar: "تم.",
+  },
+  "Okay, I won't.": {
+    fa: "باشه، انجامش نمی‌دهم.",
+    ar: "حسنًا، لن أفعل.",
+  },
+  "That didn't go through. Try again.": {
+    fa: "انجام نشد. دوباره امتحان کنید.",
+    ar: "لم يتم ذلك. حاول مرة أخرى.",
+  },
   "Release {key} to finish": {
     fa: "برای پایان {key} را رها کنید",
     ar: "اترك {key} للإنهاء",

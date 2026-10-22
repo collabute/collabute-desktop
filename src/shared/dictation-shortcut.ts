@@ -4,9 +4,10 @@ export type DictationShortcut =
   | { kind: "modifier"; modifier: DictationModifier }
   | { kind: "combo"; accelerator: string };
 
+/** Hold fn to dictate; a ⌘ double-tap is the voice agent. */
 export const DEFAULT_DICTATION_SHORTCUT: DictationShortcut = {
   kind: "modifier",
-  modifier: "command",
+  modifier: "fn",
 };
 
 const MODIFIER_ORDER = ["Command", "Control", "Alt", "Shift"] as const;
@@ -146,6 +147,24 @@ export function dictationFinishHint(shortcut: DictationShortcut): string {
   return shortcut.kind === "modifier"
     ? `Tap ${label} once to finish`
     : `Press ${label} to finish`;
+}
+
+/**
+ * One-time move for the voice agent: dictation used to default to a ⌘
+ * double-tap, which is now the agent's gesture. A stored ⌘ shortcut becomes
+ * fn the first time; after that, whatever the user picks stays.
+ * `changed` means the preference should be saved (shortcut or marker).
+ */
+export function migrateDictationShortcutForAgent(
+  stored: unknown,
+  alreadyMigrated: boolean
+): { shortcut: DictationShortcut; changed: boolean } {
+  const shortcut = normalizeDictationShortcut(stored);
+  if (alreadyMigrated) return { shortcut, changed: false };
+  if (shortcut.kind === "modifier" && shortcut.modifier === "command") {
+    return { shortcut: DEFAULT_DICTATION_SHORTCUT, changed: true };
+  }
+  return { shortcut, changed: true };
 }
 
 /** fn is held while talking. The other modifiers are double-tapped. */
