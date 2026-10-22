@@ -3,7 +3,7 @@
   "mcp": {
     "collabute": {
       "type": "remote",
-      "url": "https://collabute-gateway-dev.up.railway.app/api/mcp"
+      "url": "https://api-dev.collabute.ai/api/mcp"
     }
   }
 }

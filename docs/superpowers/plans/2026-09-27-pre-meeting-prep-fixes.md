@@ -68,7 +68,7 @@ Desktop only.
 
 ## Fix 1 — answer the question
 
-### Schema (gateway only; Railway applies it on deploy)
+### Schema (gateway only; applied when the gateway starts)
 
 - `meeting_prep_reports` gets four nullable columns:
   - `answer text`

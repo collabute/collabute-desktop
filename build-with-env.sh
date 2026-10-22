@@ -422,8 +422,8 @@ echo "Building Collabute Desktop for ${ENVIRONMENT} on ${TARGET_PLATFORM}"
 
 case "$ENVIRONMENT" in
   dev)
-    export COLLABUTE_API_URL="https://collabute-gateway-dev.up.railway.app"
-    export COLLABUTE_WS_URL="https://collabute-gateway-dev.up.railway.app"
+    export COLLABUTE_API_URL="https://api-dev.collabute.ai"
+    export COLLABUTE_WS_URL="https://api-dev.collabute.ai"
     export COLLABUTE_RELEASE_ENV="dev"
     BUILD_SUFFIX="Dev"
     export COLLABUTE_PRODUCT_NAME="Collabute Dev"
@@ -432,12 +432,6 @@ case "$ENVIRONMENT" in
     export COLLABUTE_SPEECH_HELPER_BUNDLE_ID="com.collabute.desktop.dev.speech-helper"
     export COLLABUTE_UPDATER_CACHE_DIR="Collabute-Dev-updater"
     export COLLABUTE_AUTH_CLIENT="desktop-dev"
-    ;;
-  uat)
-    export COLLABUTE_API_URL="https://collabute-gateway-uat.up.railway.app"
-    export COLLABUTE_WS_URL="https://collabute-gateway-uat.up.railway.app"
-    export COLLABUTE_RELEASE_ENV="uat"
-    BUILD_SUFFIX="UAT"
     ;;
   production)
     export COLLABUTE_API_URL="https://api.collabute.ai"
@@ -453,7 +447,7 @@ case "$ENVIRONMENT" in
     ;;
   *)
     echo "Invalid environment: $ENVIRONMENT" >&2
-    echo "Valid options: dev, uat, production, local" >&2
+    echo "Valid options: dev, production, local" >&2
     exit 1
     ;;
 esac
