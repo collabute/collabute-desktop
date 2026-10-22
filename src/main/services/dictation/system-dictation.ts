@@ -709,10 +709,10 @@ export class SystemDictationController {
     });
     overlay.webContents.setBackgroundThrottling(false);
     overlay.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    overlay.webContents.on("console-message", (_event, level, message) => {
-      if (level < 2) return;
-      const levelTag = ["VERBOSE", "INFO", "WARN", "ERROR"][level] ?? "LOG";
-      console.log(`[Dictation:${levelTag}] ${message}`);
+    overlay.webContents.on("console-message", (event) => {
+      if (event.level !== "warning" && event.level !== "error") return;
+      const levelTag = event.level === "warning" ? "WARN" : "ERROR";
+      console.log(`[Dictation:${levelTag}] ${event.message}`);
     });
     overlay.on("closed", () => {
       if (this.window === overlay) {

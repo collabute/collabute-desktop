@@ -575,12 +575,10 @@ export class WindowsAudioBridge extends EventEmitter<WindowsAudioBridgeEvents> {
     }
 
     const handleConsoleMessage = (
-      _event: Electron.Event,
-      _level: number,
-      message: string
+      event: Electron.Event<Electron.WebContentsConsoleMessageEventParams>
     ) => {
       try {
-        const payload = JSON.parse(message) as LogMessage;
+        const payload = JSON.parse(event.message) as LogMessage;
         if (payload.type === "log") {
           this.emit("log", payload);
         }
