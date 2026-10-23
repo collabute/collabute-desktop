@@ -124,3 +124,35 @@ export function classifyConfirmation(transcript: string): "yes" | "no" | null {
   if (NO.has(text)) return "no";
   return null;
 }
+
+/** Sounds that carry no request on their own. */
+const FILLERS = new Set(["uh", "um", "umm", "er", "erm", "hmm", "mm", "mhm", "ah", "oh"]);
+/** One-word turns that still mean something without a question pending. */
+const ONE_WORD_REQUESTS = new Set(["hi", "hello", "hey", "help", "flow"]);
+
+/**
+ * A turn with nothing to act on: a filler, a stray word the mic caught
+ * ("are", "Ja"), or a lone "okay" after an answer. Only counts when nothing
+ * waits on a yes or no; then a one-word answer matters.
+ */
+export function isStrayTurn(transcript: string): boolean {
+  const words = (transcript.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []).filter(
+    (word) => !FILLERS.has(word)
+  );
+  if (words.length === 0) return true;
+  return words.length === 1 && !ONE_WORD_REQUESTS.has(words[0]);
+}
+
+/** Names the speech model keeps getting wrong ("Flo", "Colibute"). */
+const NAME_FIXES: Array<[RegExp, string]> = [
+  [/\bflo\b(?!-)/gi, "Flow"],
+  [/\bcoll?[aeiou]?[bp]+[aeiou]?(?:ute|uit|yute|ut)\b/gi, "Collabute"],
+  [/\bcollab ute\b/gi, "Collabute"],
+];
+
+export function fixSpokenNames(transcript: string): string {
+  return NAME_FIXES.reduce(
+    (text, [pattern, name]) => text.replace(pattern, name),
+    transcript
+  );
+}
