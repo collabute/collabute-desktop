@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
-import { createFetchWithAuthRetry } from "./fetch-with-auth-retry";
+import { chooseApiFetch, createFetchWithAuthRetry } from "./fetch-with-auth-retry";
 import type { AuthService } from "../services/auth";
 
 const originalFetch = globalThis.fetch;
@@ -107,5 +107,19 @@ describe("createFetchWithAuthRetry", () => {
       "Not authenticated"
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("chooseApiFetch", () => {
+  const pooled = mock(async () => new Response("pooled"));
+
+  it("uses the pooled fetch for calls without a body or with a string body", () => {
+    expect(chooseApiFetch(pooled, undefined)).toBe(pooled);
+    expect(chooseApiFetch(pooled, { method: "POST", body: "{}" })).toBe(pooled);
+  });
+
+  it("keeps Node's fetch for streams and forms, or when nothing is pooled", () => {
+    expect(chooseApiFetch(pooled, { method: "POST", body: new FormData() })).not.toBe(pooled);
+    expect(chooseApiFetch(null, undefined)).not.toBe(pooled);
   });
 });

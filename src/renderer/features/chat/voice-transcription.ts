@@ -33,3 +33,27 @@ export interface VoiceTranscriptionTokenResponse {
 export function prefetchVoiceTranscriptionSdk(): void {
   void Promise.all([import("@ai-sdk/gateway"), import("ai")]);
 }
+
+/** Appends what a reconnected stream heard to what the dropped one heard. */
+export function joinTranscript(before: string, after: string): string {
+  return [before.trim(), after.trim()].filter(Boolean).join(" ");
+}
+
+/**
+ * A stream error worth reconnecting for: the provider dropped the stream.
+ * Not when signed out, out of quota or rate limited; a new stream would fail
+ * the same way.
+ */
+export function isRecoverableStreamError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === "AbortError")
+    return false;
+  const message =
+    error instanceof Error
+      ? `${error.name} ${error.message}`
+      : typeof error === "string"
+        ? error
+        : JSON.stringify(error ?? "");
+  return !/AUTHENTICATION|UNAUTHORIZED|FORBIDDEN|RATE_LIMIT|QUOTA|401|403|429/i.test(
+    message
+  );
+}

@@ -50,11 +50,13 @@ import {
 import { captureVoiceContext } from "../voice/context-snapshot";
 import { SpeechQueue } from "../voice/speech-queue";
 import { AckVoice } from "../voice/ack-voice";
+import { ACK_LINES, ackTopic, allAckLines } from "../voice/ack-phrases";
 import { parseJobAction, type JobAction } from "../voice/agent-jobs-service";
 import type {
   DictationOverlayCommand,
   RecordingState,
   VoiceConnectResult,
+  VoiceRepliesMode,
 } from "../../../shared/types";
 import { IPC_CHANNELS } from "../../../shared/types";
 import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
@@ -98,6 +100,10 @@ interface SystemDictationOptions {
   openIntegrationSettings?: () => void;
   /** A background job was approved, denied, stopped or opened from the notch. */
   onJobAction?: (action: JobAction, jobId: string) => void;
+  /** When replies are spoken; notch only otherwise. */
+  voiceReplies?: () => VoiceRepliesMode;
+  /** Headphones or AirPods are the current output; null when unknown. */
+  headphonesConnected?: () => boolean | null;
 }
 
 /** A spoken conversation continues if the next request comes within this. */
@@ -158,6 +164,10 @@ export class SystemDictationController {
         at: number;
       })
     | null = null;
+  /** A listen opened over Sarah's reply; the notch keeps her card meanwhile. */
+  private overSpeech = false;
+  /** The last reply's notch card, shown on its own when replies aren't spoken. */
+  private replyState: NotchHudState | null = null;
   /** A background job asked a yes/no question that hasn't been answered. */
   private pendingJobDecision: { jobId: string; at: number } | null = null;
   /** The reply card with buttons, kept up while it waits on a decision. */
@@ -222,6 +232,7 @@ export class SystemDictationController {
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT);
+    ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_BARGE_IN);
     this.unsubscribeNotchActions?.();
     this.unsubscribeNotchActions = null;
     this.speech?.stop();
@@ -252,6 +263,10 @@ export class SystemDictationController {
 
     ipcMain.on(IPC_CHANNELS.VOICE_AGENT_SPOKEN, () => {
       this.speech?.played();
+    });
+
+    ipcMain.on(IPC_CHANNELS.VOICE_AGENT_BARGE_IN, () => {
+      this.onBargeIn();
     });
 
     ipcMain.on(
@@ -727,6 +742,15 @@ export class SystemDictationController {
     otherKey: boolean;
   }): void {
     if (this.disposed || this.capturing) return;
+    // While Sarah talks over an open listen, ⌘⌘ cuts her off and listens.
+    if (this.overSpeech) {
+      const tap = this.agentDetector.push({ ...sample, at: Date.now() }, false);
+      if (tap === "start") {
+        this.sendNow({ type: "speak-stop" });
+        this.onBargeIn();
+      }
+      return;
+    }
     const listening = this.session === "open" && this.mode === "agent";
     const action = this.agentDetector.push(
       { ...sample, at: Date.now() },
@@ -808,7 +832,9 @@ export class SystemDictationController {
 
     let replied = false;
     const waiting = () => !replied && this.agentTurn === abort;
-    if (options.acknowledge !== false) this.scheduleAck(waiting);
+    if (options.acknowledge !== false && this.speaksReplies()) {
+      this.scheduleAck(waiting, transcript);
+    }
 
     const recent =
       this.agentConversation &&
@@ -828,7 +854,7 @@ export class SystemDictationController {
           this.setAgentState({ kind: "working", status: event.text });
         } else if (event.type === "say") {
           // One progress line at a time, and only while the answer is still out.
-          const speech = this.speechQueue();
+          const speech = this.speaksReplies() ? this.speechQueue() : null;
           if (waiting() && speech && !speech.has("progress")) {
             speech.say("progress", { text: event.text });
           }
@@ -856,6 +882,7 @@ export class SystemDictationController {
               : null;
           const state = replyCard(event);
           this.card = state.actions?.length ? { state, at: now } : null;
+          this.replyState = state;
           this.setAgentState(state);
           this.say(event.spoken, "listen");
           return;
@@ -988,6 +1015,18 @@ export class SystemDictationController {
     });
   }
 
+  /** Stop: whatever the agent is doing or saying ends now. */
+  private stopAgent(): void {
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+    this.overSpeech = false;
+    this.clearAckTimer();
+    this.closeListening();
+    this.pendingConnect = null;
+    this.card = null;
+    notchService.setState({ kind: "idle" });
+  }
+
   /** A click on a notch card button. */
   private onNotchAction(id: string): void {
     if (this.disposed) return;
@@ -1006,6 +1045,10 @@ export class SystemDictationController {
       if (!pending) return;
       this.closeListening();
       void this.answerConfirmation(pending.pendingId, id === "confirm");
+      return;
+    }
+    if (id === "stop") {
+      this.stopAgent();
       return;
     }
     if (id === "connect") {
@@ -1061,6 +1104,7 @@ export class SystemDictationController {
     title: string;
     detail?: string;
     decisionJobId?: string;
+    openJobId?: string;
   }): boolean {
     if (this.disposed || !this.options.voiceAgent || this.isVoiceBusy()) return false;
     if (this.options.isMeetingRecordingActive()) return false;
@@ -1068,10 +1112,11 @@ export class SystemDictationController {
     this.pendingJobDecision = input.decisionJobId
       ? { jobId: input.decisionJobId, at: Date.now() }
       : null;
-    this.card = state.actions?.length ? { state, at: Date.now() } : null;
+    // Only a question waits on a decision; a result just stays up a while.
+    this.card = input.decisionJobId ? { state, at: Date.now() } : null;
     this.clearNoticeTimer();
     notchService.setState(state);
-    this.say(input.text, input.decisionJobId ? "listen" : "idle");
+    this.say(input.text, input.decisionJobId ? "listen" : "hold");
     return true;
   }
 
@@ -1132,12 +1177,16 @@ export class SystemDictationController {
    * and later one "still working" line if nothing else has been said: the
    * agent can take several seconds before its first tool step.
    */
-  private scheduleAck(stillWaiting: () => boolean): void {
+  private scheduleAck(stillWaiting: () => boolean, transcript: string): void {
     this.clearAckTimer();
+    // A line about what was asked ("Let me check your calendar."), not a
+    // stock "On it".
+    const topic = ackTopic(transcript);
+    const lines = topic === "general" ? generalAckPhrases() : ACK_LINES[topic];
     this.ackTimer = setTimeout(() => {
       this.ackTimer = null;
       if (!stillWaiting()) return;
-      const pcm = this.ackVoice()?.pick();
+      const pcm = this.ackVoice()?.pick(lines);
       if (pcm) this.speechQueue()?.say("ack", { pcm });
     }, ACK_DELAY_MS);
     this.stillWorkingTimer = setTimeout(() => {
@@ -1162,22 +1211,95 @@ export class SystemDictationController {
    * "listen" opens the follow-up window, "idle" lets the notch rest, "none"
    * leaves the notch to whoever comes next.
    */
-  private say(text: string, then: "listen" | "idle" | "none"): void {
-    const speech = this.speechQueue();
+  private say(text: string, then: SayThen): void {
     const after = () => {
       if (this.disposed || then === "none") return;
       if (then === "listen" && !this.options.isMeetingRecordingActive()) {
         this.beginAgent(true);
         return;
       }
-      this.idleSoon();
+      this.idleSoon(then === "hold" ? RESULT_HOLD_MS : undefined);
     };
+    const speech = this.speaksReplies() ? this.speechQueue() : null;
     if (!speech) {
-      after();
+      this.showWithoutVoice(text, then);
       return;
     }
     speech.dropPending(["ack", "progress"]);
-    speech.say("reply", { text }, after);
+    if (then !== "listen") {
+      speech.say("reply", { text }, after);
+      return;
+    }
+    // Listen while she talks, so the user can cut in like with a person.
+    speech.say(
+      "reply",
+      { text },
+      () => {
+        if (this.disposed) return;
+        // The listen opened over her reply goes on as the follow-up window.
+        if (this.overSpeech) {
+          this.overSpeech = false;
+          return;
+        }
+        if (this.session !== "open") after();
+      },
+      () => this.listenOverSpeech(text)
+    );
+  }
+
+  /**
+   * Replies without Sarah's voice (voice replies off, or headphones-only
+   * with none connected): the card stays up long enough to read, and the
+   * agent still listens for a follow-up.
+   */
+  private showWithoutVoice(text: string, then: SayThen): void {
+    if (this.disposed || then === "none") return;
+    const card = this.replyState;
+    if (then === "listen" && card && !this.options.isMeetingRecordingActive()) {
+      this.card ??= { state: card, at: Date.now() };
+      this.beginAgent(true);
+      return;
+    }
+    this.idleSoon(Math.max(readingTimeMs(text), then === "hold" ? RESULT_HOLD_MS : 0));
+  }
+
+  /**
+   * Opens the follow-up listen as Sarah starts a reply. The notch keeps her
+   * card until the user actually speaks.
+   */
+  private listenOverSpeech(spokenText: string): void {
+    if (this.disposed || this.session === "open") return;
+    if (this.options.isMeetingRecordingActive()) return;
+    this.mode = "agent";
+    this.session = "open";
+    this.overSpeech = true;
+    this.reveal();
+    this.publish({
+      type: "start",
+      mode: "agent",
+      followUp: true,
+      overSpeech: true,
+      spokenText,
+      finishHint: tMain("Tap ⌘ to finish"),
+    });
+  }
+
+  /** The user talked over Sarah (or double-tapped ⌘): she stops, the agent listens. */
+  private onBargeIn(): void {
+    if (this.disposed) return;
+    this.overSpeech = false;
+    this.speech?.stop();
+    this.clearAckTimer();
+    this.clearNoticeTimer();
+    if (this.notchMode) notchService.setState({ kind: "agentListening" });
+  }
+
+  /** Whether replies are spoken right now, per the user's setting. */
+  private speaksReplies(): boolean {
+    const mode = this.options.voiceReplies?.() ?? "always";
+    if (mode === "off") return false;
+    if (mode === "headphones") return this.options.headphonesConnected?.() === true;
+    return true;
   }
 
   private speechQueue(): SpeechQueue | null {
@@ -1228,19 +1350,18 @@ export class SystemDictationController {
   }
 
   private setAgentState(state: NotchHudState): void {
-    if (this.notchMode || notchService.isAvailable())
-      notchService.setState(state);
+    if (this.notchMode || notchService.isAvailable()) notchService.setState(withStop(state));
   }
 
   /** Leaves the last card up briefly, then returns the notch to idle. */
-  private idleSoon(): void {
+  private idleSoon(delayMs = 3_500): void {
     this.clearNoticeTimer();
     this.noticeTimer = setTimeout(() => {
       this.noticeTimer = null;
       if (this.session !== "open" && !this.speech?.busy) {
         notchService.setState({ kind: "idle" });
       }
-    }, 3_500);
+    }, delayMs);
   }
 
   /** Sends straight to the voice window, bypassing the one-slot command queue. */
@@ -1278,6 +1399,8 @@ export class SystemDictationController {
     }
     if (this.session !== "open" || this.noticeTimer) return;
     if (this.mode === "agent") {
+      // Sarah is still talking and the user hasn't cut in: keep her card.
+      if (this.overSpeech && !update.caption && update.phase !== "finishing") return;
       const card = update.caption ? null : this.decisionCard();
       notchService.setState(
         update.phase === "finishing"
@@ -1578,15 +1701,14 @@ function withTimeout<T>(
   ]);
 }
 
-/** Quick acknowledgements, cached in Sarah's voice per app language. */
+/** Acknowledgements when the request fits no topic, in the app language. */
+function generalAckPhrases(): string[] {
+  return [tMain("Sure, one sec."), tMain("One moment."), tMain("Let me see.")];
+}
+
+/** Every acknowledgement to cache in Sarah's voice: topic lines, then general. */
 function ackPhrases(): string[] {
-  return [
-    tMain("On it."),
-    tMain("Sure, one sec."),
-    tMain("Got it."),
-    tMain("One moment."),
-    tMain("Okay, on it."),
-  ];
+  return allAckLines(generalAckPhrases());
 }
 
 /** One line for a long wait, before the agent's first progress line. */
@@ -1642,11 +1764,15 @@ function jobCard(input: {
   title: string;
   detail?: string;
   decisionJobId?: string;
+  openJobId?: string;
 }): Extract<NotchHudState, { kind: "speaking" }> {
   return {
     kind: "speaking",
     title: input.title,
     ...(input.detail ? { detail: input.detail } : {}),
+    ...(input.openJobId && !input.decisionJobId
+      ? { actions: [{ id: `open:${input.openJobId}`, label: tMain("Open"), style: "primary" as const }] }
+      : {}),
     ...(input.decisionJobId
       ? {
           actions: [
@@ -1656,4 +1782,28 @@ function jobCard(input: {
         }
       : {}),
   };
+}
+
+type SayThen = "listen" | "idle" | "hold" | "none";
+
+/** A finished job's result stays on the notch this long, to read or open. */
+const RESULT_HOLD_MS = 15_000;
+
+/**
+ * Adds Stop to a working or speaking card that has no buttons of its own,
+ * so the agent can always be cut off from the notch.
+ */
+function withStop(state: NotchHudState): NotchHudState {
+  if (state.kind !== "working" && state.kind !== "speaking") return state;
+  if (state.kind === "speaking" && state.actions?.length) return state;
+  return {
+    ...state,
+    actions: [{ id: "stop", label: tMain("Stop"), style: "secondary" }],
+  };
+}
+
+/** How long a reply shown without voice stays up: enough to read it. */
+function readingTimeMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(15_000, Math.max(4_000, words * 320));
 }

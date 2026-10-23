@@ -33,12 +33,14 @@ export class AckVoice {
     return this.preparing;
   }
 
-  /** A ready line, not the same as last time; null until one is cached. */
-  pick(): Uint8Array | null {
-    const ready = this.options
-      .phrases()
-      .filter((phrase) => this.audio.has(phrase));
-    if (ready.length === 0) return null;
+  /**
+   * A ready line from `candidates` (any line if none are given or none is
+   * cached yet), not the same as last time; null until one is cached.
+   */
+  pick(candidates?: string[]): Uint8Array | null {
+    const pool = candidates?.length ? candidates : this.options.phrases();
+    const ready = pool.filter((phrase) => this.audio.has(phrase));
+    if (ready.length === 0) return candidates?.length ? this.pick() : null;
     const choices =
       ready.length > 1 ? ready.filter((phrase) => phrase !== this.last) : ready;
     const random = this.options.random ?? Math.random;

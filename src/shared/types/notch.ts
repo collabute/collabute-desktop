@@ -11,7 +11,7 @@ export type NotchHudState =
   | { kind: "dictating"; caption?: string }
   | { kind: "finishing"; caption?: string }
   | { kind: "agentListening"; transcript?: string }
-  | { kind: "working"; status?: string }
+  | { kind: "working"; status?: string; actions?: NotchAction[] }
   | {
       kind: "speaking";
       title?: string;
@@ -42,10 +42,28 @@ export function captionTail(text: string, words = 8): string {
 /** One stdout line from the helper; null for anything unexpected. */
 export function parseNotchOutput(
   line: string
-): { type: "ready" } | { type: "action"; id: string } | null {
+):
+  | { type: "ready" }
+  | { type: "action"; id: string }
+  | { type: "audioRoute"; headphones: boolean; name: string }
+  | { type: "trayOpened" }
+  | null {
   try {
-    const value = JSON.parse(line) as { type?: unknown; id?: unknown };
+    const value = JSON.parse(line) as {
+      type?: unknown;
+      id?: unknown;
+      headphones?: unknown;
+      name?: unknown;
+    };
     if (value.type === "ready") return { type: "ready" };
+    if (value.type === "tray") return { type: "trayOpened" };
+    if (value.type === "audioRoute" && typeof value.headphones === "boolean") {
+      return {
+        type: "audioRoute",
+        headphones: value.headphones,
+        name: typeof value.name === "string" ? value.name : "",
+      };
+    }
     if (value.type === "action" && typeof value.id === "string" && value.id) {
       return { type: "action", id: value.id };
     }

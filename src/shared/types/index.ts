@@ -424,6 +424,12 @@ export type DictationOverlayCommand =
       mode?: "dictate" | "agent";
       /** Listening right after a spoken reply; gives up if nobody speaks. */
       followUp?: boolean;
+      /**
+       * Opened as Sarah starts a reply, so the user can talk over her.
+       * spokenText is what she's saying, to tell her voice from theirs.
+       */
+      overSpeech?: boolean;
+      spokenText?: string;
     }
   | { type: "stop" }
   | { type: "cancel" }
@@ -1565,6 +1571,7 @@ export const IPC_CHANNELS = {
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
   VOICE_AGENT_SPOKEN: "voice-agent:spoken",
   VOICE_AGENT_CONNECT_RESULT: "voice-agent:connect-result",
+  VOICE_AGENT_BARGE_IN: "voice-agent:barge-in",
   DICTATION_OPEN_KEYBOARD_SETTINGS: "dictation:open-keyboard-settings",
   DICTATION_ALLOWANCE: "dictation:allowance",
   DICTATION_PAYWALL: "dictation:paywall",
@@ -2354,6 +2361,16 @@ export type ThemeMode = "system" | "light" | "dark";
 
 export type RecordingPillEdge = "bottom" | "top" | "left" | "right";
 
+/**
+ * When the voice agent speaks its replies. Otherwise they show on the notch
+ * only, and you can still talk to it either way.
+ */
+export type VoiceRepliesMode = "always" | "headphones" | "off";
+
+export function normalizeVoiceRepliesMode(value: unknown): VoiceRepliesMode {
+  return value === "headphones" || value === "off" ? value : "always";
+}
+
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   autoStartRecordingEnabled: boolean;
@@ -2368,6 +2385,8 @@ export interface UiPreferences {
   browserAgentEnabled: boolean;
   /** Interface language. The renderer keeps a copy in localStorage for boot. */
   language: AppLanguage;
+  /** When the voice agent speaks its replies. */
+  voiceReplies: VoiceRepliesMode;
 }
 
 // Folder/Collection Types

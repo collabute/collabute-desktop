@@ -12,6 +12,8 @@ struct InboundMessage: Decodable {
     let running: Int?
     let progress: Double?
     let items: [JobItem]?
+    /** Finished jobs the user hasn't looked at yet. */
+    let unseen: Int?
 }
 
 /// A background job in the tray. Row clicks go back as actions:
@@ -83,6 +85,7 @@ struct NotchState: Decodable, Equatable {
     var actions: [NotchAction]?
 
     var hasActions: Bool { !(actions ?? []).isEmpty }
+    var canStop: Bool { (actions ?? []).contains { $0.id == StopButton.actionId } }
 
     static let idle = NotchState(kind: .idle)
 }

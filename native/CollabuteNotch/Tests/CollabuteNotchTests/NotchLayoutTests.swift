@@ -77,4 +77,11 @@ final class NotchLayoutTests: XCTestCase {
         XCTAssertEqual(message?.items?.first?.status, .needsYou)
         XCTAssertEqual(message?.items?.first?.isActive, true)
     }
+
+    func testHeadsetNamesCountAsHeadphones() {
+        XCTAssertTrue(AudioRouteWatch.isHeadphoneName("AirPods Pro"))
+        XCTAssertTrue(AudioRouteWatch.isHeadphoneName("Jabra USB Headset"))
+        XCTAssertFalse(AudioRouteWatch.isHeadphoneName("MacBook Pro Speakers"))
+        XCTAssertFalse(AudioRouteWatch.isHeadphoneName("LG UltraFine Display Audio"))
+    }
 }
