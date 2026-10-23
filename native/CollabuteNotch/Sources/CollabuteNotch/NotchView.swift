@@ -120,18 +120,29 @@ private struct ShapeFrameKey: PreferenceKey {
     }
 }
 
-/// Type scale and colours shared by every state.
-private enum Notch {
-    static let primary = Font.system(size: 13, weight: .semibold)
+/// Type scale, colours and spacing shared by every state (8pt grid).
+enum Notch {
+    static let primary = Font.system(size: 13.5, weight: .semibold)
     static let body = Font.system(size: 13, weight: .medium)
     static let secondary = Font.system(size: 11.5)
     static let caption = Font.system(size: 12, weight: .medium)
     static let dim = Color.white.opacity(0.55)
-    static let agentViolet = Color(red: 0.61, green: 0.55, blue: 1)
-    static let agentCyan = Color(red: 0.35, green: 0.82, blue: 1)
+    static let faint = Color.white.opacity(0.38)
+    static let violet = Color(red: 0.61, green: 0.55, blue: 1)
+    static let cyan = Color(red: 0.35, green: 0.82, blue: 1)
+    static let pink = Color(red: 1, green: 0.61, blue: 0.82)
+    static let green = Color(red: 0.3, green: 0.85, blue: 0.5)
     /// Gap between the top row and the first line below it.
-    static let bodyTop: CGFloat = 2
-    static let bodyBottom: CGFloat = 14
+    static let bodyTop: CGFloat = 4
+    static let bodyBottom: CGFloat = 16
+    /// Inner field and row corners.
+    static let fieldRadius: CGFloat = 12
+}
+
+/// What fills the area below the top row. Each kind swaps in with a blur
+/// crossfade while the shape springs to its new size.
+private enum BodyKind: Hashable {
+    case none, caption, listening, working, answer, tray
 }
 
 /// Everything drawn inside the black shape for the current state.
@@ -154,18 +165,32 @@ struct NotchContent: View {
             .padding(.horizontal, layout.inset - NotchLayout.topFlare)
             .frame(height: g.height)
 
-            if layout.hasBody {
-                lower(s)
-                    .padding(.horizontal, layout.inset - NotchLayout.topFlare)
-                    .padding(.top, Notch.bodyTop)
-                    .padding(.bottom, Notch.bodyBottom)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
+            // Old and new bodies overlap while they crossfade, so the shape
+            // grows or shrinks once instead of stacking both.
+            ZStack(alignment: .topLeading) {
+                if bodyKind != .none {
+                    lower(s)
+                        .padding(.horizontal, layout.inset - NotchLayout.topFlare)
+                        .padding(.top, Notch.bodyTop)
+                        .padding(.bottom, Notch.bodyBottom)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id(bodyKind)
+                        .transition(.notchBody)
+                }
             }
         }
         .foregroundStyle(.white)
-        .id(s.kind)
-        .transition(.opacity)
+    }
+
+    private var bodyKind: BodyKind {
+        guard layout.hasBody else { return .none }
+        switch model.state.kind {
+        case .idle: return model.showsTray ? .tray : .none
+        case .dictating, .finishing: return .caption
+        case .agentListening: return .listening
+        case .working: return .working
+        case .speaking, .notice: return .answer
+        }
     }
 
     private var earSlot: CGFloat {
@@ -178,23 +203,27 @@ struct NotchContent: View {
         case .idle:
             // With the tray open each row shows its own status.
             if model.showsTray {
-                Text("Jobs").font(.system(size: 11, weight: .semibold)).foregroundStyle(Notch.dim)
+                Text("Jobs").font(.system(size: 12, weight: .semibold))
             } else if model.needsYou {
                 AttentionDot().frame(width: 9, height: 9)
             } else if model.runningJobs > 0 {
                 ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11)
             }
         case .dictating:
-            Waveform(levels: model.levels, style: .plain).frame(width: 32, height: 13)
+            Waveform(meter: model.meter, style: .plain).frame(width: 32, height: 13)
         case .finishing:
-            Waveform(levels: model.levels, style: .plain).frame(width: 32, height: 13).opacity(0.3)
-        case .agentListening, .working, .speaking:
-            Orb(active: s.kind != .working).frame(width: 14, height: 14)
+            Waveform(meter: model.meter, style: .plain).frame(width: 32, height: 13).opacity(0.3)
+        case .agentListening:
+            Orb(mode: .listening, meter: model.meter).frame(width: 16, height: 16)
+        case .working:
+            Orb(mode: .working, meter: model.meter).frame(width: 16, height: 16)
+        case .speaking:
+            Orb(mode: .speaking, meter: model.meter).frame(width: 16, height: 16)
         case .notice:
             Image(systemName: noticeIcon(s.tone))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(noticeColor(s.tone))
-                .frame(width: 14, height: 14)
+                .frame(width: 16, height: 16)
         }
     }
 
@@ -202,69 +231,44 @@ struct NotchContent: View {
     private func rightEar(_ s: NotchState) -> some View {
         switch s.kind {
         case .idle:
-            if model.runningJobs > 0 {
+            if model.showsTray {
+                if model.runningJobs > 0 {
+                    Text("\(model.runningJobs) running").font(.system(size: 11)).foregroundStyle(Notch.faint)
+                }
+            } else if model.runningJobs > 0 {
                 Text("\(model.runningJobs)").font(.system(size: 10, weight: .medium)).foregroundStyle(Notch.dim)
             }
         case .dictating:
             Text("fn").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Notch.dim)
         case .finishing:
             Spinner().frame(width: 11, height: 11)
-        case .agentListening:
-            Waveform(levels: model.levels, style: .agent).frame(width: 40, height: 13)
-        case .speaking:
-            HStack(spacing: 8) {
-                Waveform(levels: model.levels, style: .agent).frame(width: 40, height: 13)
-                if s.canStop { StopButton() }
-            }
-        case .working:
-            HStack(spacing: 8) {
-                Spinner().frame(width: 11, height: 11)
-                if s.canStop { StopButton() }
-            }
-        case .notice:
+        case .agentListening, .notice:
             EmptyView()
+        case .speaking, .working:
+            if s.canStop { StopButton() }
         }
     }
 
     @ViewBuilder
     private func lower(_ s: NotchState) -> some View {
-        switch s.kind {
-        case .idle:
-            if model.showsTray { JobTray(jobs: model.jobs) }
-        case .dictating, .finishing:
+        switch bodyKind {
+        case .none:
+            EmptyView()
+        case .tray:
+            JobTray(jobs: model.jobs)
+        case .caption:
             Text(cleanCaption(s.caption))
                 .font(Notch.caption)
                 .foregroundStyle(.white.opacity(s.kind == .finishing ? 0.5 : 0.88))
                 .lineLimit(1)
                 .truncationMode(.head)
                 .frame(maxWidth: .infinity, alignment: .center)
-        case .agentListening:
-            let heard = !(s.transcript ?? "").isEmpty
-            Text(heard ? s.transcript! : "Listening…")
-                .font(Notch.body)
-                .foregroundStyle(heard ? Color.white.opacity(0.92) : Notch.dim)
-                .lineLimit(2)
-                .truncationMode(.head)
-                .fixedSize(horizontal: false, vertical: true)
+        case .listening:
+            ListeningBody(transcript: s.transcript ?? "")
         case .working:
-            Shimmer(text: s.status ?? "Working…")
-        case .speaking, .notice:
-            VStack(alignment: .leading, spacing: 3) {
-                if let title = s.title, !title.isEmpty {
-                    Text(title).font(Notch.primary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
-                if let detail = s.detail, !detail.isEmpty {
-                    Text(detail)
-                        .font(Notch.secondary)
-                        .foregroundStyle(Notch.dim)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                let rowActions = (s.actions ?? []).filter { $0.id != StopButton.actionId }
-                if !rowActions.isEmpty {
-                    ActionRow(actions: rowActions).padding(.top, 9)
-                }
-            }
+            WorkingBody(request: model.request, done: model.doneSteps, current: s.status ?? "Working…")
+        case .answer:
+            AnswerBody(state: s)
         }
     }
 
@@ -285,10 +289,244 @@ struct NotchContent: View {
 
     private func noticeColor(_ tone: NotchState.Tone?) -> Color {
         switch tone {
-        case .success: return Color(red: 0.3, green: 0.85, blue: 0.5)
+        case .success: return Notch.green
         case .error: return Color(red: 1, green: 0.42, blue: 0.42)
         default: return .white.opacity(0.7)
         }
+    }
+}
+
+// MARK: - Bodies
+
+/// The live transcript in an input-style field, like a command bar.
+struct ListeningBody: View {
+    let transcript: String
+
+    var body: some View {
+        let heard = !transcript.isEmpty
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .lastTextBaseline, spacing: 1) {
+                Text(heard ? transcript : "Listening…")
+                    .font(Notch.body)
+                    .foregroundStyle(heard ? Color.white.opacity(0.94) : Notch.faint)
+                    .lineLimit(3)
+                    .truncationMode(.head)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                if heard { Caret() }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(FieldBackground())
+            .animation(NotchMotion.content, value: transcript)
+
+            Footer(status: heard ? "Listening" : "Say what you need") {
+                KeyHint(key: "⌘", label: "end")
+            }
+        }
+    }
+}
+
+/// What you asked, the steps done so far, and the one in progress.
+struct WorkingBody: View {
+    let request: String?
+    let done: [String]
+    let current: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let request, !request.isEmpty {
+                Text(request)
+                    .font(Notch.secondary)
+                    .foregroundStyle(Notch.faint)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(done, id: \.self) { step in
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(Notch.green)
+                            .frame(width: 14)
+                        Text(step)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.white.opacity(0.62))
+                            .lineLimit(1)
+                    }
+                    .transition(.notchRow)
+                }
+                HStack(spacing: 8) {
+                    Spinner().frame(width: 11, height: 11).frame(width: 14)
+                    Shimmer(text: current)
+                        .id(current)
+                        .transition(.notchRow)
+                }
+            }
+            .animation(NotchMotion.content, value: done)
+            .animation(NotchMotion.content, value: current)
+            SweepBar().frame(height: 2)
+        }
+    }
+}
+
+/// A reply or notice: headline, a second line, and its buttons.
+struct AnswerBody: View {
+    let state: NotchState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let title = state.title, !title.isEmpty {
+                Text(title)
+                    .font(Notch.primary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let detail = state.detail, !detail.isEmpty {
+                Text(detail)
+                    .font(Notch.secondary)
+                    .foregroundStyle(Notch.dim)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            let rowActions = (state.actions ?? []).filter { $0.id != StopButton.actionId }
+            if !rowActions.isEmpty {
+                ActionRow(actions: rowActions).padding(.top, 10)
+            }
+        }
+        .animation(NotchMotion.content, value: state)
+    }
+}
+
+/// Status on the left, key hints on the right, under a body.
+struct Footer<Hints: View>: View {
+    let status: String
+    @ViewBuilder let hints: () -> Hints
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(status)
+                .font(.system(size: 11))
+                .foregroundStyle(Notch.faint)
+                .contentTransition(.opacity)
+            Spacer(minLength: 8)
+            hints()
+        }
+        .padding(.horizontal, 2)
+    }
+}
+
+/// A key cap and what it does: ⌘ end.
+struct KeyHint: View {
+    let key: String
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(key)
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.75))
+                .padding(.horizontal, 5)
+                .frame(minWidth: 18, minHeight: 16)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.12)))
+            Text(label).font(.system(size: 11)).foregroundStyle(Notch.faint)
+        }
+    }
+}
+
+/// The input field's fill and hairline.
+struct FieldBackground: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: Notch.fieldRadius, style: .continuous)
+            .fill(Color.white.opacity(0.06))
+            .overlay(
+                RoundedRectangle(cornerRadius: Notch.fieldRadius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            )
+    }
+}
+
+/// A blinking text caret after the live words.
+struct Caret: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let on = Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Notch.cyan)
+                .frame(width: 2, height: 14)
+                .opacity(on ? 1 : 0)
+                .animation(.easeInOut(duration: 0.18), value: on)
+        }
+    }
+}
+
+/// An indeterminate progress line: a soft light sliding along it.
+struct SweepBar: View {
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { context in
+                let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
+                let eased = 0.5 - 0.5 * cos(t * .pi)
+                let segment = geo.size.width * 0.35
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.07))
+                    Capsule()
+                        .fill(LinearGradient(colors: [Notch.violet.opacity(0), Notch.violet, Notch.cyan, Notch.cyan.opacity(0)], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: segment)
+                        .offset(x: -segment + (geo.size.width + segment) * eased)
+                }
+                .clipShape(Capsule())
+            }
+        }
+    }
+}
+
+// MARK: - Transitions
+
+/// Blur, fade and a slight lift: how content enters and leaves the notch.
+private struct BlurFade: ViewModifier {
+    let blur: CGFloat
+    let opacity: Double
+    let scale: CGFloat
+    let offset: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .blur(radius: blur)
+            .opacity(opacity)
+            .scaleEffect(scale, anchor: .top)
+            .offset(y: offset)
+    }
+}
+
+extension AnyTransition {
+    /// A body swapping in while the shape springs: it arrives a beat after
+    /// the shape starts moving, and leaves quickly.
+    static var notchBody: AnyTransition {
+        guard !NotchMotion.reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .modifier(
+                active: BlurFade(blur: 8, opacity: 0, scale: 0.97, offset: -4),
+                identity: BlurFade(blur: 0, opacity: 1, scale: 1, offset: 0)
+            ).animation(.spring(response: 0.36, dampingFraction: 0.9).delay(0.06)),
+            removal: .modifier(
+                active: BlurFade(blur: 6, opacity: 0, scale: 0.98, offset: 0),
+                identity: BlurFade(blur: 0, opacity: 1, scale: 1, offset: 0)
+            ).animation(.easeOut(duration: 0.14))
+        )
+    }
+
+    /// A row arriving in a list: slides down a little and sharpens.
+    static var notchRow: AnyTransition {
+        guard !NotchMotion.reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .modifier(
+                active: BlurFade(blur: 4, opacity: 0, scale: 1, offset: -6),
+                identity: BlurFade(blur: 0, opacity: 1, scale: 1, offset: 0)
+            ),
+            removal: .opacity
+        )
     }
 }
 
@@ -302,6 +540,7 @@ struct JobTray: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(jobs.prefix(Self.maxRows))) { job in
                 JobRow(job: job)
+                    .transition(.notchRow)
             }
             if jobs.count > Self.maxRows {
                 Text("\(jobs.count - Self.maxRows) more in Collabute")
@@ -465,7 +704,7 @@ struct Spinner: View {
 
 struct Waveform: View {
     enum Style { case plain, agent }
-    let levels: [CGFloat]
+    @ObservedObject var meter: LevelMeter
     let style: Style
 
     var body: some View {
@@ -475,7 +714,7 @@ struct Waveform: View {
             let bar: CGFloat = 2
             let gap: CGFloat = 1.6
             let fit = max(1, Int((geo.size.width + gap) / (bar + gap)))
-            let shown = Array(levels.suffix(fit))
+            let shown = Array(meter.levels.suffix(fit))
             HStack(alignment: .center, spacing: gap) {
                 ForEach(shown.indices, id: \.self) { i in
                     Capsule()
@@ -484,7 +723,7 @@ struct Waveform: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
-            .animation(.linear(duration: 0.05), value: levels)
+            .animation(.linear(duration: 0.05), value: meter.levels)
         }
     }
 
@@ -492,35 +731,58 @@ struct Waveform: View {
         switch style {
         case .plain: return AnyShapeStyle(Color.white)
         case .agent:
-            return AnyShapeStyle(LinearGradient(
-                colors: [Color(red: 0.61, green: 0.55, blue: 1), Color(red: 0.35, green: 0.82, blue: 1)],
-                startPoint: .top, endPoint: .bottom
-            ))
+            return AnyShapeStyle(LinearGradient(colors: [Notch.violet, Notch.cyan], startPoint: .top, endPoint: .bottom))
         }
     }
 }
 
-/// The agent's colour orb: slowly rotating conic gradient with a soft glow.
-/// It turns faster while the agent works.
+/// Flow's orb. Cool and clear while it listens to you, warm violet while it
+/// speaks; it swells with whoever's voice is coming through, and spins
+/// faster while it works.
 struct Orb: View {
-    var active = true
+    enum Mode { case listening, speaking, working }
+    let mode: Mode
+    @ObservedObject var meter: LevelMeter
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let period = active ? 2.4 : 1.2
-            let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period * 360
-            Circle()
-                .fill(AngularGradient(
-                    colors: [
-                        Color(red: 0.61, green: 0.55, blue: 1),
-                        Color(red: 0.35, green: 0.82, blue: 1),
-                        Color(red: 1, green: 0.61, blue: 0.82),
-                        Color(red: 0.61, green: 0.55, blue: 1),
-                    ],
-                    center: .center
-                ))
-                .rotationEffect(.degrees(angle))
-                .shadow(color: Color(red: 0.55, green: 0.48, blue: 1).opacity(0.8), radius: 5)
+        let level = mode == .working ? 0 : meter.current
+        Spin(mode: mode)
+            .scaleEffect(1 + level * 0.3)
+            .shadow(color: glow.opacity(0.5 + 0.4 * level), radius: 4 + 7 * level)
+            .animation(.spring(response: 0.18, dampingFraction: 0.7), value: level)
+    }
+
+    private var glow: Color { mode == .listening ? Notch.cyan : Notch.violet }
+
+    /// The turning gradient, redrawn every frame; kept apart so the level
+    /// springs above stay smooth.
+    private struct Spin: View {
+        let mode: Mode
+
+        var body: some View {
+            TimelineView(.animation) { context in
+                let period = mode == .working ? 1.1 : 2.8
+                let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period * 360
+                ZStack {
+                    Circle()
+                        .fill(AngularGradient(colors: palette, center: .center))
+                        .rotationEffect(.degrees(angle))
+                    // A soft highlight keeps it reading as a sphere.
+                    Circle()
+                        .fill(RadialGradient(colors: [.white.opacity(0.55), .clear], center: UnitPoint(x: 0.32, y: 0.28), startRadius: 0, endRadius: 7))
+                        .blendMode(.plusLighter)
+                }
+                .opacity(mode == .working ? 0.85 : 1)
+            }
+        }
+
+        private var palette: [Color] {
+            switch mode {
+            case .listening:
+                return [Notch.cyan, Color(red: 0.85, green: 0.95, blue: 1), Color(red: 0.45, green: 0.58, blue: 1), Notch.cyan]
+            case .speaking, .working:
+                return [Notch.violet, Notch.pink, Notch.cyan, Notch.violet]
+            }
         }
     }
 }
@@ -547,9 +809,9 @@ struct Shimmer: View {
         TimelineView(.animation) { context in
             let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
             Text(text)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .lineLimit(1)
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(.white.opacity(0.55))
                 .overlay(
                     LinearGradient(
                         stops: [
@@ -559,7 +821,7 @@ struct Shimmer: View {
                         ],
                         startPoint: .leading, endPoint: .trailing
                     )
-                    .mask(Text(text).font(.system(size: 13, weight: .medium)).lineLimit(1))
+                    .mask(Text(text).font(.system(size: 12.5, weight: .medium)).lineLimit(1))
                 )
         }
     }

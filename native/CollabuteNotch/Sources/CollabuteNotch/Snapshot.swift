@@ -12,7 +12,7 @@ enum Snapshot {
         ("04-finishing", #"{"kind":"finishing","caption":"…send the deck to Ali before Friday"}"#),
         ("05-agent-listening-empty", #"{"kind":"agentListening"}"#),
         ("06-agent-listening", #"{"kind":"agentListening","transcript":"What's on my calendar tomorrow, and is anything clashing with the design review?"}"#),
-        ("07-working", #"{"kind":"working","status":"Checking your calendar"}"#),
+        ("07-working", #"{"kind":"agentListening","transcript":"Book a room for Thursday afternoon"}|{"kind":"working","status":"Checking your calendar"}|{"kind":"working","status":"Finding a free room"}|{"kind":"working","status":"Picking the best time"}"#),
         ("08-speaking", #"{"kind":"speaking","title":"3 meetings tomorrow","detail":"Design review clashes with the 1:1 at 2pm"}"#),
         ("09-speaking-title-only", #"{"kind":"speaking","title":"It's 4:25 AM in Tokyo"}"#),
         ("10-confirm", #"{"kind":"speaking","title":"Send to Ali?","detail":"“Deck is in the shared folder, see you Friday”","actions":[{"id":"confirm","label":"Send","style":"primary"},{"id":"cancel","label":"Cancel","style":"secondary"}]}"#),
@@ -43,8 +43,14 @@ enum Snapshot {
             let model = NotchModel()
             model.animates = false
             model.geometry = NotchGeometry(width: 185, height: 32, isHardware: true)
-            if let message = decodeInbound(#"{"type":"state","state":\#(json)}"#) {
-                model.apply(message)
+            // A sample can be a run of states, applied in order ("a|b|c").
+            for state in json.components(separatedBy: "}|{").enumerated().map({ index, part in
+                let parts = json.components(separatedBy: "}|{").count
+                return (index > 0 ? "{" : "") + part + (index < parts - 1 ? "}" : "")
+            }) {
+                if let message = decodeInbound(#"{"type":"state","state":\#(state)}"#) {
+                    model.apply(message)
+                }
             }
             if let (jobs, tray) = jobSamples[name], let message = decodeInbound(jobs) {
                 model.apply(message)
