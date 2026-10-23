@@ -132,3 +132,23 @@ Ship in order. Each milestone ends as something usable.
   - **Voice during work:** a cached instant "On it" (5 lines, stored on disk per language), up to two spoken progress lines a turn from tool steps (English only), then the answer. `SpeechQueue` keeps lines from overlapping and drops stale fillers.
   - **Integrations in the notch** (and M4's clickable notch, pulled in early): voice-turn surfaces the agent's `connect_prompt`. The notch card shows Connect / Not now (or Open Settings), and buttons work without taking focus. "Yes" or a click runs the same browser sign-in as the chat cards, then re-runs the request. Approve/Cancel buttons were added for prepared actions too.
   - **Security fix:** a duplicate unguarded `/api/ai/voice-token` controller registered first, so every request skipped the entitlement and rate-limit checks. It has been removed, and the limits raised to 60 per user per 10 min and 600 per org per hour.
+- 2026-10-23: Agent speed pass (meeting #152–#156, desktop #186). The chat model was already Haiku 5.5. The time went to:
+  - **Reasoning on everything:** the fetch wrapper forced "high" reasoning into every Haiku call, including the intent classifier (3s) and follow-up chips (2.7s, which the voice turn waited for).
+  - **Thinking that wouldn't turn off:** "minimal" and "low" still think when max_tokens is large; only `enabled:false` stops it (first output 0.7–1.0s vs 1.9–2.9s).
+  - **The summary call:** an extra ~0.85s.
+  - **No connection reuse:** Node fetch in Electron main reopens the connection on every call (~700ms each vs ~200ms warm with `net.fetch`).
+
+  Fixed:
+  - Effort `none` maps to `{enabled:false}`; voice turns and the small helper calls use it.
+  - Voice skips follow-ups and gets a spoken-answer prompt, so answers are spoken as is.
+  - The system prompt is a prompt-cache breakpoint (30k-token prompt: 0.90s → 0.65s).
+  - Only text after the last tool call is spoken.
+  - Desktop: end of turn uses the mic level (0.8s quiet, transcript settled 0.45s), voice calls use `net.fetch`, and the connection is warmed when listening starts.
+
+  Server-side voice turns on DEV are now 1.25s (no tool), 1.5–2.5s (one tool) and ~4.2s (three tools); this morning they were 7.7–8.9s. TTS first audio from DEV is 140–250ms. The per-turn timeline is in meeting-service logs (`Voice turn …ms:`).
+
+  Next ideas:
+  - Stream the first sentence to TTS before the answer finishes.
+  - Route more requests by rule (the classifier costs ~0.55s when no rule matches).
+  - Move other main-process API clients to `net.fetch`.
+  - Add an explicit memory tool: "remember X" currently fails because only the background extractor saves memories.
