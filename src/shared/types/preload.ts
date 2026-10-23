@@ -4,6 +4,7 @@ import type {
 } from "../cloud-browser";
 import type { FnKeyUsage } from "../dictation-fn-key";
 import type { DictationHudUpdate } from "./notch";
+import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
 import type {
   BookingProviderCallbackResult,
   BookingProviderConnectResult,
@@ -341,6 +342,11 @@ export interface CollabuteAPI {
     agentSpoken: () => void;
     connectResult: (result: VoiceConnectResult) => void;
     bargeIn: () => void;
+    /** Flow Live: a short-lived token for the realtime model. */
+    liveToken: () => Promise<FlowLiveToken>;
+    /** Flow Live: runs a tool the model called; resolves the output it reads. */
+    liveTool: (name: string, args: unknown) => Promise<string>;
+    liveEvent: (event: FlowLiveEvent) => void;
     getShortcut: () => Promise<DictationShortcut>;
     setShortcut: (shortcut: DictationShortcut) => Promise<{
       success: boolean;

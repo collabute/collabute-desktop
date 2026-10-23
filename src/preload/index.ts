@@ -3,6 +3,7 @@ import type {
   CloudBrowserConnectResult,
   CloudBrowserStatus,
 } from "../shared/cloud-browser";
+import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
 import { parseDictationHistory } from "../shared/dictation-history";
 import { parseDictationAllowance } from "../shared/dictation-allowance";
 import type { FnKeyUsage } from "../shared/dictation-fn-key";
@@ -475,6 +476,16 @@ const collabuteAPI = {
     /** Agent mode: the user talked over Sarah; her reply was stopped. */
     bargeIn: (): void => {
       ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_BARGE_IN);
+    },
+
+    liveToken: (): Promise<FlowLiveToken> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_LIVE_TOKEN),
+
+    liveTool: (name: string, args: unknown): Promise<string> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_LIVE_TOOL, name, args),
+
+    liveEvent: (event: FlowLiveEvent): void => {
+      ipcRenderer.send(IPC_CHANNELS.VOICE_LIVE_EVENT, event);
     },
 
     /** Agent mode: how an integration sign-in asked for by main ended. */
