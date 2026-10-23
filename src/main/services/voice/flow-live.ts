@@ -1,7 +1,6 @@
 import { app, net } from "electron";
 import {
   FLOW_LIVE_DEFAULT_MODEL,
-  FLOW_LIVE_DEFAULT_VOICE,
   type FlowLiveToken,
 } from "../../../shared/flow-live";
 
@@ -25,8 +24,9 @@ export function flowLiveModel(): string {
   return process.env.COLLABUTE_FLOW_LIVE_MODEL || FLOW_LIVE_DEFAULT_MODEL;
 }
 
+/** The model's own default voice unless one is named. */
 export function flowLiveVoice(): string {
-  return process.env.COLLABUTE_FLOW_LIVE_VOICE || FLOW_LIVE_DEFAULT_VOICE;
+  return process.env.COLLABUTE_FLOW_LIVE_VOICE ?? "";
 }
 
 /** A single-use client secret for one realtime WebSocket. */

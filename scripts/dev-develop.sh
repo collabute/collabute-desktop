@@ -34,7 +34,7 @@ if [ "${FLOW_LIVE:-0}" = "1" ]; then
     echo "FLOW_LIVE=1 needs AI_GATEWAY_API_KEY (run 'aws login' first)" >&2
     exit 1
   fi
-  echo "  Flow Live: ${COLLABUTE_FLOW_LIVE_MODEL:-google/gemini-3.8-live}"
+  echo "  Flow Live: ${COLLABUTE_FLOW_LIVE_MODEL:-spacexai/grok-voice-3.0}"
 fi
 
 echo "Starting Collabute Desktop against develop environment"

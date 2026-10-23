@@ -153,7 +153,7 @@ export class FlowLiveSession {
         type: "session-update",
         config: {
           instructions: this.options.instructions,
-          voice: this.options.voice,
+          ...(this.options.voice ? { voice: this.options.voice } : {}),
           outputModalities: ["audio"],
           inputAudioFormat: { type: "audio/pcm", rate: FLOW_LIVE_INPUT_RATE },
           outputAudioFormat: { type: "audio/pcm", rate: FLOW_LIVE_OUTPUT_RATE },
@@ -444,7 +444,8 @@ export class FlowLiveSession {
       this.toolsRunning -= 1;
       this.lastActivityAt = Date.now();
     }
-    this.reply(callId, name, output, true);
+    // A request split into several calls gets one answer, after the last.
+    this.reply(callId, name, output, this.toolsRunning === 0);
   }
 
   private reply(callId: string, name: string, output: string, respond: boolean): void {
