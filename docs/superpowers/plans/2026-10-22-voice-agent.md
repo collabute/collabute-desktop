@@ -65,13 +65,13 @@ Ship in order. Each milestone ends as something usable.
 
 ### M4: Jobs, notifications, tray
 
-- [ ] **M4.1 Schema.** Gateway `src/database/schema/agent-jobs.ts` as in the design doc, then `db:generate`. Copy the schema into the meeting service.
-- [ ] **M4.2 Workflow.** Meeting service Inngest `agent-job.workflow.ts`: headless `streamChat` (based on `schedule-agent-runner.service.ts`), step checkpoints written to `agent_jobs.steps`, needs-you through `step.waitForEvent`, cancel through an event, usage and cost added up per job, and a per-job budget cap (default $2).
-- [ ] **M4.3 API.** Gateway `api/agent-jobs`: list (active/recent), get, approve, deny, cancel, and retry. Approve and deny send Inngest events.
-- [ ] **M4.4 Push.** The internal endpoint emits `agent-job:updated` on Socket.IO `/ws`. Add it to `WS_EVENTS.SERVER` on the desktop. Finished jobs also create an inbox item.
-- [ ] **M4.5 Notification policy engine.** Desktop `src/main/services/voice/notify-policy.ts`, a pure function `(userState, event) → {channel: speak|chip|chime|push, delay, batchKey}`, with unit tests for every row of the design table. Inputs come from the meeting detector, audio activity, idle time, the screen lock, macOS Focus (best effort) and the headphone route.
-- [ ] **M4.6 Digest.** Batch completions (2 or more within 60s, or everything that finished during a meeting) into one spoken digest written by the voice surface.
-- [ ] **M4.7 Tray and receipts.** Hovering the notch shows the job tray. Clicking a job opens a receipt view in the main window (`features/jobs/`): steps, what changed, links, cost, undo where possible. The inbox Done feed links to receipts.
+- [x] **M4.1 Schema.** (Done: gateway #203, migration 0132; meeting-service copy.) Gateway `src/database/schema/agent-jobs.ts` as in the design doc, then `db:generate`. Copy the schema into the meeting service.
+- [x] **M4.2 Workflow.** (Done except the cost budget: no token usage is surfaced by `streamChat` yet, so `usage` stays empty and there is no $2 cap. Rounds are capped at 4, with 20 tool steps and 10 minutes each.) Meeting service Inngest `agent-job.workflow.ts`: headless `streamChat` (based on `schedule-agent-runner.service.ts`), step checkpoints written to `agent_jobs.steps`, needs-you through `step.waitForEvent`, cancel through an event, usage and cost added up per job, and a per-job budget cap (default $2).
+- [x] **M4.3 API.** (Done in meeting-service, not the gateway: `/api/agent-jobs*` is proxied there. List, get, approve, deny and cancel exist; there is no retry yet.) Gateway `api/agent-jobs`: list (active/recent), get, approve, deny, cancel, and retry. Approve and deny send Inngest events.
+- [x] **M4.4 Push.** (Done: `agent-job:updated` is emitted from meeting-service, plus an inbox item. Also fixed: every live inbox push was being dropped because of a payload-shape mismatch.) The internal endpoint emits `agent-job:updated` on Socket.IO `/ws`. Add it to `WS_EVENTS.SERVER` on the desktop. Finished jobs also create an inbox item.
+- [x] **M4.5 Notification policy engine.** (Done; Focus and headphones aren't detected yet. Inputs are the meeting recording, system idle time, screen lock and voice activity.) Desktop `src/main/services/voice/notify-policy.ts`, a pure function `(userState, event) → {channel: speak|chip|chime|push, delay, batchKey}`, with unit tests for every row of the design table. Inputs come from the meeting detector, audio activity, idle time, the screen lock, macOS Focus (best effort) and the headphone route.
+- [x] **M4.6 Digest.** (Done client-side: `spokenDigest` folds completions that arrive within 1.5s, and anything held during a meeting or while away. Each job also gets its own spoken line from `jobDoneLine`.) Batch completions (2 or more within 60s, or everything that finished during a meeting) into one spoken digest written by the voice surface.
+- [x] **M4.7 Tray and receipts.** (Tray done with hover, approve/deny, stop and open. The receipt is the job's own chat session (`job_<id>`) rather than a separate view, so there is no cost or undo yet.) Hovering the notch shows the job tray. Clicking a job opens a receipt view in the main window (`features/jobs/`): steps, what changed, links, cost, undo where possible. The inbox Done feed links to receipts.
 
 ### M5: Local background browser
 
@@ -152,3 +152,14 @@ Ship in order. Each milestone ends as something usable.
   - Route more requests by rule (the classifier costs ~0.55s when no rule matches).
   - Move other main-process API clients to `net.fetch`.
   - Add an explicit memory tool: "remember X" currently fails because only the background extractor saves memories.
+- 2026-10-23: M4 merged and deployed to DEV (gateway #203; meeting #157–#160; desktop #188).
+  - **Flow:** the agent's `startBackgroundJob` tool, then the Inngest `agent-job-run` workflow (headless chat rounds in `job_<id>`). An approval puts the job in needs_you (a spoken question plus Approve/Deny in the notch); approve or deny goes through `/agent-jobs/:id/…`, then `confirmAction`, then the job resumes. Finished jobs get a spoken line, an inbox item and a socket push.
+  - **Verified on DEV:** a summary job took 14s (3 steps). A research-then-task job went to needs_you with a clear question; after approval it created COL-2 and finished in 106s.
+  - **Surprises:**
+    - The agent rightly does single quick actions in-line instead of as a job.
+    - "Let me know when it's done" made a job try to message the user on Slack or Teams. The prompt now says users are told automatically.
+    - Chat step budgets starved jobs; jobs now get 20 steps and 10 minutes.
+    - `getMyTasks` doesn't show a freshly created native task: a task-tool issue, not jobs.
+  - **Not tested by a human yet:** notch tray hover and clicks, spoken announcements under each policy state, and voice yes/no for a job.
+  - **Not done:** cost tracking and the budget cap, Focus and headphone detection, and job retry.
+
