@@ -44,6 +44,7 @@ import {
   confirmPendingAction,
   runVoiceTurn,
   streamSpeech,
+  warmVoiceConnection,
   type VoiceAgentAuth,
 } from "../voice/voice-agent-client";
 import { captureVoiceContext } from "../voice/context-snapshot";
@@ -754,6 +755,7 @@ export class SystemDictationController {
       notchService.setState(this.decisionCard() ?? { kind: "agentListening" });
     }
     if (!followUp) this.agentContext = captureVoiceContext();
+    if (this.options.voiceAgent) warmVoiceConnection(this.options.voiceAgent);
     this.publish({
       type: "start",
       mode: "agent",

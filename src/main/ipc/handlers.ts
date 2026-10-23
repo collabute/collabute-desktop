@@ -11,7 +11,7 @@ import { ClientToolExecutor } from "../services/browser/client-tool-executor";
 import { ChatToolBridge } from "../services/browser/chat-tool-bridge";
 import { readPrepReportResponse } from "./prep-report-fetch";
 import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
-import { app, BrowserWindow, clipboard, Menu } from "electron";
+import { app, BrowserWindow, clipboard, Menu, net } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -1388,7 +1388,9 @@ export function registerIpcHandlers(
       throw new Error("AUTHENTICATION_REQUIRED");
     }
 
-    const response = await fetch(`${baseUrl}/api/ai/voice-token`, {
+    // net.fetch keeps the connection to the API warm between calls; Node's
+    // fetch opened a new one (~0.5s of TCP and TLS) every time.
+    const response = await net.fetch(`${baseUrl}/api/ai/voice-token`, {
       method: "POST",
       headers: {
         Accept: "application/json",
