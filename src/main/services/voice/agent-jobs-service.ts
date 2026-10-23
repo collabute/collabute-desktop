@@ -19,6 +19,8 @@ export interface NotchJobItem {
   status: AgentJob["status"];
   detail?: string;
   progress?: number;
+  /** Running in a cloud browser: the row offers Watch. */
+  watchable?: boolean;
 }
 
 export interface NotchJobsMessage {
@@ -29,7 +31,7 @@ export interface NotchJobsMessage {
   unseen: number;
 }
 
-export type JobAction = "approve" | "deny" | "cancel" | "open";
+export type JobAction = "approve" | "deny" | "cancel" | "open" | "watch";
 
 export interface AgentJobsHooks {
   /** Authenticated API call; resolves the parsed JSON body or throws. */
@@ -61,6 +63,8 @@ export interface AgentJobsHooks {
     conversationId: string;
   }) => void;
   openConversation: (conversationId: string) => void;
+  /** Shows a job's cloud browser live. */
+  watch?: (jobId: string, title: string) => Promise<boolean>;
   setNotchJobs: (message: NotchJobsMessage) => void;
   now?: () => number;
 }
@@ -135,6 +139,10 @@ export class AgentJobsService {
     if (action === "open") {
       if (job) this.hooks.openConversation(job.conversationId);
       if (this.unseen.delete(jobId)) this.publish();
+      return;
+    }
+    if (action === "watch") {
+      if (job) void this.hooks.watch?.(job.id, job.title);
       return;
     }
     try {
@@ -320,6 +328,7 @@ export class AgentJobsService {
         status: job.status,
         ...(job.detail ? { detail: job.detail } : {}),
         ...(job.progress !== null ? { progress: job.progress } : {}),
+        ...(job.watchable && isActiveJob(job) ? { watchable: true } : {}),
       })),
     });
   }
@@ -329,6 +338,6 @@ export class AgentJobsService {
 export function parseJobAction(
   id: string
 ): { action: JobAction; jobId: string } | null {
-  const match = /^(approve|deny|cancel|open):(.+)$/.exec(id);
+  const match = /^(approve|deny|cancel|open|watch):(.+)$/.exec(id);
   return match ? { action: match[1] as JobAction, jobId: match[2] } : null;
 }

@@ -24,6 +24,8 @@ export interface AgentJob {
   /** Set while the job waits on the user. */
   approval: { kind: string; question: string } | null;
   error: string | null;
+  /** Working in a cloud browser right now: Watch shows it. */
+  watchable: boolean;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -80,6 +82,7 @@ export function parseAgentJob(value: unknown): AgentJob | null {
           }
         : null,
     error: text("error"),
+    watchable: v.watchable === true,
     createdAt: text("createdAt") ?? new Date(0).toISOString(),
     startedAt: text("startedAt"),
     finishedAt: text("finishedAt"),

@@ -17,7 +17,7 @@ struct InboundMessage: Decodable {
 }
 
 /// A background job in the tray. Row clicks go back as actions:
-/// `open:<id>`, `approve:<id>`, `deny:<id>`, `cancel:<id>`.
+/// `open:<id>`, `approve:<id>`, `deny:<id>`, `cancel:<id>`, `watch:<id>`.
 struct JobItem: Decodable, Equatable, Identifiable {
     enum Status: String, Decodable {
         case queued
@@ -35,6 +35,8 @@ struct JobItem: Decodable, Equatable, Identifiable {
     var detail: String?
     /// 0–1 while running, when known.
     var progress: Double?
+    /// Working in a cloud browser: the row offers Watch.
+    var watchable: Bool?
 
     var isActive: Bool { status == .queued || status == .running || status == .needsYou }
 }

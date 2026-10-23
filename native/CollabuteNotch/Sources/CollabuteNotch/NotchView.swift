@@ -372,12 +372,18 @@ struct JobRow: View {
                 rowButton("Approve", id: "approve", primary: true)
             }
         case .queued, .running:
-            NotchPill(id: "cancel:\(job.id)", primary: false) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
-                    .frame(width: 20, height: 20)
+            HStack(spacing: 6) {
+                if job.watchable == true {
+                    rowButton("Watch", id: "watch", primary: false)
+                        .accessibilityLabel("Watch \(job.title)")
+                }
+                NotchPill(id: "cancel:\(job.id)", primary: false) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .frame(width: 20, height: 20)
+                }
+                .accessibilityLabel("Stop \(job.title)")
             }
-            .accessibilityLabel("Stop \(job.title)")
         case .done, .failed, .cancelled:
             Image(systemName: "chevron.right")
                 .font(.system(size: 10, weight: .semibold))

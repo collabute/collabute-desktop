@@ -27,6 +27,7 @@ function job(over: Partial<AgentJob> = {}): AgentJob {
     spokenSummary: null,
     approval: null,
     error: null,
+    watchable: false,
     createdAt: "2026-10-23T10:00:00.000Z",
     startedAt: null,
     finishedAt: null,
@@ -40,6 +41,7 @@ function setup(state: Partial<UserState> = {}, canSpeak = true) {
   const pushes: string[] = [];
   const requests: string[] = [];
   const opened: string[] = [];
+  const watched: string[] = [];
   let chimes = 0;
   let notch: NotchJobsMessage | null = null;
   let user: UserState = { ...idle, ...state };
@@ -60,6 +62,10 @@ function setup(state: Partial<UserState> = {}, canSpeak = true) {
     },
     push: ({ title }) => pushes.push(title),
     openConversation: (id) => opened.push(id),
+    watch: async (id) => {
+      watched.push(id);
+      return true;
+    },
     setNotchJobs: (message) => {
       notch = message;
     },
@@ -73,6 +79,7 @@ function setup(state: Partial<UserState> = {}, canSpeak = true) {
     pushes,
     requests,
     opened,
+    watched,
     chimes: () => chimes,
     notch: () => notch,
     setUser: (next: Partial<UserState>) => {
@@ -216,7 +223,20 @@ describe("agent jobs on the desktop", () => {
       action: "approve",
       jobId: "j1",
     });
+    expect(parseJobAction("watch:j1")).toEqual({ action: "watch", jobId: "j1" });
     expect(parseJobAction("connect")).toBeNull();
+  });
+
+  it("offers Watch on a job running in the cloud browser, and opens it", async () => {
+    const t = setup();
+    t.service.update(job({ id: "w", watchable: true }));
+    t.service.update(job({ id: "n", watchable: false }));
+    const items = t.notch()?.items ?? [];
+    expect(items.find((item) => item.id === "w")?.watchable).toBe(true);
+    expect(items.find((item) => item.id === "n")?.watchable).toBeUndefined();
+    await t.service.act("watch", "w");
+    expect(t.watched).toEqual(["w"]);
+    expect(t.requests).toEqual([]);
   });
 
   it("keeps a finished result marked unseen until it's opened or the tray opens", async () => {

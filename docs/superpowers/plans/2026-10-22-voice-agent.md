@@ -82,11 +82,33 @@ Ship in order. Each milestone ends as something usable.
 
 ### M6: boat executor
 
-- [ ] **M6.1 `SandboxProvider` interface** in the meeting service (`src/agent/sandbox/`) with a boat implementation: create, fork, stop, destroy, exec, cdpUrl, desktopUrl. `BOAT_API_KEY` in config.
-- [ ] **M6.2 Golden image.** Base image with Chrome, Playwright and xdotool. A "Connect sites" flow: the desktop opens the boat desktop stream in a window, the user signs in, then we snapshot and stop. Store `sandbox_golden_id` per user (a gateway schema column).
-- [ ] **M6.3 Executor tools.** `vm*` tools that mirror the browser tools (Playwright over CDP), plus `vmComputer` (`computer_toolset_20260801` with screenshots and xdotool) as the fallback. Same policy as the local browser.
-- [ ] **M6.4 Routing.** Choose the executor in this order: connector, then local browser (if the desktop is online and the site needs the user's login), then boat (long or parallel jobs, desktop offline, or user preference). Record the choice and the reason in `agent_jobs`.
-- [ ] **M6.5 Live view.** The tray "Watch ▸" opens the desktop stream. Limits: 30-min TTL, 2 concurrent VMs per user, and the per-job budget.
+- [x] **M6.1 `SandboxProvider` interface** in the meeting service (`src/agent/sandbox/`) with a boat implementation: create, fork, stop, destroy, exec, cdpUrl, desktopUrl. `BOAT_API_KEY` in config.
+- [x] **M6.2 Golden image.** Base image with Chrome, Playwright and xdotool. A "Connect sites" flow: the desktop opens the boat desktop stream in a window, the user signs in, then we snapshot and stop. Store `sandbox_golden_id` per user (a gateway schema column).
+- [~] **M6.3 Executor tools.** `vm*` tools that mirror the browser tools (Playwright over CDP), plus `vmComputer` (`computer_toolset_20260801` with screenshots and xdotool) as the fallback. Same policy as the local browser.
+- [~] **M6.4 Routing.** Choose the executor in this order: connector, then local browser (if the desktop is online and the site needs the user's login), then boat (long or parallel jobs, desktop offline, or user preference). Record the choice and the reason in `agent_jobs`.
+- [x] **M6.5 Live view.** The tray "Watch ▸" opens the desktop stream. Limits: 30-min TTL, 2 concurrent VMs per user, and the per-job budget.
+  - Done 2026-10-23 (meeting-service #165, gateway #204):
+    - `BoatClient` plus `AgentSandboxService` in `src/agent-sandbox/`.
+    - A shared base image (`cb-browser-base-v1`) with Chrome and a secret-checking DevTools proxy, both systemd services. Built on first use in about 15s.
+    - Connect sites:
+      - the user gets a VM from their snapshot or the base image, shown in a desktop window (boat's iframe embed with a Done bar);
+      - Done closes Chrome over CDP, stops the VM and saves a named snapshot per user;
+      - the `agent_sandboxes` row keeps the snapshot name and the signed-in sites.
+    - Jobs:
+      - each gets a 30-minute copy (`noEnv`, monitoring off, no snapshots) and the `cloudBrowser*` tools, driven by Playwright over CDP;
+      - clicks that commit something become a `cloud_browser_click` approval;
+      - password and payment fields are refused.
+    - The VM is deleted when the job ends; its run time goes to `usage.vmSeconds`; a sweeper cron runs every 10 minutes.
+    - Tray Watch opens the live stream. Voice connect handles `cloud_browser`.
+    - Live tests against boat:
+      - base build 14s;
+      - job open plus read 7s after the VM was created;
+      - Connect sites open 4s and save 8s;
+      - a cookie survived into a job copy.
+  - Not done yet:
+    - the `vmComputer` screenshot fallback (M6.3);
+    - routing a job to the local browser when the desktop is online (M6.4; jobs only use connectors and the cloud browser);
+    - a per-job token budget (only the 30-minute TTL and the limit of 2 VMs per user).
 - [ ] **M6.6 Cost check.** Run 20 real jobs and record steps, tokens, VM seconds and success rate per model (Sonnet 5.5 vs Opus 5.5). Update the design doc's cost table.
 
 - [ ] **M6.7 1Password Agentic Autofill (users with 1Password).** 1Password for Agents fills logins and OTPs into the agent's browser after the user approves in the 1Password app. The agent never sees the secret, and the credential is removed after login. Their reference integration is Browserbase: an encrypted channel to a headless 1Password extension in the remote browser, with an approval prompt per fill in the desktop app. There's no public third-party API yet (2026-10-22): apply for their partner program (developer.1password.com → agentic autofill, via the developer community). Until then, the boat golden-image login flow (M6.2) is the fallback. When we have access: install the headless extension in the boat Chrome image, wire the "credential needed" step to their request API, and show the approval in our notch as well. Never use 1Password service-account tokens for this (their own docs advise against it for agents).
