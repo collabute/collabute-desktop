@@ -135,8 +135,6 @@ enum Notch {
     /// Gap between the top row and the first line below it.
     static let bodyTop: CGFloat = 4
     static let bodyBottom: CGFloat = 16
-    /// Inner field and row corners.
-    static let fieldRadius: CGFloat = 12
 }
 
 /// What fills the area below the top row. Each kind swaps in with a blur
@@ -298,28 +296,23 @@ struct NotchContent: View {
 
 // MARK: - Bodies
 
-/// The live transcript in an input-style field, like a command bar.
+/// The live transcript, straight on the notch's black.
 struct ListeningBody: View {
     let transcript: String
 
     var body: some View {
         let heard = !transcript.isEmpty
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .lastTextBaseline, spacing: 1) {
-                Text(heard ? transcript : "Listening…")
-                    .font(Notch.body)
-                    .foregroundStyle(heard ? Color.white.opacity(0.94) : Notch.faint)
-                    .lineLimit(3)
-                    .truncationMode(.head)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
-                if heard { Caret() }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(FieldBackground())
-            .animation(NotchMotion.content, value: transcript)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(heard ? transcript : "Listening…")
+                .font(Notch.body)
+                .foregroundStyle(heard ? Color.white.opacity(0.94) : Notch.faint)
+                .lineLimit(3)
+                .truncationMode(.head)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 2)
+                .contentTransition(.opacity)
+                .animation(NotchMotion.content, value: transcript)
 
             Footer(status: heard ? "Listening" : "Say what you need") {
                 KeyHint(key: "⌘", label: "end")
@@ -431,32 +424,6 @@ struct KeyHint: View {
                 .frame(minWidth: 18, minHeight: 16)
                 .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.white.opacity(0.12)))
             Text(label).font(.system(size: 11)).foregroundStyle(Notch.faint)
-        }
-    }
-}
-
-/// The input field's fill and hairline.
-struct FieldBackground: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: Notch.fieldRadius, style: .continuous)
-            .fill(Color.white.opacity(0.06))
-            .overlay(
-                RoundedRectangle(cornerRadius: Notch.fieldRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-            )
-    }
-}
-
-/// A blinking text caret after the live words.
-struct Caret: View {
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            let on = Int(context.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
-            RoundedRectangle(cornerRadius: 1)
-                .fill(Notch.cyan)
-                .frame(width: 2, height: 14)
-                .opacity(on ? 1 : 0)
-                .animation(.easeInOut(duration: 0.18), value: on)
         }
     }
 }
