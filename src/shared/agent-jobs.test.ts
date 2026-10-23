@@ -11,6 +11,7 @@ const job = {
   spokenSummary: null,
   approval: { kind: "email_preview", question: "Send the reply to Ali?" },
   error: null,
+  watchable: false,
   createdAt: "2026-10-23T10:00:00.000Z",
   startedAt: null,
   finishedAt: null,

@@ -21,6 +21,7 @@ import {
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { VoiceRepliesSetting } from "./voice-replies-setting";
+import { CloudBrowserSetting } from "./cloud-browser-setting";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 /**
@@ -315,6 +316,7 @@ export function DictationSettings() {
           }
         />
         <VoiceRepliesSetting />
+        <CloudBrowserSetting />
         {holdToTalk && fnUsage !== "nothing" ? (
           <SettingsRow
             title={t("Stop fn from opening other things")}

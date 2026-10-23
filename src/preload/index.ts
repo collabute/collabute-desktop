@@ -1,4 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type {
+  CloudBrowserConnectResult,
+  CloudBrowserStatus,
+} from "../shared/cloud-browser";
 import { parseDictationHistory } from "../shared/dictation-history";
 import { parseDictationAllowance } from "../shared/dictation-allowance";
 import type { FnKeyUsage } from "../shared/dictation-fn-key";
@@ -1359,6 +1363,25 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
+    },
+  },
+
+  cloudBrowser: {
+    getStatus: (): Promise<CloudBrowserStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLOUD_BROWSER_STATUS),
+
+    connect: (): Promise<CloudBrowserConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLOUD_BROWSER_CONNECT),
+
+    forget: (): Promise<CloudBrowserStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLOUD_BROWSER_FORGET),
+
+    onStatus: (callback: (status: CloudBrowserStatus) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, status: CloudBrowserStatus) =>
+        callback(status);
+      ipcRenderer.on(IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED, handler);
     },
   },
 

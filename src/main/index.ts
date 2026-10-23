@@ -11,6 +11,7 @@ import {
   Menu,
   Notification,
   powerMonitor,
+  ipcMain,
 } from "electron";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
@@ -48,6 +49,8 @@ import {
 } from "./services/dictation/dictation-quota-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { AgentJobsService } from "./services/voice/agent-jobs-service";
+import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
+import { openStreamWindow } from "./services/cloud-browser/stream-window";
 import { playSoftChime } from "./services/voice/chime";
 import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
@@ -207,6 +210,7 @@ class CollabuteApp {
   private speechInputService: SpeechInputService;
   private systemDictation: SystemDictationController;
   private agentJobs!: AgentJobsService;
+  private cloudBrowser!: CloudBrowserService;
   private screenLocked = false;
   /** From the notch helper's audio-output watch; null until it reports. */
   private headphonesConnected: boolean | null = null;
@@ -312,6 +316,7 @@ class CollabuteApp {
       onJobAction: (action, jobId) => {
         void this.agentJobs.act(action, jobId);
       },
+      connectCloudBrowser: () => this.cloudBrowser.connect(),
       voiceReplies: () => this.uiPreferences.voiceReplies,
       headphonesConnected: () => this.headphonesConnected,
     });
@@ -331,8 +336,23 @@ class CollabuteApp {
       push: ({ title, body, conversationId }) =>
         this.pushJobNotification(title, body, conversationId),
       openConversation: (conversationId) => this.openHomeChat(conversationId),
+      watch: (jobId, title) => this.cloudBrowser.watch(jobId, title),
       setNotchJobs: (message) => notchService.setJobs(message),
     });
+    this.cloudBrowser = new CloudBrowserService({
+      request: (method, path) => this.requestApi(method, path),
+      openWindow: openStreamWindow,
+      onStatus: (status) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            window.webContents.send(IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED, status);
+          }
+        }
+      },
+    });
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_STATUS, () => this.cloudBrowser.status());
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_CONNECT, () => this.cloudBrowser.connect());
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_FORGET, () => this.cloudBrowser.forget());
     notchService.onAudioRoute((headphones) => {
       this.headphonesConnected = headphones;
     });
@@ -3666,7 +3686,10 @@ class CollabuteApp {
   }
 
   /** Authenticated JSON call to the API for main-process features. */
-  private async requestApi(method: "GET" | "POST", path: string): Promise<unknown> {
+  private async requestApi(
+    method: "GET" | "POST" | "DELETE",
+    path: string
+  ): Promise<unknown> {
     const token = await this.authService.getFreshAccessToken();
     if (!token) throw new Error("Not signed in");
     const base = this.storageService.getResolvedApiUrl().replace(/\/$/, "");

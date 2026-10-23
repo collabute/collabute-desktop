@@ -1,3 +1,7 @@
+import type {
+  CloudBrowserConnectResult,
+  CloudBrowserStatus,
+} from "../cloud-browser";
 import type { FnKeyUsage } from "../dictation-fn-key";
 import type { DictationHudUpdate } from "./notch";
 import type {
@@ -687,6 +691,12 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
   };
 
+  cloudBrowser: {
+    getStatus: () => Promise<CloudBrowserStatus>;
+    connect: () => Promise<CloudBrowserConnectResult>;
+    forget: () => Promise<CloudBrowserStatus>;
+    onStatus: (callback: (status: CloudBrowserStatus) => void) => UnsubscribeFn;
+  };
   integrations: {
     connect: (
       provider: IntegrationProvider

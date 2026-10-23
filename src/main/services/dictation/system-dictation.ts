@@ -76,6 +76,7 @@ import {
 import { normalizeDictationText } from "./dictation-text";
 import { pasteDictationText } from "./paste-text";
 import type { DictationRouteAction } from "./route-transcript";
+import type { CloudBrowserConnectResult } from "../../../shared/cloud-browser";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
@@ -99,6 +100,8 @@ interface SystemDictationOptions {
   voiceAgent?: VoiceAgentAuth;
   /** Opens Settings › Integrations, for sign-ins the notch can't run. */
   openIntegrationSettings?: () => void;
+  /** Connect sites for the cloud browser (provider `cloud_browser`). */
+  connectCloudBrowser?: () => Promise<CloudBrowserConnectResult>;
   /** A background job was approved, denied, stopped or opened from the notch. */
   onJobAction?: (action: JobAction, jobId: string) => void;
   /** When replies are spoken; notch only otherwise. */
@@ -1022,6 +1025,19 @@ export class SystemDictationController {
       status: "failed",
       error,
     });
+    // The cloud browser signs in through its own window, run from here.
+    const connectCloudBrowser = this.options.connectCloudBrowser;
+    if (provider === "cloud_browser" && connectCloudBrowser) {
+      return connectCloudBrowser().then((result) =>
+        result.status === "connected"
+          ? { requestId, status: "connected" }
+          : failed(
+              result.status === "cancelled"
+                ? tMain("Connect sites was closed.")
+                : result.error
+            )
+      );
+    }
     if (!this.sendNow({ type: "connect", requestId, provider, name })) {
       return Promise.resolve(
         failed(tMain("Couldn't start the sign-in. Try again."))

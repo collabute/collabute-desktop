@@ -311,6 +311,10 @@ const main = defineTranslations({
     fa: "مرورگرتان را باز می‌کنم.",
     ar: "سأفتح متصفحك.",
   },
+  "Connect sites was closed.": {
+    fa: "پنجرهٔ اتصال سایت‌ها بسته شد.",
+    ar: "أُغلقت نافذة ربط المواقع.",
+  },
   "{name} connected": {
     fa: "{name} وصل شد",
     ar: "تم ربط {name}",

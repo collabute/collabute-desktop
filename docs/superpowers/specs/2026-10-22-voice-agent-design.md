@@ -135,6 +135,13 @@ Spoken reply style (system prompt rule): **result, one detail, an optional offer
 - **User VMs are created with `--no-env`** so our account's stored secrets are never injected into a user's VM. Consider `data-retention` delete-on-stop for job forks.
 - Encryption at rest is still unverified; ask boat before launch.
 - **1Password (optional, M6.7):** users with 1Password approve each login fill in their 1Password app (Agentic Autofill). The agent never sees the secret. Partner access is still needed.
+- **M6 spike (2026-10-23), the design that works end to end:**
+  - **Server side:** the `@boatdev/sdk` REST API at `https://boat.dev/api/v1` (bearer `boat_…`) replaces the CLI.
+  - **Base VM:** a fresh no-env VM plus `setup.sh` (kept in the meeting service) installs two enabled systemd services. `collabute-chrome` runs Chrome with `--user-data-dir=/data/chrome-profile` and DevTools on 127.0.0.1:9222. `collabute-cdp` is a Node proxy on :9333 that checks the secret in `/opt/collabute/cdp-secret` (read per request) and rewrites `Host` to localhost, which Chrome requires. `/data` and `/opt` survive snapshots, and enabled services start again in every copy.
+  - **Logins:** the user signs in on the VM's desktop stream, in our Chrome. Before saving we close Chrome with CDP `Browser.close`, because only a clean close writes cookies (`systemctl stop` lost them), and the service uses `Restart=on-failure` so it stays closed. Then: stop the VM, `saveNamedSnapshot`, and from then on create job VMs `from` that named snapshot.
+  - **Job VMs:** created with `create({from, noEnv, ttl})`: **3s**, Chrome up by ~9s. The job writes a fresh secret file and calls `hostPort(9333)`, which gives a token-gated URL. The `_token` answers 302 with a `_port_auth` cookie (30 days). The server then calls Playwright `connectOverCDP(wss://…/devtools/browser/<id>?cdp_secret=…, {headers:{cookie}})`. Without the secret the proxy returns 403; a fork's old secret gets 403.
+  - **Measured from Europe:** connect 0.95s, goto 0.8s, read 0.9s, click+load 1.5s, screenshot 2s. From create to a controlled browser with the saved login: **7s**.
+  - **Pitfalls:** Chrome's `Singleton*` lock files from the source machine block the profile in a fork, so they're cleared in `ExecStartPre`. Don't put secrets on the command line, because boat keeps command history; write files instead.
 - Put it behind a `SandboxProvider` interface (`create/fork/exec/cdpUrl/desktopUrl/stop/destroy`) so we can change provider later.
 
 ## Approvals and trust
