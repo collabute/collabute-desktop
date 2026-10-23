@@ -57,3 +57,12 @@ export function isRecoverableStreamError(error: unknown): boolean {
     message
   );
 }
+
+/** The stream ended without any text: the user said nothing (more). */
+export function isNoTranscriptError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    error.name === "AI_NoTranscriptGeneratedError" ||
+    /no transcript generated/i.test(error.message)
+  );
+}

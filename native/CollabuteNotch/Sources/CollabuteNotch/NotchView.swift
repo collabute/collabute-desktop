@@ -87,6 +87,10 @@ struct NotchRootView: View {
             .onPreferenceChange(ShapeFrameKey.self) { frame in
                 MainActor.assumeIsolated { model.shapeFrame = frame }
             }
+            .onPreferenceChange(ActionFramesKey.self) { frames in
+                MainActor.assumeIsolated { model.actionFrames = frames }
+            }
+            .environmentObject(model)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .opacity(l.visible ? 1 : 0)
             .environment(\.colorScheme, .dark)
@@ -109,7 +113,11 @@ struct NotchRootView: View {
 
 private struct ShapeFrameKey: PreferenceKey {
     static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+    // Siblings without a frame report .zero; never let one wipe the real frame.
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero { value = next }
+    }
 }
 
 /// Type scale and colours shared by every state.
@@ -330,7 +338,7 @@ struct JobRow: View {
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .onTapGesture { Outbound.send(["type": "action", "id": "open:\(job.id)"]) }
+        .notchClickTarget("open:\(job.id)")
     }
 
     @ViewBuilder
@@ -364,14 +372,11 @@ struct JobRow: View {
                 rowButton("Approve", id: "approve", primary: true)
             }
         case .queued, .running:
-            Button {
-                Outbound.send(["type": "action", "id": "cancel:\(job.id)"])
-            } label: {
+            NotchPill(id: "cancel:\(job.id)", primary: false) {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))
                     .frame(width: 20, height: 20)
             }
-            .buttonStyle(NotchButtonStyle(primary: false))
             .accessibilityLabel("Stop \(job.title)")
         case .done, .failed, .cancelled:
             Image(systemName: "chevron.right")
@@ -381,15 +386,12 @@ struct JobRow: View {
     }
 
     private func rowButton(_ label: String, id: String, primary: Bool) -> some View {
-        Button {
-            Outbound.send(["type": "action", "id": "\(id):\(job.id)"])
-        } label: {
+        NotchPill(id: "\(id):\(job.id)", primary: primary) {
             Text(label)
                 .font(.system(size: 11.5, weight: .semibold))
                 .padding(.horizontal, 10)
                 .frame(height: 22)
         }
-        .buttonStyle(NotchButtonStyle(primary: primary))
     }
 }
 
@@ -398,14 +400,11 @@ struct StopButton: View {
     static let actionId = "stop"
 
     var body: some View {
-        Button {
-            Outbound.send(["type": "action", "id": Self.actionId])
-        } label: {
+        NotchPill(id: Self.actionId, primary: false) {
             Image(systemName: "stop.fill")
                 .font(.system(size: 7, weight: .bold))
                 .frame(width: 20, height: 20)
         }
-        .buttonStyle(NotchButtonStyle(primary: false))
         .accessibilityLabel("Stop")
     }
 }
@@ -440,36 +439,18 @@ struct ActionRow: View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             ForEach(ordered) { action in
-                Button {
-                    Outbound.send(["type": "action", "id": action.id])
-                } label: {
+                NotchPill(id: action.id, primary: action.style == .primary) {
                     Text(action.label)
                         .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 14)
                         .frame(height: 26)
                 }
-                .buttonStyle(NotchButtonStyle(primary: action.style == .primary))
             }
         }
     }
 
     private var ordered: [NotchAction] {
         actions.filter { $0.style != .primary } + actions.filter { $0.style == .primary }
-    }
-}
-
-struct NotchButtonStyle: ButtonStyle {
-    let primary: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(primary ? Color.black : Color.white)
-            .background(
-                Capsule().fill(primary ? Color.white : Color.white.opacity(0.14))
-            )
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .contentShape(Capsule())
     }
 }
 

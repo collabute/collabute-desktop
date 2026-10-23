@@ -3,6 +3,12 @@ import { defineTranslations } from "@shared/i18n/translate";
 /** Chat artifact cards: task, email, calendar, Notion, routine, and connect prompts. */
 export default defineTranslations({
   // Tasks and issues
+  "That didn't go through. Try again.": { fa: "انجام نشد. دوباره امتحان کنید.", ar: "لم يتم ذلك. حاول مرة أخرى." },
+  "and {count} more": { fa: "و {count} مورد دیگر", ar: "و{count} أخرى" },
+  "Not found: {keys}": { fa: "پیدا نشد: {keys}", ar: "غير موجود: {keys}" },
+  "Updated {updated}; {failed} didn't change.": { fa: "{updated} مورد به‌روز شد؛ {failed} مورد تغییر نکرد.", ar: "تم تحديث {updated}؛ لم يتغير {failed}." },
+  "Updated {updated} tasks.": { fa: "{updated} کار به‌روز شد.", ar: "تم تحديث {updated} مهمة." },
+  "Confirm": { fa: "تأیید", ar: "تأكيد" },
   "Create issue": { fa: "ایجاد ایشو", ar: "إنشاء مشكلة" },
   "Create task": { fa: "ایجاد کار", ar: "إنشاء مهمة" },
   "Update issue": { fa: "به‌روزرسانی ایشو", ar: "تحديث المشكلة" },

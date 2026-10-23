@@ -84,4 +84,14 @@ final class NotchLayoutTests: XCTestCase {
         XCTAssertFalse(AudioRouteWatch.isHeadphoneName("MacBook Pro Speakers"))
         XCTAssertFalse(AudioRouteWatch.isHeadphoneName("LG UltraFine Display Audio"))
     }
+
+    func testClickPicksTheSmallestTargetUnderThePointer() {
+        let frames: [String: CGRect] = [
+            "open:j1": CGRect(x: 0, y: 0, width: 360, height: 40),
+            "approve:j1": CGRect(x: 280, y: 8, width: 70, height: 22),
+        ]
+        XCTAssertEqual(clickTarget(at: CGPoint(x: 300, y: 18), in: frames), "approve:j1")
+        XCTAssertEqual(clickTarget(at: CGPoint(x: 40, y: 18), in: frames), "open:j1")
+        XCTAssertNil(clickTarget(at: CGPoint(x: 500, y: 18), in: frames))
+    }
 }

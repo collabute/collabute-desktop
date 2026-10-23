@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   canRecoverCompletedVoiceTranscript,
+  isNoTranscriptError,
   isRecoverableStreamError,
   joinTranscript,
   prefetchVoiceTranscriptionSdk,
@@ -26,6 +27,8 @@ const AUDIO_CHUNK_BYTES = pcmBytesFor(100, VOICE_TRANSCRIPTION_SAMPLE_RATE);
 const LEAD_SILENCE_BYTES = pcmBytesFor(300, VOICE_TRANSCRIPTION_SAMPLE_RATE);
 /** Fresh streams to open when the provider drops one mid-session. */
 const MAX_STREAM_RECONNECTS = 2;
+/** Streams the provider ends early (silence, its own limits) that are reopened in one turn. */
+const MAX_EARLY_STREAM_ENDS = 20;
 const PCM_WORKLET_SOURCE = `
 class CollabutePcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -472,7 +475,23 @@ export function useComposerVoice() {
         // Words from streams that dropped; a reconnect carries on after them.
         let heardBefore = "";
         let reconnects = 0;
+        let earlyEnds = 0;
         let currentSetup = setupPromise;
+        const stillListening = () =>
+          !abortController.signal.aborted &&
+          abortControllerRef.current === abortController &&
+          !completionRequestedRef.current;
+        // A new stream for the rest of the turn; the capture switches to it.
+        const reopen = () => {
+          const previous = audioControllerRef.current;
+          audio = openAudio();
+          try {
+            previous?.close();
+          } catch {
+            // Already closed by the ended stream.
+          }
+          currentSetup = fetchTranscriptionToken(abortController.signal);
+        };
         try {
           for (;;) {
             const accumulator = createTranscriptAccumulator();
@@ -509,21 +528,42 @@ export function useComposerVoice() {
                 setTranscript(liveText);
               }
 
-              const finalText = joinTranscript(
-                heardBefore,
-                (await result.text).trim() || accumulator.text().trim()
-              );
+              // The provider can end a stream on its own, with or without a
+              // final text. Before the user finishes, that isn't the end of
+              // their turn: keep what was heard and carry on in a new stream.
+              const streamText =
+                (
+                  await Promise.resolve(result.text).catch((error: unknown) => {
+                    if (isNoTranscriptError(error)) return "";
+                    throw error;
+                  })
+                ).trim() || accumulator.text().trim();
+              if (stillListening() && earlyEnds < MAX_EARLY_STREAM_ENDS) {
+                earlyEnds += 1;
+                heardBefore = joinTranscript(heardBefore, streamText);
+                reopen();
+                continue;
+              }
+              const finalText = joinTranscript(heardBefore, streamText);
               transcriptRef.current = finalText;
               setTranscript(finalText);
               return finalText;
             } catch (streamError) {
               heardBefore = joinTranscript(heardBefore, accumulator.text());
-              const stillListening =
-                !abortController.signal.aborted &&
-                abortControllerRef.current === abortController &&
-                !completionRequestedRef.current;
+              if (!stillListening()) {
+                // Finished with nothing (more) said: not an error.
+                if (isNoTranscriptError(streamError)) return heardBefore;
+                throw streamError;
+              }
               if (
-                !stillListening ||
+                isNoTranscriptError(streamError) &&
+                earlyEnds < MAX_EARLY_STREAM_ENDS
+              ) {
+                earlyEnds += 1;
+                reopen();
+                continue;
+              }
+              if (
                 reconnects >= MAX_STREAM_RECONNECTS ||
                 !isRecoverableStreamError(streamError)
               ) {
@@ -536,14 +576,7 @@ export function useComposerVoice() {
                 "[voice-transcription] stream dropped, reconnecting:",
                 describeVoiceError(streamError)
               );
-              const previous = audioControllerRef.current;
-              audio = openAudio();
-              try {
-                previous?.close();
-              } catch {
-                // Already closed by the failed stream.
-              }
-              currentSetup = fetchTranscriptionToken(abortController.signal);
+              reopen();
             }
           }
         } catch (transcriptionError) {

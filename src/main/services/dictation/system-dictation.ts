@@ -41,6 +41,7 @@ import {
   type VoiceTurnEvent,
 } from "../../../shared/voice-agent";
 import {
+  classifyVoiceDecision,
   confirmPendingAction,
   runVoiceTurn,
   streamSpeech,
@@ -164,6 +165,8 @@ export class SystemDictationController {
         at: number;
       })
     | null = null;
+  /** What Flow asked when something waits on a yes, to read natural answers. */
+  private decisionQuestion: string | null = null;
   /** A listen opened over Sarah's reply; the notch keeps her card meanwhile. */
   private overSpeech = false;
   /** The last reply's notch card, shown on its own when replies aren't spoken. */
@@ -794,7 +797,15 @@ export class SystemDictationController {
   }
 
   private async handleAgentTranscript(transcript: string): Promise<void> {
-    const answer = classifyConfirmation(transcript);
+    let answer = classifyConfirmation(transcript);
+    // Something waits on a yes and this isn't a stock "yes" / "no": read it
+    // properly ("yeah, cancel them all, they're old" is a yes).
+    const question = this.openQuestion();
+    const auth = this.options.voiceAgent;
+    if (!answer && question && auth && transcript.split(/\s+/).length <= 40) {
+      this.setAgentState({ kind: "working", status: tMain("Thinking…") });
+      answer = await classifyVoiceDecision(auth, question, transcript);
+    }
     const connect = this.pendingConnect;
     if (connect && answer && Date.now() - connect.at < AGENT_CONVERSATION_MS) {
       if (answer === "yes") await this.startConnect();
@@ -814,8 +825,20 @@ export class SystemDictationController {
     // Anything else is a new request; whatever waited on a yes is dropped.
     this.pendingConnect = null;
     this.pendingJobDecision = null;
+    this.decisionQuestion = null;
     this.card = null;
     await this.runAgentTurn(transcript);
+  }
+
+  /** The yes/no Flow asked that's still open, if any. */
+  private openQuestion(): string | null {
+    const fresh = (at: number | undefined) =>
+      at !== undefined && Date.now() - at < AGENT_CONVERSATION_MS;
+    const waiting =
+      fresh(this.pendingConnect?.at) ||
+      fresh(this.pendingConfirmation?.at) ||
+      fresh(this.pendingJobDecision?.at);
+    return waiting ? this.decisionQuestion : null;
   }
 
   private async runAgentTurn(
@@ -883,6 +906,8 @@ export class SystemDictationController {
           const state = replyCard(event);
           this.card = state.actions?.length ? { state, at: now } : null;
           this.replyState = state;
+          this.decisionQuestion =
+            event.confirmation || this.pendingConnect ? event.spoken : null;
           this.setAgentState(state);
           this.say(event.spoken, "listen");
           return;
@@ -1112,6 +1137,7 @@ export class SystemDictationController {
     this.pendingJobDecision = input.decisionJobId
       ? { jobId: input.decisionJobId, at: Date.now() }
       : null;
+    if (input.decisionJobId) this.decisionQuestion = input.text;
     // Only a question waits on a decision; a result just stays up a while.
     this.card = input.decisionJobId ? { state, at: Date.now() } : null;
     this.clearNoticeTimer();

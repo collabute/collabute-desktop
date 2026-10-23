@@ -9,9 +9,26 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Takes the first click, so a button works without focusing the panel.
+/// Takes the first click without focusing the panel, and hands mouse-down
+/// and mouse-up to `onMouse` as top-left points; NotchController matches
+/// them against the click targets.
 final class NotchHostingView<Content: View>: NSHostingView<Content> {
+    var onMouse: ((_ down: Bool, _ point: CGPoint) -> Void)?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        onMouse?(true, topLeftPoint(event))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onMouse?(false, topLeftPoint(event))
+    }
+
+    private func topLeftPoint(_ event: NSEvent) -> CGPoint {
+        let point = convert(event.locationInWindow, from: nil)
+        return isFlipped ? point : CGPoint(x: point.x, y: bounds.height - point.y)
+    }
 }
 
 @MainActor
@@ -45,7 +62,11 @@ final class NotchController {
         // Above the menu bar, so the shape can grow out of the notch.
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.contentView = NotchHostingView(rootView: NotchRootView(model: model))
+        let host = NotchHostingView(rootView: NotchRootView(model: model))
+        host.onMouse = { [weak self] down, point in
+            MainActor.assumeIsolated { self?.handleMouse(down: down, at: point) }
+        }
+        panel.contentView = host
 
         model.onWake = { [weak self] in self?.followMouse() }
         NotificationCenter.default.addObserver(
@@ -72,20 +93,79 @@ final class NotchController {
     private var hoverChangedAt = Date.distantPast
     private var pointerInside = false
 
+    /// Clicks at a top-left panel point through the panel's own event
+    /// dispatch, for the self-test. The real pointer doesn't move.
+    func sendTestClick(at point: CGPoint) {
+        panel.ignoresMouseEvents = false
+        let location = CGPoint(x: point.x, y: panel.frame.height - point.y)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(
+                with: type,
+                location: location,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            ) {
+                panel.sendEvent(event)
+            }
+        }
+    }
+
+    /// A click lands on whichever target it went down and came up on.
+    func handleMouse(down: Bool, at point: CGPoint) {
+        let target = clickTarget(at: point, in: model.actionFrames)
+        if down {
+            model.pressedAction = target
+            return
+        }
+        let pressed = model.pressedAction
+        model.pressedAction = nil
+        if let pressed, pressed == target {
+            Outbound.send(["type": "action", "id": pressed])
+        }
+    }
+
+    /// The pointer in the panel's top-left coordinates.
+    private func pointerInPanel() -> CGPoint {
+        let mouse = NSEvent.mouseLocation
+        let frame = panel.frame
+        return CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
+    }
+
+    private var showingHand = false
+
+    /// Hand cursor and hover highlight over a target. The panel never becomes
+    /// key, so cursor rects don't apply; set the cursor while hovering.
+    private func updateHover(inside: Bool, at point: CGPoint) {
+        let hovered = inside ? clickTarget(at: point, in: model.actionFrames) : nil
+        if model.hoveredAction != hovered { model.hoveredAction = hovered }
+        if hovered != nil {
+            NSCursor.pointingHand.set()
+            showingHand = true
+        } else if showingHand {
+            NSCursor.arrow.set()
+            showingHand = false
+        }
+    }
+
     private func updateMouseCapture() {
         let hasJobs = model.state.kind == .idle && !model.jobs.isEmpty
         guard model.state.hasActions || hasJobs else {
             if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
             pointerInside = false
             model.setTrayOpen(false)
+            updateHover(inside: false, at: .zero)
             return
         }
         // shapeFrame is in SwiftUI's flipped coordinates, from the panel's top-left.
-        let mouse = NSEvent.mouseLocation
-        let origin = panel.frame
-        let local = CGPoint(x: mouse.x - origin.minX, y: origin.maxY - mouse.y)
+        let local = pointerInPanel()
         let inside = model.shapeFrame.insetBy(dx: -2, dy: -2).contains(local)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+        updateHover(inside: inside, at: local)
 
         guard hasJobs else { return }
         if inside != pointerInside {
