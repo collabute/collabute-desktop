@@ -46,7 +46,6 @@ export function parseNotchOutput(
   | { type: "ready" }
   | { type: "action"; id: string }
   | { type: "audioRoute"; headphones: boolean; name: string }
-  | { type: "trayOpened" }
   | null {
   try {
     const value = JSON.parse(line) as {
@@ -56,7 +55,6 @@ export function parseNotchOutput(
       name?: unknown;
     };
     if (value.type === "ready") return { type: "ready" };
-    if (value.type === "tray") return { type: "trayOpened" };
     if (value.type === "audioRoute" && typeof value.headphones === "boolean") {
       return {
         type: "audioRoute",

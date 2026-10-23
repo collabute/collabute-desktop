@@ -30,7 +30,6 @@ export class NotchService {
   private jobs: NotchJobsMessage | null = null;
   private readonly actionListeners = new Set<(id: string) => void>();
   private readonly audioRouteListeners = new Set<(headphones: boolean) => void>();
-  private readonly trayListeners = new Set<() => void>();
 
   isAvailable(): boolean {
     return (
@@ -75,12 +74,6 @@ export class NotchService {
     return () => this.audioRouteListeners.delete(listener);
   }
 
-  /** The job tray opened (the user rested the pointer on the notch). */
-  onTrayOpened(listener: () => void): () => void {
-    this.trayListeners.add(listener);
-    return () => this.trayListeners.delete(listener);
-  }
-
   stop(): void {
     this.stopped = true;
     const child = this.child;
@@ -105,9 +98,6 @@ export class NotchService {
       if (message?.type === "ready") console.log("[Notch] ready", line);
       if (message?.type === "action") {
         for (const listener of this.actionListeners) listener(message.id);
-      }
-      if (message?.type === "trayOpened") {
-        for (const listener of this.trayListeners) listener();
       }
       if (message?.type === "audioRoute") {
         console.log(
