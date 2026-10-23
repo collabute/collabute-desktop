@@ -356,7 +356,6 @@ class CollabuteApp {
     notchService.onAudioRoute((headphones) => {
       this.headphonesConnected = headphones;
     });
-    notchService.onTrayOpened(() => this.agentJobs.markAllSeen());
 
     // Global error handlers for main process
     process.on("unhandledRejection", (reason) => {

@@ -23,7 +23,6 @@ final class NotchModel: ObservableObject {
     @Published private(set) var jobProgress: CGFloat = 0
     @Published private(set) var jobs: [JobItem] = []
     /// Finished jobs not looked at yet: a green dot until the tray opens.
-    @Published private(set) var unseenResults = 0
     /// The pointer is resting on the notch: show the job tray.
     @Published private(set) var trayOpen = false
     @Published var geometry: NotchGeometry = .fallback
@@ -58,7 +57,6 @@ final class NotchModel: ObservableObject {
         case "jobs":
             runningJobs = max(0, message.running ?? 0)
             jobProgress = CGFloat(max(0, min(1, message.progress ?? 0)))
-            unseenResults = max(0, message.unseen ?? 0)
             let items = message.items ?? []
             if items != jobs { animate { self.jobs = items } }
             if items.isEmpty { setTrayOpen(false) }
@@ -75,8 +73,6 @@ final class NotchModel: ObservableObject {
     func setTrayOpen(_ open: Bool) {
         guard open != trayOpen else { return }
         animate { self.trayOpen = open }
-        // Opening the tray counts as seeing the results in it.
-        if open && animates { Outbound.send(["type": "tray", "open": true]) }
     }
 
     private func animate(_ change: @escaping () -> Void) {

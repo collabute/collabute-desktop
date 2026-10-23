@@ -239,20 +239,14 @@ describe("agent jobs on the desktop", () => {
     expect(t.requests).toEqual([]);
   });
 
-  it("keeps a finished result marked unseen until it's opened or the tray opens", async () => {
+  it("leaves nothing on the notch once results are older than the tray keeps", () => {
     const t = setup({ idleMs: 500 });
-    t.service.update(job({ id: "a" }));
-    t.service.update(job({ id: "b" }));
-    t.service.update(
-      job({ id: "a", status: "done", finishedAt: "2026-10-23T10:04:00.000Z" })
-    );
-    t.service.update(
-      job({ id: "b", status: "done", finishedAt: "2026-10-23T10:04:00.000Z" })
-    );
-    expect(t.notch()?.unseen).toBe(2);
-    await t.service.act("open", "a");
-    expect(t.notch()?.unseen).toBe(1);
-    t.service.markAllSeen();
-    expect(t.notch()?.unseen).toBe(0);
+    t.service.update(job({ id: "old", status: "done", finishedAt: "2026-10-23T09:00:00.000Z" }));
+    t.service.update(job({ id: "new", status: "done", finishedAt: "2026-10-23T10:04:00.000Z" }));
+    expect(t.notch()).toEqual({
+      running: 0,
+      progress: 0,
+      items: [expect.objectContaining({ id: "new", status: "done" })],
+    });
   });
 });

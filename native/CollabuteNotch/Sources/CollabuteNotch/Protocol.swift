@@ -12,8 +12,6 @@ struct InboundMessage: Decodable {
     let running: Int?
     let progress: Double?
     let items: [JobItem]?
-    /** Finished jobs the user hasn't looked at yet. */
-    let unseen: Int?
 }
 
 /// A background job in the tray. Row clicks go back as actions:

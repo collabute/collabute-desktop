@@ -55,7 +55,7 @@ struct NotchRootView: View {
         NotchLayout.make(
             for: model.state,
             geometry: model.geometry,
-            runningJobs: model.runningJobs + model.unseenResults,
+            runningJobs: model.runningJobs,
             tray: model.showsTray
         )
     }
@@ -183,8 +183,6 @@ struct NotchContent: View {
                 AttentionDot().frame(width: 9, height: 9)
             } else if model.runningJobs > 0 {
                 ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11)
-            } else if model.unseenResults > 0 {
-                ResultDot().frame(width: 8, height: 8)
             }
         case .dictating:
             Waveform(levels: model.levels, style: .plain).frame(width: 32, height: 13)
@@ -416,14 +414,6 @@ struct StopButton: View {
 }
 
 /// A green dot: a background job finished and its result hasn't been seen.
-struct ResultDot: View {
-    var body: some View {
-        Circle()
-            .fill(Color(red: 0.3, green: 0.85, blue: 0.5))
-            .shadow(color: Color(red: 0.3, green: 0.85, blue: 0.5).opacity(0.6), radius: 3)
-    }
-}
-
 /// An amber dot that breathes: something is waiting on the user.
 struct AttentionDot: View {
     var body: some View {

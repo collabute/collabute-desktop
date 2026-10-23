@@ -27,8 +27,6 @@ export interface NotchJobsMessage {
   running: number;
   progress: number;
   items: NotchJobItem[];
-  /** Finished jobs not looked at yet: a green dot on the notch. */
-  unseen: number;
 }
 
 export type JobAction = "approve" | "deny" | "cancel" | "open" | "watch";
@@ -93,8 +91,6 @@ const BURST_MS = 1_500;
  */
 export class AgentJobsService {
   private readonly jobs = new Map<string, AgentJob>();
-  /** Finished jobs whose result hasn't been looked at. */
-  private readonly unseen = new Set<string>();
   private waiting: WaitingLine[] = [];
   private waitTimer: NodeJS.Timeout | null = null;
   private burstTimer: NodeJS.Timeout | null = null;
@@ -138,7 +134,6 @@ export class AgentJobsService {
     const job = this.jobs.get(jobId);
     if (action === "open") {
       if (job) this.hooks.openConversation(job.conversationId);
-      if (this.unseen.delete(jobId)) this.publish();
       return;
     }
     if (action === "watch") {
@@ -157,13 +152,6 @@ export class AgentJobsService {
     }
   }
 
-  /** The tray opened: every result in it counts as seen. */
-  markAllSeen(): void {
-    if (this.unseen.size === 0) return;
-    this.unseen.clear();
-    this.publish();
-  }
-
   dispose(): void {
     this.disposed = true;
     if (this.waitTimer) clearInterval(this.waitTimer);
@@ -180,7 +168,6 @@ export class AgentJobsService {
       (job.status === "done" || job.status === "failed") &&
       (!previous || isActiveJob(previous))
     ) {
-      this.unseen.add(job.id);
       this.tell(job.status, job);
     }
   }
@@ -319,7 +306,6 @@ export class AgentJobsService {
         : active.reduce((sum, job) => sum + (job.progress ?? 0.1), 0) /
           active.length;
     this.hooks.setNotchJobs({
-      unseen: [...this.unseen].filter((id) => this.jobs.has(id)).length,
       running: active.length,
       progress,
       items: visible.map((job) => ({

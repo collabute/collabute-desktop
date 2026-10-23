@@ -32,7 +32,7 @@ enum Snapshot {
     static let jobSamples: [String: (String, Bool)] = [
         "14-idle-jobs": (#"{"type":"jobs","running":2,"progress":0.4,"items":[{"id":"a","title":"Drafting replies to Ali","status":"running"}]}"#, false),
         "15-idle-needs-you": (#"{"type":"jobs","running":1,"progress":0.4,"items":[{"id":"b","title":"Book Room 4","status":"needs_you"}]}"#, false),
-        "17-idle-result": (#"{"type":"jobs","running":0,"progress":0,"unseen":1,"items":[{"id":"c","title":"AI agent news","status":"done"}]}"#, false),
+        "17-idle-result": (#"{"type":"jobs","running":0,"progress":0,"items":[{"id":"c","title":"AI agent news","status":"done"}]}"#, false),
         "16-tray": (#"{"type":"jobs","running":2,"progress":0.5,"items":[{"id":"b","title":"Book Room 4 for Thursday","status":"needs_you","detail":"Room 4, 2–3pm. Book it?"},{"id":"a","title":"Find flights to Lisbon","status":"running","detail":"Comparing fares on kayak.com","progress":0.6,"watchable":true},{"id":"c","title":"Linear triage","status":"done","detail":"3 issues updated"},{"id":"d","title":"Summarise the launch doc","status":"failed","detail":"Couldn't open the doc"},{"id":"e","title":"Weekly digest","status":"done"}]}"#, true),
     ]
 
