@@ -91,7 +91,14 @@ struct NotchState: Decodable, Equatable {
 }
 
 enum Outbound {
+    /// Self-tests read messages here instead of stdout.
+    nonisolated(unsafe) static var sink: (([String: Any]) -> Void)?
+
     static func send(_ payload: [String: Any]) {
+        if let sink {
+            sink(payload)
+            return
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: payload),
               let line = String(data: data, encoding: .utf8)
         else { return }

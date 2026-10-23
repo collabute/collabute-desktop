@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  isNoTranscriptError,
   isRecoverableStreamError,
   joinTranscript,
 } from "./voice-transcription";
@@ -31,6 +32,18 @@ describe("voice transcription reconnects", () => {
     ).toBe(false);
     expect(
       isRecoverableStreamError(new DOMException("Aborted", "AbortError"))
+    ).toBe(false);
+  });
+
+  it("knows an empty stream from a failure", () => {
+    expect(isNoTranscriptError(new Error("No transcript generated."))).toBe(
+      true
+    );
+    const named = new Error("x");
+    named.name = "AI_NoTranscriptGeneratedError";
+    expect(isNoTranscriptError(named)).toBe(true);
+    expect(
+      isNoTranscriptError(new Error("Transcription provider stream error"))
     ).toBe(false);
   });
 });

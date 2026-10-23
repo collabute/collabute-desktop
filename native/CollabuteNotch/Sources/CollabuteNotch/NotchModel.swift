@@ -29,6 +29,10 @@ final class NotchModel: ObservableObject {
     @Published var geometry: NotchGeometry = .fallback
     /// The black shape's frame in the panel, for hit testing clicks.
     var shapeFrame: CGRect = .zero
+    /// Click targets by action id, in the same top-left panel coordinates.
+    var actionFrames: [String: CGRect] = [:]
+    @Published var hoveredAction: String?
+    @Published var pressedAction: String?
     var animates = true
 
     /// Called when the shape leaves idle, so the panel can follow the mouse.

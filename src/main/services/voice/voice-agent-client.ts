@@ -115,6 +115,33 @@ export async function streamSpeech(
   }
 }
 
+/**
+ * Reads a natural spoken answer to a yes/no Flow asked ("yeah, cancel them
+ * all, they're old"). null when it's something else, or the check failed.
+ */
+export async function classifyVoiceDecision(
+  auth: VoiceAgentAuth,
+  question: string,
+  transcript: string
+): Promise<"yes" | "no" | null> {
+  try {
+    const response = await authorizedFetch(
+      auth,
+      "/api/chat/voice-decision",
+      {
+        question: question.slice(0, 600),
+        transcript: transcript.slice(0, 1_000),
+      },
+      AbortSignal.timeout(4_000)
+    );
+    if (!response.ok) return null;
+    const body = (await response.json()) as { answer?: unknown };
+    return body.answer === "yes" || body.answer === "no" ? body.answer : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Answers a prepared action (send, book, create) the agent asked about. */
 export async function confirmPendingAction(
   auth: VoiceAgentAuth,

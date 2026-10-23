@@ -16,6 +16,11 @@ let controller = MainActor.assumeIsolated { NotchController() }
 let audioRoute = AudioRouteWatch()
 audioRoute.start()
 
+if CommandLine.arguments.contains("--self-test-click") {
+    MainActor.assumeIsolated { SelfTest.runClick(controller) }
+    app.run()
+}
+
 Thread.detachNewThread {
     while let line = readLine() {
         guard let message = decodeInbound(line) else { continue }

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 import type { DictationOverlayCommand } from "@shared/types";
 import { captionTail } from "@shared/types/notch";
-import { SpeechPlayer } from "../lib/speech-player";
+import { DUCKED_VOLUME, SpeechPlayer } from "../lib/speech-player";
 import { isSpeechLevel, shouldEndTurn } from "../lib/end-of-turn";
 import { isBargeIn, stripEcho } from "../lib/barge-in";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
@@ -13,6 +13,15 @@ import { normalizeIntegrationProvider } from "@renderer/features/integrations/li
 
 /** A follow-up window closes if nobody starts speaking in this time. */
 const FOLLOW_UP_WINDOW_MS = 5_000;
+/** Mic level that counts as the user talking over Flow (above her echo). */
+const BARGE_IN_LEVEL = 0.35;
+/** Flow ducks after this much talking over her, and stops after this much. */
+const DUCK_AFTER_MS = 120;
+const STOP_AFTER_MS = 1_000;
+/** Back to full volume this long after the talking over her stopped. */
+const RESTORE_AFTER_MS = 700;
+/** The mic stays open this long after the last agent activity. */
+const MIC_HOLD_MS = 25_000;
 /** Mic speech within this long backs up words heard over Sarah. */
 const BARGE_IN_LOUD_MS = 2_000;
 /** Hard stop for one spoken request. */
@@ -67,6 +76,12 @@ export function DictationOverlay() {
   const speakingRef = useRef(false);
   const spokenTextRef = useRef("");
   const echoSeenRef = useRef(false);
+  /** When the mic first sounded like the user talking over Flow. */
+  const loudSinceRef = useRef(0);
+  const lastLoudRef = useRef(0);
+  const duckedRef = useRef(false);
+  const micHoldRef = useRef<Promise<MediaStream> | null>(null);
+  const micReleaseTimerRef = useRef(0);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
@@ -84,6 +99,47 @@ export function DictationOverlay() {
     if (!speakingRef.current) return;
     speakingRef.current = false;
     startedAtRef.current = Date.now();
+  }
+
+  /** The user cut in: Flow stops talking and the agent listens. */
+  function bargeIn(): void {
+    if (!speakingRef.current) return;
+    playerRef.current?.stop();
+    speechEnded();
+    loudSinceRef.current = 0;
+    window.collabute.dictation.bargeIn();
+  }
+
+  /**
+   * Keeps one mic stream open while talking to the agent. Opening and
+   * closing the mic switches macOS audio in and out of voice processing,
+   * and each switch put a gap in Flow's voice (often in her first words).
+   */
+  function holdMic(): void {
+    window.clearTimeout(micReleaseTimerRef.current);
+    micReleaseTimerRef.current = window.setTimeout(releaseMic, MIC_HOLD_MS);
+    if (micHoldRef.current || !navigator.mediaDevices) return;
+    const request = navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+      video: false,
+    });
+    micHoldRef.current = request;
+    request.catch(() => {
+      micHoldRef.current = null;
+    });
+  }
+
+  function releaseMic(): void {
+    const held = micHoldRef.current;
+    micHoldRef.current = null;
+    void held
+      ?.then((stream) => stream.getTracks().forEach((track) => track.stop()))
+      .catch(() => {});
   }
 
   /** What the user said, without Sarah's voice that leaked into the mic. */
@@ -150,6 +206,9 @@ export function DictationOverlay() {
 
     const handle = (command: DictationOverlayCommand) => {
       if (command.type === "speak-start") {
+        holdMic();
+        duckedRef.current = false;
+        loudSinceRef.current = 0;
         playerRef.current?.start();
         return;
       }
@@ -180,6 +239,7 @@ export function DictationOverlay() {
         startedAtRef.current = Date.now();
         transcriptChangedAtRef.current = 0;
         lastSpeechAtRef.current = 0;
+        if (command.mode === "agent") holdMic();
         speakingRef.current = command.overSpeech === true;
         spokenTextRef.current = command.spokenText ?? "";
         echoSeenRef.current = false;
@@ -212,6 +272,8 @@ export function DictationOverlay() {
 
     return () => {
       window.clearTimeout(leaveTimerRef.current);
+      window.clearTimeout(micReleaseTimerRef.current);
+      releaseMic();
       unsubscribe();
     };
   }, []);
@@ -227,9 +289,7 @@ export function DictationOverlay() {
     if (!speakingRef.current || modeRef.current !== "agent") return;
     const recentlyLoud = Date.now() - lastSpeechAtRef.current < BARGE_IN_LOUD_MS;
     if (recentlyLoud && isBargeIn(voice.transcript, spokenTextRef.current)) {
-      playerRef.current?.stop();
-      speechEnded();
-      window.collabute.dictation.bargeIn();
+      bargeIn();
     } else {
       echoSeenRef.current = true;
     }
@@ -284,10 +344,31 @@ export function DictationOverlay() {
     if (!voice.isListening) return;
     const latest = voice.levels[voice.levels.length - 1];
     if (latest != null) {
-      if (isSpeechLevel(latest)) lastSpeechAtRef.current = Date.now();
+      const now = Date.now();
+      if (isSpeechLevel(latest)) lastSpeechAtRef.current = now;
       // While Sarah talks, the notch shows her voice, not the mic.
       if (!speakingRef.current) {
         window.collabute.dictation.hud({ type: "level", value: latest });
+        return;
+      }
+      // Talking over her: duck at once, so it feels like she heard you; stop
+      // when the words confirm it, or after a second of steady talking.
+      const player = playerRef.current;
+      if (latest >= BARGE_IN_LEVEL) {
+        lastLoudRef.current = now;
+        loudSinceRef.current ||= now;
+        const loudFor = now - loudSinceRef.current;
+        if (loudFor >= DUCK_AFTER_MS && !duckedRef.current) {
+          duckedRef.current = true;
+          player?.setVolume(DUCKED_VOLUME);
+        }
+        if (loudFor >= STOP_AFTER_MS) bargeIn();
+      } else {
+        loudSinceRef.current = 0;
+        if (duckedRef.current && now - lastLoudRef.current > RESTORE_AFTER_MS) {
+          duckedRef.current = false;
+          player?.setVolume(1);
+        }
       }
     }
   }, [voice.levels, voice.isListening]);
