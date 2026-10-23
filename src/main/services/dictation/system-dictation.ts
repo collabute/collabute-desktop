@@ -36,6 +36,8 @@ import { notchService } from "../notch/notch-service";
 import {
   canConnectFromNotch,
   classifyConfirmation,
+  fixSpokenNames,
+  isStrayTurn,
   type VoiceConnectPrompt,
   type VoiceTurnContext,
   type VoiceTurnEvent,
@@ -801,7 +803,13 @@ export class SystemDictationController {
     });
   }
 
-  private async handleAgentTranscript(transcript: string): Promise<void> {
+  private async handleAgentTranscript(heard: string): Promise<void> {
+    const transcript = fixSpokenNames(heard);
+    // A stray word or a lone "okay" isn't a request: keep listening quietly.
+    if (isStrayTurn(transcript) && !this.awaitingAnswer()) {
+      this.beginAgent(true);
+      return;
+    }
     let answer = classifyConfirmation(transcript);
     // Something waits on a yes and this isn't a stock "yes" / "no": read it
     // properly ("yeah, cancel them all, they're old" is a yes).
@@ -837,13 +845,18 @@ export class SystemDictationController {
 
   /** The yes/no Flow asked that's still open, if any. */
   private openQuestion(): string | null {
+    return this.awaitingAnswer() ? this.decisionQuestion : null;
+  }
+
+  /** Something waits on the user's yes or no. */
+  private awaitingAnswer(): boolean {
     const fresh = (at: number | undefined) =>
       at !== undefined && Date.now() - at < AGENT_CONVERSATION_MS;
-    const waiting =
+    return (
       fresh(this.pendingConnect?.at) ||
       fresh(this.pendingConfirmation?.at) ||
-      fresh(this.pendingJobDecision?.at);
-    return waiting ? this.decisionQuestion : null;
+      fresh(this.pendingJobDecision?.at)
+    );
   }
 
   private async runAgentTurn(

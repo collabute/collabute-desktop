@@ -5,10 +5,11 @@ import {
   isRecoverableStreamError,
   joinTranscript,
   prefetchVoiceTranscriptionSdk,
+  transcriptionLanguageOptions,
   VOICE_TRANSCRIPTION_SAMPLE_RATE,
   type VoiceTranscriptionTokenResponse,
 } from "@renderer/features/chat/voice-transcription";
-import { t } from "@renderer/lib/i18n";
+import { getAppLanguage, t } from "@renderer/lib/i18n";
 
 import {
   createPcmChunker,
@@ -508,6 +509,7 @@ export function useComposerVoice() {
                   type: "audio/pcm",
                   rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
                 },
+                providerOptions: transcriptionLanguageOptions(getAppLanguage()),
                 abortSignal: abortController.signal,
               });
 

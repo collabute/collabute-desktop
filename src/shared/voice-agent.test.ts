@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { classifyConfirmation, parseSseEvents } from "./voice-agent";
+import { classifyConfirmation, parseSseEvents, fixSpokenNames, isStrayTurn } from "./voice-agent";
 
 describe("parseSseEvents", () => {
   it("returns complete events and keeps the unfinished tail", () => {
@@ -31,5 +31,29 @@ describe("classifyConfirmation", () => {
     ).toBeNull();
     expect(classifyConfirmation("what's the weather")).toBeNull();
     expect(classifyConfirmation("")).toBeNull();
+  });
+});
+
+describe("what the mic heard", () => {
+  it("skips turns with nothing to act on", () => {
+    expect(isStrayTurn("are")).toBe(true);
+    expect(isStrayTurn("Ja.")).toBe(true);
+    expect(isStrayTurn("Okay.")).toBe(true);
+    expect(isStrayTurn("uh, um")).toBe(true);
+    expect(isStrayTurn("Hello?")).toBe(false);
+    expect(isStrayTurn("What's on my schedule?")).toBe(false);
+    expect(isStrayTurn("Uh, cancel it")).toBe(false);
+  });
+
+  it("fixes the names the speech model mishears", () => {
+    expect(fixSpokenNames("Uh, Flo, just tell me what's on my schedule.")).toBe(
+      "Uh, Flow, just tell me what's on my schedule."
+    );
+    expect(fixSpokenNames("check my linear tasks in Colibute")).toBe(
+      "check my linear tasks in Collabute"
+    );
+    expect(fixSpokenNames("Collabute is fine, and Florence too")).toBe(
+      "Collabute is fine, and Florence too"
+    );
   });
 });

@@ -66,3 +66,15 @@ export function isNoTranscriptError(error: unknown): boolean {
     /no transcript generated/i.test(error.message)
   );
 }
+
+/**
+ * Tells the speech model which language to expect: the app's language.
+ * Without it, short or unclear turns came back in the wrong language
+ * ("Tá aberto?", "Ja."). It's a hint, not a lock: speech in another
+ * language still comes through (AI Gateway `azure.language`).
+ */
+export function transcriptionLanguageOptions(language: string): {
+  azure: { language: string };
+} {
+  return { azure: { language } };
+}
