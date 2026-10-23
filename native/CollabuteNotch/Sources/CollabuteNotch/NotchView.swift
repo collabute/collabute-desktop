@@ -55,7 +55,7 @@ struct NotchRootView: View {
         NotchLayout.make(
             for: model.state,
             geometry: model.geometry,
-            runningJobs: model.runningJobs,
+            runningJobs: model.runningJobs + model.unseenResults,
             tray: model.showsTray
         )
     }
@@ -100,7 +100,7 @@ struct NotchRootView: View {
         case .idle: return "Collabute"
         case .dictating: return "Dictating"
         case .finishing: return "Finishing dictation"
-        case .agentListening: return "Collabute is listening"
+        case .agentListening: return "Flow is listening"
         case .working: return s.status ?? "Working"
         case .speaking, .notice: return [s.title, s.detail].compactMap { $0 }.joined(separator: ". ")
         }
@@ -175,6 +175,8 @@ struct NotchContent: View {
                 AttentionDot().frame(width: 9, height: 9)
             } else if model.runningJobs > 0 {
                 ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11)
+            } else if model.unseenResults > 0 {
+                ResultDot().frame(width: 8, height: 8)
             }
         case .dictating:
             Waveform(levels: model.levels, style: .plain).frame(width: 32, height: 13)
@@ -204,9 +206,15 @@ struct NotchContent: View {
         case .agentListening:
             Waveform(levels: model.levels, style: .agent).frame(width: 40, height: 13)
         case .speaking:
-            Waveform(levels: model.levels, style: .agent).frame(width: 40, height: 13)
+            HStack(spacing: 8) {
+                Waveform(levels: model.levels, style: .agent).frame(width: 40, height: 13)
+                if s.canStop { StopButton() }
+            }
         case .working:
-            Spinner().frame(width: 11, height: 11)
+            HStack(spacing: 8) {
+                Spinner().frame(width: 11, height: 11)
+                if s.canStop { StopButton() }
+            }
         case .notice:
             EmptyView()
         }
@@ -246,8 +254,9 @@ struct NotchContent: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let actions = s.actions, !actions.isEmpty {
-                    ActionRow(actions: actions).padding(.top, 9)
+                let rowActions = (s.actions ?? []).filter { $0.id != StopButton.actionId }
+                if !rowActions.isEmpty {
+                    ActionRow(actions: rowActions).padding(.top, 9)
                 }
             }
         }
@@ -381,6 +390,32 @@ struct JobRow: View {
                 .frame(height: 22)
         }
         .buttonStyle(NotchButtonStyle(primary: primary))
+    }
+}
+
+/// A small round stop in the corner: cuts the agent off mid-task or mid-reply.
+struct StopButton: View {
+    static let actionId = "stop"
+
+    var body: some View {
+        Button {
+            Outbound.send(["type": "action", "id": Self.actionId])
+        } label: {
+            Image(systemName: "stop.fill")
+                .font(.system(size: 7, weight: .bold))
+                .frame(width: 20, height: 20)
+        }
+        .buttonStyle(NotchButtonStyle(primary: false))
+        .accessibilityLabel("Stop")
+    }
+}
+
+/// A green dot: a background job finished and its result hasn't been seen.
+struct ResultDot: View {
+    var body: some View {
+        Circle()
+            .fill(Color(red: 0.3, green: 0.85, blue: 0.5))
+            .shadow(color: Color(red: 0.3, green: 0.85, blue: 0.5).opacity(0.6), radius: 3)
     }
 }
 

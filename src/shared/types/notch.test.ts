@@ -28,6 +28,12 @@ describe("parseNotchOutput", () => {
     });
   });
 
+  it("reads the audio output", () => {
+    expect(
+      parseNotchOutput('{"type":"audioRoute","headphones":true,"name":"AirPods Pro"}')
+    ).toEqual({ type: "audioRoute", headphones: true, name: "AirPods Pro" });
+  });
+
   it("ignores anything else", () => {
     expect(parseNotchOutput("2026-10-23 log line")).toBeNull();
     expect(parseNotchOutput('{"type":"action","id":""}')).toBeNull();

@@ -7,11 +7,14 @@ import type { DictationOverlayCommand } from "@shared/types";
 import { captionTail } from "@shared/types/notch";
 import { SpeechPlayer } from "../lib/speech-player";
 import { isSpeechLevel, shouldEndTurn } from "../lib/end-of-turn";
+import { isBargeIn, stripEcho } from "../lib/barge-in";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
 
 /** A follow-up window closes if nobody starts speaking in this time. */
 const FOLLOW_UP_WINDOW_MS = 5_000;
+/** Mic speech within this long backs up words heard over Sarah. */
+const BARGE_IN_LOUD_MS = 2_000;
 /** Hard stop for one spoken request. */
 const AGENT_MAX_MS = 60_000;
 import { cn } from "@renderer/lib/utils";
@@ -60,13 +63,34 @@ export function DictationOverlay() {
   const startedAtRef = useRef(0);
   const transcriptChangedAtRef = useRef(0);
   const lastSpeechAtRef = useRef(0);
+  // Listening while Sarah talks: her words, and whether any leaked in.
+  const speakingRef = useRef(false);
+  const spokenTextRef = useRef("");
+  const echoSeenRef = useRef(false);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
       onLevel: (level) =>
         window.collabute.dictation.hud({ type: "level", value: level }),
-      onDone: () => window.collabute.dictation.agentSpoken(),
+      onDone: () => {
+        speechEnded();
+        window.collabute.dictation.agentSpoken();
+      },
     });
+  }
+
+  /** Sarah finished or was cut off: the follow-up window starts now. */
+  function speechEnded(): void {
+    if (!speakingRef.current) return;
+    speakingRef.current = false;
+    startedAtRef.current = Date.now();
+  }
+
+  /** What the user said, without Sarah's voice that leaked into the mic. */
+  function userText(transcript: string): string {
+    return echoSeenRef.current
+      ? stripEcho(transcript, spokenTextRef.current)
+      : transcript;
   }
 
   holdThenLeaveRef.current = () => {
@@ -93,9 +117,9 @@ export function DictationOverlay() {
     if (finishingRef.current) return;
     finishingRef.current = true;
     const current = voiceRef.current;
-    const text = current.isListening
-      ? await current.stop()
-      : current.transcript;
+    const text = userText(
+      current.isListening ? await current.stop() : current.transcript
+    );
     if (!text.trim()) {
       sessionRef.current += 1;
       current.cancel();
@@ -139,6 +163,7 @@ export function DictationOverlay() {
       }
       if (command.type === "speak-stop") {
         playerRef.current?.stop();
+        speechEnded();
         return;
       }
       if (command.type === "connect") {
@@ -155,6 +180,9 @@ export function DictationOverlay() {
         startedAtRef.current = Date.now();
         transcriptChangedAtRef.current = 0;
         lastSpeechAtRef.current = 0;
+        speakingRef.current = command.overSpeech === true;
+        spokenTextRef.current = command.spokenText ?? "";
+        echoSeenRef.current = false;
         const session = sessionRef.current + 1;
         sessionRef.current = session;
         void voiceRef.current.start().then((started) => {
@@ -192,14 +220,29 @@ export function DictationOverlay() {
   // have arrived, or when nobody speaks during a follow-up window. ⌘ still
   // ends them too.
   useEffect(() => {
-    if (voice.transcript) transcriptChangedAtRef.current = Date.now();
+    if (!voice.transcript) return;
+    transcriptChangedAtRef.current = Date.now();
+    // Talking over Sarah stops her, and the agent listens instead. Her own
+    // voice leaking into the mic never does.
+    if (!speakingRef.current || modeRef.current !== "agent") return;
+    const recentlyLoud = Date.now() - lastSpeechAtRef.current < BARGE_IN_LOUD_MS;
+    if (recentlyLoud && isBargeIn(voice.transcript, spokenTextRef.current)) {
+      playerRef.current?.stop();
+      speechEnded();
+      window.collabute.dictation.bargeIn();
+    } else {
+      echoSeenRef.current = true;
+    }
   }, [voice.transcript]);
 
   useEffect(() => {
     if (mode !== "agent" || !voice.isListening) return;
     const timer = window.setInterval(() => {
+      // Nothing ends while Sarah is still talking; the follow-up window
+      // starts when she stops.
+      if (speakingRef.current) return;
       const now = Date.now();
-      const heard = voiceRef.current.transcript.trim().length > 0;
+      const heard = userText(voiceRef.current.transcript).trim().length > 0;
       if (
         shouldEndTurn({
           now,
@@ -232,7 +275,8 @@ export function DictationOverlay() {
     window.collabute.dictation.hud({
       type: "phase",
       phase: finishingPhase ? "finishing" : "listening",
-      caption: captionTail(voice.transcript),
+      // While Sarah talks, the notch keeps her card until the user cuts in.
+      caption: speakingRef.current ? "" : captionTail(userText(voice.transcript)),
     });
   }, [voice.transcript, voice.isListening, finishingPhase]);
 
@@ -241,7 +285,10 @@ export function DictationOverlay() {
     const latest = voice.levels[voice.levels.length - 1];
     if (latest != null) {
       if (isSpeechLevel(latest)) lastSpeechAtRef.current = Date.now();
-      window.collabute.dictation.hud({ type: "level", value: latest });
+      // While Sarah talks, the notch shows her voice, not the mic.
+      if (!speakingRef.current) {
+        window.collabute.dictation.hud({ type: "level", value: latest });
+      }
     }
   }, [voice.levels, voice.isListening]);
 

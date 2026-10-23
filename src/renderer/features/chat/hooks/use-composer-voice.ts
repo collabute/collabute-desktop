@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   canRecoverCompletedVoiceTranscript,
+  isRecoverableStreamError,
+  joinTranscript,
   prefetchVoiceTranscriptionSdk,
   VOICE_TRANSCRIPTION_SAMPLE_RATE,
   type VoiceTranscriptionTokenResponse,
@@ -22,6 +24,8 @@ const PCM_WORKLET_NAME = "collabute-pcm-capture";
 // Stream ~100 ms per frame; the worklet emits ~3 ms blocks.
 const AUDIO_CHUNK_BYTES = pcmBytesFor(100, VOICE_TRANSCRIPTION_SAMPLE_RATE);
 const LEAD_SILENCE_BYTES = pcmBytesFor(300, VOICE_TRANSCRIPTION_SAMPLE_RATE);
+/** Fresh streams to open when the provider drops one mid-session. */
+const MAX_STREAM_RECONNECTS = 2;
 const PCM_WORKLET_SOURCE = `
 class CollabutePcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -437,19 +441,23 @@ export function useComposerVoice() {
 
       streamRef.current = stream;
 
-      const audio = new ReadableStream<Uint8Array>({
-        start(controller) {
-          audioChunkerRef.current.clear();
-          audioControllerRef.current = controller;
-          // Without a moment of silence first, the model mishears the
-          // opening word ("Hey, can you" came back as "K. Can you").
-          controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
-        },
-        cancel() {
-          audioControllerRef.current = null;
-          audioChunkerRef.current.clear();
-        },
-      });
+      // The capture feeds whichever stream is current, so a reconnect only
+      // needs a new one; audio buffers in it until transcription catches up.
+      const openAudio = () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            audioChunkerRef.current.clear();
+            audioControllerRef.current = controller;
+            // Without a moment of silence first, the model mishears the
+            // opening word ("Hey, can you" came back as "K. Can you").
+            controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
+          },
+          cancel() {
+            audioControllerRef.current = null;
+            audioChunkerRef.current.clear();
+          },
+        });
+      let audio = openAudio();
       await startAudioCapture(stream);
       if (
         abortController.signal.aborted ||
@@ -461,42 +469,83 @@ export function useComposerVoice() {
 
       setIsListening(true);
       const transcriptionTask = (async () => {
-        const accumulator = createTranscriptAccumulator();
+        // Words from streams that dropped; a reconnect carries on after them.
+        let heardBefore = "";
+        let reconnects = 0;
+        let currentSetup = setupPromise;
         try {
-          const [
-            setup,
-            [{ createGateway }, { experimental_streamTranscribe }],
-          ] = await Promise.all([setupPromise, sdkPromise]);
-          const clientGateway = createGateway({ apiKey: setup.token });
-          const result = experimental_streamTranscribe({
-            model: clientGateway.transcription(setup.model),
-            audio,
-            inputAudioFormat: {
-              type: "audio/pcm",
-              rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
-            },
-            abortSignal: abortController.signal,
-          });
+          for (;;) {
+            const accumulator = createTranscriptAccumulator();
+            try {
+              const [
+                setup,
+                [{ createGateway }, { experimental_streamTranscribe }],
+              ] = await Promise.all([currentSetup, sdkPromise]);
+              const clientGateway = createGateway({ apiKey: setup.token });
+              const result = experimental_streamTranscribe({
+                model: clientGateway.transcription(setup.model),
+                audio,
+                inputAudioFormat: {
+                  type: "audio/pcm",
+                  rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
+                },
+                abortSignal: abortController.signal,
+              });
 
-          for await (const part of result.fullStream) {
-            if (part.type === "error") throw part.error;
-            if (
-              part.type !== "transcript-delta" &&
-              part.type !== "transcript-partial" &&
-              part.type !== "transcript-final"
-            ) {
-              continue;
+              for await (const part of result.fullStream) {
+                if (part.type === "error") throw part.error;
+                if (
+                  part.type !== "transcript-delta" &&
+                  part.type !== "transcript-partial" &&
+                  part.type !== "transcript-final"
+                ) {
+                  continue;
+                }
+                const liveText = joinTranscript(
+                  heardBefore,
+                  accumulator.push(part)
+                );
+                transcriptRef.current = liveText;
+                setTranscript(liveText);
+              }
+
+              const finalText = joinTranscript(
+                heardBefore,
+                (await result.text).trim() || accumulator.text().trim()
+              );
+              transcriptRef.current = finalText;
+              setTranscript(finalText);
+              return finalText;
+            } catch (streamError) {
+              heardBefore = joinTranscript(heardBefore, accumulator.text());
+              const stillListening =
+                !abortController.signal.aborted &&
+                abortControllerRef.current === abortController &&
+                !completionRequestedRef.current;
+              if (
+                !stillListening ||
+                reconnects >= MAX_STREAM_RECONNECTS ||
+                !isRecoverableStreamError(streamError)
+              ) {
+                throw streamError;
+              }
+              // The provider dropped the stream mid-sentence. Keep what was
+              // heard and carry on in a fresh one instead of losing it all.
+              reconnects += 1;
+              console.warn(
+                "[voice-transcription] stream dropped, reconnecting:",
+                describeVoiceError(streamError)
+              );
+              const previous = audioControllerRef.current;
+              audio = openAudio();
+              try {
+                previous?.close();
+              } catch {
+                // Already closed by the failed stream.
+              }
+              currentSetup = fetchTranscriptionToken(abortController.signal);
             }
-            const liveText = accumulator.push(part);
-            transcriptRef.current = liveText;
-            setTranscript(liveText);
           }
-
-          const finalText =
-            (await result.text).trim() || accumulator.text().trim();
-          transcriptRef.current = finalText;
-          setTranscript(finalText);
-          return finalText;
         } catch (transcriptionError) {
           if (!abortController.signal.aborted) {
             console.error(

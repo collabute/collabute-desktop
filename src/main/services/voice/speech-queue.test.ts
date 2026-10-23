@@ -110,4 +110,18 @@ describe("speech queue", () => {
     expect(queue.busy).toBe(false);
     expect(done).toBe(true);
   });
+
+  it("tells when a line starts playing", () => {
+    const { queue } = setup();
+    const events: string[] = [];
+    queue.say("ack", { pcm: new Uint8Array([1]) }, undefined, () =>
+      events.push("ack")
+    );
+    queue.say("reply", { pcm: new Uint8Array([2]) }, undefined, () =>
+      events.push("reply")
+    );
+    expect(events).toEqual(["ack"]);
+    queue.played();
+    expect(events).toEqual(["ack", "reply"]);
+  });
 });

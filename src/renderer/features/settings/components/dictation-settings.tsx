@@ -20,6 +20,7 @@ import {
 } from "@shared/dictation-shortcut";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
+import { VoiceRepliesSetting } from "./voice-replies-setting";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 /**
@@ -290,14 +291,14 @@ export function DictationSettings() {
           ) : null}
         </SettingsRow>
         <SettingsRow
-          title={t("Talk to Collabute")}
+          title={t("Talk to Flow")}
           description={
             shortcut.kind === "modifier" && shortcut.modifier === "command"
               ? t(
                   "Off while dictation uses ⌘. Switch dictation to Hold fn to use a ⌘ double-tap for the agent."
                 )
               : t(
-                  "Double-tap ⌘ and say what you need. Collabute does it and answers out loud."
+                  "Double-tap ⌘ and say what you need. Flow does it and answers out loud."
                 )
           }
           control={
@@ -313,6 +314,7 @@ export function DictationSettings() {
             </div>
           }
         />
+        <VoiceRepliesSetting />
         {holdToTalk && fnUsage !== "nothing" ? (
           <SettingsRow
             title={t("Stop fn from opening other things")}

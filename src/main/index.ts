@@ -108,6 +108,7 @@ import {
   DEFAULT_APP_LANGUAGE,
   normalizeAppLanguage,
 } from "../shared/i18n/languages";
+import { normalizeVoiceRepliesMode } from "../shared/types";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -190,6 +191,7 @@ class CollabuteApp {
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
+    voiceReplies: "always",
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -206,6 +208,8 @@ class CollabuteApp {
   private systemDictation: SystemDictationController;
   private agentJobs!: AgentJobsService;
   private screenLocked = false;
+  /** From the notch helper's audio-output watch; null until it reports. */
+  private headphonesConnected: boolean | null = null;
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
@@ -308,6 +312,8 @@ class CollabuteApp {
       onJobAction: (action, jobId) => {
         void this.agentJobs.act(action, jobId);
       },
+      voiceReplies: () => this.uiPreferences.voiceReplies,
+      headphonesConnected: () => this.headphonesConnected,
     });
     this.agentJobs = new AgentJobsService({
       request: (method, path) => this.requestApi(method, path),
@@ -327,6 +333,10 @@ class CollabuteApp {
       openConversation: (conversationId) => this.openHomeChat(conversationId),
       setNotchJobs: (message) => notchService.setJobs(message),
     });
+    notchService.onAudioRoute((headphones) => {
+      this.headphonesConnected = headphones;
+    });
+    notchService.onTrayOpened(() => this.agentJobs.markAllSeen());
 
     // Global error handlers for main process
     process.on("unhandledRejection", (reason) => {
@@ -2133,6 +2143,7 @@ class CollabuteApp {
           parsed.browserAgentEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.browserAgentEnabled,
         language: normalizeAppLanguage(parsed.language),
+        voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;

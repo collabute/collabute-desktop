@@ -468,6 +468,11 @@ const collabuteAPI = {
       ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
     },
 
+    /** Agent mode: the user talked over Sarah; her reply was stopped. */
+    bargeIn: (): void => {
+      ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_BARGE_IN);
+    },
+
     /** Agent mode: how an integration sign-in asked for by main ended. */
     connectResult: (result: VoiceConnectResult): void => {
       ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT, result);

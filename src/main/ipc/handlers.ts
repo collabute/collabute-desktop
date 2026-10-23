@@ -18,7 +18,11 @@ import {
   DEFAULT_DICTATION_SHORTCUT,
   normalizeDictationShortcut,
 } from "../../shared/dictation-shortcut";
-import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
+import {
+  IMESSAGE_AGENT_TONES,
+  IPC_CHANNELS,
+  normalizeVoiceRepliesMode,
+} from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { getPublicUpdateError } from "../lib/get-public-update-error";
@@ -236,6 +240,10 @@ import {
 } from "../services/meeting-notes-store";
 import { tMain } from "../i18n";
 import { createSpareTokens } from "../services/voice/spare-token";
+import type { ApiFetch } from "../lib/fetch-with-auth-retry";
+
+/** Electron's pooled fetch: keeps the connection to the API warm between calls. */
+const pooledApiFetch: ApiFetch = (input, init) => net.fetch(input, init);
 
 function isRecordingBlockingAccountSwitch(status: string): boolean {
   return (
@@ -316,6 +324,7 @@ export function registerIpcHandlers(
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
+    voiceReplies: "always",
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -382,6 +391,7 @@ export function registerIpcHandlers(
           parsed.browserAgentEnabled ??
           DEFAULT_UI_PREFERENCES.browserAgentEnabled,
         language: normalizeAppLanguage(parsed.language),
+        voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -399,7 +409,7 @@ export function registerIpcHandlers(
     executor: browserToolExecutor,
     service: browserService,
     isEnabled: isBrowserAgentEnabled,
-    fetchWithAuth: createFetchWithAuthRetry(authService),
+    fetchWithAuth: createFetchWithAuthRetry(authService, pooledApiFetch),
     baseUrl: () => storageService.getResolvedApiUrl(),
   });
   registerBrowserHandlers(
@@ -424,7 +434,7 @@ export function registerIpcHandlers(
   const warnOffline = (label: string) => {
     console.warn(`[IPC] Offline: ${label}`);
   };
-  const fetchWithAuthRetry = createFetchWithAuthRetry(authService);
+  const fetchWithAuthRetry = createFetchWithAuthRetry(authService, pooledApiFetch);
   registerCalendarProviderHandlers({
     registry: ipcHandlerRegistry,
     auth: authService,
@@ -910,6 +920,10 @@ export function registerIpcHandlers(
           updates.recordingPillEdge === undefined
             ? current.recordingPillEdge
             : updates.recordingPillEdge,
+        voiceReplies:
+          updates.voiceReplies === undefined
+            ? current.voiceReplies
+            : normalizeVoiceRepliesMode(updates.voiceReplies),
       };
       storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
       options?.onUiPreferencesChanged?.(next);
@@ -6073,21 +6087,22 @@ export function registerIpcHandlers(
           caldavResult,
           calendlyResult,
           calcomResult,
+        // net.fetch shares one warm connection; 14 Node fetches each opened their own.
         ] = await Promise.allSettled([
-          fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
-          fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
-          fetch(`${serverUrl}/api/linear/status`, { headers }),
-          fetch(`${serverUrl}/api/jira/status`, { headers }),
-          fetch(`${serverUrl}/api/slack/status`, { headers }),
-          fetch(`${serverUrl}/api/teams/status`, { headers }),
-          fetch(`${serverUrl}/api/imessage/status`, { headers }),
-          fetch(`${serverUrl}/api/vercel/status`, { headers }),
-          fetch(`${serverUrl}/api/posthog/status`, { headers }),
-          fetch(`${serverUrl}/api/github/status`, { headers }),
-          fetch(`${serverUrl}/api/notion/status`, { headers }),
-          fetch(`${serverUrl}/api/caldav/status`, { headers }),
-          fetch(`${serverUrl}/api/calendly-oauth/status`, { headers }),
-          fetch(`${serverUrl}/api/calcom-oauth/status`, { headers }),
+          net.fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
+          net.fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
+          net.fetch(`${serverUrl}/api/linear/status`, { headers }),
+          net.fetch(`${serverUrl}/api/jira/status`, { headers }),
+          net.fetch(`${serverUrl}/api/slack/status`, { headers }),
+          net.fetch(`${serverUrl}/api/teams/status`, { headers }),
+          net.fetch(`${serverUrl}/api/imessage/status`, { headers }),
+          net.fetch(`${serverUrl}/api/vercel/status`, { headers }),
+          net.fetch(`${serverUrl}/api/posthog/status`, { headers }),
+          net.fetch(`${serverUrl}/api/github/status`, { headers }),
+          net.fetch(`${serverUrl}/api/notion/status`, { headers }),
+          net.fetch(`${serverUrl}/api/caldav/status`, { headers }),
+          net.fetch(`${serverUrl}/api/calendly-oauth/status`, { headers }),
+          net.fetch(`${serverUrl}/api/calcom-oauth/status`, { headers }),
         ]);
 
         const google = { ...disconnectedStatus.google };

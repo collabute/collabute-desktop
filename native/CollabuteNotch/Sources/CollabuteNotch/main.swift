@@ -13,6 +13,8 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLi
 }
 
 let controller = MainActor.assumeIsolated { NotchController() }
+let audioRoute = AudioRouteWatch()
+audioRoute.start()
 
 Thread.detachNewThread {
     while let line = readLine() {

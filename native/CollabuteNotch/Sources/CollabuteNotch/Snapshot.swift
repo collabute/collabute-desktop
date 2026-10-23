@@ -22,12 +22,17 @@ enum Snapshot {
         ("14-idle-jobs", #"{"kind":"idle"}"#),
         ("15-idle-needs-you", #"{"kind":"idle"}"#),
         ("16-tray", #"{"kind":"idle"}"#),
+        ("17-idle-result", #"{"kind":"idle"}"#),
+        ("18-working-stop", #"{"kind":"working","status":"Searching the web","actions":[{"id":"stop","label":"Stop"}]}"#),
+        ("19-speaking-stop", #"{"kind":"speaking","title":"3 meetings tomorrow","detail":"Design review clashes with the 1:1","actions":[{"id":"stop","label":"Stop"}]}"#),
+        ("20-job-result", #"{"kind":"speaking","title":"AI agent news brief ready","detail":"Banks flag unauthorized agents in accounts","actions":[{"id":"open:j1","label":"Open","style":"primary"}]}"#),
     ]
 
     /// Jobs (and whether the tray is open) for the samples that need them.
     static let jobSamples: [String: (String, Bool)] = [
         "14-idle-jobs": (#"{"type":"jobs","running":2,"progress":0.4,"items":[{"id":"a","title":"Drafting replies to Ali","status":"running"}]}"#, false),
         "15-idle-needs-you": (#"{"type":"jobs","running":1,"progress":0.4,"items":[{"id":"b","title":"Book Room 4","status":"needs_you"}]}"#, false),
+        "17-idle-result": (#"{"type":"jobs","running":0,"progress":0,"unseen":1,"items":[{"id":"c","title":"AI agent news","status":"done"}]}"#, false),
         "16-tray": (#"{"type":"jobs","running":2,"progress":0.5,"items":[{"id":"b","title":"Book Room 4 for Thursday","status":"needs_you","detail":"Room 4, 2–3pm. Book it?"},{"id":"a","title":"Drafting replies to unread email","status":"running","detail":"Reading 12 threads","progress":0.6},{"id":"c","title":"Linear triage","status":"done","detail":"3 issues updated"},{"id":"d","title":"Summarise the launch doc","status":"failed","detail":"Couldn't open the doc"},{"id":"e","title":"Weekly digest","status":"done"}]}"#, true),
     ]
 

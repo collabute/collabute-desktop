@@ -42,6 +42,7 @@ interface Line {
   fetched: boolean;
   abort: AbortController;
   onDone?: () => void;
+  onStart?: () => void;
   /** Set while this line is the one playing. */
   forward?: (chunk: Uint8Array) => void;
   whenFetched?: () => void;
@@ -69,8 +70,16 @@ export class SpeechQueue {
     );
   }
 
-  /** Queues a line. onDone runs once it has been heard in full. */
-  say(kind: SpeechKind, source: SpeechSource, onDone?: () => void): void {
+  /**
+   * Queues a line. onStart runs when it begins playing; onDone once it has
+   * been heard in full.
+   */
+  say(
+    kind: SpeechKind,
+    source: SpeechSource,
+    onDone?: () => void,
+    onStart?: () => void
+  ): void {
     const line: Line = {
       kind,
       chunks: [],
@@ -78,6 +87,7 @@ export class SpeechQueue {
       fetched: false,
       abort: new AbortController(),
       onDone,
+      onStart,
     };
     const take = (chunk: Uint8Array) => {
       line.bytes += chunk.byteLength;
@@ -148,6 +158,7 @@ export class SpeechQueue {
       return;
     }
     this.current = line;
+    line.onStart?.();
     for (const chunk of line.chunks) this.options.sink.chunk(chunk);
     line.chunks = [];
     line.forward = (chunk) => {
