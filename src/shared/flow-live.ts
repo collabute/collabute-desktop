@@ -4,10 +4,12 @@
  * agent through one tool. The model only speaks; Flow still does the work.
  */
 
-/** Realtime model behind AI Gateway; any gateway realtime id works. */
-export const FLOW_LIVE_DEFAULT_MODEL = "google/gemini-3.8-live";
-/** A warm, clear voice; Gemini's prebuilt voice names. */
-export const FLOW_LIVE_DEFAULT_VOICE = "Aoede";
+/**
+ * Realtime model behind AI Gateway; any gateway realtime id works. Our
+ * gateway team requires Zero Data Retention: Grok Voice qualifies, while
+ * Gemini 3.8 Live (no ZDR provider) and GPT-Live-1 (retains data) are refused.
+ */
+export const FLOW_LIVE_DEFAULT_MODEL = "spacexai/grok-voice-3.0";
 /** Mic audio sent to the model: PCM16 mono. */
 export const FLOW_LIVE_INPUT_RATE = 16_000;
 /** Model audio played back: PCM16 mono. */

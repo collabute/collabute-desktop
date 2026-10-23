@@ -212,6 +212,8 @@ export class SystemDictationController {
   private live = false;
   /** Flow is working on an ask_flow call; the notch shows its progress. */
   private liveWorking = false;
+  /** Tool calls run one at a time; a request split in two waits its turn. */
+  private liveQueue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: SystemDictationOptions) {}
 
@@ -1214,13 +1216,20 @@ export class SystemDictationController {
   private async runLiveTool(name: string, args: unknown): Promise<string> {
     const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
     if (!this.live) return flowLiveToolOutput({ error: "The conversation has ended." });
-    if (name === "ask_flow") {
-      const request = typeof input.request === "string" ? input.request.trim() : "";
-      if (!request) return flowLiveToolOutput({ error: "No request given." });
-      return this.liveAsk(request);
-    }
-    if (name === "answer_flow") return this.liveAnswer(input.approve === true);
-    return flowLiveToolOutput({ error: `Unknown tool ${name}` });
+    const run = async (): Promise<string> => {
+      if (!this.live) return flowLiveToolOutput({ error: "The conversation has ended." });
+      if (name === "ask_flow") {
+        const request =
+          typeof input.request === "string" ? fixSpokenNames(input.request.trim()) : "";
+        if (!request) return flowLiveToolOutput({ error: "No request given." });
+        return this.liveAsk(request);
+      }
+      if (name === "answer_flow") return this.liveAnswer(input.approve === true);
+      return flowLiveToolOutput({ error: `Unknown tool ${name}` });
+    };
+    const result = this.liveQueue.then(run, run);
+    this.liveQueue = result.catch(() => undefined);
+    return result;
   }
 
   /** One request to Flow's agent; its answer goes back to the live model. */

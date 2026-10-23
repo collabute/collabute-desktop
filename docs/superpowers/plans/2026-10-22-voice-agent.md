@@ -212,3 +212,4 @@ Ship in order. Each milestone ends as something usable.
   - Interrupting stops Flow at once: 150ms of speech with headphones, 250ms of loud speech through speakers. The old duck-then-stop-after-1s is gone.
   - Opening lines start the way people do ("Hmm, let me check your calendar.", "Okay, um, checking your inbox."); hold lines too.
   - Language from the app setting: deferred.
+- 2026-10-23: Flow Live experiment (#200, follow-up): a realtime model holds the conversation, Flow's agent does the work via `ask_flow` / `answer_flow` / `end_conversation`. Run with `FLOW_LIVE=1 bun run dev:develop`. Our AI Gateway team enforces Zero Data Retention: Gemini 3.8 Live (no ZDR provider) and GPT-Live-1 (retains data) are refused, Grok Voice 3.0 works and is the default. Verified against the gateway: speech→tool→speech round trip, ~1s to first audio, 16 kHz input, Persian and Arabic replies. Tool calls run in order, one answer after the last.
