@@ -30,6 +30,8 @@ const SAVE_TIMEOUT_MS = 6 * 60_000;
 export class CloudBrowserService {
   private connecting: Promise<CloudBrowserConnectResult> | null = null;
   private closeOpenWindow: (() => void) | null = null;
+  /** Forget ran while a connect was open; that connect ends quietly. */
+  private forgotten = false;
 
   constructor(private readonly hooks: CloudBrowserHooks) {}
 
@@ -44,11 +46,13 @@ export class CloudBrowserService {
   connect(): Promise<CloudBrowserConnectResult> {
     this.connecting ??= this.runConnect().finally(() => {
       this.connecting = null;
+      this.forgotten = false;
     });
     return this.connecting;
   }
 
   async forget(): Promise<CloudBrowserStatus> {
+    if (this.connecting) this.forgotten = true;
     this.closeOpenWindow?.();
     const status = parseCloudBrowserStatus(
       await this.hooks.request("DELETE", "/api/agent-sandbox")
@@ -88,6 +92,10 @@ export class CloudBrowserService {
         OPEN_TIMEOUT_MS
       );
       if (status.state !== "open" || !status.desktopUrl) {
+        // Still starting when we gave up: don't leave the VM running.
+        if (status.state === "starting" || status.state === "open") {
+          await this.cancelSession();
+        }
         return {
           status: "failed",
           error: status.error ?? "The cloud browser didn't start. Try again.",
@@ -105,11 +113,8 @@ export class CloudBrowserService {
       this.closeOpenWindow = null;
 
       if (outcome !== "done") {
-        this.publish(
-          parseCloudBrowserStatus(
-            await this.hooks.request("POST", "/api/agent-sandbox/connect/cancel")
-          )
-        );
+        // Forget already ended the session on the server.
+        if (!this.forgotten) await this.cancelSession();
         return { status: "cancelled" };
       }
 
@@ -135,6 +140,13 @@ export class CloudBrowserService {
         error: "Couldn't reach the cloud browser. Try again.",
       };
     }
+  }
+
+  private async cancelSession(): Promise<void> {
+    const status = await this.hooks
+      .request("POST", "/api/agent-sandbox/connect/cancel")
+      .catch(() => null);
+    if (status) this.publish(parseCloudBrowserStatus(status));
   }
 
   /** Polls the status until `done` holds, it settles elsewhere, or time runs out. */

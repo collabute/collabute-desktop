@@ -1028,14 +1028,16 @@ export class SystemDictationController {
     // The cloud browser signs in through its own window, run from here.
     const connectCloudBrowser = this.options.connectCloudBrowser;
     if (provider === "cloud_browser" && connectCloudBrowser) {
-      return connectCloudBrowser().then((result) =>
-        result.status === "connected"
-          ? { requestId, status: "connected" }
-          : failed(
-              result.status === "cancelled"
-                ? tMain("Connect sites was closed.")
-                : result.error
-            )
+      return connectCloudBrowser().then(
+        (result) =>
+          result.status === "connected"
+            ? { requestId, status: "connected" }
+            : failed(
+                result.status === "cancelled"
+                  ? tMain("Connect sites was closed.")
+                  : result.error
+              ),
+        () => failed(tMain("Couldn't start the sign-in. Try again."))
       );
     }
     if (!this.sendNow({ type: "connect", requestId, provider, name })) {

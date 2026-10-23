@@ -1,6 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 
-mock.module("electron", () => ({ BrowserWindow: class {}, WebContentsView: class {}, shell: {} }));
+mock.module("electron", () => ({ BrowserWindow: class {}, WebContentsView: class {}, session: {} }));
 const { streamWindowHtml } = await import("./stream-window");
 
 describe("streamWindowHtml", () => {

@@ -1,4 +1,4 @@
-import { BrowserWindow, WebContentsView, shell } from "electron";
+import { BrowserWindow, WebContentsView, session } from "electron";
 
 /** How a stream window was left: Done pressed, or closed / cancelled. */
 export type StreamWindowOutcome = "done" | "closed";
@@ -17,6 +17,23 @@ export interface StreamWindowOptions {
 const ACTION_URL = "collabute-stream://";
 /** Height of the bar above the stream. */
 const BAR_HEIGHT = 46;
+const PARTITION = "cloud-browser";
+/** All the stream page needs; anything else it asks for is refused. */
+const STREAM_PERMISSIONS = new Set(["fullscreen", "clipboard-read", "clipboard-sanitized-write"]);
+let sessionLocked = false;
+
+/** The stream's session grants only STREAM_PERMISSIONS (set up once). */
+function lockStreamSession(): void {
+  if (sessionLocked) return;
+  sessionLocked = true;
+  const streamSession = session.fromPartition(PARTITION);
+  streamSession.setPermissionRequestHandler((_contents, permission, callback) =>
+    callback(STREAM_PERMISSIONS.has(permission))
+  );
+  streamSession.setPermissionCheckHandler((_contents, permission) =>
+    STREAM_PERMISSIONS.has(permission)
+  );
+}
 
 const escapeHtml = (value: string) =>
   value
@@ -72,10 +89,11 @@ export function openStreamWindow(options: StreamWindowOptions): {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
+  lockStreamSession();
   const stream = new WebContentsView({
     webPreferences: {
       // A session of its own: nothing from the app's session reaches the stream.
-      partition: "cloud-browser",
+      partition: PARTITION,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -89,10 +107,8 @@ export function openStreamWindow(options: StreamWindowOptions): {
   };
   layout();
   window.on("resize", layout);
-  stream.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) void shell.openExternal(url);
-    return { action: "deny" };
-  });
+  // The stream has no business opening windows or other sites.
+  stream.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
   let settle: (outcome: StreamWindowOutcome) => void = () => undefined;
   const outcome = new Promise<StreamWindowOutcome>((resolve) => {

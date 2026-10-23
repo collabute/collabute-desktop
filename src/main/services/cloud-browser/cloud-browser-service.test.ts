@@ -74,6 +74,46 @@ describe("CloudBrowserService.connect", () => {
     expect(windows).toEqual([]);
   });
 
+  it("cancels a session that never opened", async () => {
+    const { service, calls } = setup({
+      states: [{ available: true, state: "starting" }],
+      outcome: "done",
+    });
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => (now += 60_000);
+    try {
+      expect((await service.connect()).status).toBe("failed");
+    } finally {
+      Date.now = realNow;
+    }
+    expect(calls.at(-1)).toBe("POST /api/agent-sandbox/connect/cancel");
+  });
+
+  it("doesn't cancel after Forget closed the window", async () => {
+    let finishWindow: (outcome: StreamWindowOutcome) => void = () => undefined;
+    const calls: string[] = [];
+    const service = new CloudBrowserService({
+      request: async (method, path) => {
+        calls.push(`${method} ${path}`);
+        return path === "/api/agent-sandbox" && method === "DELETE"
+          ? { available: true, state: "none" }
+          : open;
+      },
+      openWindow: () => ({
+        outcome: new Promise((resolve) => (finishWindow = resolve)),
+        close: () => finishWindow("closed"),
+      }),
+      onStatus: () => undefined,
+      sleep: async () => undefined,
+    });
+    const connecting = service.connect();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await service.forget();
+    expect(await connecting).toEqual({ status: "cancelled" });
+    expect(calls).not.toContain("POST /api/agent-sandbox/connect/cancel");
+  });
+
   it("joins a connect that is already running", async () => {
     const { service, windows } = setup({ states: [open, { available: true, state: "ready" }], outcome: "done" });
     const [a, b] = await Promise.all([service.connect(), service.connect()]);
