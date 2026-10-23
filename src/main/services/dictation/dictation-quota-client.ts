@@ -1,3 +1,4 @@
+import { net } from "electron";
 import {
   parseDictationAllowance,
   type DictationAllowance,
@@ -18,7 +19,8 @@ async function requestAllowance(
   if (!accessToken.trim()) return null;
 
   try {
-    const response = await fetch(quotaUrl(apiUrl, path), {
+    // Chromium's stack reuses the connection; Node's fetch reconnected each time.
+    const response = await net.fetch(quotaUrl(apiUrl, path), {
       method: body ? "POST" : "GET",
       headers: {
         Accept: "application/json",

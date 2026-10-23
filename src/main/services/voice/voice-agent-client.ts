@@ -1,3 +1,4 @@
+import { net } from "electron";
 import {
   parseSseEvents,
   type VoiceTurnContext,
@@ -18,7 +19,10 @@ async function authorizedFetch(
 ): Promise<Response> {
   const token = await auth.getAccessToken();
   if (!token) throw new Error("Not signed in");
-  return fetch(`${auth.getApiUrl().replace(/\/$/, "")}${path}`, {
+  // Chromium's stack keeps the connection open between calls (HTTP/2, long
+  // idle timeout). Node's fetch dropped it after ~4s, and a fresh TLS
+  // connection to the API costs ~0.5s from a laptop.
+  return net.fetch(`${apiBase(auth)}${path}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -28,6 +32,23 @@ async function authorizedFetch(
     body: JSON.stringify(body),
     signal,
   });
+}
+
+function apiBase(auth: VoiceAgentAuth): string {
+  return auth.getApiUrl().replace(/\/$/, "");
+}
+
+/**
+ * Opens the connection to the API while the user is still talking, so the
+ * turn and its spoken reply don't wait on a TCP and TLS handshake.
+ */
+export function warmVoiceConnection(auth: VoiceAgentAuth): void {
+  void net
+    .fetch(`${apiBase(auth)}/healthz`, { method: "GET", cache: "no-store" })
+    .then((response) => response.body?.cancel())
+    .catch(() => {
+      // Only a warm-up; the real request reports any problem.
+    });
 }
 
 /** One spoken turn with the agent: POST /api/chat/voice-turn, read as SSE. */

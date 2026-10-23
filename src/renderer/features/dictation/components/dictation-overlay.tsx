@@ -6,11 +6,10 @@ import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voi
 import type { DictationOverlayCommand } from "@shared/types";
 import { captionTail } from "@shared/types/notch";
 import { SpeechPlayer } from "../lib/speech-player";
+import { isSpeechLevel, shouldEndTurn } from "../lib/end-of-turn";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
 
-/** Agent mode ends a request after this much quiet once words have arrived. */
-const AGENT_SILENCE_MS = 1_300;
 /** A follow-up window closes if nobody starts speaking in this time. */
 const FOLLOW_UP_WINDOW_MS = 5_000;
 /** Hard stop for one spoken request. */
@@ -60,6 +59,7 @@ export function DictationOverlay() {
   const followUpRef = useRef(false);
   const startedAtRef = useRef(0);
   const transcriptChangedAtRef = useRef(0);
+  const lastSpeechAtRef = useRef(0);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
@@ -154,6 +154,7 @@ export function DictationOverlay() {
         followUpRef.current = command.followUp === true;
         startedAtRef.current = Date.now();
         transcriptChangedAtRef.current = 0;
+        lastSpeechAtRef.current = 0;
         const session = sessionRef.current + 1;
         sessionRef.current = session;
         void voiceRef.current.start().then((started) => {
@@ -187,8 +188,9 @@ export function DictationOverlay() {
     };
   }, []);
 
-  // Agent requests end on their own: after a pause once words have arrived,
-  // or when nobody speaks during a follow-up window. ⌘ still ends them too.
+  // Agent requests end on their own: soon after the mic goes quiet once words
+  // have arrived, or when nobody speaks during a follow-up window. ⌘ still
+  // ends them too.
   useEffect(() => {
     if (voice.transcript) transcriptChangedAtRef.current = Date.now();
   }, [voice.transcript]);
@@ -198,8 +200,14 @@ export function DictationOverlay() {
     const timer = window.setInterval(() => {
       const now = Date.now();
       const heard = voiceRef.current.transcript.trim().length > 0;
-      const quietFor = now - transcriptChangedAtRef.current;
-      if (heard && quietFor > AGENT_SILENCE_MS) {
+      if (
+        shouldEndTurn({
+          now,
+          heardWords: heard,
+          lastSpeechAt: lastSpeechAtRef.current,
+          transcriptChangedAt: transcriptChangedAtRef.current,
+        })
+      ) {
         void finish();
       } else if (
         !heard &&
@@ -212,7 +220,7 @@ export function DictationOverlay() {
       } else if (now - startedAtRef.current > AGENT_MAX_MS) {
         void finish();
       }
-    }, 200);
+    }, 100);
     return () => window.clearInterval(timer);
   }, [mode, voice.isListening]);
 
@@ -232,6 +240,7 @@ export function DictationOverlay() {
     if (!voice.isListening) return;
     const latest = voice.levels[voice.levels.length - 1];
     if (latest != null) {
+      if (isSpeechLevel(latest)) lastSpeechAtRef.current = Date.now();
       window.collabute.dictation.hud({ type: "level", value: latest });
     }
   }, [voice.levels, voice.isListening]);
