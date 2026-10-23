@@ -4,6 +4,7 @@ import type {
   CloudBrowserStatus,
 } from "../shared/cloud-browser";
 import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
+import type { FlowChromeConnectResult, FlowChromeStatus } from "../shared/flow-chrome";
 import { parseDictationHistory } from "../shared/dictation-history";
 import { parseDictationAllowance } from "../shared/dictation-allowance";
 import type { FnKeyUsage } from "../shared/dictation-fn-key";
@@ -1374,6 +1375,22 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
+    },
+  },
+
+  flowChrome: {
+    getStatus: (): Promise<FlowChromeStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_CHROME_STATUS),
+
+    connect: (): Promise<FlowChromeConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_CHROME_CONNECT),
+
+    onStatus: (callback: (status: FlowChromeStatus) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, status: FlowChromeStatus) =>
+        callback(status);
+      ipcRenderer.on(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, handler);
     },
   },
 

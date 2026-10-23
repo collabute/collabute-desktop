@@ -91,6 +91,7 @@ import { normalizeDictationText } from "./dictation-text";
 import { pasteDictationText } from "./paste-text";
 import type { DictationRouteAction } from "./route-transcript";
 import type { CloudBrowserConnectResult } from "../../../shared/cloud-browser";
+import type { FlowChromeConnectResult } from "../../../shared/flow-chrome";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
@@ -116,6 +117,8 @@ interface SystemDictationOptions {
   openIntegrationSettings?: () => void;
   /** Connect sites for the cloud browser (provider `cloud_browser`). */
   connectCloudBrowser?: () => Promise<CloudBrowserConnectResult>;
+  /** Connect the user's Chrome to Flow (provider `chrome_extension`). */
+  connectChrome?: () => Promise<FlowChromeConnectResult>;
   /** A background job was approved, denied, stopped or opened from the notch. */
   onJobAction?: (action: JobAction, jobId: string) => void;
   /** When replies are spoken; notch only otherwise. */
@@ -1032,13 +1035,16 @@ export class SystemDictationController {
     };
 
     this.connecting = true;
+    const chrome = target.provider === "chrome_extension";
     this.setAgentState({
       kind: "working",
-      status: tMain("Finish signing in to {name} in your browser", {
-        name: target.name,
-      }),
+      status: chrome
+        ? tMain("Add Flow to Chrome, then press Let Flow work on websites")
+        : tMain("Finish signing in to {name} in your browser", {
+            name: target.name,
+          }),
     });
-    this.say(tMain("Opening your browser."), "none");
+    this.say(chrome ? tMain("Opening Chrome.") : tMain("Opening your browser."), "none");
     const result = await this.requestConnect(target.provider, target.name);
     this.connecting = false;
     if (this.disposed) return;
@@ -1084,6 +1090,21 @@ export class SystemDictationController {
       status: "failed",
       error,
     });
+    // Chrome connects through the Store and the extension's own page.
+    const connectChrome = this.options.connectChrome;
+    if (provider === "chrome_extension" && connectChrome) {
+      return connectChrome().then(
+        (result) =>
+          result.status === "connected"
+            ? { requestId, status: "connected" }
+            : failed(
+                result.status === "cancelled"
+                  ? tMain("Connect Chrome was closed.")
+                  : result.error
+              ),
+        () => failed(tMain("Couldn't connect Chrome. Try again."))
+      );
+    }
     // The cloud browser signs in through its own window, run from here.
     const connectCloudBrowser = this.options.connectCloudBrowser;
     if (provider === "cloud_browser" && connectCloudBrowser) {

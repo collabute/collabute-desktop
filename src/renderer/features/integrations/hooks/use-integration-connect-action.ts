@@ -258,6 +258,29 @@ export function useIntegrationConnectAction({
       resume,
       projectId,
     }: IntegrationConnectActionInput) => {
+      // Flow's own browsers connect through their own flows, then the
+      // request runs again.
+      if (provider === "chrome_extension") {
+        const result = await window.collabute.flowChrome.connect();
+        if (result.status !== "connected") {
+          throw new Error(
+            result.status === "failed" ? result.error : t("Connect Chrome was closed.")
+          );
+        }
+        await resume?.();
+        return;
+      }
+      if (provider === "cloud_browser") {
+        const result = await window.collabute.cloudBrowser.connect();
+        if (result.status !== "connected") {
+          throw new Error(
+            result.status === "failed" ? result.error : t("Connect sites was closed.")
+          );
+        }
+        await resume?.();
+        return;
+      }
+
       const normalizedProvider = normalizeIntegrationProvider(provider);
       const action = data ? inferRequiredAction(data) : "connect";
 

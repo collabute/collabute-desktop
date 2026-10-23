@@ -315,6 +315,22 @@ const main = defineTranslations({
     fa: "پنجرهٔ اتصال سایت‌ها بسته شد.",
     ar: "أُغلقت نافذة ربط المواقع.",
   },
+  "Add Flow to Chrome, then press Let Flow work on websites": {
+    fa: "Flow را به Chrome اضافه کنید، بعد «Let Flow work on websites» را بزنید",
+    ar: "أضف Flow إلى Chrome، ثم اضغط «Let Flow work on websites»",
+  },
+  "Opening Chrome.": {
+    fa: "Chrome را باز می‌کنم.",
+    ar: "سأفتح Chrome.",
+  },
+  "Connect Chrome was closed.": {
+    fa: "اتصال Chrome بسته شد.",
+    ar: "أُغلق ربط Chrome.",
+  },
+  "Couldn't connect Chrome. Try again.": {
+    fa: "اتصال Chrome انجام نشد. دوباره امتحان کنید.",
+    ar: "تعذّر ربط Chrome. حاول مرة أخرى.",
+  },
   "{name} connected": {
     fa: "{name} وصل شد",
     ar: "تم ربط {name}",
