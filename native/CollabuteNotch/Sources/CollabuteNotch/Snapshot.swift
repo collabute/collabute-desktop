@@ -19,6 +19,16 @@ enum Snapshot {
         ("11-connect", #"{"kind":"speaking","title":"Connect Linear","detail":"Signs in through your browser, then I carry on","provider":"linear","actions":[{"id":"connect","label":"Connect","style":"primary"},{"id":"dismiss","label":"Not now","style":"secondary"}]}"#),
         ("12-notice-error", #"{"kind":"notice","title":"Couldn't reach Collabute. Try again.","tone":"error"}"#),
         ("13-notice-success", #"{"kind":"notice","title":"Linear connected","detail":"Picking up where we left off","tone":"success"}"#),
+        ("14-idle-jobs", #"{"kind":"idle"}"#),
+        ("15-idle-needs-you", #"{"kind":"idle"}"#),
+        ("16-tray", #"{"kind":"idle"}"#),
+    ]
+
+    /// Jobs (and whether the tray is open) for the samples that need them.
+    static let jobSamples: [String: (String, Bool)] = [
+        "14-idle-jobs": (#"{"type":"jobs","running":2,"progress":0.4,"items":[{"id":"a","title":"Drafting replies to Ali","status":"running"}]}"#, false),
+        "15-idle-needs-you": (#"{"type":"jobs","running":1,"progress":0.4,"items":[{"id":"b","title":"Book Room 4","status":"needs_you"}]}"#, false),
+        "16-tray": (#"{"type":"jobs","running":2,"progress":0.5,"items":[{"id":"b","title":"Book Room 4 for Thursday","status":"needs_you","detail":"Room 4, 2–3pm. Book it?"},{"id":"a","title":"Drafting replies to unread email","status":"running","detail":"Reading 12 threads","progress":0.6},{"id":"c","title":"Linear triage","status":"done","detail":"3 issues updated"},{"id":"d","title":"Summarise the launch doc","status":"failed","detail":"Couldn't open the doc"},{"id":"e","title":"Weekly digest","status":"done"}]}"#, true),
     ]
 
     static func run(into directory: String) {
@@ -30,6 +40,10 @@ enum Snapshot {
             model.geometry = NotchGeometry(width: 185, height: 32, isHardware: true)
             if let message = decodeInbound(#"{"type":"state","state":\#(json)}"#) {
                 model.apply(message)
+            }
+            if let (jobs, tray) = jobSamples[name], let message = decodeInbound(jobs) {
+                model.apply(message)
+                if tray { model.setTrayOpen(true) }
             }
             for i in 0..<NotchModel.levelCount {
                 let level = 0.25 + 0.6 * abs(sin(Double(i) * 0.7))
@@ -44,7 +58,7 @@ enum Snapshot {
                 Rectangle().fill(Color.black).frame(width: 185, height: 32)
                 NotchRootView(model: model)
             }
-            .frame(width: NotchController.canvas.width, height: 200)
+            .frame(width: NotchController.canvas.width, height: NotchController.canvas.height)
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
             guard let image = renderer.nsImage,

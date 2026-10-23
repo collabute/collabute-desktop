@@ -19,6 +19,7 @@ import type {
   MeetingPrepReadyEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
+import { parseAgentJob, type AgentJob } from "../../../shared/agent-jobs";
 import {
   createBearerExtraHeaders,
   createSocketIoAuthCallback,
@@ -40,6 +41,7 @@ type UserNotificationEvents = {
   meetingStatusChanged: [MeetingStatusChangedEvent];
   // New inbox events
   inboxNotification: [InboxNotification];
+  agentJobUpdated: [AgentJob];
   suggestionCreated: [SuggestionCreatedEvent];
   taskUpdated: [TaskUpdatedEvent];
   // Slack suggestion events
@@ -311,8 +313,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
     // Handle inbox notifications (AI-generated content)
     this.socket.on(
       WS_EVENTS.SERVER.INBOX_NOTIFICATION,
-      (event: InboxNotificationEvent) => {
-        if (!event?.notification) {
+      (event: InboxNotificationEvent | InboxNotification) => {
+        const notification = readInboxNotificationEvent(event);
+        if (!notification) {
           console.warn(
             "[UserNotificationClient] Inbox notification event missing notification payload:",
             event
@@ -320,13 +323,19 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           return;
         }
         console.log("[UserNotificationClient] Inbox notification:", {
-          id: event.notification.id,
-          type: event.notification.type,
-          title: event.notification.title,
+          id: notification.id,
+          type: notification.type,
+          title: notification.title,
         });
-        this.emit("inboxNotification", event.notification);
+        this.emit("inboxNotification", notification);
       }
     );
+
+    // A background agent job changed: status, step, question or result.
+    this.socket.on(WS_EVENTS.SERVER.AGENT_JOB_UPDATED, (payload: unknown) => {
+      const job = parseAgentJob(payload);
+      if (job) this.emit("agentJobUpdated", job);
+    });
 
     // Handle suggestion created events
     this.socket.on(
@@ -489,4 +498,18 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
     this.forceDisconnect();
     this.removeAllListeners();
   }
+}
+
+/**
+ * The meeting service sends the notification itself, not wrapped in
+ * `{ notification }` as this client used to expect, so every live inbox push
+ * was dropped. Accept both shapes.
+ */
+export function readInboxNotificationEvent(
+  event: InboxNotificationEvent | InboxNotification | null | undefined
+): InboxNotification | null {
+  if (!event || typeof event !== "object") return null;
+  if ("notification" in event && event.notification) return event.notification;
+  const flat = event as InboxNotification;
+  return typeof flat.id === "string" && typeof flat.title === "string" ? flat : null;
 }

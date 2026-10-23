@@ -9,6 +9,7 @@ import {
   protocol,
   net,
   Menu,
+  Notification,
   powerMonitor,
 } from "electron";
 import { pathToFileURL } from "node:url";
@@ -46,6 +47,9 @@ import {
   recordDictationTranscript,
 } from "./services/dictation/dictation-quota-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
+import { AgentJobsService } from "./services/voice/agent-jobs-service";
+import { playSoftChime } from "./services/voice/chime";
+import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
@@ -200,6 +204,8 @@ class CollabuteApp {
   private desktopCaptureOrchestrator: DesktopCaptureOrchestrator;
   private speechInputService: SpeechInputService;
   private systemDictation: SystemDictationController;
+  private agentJobs!: AgentJobsService;
+  private screenLocked = false;
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
@@ -299,6 +305,27 @@ class CollabuteApp {
         getAccessToken: () => this.authService.getFreshAccessToken(),
       },
       openIntegrationSettings: () => this.openSettingsFromTray("integrations"),
+      onJobAction: (action, jobId) => {
+        void this.agentJobs.act(action, jobId);
+      },
+    });
+    this.agentJobs = new AgentJobsService({
+      request: (method, path) => this.requestApi(method, path),
+      userState: () => ({
+        inMeeting: this.isMeetingRecordingActive(),
+        idleMs: powerMonitor.getSystemIdleTime() * 1000,
+        screenLocked: this.screenLocked,
+        // macOS doesn't tell apps about Focus; the notification itself will.
+        focusOn: false,
+        usingVoice: this.systemDictation.isVoiceBusy(),
+      }),
+      announce: (input) => this.systemDictation.announceJob(input),
+      showChip: (input) => this.systemDictation.showJobChip(input),
+      chime: () => playSoftChime(),
+      push: ({ title, body, conversationId }) =>
+        this.pushJobNotification(title, body, conversationId),
+      openConversation: (conversationId) => this.openHomeChat(conversationId),
+      setNotchJobs: (message) => notchService.setJobs(message),
     });
 
     // Global error handlers for main process
@@ -349,6 +376,15 @@ class CollabuteApp {
           title: data.title,
           meetingUrl: data.meetingUrl,
         });
+      }
+
+      // A background job's inbox item opens the job's chat.
+      if (
+        data.type === "inbox-notification" &&
+        typeof data.actionUrl === "string" &&
+        data.actionUrl.startsWith("/chat/job_")
+      ) {
+        this.openHomeChat(data.actionUrl.slice("/chat/".length));
       }
 
       // Handle transcript ready click - send to renderer for navigation
@@ -492,6 +528,14 @@ class CollabuteApp {
     });
 
     // Handle inbox notifications (AI-generated content) - forward to renderer
+    // Background agent jobs: live changes, and a fresh list after reconnects.
+    this.userNotificationClient.on("agentJobUpdated", (job) => {
+      this.agentJobs.update(job);
+    });
+    this.userNotificationClient.on("connected", () => {
+      void this.agentJobs.refresh();
+    });
+
     this.userNotificationClient.on("inboxNotification", (notification) => {
       this.notificationService.showInboxNotification(notification);
 
@@ -3321,6 +3365,12 @@ class CollabuteApp {
       this.meetingDetector.notifySystemAwake();
       void this.authService.handleSystemResume();
     });
+    powerMonitor.on("lock-screen", () => {
+      this.screenLocked = true;
+    });
+    powerMonitor.on("unlock-screen", () => {
+      this.screenLocked = false;
+    });
   }
 
   private createMainWindow(): void {
@@ -3592,6 +3642,45 @@ class CollabuteApp {
     }
 
     sendEvent();
+  }
+
+  private isMeetingRecordingActive(): boolean {
+    const status = this.recordingService.getState().status;
+    return (
+      status === "starting" ||
+      status === "recording" ||
+      status === "paused" ||
+      status === "stopping"
+    );
+  }
+
+  /** Authenticated JSON call to the API for main-process features. */
+  private async requestApi(method: "GET" | "POST", path: string): Promise<unknown> {
+    const token = await this.authService.getFreshAccessToken();
+    if (!token) throw new Error("Not signed in");
+    const base = this.storageService.getResolvedApiUrl().replace(/\/$/, "");
+    const response = await net.fetch(`${base}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error(`${method} ${path} failed (${response.status})`);
+    return response.json();
+  }
+
+  /** Opens a home chat session (a background job's receipt) in the main window. */
+  private openHomeChat(sessionId: string): void {
+    this.showMainWindow();
+    this.emitTrayNavigation({ type: "open-home-chat", sessionId });
+  }
+
+  private pushJobNotification(title: string, body: string, conversationId: string): void {
+    try {
+      const notification = new Notification({ title, body });
+      notification.on("click", () => this.openHomeChat(conversationId));
+      notification.show();
+    } catch (error) {
+      console.warn("[AgentJobs] could not show a notification", error);
+    }
   }
 
   private openSettingsFromTray(tab?: SettingsTabId): void {

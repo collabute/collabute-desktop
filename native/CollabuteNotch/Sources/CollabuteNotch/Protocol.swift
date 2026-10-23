@@ -4,13 +4,37 @@ import Foundation
 ///
 ///     {"type":"state","state":{"kind":"dictating","caption":"hello"}}
 ///     {"type":"level","value":0.42}
-///     {"type":"jobs","running":2,"progress":0.6}
+///     {"type":"jobs","running":2,"progress":0.6,"items":[{"id":"j1","title":"Draft replies","status":"running"}]}
 struct InboundMessage: Decodable {
     let type: String
     let state: NotchState?
     let value: Double?
     let running: Int?
     let progress: Double?
+    let items: [JobItem]?
+}
+
+/// A background job in the tray. Row clicks go back as actions:
+/// `open:<id>`, `approve:<id>`, `deny:<id>`, `cancel:<id>`.
+struct JobItem: Decodable, Equatable, Identifiable {
+    enum Status: String, Decodable {
+        case queued
+        case running
+        case needsYou = "needs_you"
+        case done
+        case failed
+        case cancelled
+    }
+
+    var id: String
+    var title: String
+    var status: Status
+    /// The current step, the question, or the result, in a few words.
+    var detail: String?
+    /// 0–1 while running, when known.
+    var progress: Double?
+
+    var isActive: Bool { status == .queued || status == .running || status == .needsYou }
 }
 
 /// A button on a card. Clicks go back to Electron as

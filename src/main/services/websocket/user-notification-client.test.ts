@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { UserNotificationClient } from "./user-notification-client";
+import {
+  readInboxNotificationEvent,
+  UserNotificationClient,
+} from "./user-notification-client";
+import type { InboxNotification } from "../../../shared/types";
 
 type TokenRequest = { reason: string; forceRefresh?: boolean };
 
@@ -58,5 +62,30 @@ describe("UserNotificationClient auth refresh", () => {
       "Bearer new-token"
     );
     expect(client.reconnectAttempts).toBe(0);
+  });
+});
+
+describe("readInboxNotificationEvent", () => {
+  const notification = {
+    id: "n1",
+    title: "Draft replies",
+    description: "3 drafts ready",
+    type: "SYNC_COMPLETED",
+    sourceType: "SYSTEM",
+    read: false,
+    createdAt: "2026-10-23T10:00:00.000Z",
+  } as unknown as InboxNotification;
+
+  it("reads the flat payload the meeting service sends", () => {
+    expect(readInboxNotificationEvent(notification)).toBe(notification);
+  });
+
+  it("still reads the wrapped shape", () => {
+    expect(readInboxNotificationEvent({ notification })).toBe(notification);
+  });
+
+  it("drops anything else", () => {
+    expect(readInboxNotificationEvent(null)).toBeNull();
+    expect(readInboxNotificationEvent({} as never)).toBeNull();
   });
 });

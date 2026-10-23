@@ -17,7 +17,7 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> {
 @MainActor
 final class NotchController {
     /// Room for the largest state; everything outside the shape is transparent.
-    static let canvas = CGSize(width: 640, height: 260)
+    static let canvas = CGSize(width: 640, height: 340)
 
     let model = NotchModel()
     private let panel: NotchPanel
@@ -68,9 +68,16 @@ final class NotchController {
 
     private var hitTimer: Timer?
 
+    /// When the pointer entered or left the shape, for the tray's hover delays.
+    private var hoverChangedAt = Date.distantPast
+    private var pointerInside = false
+
     private func updateMouseCapture() {
-        guard model.state.hasActions else {
+        let hasJobs = model.state.kind == .idle && !model.jobs.isEmpty
+        guard model.state.hasActions || hasJobs else {
             if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            pointerInside = false
+            model.setTrayOpen(false)
             return
         }
         // shapeFrame is in SwiftUI's flipped coordinates, from the panel's top-left.
@@ -79,6 +86,17 @@ final class NotchController {
         let local = CGPoint(x: mouse.x - origin.minX, y: origin.maxY - mouse.y)
         let inside = model.shapeFrame.insetBy(dx: -2, dy: -2).contains(local)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+
+        guard hasJobs else { return }
+        if inside != pointerInside {
+            pointerInside = inside
+            hoverChangedAt = Date()
+        }
+        // Open after resting 150ms on the notch; close 350ms after leaving it,
+        // so a quick pass over the menu bar doesn't flash the tray.
+        let held = Date().timeIntervalSince(hoverChangedAt)
+        if inside && held >= 0.15 { model.setTrayOpen(true) }
+        if !inside && held >= 0.35 { model.setTrayOpen(false) }
     }
 
     var geometry: NotchGeometry { model.geometry }
