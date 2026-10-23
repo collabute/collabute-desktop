@@ -100,6 +100,8 @@ interface SystemDictationOptions {
 const AGENT_CONVERSATION_MS = 2 * 60_000;
 /** "On it" plays only if the answer isn't in by then. */
 const ACK_DELAY_MS = 250;
+/** With nothing said by then, one "still working" line fills the silence. */
+const HOLD_LINE_MS = 4_500;
 /** A card with buttons stays up this long after the follow-up listen ends. */
 const CARD_HOLD_MS = 20_000;
 /** How long a browser sign-in may take. */
@@ -141,7 +143,9 @@ export class SystemDictationController {
   private agentContext: Promise<VoiceTurnContext> | null = null;
   private speech: SpeechQueue | null = null;
   private ack: AckVoice | null = null;
+  private hold: AckVoice | null = null;
   private ackTimer: NodeJS.Timeout | null = null;
+  private stillWorkingTimer: NodeJS.Timeout | null = null;
   /** An integration the last request needs, until the user decides. */
   private pendingConnect:
     | (VoiceConnectPrompt & {
@@ -200,7 +204,9 @@ export class SystemDictationController {
       notchService.setState({ kind: "idle" });
     }
     void this.refreshAllowance();
-    void this.ackVoice()?.prepare();
+    void this.ackVoice()
+      ?.prepare()
+      .then(() => this.holdVoice()?.prepare());
   }
 
   destroy(): void {
@@ -785,6 +791,7 @@ export class SystemDictationController {
     this.agentTurn = abort;
     this.setAgentState({ kind: "working", status: tMain("Thinking…") });
     void this.ackVoice()?.prepare();
+    void this.holdVoice()?.prepare();
 
     let replied = false;
     const waiting = () => !replied && this.agentTurn === abort;
@@ -1037,7 +1044,11 @@ export class SystemDictationController {
     }, CARD_HOLD_MS);
   }
 
-  /** Plays a quick "On it" if the answer isn't in by the time it would play. */
+  /**
+   * Plays a quick "On it" if the answer isn't in by the time it would play,
+   * and later one "still working" line if nothing else has been said: the
+   * agent can take several seconds before its first tool step.
+   */
   private scheduleAck(stillWaiting: () => boolean): void {
     this.clearAckTimer();
     this.ackTimer = setTimeout(() => {
@@ -1046,12 +1057,20 @@ export class SystemDictationController {
       const pcm = this.ackVoice()?.pick();
       if (pcm) this.speechQueue()?.say("ack", { pcm });
     }, ACK_DELAY_MS);
+    this.stillWorkingTimer = setTimeout(() => {
+      this.stillWorkingTimer = null;
+      const speech = this.speechQueue();
+      if (!stillWaiting() || !speech || speech.busy) return;
+      const pcm = this.holdVoice()?.pick();
+      if (pcm) speech.say("progress", { pcm });
+    }, HOLD_LINE_MS);
   }
 
   private clearAckTimer(): void {
-    if (!this.ackTimer) return;
-    clearTimeout(this.ackTimer);
+    if (this.ackTimer) clearTimeout(this.ackTimer);
+    if (this.stillWorkingTimer) clearTimeout(this.stillWorkingTimer);
     this.ackTimer = null;
+    this.stillWorkingTimer = null;
   }
 
   /**
@@ -1102,18 +1121,27 @@ export class SystemDictationController {
   }
 
   private ackVoice(): AckVoice | null {
+    this.ack ??= this.cachedVoice(ackPhrases);
+    return this.ack;
+  }
+
+  private holdVoice(): AckVoice | null {
+    this.hold ??= this.cachedVoice(holdPhrases);
+    return this.hold;
+  }
+
+  private cachedVoice(phrases: () => string[]): AckVoice | null {
     const auth = this.options.voiceAgent;
     if (!auth) return null;
-    this.ack ??= new AckVoice({
+    return new AckVoice({
       directory: path.join(app.getPath("userData"), "voice-cache"),
-      phrases: ackPhrases,
+      phrases,
       synthesize: async (text) => {
         const chunks: Uint8Array[] = [];
         await streamSpeech(auth, text, (chunk) => chunks.push(chunk));
         return Buffer.concat(chunks);
       },
     });
-    return this.ack;
   }
 
   private setAgentState(state: NotchHudState): void {
@@ -1475,6 +1503,15 @@ function ackPhrases(): string[] {
     tMain("Got it."),
     tMain("One moment."),
     tMain("Okay, on it."),
+  ];
+}
+
+/** One line for a long wait, before the agent's first progress line. */
+function holdPhrases(): string[] {
+  return [
+    tMain("Still on it."),
+    tMain("Give me a second."),
+    tMain("Working on it."),
   ];
 }
 
