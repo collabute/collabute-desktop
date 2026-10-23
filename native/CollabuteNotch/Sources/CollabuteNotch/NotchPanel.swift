@@ -1,11 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// Borderless, click-through panel pinned to the top centre of a screen.
-/// It never takes focus, so the app you're typing in keeps it.
+/// Borderless panel pinned to the top centre of a screen. Click-through,
+/// except over a card with buttons. It never takes focus, so the app you're
+/// typing in keeps it.
 final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+}
+
+/// Takes the first click, so a button works without focusing the panel.
+final class NotchHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 @MainActor
@@ -39,7 +45,7 @@ final class NotchController {
         // Above the menu bar, so the shape can grow out of the notch.
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: NotchRootView(model: model))
+        panel.contentView = NotchHostingView(rootView: NotchRootView(model: model))
 
         model.onWake = { [weak self] in self?.followMouse() }
         NotificationCenter.default.addObserver(
@@ -52,6 +58,27 @@ final class NotchController {
 
         place(on: pinned ?? NSScreen.main)
         panel.orderFrontRegardless()
+
+        // The panel is much bigger than the shape. It only takes the mouse
+        // while a card has buttons and the pointer is over the shape.
+        hitTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateMouseCapture() }
+        }
+    }
+
+    private var hitTimer: Timer?
+
+    private func updateMouseCapture() {
+        guard model.state.hasActions else {
+            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            return
+        }
+        // shapeFrame is in SwiftUI's flipped coordinates, from the panel's top-left.
+        let mouse = NSEvent.mouseLocation
+        let origin = panel.frame
+        let local = CGPoint(x: mouse.x - origin.minX, y: origin.maxY - mouse.y)
+        let inside = model.shapeFrame.insetBy(dx: -2, dy: -2).contains(local)
+        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
     }
 
     var geometry: NotchGeometry { model.geometry }

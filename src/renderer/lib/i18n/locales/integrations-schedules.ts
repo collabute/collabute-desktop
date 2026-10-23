@@ -686,6 +686,10 @@ export default defineTranslations({
     fa: "مهلت اتصال تمام شد. اتصال را کامل کنید و دوباره امتحان کنید.",
     ar: "انتهت مهلة الاتصال. أكمل الربط، ثم حاول مرة أخرى.",
   },
+  "Couldn't connect {name}. Try again.": {
+    fa: "اتصال به {name} انجام نشد. دوباره امتحان کنید.",
+    ar: "تعذّر ربط {name}. حاول مرة أخرى.",
+  },
   "Failed to connect {name}": {
     fa: "اتصال {name} انجام نشد",
     ar: "فشل ربط {name}",

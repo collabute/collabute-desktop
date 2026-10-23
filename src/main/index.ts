@@ -298,6 +298,7 @@ class CollabuteApp {
         getApiUrl: () => this.storageService.getResolvedApiUrl(),
         getAccessToken: () => this.authService.getFreshAccessToken(),
       },
+      openIntegrationSettings: () => this.openSettingsFromTray("integrations"),
     });
 
     // Global error handlers for main process
@@ -3414,7 +3415,8 @@ class CollabuteApp {
 
     // Forward renderer console messages to main process stdout for debugging packaged apps
     this.mainWindow.webContents.on("console-message", (event) => {
-      const levelTag = event.level === "warning" ? "WARN" : event.level.toUpperCase();
+      const levelTag =
+        event.level === "warning" ? "WARN" : event.level.toUpperCase();
       console.log(
         `[Renderer:${levelTag}] ${event.message} (${event.sourceId}:${event.lineNumber})`
       );

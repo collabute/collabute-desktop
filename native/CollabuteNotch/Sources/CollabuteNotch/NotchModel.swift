@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -21,6 +22,9 @@ final class NotchModel: ObservableObject {
     @Published private(set) var runningJobs = 0
     @Published private(set) var jobProgress: CGFloat = 0
     @Published var geometry: NotchGeometry = .fallback
+    /// The black shape's frame in the panel, for hit testing clicks.
+    var shapeFrame: CGRect = .zero
+    var animates = true
 
     /// Called when the shape leaves idle, so the panel can follow the mouse.
     var onWake: (() -> Void)?
@@ -31,7 +35,14 @@ final class NotchModel: ObservableObject {
             guard let next = message.state, next != state else { return }
             if state.kind == .idle && next.kind != .idle { onWake?() }
             if next.kind != state.kind { resetLevels() }
-            state = next
+            let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            if animates {
+                withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.84)) {
+                    state = next
+                }
+            } else {
+                state = next
+            }
         case "level":
             guard let value = message.value else { return }
             pushLevel(CGFloat(max(0, min(1, value))))

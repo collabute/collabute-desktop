@@ -6,6 +6,8 @@ import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voi
 import type { DictationOverlayCommand } from "@shared/types";
 import { captionTail } from "@shared/types/notch";
 import { SpeechPlayer } from "../lib/speech-player";
+import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
+import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
 
 /** Agent mode ends a request after this much quiet once words have arrived. */
 const AGENT_SILENCE_MS = 1_300;
@@ -61,7 +63,8 @@ export function DictationOverlay() {
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
-      onLevel: (level) => window.collabute.dictation.hud({ type: "level", value: level }),
+      onLevel: (level) =>
+        window.collabute.dictation.hud({ type: "level", value: level }),
       onDone: () => window.collabute.dictation.agentSpoken(),
     });
   }
@@ -136,6 +139,10 @@ export function DictationOverlay() {
       }
       if (command.type === "speak-stop") {
         playerRef.current?.stop();
+        return;
+      }
+      if (command.type === "connect") {
+        void runVoiceConnect(command);
         return;
       }
       if (command.type === "start") {
@@ -422,6 +429,43 @@ export function DictationOverlay() {
       </motion.div>
     </div>
   );
+}
+
+/**
+ * Runs an integration sign-in the voice agent asked for: the same browser
+ * flow as a chat connect card, reported back to main when it ends.
+ */
+async function runVoiceConnect(command: {
+  requestId: string;
+  provider: string;
+  name: string;
+}): Promise<void> {
+  const { requestId } = command;
+  const provider = normalizeIntegrationProvider(command.provider);
+  // CalDAV needs an app password that only Settings collects.
+  if (!provider || provider === "caldav_calendar") {
+    window.collabute.dictation.connectResult({
+      requestId,
+      status: "needs-settings",
+    });
+    return;
+  }
+  try {
+    await connectIntegrationProvider(provider, command.name);
+    window.collabute.dictation.connectResult({
+      requestId,
+      status: "connected",
+    });
+  } catch (error) {
+    window.collabute.dictation.connectResult({
+      requestId,
+      status: "failed",
+      error:
+        error instanceof Error && error.message
+          ? error.message
+          : t("Couldn't connect {name}. Try again.", { name: command.name }),
+    });
+  }
 }
 
 function SavedCheck() {

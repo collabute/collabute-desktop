@@ -11,6 +11,7 @@ import {
   createPcmChunker,
   pcmBytesFor,
 } from "@renderer/features/chat/lib/pcm-chunker";
+import { createTranscriptAccumulator } from "@renderer/features/chat/lib/transcript-accumulator";
 
 const LEVEL_COUNT = 46;
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 8_000;
@@ -20,6 +21,7 @@ const EMPTY_LEVELS = Array.from({ length: LEVEL_COUNT }, (_, index) => {
 const PCM_WORKLET_NAME = "collabute-pcm-capture";
 // Stream ~100 ms per frame; the worklet emits ~3 ms blocks.
 const AUDIO_CHUNK_BYTES = pcmBytesFor(100, VOICE_TRANSCRIPTION_SAMPLE_RATE);
+const LEAD_SILENCE_BYTES = pcmBytesFor(300, VOICE_TRANSCRIPTION_SAMPLE_RATE);
 const PCM_WORKLET_SOURCE = `
 class CollabutePcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -406,24 +408,24 @@ export function useComposerVoice() {
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
 
+    // The token and SDK load over the network; the mic does not wait for
+    // them. Audio buffers in the stream until transcription connects, so
+    // nothing said in the first second is lost.
+    const setupPromise = fetchTranscriptionToken(abortController.signal);
+    const sdkPromise = Promise.all([import("@ai-sdk/gateway"), import("ai")]);
+    setupPromise.catch(() => {});
+    sdkPromise.catch(() => {});
+
     try {
-      const [
-        setup,
-        stream,
-        [{ createGateway }, { experimental_streamTranscribe }],
-      ] = await Promise.all([
-        fetchTranscriptionToken(abortController.signal),
-        navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            channelCount: 1,
-          },
-          video: false,
-        }),
-        Promise.all([import("@ai-sdk/gateway"), import("ai")]),
-      ]);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+        video: false,
+      });
 
       if (
         abortController.signal.aborted ||
@@ -439,6 +441,9 @@ export function useComposerVoice() {
         start(controller) {
           audioChunkerRef.current.clear();
           audioControllerRef.current = controller;
+          // Without a moment of silence first, the model mishears the
+          // opening word ("Hey, can you" came back as "K. Can you").
+          controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
         },
         cancel() {
           audioControllerRef.current = null;
@@ -454,40 +459,41 @@ export function useComposerVoice() {
         return false;
       }
 
-      const clientGateway = createGateway({ apiKey: setup.token });
-      const result = experimental_streamTranscribe({
-        model: clientGateway.transcription(setup.model),
-        audio,
-        inputAudioFormat: {
-          type: "audio/pcm",
-          rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
-        },
-        abortSignal: abortController.signal,
-      });
-
       setIsListening(true);
       const transcriptionTask = (async () => {
-        let liveText = "";
+        const accumulator = createTranscriptAccumulator();
         try {
+          const [
+            setup,
+            [{ createGateway }, { experimental_streamTranscribe }],
+          ] = await Promise.all([setupPromise, sdkPromise]);
+          const clientGateway = createGateway({ apiKey: setup.token });
+          const result = experimental_streamTranscribe({
+            model: clientGateway.transcription(setup.model),
+            audio,
+            inputAudioFormat: {
+              type: "audio/pcm",
+              rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
+            },
+            abortSignal: abortController.signal,
+          });
+
           for await (const part of result.fullStream) {
-            if (part.type === "transcript-delta") {
-              liveText += part.delta;
-            } else if (
-              part.type === "transcript-partial" ||
-              part.type === "transcript-final"
+            if (part.type === "error") throw part.error;
+            if (
+              part.type !== "transcript-delta" &&
+              part.type !== "transcript-partial" &&
+              part.type !== "transcript-final"
             ) {
-              liveText = part.text;
-            } else if (part.type === "error") {
-              throw part.error;
-            } else {
               continue;
             }
-
-            transcriptRef.current = liveText.trim();
-            setTranscript(liveText.trim());
+            const liveText = accumulator.push(part);
+            transcriptRef.current = liveText;
+            setTranscript(liveText);
           }
 
-          const finalText = (await result.text).trim() || liveText.trim();
+          const finalText =
+            (await result.text).trim() || accumulator.text().trim();
           transcriptRef.current = finalText;
           setTranscript(finalText);
           return finalText;

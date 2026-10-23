@@ -213,6 +213,7 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   TrayNavigationEvent,
+  VoiceConnectResult,
 } from "./index";
 import type { AppEnvironmentInfo } from "../lib/release-environment";
 
@@ -334,6 +335,7 @@ export interface CollabuteAPI {
     hud: (update: DictationHudUpdate) => void;
     submitAgent: (text: string) => Promise<{ success: boolean }>;
     agentSpoken: () => void;
+    connectResult: (result: VoiceConnectResult) => void;
     getShortcut: () => Promise<DictationShortcut>;
     setShortcut: (shortcut: DictationShortcut) => Promise<{
       success: boolean;

@@ -148,6 +148,7 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   HomeChatSyncMessage,
+  VoiceTranscriptionTokenResponse,
 } from "../../shared/types";
 
 type TaskSuggestionWire = Omit<TaskSuggestion, "inferredLabels"> & {
@@ -234,6 +235,7 @@ import {
   mergeMeetingNotesByUpdatedAt,
 } from "../services/meeting-notes-store";
 import { tMain } from "../i18n";
+import { createSpareTokens } from "../services/voice/spare-token";
 
 function isRecordingBlockingAccountSwitch(status: string): boolean {
   return (
@@ -1376,65 +1378,76 @@ export function registerIpcHandlers(
     }
   );
 
+  const mintVoiceToken = async (
+    baseUrl: string
+  ): Promise<VoiceTranscriptionTokenResponse> => {
+    const accessToken =
+      (await authService.getFreshAccessToken()) ??
+      authService.getTokens()?.accessToken;
+    if (!accessToken) {
+      throw new Error("AUTHENTICATION_REQUIRED");
+    }
+
+    const response = await fetch(`${baseUrl}/api/ai/voice-token`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+    const body = (await response.json().catch(() => null)) as {
+      token?: string;
+      url?: string;
+      model?: string;
+      expiresAt?: number;
+      code?: string;
+      error?: string | { code?: string; message?: string };
+      message?: string;
+    } | null;
+
+    if (
+      !response.ok ||
+      !body?.token ||
+      !body.url ||
+      !body.model ||
+      !body.model.includes("/")
+    ) {
+      const nested =
+        body?.error && typeof body.error === "object" ? body.error : null;
+      const code =
+        body?.code ??
+        nested?.code ??
+        (typeof body?.error === "string" ? body.error : undefined) ??
+        nested?.message ??
+        body?.message ??
+        "VOICE_TRANSCRIPTION_UNAVAILABLE";
+      console.error(
+        "[voice-transcription] Token mint failed:",
+        response.status,
+        code,
+        body
+      );
+      throw new Error(String(code));
+    }
+
+    return {
+      token: body.token,
+      url: body.url,
+      model: body.model,
+      expiresAt: body.expiresAt,
+    };
+  };
+  const voiceTokens = createSpareTokens({
+    mint: mintVoiceToken,
+    // Tokens live five minutes; leave room for a long dictation.
+    maxAgeMs: 3 * 60_000,
+  });
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.VOICE_TRANSCRIPTION_GET_TOKEN,
-    async () => {
-      const tokens = authService.getTokens();
-      if (!tokens?.accessToken) {
-        throw new Error("AUTHENTICATION_REQUIRED");
-      }
-
-      const baseUrl = storageService.getResolvedApiUrl().replace(/\/$/, "");
-      const response = await fetch(`${baseUrl}/api/ai/voice-token`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      const body = (await response.json().catch(() => null)) as {
-        token?: string;
-        url?: string;
-        model?: string;
-        expiresAt?: number;
-        code?: string;
-        error?: string | { code?: string; message?: string };
-        message?: string;
-      } | null;
-
-      if (
-        !response.ok ||
-        !body?.token ||
-        !body.url ||
-        !body.model ||
-        !body.model.includes("/")
-      ) {
-        const nested =
-          body?.error && typeof body.error === "object" ? body.error : null;
-        const code =
-          body?.code ??
-          nested?.code ??
-          (typeof body?.error === "string" ? body.error : undefined) ??
-          nested?.message ??
-          body?.message ??
-          "VOICE_TRANSCRIPTION_UNAVAILABLE";
-        console.error(
-          "[voice-transcription] Token mint failed:",
-          response.status,
-          code,
-          body
-        );
-        throw new Error(String(code));
-      }
-
-      return {
-        token: body.token,
-        url: body.url,
-        model: body.model,
-        expiresAt: body.expiresAt,
-      };
-    }
+    async () =>
+      voiceTokens.take(storageService.getResolvedApiUrl().replace(/\/$/, ""))
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_GET, async () => {
@@ -10331,7 +10344,10 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AGENT_ACCESS_LIST_MCP_CONNECTIONS,
     async () =>
-      listAgentAccess("AGENT_ACCESS_LIST_MCP_CONNECTIONS", "/api/mcp-connections")
+      listAgentAccess(
+        "AGENT_ACCESS_LIST_MCP_CONNECTIONS",
+        "/api/mcp-connections"
+      )
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -10345,7 +10361,8 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AGENT_ACCESS_LIST_API_KEYS,
-    async () => listAgentAccess("AGENT_ACCESS_LIST_API_KEYS", "/api/agent-tokens")
+    async () =>
+      listAgentAccess("AGENT_ACCESS_LIST_API_KEYS", "/api/agent-tokens")
   );
 
   ipcHandlerRegistry.registerHandler(

@@ -1,3 +1,10 @@
+/** A button on a notch card. A click comes back as NotchService.onAction(id). */
+export interface NotchAction {
+  id: string;
+  label: string;
+  style?: "primary" | "secondary";
+}
+
 /** What the native notch HUD shows. Mirrors NotchState in native/CollabuteNotch. */
 export type NotchHudState =
   | { kind: "idle" }
@@ -5,12 +12,18 @@ export type NotchHudState =
   | { kind: "finishing"; caption?: string }
   | { kind: "agentListening"; transcript?: string }
   | { kind: "working"; status?: string }
-  | { kind: "speaking"; title?: string; detail?: string }
+  | {
+      kind: "speaking";
+      title?: string;
+      detail?: string;
+      actions?: NotchAction[];
+    }
   | {
       kind: "notice";
       title: string;
       detail?: string;
       tone?: "info" | "success" | "error";
+      actions?: NotchAction[];
     };
 
 /** Live dictation state the overlay renderer reports to the main process. */
@@ -24,4 +37,20 @@ export function captionTail(text: string, words = 8): string {
   const parts = text.trim().split(/\s+/).filter(Boolean);
   if (parts.length <= words) return parts.join(" ");
   return `…${parts.slice(-words).join(" ")}`;
+}
+
+/** One stdout line from the helper; null for anything unexpected. */
+export function parseNotchOutput(
+  line: string
+): { type: "ready" } | { type: "action"; id: string } | null {
+  try {
+    const value = JSON.parse(line) as { type?: unknown; id?: unknown };
+    if (value.type === "ready") return { type: "ready" };
+    if (value.type === "action" && typeof value.id === "string" && value.id) {
+      return { type: "action", id: value.id };
+    }
+  } catch {
+    // Not a protocol line.
+  }
+  return null;
 }
