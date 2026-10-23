@@ -5,6 +5,7 @@ import type {
 import type { FnKeyUsage } from "../dictation-fn-key";
 import type { DictationHudUpdate } from "./notch";
 import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
+import type { FlowChromeConnectResult, FlowChromeStatus } from "../flow-chrome";
 import type {
   BookingProviderCallbackResult,
   BookingProviderConnectResult,
@@ -697,6 +698,11 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
   };
 
+  flowChrome: {
+    getStatus: () => Promise<FlowChromeStatus>;
+    connect: () => Promise<FlowChromeConnectResult>;
+    onStatus: (callback: (status: FlowChromeStatus) => void) => UnsubscribeFn;
+  };
   cloudBrowser: {
     getStatus: () => Promise<CloudBrowserStatus>;
     connect: () => Promise<CloudBrowserConnectResult>;

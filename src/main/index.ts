@@ -50,6 +50,9 @@ import {
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { AgentJobsService } from "./services/voice/agent-jobs-service";
 import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
+import { FlowChromeService } from "./services/flow-chrome/flow-chrome-service";
+import { openInChrome } from "./services/flow-chrome/open-in-chrome";
+import { parseFlowChromeInstalledLink } from "../shared/flow-chrome";
 import { openStreamWindow } from "./services/cloud-browser/stream-window";
 import { playSoftChime } from "./services/voice/chime";
 import { notchService } from "./services/notch/notch-service";
@@ -211,6 +214,7 @@ class CollabuteApp {
   private systemDictation: SystemDictationController;
   private agentJobs!: AgentJobsService;
   private cloudBrowser!: CloudBrowserService;
+  private flowChrome!: FlowChromeService;
   private screenLocked = false;
   /** From the notch helper's audio-output watch; null until it reports. */
   private headphonesConnected: boolean | null = null;
@@ -317,6 +321,7 @@ class CollabuteApp {
         void this.agentJobs.act(action, jobId);
       },
       connectCloudBrowser: () => this.cloudBrowser.connect(),
+      connectChrome: () => this.flowChrome.connect(),
       voiceReplies: () => this.uiPreferences.voiceReplies,
       headphonesConnected: () => this.headphonesConnected,
     });
@@ -353,6 +358,19 @@ class CollabuteApp {
     ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_STATUS, () => this.cloudBrowser.status());
     ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_CONNECT, () => this.cloudBrowser.connect());
     ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_FORGET, () => this.cloudBrowser.forget());
+    this.flowChrome = new FlowChromeService({
+      request: (method, path) => this.requestApi(method, path),
+      openInChrome,
+      onStatus: (status) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            window.webContents.send(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, status);
+          }
+        }
+      },
+    });
+    ipcMain.handle(IPC_CHANNELS.FLOW_CHROME_STATUS, () => this.flowChrome.status());
+    ipcMain.handle(IPC_CHANNELS.FLOW_CHROME_CONNECT, () => this.flowChrome.connect());
     notchService.onAudioRoute((headphones) => {
       this.headphonesConnected = headphones;
     });
@@ -2801,6 +2819,15 @@ class CollabuteApp {
           this.mainWindow.show();
           this.mainWindow.focus();
         }
+      }
+
+      // Flow in Chrome was just installed and asks to be paired.
+      const flowChromeExtension = parseFlowChromeInstalledLink(parsed);
+      if (flowChromeExtension) {
+        void this.flowChrome.installedFrom(flowChromeExtension).catch((error) => {
+          console.warn("[FlowChrome] pairing after install failed", error);
+        });
+        return;
       }
 
       // Marketplace link claim: collabute://integrations/vercel/claim?pendingId=...

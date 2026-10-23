@@ -295,6 +295,30 @@ export default defineTranslations({
     ar: "اضغط مطولًا للكلام. اترك للإنهاء.",
   },
   "Cloud browser": { fa: "مرورگر ابری", ar: "المتصفح السحابي" },
+  "Flow in Chrome": { fa: "Flow در Chrome", ar: "Flow في Chrome" },
+  "Add Flow to Chrome, then press Let Flow work on websites.": {
+    fa: "Flow را به Chrome اضافه کنید، بعد «Let Flow work on websites» را بزنید.",
+    ar: "أضف Flow إلى Chrome، ثم اضغط «Let Flow work on websites».",
+  },
+  "Flow works on websites in your Chrome, where you're already signed in.": {
+    fa: "Flow در Chrome شما، جایی که از قبل وارد شده‌اید، روی وب‌سایت‌ها کار می‌کند.",
+    ar: "يعمل Flow على المواقع في Chrome لديك، حيث سجّلت دخولك بالفعل.",
+  },
+  "Connected. Flow works here while Chrome is open.": {
+    fa: "وصل است. تا وقتی Chrome باز است Flow اینجا کار می‌کند.",
+    ar: "متصل. يعمل Flow هنا ما دام Chrome مفتوحًا.",
+  },
+  "Let Flow do things on the websites you use, in your own Chrome.": {
+    fa: "بگذارید Flow در Chrome خودتان روی وب‌سایت‌هایی که استفاده می‌کنید کار کند.",
+    ar: "دع Flow ينجز الأمور على المواقع التي تستخدمها، في Chrome الخاص بك.",
+  },
+  "Open Chrome": { fa: "باز کردن Chrome", ar: "افتح Chrome" },
+  "Connect Chrome": { fa: "اتصال Chrome", ar: "اربط Chrome" },
+  "Connect Chrome was closed.": { fa: "اتصال Chrome بسته شد.", ar: "أُغلق ربط Chrome." },
+  "Connect sites was closed.": {
+    fa: "پنجرهٔ اتصال سایت‌ها بسته شد.",
+    ar: "أُغلقت نافذة ربط المواقع.",
+  },
   "Starting your cloud browser…": {
     fa: "مرورگر ابری‌تان را راه می‌اندازم…",
     ar: "جارٍ تشغيل متصفحك السحابي…",
