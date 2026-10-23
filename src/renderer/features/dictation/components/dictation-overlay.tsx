@@ -5,23 +5,32 @@ import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 import type { DictationOverlayCommand } from "@shared/types";
 import { captionTail } from "@shared/types/notch";
-import { DUCKED_VOLUME, SpeechPlayer } from "../lib/speech-player";
-import { isSpeechLevel, shouldEndTurn } from "../lib/end-of-turn";
+import { SpeechPlayer } from "../lib/speech-player";
+import {
+  isSpeechLevel,
+  shouldEndTurn,
+  VOICE_LEVEL_THRESHOLD,
+} from "../lib/end-of-turn";
 import { isBargeIn, stripEcho } from "../lib/barge-in";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
 
-/** A follow-up window closes if nobody starts speaking in this time. */
-const FOLLOW_UP_WINDOW_MS = 5_000;
+/**
+ * How long the agent waits for the user to start talking before it goes
+ * quiet: after a double-tap of ⌘, and after one of Flow's replies (time to
+ * take in what she said). One tap of ⌘ ends it sooner.
+ */
+const OPEN_WINDOW_MS = 10_000;
+const FOLLOW_UP_WINDOW_MS = 30_000;
+/** Mic speech this recent keeps a window open while the words catch up. */
+const STILL_TALKING_MS = 1_500;
 /** Mic level that counts as the user talking over Flow (above her echo). */
 const BARGE_IN_LEVEL = 0.35;
-/** Flow ducks after this much talking over her, and stops after this much. */
-const DUCK_AFTER_MS = 120;
-const STOP_AFTER_MS = 1_000;
-/** Back to full volume this long after the talking over her stopped. */
-const RESTORE_AFTER_MS = 700;
+/** Talking over her this long stops her; less with headphones (no echo). */
+const STOP_AFTER_MS = 250;
+const STOP_AFTER_HEADPHONES_MS = 150;
 /** The mic stays open this long after the last agent activity. */
-const MIC_HOLD_MS = 25_000;
+const MIC_HOLD_MS = 40_000;
 /** Mic speech within this long backs up words heard over Sarah. */
 const BARGE_IN_LOUD_MS = 2_000;
 /** Hard stop for one spoken request. */
@@ -78,8 +87,7 @@ export function DictationOverlay() {
   const echoSeenRef = useRef(false);
   /** When the mic first sounded like the user talking over Flow. */
   const loudSinceRef = useRef(0);
-  const lastLoudRef = useRef(0);
-  const duckedRef = useRef(false);
+  const headphonesRef = useRef(false);
   const micHoldRef = useRef<Promise<MediaStream> | null>(null);
   const micReleaseTimerRef = useRef(0);
   const playerRef = useRef<SpeechPlayer | null>(null);
@@ -207,7 +215,6 @@ export function DictationOverlay() {
     const handle = (command: DictationOverlayCommand) => {
       if (command.type === "speak-start") {
         holdMic();
-        duckedRef.current = false;
         loudSinceRef.current = 0;
         playerRef.current?.start();
         return;
@@ -242,6 +249,7 @@ export function DictationOverlay() {
         if (command.mode === "agent") holdMic();
         speakingRef.current = command.overSpeech === true;
         spokenTextRef.current = command.spokenText ?? "";
+        headphonesRef.current = command.headphones === true;
         echoSeenRef.current = false;
         const session = sessionRef.current + 1;
         sessionRef.current = session;
@@ -303,19 +311,21 @@ export function DictationOverlay() {
       if (speakingRef.current) return;
       const now = Date.now();
       const heard = userText(voiceRef.current.transcript).trim().length > 0;
+      const waitFor = followUpRef.current ? FOLLOW_UP_WINDOW_MS : OPEN_WINDOW_MS;
       if (
         shouldEndTurn({
           now,
           heardWords: heard,
           lastSpeechAt: lastSpeechAtRef.current,
           transcriptChangedAt: transcriptChangedAtRef.current,
+          transcript: userText(voiceRef.current.transcript),
         })
       ) {
         void finish();
       } else if (
         !heard &&
-        followUpRef.current &&
-        now - startedAtRef.current > FOLLOW_UP_WINDOW_MS
+        now - startedAtRef.current > waitFor &&
+        now - lastSpeechAtRef.current > STILL_TALKING_MS
       ) {
         sessionRef.current += 1;
         voiceRef.current.cancel();
@@ -351,24 +361,16 @@ export function DictationOverlay() {
         window.collabute.dictation.hud({ type: "level", value: latest });
         return;
       }
-      // Talking over her: duck at once, so it feels like she heard you; stop
-      // when the words confirm it, or after a second of steady talking.
-      const player = playerRef.current;
-      if (latest >= BARGE_IN_LEVEL) {
-        lastLoudRef.current = now;
+      // Talking over her stops her at once, like a person would. Through
+      // speakers her echo is quieter than the user, so a higher bar.
+      const headphones = headphonesRef.current;
+      const level = headphones ? VOICE_LEVEL_THRESHOLD : BARGE_IN_LEVEL;
+      if (latest >= level) {
         loudSinceRef.current ||= now;
-        const loudFor = now - loudSinceRef.current;
-        if (loudFor >= DUCK_AFTER_MS && !duckedRef.current) {
-          duckedRef.current = true;
-          player?.setVolume(DUCKED_VOLUME);
-        }
-        if (loudFor >= STOP_AFTER_MS) bargeIn();
+        const stopAfter = headphones ? STOP_AFTER_HEADPHONES_MS : STOP_AFTER_MS;
+        if (now - loudSinceRef.current >= stopAfter) bargeIn();
       } else {
         loudSinceRef.current = 0;
-        if (duckedRef.current && now - lastLoudRef.current > RESTORE_AFTER_MS) {
-          duckedRef.current = false;
-          player?.setVolume(1);
-        }
       }
     }
   }, [voice.levels, voice.isListening]);

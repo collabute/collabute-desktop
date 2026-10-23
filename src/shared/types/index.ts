@@ -430,6 +430,8 @@ export type DictationOverlayCommand =
        */
       overSpeech?: boolean;
       spokenText?: string;
+      /** Headphones are the output: none of her voice reaches the mic. */
+      headphones?: boolean;
     }
   | { type: "stop" }
   | { type: "cancel" }

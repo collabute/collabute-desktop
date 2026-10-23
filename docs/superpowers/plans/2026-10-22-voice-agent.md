@@ -201,3 +201,14 @@ Ship in order. Each milestone ends as something usable.
   - **Interruptions:** Flow ducks to 25% after 120ms of talk-over and stops on confirming words or after 1s.
   - **Tasks by voice:** `prepareBulkUpdateTasks` (≤100 tasks, one approval). `/chat/voice-decision` reads natural yes/no answers (DEV: "Yeah, cancel them all, they're old" → yes; "Only the first five" → other). The prompt no longer lets Flow invent limits, and it names the choices when asking. Job approvals' pending TTL is now 25h (it was 5 min).
   - **Not tested by a human yet:** clicking Connect / Approve on the real notch, audio smoothness, and the barge-in feel.
+- 2026-10-23: M6 cloud browser merged and on DEV (gateway #204; meeting #165–#167; desktop #194). The resting notch no longer keeps a green "unseen result" dot (desktop #195).
+- 2026-10-23: Fourth feedback round (desktop `fix/voice-feedback-4`):
+  - Listening stays on:
+    - 10s for a first request after ⌘⌘;
+    - 30s after Flow answers, to take in what she said;
+    - a window doesn't close while the mic still hears speech.
+    - One tap of ⌘ ends the conversation, even while Flow is talking.
+  - Pauses mid-sentence are allowed. A turn that ends on a filler, a linking word or a comma ("book a room for, um") waits 2.2s of quiet instead of 0.8s.
+  - Interrupting stops Flow at once: 150ms of speech with headphones, 250ms of loud speech through speakers. The old duck-then-stop-after-1s is gone.
+  - Opening lines start the way people do ("Hmm, let me check your calendar.", "Okay, um, checking your inbox."); hold lines too.
+  - Language from the app setting: deferred.

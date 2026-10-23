@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isSpeechLevel, shouldEndTurn } from "./end-of-turn";
+import { isSpeechLevel, shouldEndTurn, soundsUnfinished } from "./end-of-turn";
 
 const at = (
   now: number,
@@ -39,5 +39,22 @@ describe("end of a spoken turn", () => {
   it("falls back to the transcript rule when the mic never sounded like speech", () => {
     expect(at(2_000, 0, 1_000)).toBe(false);
     expect(at(2_400, 0, 1_000)).toBe(true);
+  });
+
+  it("gives a pause mid-sentence time to think", () => {
+    const turn = (now: number, transcript: string) =>
+      shouldEndTurn({ now, heardWords: true, lastSpeechAt: 1_000, transcriptChangedAt: 1_400, transcript });
+    expect(turn(1_900, "Book a room for Thursday.")).toBe(true);
+    expect(turn(1_900, "Book a room for, um")).toBe(false);
+    expect(turn(3_000, "Book a room for, um")).toBe(false);
+    expect(turn(3_300, "Book a room for, um")).toBe(true);
+  });
+
+  it("hears an unfinished end", () => {
+    expect(soundsUnfinished("send it to Ali and")).toBe(true);
+    expect(soundsUnfinished("what's on my calendar, ")).toBe(true);
+    expect(soundsUnfinished("uh")).toBe(true);
+    expect(soundsUnfinished("what's on my calendar")).toBe(false);
+    expect(soundsUnfinished("is it done?")).toBe(false);
   });
 });
