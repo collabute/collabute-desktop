@@ -443,7 +443,18 @@ export type DictationOverlayCommand =
   | { type: "speak-stop" }
   // The voice agent asks the voice window to run an integration sign-in,
   // the same flow as a chat connect card. It answers with connectResult.
-  | { type: "connect"; requestId: string; provider: string; name: string };
+  | { type: "connect"; requestId: string; provider: string; name: string }
+  // Flow Live (experiment): a speech-to-speech session holds the conversation.
+  | {
+      type: "live-start";
+      instructions: string;
+      voice: string;
+      /** Headphones are the output: the mic never hears Flow. */
+      headphones: boolean;
+    }
+  | { type: "live-stop" }
+  /** Something happened outside the conversation (a click) Flow should say. */
+  | { type: "live-note"; text: string };
 
 /** How a sign-in the voice agent started ended. */
 export type VoiceConnectResult =
@@ -1574,6 +1585,9 @@ export const IPC_CHANNELS = {
   VOICE_AGENT_SPOKEN: "voice-agent:spoken",
   VOICE_AGENT_CONNECT_RESULT: "voice-agent:connect-result",
   VOICE_AGENT_BARGE_IN: "voice-agent:barge-in",
+  VOICE_LIVE_TOKEN: "voice-live:token",
+  VOICE_LIVE_TOOL: "voice-live:tool",
+  VOICE_LIVE_EVENT: "voice-live:event",
   CLOUD_BROWSER_STATUS: "cloud-browser:status",
   CLOUD_BROWSER_CONNECT: "cloud-browser:connect",
   CLOUD_BROWSER_FORGET: "cloud-browser:forget",

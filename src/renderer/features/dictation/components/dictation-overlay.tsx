@@ -12,6 +12,7 @@ import {
   VOICE_LEVEL_THRESHOLD,
 } from "../lib/end-of-turn";
 import { isBargeIn, stripEcho } from "../lib/barge-in";
+import { FlowLiveSession } from "../lib/flow-live-session";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
 
@@ -90,6 +91,8 @@ export function DictationOverlay() {
   const headphonesRef = useRef(false);
   const micHoldRef = useRef<Promise<MediaStream> | null>(null);
   const micReleaseTimerRef = useRef(0);
+  /** Flow Live (experiment): the realtime conversation, while one is open. */
+  const liveRef = useRef<FlowLiveSession | null>(null);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
@@ -236,6 +239,44 @@ export function DictationOverlay() {
         void runVoiceConnect(command);
         return;
       }
+      if (command.type === "live-start") {
+        liveRef.current?.stop();
+        playerRef.current?.stop();
+        // The live session holds its own mic for the whole conversation.
+        window.clearTimeout(micReleaseTimerRef.current);
+        releaseMic();
+        const live = new FlowLiveSession({
+          instructions: command.instructions,
+          voice: command.voice,
+          headphones: command.headphones,
+          onEvent: (event) => {
+            if (event.type === "ended" && liveRef.current === live) {
+              liveRef.current = null;
+            }
+            window.collabute.dictation.liveEvent(event);
+          },
+          onLevel: (level) =>
+            window.collabute.dictation.hud({ type: "level", value: level }),
+        });
+        liveRef.current = live;
+        live.start().catch((error: unknown) => {
+          console.warn("[FlowLive] start failed", error);
+          if (liveRef.current !== live) return;
+          liveRef.current = null;
+          live.stop();
+          window.collabute.dictation.liveEvent({ type: "ended", reason: "error" });
+        });
+        return;
+      }
+      if (command.type === "live-stop") {
+        liveRef.current?.stop();
+        liveRef.current = null;
+        return;
+      }
+      if (command.type === "live-note") {
+        liveRef.current?.note(command.text);
+        return;
+      }
       if (command.type === "start") {
         finishingRef.current = false;
         resetPresence();
@@ -282,6 +323,7 @@ export function DictationOverlay() {
       window.clearTimeout(leaveTimerRef.current);
       window.clearTimeout(micReleaseTimerRef.current);
       releaseMic();
+      liveRef.current?.stop();
       unsubscribe();
     };
   }, []);

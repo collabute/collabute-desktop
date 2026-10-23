@@ -37,6 +37,8 @@ export class SpeechPlayer {
     private readonly handlers: {
       onLevel: (level: number) => void;
       onDone: () => void;
+      /** Audio held before a line starts; a live model streams steadily. */
+      prebufferSeconds?: number;
     }
   ) {}
 
@@ -65,7 +67,8 @@ export class SpeechPlayer {
     }
     this.held.push(decoded.samples);
     this.heldSeconds += decoded.samples.length / SPEECH_SAMPLE_RATE;
-    if (this.heldSeconds >= PREBUFFER_SECONDS) this.release();
+    const prebuffer = this.handlers.prebufferSeconds ?? PREBUFFER_SECONDS;
+    if (this.heldSeconds >= prebuffer) this.release();
   }
 
   /** No more chunks are coming; onDone fires when the last one has played. */
