@@ -27,7 +27,8 @@ struct NotchLayout: Equatable {
     static func make(
         for state: NotchState,
         geometry g: NotchGeometry,
-        runningJobs: Int
+        runningJobs: Int,
+        tray: Bool = false
     ) -> NotchLayout {
         func shape(width: CGFloat, hasBody: Bool, inset: CGFloat) -> NotchLayout {
             NotchLayout(
@@ -42,6 +43,9 @@ struct NotchLayout: Equatable {
 
         switch state.kind {
         case .idle:
+            if tray {
+                return shape(width: max(cardWidth, g.width + 2 * 96), hasBody: true, inset: 20)
+            }
             if runningJobs > 0 {
                 return shape(width: g.width + 2 * 34, hasBody: false, inset: 12)
             }

@@ -21,6 +21,9 @@ final class NotchModel: ObservableObject {
     @Published private(set) var levels: [CGFloat] = Array(repeating: 0.08, count: levelCount)
     @Published private(set) var runningJobs = 0
     @Published private(set) var jobProgress: CGFloat = 0
+    @Published private(set) var jobs: [JobItem] = []
+    /// The pointer is resting on the notch: show the job tray.
+    @Published private(set) var trayOpen = false
     @Published var geometry: NotchGeometry = .fallback
     /// The black shape's frame in the panel, for hit testing clicks.
     var shapeFrame: CGRect = .zero
@@ -49,8 +52,29 @@ final class NotchModel: ObservableObject {
         case "jobs":
             runningJobs = max(0, message.running ?? 0)
             jobProgress = CGFloat(max(0, min(1, message.progress ?? 0)))
+            let items = message.items ?? []
+            if items != jobs { animate { self.jobs = items } }
+            if items.isEmpty { setTrayOpen(false) }
         default:
             break
+        }
+    }
+
+    /// The tray only exists over a resting notch with jobs in it.
+    var showsTray: Bool { trayOpen && state.kind == .idle && !jobs.isEmpty }
+
+    var needsYou: Bool { jobs.contains { $0.status == .needsYou } }
+
+    func setTrayOpen(_ open: Bool) {
+        guard open != trayOpen else { return }
+        animate { self.trayOpen = open }
+    }
+
+    private func animate(_ change: @escaping () -> Void) {
+        guard animates else { return change() }
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.84)) {
+            change()
         }
     }
 

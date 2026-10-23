@@ -52,7 +52,12 @@ struct NotchRootView: View {
     }
 
     private var layout: NotchLayout {
-        NotchLayout.make(for: model.state, geometry: model.geometry, runningJobs: model.runningJobs)
+        NotchLayout.make(
+            for: model.state,
+            geometry: model.geometry,
+            runningJobs: model.runningJobs,
+            tray: model.showsTray
+        )
     }
 
     var body: some View {
@@ -163,7 +168,14 @@ struct NotchContent: View {
     private func leftEar(_ s: NotchState) -> some View {
         switch s.kind {
         case .idle:
-            if model.runningJobs > 0 { ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11) }
+            // With the tray open each row shows its own status.
+            if model.showsTray {
+                Text("Jobs").font(.system(size: 11, weight: .semibold)).foregroundStyle(Notch.dim)
+            } else if model.needsYou {
+                AttentionDot().frame(width: 9, height: 9)
+            } else if model.runningJobs > 0 {
+                ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11)
+            }
         case .dictating:
             Waveform(levels: model.levels, style: .plain).frame(width: 32, height: 13)
         case .finishing:
@@ -204,7 +216,7 @@ struct NotchContent: View {
     private func lower(_ s: NotchState) -> some View {
         switch s.kind {
         case .idle:
-            EmptyView()
+            if model.showsTray { JobTray(jobs: model.jobs) }
         case .dictating, .finishing:
             Text(cleanCaption(s.caption))
                 .font(Notch.caption)
@@ -261,6 +273,126 @@ struct NotchContent: View {
         case .success: return Color(red: 0.3, green: 0.85, blue: 0.5)
         case .error: return Color(red: 1, green: 0.42, blue: 0.42)
         default: return .white.opacity(0.7)
+        }
+    }
+}
+
+/// Background jobs, newest first: what each is doing, what it needs, how it
+/// ended. A row opens the job; needs-you rows answer in place.
+struct JobTray: View {
+    let jobs: [JobItem]
+    static let maxRows = 4
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(jobs.prefix(Self.maxRows))) { job in
+                JobRow(job: job)
+            }
+            if jobs.count > Self.maxRows {
+                Text("\(jobs.count - Self.maxRows) more in Collabute")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.top, 2)
+    }
+}
+
+struct JobRow: View {
+    let job: JobItem
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            icon.frame(width: 14, height: 14)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(job.title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+                if let detail = job.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(job.status == .needsYou ? 0.8 : 0.5))
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onTapGesture { Outbound.send(["type": "action", "id": "open:\(job.id)"]) }
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        switch job.status {
+        case .queued, .running:
+            ProgressRing(progress: CGFloat(job.progress ?? 0.25)).frame(width: 11, height: 11)
+        case .needsYou:
+            AttentionDot().frame(width: 9, height: 9)
+        case .done:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(Color(red: 0.3, green: 0.85, blue: 0.5))
+        case .failed:
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.42))
+        case .cancelled:
+            Image(systemName: "minus.circle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.35))
+        }
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        switch job.status {
+        case .needsYou:
+            HStack(spacing: 6) {
+                rowButton("Deny", id: "deny", primary: false)
+                rowButton("Approve", id: "approve", primary: true)
+            }
+        case .queued, .running:
+            Button {
+                Outbound.send(["type": "action", "id": "cancel:\(job.id)"])
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .frame(width: 20, height: 20)
+            }
+            .buttonStyle(NotchButtonStyle(primary: false))
+            .accessibilityLabel("Stop \(job.title)")
+        case .done, .failed, .cancelled:
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.35))
+        }
+    }
+
+    private func rowButton(_ label: String, id: String, primary: Bool) -> some View {
+        Button {
+            Outbound.send(["type": "action", "id": "\(id):\(job.id)"])
+        } label: {
+            Text(label)
+                .font(.system(size: 11.5, weight: .semibold))
+                .padding(.horizontal, 10)
+                .frame(height: 22)
+        }
+        .buttonStyle(NotchButtonStyle(primary: primary))
+    }
+}
+
+/// An amber dot that breathes: something is waiting on the user.
+struct AttentionDot: View {
+    var body: some View {
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
+            let pulse = 0.5 + 0.5 * sin(t * 2 * .pi)
+            Circle()
+                .fill(Color(red: 1, green: 0.72, blue: 0.25))
+                .shadow(color: Color(red: 1, green: 0.72, blue: 0.25).opacity(0.4 + 0.4 * pulse), radius: 2 + 3 * pulse)
         }
     }
 }

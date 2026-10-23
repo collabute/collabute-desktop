@@ -7,6 +7,7 @@ import {
   parseNotchOutput,
   type NotchHudState,
 } from "../../../shared/types/notch";
+import type { NotchJobsMessage } from "../voice/agent-jobs-service";
 
 const BINARY = "collabute-notch";
 const MAX_RESTARTS = 3;
@@ -26,6 +27,7 @@ export class NotchService {
   private failed = false;
   private stopped = false;
   private lastLevelAt = 0;
+  private jobs: NotchJobsMessage | null = null;
   private readonly actionListeners = new Set<(id: string) => void>();
 
   isAvailable(): boolean {
@@ -41,6 +43,13 @@ export class NotchService {
     this.state = state;
     if (!this.ensureRunning()) return;
     this.write({ type: "state", state });
+  }
+
+  /** Background jobs for the idle notch and its tray. */
+  setJobs(jobs: NotchJobsMessage): void {
+    this.jobs = jobs;
+    if (!this.ensureRunning()) return;
+    this.write({ type: "jobs", ...jobs });
   }
 
   /** Mic or playback level, 0–1. Throttled to the notch's 30Hz redraw. */
@@ -74,6 +83,8 @@ export class NotchService {
     const binaryPath = this.binaryPath();
     const child = spawn(binaryPath, [], { stdio: ["pipe", "pipe", "pipe"] });
     this.child = child;
+    // A restarted helper starts empty; give it the jobs again.
+    if (this.jobs) this.write({ type: "jobs", ...this.jobs });
 
     createInterface({ input: child.stdout }).on("line", (line) => {
       const message = parseNotchOutput(line);

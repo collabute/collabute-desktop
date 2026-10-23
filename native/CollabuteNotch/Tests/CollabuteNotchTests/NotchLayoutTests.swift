@@ -61,4 +61,20 @@ final class NotchLayoutTests: XCTestCase {
         XCTAssertEqual(message?.state?.title, "Sent")
         XCTAssertNil(decodeInbound("not json"))
     }
+
+    func testTrayOpensAsACardOverARestingNotch() {
+        let closed = NotchLayout.make(for: .idle, geometry: hardware, runningJobs: 1)
+        let open = NotchLayout.make(for: .idle, geometry: hardware, runningJobs: 1, tray: true)
+        XCTAssertFalse(closed.hasBody)
+        XCTAssertTrue(open.hasBody)
+        XCTAssertEqual(open.width, NotchLayout.make(for: NotchState(kind: .speaking), geometry: hardware, runningJobs: 0).width)
+    }
+
+    func testDecodesJobs() {
+        let message = decodeInbound(
+            #"{"type":"jobs","running":1,"items":[{"id":"j1","title":"Book a room","status":"needs_you","detail":"Book it?"}]}"#
+        )
+        XCTAssertEqual(message?.items?.first?.status, .needsYou)
+        XCTAssertEqual(message?.items?.first?.isActive, true)
+    }
 }

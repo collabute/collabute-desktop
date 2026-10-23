@@ -2079,6 +2079,8 @@ export const WS_EVENTS = {
     ERROR: "error",
     // Inbox notifications
     INBOX_NOTIFICATION: "inbox:notification",
+    // A background agent job changed (meeting-service agent-jobs)
+    AGENT_JOB_UPDATED: "agent-job:updated",
     SUGGESTION_CREATED: "suggestion:created",
     TASK_UPDATED: "task:updated",
     // Slack suggestions (from communication-service via meeting-service)
@@ -2317,6 +2319,11 @@ export type TrayNavigationEvent =
   | {
       type: "open-settings";
       tab?: SettingsTabId;
+    }
+  | {
+      /** A home chat session, e.g. a background job's receipt. */
+      type: "open-home-chat";
+      sessionId: string;
     }
   | {
       type: "open-meeting";

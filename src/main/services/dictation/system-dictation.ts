@@ -50,6 +50,7 @@ import {
 import { captureVoiceContext } from "../voice/context-snapshot";
 import { SpeechQueue } from "../voice/speech-queue";
 import { AckVoice } from "../voice/ack-voice";
+import { parseJobAction, type JobAction } from "../voice/agent-jobs-service";
 import type {
   DictationOverlayCommand,
   RecordingState,
@@ -95,6 +96,8 @@ interface SystemDictationOptions {
   voiceAgent?: VoiceAgentAuth;
   /** Opens Settings › Integrations, for sign-ins the notch can't run. */
   openIntegrationSettings?: () => void;
+  /** A background job was approved, denied, stopped or opened from the notch. */
+  onJobAction?: (action: JobAction, jobId: string) => void;
 }
 
 /** A spoken conversation continues if the next request comes within this. */
@@ -155,6 +158,8 @@ export class SystemDictationController {
         at: number;
       })
     | null = null;
+  /** A background job asked a yes/no question that hasn't been answered. */
+  private pendingJobDecision: { jobId: string; at: number } | null = null;
   /** The reply card with buttons, kept up while it waits on a decision. */
   private card: { state: NotchHudState; at: number } | null = null;
   private connecting = false;
@@ -777,8 +782,14 @@ export class SystemDictationController {
       await this.answerConfirmation(pending.pendingId, answer === "yes");
       return;
     }
+    const jobDecision = this.pendingJobDecision;
+    if (jobDecision && answer && Date.now() - jobDecision.at < AGENT_CONVERSATION_MS) {
+      this.answerJob(jobDecision.jobId, answer === "yes");
+      return;
+    }
     // Anything else is a new request; whatever waited on a yes is dropped.
     this.pendingConnect = null;
+    this.pendingJobDecision = null;
     this.card = null;
     await this.runAgentTurn(transcript);
   }
@@ -980,6 +991,16 @@ export class SystemDictationController {
   /** A click on a notch card button. */
   private onNotchAction(id: string): void {
     if (this.disposed) return;
+    const jobAction = parseJobAction(id);
+    if (jobAction) {
+      if (jobAction.action === "approve" || jobAction.action === "deny") {
+        this.answerJob(jobAction.jobId, jobAction.action === "approve");
+      } else {
+        if (jobAction.action === "open") notchService.setState({ kind: "idle" });
+        this.options.onJobAction?.(jobAction.action, jobAction.jobId);
+      }
+      return;
+    }
     if (id === "confirm" || id === "cancel") {
       const pending = this.pendingConfirmation;
       if (!pending) return;
@@ -1016,6 +1037,66 @@ export class SystemDictationController {
     } else {
       notchService.setState({ kind: "idle" });
     }
+  }
+
+  // ---- Background jobs ----------------------------------------------------
+
+  /** True while the agent is listening, working or talking. */
+  isVoiceBusy(): boolean {
+    return (
+      this.session === "open" ||
+      this.agentTurn !== null ||
+      this.connecting ||
+      this.speech?.busy === true
+    );
+  }
+
+  /**
+   * Says something about a background job with its notch card. A job that
+   * waits on a yes gets Approve / Deny and a follow-up listen for the answer.
+   * False when the agent is busy (or has no voice); the caller tries later.
+   */
+  announceJob(input: {
+    text: string;
+    title: string;
+    detail?: string;
+    decisionJobId?: string;
+  }): boolean {
+    if (this.disposed || !this.options.voiceAgent || this.isVoiceBusy()) return false;
+    if (this.options.isMeetingRecordingActive()) return false;
+    const state = jobCard(input);
+    this.pendingJobDecision = input.decisionJobId
+      ? { jobId: input.decisionJobId, at: Date.now() }
+      : null;
+    this.card = state.actions?.length ? { state, at: Date.now() } : null;
+    this.clearNoticeTimer();
+    notchService.setState(state);
+    this.say(input.text, input.decisionJobId ? "listen" : "idle");
+    return true;
+  }
+
+  /** A quiet notch card for a job, no sound; it stays up a while for a click. */
+  showJobChip(input: { title: string; detail?: string; decisionJobId?: string }): void {
+    if (this.disposed || this.isVoiceBusy()) return;
+    const state = jobCard(input);
+    if (input.decisionJobId) {
+      this.pendingJobDecision = { jobId: input.decisionJobId, at: Date.now() };
+      this.card = { state, at: Date.now() };
+      this.holdDecisionCard();
+      return;
+    }
+    this.clearNoticeTimer();
+    notchService.setState(state);
+    this.idleSoon();
+  }
+
+  private answerJob(jobId: string, approved: boolean): void {
+    this.closeListening();
+    if (this.pendingJobDecision?.jobId === jobId) this.pendingJobDecision = null;
+    this.card = null;
+    this.options.onJobAction?.(approved ? "approve" : "deny", jobId);
+    this.setAgentState({ kind: "speaking", title: approved ? tMain("On it") : tMain("Skipped") });
+    this.say(approved ? tMain("On it.") : tMain("Okay, I'll skip that."), "idle");
   }
 
   /** Ends a follow-up listen (a click answered instead) and any speech. */
@@ -1554,4 +1635,25 @@ function replyCard(
     };
   }
   return card;
+}
+
+/** The notch card for a background job; Approve / Deny when it waits on a yes. */
+function jobCard(input: {
+  title: string;
+  detail?: string;
+  decisionJobId?: string;
+}): Extract<NotchHudState, { kind: "speaking" }> {
+  return {
+    kind: "speaking",
+    title: input.title,
+    ...(input.detail ? { detail: input.detail } : {}),
+    ...(input.decisionJobId
+      ? {
+          actions: [
+            { id: `deny:${input.decisionJobId}`, label: tMain("Deny"), style: "secondary" as const },
+            { id: `approve:${input.decisionJobId}`, label: tMain("Approve"), style: "primary" as const },
+          ],
+        }
+      : {}),
+  };
 }
