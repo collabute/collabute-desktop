@@ -3,7 +3,10 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import type { NotchHudState } from "../../../shared/types/notch";
+import {
+  parseNotchOutput,
+  type NotchHudState,
+} from "../../../shared/types/notch";
 
 const BINARY = "collabute-notch";
 const MAX_RESTARTS = 3;
@@ -23,6 +26,7 @@ export class NotchService {
   private failed = false;
   private stopped = false;
   private lastLevelAt = 0;
+  private readonly actionListeners = new Set<(id: string) => void>();
 
   isAvailable(): boolean {
     return (
@@ -48,6 +52,12 @@ export class NotchService {
     this.write({ type: "level", value: Math.max(0, Math.min(1, value)) });
   }
 
+  /** A card button was clicked. Returns an unsubscribe function. */
+  onAction(listener: (id: string) => void): () => void {
+    this.actionListeners.add(listener);
+    return () => this.actionListeners.delete(listener);
+  }
+
   stop(): void {
     this.stopped = true;
     const child = this.child;
@@ -66,8 +76,10 @@ export class NotchService {
     this.child = child;
 
     createInterface({ input: child.stdout }).on("line", (line) => {
-      if (line.includes('"ready"')) {
-        console.log("[Notch] ready", line);
+      const message = parseNotchOutput(line);
+      if (message?.type === "ready") console.log("[Notch] ready", line);
+      if (message?.type === "action") {
+        for (const listener of this.actionListeners) listener(message.id);
       }
     });
     child.stderr.on("data", (chunk: Buffer) => {

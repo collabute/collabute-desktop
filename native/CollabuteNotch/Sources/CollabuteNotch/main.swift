@@ -7,6 +7,11 @@ import AppKit
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 
+if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+    MainActor.assumeIsolated { Snapshot.run(into: CommandLine.arguments[i + 1]) }
+    exit(0)
+}
+
 let controller = MainActor.assumeIsolated { NotchController() }
 
 Thread.detachNewThread {

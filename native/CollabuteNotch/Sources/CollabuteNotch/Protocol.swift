@@ -13,6 +13,19 @@ struct InboundMessage: Decodable {
     let progress: Double?
 }
 
+/// A button on a card. Clicks go back to Electron as
+/// `{"type":"action","id":"…"}`; Electron decides what happens.
+struct NotchAction: Decodable, Equatable, Identifiable {
+    enum Style: String, Decodable {
+        case primary
+        case secondary
+    }
+
+    var id: String
+    var label: String
+    var style: Style?
+}
+
 /// What the notch shows. Electron owns the state machine; the notch only draws.
 struct NotchState: Decodable, Equatable {
     enum Kind: String, Decodable {
@@ -42,6 +55,10 @@ struct NotchState: Decodable, Equatable {
     var title: String?
     var detail: String?
     var tone: Tone?
+    /// speaking / notice: buttons under the text (approve, connect, …).
+    var actions: [NotchAction]?
+
+    var hasActions: Bool { !(actions ?? []).isEmpty }
 
     static let idle = NotchState(kind: .idle)
 }

@@ -55,37 +55,38 @@ struct NotchRootView: View {
         NotchLayout.make(for: model.state, geometry: model.geometry, runningJobs: model.runningJobs)
     }
 
-    private var shapeAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.8)
-    }
-
     var body: some View {
         let l = layout
-        ZStack(alignment: .top) {
-            NotchShape(bottomRadius: l.bottomRadius, topFlare: NotchLayout.topFlare)
-                .fill(Color.black)
-                .overlay(
-                    // Without a hardware notch the shape sits on app content; a
-                    // hairline keeps its edge readable on dark windows.
-                    NotchShape(bottomRadius: l.bottomRadius, topFlare: NotchLayout.topFlare)
-                        .stroke(Color.white.opacity(model.geometry.isHardware ? 0 : 0.14), lineWidth: 1)
-                )
-                .frame(width: l.width, height: l.height)
-                .shadow(color: .black.opacity(l.height > model.geometry.height ? 0.35 : 0), radius: 14, y: 6)
-
-            NotchContent(model: model, layout: l)
-                .frame(width: l.width - 2 * NotchLayout.topFlare, height: l.height, alignment: .top)
-                .clipped()
-                .id(model.state.kind)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2).delay(0.06), value: model.state.kind)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .opacity(l.visible ? 1 : 0)
-        .animation(shapeAnimation, value: l)
-        .environment(\.colorScheme, .dark)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText)
+        let shape = NotchShape(bottomRadius: l.bottomRadius, topFlare: NotchLayout.topFlare)
+        NotchContent(model: model, layout: l)
+            .frame(width: l.width - 2 * NotchLayout.topFlare, alignment: .top)
+            .frame(minHeight: model.geometry.height, alignment: .top)
+            .padding(.horizontal, NotchLayout.topFlare)
+            .background(
+                shape
+                    .fill(Color.black)
+                    .overlay(
+                        // Without a hardware notch the shape sits on app content; a
+                        // hairline keeps its edge readable on dark windows.
+                        shape.stroke(Color.white.opacity(model.geometry.isHardware ? 0 : 0.14), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(l.hasBody ? 0.35 : 0), radius: 14, y: 6)
+            )
+            .clipShape(shape)
+            .background(
+                // Where the shape is on screen, so clicks outside it fall through.
+                GeometryReader { geo in
+                    Color.clear.preference(key: ShapeFrameKey.self, value: geo.frame(in: .global))
+                }
+            )
+            .onPreferenceChange(ShapeFrameKey.self) { frame in
+                MainActor.assumeIsolated { model.shapeFrame = frame }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .opacity(l.visible ? 1 : 0)
+            .environment(\.colorScheme, .dark)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(accessibilityText)
     }
 
     private var accessibilityText: String {
@@ -101,6 +102,25 @@ struct NotchRootView: View {
     }
 }
 
+private struct ShapeFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+/// Type scale and colours shared by every state.
+private enum Notch {
+    static let primary = Font.system(size: 13, weight: .semibold)
+    static let body = Font.system(size: 13, weight: .medium)
+    static let secondary = Font.system(size: 11.5)
+    static let caption = Font.system(size: 12, weight: .medium)
+    static let dim = Color.white.opacity(0.55)
+    static let agentViolet = Color(red: 0.61, green: 0.55, blue: 1)
+    static let agentCyan = Color(red: 0.35, green: 0.82, blue: 1)
+    /// Gap between the top row and the first line below it.
+    static let bodyTop: CGFloat = 2
+    static let bodyBottom: CGFloat = 14
+}
+
 /// Everything drawn inside the black shape for the current state.
 struct NotchContent: View {
     @ObservedObject var model: NotchModel
@@ -109,26 +129,34 @@ struct NotchContent: View {
     var body: some View {
         let s = model.state
         let g = model.geometry
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             // Top row: only the ears are visible beside a hardware notch.
             HStack(spacing: 0) {
-                ear { leftEar(s) }.padding(.leading, 8)
+                leftEar(s)
+                    .frame(width: earSlot, alignment: .leading)
                 Spacer(minLength: g.width)
-                ear { rightEar(s) }.padding(.trailing, 8)
+                rightEar(s)
+                    .frame(width: earSlot, alignment: .trailing)
             }
+            .padding(.horizontal, layout.inset - NotchLayout.topFlare)
             .frame(height: g.height)
 
-            lower(s)
-                .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 0)
+            if layout.hasBody {
+                lower(s)
+                    .padding(.horizontal, layout.inset - NotchLayout.topFlare)
+                    .padding(.top, Notch.bodyTop)
+                    .padding(.bottom, Notch.bodyBottom)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
         }
         .foregroundStyle(.white)
+        .id(s.kind)
+        .transition(.opacity)
     }
 
-    private func ear<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        content()
-            .frame(width: max(0, layout.earWidth - NotchLayout.topFlare - 8), height: model.geometry.height)
+    private var earSlot: CGFloat {
+        max(0, layout.earWidth - layout.inset)
     }
 
     @ViewBuilder
@@ -137,19 +165,16 @@ struct NotchContent: View {
         case .idle:
             if model.runningJobs > 0 { ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11) }
         case .dictating:
-            Waveform(levels: model.levels, style: .plain).frame(width: 34, height: 14)
+            Waveform(levels: model.levels, style: .plain).frame(width: 32, height: 13)
         case .finishing:
-            Waveform(levels: model.levels, style: .plain).frame(width: 34, height: 14).opacity(0.35)
-        case .agentListening:
-            Orb().frame(width: 16, height: 16)
-        case .working:
-            Orb().frame(width: 12, height: 12)
-        case .speaking:
-            Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.green)
+            Waveform(levels: model.levels, style: .plain).frame(width: 32, height: 13).opacity(0.3)
+        case .agentListening, .working, .speaking:
+            Orb(active: s.kind != .working).frame(width: 14, height: 14)
         case .notice:
             Image(systemName: noticeIcon(s.tone))
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(noticeColor(s.tone))
+                .frame(width: 14, height: 14)
         }
     }
 
@@ -158,17 +183,19 @@ struct NotchContent: View {
         switch s.kind {
         case .idle:
             if model.runningJobs > 0 {
-                Text("\(model.runningJobs)").font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                Text("\(model.runningJobs)").font(.system(size: 10, weight: .medium)).foregroundStyle(Notch.dim)
             }
         case .dictating:
-            Text("fn").font(.system(size: 10, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.5))
+            Text("fn").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Notch.dim)
         case .finishing:
-            ProgressView().controlSize(.mini).tint(.white)
+            Spinner().frame(width: 11, height: 11)
         case .agentListening:
-            Waveform(levels: model.levels, style: .agent).frame(width: 44, height: 14)
+            Waveform(levels: model.levels, style: .agent).frame(width: 40, height: 13)
         case .speaking:
-            Waveform(levels: model.levels, style: .plain).frame(width: 36, height: 12)
-        case .working, .notice:
+            Waveform(levels: model.levels, style: .agent).frame(width: 40, height: 13)
+        case .working:
+            Spinner().frame(width: 11, height: 11)
+        case .notice:
             EmptyView()
         }
     }
@@ -179,35 +206,46 @@ struct NotchContent: View {
         case .idle:
             EmptyView()
         case .dictating, .finishing:
-            if let caption = s.caption, !caption.isEmpty {
-                Text(caption)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(s.kind == .finishing ? 0.5 : 0.85))
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.top, 5)
-            }
+            Text(cleanCaption(s.caption))
+                .font(Notch.caption)
+                .foregroundStyle(.white.opacity(s.kind == .finishing ? 0.5 : 0.88))
+                .lineLimit(1)
+                .truncationMode(.head)
+                .frame(maxWidth: .infinity, alignment: .center)
         case .agentListening:
-            Text(s.transcript?.isEmpty == false ? s.transcript! : "Listening…")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(s.transcript?.isEmpty == false ? 0.92 : 0.45))
+            let heard = !(s.transcript ?? "").isEmpty
+            Text(heard ? s.transcript! : "Listening…")
+                .font(Notch.body)
+                .foregroundStyle(heard ? Color.white.opacity(0.92) : Notch.dim)
                 .lineLimit(2)
                 .truncationMode(.head)
-                .padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
         case .working:
-            Shimmer(text: s.status ?? "Working…").padding(.top, 6)
+            Shimmer(text: s.status ?? "Working…")
         case .speaking, .notice:
             VStack(alignment: .leading, spacing: 3) {
-                if let title = s.title {
-                    Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if let title = s.title, !title.isEmpty {
+                    Text(title).font(Notch.primary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 if let detail = s.detail, !detail.isEmpty {
-                    Text(detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(2)
+                    Text(detail)
+                        .font(Notch.secondary)
+                        .foregroundStyle(Notch.dim)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let actions = s.actions, !actions.isEmpty {
+                    ActionRow(actions: actions).padding(.top, 9)
                 }
             }
-            .padding(.top, 7)
         }
+    }
+
+    /// Electron marks a shortened caption with "…"; the head truncation
+    /// already shows that, and the two together cut words in half.
+    private func cleanCaption(_ caption: String?) -> String {
+        let text = caption ?? ""
+        return text.hasPrefix("…") ? String(text.dropFirst()).trimmingCharacters(in: .whitespaces) : text
     }
 
     private func noticeIcon(_ tone: NotchState.Tone?) -> String {
@@ -220,9 +258,63 @@ struct NotchContent: View {
 
     private func noticeColor(_ tone: NotchState.Tone?) -> Color {
         switch tone {
-        case .success: return .green
+        case .success: return Color(red: 0.3, green: 0.85, blue: 0.5)
         case .error: return Color(red: 1, green: 0.42, blue: 0.42)
         default: return .white.opacity(0.7)
+        }
+    }
+}
+
+/// Buttons on a card, primary last (on the right), as on macOS.
+struct ActionRow: View {
+    let actions: [NotchAction]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            ForEach(ordered) { action in
+                Button {
+                    Outbound.send(["type": "action", "id": action.id])
+                } label: {
+                    Text(action.label)
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .frame(height: 26)
+                }
+                .buttonStyle(NotchButtonStyle(primary: action.style == .primary))
+            }
+        }
+    }
+
+    private var ordered: [NotchAction] {
+        actions.filter { $0.style != .primary } + actions.filter { $0.style == .primary }
+    }
+}
+
+struct NotchButtonStyle: ButtonStyle {
+    let primary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(primary ? Color.black : Color.white)
+            .background(
+                Capsule().fill(primary ? Color.white : Color.white.opacity(0.14))
+            )
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .contentShape(Capsule())
+    }
+}
+
+/// A thin arc turning, for "working" and "finishing".
+struct Spinner: View {
+    var body: some View {
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
+            Circle()
+                .trim(from: 0, to: 0.7)
+                .stroke(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                .rotationEffect(.degrees(t * 360))
         }
     }
 }
@@ -234,17 +326,20 @@ struct Waveform: View {
 
     var body: some View {
         GeometryReader { geo in
-            let count = levels.count
-            let gap: CGFloat = 2
-            let bar = max(1.5, (geo.size.width - gap * CGFloat(count - 1)) / CGFloat(count))
+            // As many of the latest levels as fit; squeezing all of them in
+            // made the bars overflow the frame.
+            let bar: CGFloat = 2
+            let gap: CGFloat = 1.6
+            let fit = max(1, Int((geo.size.width + gap) / (bar + gap)))
+            let shown = Array(levels.suffix(fit))
             HStack(alignment: .center, spacing: gap) {
-                ForEach(0..<count, id: \.self) { i in
+                ForEach(shown.indices, id: \.self) { i in
                     Capsule()
                         .fill(fill)
-                        .frame(width: bar, height: max(2, geo.size.height * levels[i]))
+                        .frame(width: bar, height: max(2, geo.size.height * shown[i]))
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .animation(.linear(duration: 0.05), value: levels)
         }
     }
@@ -262,10 +357,14 @@ struct Waveform: View {
 }
 
 /// The agent's colour orb: slowly rotating conic gradient with a soft glow.
+/// It turns faster while the agent works.
 struct Orb: View {
+    var active = true
+
     var body: some View {
         TimelineView(.animation) { context in
-            let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4 * 360
+            let period = active ? 2.4 : 1.2
+            let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period * 360
             Circle()
                 .fill(AngularGradient(
                     colors: [
@@ -304,9 +403,9 @@ struct Shimmer: View {
         TimelineView(.animation) { context in
             let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
             Text(text)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
                 .overlay(
                     LinearGradient(
                         stops: [
@@ -316,7 +415,7 @@ struct Shimmer: View {
                         ],
                         startPoint: .leading, endPoint: .trailing
                     )
-                    .mask(Text(text).font(.system(size: 12, weight: .medium)).lineLimit(1))
+                    .mask(Text(text).font(.system(size: 13, weight: .medium)).lineLimit(1))
                 )
         }
     }

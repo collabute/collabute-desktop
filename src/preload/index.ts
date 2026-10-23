@@ -222,6 +222,7 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   TrayNavigationEvent,
+  VoiceConnectResult,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -465,6 +466,11 @@ const collabuteAPI = {
     /** Agent mode: the spoken reply finished playing (or was stopped). */
     agentSpoken: (): void => {
       ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
+    },
+
+    /** Agent mode: how an integration sign-in asked for by main ended. */
+    connectResult: (result: VoiceConnectResult): void => {
+      ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT, result);
     },
 
     /** Live state for the notch HUD; fire-and-forget, sent many times a second. */

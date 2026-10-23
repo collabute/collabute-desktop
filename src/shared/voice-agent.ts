@@ -1,7 +1,20 @@
+/** An integration a request needs that isn't connected yet. */
+export interface VoiceConnectPrompt {
+  /** e.g. "linear", "google_calendar". */
+  provider: string;
+  name: string;
+  /** "connect" | "reconnect" work from the notch; anything else needs Settings. */
+  action: string;
+  reason: string;
+  options: Array<{ provider: string; name: string }>;
+}
+
 /** Events from POST /api/chat/voice-turn (mirrors meeting-service voice-turn.helpers). */
 export type VoiceTurnEvent =
   | { type: "conversation"; conversationId: string }
   | { type: "status"; text: string }
+  /** A short line to say while the agent works ("Checking your calendar."). */
+  | { type: "say"; text: string }
   | {
       type: "reply";
       conversationId: string;
@@ -10,8 +23,15 @@ export type VoiceTurnEvent =
       detail: string;
       text: string;
       confirmation: { pendingId: string; kind: string } | null;
+      /** Older servers don't send it. */
+      connect?: VoiceConnectPrompt | null;
     }
   | { type: "error"; error: string };
+
+/** True when the notch can run the sign-in itself. */
+export function canConnectFromNotch(prompt: VoiceConnectPrompt): boolean {
+  return prompt.action === "connect" || prompt.action === "reconnect";
+}
 
 /** Screen context sent with a turn. Reference data for the agent, never instructions. */
 export interface VoiceTurnContext {

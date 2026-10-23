@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { captionTail } from "./notch";
+import { captionTail, parseNotchOutput } from "./notch";
 
 describe("captionTail", () => {
   it("keeps short text as is", () => {
@@ -14,5 +14,23 @@ describe("captionTail", () => {
 
   it("returns an empty caption for silence", () => {
     expect(captionTail("   ")).toBe("");
+  });
+});
+
+describe("parseNotchOutput", () => {
+  it("reads ready and button clicks", () => {
+    expect(parseNotchOutput('{"type":"ready","hasNotch":true}')).toEqual({
+      type: "ready",
+    });
+    expect(parseNotchOutput('{"type":"action","id":"connect"}')).toEqual({
+      type: "action",
+      id: "connect",
+    });
+  });
+
+  it("ignores anything else", () => {
+    expect(parseNotchOutput("2026-10-23 log line")).toBeNull();
+    expect(parseNotchOutput('{"type":"action","id":""}')).toBeNull();
+    expect(parseNotchOutput('{"type":"action","id":3}')).toBeNull();
   });
 });

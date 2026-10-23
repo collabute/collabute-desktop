@@ -133,6 +133,70 @@ function waitForPendingConnection(
   });
 }
 
+/**
+ * Starts the browser sign-in for a provider and resolves once it is
+ * connected. Shared by chat connect cards and the voice agent's notch.
+ */
+export async function connectIntegrationProvider(
+  provider: CanonicalIntegrationProvider,
+  name?: string
+): Promise<void> {
+  let result: unknown;
+
+  switch (provider) {
+    case "google_calendar":
+      result = await window.collabute.googleCalendar.connect();
+      break;
+    case "outlook_calendar":
+      result = await window.collabute.outlookCalendar.connect();
+      break;
+    case "calendly":
+      result = await window.collabute.calendly.connect();
+      break;
+    case "calcom":
+      result = await window.collabute.calcom.connect();
+      break;
+    case "linear":
+      result = await window.collabute.linear.connect();
+      break;
+    case "jira":
+      result = await window.collabute.jira.connect();
+      break;
+    case "slack":
+      result = await window.collabute.slack.connect();
+      break;
+    case "microsoft_teams":
+      result = await window.collabute.teams.connect();
+      break;
+    case "vercel":
+      result = await window.collabute.vercel.connect();
+      break;
+    case "posthog":
+      result = await window.collabute.posthogMcp.connect();
+      break;
+    case "notion":
+      result = await window.collabute.notion.connect();
+      break;
+    case "github":
+      result = await window.collabute.githubMcp.connect();
+      break;
+  }
+
+  const error = getConnectionError(
+    result,
+    t("Failed to connect {name}", {
+      name: name ?? provider,
+    })
+  );
+  if (error) {
+    throw new Error(error);
+  }
+
+  if (isPendingConnection(result)) {
+    await waitForPendingConnection(provider);
+  }
+}
+
 export function useIntegrationConnectAction({
   onOpenSettings,
 }: IntegrationConnectActionOptions = {}) {
@@ -256,60 +320,10 @@ export function useIntegrationConnectAction({
 
       setConnectingProvider(normalizedProvider);
       try {
-        let result: unknown;
-
-        switch (normalizedProvider) {
-          case "google_calendar":
-            result = await window.collabute.googleCalendar.connect();
-            break;
-          case "outlook_calendar":
-            result = await window.collabute.outlookCalendar.connect();
-            break;
-          case "calendly":
-            result = await window.collabute.calendly.connect();
-            break;
-          case "calcom":
-            result = await window.collabute.calcom.connect();
-            break;
-          case "linear":
-            result = await window.collabute.linear.connect();
-            break;
-          case "jira":
-            result = await window.collabute.jira.connect();
-            break;
-          case "slack":
-            result = await window.collabute.slack.connect();
-            break;
-          case "microsoft_teams":
-            result = await window.collabute.teams.connect();
-            break;
-          case "vercel":
-            result = await window.collabute.vercel.connect();
-            break;
-          case "posthog":
-            result = await window.collabute.posthogMcp.connect();
-            break;
-          case "notion":
-            result = await window.collabute.notion.connect();
-            break;
-          case "github":
-            result = await window.collabute.githubMcp.connect();
-            break;
-        }
-
-        const error = getConnectionError(
-          result,
-          t("Failed to connect {name}", {
-            name: data?.integrationName ?? normalizedProvider,
-          })
+        await connectIntegrationProvider(
+          normalizedProvider,
+          data?.integrationName
         );
-        if (error) {
-          throw new Error(error);
-        }
-
-        if (isPendingConnection(result)) {
-          await waitForPendingConnection(normalizedProvider);
-        }
 
         await invalidateIntegrationQueries(normalizedProvider);
         await resume?.();

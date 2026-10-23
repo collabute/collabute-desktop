@@ -239,6 +239,82 @@ const main = defineTranslations({
     fa: "انجام نشد. دوباره امتحان کنید.",
     ar: "لم يتم ذلك. حاول مرة أخرى.",
   },
+  "On it.": {
+    fa: "حتماً، الان.",
+    ar: "على الفور.",
+  },
+  "Sure, one sec.": {
+    fa: "حتماً، یک لحظه.",
+    ar: "بالتأكيد، لحظة واحدة.",
+  },
+  "Got it.": {
+    fa: "فهمیدم.",
+    ar: "فهمت.",
+  },
+  "One moment.": {
+    fa: "یک لحظه.",
+    ar: "لحظة واحدة.",
+  },
+  "Okay, on it.": {
+    fa: "باشه، الان انجامش می‌دهم.",
+    ar: "حسنًا، سأبدأ الآن.",
+  },
+  "Finish signing in to {name} in your browser": {
+    fa: "ورود به {name} را در مرورگر تمام کنید",
+    ar: "أكمل تسجيل الدخول إلى {name} في متصفحك",
+  },
+  "Opening your browser.": {
+    fa: "مرورگرتان را باز می‌کنم.",
+    ar: "سأفتح متصفحك.",
+  },
+  "{name} connected": {
+    fa: "{name} وصل شد",
+    ar: "تم ربط {name}",
+  },
+  "Picking up where we left off": {
+    fa: "از همان‌جا ادامه می‌دهم",
+    ar: "نكمل من حيث توقفنا",
+  },
+  "{name} is connected. Picking up where we left off.": {
+    fa: "{name} وصل شد. از همان‌جا ادامه می‌دهم.",
+    ar: "تم ربط {name}. نكمل من حيث توقفنا.",
+  },
+  "Finish setting up {name} in Settings": {
+    fa: "راه‌اندازی {name} را در تنظیمات تمام کنید",
+    ar: "أكمل إعداد {name} في الإعدادات",
+  },
+  "Couldn't start the sign-in. Try again.": {
+    fa: "ورود شروع نشد. دوباره امتحان کنید.",
+    ar: "تعذّر بدء تسجيل الدخول. حاول مرة أخرى.",
+  },
+  "The sign-in took too long. Try again.": {
+    fa: "ورود بیش از حد طول کشید. دوباره امتحان کنید.",
+    ar: "استغرق تسجيل الدخول وقتًا طويلاً. حاول مرة أخرى.",
+  },
+  Okay: {
+    fa: "باشه",
+    ar: "حسنًا",
+  },
+  Reconnect: {
+    fa: "اتصال دوباره",
+    ar: "إعادة الربط",
+  },
+  Connect: {
+    fa: "اتصال",
+    ar: "ربط",
+  },
+  "Open Settings": {
+    fa: "باز کردن تنظیمات",
+    ar: "فتح الإعدادات",
+  },
+  Cancel: {
+    fa: "لغو",
+    ar: "إلغاء",
+  },
+  Confirm: {
+    fa: "تأیید",
+    ar: "تأكيد",
+  },
   "Release {key} to finish": {
     fa: "برای پایان {key} را رها کنید",
     ar: "اترك {key} للإنهاء",

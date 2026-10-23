@@ -432,7 +432,16 @@ export type DictationOverlayCommand =
   | { type: "speak-start" }
   | { type: "speak-chunk"; data: Uint8Array }
   | { type: "speak-end" }
-  | { type: "speak-stop" };
+  | { type: "speak-stop" }
+  // The voice agent asks the voice window to run an integration sign-in,
+  // the same flow as a chat connect card. It answers with connectResult.
+  | { type: "connect"; requestId: string; provider: string; name: string };
+
+/** How a sign-in the voice agent started ended. */
+export type VoiceConnectResult =
+  | { requestId: string; status: "connected" }
+  | { requestId: string; status: "needs-settings" }
+  | { requestId: string; status: "failed"; error: string };
 
 export interface SpeechInputStartResponse {
   success: boolean;
@@ -1555,6 +1564,7 @@ export const IPC_CHANNELS = {
   DICTATION_HUD: "dictation:hud",
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
   VOICE_AGENT_SPOKEN: "voice-agent:spoken",
+  VOICE_AGENT_CONNECT_RESULT: "voice-agent:connect-result",
   DICTATION_OPEN_KEYBOARD_SETTINGS: "dictation:open-keyboard-settings",
   DICTATION_ALLOWANCE: "dictation:allowance",
   DICTATION_PAYWALL: "dictation:paywall",
