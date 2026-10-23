@@ -21,7 +21,7 @@ struct NotchLayout: Equatable {
     /// Concave flare where the shape meets the top edge of the screen.
     static let topFlare: CGFloat = 6
     /// Every agent state uses one width, so only the height moves between them.
-    static let cardWidth: CGFloat = 400
+    static let cardWidth: CGFloat = 420
     static let cardRadius: CGFloat = 20
 
     static func make(
