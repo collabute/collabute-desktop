@@ -1,8 +1,8 @@
 /**
  * The quick line Sarah says the moment a request lands, matched to what was
- * asked ("Let me check your calendar."), so it sounds like she heard you
- * rather than a stock "On it". Every line is recorded once and cached, so it
- * plays with no wait.
+ * asked, and opened the way people do ("Hmm, let me check your calendar.")
+ * so it sounds like she heard you, not like a machine confirming. Every line
+ * is recorded once and cached, so it plays with no wait.
  *
  * Matching reads English; other languages get the general lines, which are
  * translated.
@@ -22,20 +22,20 @@ export type AckTopic =
 /** Lines per topic, English. General lines go through the app's translations. */
 export const ACK_LINES: Record<Exclude<AckTopic, "general">, string[]> = {
   background: [
-    "Sure, I'll get started on that.",
-    "I'll get going on that now.",
+    "Mm, okay, I'll get going on that.",
+    "Sure, um, I'll start on that now.",
   ],
-  remember: ["Got it, I'll remember that.", "Noted."],
-  calendar: ["Let me check your calendar.", "Let me look at your schedule."],
-  email: ["Let me look at your email.", "Let me check your inbox."],
+  remember: ["Mm-hm, got it.", "Okay, noted."],
+  calendar: ["Hmm, let me check your calendar.", "Mm, let me look at your schedule."],
+  email: ["Hmm, let me look at your email.", "Okay, um, checking your inbox."],
   meetings: [
-    "Let me look through your meetings.",
-    "Let me pull up that meeting.",
+    "Hmm, let me look through your meetings.",
+    "Mm, let me pull up that meeting.",
   ],
-  tasks: ["Let me pull up your tasks.", "Let me check your tasks."],
-  lookup: ["Let me look that up.", "Let me find that for you."],
-  create: ["Sure, let me set that up.", "Let me get that ready."],
-  question: ["Good question, one sec.", "Let me think about that."],
+  tasks: ["Hmm, let me pull up your tasks.", "Okay, um, checking your tasks."],
+  lookup: ["Hmm, let me look that up.", "Mm, let me find that."],
+  create: ["Mm, sure, let me set that up.", "Okay, um, let me get that ready."],
+  question: ["Hmm, good question.", "Hmm, let me think."],
 };
 
 // Order matters: the first topic that matches wins.

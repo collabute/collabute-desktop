@@ -10,8 +10,6 @@ const LEVEL_WINDOW = Math.round(SPEECH_SAMPLE_RATE * 0.04);
 const PREBUFFER_SECONDS = 0.25;
 /** Lead time when (re)starting the schedule. */
 const START_LEAD_SECONDS = 0.05;
-/** Volume while the user may be talking over her. */
-export const DUCKED_VOLUME = 0.25;
 
 /**
  * Plays a spoken reply as its PCM chunks arrive, gap-free. It plays in the
@@ -77,15 +75,6 @@ export class SpeechPlayer {
     // A line shorter than the prebuffer plays as soon as it's complete.
     if (!this.started) this.release();
     this.finishIfDone();
-  }
-
-  /** Lowers or restores her volume, e.g. while the user may be cutting in. */
-  setVolume(volume: number): void {
-    const context = this.context;
-    const gain = this.gain;
-    if (!context || !gain) return;
-    gain.gain.cancelScheduledValues(context.currentTime);
-    gain.gain.setTargetAtTime(volume, context.currentTime, 0.04);
   }
 
   get isPlaying(): boolean {

@@ -748,12 +748,13 @@ export class SystemDictationController {
     otherKey: boolean;
   }): void {
     if (this.disposed || this.capturing) return;
-    // While Sarah talks over an open listen, ⌘⌘ cuts her off and listens.
+    // While Sarah talks, one tap of ⌘ ends the conversation (talking over
+    // her is how to cut in).
     if (this.overSpeech) {
-      const tap = this.agentDetector.push({ ...sample, at: Date.now() }, false);
-      if (tap === "start") {
+      const tap = this.agentDetector.push({ ...sample, at: Date.now() }, true);
+      if (tap === "stop") {
         this.sendNow({ type: "speak-stop" });
-        this.onBargeIn();
+        this.stopAgent();
       }
       return;
     }
@@ -795,6 +796,7 @@ export class SystemDictationController {
       type: "start",
       mode: "agent",
       followUp,
+      headphones: this.options.headphonesConnected?.() === true,
       finishHint: tMain("Tap ⌘ to finish"),
     });
   }
@@ -1324,6 +1326,7 @@ export class SystemDictationController {
       followUp: true,
       overSpeech: true,
       spokenText,
+      headphones: this.options.headphonesConnected?.() === true,
       finishHint: tMain("Tap ⌘ to finish"),
     });
   }
@@ -1747,7 +1750,7 @@ function withTimeout<T>(
 
 /** Acknowledgements when the request fits no topic, in the app language. */
 function generalAckPhrases(): string[] {
-  return [tMain("Sure, one sec."), tMain("One moment."), tMain("Let me see.")];
+  return [tMain("Hmm, one sec."), tMain("Mm, let me see."), tMain("Okay, um, one moment.")];
 }
 
 /** Every acknowledgement to cache in Sarah's voice: topic lines, then general. */
@@ -1758,9 +1761,9 @@ function ackPhrases(): string[] {
 /** One line for a long wait, before the agent's first progress line. */
 function holdPhrases(): string[] {
   return [
-    tMain("Still on it."),
-    tMain("Give me a second."),
-    tMain("Working on it."),
+    tMain("Hmm, still on it."),
+    tMain("Bear with me a sec."),
+    tMain("Mm, almost there."),
   ];
 }
 
