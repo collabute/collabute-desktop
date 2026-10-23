@@ -163,3 +163,12 @@ Ship in order. Each milestone ends as something usable.
   - **Not tested by a human yet:** notch tray hover and clicks, spoken announcements under each policy state, and voice yes/no for a job.
   - **Not done:** cost tracking and the budget cap, Focus and headphone detection, and job retry.
 
+- 2026-10-23: Second feedback round (desktop #190, meeting #161–#162). The agent is now called **Flow**; Sarah is only its voice.
+  - **Interruptions:** the listen opens as a reply starts. Speech that isn't her own leaked voice stops her (`barge-in.ts`: matched against what she's saying), and ⌘⌘ also cuts her off.
+  - **Fillers:** topic-matched instant lines instead of "On it" (`ack-phrases.ts`).
+  - **Settings › Speak replies:** Always, Only with headphones, or Never. Headphones are detected by the notch helper (CoreAudio default output: Bluetooth, the jack, or a headset name).
+  - **Stop:** a ■ on the notch.
+  - **Job results:** a 15s result card with Open, then a green "unseen" dot until the tray is opened. The job chat gets the job's title, and the job framing moved to the system prompt.
+  - **Fixes:** transcription streams reconnect after provider drops (kept text plus a fresh stream, up to 2 times). Main-process JSON API calls use `net.fetch` (`integrations:all-status` was 14 cold connections).
+  - **Verified on DEV:** "What's your name?" → "I'm Flow…". A job's chat is titled and reads as request then results.
+  - **Not tested by a human yet:** how well barge-in rejects echo on speakers, the headphones mode switching with AirPods, and the Stop and Open buttons.
