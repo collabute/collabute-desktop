@@ -172,3 +172,10 @@ Ship in order. Each milestone ends as something usable.
   - **Fixes:** transcription streams reconnect after provider drops (kept text plus a fresh stream, up to 2 times). Main-process JSON API calls use `net.fetch` (`integrations:all-status` was 14 cold connections).
   - **Verified on DEV:** "What's your name?" → "I'm Flow…". A job's chat is titled and reads as request then results.
   - **Not tested by a human yet:** how well barge-in rejects echo on speakers, the headphones mode switching with AirPods, and the Stop and Open buttons.
+- 2026-10-23: Third feedback round (desktop #192, meeting #163–#164).
+  - **Notch clicks never worked:** `ShapeFrameKey.reduce` let a sibling's `.zero` overwrite the shape frame, so the panel stayed click-through and the tray hover never opened. Also, SwiftUI Buttons don't fire in a never-key panel. Now each target reports its frame and `NotchHostingView` matches mouse down/up itself, with a hand cursor and hover highlight. `collabute-notch --self-test-click` verifies it.
+  - **Choppy first words:** opening the mic toggled macOS voice processing right as Flow started talking. The voice window now holds one mic stream through the conversation, and `SpeechPlayer` keeps one AudioContext with a 250ms prebuffer.
+  - **"No transcript generated":** the provider ends streams mid-turn. That now reopens silently, and an empty finish isn't an error.
+  - **Interruptions:** Flow ducks to 25% after 120ms of talk-over and stops on confirming words or after 1s.
+  - **Tasks by voice:** `prepareBulkUpdateTasks` (≤100 tasks, one approval). `/chat/voice-decision` reads natural yes/no answers (DEV: "Yeah, cancel them all, they're old" → yes; "Only the first five" → other). The prompt no longer lets Flow invent limits, and it names the choices when asking. Job approvals' pending TTL is now 25h (it was 5 min).
+  - **Not tested by a human yet:** clicking Connect / Approve on the real notch, audio smoothness, and the barge-in feel.
