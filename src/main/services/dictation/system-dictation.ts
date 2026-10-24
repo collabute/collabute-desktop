@@ -62,7 +62,7 @@ import {
   spokenTail,
   type FlowLiveEvent,
 } from "../../../shared/flow-live";
-import { APP_LANGUAGE_INFO } from "../../../shared/i18n/languages";
+import { APP_LANGUAGE_INFO, type AppLanguage } from "../../../shared/i18n/languages";
 import { SpeechQueue } from "../voice/speech-queue";
 import { AckVoice } from "../voice/ack-voice";
 import { ACK_LINES, ackTopic, allAckLines } from "../voice/ack-phrases";
@@ -121,6 +121,8 @@ interface SystemDictationOptions {
   connectChrome?: () => Promise<FlowChromeConnectResult>;
   /** A background job was approved, denied, stopped or opened from the notch. */
   onJobAction?: (action: JobAction, jobId: string) => void;
+  /** The language the user talks to Flow in (Settings, or the app's). */
+  voiceLanguage?: () => AppLanguage;
   /** When replies are spoken; notch only otherwise. */
   voiceReplies?: () => VoiceRepliesMode;
   /** Headphones or AirPods are the current output; null when unknown. */
@@ -1177,7 +1179,8 @@ export class SystemDictationController {
     this.publish({
       type: "live-start",
       instructions: flowLiveInstructions({
-        appLanguage: APP_LANGUAGE_INFO[getMainLanguage()].englishName,
+        appLanguage:
+          APP_LANGUAGE_INFO[this.options.voiceLanguage?.() ?? getMainLanguage()].englishName,
         now,
       }),
       voice: flowLiveVoice(),
@@ -1214,6 +1217,10 @@ export class SystemDictationController {
     }
     if (event.type === "error") {
       console.warn("[FlowLive]", event.message);
+      return;
+    }
+    if (event.type === "debug") {
+      console.log("[FlowLive]", event.message);
       return;
     }
     // While Flow works, the notch shows its progress, not the chatter.

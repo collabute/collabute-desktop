@@ -21,6 +21,7 @@ import {
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { VoiceRepliesSetting } from "./voice-replies-setting";
+import { VoiceLanguageSetting } from "./voice-language-setting";
 import { CloudBrowserSetting } from "./cloud-browser-setting";
 import { FlowChromeSetting } from "./flow-chrome-setting";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
@@ -317,6 +318,7 @@ export function DictationSettings() {
           }
         />
         <VoiceRepliesSetting />
+        <VoiceLanguageSetting />
         <FlowChromeSetting />
         <CloudBrowserSetting />
         {holdToTalk && fnUsage !== "nothing" ? (

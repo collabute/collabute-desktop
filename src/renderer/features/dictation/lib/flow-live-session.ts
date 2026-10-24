@@ -6,6 +6,7 @@ import {
 } from "@shared/flow-live";
 import { SpeechPlayer } from "./speech-player";
 import { VOICE_LEVEL_THRESHOLD } from "./end-of-turn";
+import { BargeInDetector } from "./barge-in-detector";
 
 /** Mic audio goes out in 40ms frames: small enough to feel instant. */
 const FRAME_MS = 40;
@@ -14,10 +15,6 @@ const FRAME_BYTES = (FLOW_LIVE_INPUT_RATE * 2 * FRAME_MS) / 1000;
 const MAX_QUEUED_FRAMES = Math.round(8_000 / FRAME_MS);
 /** Mic audio kept while Flow talks, sent when the user cuts in. */
 const PRE_ROLL_FRAMES = Math.round(600 / FRAME_MS);
-/** Through speakers, the user is louder than Flow's echo by this much. */
-const BARGE_IN_LEVEL = 0.35;
-const STOP_AFTER_MS = 220;
-const STOP_AFTER_HEADPHONES_MS = 120;
 /** Nobody has said anything since the double-tap: close quietly. */
 const OPEN_WINDOW_MS = 12_000;
 /** After a reply, the user has this long to think and answer. */
@@ -100,7 +97,10 @@ export class FlowLiveSession {
   private preRoll: Uint8Array[] = [];
   private frame = new Uint8Array(FRAME_BYTES);
   private frameFill = 0;
-  private loudSince = 0;
+  /** Talking over Flow: decided here, before the model notices. */
+  private readonly bargeInDetector: BargeInDetector;
+  /** Per reply, for tuning: loudest mic frame while Flow talked. */
+  private peakWhileTalking = 0;
   /** A reply the user talked over: the rest of its audio is dropped. */
   private droppedResponse: string | null = null;
   private currentResponse: string | null = null;
@@ -113,6 +113,7 @@ export class FlowLiveSession {
   private idleTimer = 0;
 
   constructor(private readonly options: FlowLiveSessionOptions) {
+    this.bargeInDetector = new BargeInDetector({ headphones: options.headphones });
     this.player = new SpeechPlayer({
       prebufferSeconds: 0.12,
       onLevel: (level) => this.options.onLevel(level),
@@ -292,19 +293,16 @@ export class FlowLiveSession {
     }
 
     // Through speakers Flow's own voice reaches the mic; the model would hear
-    // itself and stop. Until the user is clearly louder, it hears silence.
+    // itself and stop. Until the user clearly talks over it, it hears silence.
     if (flowTalking) {
       const headphones = this.options.headphones;
-      const bar = headphones ? VOICE_LEVEL_THRESHOLD : BARGE_IN_LEVEL;
-      if (level >= bar) {
-        this.loudSince ||= now;
-        const after = headphones ? STOP_AFTER_HEADPHONES_MS : STOP_AFTER_MS;
-        if (now - this.loudSince >= after) {
-          this.bargeIn();
-          return this.forward(frame);
-        }
-      } else {
-        this.loudSince = 0;
+      this.peakWhileTalking = Math.max(this.peakWhileTalking, level);
+      if (this.bargeInDetector.push(level)) {
+        this.debug(
+          `barge-in: mic ${level.toFixed(2)}, bar ${this.bargeInDetector.bar.toFixed(2)}, echo ${this.bargeInDetector.echoLevel.toFixed(2)}`
+        );
+        this.bargeIn();
+        return this.forward(frame);
       }
       if (!headphones) {
         this.preRoll.push(frame);
@@ -326,7 +324,7 @@ export class FlowLiveSession {
 
   /** The user talked over Flow: it goes quiet now and the model hears them. */
   private bargeIn(): void {
-    this.loudSince = 0;
+    this.bargeInDetector.reset();
     this.droppedResponse = this.currentResponse;
     this.player.stop();
     this.flowText = "";
@@ -338,7 +336,15 @@ export class FlowLiveSession {
     this.options.onEvent({ type: "listening", transcript: "" });
   }
 
+  /** A tuning line in the dev terminal (main logs it). */
+  private debug(message: string): void {
+    this.options.onEvent({ type: "debug", message });
+  }
+
   private onSpeechDone(): void {
+    this.debug(
+      `reply played: loudest mic ${this.peakWhileTalking.toFixed(2)}, echo ${this.bargeInDetector.echoLevel.toFixed(2)}`
+    );
     this.preRoll = [];
     this.lastActivityAt = Date.now();
     this.options.onEvent({ type: "spoken" });
@@ -361,6 +367,7 @@ export class FlowLiveSession {
         this.heardUser = true;
         this.lastActivityAt = Date.now();
         this.userText = joinWords(this.userText, text);
+        this.debug(`heard: ${text}`);
         this.options.onEvent({ type: "listening", transcript: this.userText });
         return;
       }
@@ -375,6 +382,8 @@ export class FlowLiveSession {
         if (!this.player.isPlaying) {
           this.userText = "";
           this.flowText = "";
+          this.bargeInDetector.reset();
+          this.peakWhileTalking = 0;
           this.player.start();
         }
         this.player.push(fromBase64(String(event.delta ?? "")));

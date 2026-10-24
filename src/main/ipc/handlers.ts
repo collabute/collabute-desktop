@@ -22,6 +22,7 @@ import {
   IMESSAGE_AGENT_TONES,
   IPC_CHANNELS,
   normalizeVoiceRepliesMode,
+  normalizeVoiceLanguage,
 } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
@@ -325,6 +326,7 @@ export function registerIpcHandlers(
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
+    voiceLanguage: "app",
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -392,6 +394,7 @@ export function registerIpcHandlers(
           DEFAULT_UI_PREFERENCES.browserAgentEnabled,
         language: normalizeAppLanguage(parsed.language),
         voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
+        voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -924,6 +927,10 @@ export function registerIpcHandlers(
           updates.voiceReplies === undefined
             ? current.voiceReplies
             : normalizeVoiceRepliesMode(updates.voiceReplies),
+        voiceLanguage:
+          updates.voiceLanguage === undefined
+            ? current.voiceLanguage
+            : normalizeVoiceLanguage(updates.voiceLanguage),
       };
       storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
       options?.onUiPreferencesChanged?.(next);

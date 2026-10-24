@@ -30,7 +30,9 @@ export type FlowLiveEvent =
   /** The reply finished playing; the floor is the user's again. */
   | { type: "spoken" }
   | { type: "ended"; reason: "idle" | "goodbye" | "error" }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  /** Tuning detail for the dev terminal (interruption levels). */
+  | { type: "debug"; message: string };
 
 export type FlowLiveToolName = "ask_flow" | "answer_flow" | "end_conversation";
 
