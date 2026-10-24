@@ -33,11 +33,17 @@ export function parseFlowChromeStatus(companion: unknown, presence: unknown): Fl
 }
 
 /**
- * The link the extension opens right after it's installed, so the desktop
- * can pair it: `<scheme>://flow-chrome/installed?ext=<extension id>`.
+ * The link the extension opens to be paired:
+ * `<scheme>://flow-chrome/installed?ext=<extension id>&nonce=<one-time nonce>`.
+ * The extension's own page collects the code made for the nonce, so this
+ * works in any Chromium browser (Chrome, Arc, Brave, Edge, Aside…).
  */
-export function parseFlowChromeInstalledLink(url: URL): string | null {
+export function parseFlowChromeInstalledLink(
+  url: URL
+): { extensionId: string; nonce: string | null } | null {
   if (url.host !== "flow-chrome" || url.pathname !== "/installed") return null;
   const ext = url.searchParams.get("ext") ?? "";
-  return /^[a-p]{32}$/.test(ext) ? ext : null;
+  if (!/^[a-p]{32}$/.test(ext)) return null;
+  const nonce = url.searchParams.get("nonce") ?? "";
+  return { extensionId: ext, nonce: /^[A-Za-z0-9_-]{32,128}$/.test(nonce) ? nonce : null };
 }
