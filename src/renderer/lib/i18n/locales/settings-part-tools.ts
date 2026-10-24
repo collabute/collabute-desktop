@@ -296,6 +296,12 @@ export default defineTranslations({
   },
   "Cloud browser": { fa: "مرورگر ابری", ar: "المتصفح السحابي" },
   "Flow in Chrome": { fa: "Flow در Chrome", ar: "Flow في Chrome" },
+  "Talk to Flow in": { fa: "صحبت با Flow به زبان", ar: "تحدّث مع Flow بلغة" },
+  "The language you speak to Flow and dictate in.": {
+    fa: "زبانی که با Flow حرف می‌زنید و دیکته می‌کنید.",
+    ar: "اللغة التي تتحدث بها مع Flow وتُملي بها.",
+  },
+  "Same as the app": { fa: "همان زبان برنامه", ar: "نفس لغة التطبيق" },
   "Add Flow to Chrome, then press Let Flow work on websites.": {
     fa: "Flow را به Chrome اضافه کنید، بعد «Let Flow work on websites» را بزنید.",
     ar: "أضف Flow إلى Chrome، ثم اضغط «Let Flow work on websites».",

@@ -16,6 +16,7 @@ import {
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { registerIpcHandlers } from "./ipc/handlers";
 import {
@@ -114,7 +115,11 @@ import {
   DEFAULT_APP_LANGUAGE,
   normalizeAppLanguage,
 } from "../shared/i18n/languages";
-import { normalizeVoiceRepliesMode } from "../shared/types";
+import {
+  normalizeVoiceLanguage,
+  normalizeVoiceRepliesMode,
+  resolveVoiceLanguage,
+} from "../shared/types";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -198,6 +203,7 @@ class CollabuteApp {
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
+    voiceLanguage: "app",
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -323,6 +329,8 @@ class CollabuteApp {
       connectCloudBrowser: () => this.cloudBrowser.connect(),
       connectChrome: () => this.flowChrome.connect(),
       voiceReplies: () => this.uiPreferences.voiceReplies,
+      voiceLanguage: () =>
+        resolveVoiceLanguage(this.uiPreferences.voiceLanguage, this.uiPreferences.language),
       headphonesConnected: () => this.headphonesConnected,
     });
     this.agentJobs = new AgentJobsService({
@@ -361,6 +369,15 @@ class CollabuteApp {
     this.flowChrome = new FlowChromeService({
       request: (method, path) => this.requestApi(method, path),
       openInChrome,
+      showUnpackedExtension: async () => {
+        if (app.isPackaged) return false;
+        const dir =
+          process.env.COLLABUTE_FLOW_CHROME_DIR ??
+          path.join(os.homedir(), "Documents", "collabute-browser-companion", "dist");
+        if (!fs.existsSync(path.join(dir, "manifest.json"))) return false;
+        shell.showItemInFolder(path.join(dir, "manifest.json"));
+        return true;
+      },
       onStatus: (status) => {
         for (const window of BrowserWindow.getAllWindows()) {
           if (!window.isDestroyed()) {
@@ -2181,6 +2198,7 @@ class CollabuteApp {
           CollabuteApp.DEFAULT_UI_PREFERENCES.browserAgentEnabled,
         language: normalizeAppLanguage(parsed.language),
         voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
+        voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;

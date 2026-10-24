@@ -9,9 +9,9 @@ import { SpeechPlayer } from "../lib/speech-player";
 import {
   isSpeechLevel,
   shouldEndTurn,
-  VOICE_LEVEL_THRESHOLD,
 } from "../lib/end-of-turn";
 import { isBargeIn, stripEcho } from "../lib/barge-in";
+import { BargeInDetector } from "../lib/barge-in-detector";
 import { FlowLiveSession } from "../lib/flow-live-session";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
@@ -25,11 +25,8 @@ const OPEN_WINDOW_MS = 10_000;
 const FOLLOW_UP_WINDOW_MS = 30_000;
 /** Mic speech this recent keeps a window open while the words catch up. */
 const STILL_TALKING_MS = 1_500;
-/** Mic level that counts as the user talking over Flow (above her echo). */
-const BARGE_IN_LEVEL = 0.35;
-/** Talking over her this long stops her; less with headphones (no echo). */
-const STOP_AFTER_MS = 250;
-const STOP_AFTER_HEADPHONES_MS = 150;
+/** The composer's level meter never reads below this, even in silence. */
+const METER_FLOOR = 0.14;
 /** The mic stays open this long after the last agent activity. */
 const MIC_HOLD_MS = 40_000;
 /** Mic speech within this long backs up words heard over Sarah. */
@@ -87,7 +84,8 @@ export function DictationOverlay() {
   const spokenTextRef = useRef("");
   const echoSeenRef = useRef(false);
   /** When the mic first sounded like the user talking over Flow. */
-  const loudSinceRef = useRef(0);
+  /** Decides when the user talks over Flow (see BargeInDetector). */
+  const bargeInRef = useRef(new BargeInDetector({ headphones: false }));
   const headphonesRef = useRef(false);
   const micHoldRef = useRef<Promise<MediaStream> | null>(null);
   const micReleaseTimerRef = useRef(0);
@@ -117,7 +115,7 @@ export function DictationOverlay() {
     if (!speakingRef.current) return;
     playerRef.current?.stop();
     speechEnded();
-    loudSinceRef.current = 0;
+    bargeInRef.current.reset();
     window.collabute.dictation.bargeIn();
   }
 
@@ -218,7 +216,7 @@ export function DictationOverlay() {
     const handle = (command: DictationOverlayCommand) => {
       if (command.type === "speak-start") {
         holdMic();
-        loudSinceRef.current = 0;
+        bargeInRef.current.reset();
         playerRef.current?.start();
         return;
       }
@@ -291,6 +289,9 @@ export function DictationOverlay() {
         speakingRef.current = command.overSpeech === true;
         spokenTextRef.current = command.spokenText ?? "";
         headphonesRef.current = command.headphones === true;
+        if (bargeInRef.current.headphones !== headphonesRef.current) {
+          bargeInRef.current = new BargeInDetector({ headphones: headphonesRef.current });
+        }
         echoSeenRef.current = false;
         const session = sessionRef.current + 1;
         sessionRef.current = session;
@@ -403,17 +404,9 @@ export function DictationOverlay() {
         window.collabute.dictation.hud({ type: "level", value: latest });
         return;
       }
-      // Talking over her stops her at once, like a person would. Through
-      // speakers her echo is quieter than the user, so a higher bar.
-      const headphones = headphonesRef.current;
-      const level = headphones ? VOICE_LEVEL_THRESHOLD : BARGE_IN_LEVEL;
-      if (latest >= level) {
-        loudSinceRef.current ||= now;
-        const stopAfter = headphones ? STOP_AFTER_HEADPHONES_MS : STOP_AFTER_MS;
-        if (now - loudSinceRef.current >= stopAfter) bargeIn();
-      } else {
-        loudSinceRef.current = 0;
-      }
+      // Talking over her stops her at once, like a person would.
+      const level = Math.max(0, (latest - METER_FLOOR) / (1 - METER_FLOOR));
+      if (bargeInRef.current.push(level)) bargeIn();
     }
   }, [voice.levels, voice.isListening]);
 

@@ -10,6 +10,11 @@ export interface FlowChromeHooks {
   /** Opens a URL in Google Chrome (the user's browser, not the default one); no URL just opens Chrome. */
   openInChrome: (url?: string) => Promise<void>;
   onStatus?: (status: FlowChromeStatus) => void;
+  /**
+   * Dev builds before the Store listing: shows the built extension folder so
+   * it can be loaded unpacked. Resolves false when there's none.
+   */
+  showUnpackedExtension?: () => Promise<boolean>;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -104,10 +109,17 @@ export class FlowChromeService {
         await this.hooks.openInChrome(pairPageUrl(pairing.extensionId, pairing.code));
       } else if (pairing.installUrl) {
         await this.hooks.openInChrome(pairing.installUrl);
+      } else if (await this.hooks.showUnpackedExtension?.()) {
+        // Loading it unpacked fires the same "installed" link as the Store.
+        return {
+          status: "failed",
+          error:
+            "Flow in Chrome isn't in the Chrome Web Store yet. In Chrome, open chrome://extensions, turn on Developer mode, press Load unpacked and pick the folder that just opened. It connects by itself.",
+        };
       } else {
         return {
           status: "failed",
-          error: "Flow in Chrome isn't in the Chrome Web Store yet. Load the extension, then try again.",
+          error: "Flow in Chrome isn't in the Chrome Web Store yet.",
         };
       }
       const paired = await this.waitFor((status) => status.connected, CONNECT_TIMEOUT_MS);

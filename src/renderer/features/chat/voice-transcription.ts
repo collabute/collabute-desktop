@@ -1,3 +1,5 @@
+import type { AppLanguage } from "@shared/i18n/languages";
+import { normalizeVoiceLanguage, resolveVoiceLanguage } from "@shared/types";
 export const VOICE_TRANSCRIPTION_SAMPLE_RATE = 24_000;
 export const VOICE_TRANSCRIPTION_TOKEN_PATH = "/api/ai/voice-token";
 
@@ -77,4 +79,17 @@ export function transcriptionLanguageOptions(language: string): {
   azure: { language: string };
 } {
   return { azure: { language } };
+}
+
+/**
+ * The language to tell the speech model to expect: the user's voice
+ * language from Settings, or the app's language when it follows the app.
+ */
+export async function speechLanguage(appLanguage: AppLanguage): Promise<AppLanguage> {
+  try {
+    const preferences = await window.collabute.ui.getPreferences();
+    return resolveVoiceLanguage(normalizeVoiceLanguage(preferences.voiceLanguage), appLanguage);
+  } catch {
+    return appLanguage;
+  }
 }

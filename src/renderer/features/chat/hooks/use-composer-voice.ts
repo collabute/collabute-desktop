@@ -5,6 +5,7 @@ import {
   isRecoverableStreamError,
   joinTranscript,
   prefetchVoiceTranscriptionSdk,
+  speechLanguage,
   transcriptionLanguageOptions,
   VOICE_TRANSCRIPTION_SAMPLE_RATE,
   type VoiceTranscriptionTokenResponse,
@@ -420,6 +421,7 @@ export function useComposerVoice() {
     // them. Audio buffers in the stream until transcription connects, so
     // nothing said in the first second is lost.
     const setupPromise = fetchTranscriptionToken(abortController.signal);
+    const languagePromise = speechLanguage(getAppLanguage());
     const sdkPromise = Promise.all([import("@ai-sdk/gateway"), import("ai")]);
     setupPromise.catch(() => {});
     sdkPromise.catch(() => {});
@@ -509,7 +511,7 @@ export function useComposerVoice() {
                   type: "audio/pcm",
                   rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
                 },
-                providerOptions: transcriptionLanguageOptions(getAppLanguage()),
+                providerOptions: transcriptionLanguageOptions(await languagePromise),
                 abortSignal: abortController.signal,
               });
 

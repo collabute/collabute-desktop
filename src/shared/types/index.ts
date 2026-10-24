@@ -1,7 +1,7 @@
 import type { DictationShortcut } from "../dictation-shortcut";
 import type { DictationHistoryEntry } from "../dictation-history";
 import type { DictationAllowance } from "../dictation-allowance";
-import type { AppLanguage } from "../i18n/languages";
+import { isAppLanguage, type AppLanguage } from "../i18n/languages";
 
 export type { DictationShortcut, DictationHistoryEntry, DictationAllowance };
 
@@ -2394,6 +2394,21 @@ export function normalizeVoiceRepliesMode(value: unknown): VoiceRepliesMode {
   return value === "headphones" || value === "off" ? value : "always";
 }
 
+/**
+ * The language the user talks to Flow (and dictates) in: "app" follows the
+ * interface language. Separate because the speech model takes one language:
+ * told to expect English, it writes Persian speech out in Latin letters.
+ */
+export type VoiceLanguage = "app" | AppLanguage;
+
+export function normalizeVoiceLanguage(value: unknown): VoiceLanguage {
+  return isAppLanguage(value) ? value : "app";
+}
+
+export function resolveVoiceLanguage(voice: VoiceLanguage, app: AppLanguage): AppLanguage {
+  return voice === "app" ? app : voice;
+}
+
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   autoStartRecordingEnabled: boolean;
@@ -2410,6 +2425,8 @@ export interface UiPreferences {
   language: AppLanguage;
   /** When the voice agent speaks its replies. */
   voiceReplies: VoiceRepliesMode;
+  /** The language the user speaks to Flow and dictates in. */
+  voiceLanguage: VoiceLanguage;
 }
 
 // Folder/Collection Types
