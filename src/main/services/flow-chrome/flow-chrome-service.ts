@@ -6,9 +6,9 @@ import {
 
 export interface FlowChromeHooks {
   /** Authenticated API call; resolves the parsed JSON body or throws. */
-  request: (method: "GET" | "POST", path: string) => Promise<unknown>;
-  /** Opens a URL in Google Chrome (the user's browser, not the default one); no URL just opens Chrome. */
-  openInChrome: (url?: string) => Promise<void>;
+  request: (method: "GET" | "POST", path: string, body?: unknown) => Promise<unknown>;
+  /** Opens a URL in the user's browser; no URL just brings the browser up. */
+  openInBrowser: (url?: string) => Promise<void>;
   onStatus?: (status: FlowChromeStatus) => void;
   /**
    * Dev builds before the Store listing: shows the built extension folder so
@@ -41,7 +41,8 @@ interface Pairing {
  *   a fresh code. One click: "Let Flow work on websites".
  * - Not installed: open its Chrome Web Store page. After "Add to Chrome", the
  *   extension opens `collabute://flow-chrome/installed?ext=<id>`; the desktop
- *   answers by opening its pair page with the code (installedFrom).
+ *   makes the pairing code for the nonce in that link, and the extension's
+ *   own page collects it (installedFrom). Works in any Chromium browser.
  *
  * Done once the API reports it connected.
  */
@@ -71,13 +72,17 @@ export class FlowChromeService {
   }
 
   /**
-   * The extension was just installed and asked to be paired. Works with or
-   * without a Connect Chrome running (the user may have installed it from the
-   * Store on their own).
+   * The extension asked to be paired (just installed, or Connect in its
+   * toolbar button). With a nonce its own page collects the code; without
+   * (older builds) the desktop opens its pair page in the default browser.
    */
-  async installedFrom(extensionId: string): Promise<void> {
-    const pairing = this.pairing ?? (await this.createPairing());
-    await this.hooks.openInChrome(pairPageUrl(extensionId, pairing.code));
+  async installedFrom(extensionId: string, nonce: string | null): Promise<void> {
+    if (nonce) {
+      await this.createPairing(nonce);
+    } else {
+      const pairing = this.pairing ?? (await this.createPairing());
+      await this.hooks.openInBrowser(pairPageUrl(extensionId, pairing.code));
+    }
     // Installed from the Store on its own: track the pairing like a connect.
     this.connecting ??= this.waitFor((status) => status.connected, CONNECT_TIMEOUT_MS)
       .then((paired): FlowChromeConnectResult =>
@@ -98,7 +103,7 @@ export class FlowChromeService {
       if (before.connected) {
         // Paired, but Chrome is closed (or the extension is asleep): opening
         // Chrome brings it back without pairing again.
-        await this.hooks.openInChrome();
+        await this.hooks.openInBrowser();
         const back = await this.waitFor((status) => status.online, RELAUNCH_WAIT_MS);
         if (back) return { status: "connected" };
       }
@@ -106,9 +111,9 @@ export class FlowChromeService {
       const pairing = await this.createPairing();
       if (before.connected && pairing.extensionId) {
         // Installed and paired before: just pair again.
-        await this.hooks.openInChrome(pairPageUrl(pairing.extensionId, pairing.code));
+        await this.hooks.openInBrowser(pairPageUrl(pairing.extensionId, pairing.code));
       } else if (pairing.installUrl) {
-        await this.hooks.openInChrome(pairing.installUrl);
+        await this.hooks.openInBrowser(pairing.installUrl);
       } else if (await this.hooks.showUnpackedExtension?.()) {
         // Loading it unpacked fires the same "installed" link as the Store.
         return {
@@ -132,8 +137,12 @@ export class FlowChromeService {
     }
   }
 
-  private async createPairing(): Promise<Pairing> {
-    const body = (await this.hooks.request("POST", PAIRING_PATH)) as Record<string, unknown>;
+  private async createPairing(nonce?: string): Promise<Pairing> {
+    const body = (await this.hooks.request(
+      "POST",
+      PAIRING_PATH,
+      nonce ? { nonce } : undefined
+    )) as Record<string, unknown>;
     if (typeof body?.code !== "string") throw new Error("No pairing code");
     this.pairing = {
       code: body.code,

@@ -52,7 +52,7 @@ import { SystemDictationController } from "./services/dictation/system-dictation
 import { AgentJobsService } from "./services/voice/agent-jobs-service";
 import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
 import { FlowChromeService } from "./services/flow-chrome/flow-chrome-service";
-import { openInChrome } from "./services/flow-chrome/open-in-chrome";
+import { openInBrowser } from "./services/flow-chrome/open-in-browser";
 import { parseFlowChromeInstalledLink } from "../shared/flow-chrome";
 import { openStreamWindow } from "./services/cloud-browser/stream-window";
 import { playSoftChime } from "./services/voice/chime";
@@ -367,8 +367,8 @@ class CollabuteApp {
     ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_CONNECT, () => this.cloudBrowser.connect());
     ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_FORGET, () => this.cloudBrowser.forget());
     this.flowChrome = new FlowChromeService({
-      request: (method, path) => this.requestApi(method, path),
-      openInChrome,
+      request: (method, path, body) => this.requestApi(method, path, body),
+      openInBrowser,
       showUnpackedExtension: async () => {
         if (app.isPackaged) return false;
         const dir =
@@ -2842,9 +2842,11 @@ class CollabuteApp {
       // Flow in Chrome was just installed and asks to be paired.
       const flowChromeExtension = parseFlowChromeInstalledLink(parsed);
       if (flowChromeExtension) {
-        void this.flowChrome.installedFrom(flowChromeExtension).catch((error) => {
-          console.warn("[FlowChrome] pairing after install failed", error);
-        });
+        void this.flowChrome
+          .installedFrom(flowChromeExtension.extensionId, flowChromeExtension.nonce)
+          .catch((error) => {
+            console.warn("[FlowChrome] pairing after install failed", error);
+          });
         return;
       }
 
@@ -3732,14 +3734,20 @@ class CollabuteApp {
   /** Authenticated JSON call to the API for main-process features. */
   private async requestApi(
     method: "GET" | "POST" | "DELETE",
-    path: string
+    path: string,
+    body?: unknown
   ): Promise<unknown> {
     const token = await this.authService.getFreshAccessToken();
     if (!token) throw new Error("Not signed in");
     const base = this.storageService.getResolvedApiUrl().replace(/\/$/, "");
     const response = await net.fetch(`${base}${path}`, {
       method,
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (!response.ok) throw new Error(`${method} ${path} failed (${response.status})`);
     return response.json();

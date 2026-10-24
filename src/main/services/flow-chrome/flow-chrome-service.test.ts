@@ -9,8 +9,8 @@ function setup(options: { companion: Companion[]; online: boolean[]; pairing?: R
   let companionIndex = 0;
   let onlineIndex = 0;
   const hooks: FlowChromeHooks = {
-    request: async (method, path) => {
-      calls.push(`${method} ${path}`);
+    request: async (method, path, body) => {
+      calls.push(`${method} ${path}${body ? ` ${JSON.stringify(body)}` : ""}`);
       if (path === "/api/browser-companion") {
         const value = options.companion[Math.min(companionIndex, options.companion.length - 1)];
         companionIndex += 1;
@@ -23,7 +23,7 @@ function setup(options: { companion: Companion[]; online: boolean[]; pairing?: R
       }
       return options.pairing ?? { code: "CODE", installUrl: "https://chromewebstore.google.com/detail/flow/x", extensionId: null };
     },
-    openInChrome: async (url) => {
+    openInBrowser: async (url) => {
       opened.push(url);
     },
     sleep: async () => undefined,
@@ -55,7 +55,7 @@ describe("FlowChromeService.connect", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(opened[0]).toBe("https://chromewebstore.google.com/detail/flow/x");
 
-    await service.installedFrom("abcdefghijklmnopabcdefghijklmnop");
+    await service.installedFrom("abcdefghijklmnopabcdefghijklmnop", null);
     expect(opened[1]).toBe("chrome-extension://abcdefghijklmnopabcdefghijklmnop/pair.html?code=CODE");
     expect(await result).toEqual({ status: "connected" });
   });
@@ -68,5 +68,15 @@ describe("FlowChromeService.connect", () => {
     });
     const result = await service.connect();
     expect(result.status).toBe("failed");
+  });
+
+  it("pairs any Chromium browser by nonce, without opening a page", async () => {
+    const { service, opened, calls } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      online: [false],
+    });
+    await service.installedFrom("abcdefghijklmnopabcdefghijklmnop", "N".repeat(43));
+    expect(opened).toEqual([]);
+    expect(calls).toContain(`POST /api/browser-companion/agent/pairings {"nonce":"${"N".repeat(43)}"}`);
   });
 });
