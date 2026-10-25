@@ -1,0 +1,211 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { LocalAgentsService } from "./local-agents-service";
+import type {
+  ApprovalRequest,
+  LocalAgentId,
+  LocalAgentStatus,
+  RunEvent,
+  RunResult,
+} from "./types";
+
+/**
+ * L0 end-to-end check: for each signed-in agent, run a real task in a
+ * throwaway git repo and prove start → stream → approval → Flow tool → result,
+ * then a second run that we interrupt. Used by `scripts/local-agents-l0.ts`
+ * and by the dev app (COLLABUTE_LOCAL_AGENTS_CHECK=1).
+ */
+
+export type ScenarioReport = {
+  name: "fix_test" | "interrupt";
+  passed: boolean;
+  status?: RunResult["status"];
+  durationMs: number;
+  approvals: string[];
+  flowToolCalls: string[];
+  steps: number;
+  summary?: string;
+  error?: string;
+  notes: string[];
+};
+
+export type AgentReport = {
+  status: LocalAgentStatus;
+  scenarios: ScenarioReport[];
+};
+
+const FIX_TASK =
+  "The test in test.js fails. Run `node test.js` to see the failure, fix the bug in math.js, " +
+  "run `node test.js` again to confirm it passes, then call the flow `notify` tool with a one-line summary.";
+
+const SLOW_TASK =
+  "Run these shell commands one at a time, each as its own command: `sleep 4 && echo one`, " +
+  "`sleep 4 && echo two`, `sleep 4 && echo three`, `sleep 4 && echo four`. Report each output.";
+
+function exec(file: string, args: string[], cwd: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { cwd }, (error) =>
+      error ? reject(error) : resolve()
+    );
+  });
+}
+
+async function makeRepo(): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "flow-l0-"));
+  await writeFile(
+    path.join(dir, "math.js"),
+    "exports.add = (a, b) => a - b;\n"
+  );
+  await writeFile(
+    path.join(dir, "test.js"),
+    'const assert = require("node:assert");\nconst { add } = require("./math");\nassert.strictEqual(add(2, 3), 5);\nconsole.log("ok");\n'
+  );
+  await exec("git", ["init", "-q"], dir);
+  await exec("git", ["add", "."], dir);
+  await exec(
+    "git",
+    [
+      "-c",
+      "user.name=Flow",
+      "-c",
+      "user.email=flow@collabute.ai",
+      "commit",
+      "-qm",
+      "init",
+    ],
+    dir
+  );
+  return dir;
+}
+
+async function runScenario(
+  service: LocalAgentsService,
+  id: LocalAgentId,
+  name: ScenarioReport["name"],
+  log: (line: string) => void
+): Promise<ScenarioReport> {
+  const cwd = await makeRepo();
+  const started = Date.now();
+  const report: ScenarioReport = {
+    name,
+    passed: false,
+    durationMs: 0,
+    approvals: [],
+    flowToolCalls: [],
+    steps: 0,
+    notes: [],
+  };
+  try {
+    const run = await service.start(id, {
+      task: name === "fix_test" ? FIX_TASK : SLOW_TASK,
+      cwd,
+      timeoutMs: 6 * 60_000,
+      tools: {
+        notify: (text) => {
+          report.flowToolCalls.push(`notify: ${text}`);
+          log(`  [${id}] flow.notify: ${text}`);
+        },
+        askUser: async (question, options) => {
+          report.flowToolCalls.push(`ask_user: ${question}`);
+          return options[0] ?? "Yes";
+        },
+      },
+      approve: async (request: ApprovalRequest) => {
+        report.approvals.push(`${request.kind}: ${request.title}`);
+        log(`  [${id}] approval → allow: ${request.title}`);
+        return "allow";
+      },
+    });
+    let interruptSent = false;
+    for await (const event of run.events as AsyncIterable<RunEvent>) {
+      if (event.type === "step" && event.status === "started") {
+        report.steps += 1;
+        log(`  [${id}] step: ${event.title}`);
+        if (
+          name === "interrupt" &&
+          event.kind === "command" &&
+          !interruptSent
+        ) {
+          interruptSent = true;
+          log(`  [${id}] interrupting`);
+          void run.interrupt();
+        }
+      } else if (event.type === "started") {
+        report.notes.push(
+          `session ${event.sessionId ?? "?"}${event.model ? `, model ${event.model}` : ""}${event.auth ? `, auth ${event.auth}` : ""}`
+        );
+      } else if (event.type === "warning") {
+        report.notes.push(`warning: ${event.text}`);
+      } else if (event.type === "usage") {
+        const bits = [
+          event.inputTokens !== undefined ? `${event.inputTokens} in` : "",
+          event.outputTokens !== undefined ? `${event.outputTokens} out` : "",
+          event.costUsd !== undefined ? `~$${event.costUsd.toFixed(4)}` : "",
+        ].filter(Boolean);
+        if (bits.length) report.notes.push(`usage ${bits.join(", ")}`);
+      }
+    }
+    const result = await run.done;
+    report.status = result.status;
+    report.summary = result.summary;
+    report.error = result.error;
+    if (name === "fix_test") {
+      const fixed = (
+        await readFile(path.join(cwd, "math.js"), "utf8")
+      ).includes("a + b");
+      if (!fixed) report.notes.push("math.js not fixed");
+      if (report.approvals.length === 0)
+        report.notes.push("no approval was requested");
+      if (report.flowToolCalls.length === 0)
+        report.notes.push("flow tool not called");
+      report.passed =
+        result.status === "completed" &&
+        fixed &&
+        report.flowToolCalls.length > 0;
+    } else {
+      report.passed =
+        interruptSent &&
+        result.status === "interrupted" &&
+        Date.now() - started < 60_000;
+      if (!interruptSent)
+        report.notes.push("never saw a command step to interrupt");
+    }
+  } catch (error) {
+    report.error = (error as Error).message;
+  } finally {
+    report.durationMs = Date.now() - started;
+    await rm(cwd, { recursive: true, force: true }).catch(() => undefined);
+  }
+  return report;
+}
+
+export async function runL0Check(
+  service: LocalAgentsService,
+  options: { agents?: LocalAgentId[]; log?: (line: string) => void } = {}
+): Promise<AgentReport[]> {
+  const log = options.log ?? ((line: string) => console.log(line));
+  const statuses = await service.detectAll();
+  const reports: AgentReport[] = [];
+  for (const status of statuses) {
+    if (options.agents && !options.agents.includes(status.id)) continue;
+    log(
+      `${status.id}: ${status.installed ? `installed ${status.version ?? "?"} at ${status.path}` : "not installed"}; ` +
+        `signed in: ${status.signedIn}${status.account ? ` (${status.account})` : ""}${status.error ? `; ${status.error}` : ""}`
+    );
+    const report: AgentReport = { status, scenarios: [] };
+    reports.push(report);
+    if (!status.installed || status.signedIn === false) continue;
+    for (const name of ["fix_test", "interrupt"] as const) {
+      log(`${status.id} › ${name}`);
+      const scenario = await runScenario(service, status.id, name, log);
+      log(
+        `${status.id} › ${name}: ${scenario.passed ? "PASS" : "FAIL"} (${scenario.status ?? "error"}, ${Math.round(scenario.durationMs / 1000)}s)` +
+          `${scenario.error ? ` — ${scenario.error}` : ""}${scenario.notes.length ? ` [${scenario.notes.join("; ")}]` : ""}`
+      );
+      report.scenarios.push(scenario);
+    }
+  }
+  return reports;
+}

@@ -11,6 +11,7 @@ import {
   Menu,
   Notification,
   powerMonitor,
+  powerSaveBlocker,
   ipcMain,
 } from "electron";
 import { pathToFileURL } from "node:url";
@@ -50,6 +51,8 @@ import {
 } from "./services/dictation/dictation-quota-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { AgentJobsService } from "./services/voice/agent-jobs-service";
+import { LocalAgentsService } from "./services/local-agents/local-agents-service";
+import { runL0Check } from "./services/local-agents/l0-check";
 import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
 import { FlowChromeService } from "./services/flow-chrome/flow-chrome-service";
 import { openInBrowser } from "./services/flow-chrome/open-in-browser";
@@ -219,6 +222,11 @@ class CollabuteApp {
   private speechInputService: SpeechInputService;
   private systemDictation: SystemDictationController;
   private agentJobs!: AgentJobsService;
+  /** Codex, Claude and Grok on this Mac, driven for Flow. Keeps the Mac awake while one runs. */
+  private readonly localAgents = new LocalAgentsService({
+    start: () => powerSaveBlocker.start("prevent-app-suspension"),
+    stop: (id) => powerSaveBlocker.stop(id),
+  });
   private cloudBrowser!: CloudBrowserService;
   private flowChrome!: FlowChromeService;
   private screenLocked = false;
@@ -330,7 +338,10 @@ class CollabuteApp {
       connectChrome: () => this.flowChrome.connect(),
       voiceReplies: () => this.uiPreferences.voiceReplies,
       voiceLanguage: () =>
-        resolveVoiceLanguage(this.uiPreferences.voiceLanguage, this.uiPreferences.language),
+        resolveVoiceLanguage(
+          this.uiPreferences.voiceLanguage,
+          this.uiPreferences.language
+        ),
       headphonesConnected: () => this.headphonesConnected,
     });
     this.agentJobs = new AgentJobsService({
@@ -358,14 +369,23 @@ class CollabuteApp {
       onStatus: (status) => {
         for (const window of BrowserWindow.getAllWindows()) {
           if (!window.isDestroyed()) {
-            window.webContents.send(IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED, status);
+            window.webContents.send(
+              IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED,
+              status
+            );
           }
         }
       },
     });
-    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_STATUS, () => this.cloudBrowser.status());
-    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_CONNECT, () => this.cloudBrowser.connect());
-    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_FORGET, () => this.cloudBrowser.forget());
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_STATUS, () =>
+      this.cloudBrowser.status()
+    );
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_CONNECT, () =>
+      this.cloudBrowser.connect()
+    );
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_FORGET, () =>
+      this.cloudBrowser.forget()
+    );
     this.flowChrome = new FlowChromeService({
       request: (method, path, body) => this.requestApi(method, path, body),
       openInBrowser,
@@ -373,7 +393,12 @@ class CollabuteApp {
         if (app.isPackaged) return false;
         const dir =
           process.env.COLLABUTE_FLOW_CHROME_DIR ??
-          path.join(os.homedir(), "Documents", "collabute-browser-companion", "dist");
+          path.join(
+            os.homedir(),
+            "Documents",
+            "collabute-browser-companion",
+            "dist"
+          );
         if (!fs.existsSync(path.join(dir, "manifest.json"))) return false;
         shell.showItemInFolder(path.join(dir, "manifest.json"));
         return true;
@@ -381,13 +406,20 @@ class CollabuteApp {
       onStatus: (status) => {
         for (const window of BrowserWindow.getAllWindows()) {
           if (!window.isDestroyed()) {
-            window.webContents.send(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, status);
+            window.webContents.send(
+              IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED,
+              status
+            );
           }
         }
       },
     });
-    ipcMain.handle(IPC_CHANNELS.FLOW_CHROME_STATUS, () => this.flowChrome.status());
-    ipcMain.handle(IPC_CHANNELS.FLOW_CHROME_CONNECT, () => this.flowChrome.connect());
+    ipcMain.handle(IPC_CHANNELS.FLOW_CHROME_STATUS, () =>
+      this.flowChrome.status()
+    );
+    ipcMain.handle(IPC_CHANNELS.FLOW_CHROME_CONNECT, () =>
+      this.flowChrome.connect()
+    );
     notchService.onAudioRoute((headphones) => {
       this.headphonesConnected = headphones;
     });
@@ -2843,7 +2875,10 @@ class CollabuteApp {
       const flowChromeExtension = parseFlowChromeInstalledLink(parsed);
       if (flowChromeExtension) {
         void this.flowChrome
-          .installedFrom(flowChromeExtension.extensionId, flowChromeExtension.nonce)
+          .installedFrom(
+            flowChromeExtension.extensionId,
+            flowChromeExtension.nonce
+          )
           .catch((error) => {
             console.warn("[FlowChrome] pairing after install failed", error);
           });
@@ -3186,6 +3221,7 @@ class CollabuteApp {
   private async onReady(): Promise<void> {
     console.log("[Collabute] onReady: entered");
     this.setupLogging();
+    this.maybeRunLocalAgentsCheck();
 
     // Initialize PostHog logger for OpenTelemetry logs
     posthogLogger.initialize();
@@ -3749,7 +3785,8 @@ class CollabuteApp {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    if (!response.ok) throw new Error(`${method} ${path} failed (${response.status})`);
+    if (!response.ok)
+      throw new Error(`${method} ${path} failed (${response.status})`);
     return response.json();
   }
 
@@ -3759,7 +3796,11 @@ class CollabuteApp {
     this.emitTrayNavigation({ type: "open-home-chat", sessionId });
   }
 
-  private pushJobNotification(title: string, body: string, conversationId: string): void {
+  private pushJobNotification(
+    title: string,
+    body: string,
+    conversationId: string
+  ): void {
     try {
       const notification = new Notification({ title, body });
       notification.on("click", () => this.openHomeChat(conversationId));
@@ -4076,6 +4117,44 @@ class CollabuteApp {
     }
   }
 
+  /**
+   * L0 check (COLLABUTE_LOCAL_AGENTS_CHECK=1, optionally
+   * COLLABUTE_LOCAL_AGENTS_CHECK_AGENTS=codex,claude): runs a real task on each
+   * signed-in agent CLI from inside the app and writes
+   * <logs>/local-agents-l0.json. See src/main/services/local-agents/l0-check.ts.
+   */
+  private maybeRunLocalAgentsCheck(): void {
+    if (process.env.COLLABUTE_LOCAL_AGENTS_CHECK !== "1") return;
+    const agents = process.env.COLLABUTE_LOCAL_AGENTS_CHECK_AGENTS?.split(",")
+      .map((id) => id.trim())
+      .filter(
+        (id): id is "codex" | "claude" | "grok" =>
+          id === "codex" || id === "claude" || id === "grok"
+      );
+    void (async () => {
+      const log = (line: string) => console.log(`[LocalAgents] ${line}`);
+      log(`check starting (PATH from login shell; packaged=${app.isPackaged})`);
+      try {
+        const reports = await runL0Check(this.localAgents, {
+          ...(agents?.length ? { agents } : {}),
+          log,
+        });
+        const out = path.join(app.getPath("logs"), "local-agents-l0.json");
+        fs.writeFileSync(
+          out,
+          JSON.stringify(
+            { packaged: app.isPackaged, at: new Date().toISOString(), reports },
+            null,
+            2
+          )
+        );
+        log(`check done: ${out}`);
+      } catch (error) {
+        log(`check failed: ${(error as Error).message}`);
+      }
+    })();
+  }
+
   private onBeforeQuit(event?: Electron.Event): void {
     // A token refresh that is in flight has already rotated the refresh token
     // at WorkOS. Exiting before the response is written to disk leaves a spent
@@ -4099,6 +4178,7 @@ class CollabuteApp {
 
     // Mark that we're quitting - this allows window close to proceed on macOS
     this.isQuitting = true;
+    void this.localAgents.interruptAll();
     this.hideMeetingPromptOverlay();
     this.clearDetectedMeetingWatch();
     if (this.recordingPillWindow && !this.recordingPillWindow.isDestroyed()) {

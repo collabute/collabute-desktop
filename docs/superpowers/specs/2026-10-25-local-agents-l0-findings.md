@@ -1,0 +1,129 @@
+# Local agents L0: findings
+
+2026-10-25. The design and phases are in `2026-10-25-local-agents-design.md`.
+
+The code lives in `src/main/services/local-agents/`. Each adapter implements
+`LocalAgent` (`types.ts`). `LocalAgentsService` caps the app at two runs at a
+time and keeps the Mac awake while one is running.
+
+## How to run the check
+
+- **Outside Electron:** `bun scripts/local-agents-l0.ts [codex|claude|grok ...]`.
+  The report is written to `/tmp/flow-l0-report.json`.
+- **Inside the app:** start it with `COLLABUTE_LOCAL_AGENTS_CHECK=1`. Add
+  `COLLABUTE_LOCAL_AGENTS_CHECK_AGENTS=claude,grok` to limit which agents run.
+  The report is written to `~/Library/Logs/<product>/local-agents-l0.json`.
+- **Scenarios:**
+  1. `fix_test`: a throwaway git repo with a failing test. The agent has to
+     run the test, fix `math.js`, re-run the test, and call Flow's `notify`.
+  2. `interrupt`: a run of slow commands that we interrupt at the first
+     command step.
+- **Unit tests:** `bun test src/main/services/local-agents/`. These cover the
+  JSON-RPC peer, the run channel, environment scrubbing, the Flow tools
+  endpoint (token required), Grok's helpers and the service limits. They also
+  include a fake `codex app-server` that speaks the generated v2 shapes, so the
+  whole Codex adapter is tested without a login.
+
+## Results
+
+| | Codex 0.163.0 | Claude 2.1.310 (Agent SDK 0.3.310) | Grok Build 1.0.70 |
+|---|---|---|---|
+| Detect (installed, version, signed in) | ✅ via app-server `account/read` | ✅ via `claude auth status` | ✅ via `grok models` |
+| fix_test, bun | ⏳ the user isn't signed in to Codex yet | ✅ 15s | ✅ 14–16s |
+| interrupt, bun | ⏳ | ✅ 4s | ✅ 8s |
+| fix_test and interrupt, dev Electron app | ⏳ | ✅ 11s / 4s | ✅ 14s / 9s |
+| Signed packaged app (Developer ID, hardened runtime), launched through LaunchServices | ⏳ | ✅ 16s / 4s | ✅ 15s / 8s |
+| Fake app-server (protocol, approval, MCP over HTTP with token, interrupt, signed out) | ✅ 5 tests | n/a | n/a |
+| Real CLI accepts our Flow-tools config and token | ✅ connected with `Bearer <token>` from the env var | ✅ in-process SDK server | ✅ ACP `mcpServers` http |
+
+### Codex (`codex app-server`, stdio JSON-RPC)
+
+- **Protocol bindings.** Generated with `codex app-server generate-ts`.
+  - Approvals arrive as server requests: `item/commandExecution/requestApproval`
+    and `item/fileChange/requestApproval`. We answer `accept`, `acceptForSession`
+    or `decline`. Legacy `execCommandApproval` and `applyPatchApproval` are
+    handled too.
+  - Steering uses `turn/steer`, which needs `expectedTurnId`.
+  - Interrupting uses `turn/interrupt`. `turn/completed` then arrives with
+    `status: "interrupted"`.
+- **Flow tools.** We pass them through `-c mcp_servers.flow.url=...` plus
+  `bearer_token_env_var`, so the token never appears in the process arguments.
+  `tool_timeout_sec=900` covers `ask_user`, which waits on a person.
+  Codex reports the server's state in `mcpServer/startupStatus/updated`.
+  If our server fails, the adapter emits a `warning` event.
+- **The user's own MCP servers load into the run too** (aws-mcp, graphify,
+  workos). That matches how Codex behaves in their terminal.
+- **Defaults.** Sandbox `workspace-write`, approval policy `untrusted`, and
+  `developerInstructions` carrying Flow's rules.
+- **Sign-in.** `thread/start` succeeds even when signed out, so the adapter
+  checks `account/read` first and fails with "Codex is signed out".
+  `CodexAgent.signIn(openUrl)` drives `account/login/start` with
+  `{type: "chatgpt"}`. That returns an `authUrl` and finishes on
+  `account/login/completed`; this is what the Settings "Sign in" button will call.
+- **Pending:** a live run, which needs the user to run `codex login`.
+
+### Claude (Agent SDK `query()` with the user's `claude` binary)
+
+- **It runs on the subscription.** We set `pathToClaudeCodeExecutable` to the
+  user's install and leave every provider key out of the env. The init message
+  then reports `apiKeySource: "none"` and the run uses the claude.ai login.
+  `total_cost_usd` is the SDK's estimate (about $0.13–0.21 per run here),
+  not a charge to us.
+- **Approvals.**
+  - Everything goes through `canUseTool`. Read-only tools and Flow's own tools
+    are allowed inside the callback, not through `allowedTools`. Bare
+    `allowedTools` entries skip the callback, and the SDK warns
+    `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED` about it.
+  - "Allow for this run" is offered for edits but not for Bash.
+- **Settings.** `settingSources` is `["user", "project", "local"]`, so the
+  user's own settings and the project's CLAUDE.md apply, as in their terminal.
+  We still set `permissionMode: "default"` explicitly.
+- **Flow tools** use the in-process `createSdkMcpServer` and show up as
+  `mcp__flow__notify` and `mcp__flow__ask_user`.
+- **Steering** uses streaming input: each steer queues another user turn, and
+  the run ends after the last result.
+- **The ESM-only SDK works in our CJS main bundle.** The Vite SSR build bundles
+  it, and the `createRequire(import.meta.url)` it uses survives.
+- **Model and branding.** The model was the user's default (claude-opus-5-5).
+  The UI must say "Claude" or "Claude Agent", never "Claude Code".
+
+### Grok Build (`grok agent stdio`, ACP via `@agentclientprotocol/sdk` 2.0.2)
+
+- **Calls.** `initialize`, then `session/new` with an http `mcpServers` entry
+  (Grok advertises `mcpCapabilities.http`), then `session/prompt`. Updates
+  arrive as `session/update`, and `session/cancel` interrupts.
+- **ACP has no system prompt.** Flow's instructions lead the first prompt.
+- **Steering is queued** for the next turn, because ACP can't add input to a
+  running turn.
+- **Permissions.** We never pick `allow_always`, since Grok may save that to
+  the user's config. "Allow for this run" is tracked on our side per tool kind.
+  Flow's own tools (`flow__*`) are auto-allowed.
+- **Quirks fixed:**
+  - Grok writes replies to its own internal requests (`skills-reload`,
+    `workflows-reload`) to stdout. We drop responses with string ids before the
+    ACP client sees them, which stops the "unknown request" log noise.
+  - Tool calls carry names such as `run_terminal_command` and `search_replace`,
+    often without `kind`. `stepKindOf` maps them.
+- **Usage:** Grok reports no token usage.
+
+## Packaged app
+
+The app was built with `bun run package` using the DEV environment, signed with
+the Developer ID and hardened runtime and the release entitlements (not
+notarized), and launched with `open -n … --env COLLABUTE_LOCAL_AGENTS_CHECK=1`.
+Through LaunchServices the app gets launchd's bare PATH, so finding the
+binaries depends on the login-shell PATH lookup in `binaries.ts`.
+
+Result: all four checks pass for Claude and Grok (`packaged: true`). The
+CLIs were found through the login-shell PATH, Claude still reported
+`apiKeySource: "none"` (subscription), and no keychain prompt blocked the
+runs. Each CLI reads its own credentials, so our app never touches them.
+
+## Decisions carried into L1
+
+- One CLI process per run, stopped when the run ends. There are no
+  long-lived daemons yet.
+- Our keys never reach the agents: their environment is an allowlist
+  (`agentEnv`). Our own processes and secrets stay with us.
+- Codex: the minimum supported version is 0.163.0. Re-run `generate-ts` and
+  the L0 check before raising it.
