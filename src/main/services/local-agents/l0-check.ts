@@ -7,7 +7,6 @@ import type {
   ApprovalRequest,
   LocalAgentId,
   LocalAgentStatus,
-  RunEvent,
   RunResult,
 } from "./types";
 
@@ -19,7 +18,7 @@ import type {
  */
 
 export type ScenarioReport = {
-  name: "fix_test" | "interrupt";
+  name: "fix_test" | "interrupt" | "steer";
   passed: boolean;
   status?: RunResult["status"];
   durationMs: number;
@@ -39,6 +38,17 @@ export type AgentReport = {
 const FIX_TASK =
   "The test in test.js fails. Run `node test.js` to see the failure, fix the bug in math.js, " +
   "run `node test.js` again to confirm it passes, then call the flow `notify` tool with a one-line summary.";
+
+const STEER_TASK =
+  "Run `sleep 3 && echo one` as a shell command and report the output.";
+const STEER_TEXT =
+  "Also run `echo steered-ok` as its own shell command and report that output too.";
+
+const TASKS: Record<ScenarioReport["name"], string> = {
+  fix_test: "",
+  interrupt: "",
+  steer: STEER_TASK,
+};
 
 const SLOW_TASK =
   "Run these shell commands one at a time, each as its own command: `sleep 4 && echo one`, " +
@@ -99,7 +109,12 @@ async function runScenario(
   };
   try {
     const run = await service.start(id, {
-      task: name === "fix_test" ? FIX_TASK : SLOW_TASK,
+      task:
+        name === "fix_test"
+          ? FIX_TASK
+          : name === "interrupt"
+            ? SLOW_TASK
+            : TASKS[name],
       cwd,
       timeoutMs: 6 * 60_000,
       tools: {
@@ -119,16 +134,30 @@ async function runScenario(
       },
     });
     let interruptSent = false;
-    for await (const event of run.events as AsyncIterable<RunEvent>) {
+    let interruptedAt = 0;
+    let steered = false;
+    let sawSteeredStep = false;
+    for await (const event of run.stream()) {
       if (event.type === "step" && event.status === "started") {
         report.steps += 1;
         log(`  [${id}] step: ${event.title}`);
+        if (/steered-ok/.test(event.title)) sawSteeredStep = true;
+        if (name === "steer" && !steered) {
+          steered = true;
+          log(`  [${id}] steering`);
+          void run
+            .steer(STEER_TEXT)
+            .catch((error: unknown) =>
+              report.notes.push(`steer failed: ${(error as Error).message}`)
+            );
+        }
         if (
           name === "interrupt" &&
           event.kind === "command" &&
           !interruptSent
         ) {
           interruptSent = true;
+          interruptedAt = Date.now();
           log(`  [${id}] interrupting`);
           void run.interrupt();
         }
@@ -164,11 +193,20 @@ async function runScenario(
         result.status === "completed" &&
         fixed &&
         report.flowToolCalls.length > 0;
-    } else {
+    } else if (name === "steer") {
+      const mentioned = /steered-ok/.test(result.summary ?? "");
+      if (!sawSteeredStep) report.notes.push("no step ran the steered command");
       report.passed =
-        interruptSent &&
-        result.status === "interrupted" &&
-        Date.now() - started < 60_000;
+        result.status === "completed" && (sawSteeredStep || mentioned);
+    } else {
+      // Time from our interrupt to the run actually stopping.
+      const stopMs = interruptedAt ? Date.now() - interruptedAt : 0;
+      if (interruptedAt)
+        report.notes.push(
+          `stopped ${Math.round(stopMs / 1000)}s after interrupt`
+        );
+      report.passed =
+        interruptSent && result.status === "interrupted" && stopMs < 30_000;
       if (!interruptSent)
         report.notes.push("never saw a command step to interrupt");
     }
@@ -197,7 +235,7 @@ export async function runL0Check(
     const report: AgentReport = { status, scenarios: [] };
     reports.push(report);
     if (!status.installed || status.signedIn === false) continue;
-    for (const name of ["fix_test", "interrupt"] as const) {
+    for (const name of ["fix_test", "interrupt", "steer"] as const) {
       log(`${status.id} › ${name}`);
       const scenario = await runScenario(service, status.id, name, log);
       log(
