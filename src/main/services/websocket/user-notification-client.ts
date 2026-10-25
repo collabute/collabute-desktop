@@ -21,6 +21,11 @@ import type {
 import { WS_EVENTS } from "../../../shared/types";
 import { parseAgentJob, type AgentJob } from "../../../shared/agent-jobs";
 import {
+  parseLocalAgentCommand,
+  LOCAL_AGENT_SOCKET_EVENTS,
+  type LocalAgentCommand,
+} from "../local-agents/socket-protocol";
+import {
   createBearerExtraHeaders,
   createSocketIoAuthCallback,
   isAuthConnectError,
@@ -42,6 +47,8 @@ type UserNotificationEvents = {
   // New inbox events
   inboxNotification: [InboxNotification];
   agentJobUpdated: [AgentJob];
+  /** Flow asked this Mac to start, steer or stop an agent run, or answered its question. */
+  localAgentCommand: [LocalAgentCommand];
   suggestionCreated: [SuggestionCreatedEvent];
   taskUpdated: [TaskUpdatedEvent];
   // Slack suggestion events
@@ -79,6 +86,8 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   private isDestroyed = false;
   private forcedAuthRefreshAttempted = false;
   private forceRefreshNextConnect = false;
+  /** The latest agents-on-this-Mac report; sent again on every (re)connect. */
+  private localAgentsPresence: unknown = null;
 
   async connect(config: UserNotificationConfig): Promise<void> {
     if (this.isDestroyed) {
@@ -337,6 +346,14 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       if (job) this.emit("agentJobUpdated", job);
     });
 
+    // Flow's runs on this Mac: start, steer, stop, and answers from other screens.
+    for (const event of Object.values(LOCAL_AGENT_SOCKET_EVENTS.SERVER)) {
+      this.socket.on(event, (payload: unknown) => {
+        const command = parseLocalAgentCommand(event, payload);
+        if (command) this.emit("localAgentCommand", command);
+      });
+    }
+
     // Handle suggestion created events
     this.socket.on(
       WS_EVENTS.SERVER.SUGGESTION_CREATED,
@@ -451,6 +468,21 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
     console.log(
       "[UserNotificationClient] Listening for user:",
       this.config.userId
+    );
+    this.sendLocalAgentsPresence();
+  }
+
+  /** Tells Flow which coding agents and projects this Mac has (now and on reconnect). */
+  reportLocalAgents(presence: unknown): void {
+    this.localAgentsPresence = presence;
+    this.sendLocalAgentsPresence();
+  }
+
+  private sendLocalAgentsPresence(): void {
+    if (!this.socket?.connected || this.localAgentsPresence === null) return;
+    this.socket.emit(
+      LOCAL_AGENT_SOCKET_EVENTS.CLIENT.PRESENCE,
+      this.localAgentsPresence
     );
   }
 
