@@ -19,22 +19,32 @@ export VITE_API_URL="$COLLABUTE_API_URL"
 export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
 export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
 
-# Flow Live experiment: FLOW_LIVE=1 bun run dev:develop. The voice agent
-# talks through a realtime model (AI Gateway key read from DEV SSM; it stays
-# in the main process).
-if [ "${FLOW_LIVE:-0}" = "1" ]; then
-  export COLLABUTE_FLOW_LIVE=1
+# Flow Live is on by default (FLOW_LIVE=0 bun run dev:develop turns it off).
+# The voice agent talks through a realtime model. The AI Gateway key comes
+# from the environment, then the login keychain, then DEV SSM (saved to the
+# keychain so later runs don't need `aws login`). It stays in the main process.
+KEYCHAIN_SERVICE="collabute-dev-ai-gateway"
+if [ "${FLOW_LIVE:-1}" = "1" ]; then
+  if [ -z "${AI_GATEWAY_API_KEY:-}" ]; then
+    AI_GATEWAY_API_KEY="$(security find-generic-password -s "$KEYCHAIN_SERVICE" -w 2>/dev/null || true)"
+  fi
   if [ -z "${AI_GATEWAY_API_KEY:-}" ]; then
     AI_GATEWAY_API_KEY="$(AWS_REGION=us-east-1 aws ssm get-parameter \
       --name /collabute/dev/gateway/AI_GATEWAY_API_KEY --with-decryption \
       --query Parameter.Value --output text 2>/dev/null || true)"
+    if [ -n "$AI_GATEWAY_API_KEY" ]; then
+      # Through stdin so the key never shows up in the process list.
+      printf 'add-generic-password -U -s %s -a %s -w %s\n' "$KEYCHAIN_SERVICE" "$USER" "$AI_GATEWAY_API_KEY" \
+        | security -i >/dev/null 2>&1 || true
+    fi
+  fi
+  if [ -n "${AI_GATEWAY_API_KEY:-}" ]; then
     export AI_GATEWAY_API_KEY
+    export COLLABUTE_FLOW_LIVE=1
+    echo "  Flow Live: ${COLLABUTE_FLOW_LIVE_MODEL:-spacexai/grok-voice-3.0}"
+  else
+    echo "  Flow Live: off (no AI Gateway key; run 'aws login' once, then restart)" >&2
   fi
-  if [ -z "$AI_GATEWAY_API_KEY" ]; then
-    echo "FLOW_LIVE=1 needs AI_GATEWAY_API_KEY (run 'aws login' first)" >&2
-    exit 1
-  fi
-  echo "  Flow Live: ${COLLABUTE_FLOW_LIVE_MODEL:-spacexai/grok-voice-3.0}"
 fi
 
 echo "Starting Collabute Desktop against develop environment"
