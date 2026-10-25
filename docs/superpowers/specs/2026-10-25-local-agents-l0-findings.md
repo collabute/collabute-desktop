@@ -234,3 +234,18 @@ runs. Each CLI reads its own credentials, so our app never touches them.
   - Hover to remove; a found project stays hidden.
   - "Look in Documents" turns on searching Documents and Desktop, and macOS asks for permission then. Dev builds always search there, and the button is hidden.
 - **Checked in the dev app through CDP:** the section renders with the real state: Claude and Grok signed in, Codex signed out. Toggling Grok and changing the preferred agent are saved to `local-agents-settings.json` and restored.
+
+## L6: computer mode
+
+- **Mac apps through Accessibility.** The notch helper answers `{"type":"ax"}` requests (`Accessibility.swift`):
+  - `apps`, and `open` (an app, or a URL in it, without activating it).
+  - `tree`: the front window as numbered elements.
+  - `describe`, `press` (AXPress), `set_value` (AXValue).
+  - `mouse` (for checks) and `trusted`.
+  - Nothing moves the cursor or types into the focused app. Password fields are never read or filled.
+- **Agent tools:** `mac_apps`, `mac_open`, `mac_read`, `mac_fill`, `mac_press`. A press whose label sends, pays, books or deletes waits for the user's OK. Agents are told never to use AppleScript or anything that moves the mouse.
+- **Computer-mode jobs.** Server `delegateToAgent` takes `mode: "computer"`. These jobs need no project: they run in `<userData>/agent-workspace` with the browser and Mac app tools.
+- **Found the hard way:**
+  - With the screen locked, macOS hides every window from Accessibility. `AXWindows` returns the application element, and hit-testing fails with -25200. System Events sees no windows either. The helper now answers `SCREEN_LOCKED` so agents can say so.
+  - My first test read, before the fix, walked the menu bar. Pressing "7" and "6" there hit Calculator menu items rather than keypad keys. Reads now start at a real window, skip the menu bar and never visit an element twice.
+- **Check:** `COLLABUTE_LOCAL_AGENTS_L6_CHECK=claude bun run dev:develop` runs five voice tasks (Calculator 128×47, a TextEdit note, the httpbin form in Safari, the open apps, Safari's page title), checks each by reading the app, and samples the cursor every 300ms.
