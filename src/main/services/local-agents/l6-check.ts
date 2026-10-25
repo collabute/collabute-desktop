@@ -46,6 +46,8 @@ export type L6CheckDeps = {
     args?: Record<string, unknown>
   ): Promise<Record<string, unknown>>;
   log(line: string): void;
+  /** Socket commands this Mac received, oldest first (for the locked-screen run). */
+  commands?(): Array<{ type: string; mode?: string }>;
 };
 
 type Task = {
@@ -137,8 +139,7 @@ export async function runL6Check(
   }
   const locked = await deps.ax("tree", { app: "Finder" });
   if (locked.code === "SCREEN_LOCKED") {
-    report.notes.push("The Mac is locked; unlock it and run again");
-    return report;
+    return runLocked(deps, label, report);
   }
 
   // The cursor, sampled all along: none of this may move it.
@@ -262,4 +263,90 @@ export async function runL6Check(
   }
   report.ok = !report.cursorMoved && report.tasks.every((task) => task.ok);
   return report;
+}
+
+/**
+ * With the screen locked no app can be used, but the whole path still can:
+ * a voice request becomes a computer-mode job, the run on this Mac calls the
+ * Mac tools, the helper answers SCREEN_LOCKED, and Flow says so. Passes when
+ * the job ran in computer mode and its end says the Mac is locked.
+ */
+async function runLocked(
+  deps: L6CheckDeps,
+  label: string,
+  report: L6Report
+): Promise<L6Report> {
+  report.notes.push(
+    "The Mac is locked: ran the locked-screen path; real-app tasks need it unlocked"
+  );
+  const started = Date.now();
+  const before = deps.commands?.().length ?? 0;
+  const entry: L6TaskReport = {
+    name: "locked_calculator",
+    said: `Get ${label} to work out 128 times 47 with the Calculator app on my Mac, pressing its buttons, and tell me the result.`,
+    approvals: [],
+    ok: false,
+    seconds: 0,
+    notes: [],
+  };
+  report.tasks.push(entry);
+  let finish: (job: AgentJob) => void = () => {};
+  const finished = new Promise<AgentJob>((resolve) => {
+    finish = resolve;
+  });
+  let jobId: string | null = null;
+  const stop = deps.onJob((job) => {
+    if (
+      !job.title.startsWith(`${label} ·`) ||
+      Date.parse(job.createdAt) < started
+    )
+      return;
+    if (jobId && job.id !== jobId) return;
+    jobId ??= job.id;
+    if (job.status === "needs_you" && job.approval) {
+      entry.approvals.push(job.approval.question);
+      void deps
+        .request(
+          "POST",
+          `/api/agent-jobs/${encodeURIComponent(job.id)}/approve`
+        )
+        .catch(() => undefined);
+    }
+    if (FINAL.has(job.status)) finish(job);
+  });
+  try {
+    for await (const event of deps.voiceTurn(entry.said)) {
+      if (event.type === "reply") {
+        entry.flowStart = event.spoken;
+        break;
+      }
+      if (event.type === "error")
+        entry.notes.push(`voice turn: ${event.error}`);
+    }
+    const job = await Promise.race([
+      finished,
+      sleep(5 * 60_000).then(() => null),
+    ]);
+    if (!job) {
+      entry.notes.push(jobId ? "timed out" : "no job was started");
+      return report;
+    }
+    entry.status = job.status;
+    entry.flowEnd = job.spokenSummary ?? undefined;
+    const start = (deps.commands?.() ?? [])
+      .slice(before)
+      .find((command) => command.type === "start");
+    const computer = start?.mode === "computer";
+    if (!computer) entry.notes.push("the job didn't start in computer mode");
+    const saidLocked = /lock/i.test(
+      `${entry.flowEnd ?? ""} ${job.error ?? ""}`
+    );
+    if (!saidLocked) entry.notes.push("Flow didn't say the Mac is locked");
+    entry.ok = computer && saidLocked;
+    report.ok = entry.ok;
+    return report;
+  } finally {
+    stop();
+    entry.seconds = Math.round((Date.now() - started) / 1000);
+  }
 }

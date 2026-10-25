@@ -4411,6 +4411,7 @@ class CollabuteApp {
             },
             request: (method, apiPath) => this.requestApi(method, apiPath),
             ax: (op, args) => notchService.ax(op, args),
+            commands: () => [...this.localAgentCommands],
             log,
           },
           agent
