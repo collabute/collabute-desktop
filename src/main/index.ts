@@ -57,6 +57,8 @@ import { createFlowBrowser } from "./services/local-agents/flow-browser";
 import { LocalAgentJobs } from "./services/local-agents/local-agent-jobs";
 import type { LocalAgentCommand } from "./services/local-agents/socket-protocol";
 import { LocalProjects } from "./services/local-agents/projects";
+import { runL3Check } from "./services/local-agents/l3-check";
+import { runVoiceTurn } from "./services/voice/voice-agent-client";
 import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
 import { FlowChromeService } from "./services/flow-chrome/flow-chrome-service";
 import { openInBrowser } from "./services/flow-chrome/open-in-browser";
@@ -662,7 +664,9 @@ class CollabuteApp {
     });
     this.userNotificationClient.on("connected", () => {
       void this.agentJobs.refresh();
-      void this.reportLocalAgents();
+      void this.reportLocalAgents().then(() =>
+        this.maybeRunLocalAgentsL3Check()
+      );
     });
     // Flow handed coding work to this Mac, or steers, stops or answers a run.
     this.userNotificationClient.on("localAgentCommand", (command) => {
@@ -4246,6 +4250,55 @@ class CollabuteApp {
           )
         );
         log(`check done: ${out}`);
+      } catch (error) {
+        log(`check failed: ${(error as Error).message}`);
+      }
+    })();
+  }
+
+  /**
+   * L3 check (COLLABUTE_LOCAL_AGENTS_L3_CHECK=claude or grok): a voice turn
+   * asks Flow to have that agent fix a failing test in a throwaway project,
+   * and the job is followed to its spoken end on DEV. Writes
+   * <logs>/local-agents-l3.json. See src/main/services/local-agents/l3-check.ts.
+   */
+  private l3CheckStarted = false;
+  private maybeRunLocalAgentsL3Check(): void {
+    const agent = process.env.COLLABUTE_LOCAL_AGENTS_L3_CHECK;
+    if (
+      this.l3CheckStarted ||
+      (agent !== "claude" && agent !== "grok" && agent !== "codex")
+    )
+      return;
+    this.l3CheckStarted = true;
+    const log = (line: string) => console.log(`[LocalAgents L3] ${line}`);
+    const voiceAuth = {
+      getApiUrl: () => this.storageService.getResolvedApiUrl(),
+      getAccessToken: () => this.authService.getFreshAccessToken(),
+    };
+    void (async () => {
+      try {
+        const report = await runL3Check(
+          {
+            projects: this.localProjects,
+            reportPresence: async () => {
+              await this.reportLocalAgents({ refresh: true });
+              await new Promise((resolve) => setTimeout(resolve, 1_500));
+            },
+            voiceTurn: (transcript) => runVoiceTurn(voiceAuth, { transcript }),
+            onJob: (listener) => {
+              this.userNotificationClient.on("agentJobUpdated", listener);
+              return () =>
+                this.userNotificationClient.off("agentJobUpdated", listener);
+            },
+            request: (method, apiPath) => this.requestApi(method, apiPath),
+            log,
+          },
+          agent
+        );
+        const out = path.join(app.getPath("logs"), "local-agents-l3.json");
+        fs.writeFileSync(out, JSON.stringify(report, null, 2));
+        log(`${report.ok ? "PASS" : "FAIL"} in ${report.seconds}s: ${out}`);
       } catch (error) {
         log(`check failed: ${(error as Error).message}`);
       }

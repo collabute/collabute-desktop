@@ -217,6 +217,16 @@ export class LocalProjects {
     });
   }
 
+  /** Drops a folder from both lists, e.g. a check's throwaway repo. */
+  async forget(dir: string): Promise<void> {
+    const stored = await this.load();
+    const resolved = path.resolve(dir);
+    await this.save({
+      added: stored.added.filter((entry) => entry !== resolved),
+      hidden: stored.hidden.filter((entry) => entry !== resolved),
+    });
+  }
+
   /** The folder for a project name from presence. */
   async resolve(name: string): Promise<LocalProject | null> {
     const projects = await this.list();

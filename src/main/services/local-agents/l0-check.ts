@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { LocalAgentsService } from "./local-agents-service";
@@ -68,8 +68,10 @@ function exec(file: string, args: string[], cwd: string): Promise<void> {
   });
 }
 
-async function makeRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "flow-l0-"));
+/** A git repo with one failing test (math.js subtracts); in `dir` when given. */
+export async function makeRepo(dir?: string): Promise<string> {
+  if (dir) await mkdir(dir, { recursive: true });
+  else dir = await mkdtemp(path.join(os.tmpdir(), "flow-l0-"));
   await writeFile(
     path.join(dir, "math.js"),
     "exports.add = (a, b) => a - b;\n"
