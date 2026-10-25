@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { LocalAgentsService, ManagedRun } from "./local-agents-service";
 import type { LocalProjects } from "./projects";
+import { autoDecision, friendlyRunError, type Autonomy } from "./run-policy";
 import {
   LOCAL_AGENT_LABELS,
   type ApprovalDecision,
@@ -29,6 +30,8 @@ export type MacAgentsPresence = {
   }>;
   projects: Array<{ name: string; repo: string | null }>;
   preferred: LocalAgentId | null;
+  /** Jobs running here; the server fails any other active Mac job. */
+  activeJobs: string[];
 };
 
 export type MacAgentStart = {
@@ -71,6 +74,10 @@ export type LocalAgentJobsDeps = {
   /** Sends reports for a job; throws when the server didn't take them. */
   report(jobId: string, events: MacAgentReport[]): Promise<void>;
   preferred?(): LocalAgentId | null;
+  /** A job started or ended here: presence should be sent again. */
+  onJobsChanged?(): void;
+  /** How much runs may do without asking; "commands" when unset. */
+  autonomy?(): Autonomy;
   /** The user's Chrome, for runs in computer mode. */
   browser?: FlowBrowser;
   /** Steps are batched this long; questions and the end go at once. */
@@ -84,6 +91,7 @@ export function jobInstructions(title: string): string {
     `The user asked for this through Flow: "${title}".`,
     "If you change code, work on a new git branch, never directly on main, master or develop.",
     "Don't push, open a pull request, deploy or delete anything unless the task asks for it.",
+    "Read and search files with your file tools, not shell commands like cat or grep: the user is asked out loud before each shell command.",
   ].join(" ");
 }
 
@@ -108,6 +116,8 @@ type Pending = {
 
 type JobState = {
   start: MacAgentStart;
+  /** The project folder; edits inside it may go ahead without asking. */
+  cwd: string;
   run: ManagedRun | null;
   pending: Pending[];
   /** An open ask_user question; the user's next words answer it. */
@@ -150,6 +160,7 @@ export class LocalAgentJobs {
         repo: project.repo,
       })),
       preferred: this.deps.preferred?.() ?? null,
+      activeJobs: [...this.jobs.keys()],
     };
   }
 
@@ -162,6 +173,7 @@ export class LocalAgentJobs {
     if (this.jobs.has(start.jobId)) return;
     const state: JobState = {
       start,
+      cwd: "",
       run: null,
       pending: [],
       question: null,
@@ -172,6 +184,7 @@ export class LocalAgentJobs {
       stopped: false,
     };
     this.jobs.set(start.jobId, state);
+    this.deps.onJobsChanged?.();
     const label = LOCAL_AGENT_LABELS[start.agent];
 
     const project = await this.deps.projects
@@ -186,6 +199,7 @@ export class LocalAgentJobs {
       return;
     }
 
+    state.cwd = project.path;
     // Before the run starts: its first question must not land before this.
     this.queue(state, { type: "started", agent: start.agent }, true);
     try {
@@ -213,7 +227,10 @@ export class LocalAgentJobs {
       this.end(state, {
         type: "done",
         status: "failed",
-        error: `${label} couldn't start: ${(error as Error).message}`,
+        error: friendlyRunError(
+          start.agent,
+          `${label} couldn't start: ${(error as Error).message}`
+        ),
       });
       return;
     }
@@ -269,6 +286,13 @@ export class LocalAgentJobs {
     signal: AbortSignal
   ): Promise<ApprovalDecision> {
     if (state.stopped) return Promise.resolve("deny");
+    // Plain reads, and edits inside the project unless the user wants to OK
+    // those too, don't need to interrupt them.
+    if (
+      autoDecision(request, state.cwd, this.deps.autonomy?.() ?? "commands")
+    ) {
+      return Promise.resolve("allow");
+    }
     return new Promise((resolve) => {
       const pending: Pending = { request, resolve };
       state.pending.push(pending);
@@ -350,7 +374,14 @@ export class LocalAgentJobs {
       type: "done",
       status: result.status,
       ...(result.summary ? { summary: clip(result.summary, 20_000) } : {}),
-      ...(result.error ? { error: clip(result.error, 2_000) } : {}),
+      ...(result.error
+        ? {
+            error: clip(
+              friendlyRunError(state.start.agent, result.error),
+              2_000
+            ),
+          }
+        : {}),
     });
   }
 
@@ -358,6 +389,8 @@ export class LocalAgentJobs {
     if (event.type === "step") {
       // Started steps move the notch line; failures are worth a line too.
       if (event.status === "completed") return;
+      // Flow's own notify and ask_user already reported themselves.
+      if (/^Used? flow (notify|ask_user)\b/.test(event.title)) return;
       this.queue(state, {
         type: "step",
         label: clip(event.title, 200),
@@ -391,7 +424,10 @@ export class LocalAgentJobs {
   ): void {
     if (state.lastUsage) this.queue(state, state.lastUsage);
     this.queue(state, done, true);
-    void state.sending.finally(() => this.jobs.delete(state.start.jobId));
+    void state.sending.finally(() => {
+      this.jobs.delete(state.start.jobId);
+      this.deps.onJobsChanged?.();
+    });
   }
 
   private queue(state: JobState, report: MacAgentReport, now = false): void {

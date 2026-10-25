@@ -198,3 +198,24 @@ runs. Each CLI reads its own credentials, so our app never touches them.
 - **Found along the way:**
   - The gateway's SSE proxy expects `done` or `error` to end a stream. Voice turns end with `reply`, so it appends "The AI response ended unexpectedly" to every voice turn. The notch stops reading at `reply` and never shows it, but the gateway logs a false error each turn. Fix it in the gateway (treat `reply` as terminal).
   - Claude asked to approve read-only commands (`cat math.js`). Fixed in L4: plain read-only commands are allowed without asking.
+
+## L4: notch and voice
+
+- **Fewer interruptions** (`run-policy.ts`).
+  - Plain read-only shell lines (`cat`, `ls`, `rg`, `git status/diff/log`…, joined with `;`, `&&` or `|`) run without asking. Anything with redirects, substitutions or writing flags still asks.
+  - Edits inside the project folder go ahead unless Autonomy is "Ask before edits". Paths are compared after resolving symlinks: macOS `/var` is `/private/var`, and Claude reports the real path.
+  - Agents are told to read with their file tools, not `cat`.
+  - Result: the fix check went from 3 spoken questions to 2 (create a branch, run the tests).
+- **Error lines** (`friendlyRunError`):
+  - "Codex hit your plan's limit. It resets in 2 hours."
+  - "Claude is signed out on this Mac. Sign in again from Settings."
+  - "Grok took too long, so I stopped it."
+- **Lost runs.** Presence carries `activeJobs`. The server fails Mac jobs that no connected Mac is running, with a line Flow says:
+  - "The Collabute app closed while Claude was working, so it stopped."
+  - "Your Mac went offline while Claude was working, so it stopped." This one waits three minutes when no Mac is connected.
+- **Voice reaches the run.** Each voice turn was a new chat, so "Tell Claude to also…" started a second job and "Stop Claude" found nothing. The prompt now names the runs in progress. New `answerAgentJob` takes a yes or no given in conversation.
+- **Checks on DEV, 2026-10-25:**
+  - `COLLABUTE_LOCAL_AGENTS_L3_SCENARIO=steer_stop`: pass in 18s. "Get Claude to add a subtract function…", then "Tell Claude to also add a multiply function with a test." (the Mac got `steer`), then "Stop Claude." (cancelled; Flow said "Stopped. Claude's run … has been cancelled"). The question was answered with "yeah, go ahead" through the notch's yes/no reader.
+  - `lost_start`, then a hard kill (SIGKILL), then `lost_check`: pass. On relaunch the job failed with "The Collabute app closed while Claude was working, so it stopped."
+  - `fix` re-run: pass in 32s, with 2 questions.
+- **Notch.** The job row, approval card (Allow/Deny), spoken questions and the finish line come from the existing agent-jobs tray, unchanged. Flow's own `notify`/`ask_user` steps are no longer shown twice.

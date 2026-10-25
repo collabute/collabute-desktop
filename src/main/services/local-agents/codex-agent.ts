@@ -297,6 +297,7 @@ export class CodexAgent implements LocalAgent {
             detail:
               typeof params.reason === "string" ? params.reason : undefined,
             canAllowForRun: true,
+            ...(network ? {} : { command }),
           });
           return {
             decision:
@@ -319,6 +320,7 @@ export class CodexAgent implements LocalAgent {
             detail:
               typeof params.reason === "string" ? params.reason : undefined,
             canAllowForRun: true,
+            paths: (item?.changes ?? []).map((change) => change.path),
           });
           return {
             decision:

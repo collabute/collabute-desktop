@@ -232,6 +232,16 @@ export class ClaudeAgent implements LocalAgent {
           typeof input.description === "string" ? input.description : undefined,
         // "Every command for the rest of this run" is too broad to offer for Bash.
         canAllowForRun: toolName !== "Bash",
+        ...(toolName === "Bash" && typeof input.command === "string"
+          ? { command: input.command }
+          : {}),
+        ...(EDIT_TOOLS.has(toolName)
+          ? {
+              paths: [input.file_path, input.notebook_path].filter(
+                (p): p is string => typeof p === "string"
+              ),
+            }
+          : {}),
       };
       const decision = await channel.ask(
         request,

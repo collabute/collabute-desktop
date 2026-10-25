@@ -58,7 +58,10 @@ import { LocalAgentJobs } from "./services/local-agents/local-agent-jobs";
 import type { LocalAgentCommand } from "./services/local-agents/socket-protocol";
 import { LocalProjects } from "./services/local-agents/projects";
 import { runL3Check } from "./services/local-agents/l3-check";
-import { runVoiceTurn } from "./services/voice/voice-agent-client";
+import {
+  classifyVoiceDecision,
+  runVoiceTurn,
+} from "./services/voice/voice-agent-client";
 import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
 import { FlowChromeService } from "./services/flow-chrome/flow-chrome-service";
 import { openInBrowser } from "./services/flow-chrome/open-in-browser";
@@ -259,8 +262,11 @@ class CollabuteApp {
       accessToken: () => this.authService.getFreshAccessToken(),
     }),
     log: (line) => console.log(`[LocalAgents] ${line}`),
+    onJobsChanged: () => void this.reportLocalAgents(),
   });
   private localAgentsPresenceTimer: NodeJS.Timeout | null = null;
+  /** The last socket commands for agent runs, for the voice checks. */
+  private readonly localAgentCommands: LocalAgentCommand[] = [];
   private cloudBrowser!: CloudBrowserService;
   private flowChrome!: FlowChromeService;
   private screenLocked = false;
@@ -848,6 +854,8 @@ class CollabuteApp {
   private async handleLocalAgentCommand(
     command: LocalAgentCommand
   ): Promise<void> {
+    this.localAgentCommands.push(command);
+    if (this.localAgentCommands.length > 20) this.localAgentCommands.shift();
     try {
       if (command.type === "start") await this.localAgentJobs.start(command);
       else if (command.type === "steer")
@@ -4285,7 +4293,11 @@ class CollabuteApp {
               await this.reportLocalAgents({ refresh: true });
               await new Promise((resolve) => setTimeout(resolve, 1_500));
             },
-            voiceTurn: (transcript) => runVoiceTurn(voiceAuth, { transcript }),
+            voiceTurn: (transcript, conversationId) =>
+              runVoiceTurn(voiceAuth, { transcript, conversationId }),
+            classify: (question, transcript) =>
+              classifyVoiceDecision(voiceAuth, question, transcript),
+            commands: () => [...this.localAgentCommands],
             onJob: (listener) => {
               this.userNotificationClient.on("agentJobUpdated", listener);
               return () =>
@@ -4294,7 +4306,10 @@ class CollabuteApp {
             request: (method, apiPath) => this.requestApi(method, apiPath),
             log,
           },
-          agent
+          agent,
+          (["steer_stop", "lost_start", "lost_check"] as const).find(
+            (name) => name === process.env.COLLABUTE_LOCAL_AGENTS_L3_SCENARIO
+          ) ?? "fix"
         );
         const out = path.join(app.getPath("logs"), "local-agents-l3.json");
         fs.writeFileSync(out, JSON.stringify(report, null, 2));

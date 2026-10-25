@@ -17,6 +17,7 @@ import {
 import { RunChannel, toLocalRun } from "./run-channel";
 import type {
   ApprovalKind,
+  ApprovalRequest,
   LocalAgent,
   LocalAgentStatus,
   LocalRun,
@@ -68,6 +69,32 @@ const PAST_VERB: Record<string, string> = {
   Move: "Moved",
   Write: "Wrote",
 };
+
+/** The shell line or files a permission request is about, from ACP's rawInput and locations. */
+export function grokApprovalTarget(
+  rawInput: unknown,
+  locations: ReadonlyArray<{ path: string }> | null | undefined
+): Pick<ApprovalRequest, "command" | "paths"> {
+  const input =
+    rawInput && typeof rawInput === "object"
+      ? (rawInput as Record<string, unknown>)
+      : {};
+  const command = Array.isArray(input.command)
+    ? input.command.filter((part) => typeof part === "string").join(" ")
+    : typeof input.command === "string"
+      ? input.command
+      : undefined;
+  const paths = [
+    ...(locations ?? []).map((location) => location.path),
+    ...[input.path, input.file_path, input.target_file].filter(
+      (value): value is string => typeof value === "string"
+    ),
+  ];
+  return {
+    ...(command ? { command } : {}),
+    ...(paths.length ? { paths: [...new Set(paths)] } : {}),
+  };
+}
 
 /** Grok's permission titles ("Execute `x`", "Edit `/long/path/a.js`") in our words. */
 export function grokApprovalTitle(title: string | null | undefined): string {
@@ -270,12 +297,13 @@ export class GrokAgent implements LocalAgent {
             const optionId = pick(["allow_once"]);
             if (optionId) return { outcome: { outcome: "selected", optionId } };
           }
-          const request = {
+          const request: ApprovalRequest = {
             id: call.toolCallId,
             kind: KIND_TO_APPROVAL[kind] ?? "tool",
             title: grokApprovalTitle(call.title),
             canAllowForRun: kind !== "execute",
-          } as const;
+            ...grokApprovalTarget(call.rawInput, call.locations),
+          };
           const decision = await channel.ask(
             request,
             options.approve,

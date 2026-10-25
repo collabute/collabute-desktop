@@ -41,6 +41,10 @@ export type ApprovalRequest = {
   detail?: string;
   /** Whether "allow for the rest of this run" makes sense for this request. */
   canAllowForRun: boolean;
+  /** The shell line, for a command: Flow lets plain reads through. */
+  command?: string;
+  /** Files an edit touches: Flow can let edits inside the project through. */
+  paths?: string[];
 };
 
 export type ApprovalDecision = "allow" | "allow_for_run" | "deny";
