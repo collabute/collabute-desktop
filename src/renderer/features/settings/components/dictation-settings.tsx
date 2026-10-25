@@ -24,6 +24,7 @@ import { VoiceRepliesSetting } from "./voice-replies-setting";
 import { VoiceLanguageSetting } from "./voice-language-setting";
 import { CloudBrowserSetting } from "./cloud-browser-setting";
 import { FlowChromeSetting } from "./flow-chrome-setting";
+import { LocalAgentsSettings } from "./local-agents-settings";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 /**
@@ -343,6 +344,8 @@ export function DictationSettings() {
           />
         ) : null}
       </SettingsSection>
+
+      <LocalAgentsSettings />
 
       <SettingsSection label={t("Recent")}>
         {history.length === 0 ? (

@@ -87,6 +87,11 @@ export class LocalProjects {
       : this.options.file;
   }
 
+  /** Whether Documents and Desktop are searched too (they need macOS permission). */
+  get searchesProtected(): boolean {
+    return this.options.searchProtected?.() ?? false;
+  }
+
   private get home(): string {
     return this.options.home ?? os.homedir();
   }
@@ -138,7 +143,7 @@ export class LocalProjects {
       const key = info ? `${info.dev}:${info.ino}` : root;
       if (seenRoots.has(key)) continue;
       seenRoots.add(key);
-      if (await isGitCheckout(root)) dirs.push(root);
+      // Only folders inside: ~/Documents being a repo doesn't make it a project.
       let entries: string[] = [];
       try {
         entries = (await readdir(root, { withFileTypes: true }))
@@ -154,6 +159,11 @@ export class LocalProjects {
         if (await isGitCheckout(dir)) dirs.push(dir);
       }
     }
+    dirs.sort((a, b) =>
+      path
+        .basename(a)
+        .localeCompare(path.basename(b), undefined, { sensitivity: "base" })
+    );
     this.found = { at: now, dirs };
     return dirs;
   }
