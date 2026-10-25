@@ -9,7 +9,7 @@ const GATEWAY = "https://ai-gateway.vercel.sh";
 /**
  * Flow Live is a local experiment: on only in a dev build started with
  * COLLABUTE_FLOW_LIVE=1 and an AI Gateway key in the environment
- * (scripts/dev-develop.sh with FLOW_LIVE=1). The key stays in main; the
+ * (scripts/dev-develop.sh sets both by default). The key stays in main; the
  * voice window gets a short-lived token per session.
  */
 export function flowLiveEnabled(): boolean {
