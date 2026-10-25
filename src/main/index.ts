@@ -65,6 +65,7 @@ import {
 import { registerLocalAgentsIpc } from "./services/local-agents/settings-ipc";
 import { CodexAgent } from "./services/local-agents/codex-agent";
 import { runL3Check } from "./services/local-agents/l3-check";
+import { runL6Check } from "./services/local-agents/l6-check";
 import {
   classifyVoiceDecision,
   runVoiceTurn,
@@ -274,6 +275,14 @@ class CollabuteApp {
       apiUrl: () => this.storageService.getResolvedApiUrl(),
       accessToken: () => this.authService.getFreshAccessToken(),
     }),
+    // Computer mode: the user's Mac apps through the notch helper's
+    // Accessibility bridge; it never moves the cursor.
+    mac: { call: (op, args) => notchService.ax(op, args) },
+    scratchDir: () => {
+      const dir = path.join(app.getPath("userData"), "agent-workspace");
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    },
     log: (line) => console.log(`[LocalAgents] ${line}`),
     onJobsChanged: () => void this.reportLocalAgents(),
     isEnabled: (id) =>
@@ -717,9 +726,10 @@ class CollabuteApp {
     });
     this.userNotificationClient.on("connected", () => {
       void this.agentJobs.refresh();
-      void this.reportLocalAgents().then(() =>
-        this.maybeRunLocalAgentsL3Check()
-      );
+      void this.reportLocalAgents().then(() => {
+        this.maybeRunLocalAgentsL3Check();
+        this.maybeRunLocalAgentsL6Check();
+      });
     });
     // Flow handed coding work to this Mac, or steers, stops or answers a run.
     this.userNotificationClient.on("localAgentCommand", (command) => {
@@ -4361,6 +4371,53 @@ class CollabuteApp {
         const out = path.join(app.getPath("logs"), "local-agents-l3.json");
         fs.writeFileSync(out, JSON.stringify(report, null, 2));
         log(`${report.ok ? "PASS" : "FAIL"} in ${report.seconds}s: ${out}`);
+      } catch (error) {
+        log(`check failed: ${(error as Error).message}`);
+      }
+    })();
+  }
+
+  /**
+   * L6 check (COLLABUTE_LOCAL_AGENTS_L6_CHECK=claude): five computer-mode
+   * tasks by voice in real Mac apps, with the cursor sampled all along.
+   * Writes <logs>/local-agents-l6.json. See src/main/services/local-agents/l6-check.ts.
+   */
+  private l6CheckStarted = false;
+  private maybeRunLocalAgentsL6Check(): void {
+    const agent = process.env.COLLABUTE_LOCAL_AGENTS_L6_CHECK;
+    if (
+      this.l6CheckStarted ||
+      (agent !== "claude" && agent !== "grok" && agent !== "codex")
+    )
+      return;
+    this.l6CheckStarted = true;
+    const log = (line: string) => console.log(`[LocalAgents L6] ${line}`);
+    const voiceAuth = {
+      getApiUrl: () => this.storageService.getResolvedApiUrl(),
+      getAccessToken: () => this.authService.getFreshAccessToken(),
+    };
+    void (async () => {
+      try {
+        const report = await runL6Check(
+          {
+            voiceTurn: (transcript, conversationId) =>
+              runVoiceTurn(voiceAuth, { transcript, conversationId }),
+            classify: (question, transcript) =>
+              classifyVoiceDecision(voiceAuth, question, transcript),
+            onJob: (listener) => {
+              this.userNotificationClient.on("agentJobUpdated", listener);
+              return () =>
+                this.userNotificationClient.off("agentJobUpdated", listener);
+            },
+            request: (method, apiPath) => this.requestApi(method, apiPath),
+            ax: (op, args) => notchService.ax(op, args),
+            log,
+          },
+          agent
+        );
+        const out = path.join(app.getPath("logs"), "local-agents-l6.json");
+        fs.writeFileSync(out, JSON.stringify(report, null, 2));
+        log(`${report.ok ? "PASS" : "FAIL"}: ${out}`);
       } catch (error) {
         log(`check failed: ${(error as Error).message}`);
       }

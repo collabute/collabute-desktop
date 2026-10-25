@@ -133,12 +133,34 @@ export type FlowBrowser = {
   ): Promise<BrowserCallResponse>;
 };
 
-/** Host callbacks Flow's tools (notch, voice, browser) are backed by. */
+/** Accessibility operations the notch helper runs on the user's Mac apps. */
+export type MacAppOp =
+  | "apps"
+  | "open"
+  | "tree"
+  | "describe"
+  | "press"
+  | "set_value";
+
+/**
+ * The user's Mac apps through Accessibility (the notch helper): read a
+ * window as numbered elements, press and fill them. Never moves the cursor.
+ */
+export type FlowMacApps = {
+  call(
+    op: MacAppOp,
+    args: Record<string, unknown>
+  ): Promise<Record<string, unknown>>;
+};
+
+/** Host callbacks Flow's tools (notch, voice, browser, Mac apps) are backed by. */
 export type FlowToolsHost = {
   notify(text: string): void;
   askUser(question: string, options: string[]): Promise<string>;
   /** Present when the user's Chrome can be reached through Flow. */
   browser?: FlowBrowser;
+  /** Present in computer mode: the user's Mac apps. */
+  mac?: FlowMacApps;
 };
 
 export type RunOptions = {

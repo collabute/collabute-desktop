@@ -15,6 +15,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLi
 let controller = MainActor.assumeIsolated { NotchController() }
 let audioRoute = AudioRouteWatch()
 audioRoute.start()
+let axBridge = AXBridge()
 
 if CommandLine.arguments.contains("--self-test-click") {
     MainActor.assumeIsolated { SelfTest.runClick(controller) }
@@ -24,6 +25,11 @@ if CommandLine.arguments.contains("--self-test-click") {
 Thread.detachNewThread {
     while let line = readLine() {
         guard let message = decodeInbound(line) else { continue }
+        // Accessibility requests run on their own queue, off the drawing thread.
+        if message.type == "ax", let request = message.ax {
+            axBridge.handle(request)
+            continue
+        }
         DispatchQueue.main.async {
             MainActor.assumeIsolated { controller.model.apply(message) }
         }

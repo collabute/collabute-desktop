@@ -30,6 +30,12 @@ export class NotchService {
   private jobs: NotchJobsMessage | null = null;
   private readonly actionListeners = new Set<(id: string) => void>();
   private readonly audioRouteListeners = new Set<(headphones: boolean) => void>();
+  /** Accessibility requests waiting for the helper's answer, by id. */
+  private readonly axPending = new Map<
+    string,
+    { resolve: (body: Record<string, unknown>) => void; timer: NodeJS.Timeout }
+  >();
+  private axCounter = 0;
 
   isAvailable(): boolean {
     return (
@@ -60,6 +66,47 @@ export class NotchService {
     this.lastLevelAt = now;
     if (!this.child) return;
     this.write({ type: "level", value: Math.max(0, Math.min(1, value)) });
+  }
+
+  /**
+   * An Accessibility request for Flow's agents in computer mode (see
+   * native/CollabuteNotch/Sources/CollabuteNotch/Accessibility.swift). Resolves
+   * the helper's answer, or `{ ok: false, code }` when it can't be reached.
+   */
+  ax(
+    op: string,
+    args: Record<string, unknown> = {},
+    timeoutMs = 20_000
+  ): Promise<Record<string, unknown>> {
+    if (!this.ensureRunning()) {
+      return Promise.resolve({
+        ok: false,
+        code: "HELPER_UNAVAILABLE",
+        error: "Mac app control isn't available on this Mac.",
+      });
+    }
+    const id = `ax-${++this.axCounter}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.axPending.delete(id);
+        resolve({
+          ok: false,
+          code: "TIMEOUT",
+          error: "The app didn't answer in time.",
+        });
+      }, timeoutMs);
+      timer.unref?.();
+      this.axPending.set(id, { resolve, timer });
+      this.write({ type: "ax", ax: { ...args, id, op } });
+    });
+  }
+
+  private settleAx(id: string, body: Record<string, unknown>): void {
+    const pending = this.axPending.get(id);
+    if (!pending) return;
+    this.axPending.delete(id);
+    clearTimeout(pending.timer);
+    pending.resolve(body);
   }
 
   /** A card button was clicked. Returns an unsubscribe function. */
@@ -99,6 +146,8 @@ export class NotchService {
       if (message?.type === "action") {
         for (const listener of this.actionListeners) listener(message.id);
       }
+      if (message?.type === "ax_result")
+        this.settleAx(message.id, message.body);
       if (message?.type === "audioRoute") {
         console.log(
           `[Notch] audio output: ${message.name || "unknown"}${message.headphones ? " (headphones)" : ""}`
@@ -114,6 +163,13 @@ export class NotchService {
     });
     child.on("exit", (code, signal) => {
       if (this.child === child) this.child = null;
+      for (const id of [...this.axPending.keys()]) {
+        this.settleAx(id, {
+          ok: false,
+          code: "HELPER_EXITED",
+          error: "Mac app control stopped.",
+        });
+      }
       if (this.stopped) return;
       console.warn(`[Notch] helper exited (code ${code}, signal ${signal})`);
       this.recordCrash();

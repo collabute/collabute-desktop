@@ -12,6 +12,8 @@ struct InboundMessage: Decodable {
     let running: Int?
     let progress: Double?
     let items: [JobItem]?
+    /// type "ax": an Accessibility request (Accessibility.swift).
+    let ax: AXRequest?
 }
 
 /// A background job in the tray. Row clicks go back as actions:

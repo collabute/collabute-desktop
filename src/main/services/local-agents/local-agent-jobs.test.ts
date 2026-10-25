@@ -214,6 +214,43 @@ describe("LocalAgentJobs", () => {
     expect(all().at(-1)).toEqual({ type: "done", status: "interrupted" });
   });
 
+  it("runs computer-mode jobs in the scratch folder with browser and Mac apps", async () => {
+    const reports: MacAgentReport[] = [];
+    let options: RunOptions | null = null;
+    const mac = { call: async () => ({ ok: true }) };
+    const browser = { call: async () => ({ ok: true as const, result: {} }) };
+    const jobs = new LocalAgentJobs({
+      service: {
+        start: async (_id, runOptions) => {
+          options = runOptions;
+          return fakeRun(runOptions).run;
+        },
+        status: async () => [],
+      },
+      projects: { list: async () => [], resolve: async () => null },
+      report: async (_jobId, events) => {
+        reports.push(...events);
+      },
+      mac,
+      browser,
+      scratchDir: () => "/scratch",
+      flushMs: 5,
+    });
+    await jobs.start({
+      jobId: "job-c",
+      agent: "claude",
+      title: "Fill the RSVP form",
+      task: "Fill the RSVP form in Safari",
+      mode: "computer",
+    });
+    const started = options as RunOptions | null;
+    expect(started?.cwd).toBe("/scratch");
+    expect(started?.tools.mac).toBe(mac);
+    expect(started?.tools.browser).toBe(browser);
+    expect(started?.instructions).toContain("not coding");
+    expect(reports[0]).toEqual({ type: "started", agent: "claude" });
+  });
+
   it("ends the job with a reason when the project is gone", async () => {
     const { jobs, all } = setup([]);
     await jobs.start(start);
@@ -303,6 +340,14 @@ describe("parseLocalAgentCommand", () => {
     expect(
       parseLocalAgentCommand("local-agent:start", { ...start, agent: "cursor" })
     ).toBeNull();
+    const { project: _project, ...noProject } = start;
+    expect(parseLocalAgentCommand("local-agent:start", noProject)).toBeNull();
+    expect(
+      parseLocalAgentCommand("local-agent:start", {
+        ...noProject,
+        mode: "computer",
+      })
+    ).toEqual({ type: "start", ...noProject, mode: "computer" });
     expect(
       parseLocalAgentCommand("local-agent:decision", {
         jobId: "job-1",
