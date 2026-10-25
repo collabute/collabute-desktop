@@ -53,6 +53,7 @@ import { SystemDictationController } from "./services/dictation/system-dictation
 import { AgentJobsService } from "./services/voice/agent-jobs-service";
 import { LocalAgentsService } from "./services/local-agents/local-agents-service";
 import { runL0Check } from "./services/local-agents/l0-check";
+import { createFlowBrowser } from "./services/local-agents/flow-browser";
 import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
 import { FlowChromeService } from "./services/flow-chrome/flow-chrome-service";
 import { openInBrowser } from "./services/flow-chrome/open-in-browser";
@@ -4128,6 +4129,17 @@ class CollabuteApp {
    */
   private maybeRunLocalAgentsCheck(): void {
     if (process.env.COLLABUTE_LOCAL_AGENTS_CHECK !== "1") return;
+    const scenarios = process.env.COLLABUTE_LOCAL_AGENTS_CHECK_SCENARIOS?.split(
+      ","
+    )
+      .map((name) => name.trim())
+      .filter(
+        (name): name is "fix_test" | "interrupt" | "steer" | "browser" =>
+          name === "fix_test" ||
+          name === "interrupt" ||
+          name === "steer" ||
+          name === "browser"
+      );
     const agents = process.env.COLLABUTE_LOCAL_AGENTS_CHECK_AGENTS?.split(",")
       .map((id) => id.trim())
       .filter(
@@ -4138,8 +4150,15 @@ class CollabuteApp {
       const log = (line: string) => console.log(`[LocalAgents] ${line}`);
       log(`check starting (PATH from login shell; packaged=${app.isPackaged})`);
       try {
+        const browser = createFlowBrowser({
+          fetch: (url, init) => net.fetch(url, init),
+          apiUrl: () => this.storageService.getResolvedApiUrl(),
+          accessToken: () => this.authService.getFreshAccessToken(),
+        });
         const reports = await runL0Check(this.localAgents, {
+          browser,
           ...(agents?.length ? { agents } : {}),
+          ...(scenarios?.length ? { scenarios } : {}),
           log,
         });
         const out = path.join(app.getPath("logs"), "local-agents-l0.json");

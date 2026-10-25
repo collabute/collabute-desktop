@@ -25,7 +25,13 @@ export type LocalAgentStatus = {
   error?: string;
 };
 
-export type ApprovalKind = "command" | "edit" | "tool" | "network" | "other";
+export type ApprovalKind =
+  | "command"
+  | "edit"
+  | "tool"
+  | "network"
+  | "send"
+  | "other";
 
 export type ApprovalRequest = {
   id: string;
@@ -87,13 +93,53 @@ export type RunResult = {
   sessionId?: string;
 };
 
-/** Host callbacks Flow's tools (notch, voice) are backed by. */
+/** Flow in Chrome's browser tools, as the meeting-service names them. */
+export type BrowserToolName =
+  | "browserListTabs"
+  | "browserOpen"
+  | "browserSnapshot"
+  | "browserRead"
+  | "browserFill"
+  | "browserClick"
+  | "browserScroll"
+  | "browserWaitFor"
+  | "browserWaitForUser";
+
+export type BrowserCallRequest = {
+  runId: string;
+  name: BrowserToolName;
+  arguments: Record<string, unknown>;
+  /** Only Flow sets this, after the user OK'd a Send/Submit click. */
+  confirm?: { tabId: string; ref: string; label: string };
+};
+
+export type BrowserCallResponse =
+  | {
+      ok: true;
+      result: Record<string, unknown>;
+      image?: { data: string; mediaType: string };
+    }
+  | { ok: false; error: { code: string; message: string } };
+
+/** The user's Chrome through Flow (POST /api/chat/browser-call). */
+export type FlowBrowser = {
+  call(
+    request: BrowserCallRequest,
+    signal?: AbortSignal
+  ): Promise<BrowserCallResponse>;
+};
+
+/** Host callbacks Flow's tools (notch, voice, browser) are backed by. */
 export type FlowToolsHost = {
   notify(text: string): void;
   askUser(question: string, options: string[]): Promise<string>;
+  /** Present when the user's Chrome can be reached through Flow. */
+  browser?: FlowBrowser;
 };
 
 export type RunOptions = {
+  /** Set by LocalAgentsService; adapters make one up when it's missing. */
+  runId?: string;
   task: string;
   /** Absolute project folder the agent works in. */
   cwd: string;

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { Readable, Transform, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk";
@@ -9,13 +10,12 @@ import {
   resolveBinary,
 } from "./binaries";
 import {
-  FLOW_AGENT_INSTRUCTIONS,
+  flowAgentInstructions,
   FLOW_TOOLS_SERVER,
   startFlowToolsEndpoint,
 } from "./flow-tools";
 import { RunChannel, toLocalRun } from "./run-channel";
 import type {
-  ApprovalDecision,
   ApprovalKind,
   LocalAgent,
   LocalAgentStatus,
@@ -207,12 +207,18 @@ export class GrokAgent implements LocalAgent {
     const file = await this.locate();
     if (!file) throw new Error("Grok isn't installed");
     const channel = new RunChannel();
-    const endpoint = await startFlowToolsEndpoint(options.tools);
+    const aborter = new AbortController();
+    const endpoint = await startFlowToolsEndpoint({
+      host: options.tools,
+      approve: (request) =>
+        channel.ask(request, options.approve, aborter.signal),
+      runId: options.runId ?? randomUUID(),
+      signal: aborter.signal,
+    });
     const proc = spawnAgent(file, ["agent", "stdio"], {
       cwd: options.cwd,
       env: await agentEnv(),
     });
-    const aborter = new AbortController();
     /** Tool kinds the user allowed for the rest of this run. */
     const allowedKinds = new Set<string>();
     const steers: string[] = [];
@@ -270,20 +276,11 @@ export class GrokAgent implements LocalAgent {
             title: grokApprovalTitle(call.title),
             canAllowForRun: kind !== "execute",
           } as const;
-          channel.push({ type: "approval", request });
-          let decision: ApprovalDecision = "deny";
-          try {
-            decision = await options.approve(
-              request,
-              AbortSignal.any([signal, aborter.signal])
-            );
-          } finally {
-            channel.push({
-              type: "approval_resolved",
-              id: request.id,
-              decision,
-            });
-          }
+          const decision = await channel.ask(
+            request,
+            options.approve,
+            AbortSignal.any([signal, aborter.signal])
+          );
           if (decision === "allow_for_run") allowedKinds.add(kind);
           // Never pick "allow always": Grok may save that to the user's config.
           const optionId =
@@ -421,7 +418,7 @@ export class GrokAgent implements LocalAgent {
         channel.push({ type: "started", sessionId });
         // ACP has no system-prompt field; Flow's instructions lead the first prompt.
         const first = [
-          FLOW_AGENT_INSTRUCTIONS,
+          flowAgentInstructions(options.tools),
           options.instructions,
           `Task: ${options.task}`,
         ]

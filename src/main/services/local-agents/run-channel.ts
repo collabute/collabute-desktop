@@ -1,4 +1,11 @@
-import type { LocalAgentId, LocalRun, RunEvent, RunResult } from "./types";
+import type {
+  ApprovalDecision,
+  ApprovalRequest,
+  LocalAgentId,
+  LocalRun,
+  RunEvent,
+  RunResult,
+} from "./types";
 
 /**
  * Buffers a run's events for one reader and settles `done` once. Adapters
@@ -30,6 +37,30 @@ export class RunChannel {
     } else {
       this.buffer.push(event);
     }
+  }
+
+  /**
+   * Ask the user through `approve`, with the approval and its outcome on the
+   * event stream (the notch shows it). Errors and aborts count as deny.
+   */
+  async ask(
+    request: ApprovalRequest,
+    approve: (
+      request: ApprovalRequest,
+      signal: AbortSignal
+    ) => Promise<ApprovalDecision>,
+    signal: AbortSignal
+  ): Promise<ApprovalDecision> {
+    this.push({ type: "approval", request });
+    let decision: ApprovalDecision = "deny";
+    try {
+      decision = await approve(request, signal);
+    } catch {
+      decision = "deny";
+    } finally {
+      this.push({ type: "approval_resolved", id: request.id, decision });
+    }
+    return decision;
   }
 
   /** Emit the final event and settle `done`. Later calls are ignored. */

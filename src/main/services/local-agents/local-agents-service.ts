@@ -76,7 +76,6 @@ type ServiceOptions = {
 };
 
 class RunRecord implements ManagedRun {
-  readonly runId = randomUUID();
   readonly done: Promise<RunResult>;
   private readonly history: RunEvent[] = [];
   private readonly listeners = new Set<(event: RunEvent | null) => void>();
@@ -84,6 +83,7 @@ class RunRecord implements ManagedRun {
   private ended = false;
 
   constructor(
+    readonly runId: string,
     readonly agent: LocalAgentId,
     options: StartOptions,
     private readonly controls: Pick<ManagedRun, "steer" | "interrupt">,
@@ -294,10 +294,18 @@ export class LocalAgentsService {
         `Already running ${MAX_CONCURRENT_RUNS} agents on this Mac. Wait for one to finish.`
       );
     }
-    const run = await this.agents[id].start(options);
-    const record = new RunRecord(id, options, run, run.done, (snapshot) => {
-      for (const listener of this.changeListeners) listener(snapshot);
-    });
+    const runId = randomUUID();
+    const run = await this.agents[id].start({ ...options, runId });
+    const record = new RunRecord(
+      runId,
+      id,
+      options,
+      run,
+      run.done,
+      (snapshot) => {
+        for (const listener of this.changeListeners) listener(snapshot);
+      }
+    );
     this.runs.set(record.runId, record);
     this.pruneFinished();
     const awake = this.keepAwake?.start();
