@@ -4364,9 +4364,16 @@ class CollabuteApp {
             log,
           },
           agent,
-          (["steer_stop", "lost_start", "lost_check"] as const).find(
+          (["steer_stop", "lost_start", "lost_check", "real"] as const).find(
             (name) => name === process.env.COLLABUTE_LOCAL_AGENTS_L3_SCENARIO
-          ) ?? "fix"
+          ) ?? "fix",
+          30 * 60_000,
+          process.env.COLLABUTE_LOCAL_AGENTS_REAL_TASK
+            ? {
+                say: process.env.COLLABUTE_LOCAL_AGENTS_REAL_TASK,
+                steer: process.env.COLLABUTE_LOCAL_AGENTS_REAL_STEER,
+              }
+            : undefined
         );
         const out = path.join(app.getPath("logs"), "local-agents-l3.json");
         fs.writeFileSync(out, JSON.stringify(report, null, 2));
