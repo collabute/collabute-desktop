@@ -5,6 +5,7 @@ import path from "node:path";
 import type { LocalAgentsService } from "./local-agents-service";
 import type {
   ApprovalRequest,
+  FlowBrowser,
   LocalAgentId,
   LocalAgentStatus,
   RunResult,
@@ -18,7 +19,7 @@ import type {
  */
 
 export type ScenarioReport = {
-  name: "fix_test" | "interrupt" | "steer";
+  name: "fix_test" | "interrupt" | "steer" | "browser";
   passed: boolean;
   status?: RunResult["status"];
   durationMs: number;
@@ -44,10 +45,15 @@ const STEER_TASK =
 const STEER_TEXT =
   "Also run `echo steered-ok` as its own shell command and report that output too.";
 
+const BROWSER_TASK =
+  'Using the flow browser tools, open https://httpbin.org/forms/post, type "Flow check" into the Customer name field, ' +
+  "then click the Submit order button. Then say in one sentence what the page shows.";
+
 const TASKS: Record<ScenarioReport["name"], string> = {
   fix_test: "",
   interrupt: "",
   steer: STEER_TASK,
+  browser: BROWSER_TASK,
 };
 
 const SLOW_TASK =
@@ -94,7 +100,8 @@ async function runScenario(
   service: LocalAgentsService,
   id: LocalAgentId,
   name: ScenarioReport["name"],
-  log: (line: string) => void
+  log: (line: string) => void,
+  browser?: FlowBrowser
 ): Promise<ScenarioReport> {
   const cwd = await makeRepo();
   const started = Date.now();
@@ -126,6 +133,7 @@ async function runScenario(
           report.flowToolCalls.push(`ask_user: ${question}`);
           return options[0] ?? "Yes";
         },
+        ...(browser ? { browser } : {}),
       },
       approve: async (request: ApprovalRequest) => {
         report.approvals.push(`${request.kind}: ${request.title}`);
@@ -193,6 +201,13 @@ async function runScenario(
         result.status === "completed" &&
         fixed &&
         report.flowToolCalls.length > 0;
+    } else if (name === "browser") {
+      const asked = report.approvals.some((approval) =>
+        approval.startsWith("send:")
+      );
+      if (!asked)
+        report.notes.push("the Submit click never asked for approval");
+      report.passed = result.status === "completed" && asked;
     } else if (name === "steer") {
       const mentioned = /steered-ok/.test(result.summary ?? "");
       if (!sawSteeredStep) report.notes.push("no step ran the steered command");
@@ -221,7 +236,14 @@ async function runScenario(
 
 export async function runL0Check(
   service: LocalAgentsService,
-  options: { agents?: LocalAgentId[]; log?: (line: string) => void } = {}
+  options: {
+    agents?: LocalAgentId[];
+    log?: (line: string) => void;
+    /** The user's Chrome through Flow; adds the browser scenario. */
+    browser?: FlowBrowser;
+    /** Run only these scenarios. */
+    scenarios?: ScenarioReport["name"][];
+  } = {}
 ): Promise<AgentReport[]> {
   const log = options.log ?? ((line: string) => console.log(line));
   const statuses = await service.detectAll();
@@ -235,9 +257,22 @@ export async function runL0Check(
     const report: AgentReport = { status, scenarios: [] };
     reports.push(report);
     if (!status.installed || status.signedIn === false) continue;
-    for (const name of ["fix_test", "interrupt", "steer"] as const) {
+    const names = [
+      "fix_test",
+      "interrupt",
+      "steer",
+      ...(options.browser ? (["browser"] as const) : []),
+    ] as const;
+    for (const name of names) {
+      if (options.scenarios && !options.scenarios.includes(name)) continue;
       log(`${status.id} › ${name}`);
-      const scenario = await runScenario(service, status.id, name, log);
+      const scenario = await runScenario(
+        service,
+        status.id,
+        name,
+        log,
+        options.browser
+      );
       log(
         `${status.id} › ${name}: ${scenario.passed ? "PASS" : "FAIL"} (${scenario.status ?? "error"}, ${Math.round(scenario.durationMs / 1000)}s)` +
           `${scenario.error ? ` — ${scenario.error}` : ""}${scenario.notes.length ? ` [${scenario.notes.join("; ")}]` : ""}`

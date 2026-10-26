@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import {
   createSdkMcpServer,
@@ -16,8 +17,10 @@ import {
   resolveBinary,
 } from "./binaries";
 import {
-  FLOW_AGENT_INSTRUCTIONS,
-  FLOW_TOOLS,
+  flowAgentInstructions,
+  flowToolHandler,
+  flowTools,
+  type FlowToolsContext,
   FLOW_TOOLS_SERVER,
 } from "./flow-tools";
 import {
@@ -27,9 +30,7 @@ import {
 } from "./claude-transcript";
 import { RunChannel, toLocalRun } from "./run-channel";
 import type {
-  ApprovalDecision,
   ApprovalRequest,
-  FlowToolsHost,
   LocalAgent,
   LocalAgentStatus,
   LocalRun,
@@ -41,10 +42,7 @@ export const CLAUDE_MIN_VERSION = "2.1.300";
 /** How long to wait after a steered turn's result for a follow-up turn. */
 const STEER_GRACE_MS = 4_000;
 
-const FLOW_TOOL_NAMES = Object.keys(FLOW_TOOLS).map(
-  (name) => `mcp__${FLOW_TOOLS_SERVER}__${name}`
-);
-/** Read-only tools that never need the user. */
+/** Read-only tools that never need the user. Flow's own tools (mcp__flow__*) ask inside when they must. */
 const READ_ONLY = new Set([
   "Read",
   "Glob",
@@ -52,27 +50,21 @@ const READ_ONLY = new Set([
   "LS",
   "TodoWrite",
   "ToolSearch",
-  ...FLOW_TOOL_NAMES,
 ]);
+const FLOW_TOOL_PREFIX = `mcp__${FLOW_TOOLS_SERVER}__`;
 
-function flowToolsServer(host: FlowToolsHost) {
+function flowToolsServer(ctx: FlowToolsContext) {
   return createSdkMcpServer({
     name: FLOW_TOOLS_SERVER,
     version: "1.0.0",
-    tools: [
+    tools: flowTools(ctx.host).map((flowTool) =>
       tool(
-        "notify",
-        FLOW_TOOLS.notify.description,
-        FLOW_TOOLS.notify.inputSchema,
-        async (args) => FLOW_TOOLS.notify.run(host, args)
-      ),
-      tool(
-        "ask_user",
-        FLOW_TOOLS.ask_user.description,
-        FLOW_TOOLS.ask_user.inputSchema,
-        async (args) => FLOW_TOOLS.ask_user.run(host, args)
-      ),
-    ],
+        flowTool.name,
+        flowTool.description,
+        flowTool.inputSchema,
+        flowToolHandler(flowTool, ctx) as never
+      )
+    ),
   });
 }
 
@@ -219,7 +211,11 @@ export class ClaudeAgent implements LocalAgent {
       context: { signal: AbortSignal; toolUseID: string }
     ): Promise<PermissionResult> => {
       // Read-only tools pass here, not via allowedTools, so this callback still sees every call.
-      if (READ_ONLY.has(toolName) || allowedForRun.has(toolName))
+      if (
+        READ_ONLY.has(toolName) ||
+        toolName.startsWith(FLOW_TOOL_PREFIX) ||
+        allowedForRun.has(toolName)
+      )
         return { behavior: "allow", updatedInput: input };
       const request: ApprovalRequest = {
         id: context.toolUseID,
@@ -237,13 +233,11 @@ export class ClaudeAgent implements LocalAgent {
         // "Every command for the rest of this run" is too broad to offer for Bash.
         canAllowForRun: toolName !== "Bash",
       };
-      channel.push({ type: "approval", request });
-      let decision: ApprovalDecision = "deny";
-      try {
-        decision = await options.approve(request, context.signal);
-      } finally {
-        channel.push({ type: "approval_resolved", id: request.id, decision });
-      }
+      const decision = await channel.ask(
+        request,
+        options.approve,
+        context.signal
+      );
       if (decision === "allow_for_run") allowedForRun.add(toolName);
       return decision === "deny"
         ? {
@@ -265,13 +259,21 @@ export class ClaudeAgent implements LocalAgent {
           abortController,
           permissionMode: "default",
           canUseTool,
-          mcpServers: { [FLOW_TOOLS_SERVER]: flowToolsServer(options.tools) },
+          mcpServers: {
+            [FLOW_TOOLS_SERVER]: flowToolsServer({
+              host: options.tools,
+              approve: (request) =>
+                channel.ask(request, options.approve, abortController.signal),
+              runId: options.runId ?? randomUUID(),
+              signal: abortController.signal,
+            }),
+          },
           // The user's own Claude settings and the project's CLAUDE.md, as in their terminal.
           settingSources: ["user", "project", "local"],
           systemPrompt: {
             type: "preset",
             preset: "claude_code",
-            append: [FLOW_AGENT_INSTRUCTIONS, options.instructions]
+            append: [flowAgentInstructions(options.tools), options.instructions]
               .filter(Boolean)
               .join("\n\n"),
           },

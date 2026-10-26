@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type AgentProcess, lastLine, spawnAgent } from "./agent-process";
 import {
   agentEnv,
@@ -6,7 +7,7 @@ import {
   resolveBinary,
 } from "./binaries";
 import {
-  FLOW_AGENT_INSTRUCTIONS,
+  flowAgentInstructions,
   FLOW_TOOLS_SERVER,
   startFlowToolsEndpoint,
 } from "./flow-tools";
@@ -233,7 +234,15 @@ export class CodexAgent implements LocalAgent {
     const path = await this.locate();
     if (!path) throw new Error("Codex isn't installed");
     const channel = new RunChannel();
-    const endpoint = await startFlowToolsEndpoint(options.tools);
+    const aborter = new AbortController();
+    const ask = (request: ApprovalRequest): Promise<ApprovalDecision> =>
+      channel.ask(request, options.approve, aborter.signal);
+    const endpoint = await startFlowToolsEndpoint({
+      host: options.tools,
+      approve: ask,
+      runId: options.runId ?? randomUUID(),
+      signal: aborter.signal,
+    });
     const config = [
       `mcp_servers.${FLOW_TOOLS_SERVER}.url="${endpoint.url}"`,
       `mcp_servers.${FLOW_TOOLS_SERVER}.bearer_token_env_var="${TOKEN_ENV}"`,
@@ -254,7 +263,6 @@ export class CodexAgent implements LocalAgent {
       throw error;
     }
     const { proc, rpc } = conn;
-    const aborter = new AbortController();
     const items = new Map<string, CodexItem>();
     let threadId = "";
     let turnId = "";
@@ -272,17 +280,6 @@ export class CodexAgent implements LocalAgent {
       });
       proc.kill();
       void endpoint.close();
-    };
-
-    const ask = async (request: ApprovalRequest): Promise<ApprovalDecision> => {
-      channel.push({ type: "approval", request });
-      let decision: ApprovalDecision = "deny";
-      try {
-        decision = await options.approve(request, aborter.signal);
-      } finally {
-        channel.push({ type: "approval_resolved", id: request.id, decision });
-      }
-      return decision;
     };
 
     rpc.onRequest = async (method, raw) => {
@@ -480,7 +477,10 @@ export class CodexAgent implements LocalAgent {
         // folders, untrusted commands) comes to the user for approval.
         sandbox: "workspace-write",
         approvalPolicy: "untrusted",
-        developerInstructions: [FLOW_AGENT_INSTRUCTIONS, options.instructions]
+        developerInstructions: [
+          flowAgentInstructions(options.tools),
+          options.instructions,
+        ]
           .filter(Boolean)
           .join("\n\n"),
         serviceName: CLIENT_INFO.name,

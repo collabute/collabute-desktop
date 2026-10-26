@@ -112,8 +112,9 @@ describe("Flow tools endpoint", () => {
   it("rejects requests without the run's token and serves MCP with it", async () => {
     const notes: string[] = [];
     const endpoint = await startFlowToolsEndpoint({
-      notify: (text) => notes.push(text),
-      askUser: async () => "Yes",
+      host: { notify: (text) => notes.push(text), askUser: async () => "Yes" },
+      approve: async () => "deny",
+      runId: "run-1",
     });
     try {
       const post = (token: string, body: unknown) =>
