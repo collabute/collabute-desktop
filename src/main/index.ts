@@ -54,6 +54,11 @@ import { AgentJobsService } from "./services/voice/agent-jobs-service";
 import { LocalAgentsService } from "./services/local-agents/local-agents-service";
 import { runL0Check } from "./services/local-agents/l0-check";
 import { createFlowBrowser } from "./services/local-agents/flow-browser";
+import { LocalAgentJobs } from "./services/local-agents/local-agent-jobs";
+import type { LocalAgentCommand } from "./services/local-agents/socket-protocol";
+import { LocalProjects } from "./services/local-agents/projects";
+import { runL3Check } from "./services/local-agents/l3-check";
+import { runVoiceTurn } from "./services/voice/voice-agent-client";
 import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
 import { FlowChromeService } from "./services/flow-chrome/flow-chrome-service";
 import { openInBrowser } from "./services/flow-chrome/open-in-browser";
@@ -231,6 +236,31 @@ class CollabuteApp {
     },
     logsDir: () => app.getPath("logs"),
   });
+  /** Folders the agents work in: the user's own list plus git repos we find. */
+  private readonly localProjects = new LocalProjects({
+    file: () => path.join(app.getPath("userData"), "local-agent-projects.json"),
+    // Documents and Desktop need macOS permission; dev builds already have it.
+    searchProtected: () => !app.isPackaged,
+  });
+  /** Flow's coding jobs on this Mac: started over the notification socket. */
+  private readonly localAgentJobs = new LocalAgentJobs({
+    service: this.localAgents,
+    projects: this.localProjects,
+    report: async (jobId, events) => {
+      await this.requestApi(
+        "POST",
+        `/api/agent-jobs/${encodeURIComponent(jobId)}/events`,
+        { events }
+      );
+    },
+    browser: createFlowBrowser({
+      fetch: (url, init) => net.fetch(url, init),
+      apiUrl: () => this.storageService.getResolvedApiUrl(),
+      accessToken: () => this.authService.getFreshAccessToken(),
+    }),
+    log: (line) => console.log(`[LocalAgents] ${line}`),
+  });
+  private localAgentsPresenceTimer: NodeJS.Timeout | null = null;
   private cloudBrowser!: CloudBrowserService;
   private flowChrome!: FlowChromeService;
   private screenLocked = false;
@@ -634,6 +664,13 @@ class CollabuteApp {
     });
     this.userNotificationClient.on("connected", () => {
       void this.agentJobs.refresh();
+      void this.reportLocalAgents().then(() =>
+        this.maybeRunLocalAgentsL3Check()
+      );
+    });
+    // Flow handed coding work to this Mac, or steers, stops or answers a run.
+    this.userNotificationClient.on("localAgentCommand", (command) => {
+      void this.handleLocalAgentCommand(command);
     });
 
     this.userNotificationClient.on("inboxNotification", (notification) => {
@@ -784,6 +821,48 @@ class CollabuteApp {
     this.meetingDetector.on("error", (error) => {
       console.warn("[MeetingDetector] detection error:", error.message);
     });
+  }
+
+  /**
+   * Tells Flow which coding agents and projects this Mac has, now and every
+   * ten minutes (sign-ins and new checkouts change slowly).
+   */
+  private async reportLocalAgents(
+    options: { refresh?: boolean } = {}
+  ): Promise<void> {
+    try {
+      const presence = await this.localAgentJobs.presence(options);
+      this.userNotificationClient.reportLocalAgents(presence);
+    } catch (error) {
+      console.warn("[LocalAgents] presence failed", error);
+    }
+    if (!this.localAgentsPresenceTimer) {
+      this.localAgentsPresenceTimer = setInterval(
+        () => void this.reportLocalAgents({ refresh: true }),
+        10 * 60_000
+      );
+      this.localAgentsPresenceTimer.unref?.();
+    }
+  }
+
+  private async handleLocalAgentCommand(
+    command: LocalAgentCommand
+  ): Promise<void> {
+    try {
+      if (command.type === "start") await this.localAgentJobs.start(command);
+      else if (command.type === "steer")
+        await this.localAgentJobs.steer(command.jobId, command.message);
+      else if (command.type === "stop")
+        await this.localAgentJobs.stop(command.jobId);
+      else
+        this.localAgentJobs.decide(
+          command.jobId,
+          command.approved,
+          command.approvalId
+        );
+    } catch (error) {
+      console.warn(`[LocalAgents] ${command.type} failed`, error);
+    }
   }
 
   private async connectUserNotifications(
@@ -4177,6 +4256,55 @@ class CollabuteApp {
     })();
   }
 
+  /**
+   * L3 check (COLLABUTE_LOCAL_AGENTS_L3_CHECK=claude or grok): a voice turn
+   * asks Flow to have that agent fix a failing test in a throwaway project,
+   * and the job is followed to its spoken end on DEV. Writes
+   * <logs>/local-agents-l3.json. See src/main/services/local-agents/l3-check.ts.
+   */
+  private l3CheckStarted = false;
+  private maybeRunLocalAgentsL3Check(): void {
+    const agent = process.env.COLLABUTE_LOCAL_AGENTS_L3_CHECK;
+    if (
+      this.l3CheckStarted ||
+      (agent !== "claude" && agent !== "grok" && agent !== "codex")
+    )
+      return;
+    this.l3CheckStarted = true;
+    const log = (line: string) => console.log(`[LocalAgents L3] ${line}`);
+    const voiceAuth = {
+      getApiUrl: () => this.storageService.getResolvedApiUrl(),
+      getAccessToken: () => this.authService.getFreshAccessToken(),
+    };
+    void (async () => {
+      try {
+        const report = await runL3Check(
+          {
+            projects: this.localProjects,
+            reportPresence: async () => {
+              await this.reportLocalAgents({ refresh: true });
+              await new Promise((resolve) => setTimeout(resolve, 1_500));
+            },
+            voiceTurn: (transcript) => runVoiceTurn(voiceAuth, { transcript }),
+            onJob: (listener) => {
+              this.userNotificationClient.on("agentJobUpdated", listener);
+              return () =>
+                this.userNotificationClient.off("agentJobUpdated", listener);
+            },
+            request: (method, apiPath) => this.requestApi(method, apiPath),
+            log,
+          },
+          agent
+        );
+        const out = path.join(app.getPath("logs"), "local-agents-l3.json");
+        fs.writeFileSync(out, JSON.stringify(report, null, 2));
+        log(`${report.ok ? "PASS" : "FAIL"} in ${report.seconds}s: ${out}`);
+      } catch (error) {
+        log(`check failed: ${(error as Error).message}`);
+      }
+    })();
+  }
+
   private onBeforeQuit(event?: Electron.Event): void {
     // A token refresh that is in flight has already rotated the refresh token
     // at WorkOS. Exiting before the response is written to disk leaves a spent
@@ -4200,6 +4328,7 @@ class CollabuteApp {
 
     // Mark that we're quitting - this allows window close to proceed on macOS
     this.isQuitting = true;
+    void this.localAgentJobs.stopAll();
     void this.localAgents.interruptAll();
     this.hideMeetingPromptOverlay();
     this.clearDetectedMeetingWatch();

@@ -172,3 +172,29 @@ runs. Each CLI reads its own credentials, so our app never touches them.
   already stops it in the end.
 - **Debugging.** `COLLABUTE_LOCAL_AGENTS_DEBUG=1` prints every raw Grok
   `session/update`, with a timestamp, to stderr.
+
+## L3: Flow starts jobs on the Mac
+
+- **The loop.**
+  1. The desktop reports `local-agents:presence` (agents, versions, signed in, project names and repos) on its notification socket.
+  2. Flow's `delegateToAgent` makes a `mac_app` job and sends `local-agent:start`.
+  3. `LocalAgentJobs` runs the agent in the project folder.
+  4. The desktop reports to `POST /api/agent-jobs/:id/events`.
+  5. The server writes the line Flow speaks.
+  6. Approve, deny and cancel go server → Mac as `local-agent:decision` / `local-agent:stop`. A decision names the approval it answers, so a late answer can't approve the next one.
+- **Check:** `COLLABUTE_LOCAL_AGENTS_L3_CHECK=claude bun run dev:develop` (or `grok`).
+  - It makes a throwaway `flow-l3-demo` repo with a failing test and adds it as a project.
+  - It sends the voice turn "Get Claude to fix the failing test in my flow-l3-demo project."
+  - It approves through the API, as the notch does, then follows the job to its end.
+  - It writes `<logs>/local-agents-l3.json`.
+- **Results on DEV, 2026-10-25:**
+
+  | Agent | Result | Time | Approvals | Flow said at the start | Flow said at the end |
+  |---|---|---|---|---|---|
+  | Claude | pass | 20s | 2 | "On it, Claude has it." | "Your flow-l3-demo test is fixed. The add function was subtracting instead of adding… on a new branch, not yet committed." |
+  | Grok | pass | 33s | 3 | "On it. Grok has the failing test in flow-l3-demo…" | "The failing test is fixed… uncommitted on the fix-add-implementation branch." |
+
+  Both agents worked on a new branch, as the job instructions ask.
+- **Found along the way:**
+  - The gateway's SSE proxy expects `done` or `error` to end a stream. Voice turns end with `reply`, so it appends "The AI response ended unexpectedly" to every voice turn. The notch stops reading at `reply` and never shows it, but the gateway logs a false error each turn. Fix it in the gateway (treat `reply` as terminal).
+  - Claude asked to approve read-only commands (`cat math.js`). Fixed in L4: plain read-only commands are allowed without asking.
