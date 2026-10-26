@@ -47,7 +47,14 @@ final class AXBridge {
             return ["ok": true, "trusted": AXIsProcessTrusted()]
         case "mouse":
             let point = NSEvent.mouseLocation
-            return ["ok": true, "x": Double(point.x), "y": Double(point.y)]
+            // Seconds since the physical mouse or trackpad last moved. Software
+            // moves (CGEventPost, cliclick) don't count, so a cursor that moved
+            // while this stayed high was moved by software.
+            let hid = CGEventSourceStateID.hidSystemState
+            let handIdle = [CGEventType.mouseMoved, .leftMouseDragged, .rightMouseDragged, .leftMouseDown]
+                .map { CGEventSource.secondsSinceLastEventType(hid, eventType: $0) }
+                .min() ?? .infinity
+            return ["ok": true, "x": Double(point.x), "y": Double(point.y), "handIdle": handIdle]
         case "apps":
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
             let apps = NSWorkspace.shared.runningApplications
@@ -236,7 +243,8 @@ final class AXBridge {
                 if !text.isEmpty { line += " \"\(String(text.prefix(120)))\"" }
                 if secure {
                     line += " (password: never filled)"
-                } else if let value, role != "AXStaticText" || text.isEmpty {
+                } else if let value, value != text {
+                    // A labelled display ("Edit field") still shows what it says.
                     line += " value=\"\(String(value.replacingOccurrences(of: "\n", with: " ").prefix(200)))\""
                 }
                 if let enabled = attribute(element, kAXEnabledAttribute) as? Bool, !enabled { line += " (disabled)" }

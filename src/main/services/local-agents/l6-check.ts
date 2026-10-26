@@ -26,7 +26,10 @@ export type L6TaskReport = {
 export type L6Report = {
   agent: LocalAgentId;
   ok: boolean;
+  /** The cursor moved while the physical mouse was still: software moved it. */
   cursorMoved: boolean;
+  /** Cursor moves made by the user's own hand (ignored). */
+  handMoves: number;
   cursorSamples: number;
   tasks: L6TaskReport[];
   notes: string[];
@@ -102,10 +105,18 @@ const TASKS: Task[] = [
     name: "apps",
     say: (label) =>
       `Ask ${label} which apps are open on my Mac right now, using the Mac tools.`,
-    verify: async (_deps, flowEnd) =>
-      /Calculator|TextEdit|Safari|Finder/i.test(flowEnd)
+    verify: async (deps, flowEnd) => {
+      // Flow's line names some of what's really open (usually the front app).
+      const open = await deps.ax("apps");
+      const names = ((open.apps as Array<{ name?: string }> | undefined) ?? [])
+        .map((app) => (app.name ?? "").replace(/[^\p{L}\p{N} ]/gu, "").trim())
+        .filter((name) => name.length > 1);
+      return names.some((name) =>
+        flowEnd.toLowerCase().includes(name.toLowerCase())
+      )
         ? null
-        : "Flow didn't name the open apps",
+        : "Flow's answer names none of the open apps";
+    },
   },
   {
     name: "safari_read",
@@ -127,6 +138,7 @@ export async function runL6Check(
     agent,
     ok: false,
     cursorMoved: false,
+    handMoves: 0,
     cursorSamples: 0,
     tasks: [],
     notes: [],
@@ -143,14 +155,20 @@ export async function runL6Check(
   }
 
   // The cursor, sampled all along: none of this may move it.
-  const first = await deps.ax("mouse");
+  // A move counts against the agent only when the physical mouse was still:
+  // macOS's hardware idle time doesn't reset for software-made moves.
+  let last = await deps.ax("mouse");
   let sampling = true;
   const sampler = (async () => {
     while (sampling) {
+      await sleep(300);
       const point = await deps.ax("mouse");
       report.cursorSamples += 1;
-      if (point.x !== first.x || point.y !== first.y) report.cursorMoved = true;
-      await sleep(300);
+      if (point.x !== last.x || point.y !== last.y) {
+        if (Number(point.handIdle) < 1.5) report.handMoves += 1;
+        else report.cursorMoved = true;
+      }
+      last = point;
     }
   })();
 
