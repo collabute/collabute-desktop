@@ -13,6 +13,7 @@ import {
   powerMonitor,
   powerSaveBlocker,
   ipcMain,
+  dialog,
 } from "electron";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
@@ -57,6 +58,12 @@ import { createFlowBrowser } from "./services/local-agents/flow-browser";
 import { LocalAgentJobs } from "./services/local-agents/local-agent-jobs";
 import type { LocalAgentCommand } from "./services/local-agents/socket-protocol";
 import { LocalProjects } from "./services/local-agents/projects";
+import {
+  LocalAgentsSettingsStore,
+  openTerminalSignIn,
+} from "./services/local-agents/agents-settings";
+import { registerLocalAgentsIpc } from "./services/local-agents/settings-ipc";
+import { CodexAgent } from "./services/local-agents/codex-agent";
 import { runL3Check } from "./services/local-agents/l3-check";
 import {
   classifyVoiceDecision,
@@ -239,11 +246,17 @@ class CollabuteApp {
     },
     logsDir: () => app.getPath("logs"),
   });
+  /** Settings → Agents on this Mac: which agents, which one first, how much they may do. */
+  private readonly localAgentsSettings = new LocalAgentsSettingsStore(() =>
+    path.join(app.getPath("userData"), "local-agents-settings.json")
+  );
   /** Folders the agents work in: the user's own list plus git repos we find. */
   private readonly localProjects = new LocalProjects({
     file: () => path.join(app.getPath("userData"), "local-agent-projects.json"),
-    // Documents and Desktop need macOS permission; dev builds already have it.
-    searchProtected: () => !app.isPackaged,
+    // Documents and Desktop need macOS permission: dev builds already have
+    // it, packaged ones search there once the user asks in Settings.
+    searchProtected: () =>
+      !app.isPackaged || this.localAgentsSettings.current().searchProtected,
   });
   /** Flow's coding jobs on this Mac: started over the notification socket. */
   private readonly localAgentJobs = new LocalAgentJobs({
@@ -263,6 +276,13 @@ class CollabuteApp {
     }),
     log: (line) => console.log(`[LocalAgents] ${line}`),
     onJobsChanged: () => void this.reportLocalAgents(),
+    isEnabled: (id) =>
+      !this.localAgentsSettings.current().disabled.includes(id),
+    preferred: () => {
+      const preferred = this.localAgentsSettings.current().preferred;
+      return preferred === "auto" ? null : preferred;
+    },
+    autonomy: () => this.localAgentsSettings.current().autonomy,
   });
   private localAgentsPresenceTimer: NodeJS.Timeout | null = null;
   /** The last socket commands for agent runs, for the voice checks. */
@@ -426,6 +446,33 @@ class CollabuteApp {
     ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_FORGET, () =>
       this.cloudBrowser.forget()
     );
+    void this.localAgentsSettings.get();
+    registerLocalAgentsIpc({
+      handle: (channel, listener) => ipcMain.handle(channel, listener),
+      service: this.localAgents,
+      projects: this.localProjects,
+      settings: this.localAgentsSettings,
+      signIn: (id) =>
+        id === "codex"
+          ? new CodexAgent().signIn((url) => void shell.openExternal(url))
+          : openTerminalSignIn(id, (file) => shell.openPath(file)),
+      openExternal: (url) => shell.openExternal(url),
+      pickFolder: async () => {
+        const result = await dialog.showOpenDialog({
+          title: "Add a project folder",
+          properties: ["openDirectory"],
+        });
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      },
+      changed: (state) => {
+        void this.reportLocalAgents();
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            window.webContents.send(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, state);
+          }
+        }
+      },
+    });
     this.flowChrome = new FlowChromeService({
       request: (method, path, body) => this.requestApi(method, path, body),
       openInBrowser,

@@ -2,6 +2,11 @@ import type {
   CloudBrowserConnectResult,
   CloudBrowserStatus,
 } from "../cloud-browser";
+import type {
+  LocalAgentKind,
+  LocalAgentsSettings,
+  LocalAgentsState,
+} from "../local-agents";
 import type { FnKeyUsage } from "../dictation-fn-key";
 import type { DictationHudUpdate } from "./notch";
 import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
@@ -702,6 +707,19 @@ export interface CollabuteAPI {
     getStatus: () => Promise<FlowChromeStatus>;
     connect: () => Promise<FlowChromeConnectResult>;
     onStatus: (callback: (status: FlowChromeStatus) => void) => UnsubscribeFn;
+  };
+  /** Settings → Agents on this Mac (Codex, Claude, Grok for Flow). */
+  localAgents: {
+    getState: (refresh?: boolean) => Promise<LocalAgentsState>;
+    update: (
+      patch: Partial<Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">>
+    ) => Promise<LocalAgentsState>;
+    signIn: (id: LocalAgentKind) => Promise<{ success: boolean; error?: string }>;
+    install: (id: LocalAgentKind) => Promise<void>;
+    addProject: () => Promise<LocalAgentsState>;
+    removeProject: (path: string) => Promise<LocalAgentsState>;
+    findProjects: () => Promise<LocalAgentsState>;
+    onChange: (callback: (state: LocalAgentsState) => void) => UnsubscribeFn;
   };
   cloudBrowser: {
     getStatus: () => Promise<CloudBrowserStatus>;

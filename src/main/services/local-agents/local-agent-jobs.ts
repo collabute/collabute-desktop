@@ -74,6 +74,8 @@ export type LocalAgentJobsDeps = {
   /** Sends reports for a job; throws when the server didn't take them. */
   report(jobId: string, events: MacAgentReport[]): Promise<void>;
   preferred?(): LocalAgentId | null;
+  /** Agents the user turned off in Settings aren't offered to Flow. */
+  isEnabled?(id: LocalAgentId): boolean;
   /** A job started or ended here: presence should be sent again. */
   onJobsChanged?(): void;
   /** How much runs may do without asking; "commands" when unset. */
@@ -149,7 +151,10 @@ export class LocalAgentJobs {
     ]);
     return {
       agents: statuses
-        .filter((status) => status.installed)
+        .filter(
+          (status) =>
+            status.installed && (this.deps.isEnabled?.(status.id) ?? true)
+        )
         .map((status) => ({
           id: status.id,
           version: status.version ?? null,

@@ -219,3 +219,18 @@ runs. Each CLI reads its own credentials, so our app never touches them.
   - `lost_start`, then a hard kill (SIGKILL), then `lost_check`: pass. On relaunch the job failed with "The Collabute app closed while Claude was working, so it stopped."
   - `fix` re-run: pass in 32s, with 2 questions.
 - **Notch.** The job row, approval card (Allow/Deny), spoken questions and the finish line come from the existing agent-jobs tray, unchanged. Flow's own `notify`/`ask_user` steps are no longer shown twice.
+
+## L5: Settings and projects
+
+- **Where.** Settings → Dictation, under the voice rows (next to Flow in Chrome and the cloud browser): a new "Agents on this Mac" section (`local-agents-settings.tsx`).
+- **Each agent row** shows whether it is installed and signed in, the account and the version.
+  - Not installed: "Install" opens the vendor's page (Codex: developers.openai.com/codex/cli, Claude: docs.claude.com setup, Grok: docs.x.ai/build).
+  - Signed out: "Sign in". Codex uses its app-server browser sign-in. Claude and Grok open Terminal on `claude auth login` / `grok login`, via a `.command` file, so macOS doesn't ask to control Terminal.
+  - Signed in: a toggle. Turned-off agents leave the presence, so Flow won't use them.
+- **Use first for code:** Any, Claude, Codex or Grok. It is sent as `preferred` in the presence.
+- **Ask me before:** "Commands, pushes and PRs" (default; edits inside the project go ahead) or "Edits and commands".
+- **Projects:**
+  - Found git repos (sorted; search folders themselves don't count) plus "Add folder".
+  - Hover to remove; a found project stays hidden.
+  - "Look in Documents" turns on searching Documents and Desktop, and macOS asks for permission then. Dev builds always search there, and the button is hidden.
+- **Checked in the dev app through CDP:** the section renders with the real state: Claude and Grok signed in, Codex signed out. Toggling Grok and changing the preferred agent are saved to `local-agents-settings.json` and restored.

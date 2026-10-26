@@ -610,4 +610,54 @@ export default defineTranslations({
     fa: "موضوعات تکرارشونده در جلسه‌ها و کارها.",
     ar: "المحاور المتكررة عبر الاجتماعات والمهام.",
   },
+  // Agents on this Mac
+  "Couldn’t do that. Try again.": {
+    fa: "انجام نشد. دوباره امتحان کنید.",
+    ar: "تعذّر ذلك. حاول مرة أخرى.",
+  },
+  "Agents on this Mac": { fa: "عامل‌های این Mac", ar: "الوكلاء على هذا الـMac" },
+  "Ask Flow for coding work and it hands it to one of these. They run on this Mac with your own plan, and ask you before anything risky.":
+    {
+      fa: "کار برنامه‌نویسی را از Flow بخواهید تا آن را به یکی از این‌ها بسپارد. روی همین Mac و با اشتراک خودتان اجرا می‌شوند و پیش از هر کار پرخطری از شما می‌پرسند.",
+      ar: "اطلب من Flow عملًا برمجيًا فيسلّمه إلى أحد هؤلاء. يعملون على هذا الـMac باشتراكك الخاص، ويسألونك قبل أي خطوة محفوفة بالمخاطر.",
+    },
+  "Use first for code": { fa: "اول برای کد", ar: "الأول للبرمجة" },
+  "When you don’t name an agent.": {
+    fa: "وقتی نام عاملی را نمی‌برید.",
+    ar: "عندما لا تذكر اسم وكيل.",
+  },
+  Any: { fa: "هر کدام", ar: "أيّ منها" },
+  "Ask me before": { fa: "پیش از این‌ها بپرس", ar: "اسألني قبل" },
+  "Edits inside the project go ahead. Reading files never asks.": {
+    fa: "ویرایش‌های داخل پروژه انجام می‌شوند. خواندن فایل‌ها هرگز نمی‌پرسد.",
+    ar: "التعديلات داخل المشروع تُنفَّذ مباشرة. قراءة الملفات لا تحتاج إذنًا أبدًا.",
+  },
+  "Every change and command waits for your OK.": {
+    fa: "هر تغییر و فرمانی منتظر تأیید شما می‌ماند.",
+    ar: "كل تغيير وأمر ينتظر موافقتك.",
+  },
+  "Commands, pushes and PRs": {
+    fa: "فرمان‌ها، push و PR",
+    ar: "الأوامر والدفع وطلبات الدمج",
+  },
+  "Edits and commands": { fa: "ویرایش‌ها و فرمان‌ها", ar: "التعديلات والأوامر" },
+  "Folders the agents work in. Say a project’s name to Flow, like “fix the login test in the desktop app”.":
+    {
+      fa: "پوشه‌هایی که عامل‌ها در آن‌ها کار می‌کنند. نام پروژه را به Flow بگویید، مثلاً «تست ورود را در اپ دسکتاپ درست کن».",
+      ar: "المجلدات التي يعمل فيها الوكلاء. اذكر اسم المشروع لـFlow، مثل «أصلح اختبار تسجيل الدخول في تطبيق سطح المكتب».",
+    },
+  "Look in Documents": { fa: "جست‌وجو در Documents", ar: "ابحث في Documents" },
+  "No projects yet. Add a folder with a git repo.": {
+    fa: "هنوز پروژه‌ای نیست. پوشه‌ای با مخزن git اضافه کنید.",
+    ar: "لا توجد مشاريع بعد. أضف مجلدًا فيه مستودع git.",
+  },
+  "Not installed": { fa: "نصب نشده", ar: "غير مثبّت" },
+  "Signed out": { fa: "خارج شده", ar: "تم تسجيل الخروج" },
+  Install: { fa: "نصب", ar: "تثبيت" },
+  "Signing in…": { fa: "در حال ورود…", ar: "جارٍ تسجيل الدخول…" },
+  "Sign in": { fa: "ورود", ar: "تسجيل الدخول" },
+  "Let Flow use {name}": {
+    fa: "اجازه به Flow برای استفاده از {name}",
+    ar: "اسمح لـFlow باستخدام {name}",
+  },
 });

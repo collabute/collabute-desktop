@@ -3,6 +3,11 @@ import type {
   CloudBrowserConnectResult,
   CloudBrowserStatus,
 } from "../shared/cloud-browser";
+import type {
+  LocalAgentKind,
+  LocalAgentsSettings,
+  LocalAgentsState,
+} from "../shared/local-agents";
 import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
 import type { FlowChromeConnectResult, FlowChromeStatus } from "../shared/flow-chrome";
 import { parseDictationHistory } from "../shared/dictation-history";
@@ -1391,6 +1396,31 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, handler);
+    },
+  },
+
+  localAgents: {
+    getState: (refresh?: boolean): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_STATE, refresh === true),
+    update: (
+      patch: Partial<Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">>
+    ): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_UPDATE, patch),
+    signIn: (id: LocalAgentKind): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_SIGN_IN, id),
+    install: (id: LocalAgentKind): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_INSTALL, id),
+    addProject: (): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_ADD_PROJECT),
+    removeProject: (path: string): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_REMOVE_PROJECT, path),
+    findProjects: (): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_FIND_PROJECTS),
+    onChange: (callback: (state: LocalAgentsState) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, state: LocalAgentsState) =>
+        callback(state);
+      ipcRenderer.on(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, handler);
     },
   },
 
