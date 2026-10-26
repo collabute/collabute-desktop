@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import path from "node:path";
 import {
   createSdkMcpServer,
   type PermissionResult,
@@ -21,6 +20,11 @@ import {
   FLOW_TOOLS,
   FLOW_TOOLS_SERVER,
 } from "./flow-tools";
+import {
+  ClaudeTranscript,
+  describeTool,
+  EDIT_TOOLS,
+} from "./claude-transcript";
 import { RunChannel, toLocalRun } from "./run-channel";
 import type {
   ApprovalDecision,
@@ -30,11 +34,12 @@ import type {
   LocalAgentStatus,
   LocalRun,
   RunOptions,
-  StepKind,
 } from "./types";
 
 /** The Agent SDK pins the CLI it speaks to; older installs may miss features. */
 export const CLAUDE_MIN_VERSION = "2.1.300";
+/** How long to wait after a steered turn's result for a follow-up turn. */
+const STEER_GRACE_MS = 4_000;
 
 const FLOW_TOOL_NAMES = Object.keys(FLOW_TOOLS).map(
   (name) => `mcp__${FLOW_TOOLS_SERVER}__${name}`
@@ -49,40 +54,6 @@ const READ_ONLY = new Set([
   "ToolSearch",
   ...FLOW_TOOL_NAMES,
 ]);
-const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
-
-function stepKind(name: string): StepKind {
-  if (name === "Bash" || name === "BashOutput" || name === "KillShell")
-    return "command";
-  if (EDIT_TOOLS.has(name)) return "edit";
-  if (name === "Read" || name === "LS") return "read";
-  if (
-    name === "Grep" ||
-    name === "Glob" ||
-    name === "WebSearch" ||
-    name === "WebFetch"
-  )
-    return "search";
-  return "tool";
-}
-
-function describeTool(name: string, input: Record<string, unknown>): string {
-  const file =
-    typeof input.file_path === "string"
-      ? path.basename(input.file_path)
-      : undefined;
-  if (name === "Bash" && typeof input.command === "string")
-    return `Run \`${input.command}\``;
-  if (EDIT_TOOLS.has(name)) return file ? `Edit ${file}` : "Edit a file";
-  if (name === "Read") return file ? `Read ${file}` : "Read a file";
-  if (name === "WebFetch" && typeof input.url === "string")
-    return `Open ${input.url}`;
-  if (name === "WebSearch" && typeof input.query === "string")
-    return `Search "${input.query}"`;
-  if (name.startsWith("mcp__"))
-    return `Use ${name.split("__").slice(1).join(" ")}`;
-  return `Use ${name}`;
-}
 
 function flowToolsServer(host: FlowToolsHost) {
   return createSdkMcpServer({
@@ -221,20 +192,23 @@ export class ClaudeAgent implements LocalAgent {
     const allowedForRun = new Set<string>();
     const env = await agentEnv();
     let stderr = "";
-    let sessionId: string | undefined;
-    let lastMessage = "";
+    const transcript = new ClaudeTranscript();
     let interrupted = false;
-    // Each steer queues another user turn; the run ends after the last result.
-    let turnsLeft = 1;
+    // A steer sent mid-turn is usually folded into that turn, but one that
+    // lands as the turn ends starts another. After a result that followed a
+    // steer, wait briefly: more output means a new turn, silence means done.
+    let steeredThisTurn = false;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
     let timeout: ReturnType<typeof setTimeout> | undefined;
 
     const finish = (result: Parameters<RunChannel["finish"]>[0]) => {
       if (channel.finished) return;
       if (timeout) clearTimeout(timeout);
+      if (graceTimer) clearTimeout(graceTimer);
       prompts.end();
       channel.finish({
-        sessionId,
-        summary: lastMessage || undefined,
+        sessionId: transcript.sessionId,
+        summary: transcript.lastMessage || undefined,
         ...result,
       });
     };
@@ -336,95 +310,22 @@ export class ClaudeAgent implements LocalAgent {
     };
 
     const handle = (message: SDKMessage) => {
-      switch (message.type) {
-        case "system":
-          if (message.subtype === "init") {
-            sessionId = message.session_id;
-            channel.push({
-              type: "started",
-              sessionId,
-              model: message.model,
-              auth: message.apiKeySource,
-            });
-          }
-          return;
-        case "assistant": {
-          if (message.parent_tool_use_id) return; // Subagent chatter.
-          for (const block of message.message.content) {
-            if (block.type === "text" && block.text.trim()) {
-              lastMessage = block.text.trim();
-              channel.push({ type: "message", text: lastMessage });
-            } else if (block.type === "tool_use") {
-              const input = (block.input ?? {}) as Record<string, unknown>;
-              channel.push({
-                type: "step",
-                id: block.id,
-                kind: stepKind(block.name),
-                title: describeTool(block.name, input)
-                  .replace(/^Run /, "Ran ")
-                  .replace(/^Edit /, "Edited ")
-                  .replace(/^Use /, "Used "),
-                status: "started",
-              });
-            }
-          }
-          return;
-        }
-        case "user": {
-          if (message.parent_tool_use_id) return;
-          const content = message.message.content;
-          if (!Array.isArray(content)) return;
-          for (const block of content) {
-            if (
-              typeof block === "object" &&
-              block &&
-              "type" in block &&
-              block.type === "tool_result"
-            ) {
-              const result = block as {
-                tool_use_id: string;
-                is_error?: boolean;
-              };
-              channel.push({
-                type: "step",
-                id: result.tool_use_id,
-                kind: "other",
-                title: "",
-                status: result.is_error ? "failed" : "completed",
-              });
-            }
-          }
-          return;
-        }
-        case "result": {
-          channel.push({
-            type: "usage",
-            inputTokens: message.usage?.input_tokens,
-            outputTokens: message.usage?.output_tokens,
-            costUsd: message.total_cost_usd,
-          });
-          if (message.subtype === "success") {
-            if (message.result?.trim()) lastMessage = message.result.trim();
-            turnsLeft -= 1;
-            if (turnsLeft > 0 && !interrupted) return;
-            finish(
-              interrupted ? { status: "interrupted" } : { status: "completed" }
-            );
-          } else {
-            finish(
-              interrupted
-                ? { status: "interrupted" }
-                : {
-                    status: "failed",
-                    error:
-                      message.errors?.join("; ") ||
-                      message.subtype.replace(/_/g, " "),
-                  }
-            );
-          }
-          return;
-        }
+      if (
+        graceTimer &&
+        (message.type === "assistant" || message.type === "user")
+      ) {
+        clearTimeout(graceTimer);
+        graceTimer = undefined;
       }
+      const { events, turnEnd } = transcript.handle(message);
+      for (const event of events) channel.push(event);
+      if (!turnEnd) return;
+      if (turnEnd.status === "completed" && steeredThisTurn && !interrupted) {
+        steeredThisTurn = false;
+        graceTimer = setTimeout(() => finish(turnEnd), STEER_GRACE_MS);
+        return;
+      }
+      finish(interrupted ? { status: "interrupted" } : turnEnd);
     };
 
     void consume();
@@ -443,7 +344,7 @@ export class ClaudeAgent implements LocalAgent {
     return toLocalRun(this.id, channel, {
       steer: async (text) => {
         if (channel.finished) throw new Error("The run has ended");
-        turnsLeft += 1;
+        steeredThisTurn = true;
         prompts.push(text);
       },
       interrupt: async () => {

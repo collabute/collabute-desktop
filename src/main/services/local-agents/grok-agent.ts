@@ -59,6 +59,61 @@ export function stepKindOf(
   return "tool";
 }
 
+const base = (file: string) => file.split("/").pop() ?? file;
+const PAST_VERB: Record<string, string> = {
+  Read: "Read",
+  Edit: "Edited",
+  List: "Listed",
+  Delete: "Deleted",
+  Move: "Moved",
+  Write: "Wrote",
+};
+
+/** Grok's permission titles ("Execute `x`", "Edit `/long/path/a.js`") in our words. */
+export function grokApprovalTitle(title: string | null | undefined): string {
+  const raw = title ?? "Let Grok use a tool";
+  if (/^Execute /.test(raw)) return raw.replace(/^Execute /, "Run ");
+  const onPath = raw.match(/^(Read|Edit|List|Delete|Move|Write) `(.+)`$/);
+  return onPath ? `${onPath[1]} ${base(onPath[2]!)}` : raw;
+}
+
+/**
+ * A notch-ready title for a Grok tool call. The first `tool_call` carries only
+ * the tool name (`run_terminal_command`); the details are in `rawInput`.
+ * Later updates bring Grok's own titles ("Execute `echo hi`", "Read `/a/b`"),
+ * which we shorten the same way.
+ */
+export function grokStepTitle(
+  title: string | null | undefined,
+  rawInput: unknown
+): string {
+  const input = (
+    rawInput && typeof rawInput === "object" ? rawInput : {}
+  ) as Record<string, unknown>;
+  const raw = title ?? "";
+  if (/^Execute `/.test(raw)) return raw.replace(/^Execute /, "Ran ");
+  const onPath = raw.match(/^(Read|Edit|List|Delete|Move|Write) `(.+)`$/);
+  if (onPath) return `${PAST_VERB[onPath[1]!]} ${base(onPath[2]!)}`;
+  if (raw && !/^[a-z0-9_]+$/.test(raw) && !/__/.test(raw)) return raw;
+  if (typeof input.command === "string") return `Ran \`${input.command}\``;
+  const file = [input.target_file, input.file_path, input.path].find(
+    (v): v is string => typeof v === "string"
+  );
+  if (file)
+    return /read|view/.test(raw)
+      ? `Read ${base(file)}`
+      : `Edited ${base(file)}`;
+  const tool =
+    typeof input.tool_name === "string"
+      ? input.tool_name
+      : /__/.test(raw)
+        ? raw
+        : undefined;
+  if (tool) return `Used ${tool.replace(/__/g, " ")}`;
+  if (typeof input.query === "string") return `Searched "${input.query}"`;
+  return raw.replace(/_/g, " ");
+}
+
 /**
  * Grok writes replies to its own internal requests (ids like "skills-reload")
  * to stdout. Our requests use numeric ids, so drop string-id responses before
@@ -161,6 +216,7 @@ export class GrokAgent implements LocalAgent {
     /** Tool kinds the user allowed for the rest of this run. */
     const allowedKinds = new Set<string>();
     const steers: string[] = [];
+    const steps = new Map<string, { kind: StepKind; title: string }>();
     let sessionId = "";
     let currentMessage = "";
     let lastMessage = "";
@@ -211,7 +267,7 @@ export class GrokAgent implements LocalAgent {
           const request = {
             id: call.toolCallId,
             kind: KIND_TO_APPROVAL[kind] ?? "tool",
-            title: call.title ?? "Let Grok use a tool",
+            title: grokApprovalTitle(call.title),
             canAllowForRun: kind !== "execute",
           } as const;
           channel.push({ type: "approval", request });
@@ -241,18 +297,28 @@ export class GrokAgent implements LocalAgent {
       )
       .onNotification(acp.methods.client.session.update, ({ params }) => {
         const update = params.update;
+        if (process.env.COLLABUTE_LOCAL_AGENTS_DEBUG === "1") {
+          console.error(
+            `[grok update ${new Date().toISOString().slice(11, 19)}]`,
+            JSON.stringify(update).slice(0, 300)
+          );
+        }
         switch (update.sessionUpdate) {
           case "agent_message_chunk":
             if (update.content.type === "text")
               currentMessage += update.content.text;
             return;
-          case "tool_call":
+          case "tool_call": {
             flushMessage();
+            const step = {
+              kind: stepKindOf(update.kind, update.title),
+              title: grokStepTitle(update.title, update.rawInput),
+            };
+            steps.set(update.toolCallId, step);
             channel.push({
               type: "step",
               id: update.toolCallId,
-              kind: stepKindOf(update.kind, update.title),
-              title: update.title,
+              ...step,
               status:
                 update.status === "failed"
                   ? "failed"
@@ -261,17 +327,30 @@ export class GrokAgent implements LocalAgent {
                     : "started",
             });
             return;
-          case "tool_call_update":
+          }
+          case "tool_call_update": {
+            // Updates often carry only the status; keep what tool_call said,
+            // and take a better title when one arrives.
+            const known = steps.get(update.toolCallId);
+            const step = {
+              kind: update.kind
+                ? stepKindOf(update.kind, update.title)
+                : (known?.kind ?? stepKindOf(null, update.title)),
+              title: update.title
+                ? grokStepTitle(update.title, update.rawInput)
+                : (known?.title ?? ""),
+            };
+            steps.set(update.toolCallId, step);
             if (update.status === "completed" || update.status === "failed") {
               channel.push({
                 type: "step",
                 id: update.toolCallId,
-                kind: stepKindOf(update.kind, update.title),
-                title: update.title ?? "",
+                ...step,
                 status: update.status,
               });
             }
             return;
+          }
           case "usage_update":
             if (update.cost?.amount !== undefined)
               channel.push({ type: "usage", costUsd: update.cost.amount });

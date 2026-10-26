@@ -127,3 +127,48 @@ runs. Each CLI reads its own credentials, so our app never touches them.
   (`agentEnv`). Our own processes and secrets stay with us.
 - Codex: the minimum supported version is 0.163.0. Re-run `generate-ts` and
   the L0 check before raising it.
+
+## L1: desktop core
+
+- **Run registry (`LocalAgentsService`).**
+  - The service is the single reader of each adapter's events.
+  - Every run gets a `runId`, an optional `jobId`, and a `RunSnapshot` with:
+    state (`running`, `needs_you`, `completed`, `interrupted`, `failed`),
+    last step, step count, pending approval, summary, error, warnings and usage.
+  - `stream()` replays history (last 500 events), then follows live events, so
+    the notch, Settings and the job sync can each read the same run.
+  - `onChange` fires with a fresh snapshot on every event.
+  - `findByJob` maps a server `agent_jobs` row to its run.
+  - The last 20 finished runs stay in memory.
+- **Logs.** Each run writes JSONL to `<logs>/local-agents/`: a header with the
+  snapshot, then one line per event. The 50 newest files are kept.
+- **Detection** is cached for a minute. Concurrent callers share one check, and
+  `status({ refresh: true })` forces a new one.
+- **Steering, measured live:**
+  - Claude folds a steer sent mid-turn into the running turn, so only one
+    result comes back. Counting turns hung until the timeout. Now the run
+    waits 4s after a result that followed a steer, and ends unless a new turn
+    starts.
+  - Grok runs steers as the next ACP turn.
+- **Tests (bun):**
+  - A recorded Claude SDK transcript (`fixtures/claude-fix-test.json`).
+  - A fake Grok agent built on the ACP SDK's agent side: permission, Flow tool
+    over MCP, cancel, foreign responses.
+  - A fake Codex app-server.
+  - Registry tests: snapshots, replay, two readers, logs, the detection cache,
+    the concurrency limit, keep-awake.
+- **Grok step titles.** The first `tool_call` is titled with the bare tool name
+  (`run_terminal_command`, `read_file`, `use_tool`), and the details sit in
+  `rawInput`. `grokStepTitle` turns those, and Grok's later titles such as
+  "Execute `x`" or "Edit `/long/path`", into notch lines like Claude's:
+  "Ran `node test.js`", "Read math.js", "Edited math.js", "Used flow notify".
+  Approval titles get the same shortening ("Run …", "Edit math.js"). Updates
+  without a title or kind keep what the first `tool_call` said.
+- **Grok service stalls.** Twice in about ten runs, Grok finished the work
+  (test fixed, notify sent) and then took 3–6 minutes to end its turn. A
+  timestamped protocol log showed nothing pending on our side, and the same
+  task ran in 15s right after. L7 adds a "no progress for N minutes" warning so
+  Flow can tell the user rather than sit silent. The 6-minute run timeout
+  already stops it in the end.
+- **Debugging.** `COLLABUTE_LOCAL_AGENTS_DEBUG=1` prints every raw Grok
+  `session/update`, with a timestamp, to stderr.

@@ -224,8 +224,11 @@ class CollabuteApp {
   private agentJobs!: AgentJobsService;
   /** Codex, Claude and Grok on this Mac, driven for Flow. Keeps the Mac awake while one runs. */
   private readonly localAgents = new LocalAgentsService({
-    start: () => powerSaveBlocker.start("prevent-app-suspension"),
-    stop: (id) => powerSaveBlocker.stop(id),
+    keepAwake: {
+      start: () => powerSaveBlocker.start("prevent-app-suspension"),
+      stop: (id) => powerSaveBlocker.stop(id),
+    },
+    logsDir: () => app.getPath("logs"),
   });
   private cloudBrowser!: CloudBrowserService;
   private flowChrome!: FlowChromeService;
