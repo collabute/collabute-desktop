@@ -103,6 +103,7 @@ describe("LocalAgentJobs", () => {
       ],
       projects: [{ name: "collabute-desktop", repo: "collabute/x" }],
       preferred: null,
+      activeJobs: [],
     });
   });
 
