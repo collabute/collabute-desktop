@@ -46,6 +46,7 @@ export function parseNotchOutput(
   | { type: "ready" }
   | { type: "action"; id: string }
   | { type: "audioRoute"; headphones: boolean; name: string }
+  | { type: "ax_result"; id: string; body: Record<string, unknown> }
   | null {
   try {
     const value = JSON.parse(line) as {
@@ -64,6 +65,10 @@ export function parseNotchOutput(
     }
     if (value.type === "action" && typeof value.id === "string" && value.id) {
       return { type: "action", id: value.id };
+    }
+    if (value.type === "ax_result" && typeof value.id === "string" && value.id) {
+      const { type: _type, id, ...body } = value as Record<string, unknown>;
+      return { type: "ax_result", id: id as string, body };
     }
   } catch {
     // Not a protocol line.

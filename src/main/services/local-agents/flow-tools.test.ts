@@ -257,3 +257,135 @@ describe("createFlowBrowser", () => {
     });
   });
 });
+
+describe("Flow Mac app tools", () => {
+  function macContext(
+    answers: Record<string, Record<string, unknown>>,
+    decision: "allow" | "deny" = "allow"
+  ) {
+    const calls: Array<{ op: string; args: Record<string, unknown> }> = [];
+    const approvals: ApprovalRequest[] = [];
+    const ctx: FlowToolsContext = {
+      host: {
+        notify: () => {},
+        askUser: async () => "",
+        mac: {
+          call: async (op, args) => {
+            calls.push({ op, args });
+            return answers[op] ?? { ok: true };
+          },
+        },
+      },
+      approve: async (request) => {
+        approvals.push(request);
+        return decision;
+      },
+      runId: "run-1",
+    };
+    const run = (name: string, args: unknown) => {
+      const tool = flowTools(ctx.host).find((t) => t.name === name);
+      if (!tool) throw new Error(`no tool ${name}`);
+      return flowToolHandler(tool, ctx)(args);
+    };
+    return { calls, approvals, run };
+  }
+
+  it("only exist in computer mode", () => {
+    const names = (host: FlowToolsContext["host"]) =>
+      flowTools(host).map((t) => t.name);
+    expect(names({ notify: () => {}, askUser: async () => "" })).not.toContain(
+      "mac_read"
+    );
+    expect(
+      names({
+        notify: () => {},
+        askUser: async () => "",
+        mac: { call: async () => ({ ok: true }) },
+      })
+    ).toEqual([
+      "notify",
+      "ask_user",
+      "mac_apps",
+      "mac_open",
+      "mac_read",
+      "mac_fill",
+      "mac_press",
+    ]);
+  });
+
+  it("reads, fills and presses plain buttons without asking", async () => {
+    const { calls, approvals, run } = macContext({
+      describe: { ok: true, role: "AXButton", label: "7" },
+      press: { ok: true, pressed: "7" },
+    });
+    await run("mac_read", { app: "Calculator", maxElements: 200 });
+    await run("mac_fill", { ref: "e3", value: "hello" });
+    const out = await run("mac_press", { ref: "e12" });
+    expect(calls.map((c) => c.op)).toEqual([
+      "tree",
+      "set_value",
+      "describe",
+      "press",
+    ]);
+    expect(calls[0]?.args).toEqual({ app: "Calculator", maxNodes: 200 });
+    expect(approvals).toHaveLength(0);
+    expect(JSON.parse((out.content[0] as { text: string }).text)).toMatchObject(
+      { pressed: "7" }
+    );
+  });
+
+  it("asks before a press that sends, and doesn't press on no", async () => {
+    const yes = macContext({
+      describe: { ok: true, role: "AXButton", label: "Send" },
+    });
+    const out = await yes.run("mac_press", { ref: "e9", app: "Mail" });
+    expect(yes.approvals).toEqual([
+      expect.objectContaining({
+        kind: "send",
+        title: 'Press "Send" in Mail',
+        canAllowForRun: false,
+      }),
+    ]);
+    expect(yes.calls.map((c) => c.op)).toEqual(["describe", "press"]);
+    expect((out.content[0] as { text: string }).text).toContain(
+      "The user approved"
+    );
+
+    const no = macContext(
+      { describe: { ok: true, role: "AXButton", label: "Delete Note" } },
+      "deny"
+    );
+    const declined = await no.run("mac_press", { ref: "e9" });
+    expect(no.calls.map((c) => c.op)).toEqual(["describe"]);
+    expect(
+      JSON.parse((declined.content[0] as { text: string }).text)
+    ).toMatchObject({
+      pressed: false,
+      declinedByUser: true,
+    });
+  });
+
+  it("passes the helper's errors on as tool errors and checks refs", async () => {
+    const { run, calls } = macContext({
+      tree: { ok: false, code: "SCREEN_LOCKED", error: "The Mac is locked" },
+    });
+    const out = await run("mac_read", { app: "Notes" });
+    expect(out.isError).toBe(true);
+    expect((out.content[0] as { text: string }).text).toContain(
+      "SCREEN_LOCKED"
+    );
+    const bad = await run("mac_press", { ref: "button-1" });
+    expect(bad.isError).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("tells agents to use the mac tools and never move the mouse", () => {
+    const text = flowAgentInstructions({
+      notify: () => {},
+      askUser: async () => "",
+      mac: { call: async () => ({ ok: true }) },
+    });
+    expect(text).toContain("mac_read");
+    expect(text).toContain("Never use AppleScript");
+  });
+});

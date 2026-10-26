@@ -40,15 +40,17 @@ export function parseLocalAgentCommand(
       const title = str(value.title, 200);
       const task = str(value.task, 10_000);
       const project = str(value.project, 200);
-      if (!agent || !title || !task || !project) return null;
+      const computer = value.mode === "computer";
+      // Code runs need a project; computer-mode runs can do without.
+      if (!agent || !title || !task || (!project && !computer)) return null;
       return {
         type: "start",
         jobId,
         agent,
         title,
         task,
-        project,
-        ...(value.mode === "computer" ? { mode: "computer" as const } : {}),
+        ...(project ? { project } : {}),
+        ...(computer ? { mode: "computer" as const } : {}),
       };
     }
     case LOCAL_AGENT_SOCKET_EVENTS.SERVER.STEER: {

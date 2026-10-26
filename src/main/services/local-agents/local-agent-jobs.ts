@@ -7,6 +7,7 @@ import {
   type ApprovalDecision,
   type ApprovalRequest,
   type FlowBrowser,
+  type FlowMacApps,
   type LocalAgentId,
   type RunEvent,
 } from "./types";
@@ -39,8 +40,9 @@ export type MacAgentStart = {
   agent: LocalAgentId;
   title: string;
   task: string;
-  project: string;
-  /** "computer": the run also gets the user's Chrome through Flow. */
+  /** A project name from presence; optional in computer mode. */
+  project?: string;
+  /** "computer": the run also gets the user's Chrome and Mac apps through Flow. */
   mode?: "code" | "computer";
 };
 
@@ -82,13 +84,27 @@ export type LocalAgentJobsDeps = {
   autonomy?(): Autonomy;
   /** The user's Chrome, for runs in computer mode. */
   browser?: FlowBrowser;
+  /** The user's Mac apps (Accessibility), for runs in computer mode. */
+  mac?: FlowMacApps;
+  /** Where computer-mode runs without a project work (notes, downloads). */
+  scratchDir?(): string;
   /** Steps are batched this long; questions and the end go at once. */
   flushMs?: number;
   log?(line: string): void;
 };
 
 /** What the agent is told about working for Flow, on top of Flow's tool rules. */
-export function jobInstructions(title: string): string {
+export function jobInstructions(
+  title: string,
+  mode: "code" | "computer" = "code"
+): string {
+  if (mode === "computer") {
+    return [
+      `The user asked for this through Flow: "${title}". It's a task in their apps and websites, not coding.`,
+      "Do it with the `flow` mac_* tools (their Mac apps) and browser_* tools (their Chrome), not shell scripts.",
+      "Don't send, buy, book, post or delete anything the task didn't ask for.",
+    ].join(" ");
+  }
   return [
     `The user asked for this through Flow: "${title}".`,
     "If you change code, work on a new git branch, never directly on main, master or develop.",
@@ -192,27 +208,36 @@ export class LocalAgentJobs {
     this.deps.onJobsChanged?.();
     const label = LOCAL_AGENT_LABELS[start.agent];
 
-    const project = await this.deps.projects
-      .resolve(start.project)
-      .catch(() => null);
-    if (!project) {
+    const computer = start.mode === "computer";
+    const project = start.project
+      ? await this.deps.projects.resolve(start.project).catch(() => null)
+      : null;
+    const scratch =
+      computer && !start.project ? this.deps.scratchDir?.() : undefined;
+    const cwd = project?.path ?? scratch;
+    if (!cwd) {
       this.end(state, {
         type: "done",
         status: "failed",
-        error: `The project "${start.project}" isn't on this Mac any more.`,
+        error: start.project
+          ? `The project "${start.project}" isn't on this Mac any more.`
+          : "Say which project this is for.",
       });
       return;
     }
 
-    state.cwd = project.path;
+    state.cwd = cwd;
     // Before the run starts: its first question must not land before this.
     this.queue(state, { type: "started", agent: start.agent }, true);
     try {
       state.run = await this.deps.service.start(start.agent, {
         jobId: start.jobId,
         task: start.task,
-        cwd: project.path,
-        instructions: jobInstructions(start.title),
+        cwd,
+        instructions: jobInstructions(
+          start.title,
+          computer ? "computer" : "code"
+        ),
         tools: {
           notify: (text) =>
             this.queue(state, {
@@ -222,9 +247,10 @@ export class LocalAgentJobs {
               key: "note",
             }),
           askUser: (question, options) => this.ask(state, question, options),
-          ...(start.mode === "computer" && this.deps.browser
+          ...(computer && this.deps.browser
             ? { browser: this.deps.browser }
             : {}),
+          ...(computer && this.deps.mac ? { mac: this.deps.mac } : {}),
         },
         approve: (request, signal) => this.approve(state, request, signal),
       });
@@ -239,7 +265,9 @@ export class LocalAgentJobs {
       });
       return;
     }
-    this.log(`job ${start.jobId}: ${label} started in ${project.name}`);
+    this.log(
+      `job ${start.jobId}: ${label} started in ${project?.name ?? "computer mode"}`
+    );
     void this.follow(state, state.run);
   }
 

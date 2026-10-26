@@ -25,7 +25,20 @@ import { LOCAL_AGENT_LABELS, type LocalAgentId } from "./types";
  * Questions are answered as the notch does: a spoken "yeah, go ahead" goes
  * through Flow's yes/no reader, then to approve.
  */
-export type L3Scenario = "fix" | "steer_stop" | "lost_start" | "lost_check";
+export type L3Scenario =
+  | "fix"
+  | "steer_stop"
+  | "lost_start"
+  | "lost_check"
+  | "real";
+
+/**
+ * real: a task on one of the user's real projects, said as
+ * COLLABUTE_LOCAL_AGENTS_REAL_TASK, with COLLABUTE_LOCAL_AGENTS_REAL_STEER said
+ * once it's under way. Questions are answered yes, as the user would at the
+ * notch. Passes when the job ends done.
+ */
+export type L3RealTask = { say: string; steer?: string };
 
 export type L3Report = {
   agent: LocalAgentId;
@@ -67,7 +80,8 @@ export async function runL3Check(
   deps: L3CheckDeps,
   agent: LocalAgentId,
   scenario: L3Scenario = "fix",
-  timeoutMs = 8 * 60_000
+  timeoutMs = 8 * 60_000,
+  real?: L3RealTask
 ): Promise<L3Report> {
   const started = Date.now();
   const label = LOCAL_AGENT_LABELS[agent];
@@ -86,10 +100,16 @@ export async function runL3Check(
   };
   if (scenario === "lost_check") return checkLostJob(deps, report, started);
   const commandsBefore = deps.commands().length;
-  const parent = await mkdtemp(path.join(os.tmpdir(), "flow-l3-"));
-  const dir = path.join(parent, "flow-l3-demo");
-  await makeRepo(dir);
-  await deps.projects.add(dir);
+  // A real task works in the user's own project; the others in a throwaway repo.
+  const parent =
+    scenario === "real"
+      ? null
+      : await mkdtemp(path.join(os.tmpdir(), "flow-l3-"));
+  const dir = parent ? path.join(parent, "flow-l3-demo") : "";
+  if (parent) {
+    await makeRepo(dir);
+    await deps.projects.add(dir);
+  }
   let stopWatching = () => {};
 
   // The notch keeps one conversation going across turns; so does this.
@@ -161,11 +181,13 @@ export async function runL3Check(
     stopWatching = deps.onJob(handle);
 
     await say(
-      scenario === "fix"
-        ? `Get ${label} to fix the failing test in my flow-l3-demo project.`
-        : scenario === "lost_start"
-          ? `Get ${label} to delete the file math.js in my flow-l3-demo project with rm.`
-          : `Get ${label} to add a subtract function with its own test to math.js in my flow-l3-demo project, then run all the tests.`
+      scenario === "real" && real
+        ? real.say
+        : scenario === "fix"
+          ? `Get ${label} to fix the failing test in my flow-l3-demo project.`
+          : scenario === "lost_start"
+            ? `Get ${label} to delete the file math.js in my flow-l3-demo project with rm.`
+            : `Get ${label} to add a subtract function with its own test to math.js in my flow-l3-demo project, then run all the tests.`
     );
     if (!jobId) {
       // The push may have raced the turn; the list has it either way.
@@ -187,6 +209,18 @@ export async function runL3Check(
         `QUIT THE APP NOW; then relaunch with COLLABUTE_LOCAL_AGENTS_L3_JOB=${jobId}`
       );
       return report;
+    }
+
+    if (scenario === "real" && real?.steer) {
+      // Once it's working, add to the task the way the user would.
+      const goingBy = Date.now() + 120_000;
+      while (
+        Date.now() < goingBy &&
+        (latest as AgentJob | null)?.status !== "running"
+      )
+        await sleep(1_000);
+      await sleep(20_000);
+      await say(real.steer);
     }
 
     if (scenario === "steer_stop") {
@@ -221,7 +255,9 @@ export async function runL3Check(
     }
     report.spokenEnd = job.spokenSummary ?? undefined;
     if (job.error) report.notes.push(`error: ${job.error}`);
-    if (scenario === "fix") {
+    if (scenario === "real") {
+      report.ok = job.status === "done" && Boolean(report.spokenEnd);
+    } else if (scenario === "fix") {
       const math = await readFile(path.join(dir, "math.js"), "utf8").catch(
         () => ""
       );
@@ -239,9 +275,11 @@ export async function runL3Check(
   } finally {
     stopWatching();
     report.seconds = Math.round((Date.now() - started) / 1000);
-    await deps.projects.forget(dir).catch(() => undefined);
-    await deps.reportPresence().catch(() => undefined);
-    await rm(parent, { recursive: true, force: true }).catch(() => undefined);
+    if (parent) {
+      await deps.projects.forget(dir).catch(() => undefined);
+      await deps.reportPresence().catch(() => undefined);
+      await rm(parent, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
 }
 

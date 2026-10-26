@@ -234,3 +234,32 @@ runs. Each CLI reads its own credentials, so our app never touches them.
   - Hover to remove; a found project stays hidden.
   - "Look in Documents" turns on searching Documents and Desktop, and macOS asks for permission then. Dev builds always search there, and the button is hidden.
 - **Checked in the dev app through CDP:** the section renders with the real state: Claude and Grok signed in, Codex signed out. Toggling Grok and changing the preferred agent are saved to `local-agents-settings.json` and restored.
+
+## L6: computer mode
+
+- **Mac apps through Accessibility.** The notch helper answers `{"type":"ax"}` requests (`Accessibility.swift`):
+  - `apps`, and `open` (an app, or a URL in it, without activating it).
+  - `tree`: the front window as numbered elements.
+  - `describe`, `press` (AXPress), `set_value` (AXValue).
+  - `mouse` (for checks) and `trusted`.
+  - Nothing moves the cursor or types into the focused app. Password fields are never read or filled.
+- **Agent tools:** `mac_apps`, `mac_open`, `mac_read`, `mac_fill`, `mac_press`. A press whose label sends, pays, books or deletes waits for the user's OK. Agents are told never to use AppleScript or anything that moves the mouse.
+- **Computer-mode jobs.** Server `delegateToAgent` takes `mode: "computer"`. These jobs need no project: they run in `<userData>/agent-workspace` with the browser and Mac app tools.
+- **Found the hard way:**
+  - With the screen locked, macOS hides every window from Accessibility. `AXWindows` returns the application element, and hit-testing fails with -25200. System Events sees no windows either. The helper now answers `SCREEN_LOCKED` so agents can say so.
+  - My first test read, before the fix, walked the menu bar. Pressing "7" and "6" there hit Calculator menu items rather than keypad keys. Reads now start at a real window, skip the menu bar and never visit an element twice.
+- **Check:** `COLLABUTE_LOCAL_AGENTS_L6_CHECK=claude bun run dev:develop` runs five voice tasks (Calculator 128×47, a TextEdit note, the httpbin form in Safari, the open apps, Safari's page title), checks each by reading the app, and samples the cursor every 300ms.
+- **Locked-screen run on DEV, 2026-10-26: pass in 23s.** When the screen is locked, the L6 check runs the whole path instead. "Get Claude to work out 128 times 47 with the Calculator app on my Mac…" became a computer-mode job (the Mac got `start` with `mode: "computer"`; "Claude started in computer mode"). The Mac tools reached the helper, which answered `SCREEN_LOCKED`. Flow ended with: "Your Calculator check is done, but your Mac was locked, so I couldn't use its buttons. By hand, 128 times 47 is 6,016." The five real-app tasks still need an unlocked screen.
+- **Real apps on DEV, 2026-10-26: pass, all five tasks, cursor never moved.** The cursor was sampled 245 times, with no software moves and no hand moves. Each task was checked by reading the app ourselves:
+
+  | Task | Time | What Flow said at the end |
+  |---|---|---|
+  | Calculator 128 × 47, pressing its buttons | 19s | "128 times 47 equals 6,016 in Calculator." The display reads "128 × 47" / "6,016". |
+  | TextEdit: new document with "Flow was here", unsaved | 16s | "Flow was here is in an unsaved document that's still open." |
+  | Safari: httpbin form, name and size, submit | 21s | "The page confirmed the order for Flow check, medium size." It asked first: "Claude wants to press "Submit order" in Safari. Allow it?" |
+  | Which apps are open | 8s | "Eight apps are open, and Safari is the one in front." |
+  | Safari's page title | 11s | "It has no real title; the page address is httpbin.org/post." |
+
+  Fixed on the way:
+  - The reader hid the value of a labelled static text, so Calculator's display ("Edit field" = "6,016") was missing.
+  - The cursor check now tells the user's hand from software. The helper reports the hardware mouse idle time, which software moves don't reset, and only cursor moves while the physical mouse was still count against the agent.
