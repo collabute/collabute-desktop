@@ -1,0 +1,124 @@
+/**
+ * Agent CLIs on the user's Mac that Flow can hand work to (Codex, Claude,
+ * Grok Build). Each runs on the user's own plan and login. See
+ * docs/superpowers/specs/2026-10-25-local-agents-design.md.
+ */
+
+export type LocalAgentId = "codex" | "claude" | "grok";
+
+export const LOCAL_AGENT_LABELS: Record<LocalAgentId, string> = {
+  codex: "Codex",
+  // Agent SDK branding rules: "Claude" or "Claude Agent", never "Claude Code".
+  claude: "Claude",
+  grok: "Grok",
+};
+
+export type LocalAgentStatus = {
+  id: LocalAgentId;
+  installed: boolean;
+  path?: string;
+  version?: string;
+  /** null when we couldn't tell. */
+  signedIn: boolean | null;
+  /** Account label for Settings, e.g. "ChatGPT Plus" or an email. */
+  account?: string;
+  error?: string;
+};
+
+export type ApprovalKind = "command" | "edit" | "tool" | "network" | "other";
+
+export type ApprovalRequest = {
+  id: string;
+  kind: ApprovalKind;
+  /** One line for the notch: "Run `bun test upload.spec.ts`". */
+  title: string;
+  detail?: string;
+  /** Whether "allow for the rest of this run" makes sense for this request. */
+  canAllowForRun: boolean;
+};
+
+export type ApprovalDecision = "allow" | "allow_for_run" | "deny";
+
+export type StepKind =
+  | "command"
+  | "edit"
+  | "read"
+  | "search"
+  | "tool"
+  | "think"
+  | "other";
+export type StepStatus = "started" | "completed" | "failed";
+
+export type RunEvent =
+  | {
+      type: "started";
+      sessionId?: string;
+      model?: string;
+      /** How the CLI authenticated, when it says. */ auth?: string;
+    }
+  | { type: "message"; text: string }
+  | {
+      type: "step";
+      id: string;
+      kind: StepKind;
+      title: string;
+      status: StepStatus;
+      detail?: string;
+    }
+  | { type: "approval"; request: ApprovalRequest }
+  | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
+  | {
+      type: "usage";
+      inputTokens?: number;
+      outputTokens?: number;
+      costUsd?: number;
+    }
+  /** Something degraded but the run goes on, e.g. Flow's tools didn't connect. */
+  | { type: "warning"; text: string }
+  | { type: "done"; result: RunResult };
+
+export type RunStatus = "completed" | "interrupted" | "failed";
+
+export type RunResult = {
+  status: RunStatus;
+  /** The agent's last message, for Flow to read out. */
+  summary?: string;
+  error?: string;
+  sessionId?: string;
+};
+
+/** Host callbacks Flow's tools (notch, voice) are backed by. */
+export type FlowToolsHost = {
+  notify(text: string): void;
+  askUser(question: string, options: string[]): Promise<string>;
+};
+
+export type RunOptions = {
+  task: string;
+  /** Absolute project folder the agent works in. */
+  cwd: string;
+  /** Extra instructions for the agent, e.g. how to talk to the user. */
+  instructions?: string;
+  tools: FlowToolsHost;
+  approve(
+    request: ApprovalRequest,
+    signal: AbortSignal
+  ): Promise<ApprovalDecision>;
+  /** Stop the run if it goes longer than this. */
+  timeoutMs?: number;
+};
+
+export interface LocalRun {
+  readonly agent: LocalAgentId;
+  readonly events: AsyncIterable<RunEvent>;
+  readonly done: Promise<RunResult>;
+  /** Add instructions to the running turn ("also add a test"). */
+  steer(text: string): Promise<void>;
+  interrupt(): Promise<void>;
+}
+
+export interface LocalAgent {
+  readonly id: LocalAgentId;
+  detect(): Promise<LocalAgentStatus>;
+  start(options: RunOptions): Promise<LocalRun>;
+}
