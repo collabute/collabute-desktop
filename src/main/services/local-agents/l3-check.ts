@@ -18,6 +18,8 @@ import { LOCAL_AGENT_LABELS, type LocalAgentId } from "./types";
  *   Mac → it ends with the line Flow speaks.
  * - steer_stop (L4): a longer job, then "Tell Claude to also…" and "Stop
  *   Claude" as voice turns, which must reach the run.
+ * - follow_up: the fix, then in a new conversation "Now have Claude add a
+ *   comment… saying what the bug was", which must continue the same session.
  * - lost_start, then lost_check (L4): a long job, the app is quit mid-run
  *   (by hand), and on the next launch (COLLABUTE_LOCAL_AGENTS_L3_JOB=<id>)
  *   the server must fail it with a line Flow says.
@@ -30,6 +32,7 @@ export type L3Scenario =
   | "steer_stop"
   | "lost_start"
   | "lost_check"
+  | "follow_up"
   | "real";
 
 /**
@@ -51,6 +54,13 @@ export type L3Report = {
   approvals: string[];
   commands: string[];
   spokenEnd?: string;
+  /** follow_up: the second job, and whether the Mac was told to continue the first. */
+  followUp?: {
+    jobId?: string;
+    continued: boolean;
+    status?: string;
+    spokenEnd?: string;
+  };
   fixed: boolean;
   seconds: number;
   notes: string[];
@@ -183,7 +193,7 @@ export async function runL3Check(
     await say(
       scenario === "real" && real
         ? real.say
-        : scenario === "fix"
+        : scenario === "fix" || scenario === "follow_up"
           ? `Get ${label} to fix the failing test in my flow-l3-demo project.`
           : scenario === "lost_start"
             ? `Get ${label} to delete the file math.js in my flow-l3-demo project with rm.`
@@ -257,13 +267,26 @@ export async function runL3Check(
     if (job.error) report.notes.push(`error: ${job.error}`);
     if (scenario === "real") {
       report.ok = job.status === "done" && Boolean(report.spokenEnd);
-    } else if (scenario === "fix") {
+    } else if (scenario === "fix" || scenario === "follow_up") {
       const math = await readFile(path.join(dir, "math.js"), "utf8").catch(
         () => ""
       );
       report.fixed = /a\s*\+\s*b/.test(math);
       report.ok =
         job.status === "done" && report.fixed && Boolean(report.spokenEnd);
+      if (scenario === "follow_up" && report.ok) {
+        // A new conversation, as on another day: Flow must find the run.
+        conversationId = undefined;
+        report.ok = await checkFollowUp(
+          deps,
+          report,
+          label,
+          job.id,
+          dir,
+          say,
+          timeoutMs
+        );
+      }
     } else {
       report.ok =
         job.status === "cancelled" &&
@@ -280,6 +303,81 @@ export async function runL3Check(
       await deps.reportPresence().catch(() => undefined);
       await rm(parent, { recursive: true, force: true }).catch(() => undefined);
     }
+  }
+}
+
+/**
+ * "Now have Claude add a comment…" after the fix: a second job that continues
+ * the first one's session. Only the earlier session knows which file and
+ * what the bug was, so the comment proves it was continued.
+ */
+async function checkFollowUp(
+  deps: L3CheckDeps,
+  report: L3Report,
+  label: string,
+  firstJobId: string,
+  dir: string,
+  say: (transcript: string) => Promise<void>,
+  timeoutMs: number
+): Promise<boolean> {
+  const since = Date.now();
+  const before = deps.commands().length;
+  const followUp: NonNullable<L3Report["followUp"]> = { continued: false };
+  report.followUp = followUp;
+  let finish: (job: AgentJob) => void = () => {};
+  const finished = new Promise<AgentJob>((resolve) => {
+    finish = resolve;
+  });
+  const handle = (job: AgentJob) => {
+    if (job.id === firstJobId || !job.title.startsWith(`${label} ·`)) return;
+    if (Date.parse(job.createdAt) < since - 5_000) return;
+    followUp.jobId ??= job.id;
+    if (job.id !== followUp.jobId) return;
+    if (job.status === "needs_you" && job.approval?.question) {
+      void deps
+        .request(
+          "POST",
+          `/api/agent-jobs/${encodeURIComponent(job.id)}/approve`
+        )
+        .catch(() => undefined);
+    }
+    if (FINAL.has(job.status)) finish(job);
+  };
+  const stop = deps.onJob(handle);
+  try {
+    await say(
+      `Now have ${label} add a one-line comment at the top of the file it just fixed, saying what the bug was.`
+    );
+    const timer = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), timeoutMs).unref?.()
+    );
+    const job = await Promise.race([finished, timer]);
+    const start = deps
+      .commands()
+      .slice(before)
+      .find((command) => command.type === "start");
+    followUp.continued =
+      start?.type === "start" && start.continues === firstJobId;
+    if (!followUp.continued)
+      report.notes.push("the Mac wasn't told to continue the first job");
+    if (!job) {
+      report.notes.push("the follow-up timed out");
+      return false;
+    }
+    followUp.status = job.status;
+    followUp.spokenEnd = job.spokenSummary ?? undefined;
+    const math = await readFile(path.join(dir, "math.js"), "utf8").catch(
+      () => ""
+    );
+    const firstLine = math.split("\n")[0] ?? "";
+    const commented =
+      /^\s*(\/\/|\/\*)/.test(firstLine) &&
+      /add|subtract|-|minus|\+/i.test(firstLine);
+    if (!commented)
+      report.notes.push(`math.js starts with: ${firstLine.slice(0, 120)}`);
+    return job.status === "done" && followUp.continued && commented;
+  } finally {
+    stop();
   }
 }
 

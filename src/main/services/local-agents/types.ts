@@ -169,6 +169,8 @@ export type RunOptions = {
   task: string;
   /** Absolute project folder the agent works in. */
   cwd: string;
+  /** A session from an earlier run to continue, with everything it knew. */
+  resume?: string;
   /** Extra instructions for the agent, e.g. how to talk to the user. */
   instructions?: string;
   tools: FlowToolsHost;

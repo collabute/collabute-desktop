@@ -473,7 +473,10 @@ export class CodexAgent implements LocalAgent {
       const thread = await rpc.request<{
         thread: { id: string };
         model: string;
-      }>("thread/start", {
+      }>(options.resume ? "thread/resume" : "thread/start", {
+        ...(options.resume
+          ? { threadId: options.resume, excludeTurns: true }
+          : {}),
         cwd: options.cwd,
         // Sandboxed writes inside the project; anything else (network, other
         // folders, untrusted commands) comes to the user for approval.
@@ -485,7 +488,8 @@ export class CodexAgent implements LocalAgent {
         ]
           .filter(Boolean)
           .join("\n\n"),
-        serviceName: CLIENT_INFO.name,
+        // thread/resume doesn't take a service name.
+        ...(options.resume ? {} : { serviceName: CLIENT_INFO.name }),
       });
       threadId = thread.thread.id;
       channel.push({

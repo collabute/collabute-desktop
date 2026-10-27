@@ -264,6 +264,7 @@ export class ClaudeAgent implements LocalAgent {
         prompt: prompts,
         options: {
           cwd: options.cwd,
+          ...(options.resume ? { resume: options.resume } : {}),
           pathToClaudeCodeExecutable: file,
           env: env as Record<string, string>,
           abortController,

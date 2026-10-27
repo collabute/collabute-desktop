@@ -8,6 +8,7 @@ import {
   type MacAgentReport,
   type MacAgentStart,
 } from "./local-agent-jobs";
+import { JobSessions } from "./job-sessions";
 import type { ManagedRun } from "./local-agents-service";
 import { LocalProjects, repoFromRemote } from "./projects";
 import { RunChannel } from "./run-channel";
@@ -368,5 +369,179 @@ describe("parseLocalAgentCommand", () => {
       jobId: "j",
     });
     expect(parseLocalAgentCommand("other", { jobId: "j" })).toBeNull();
+  });
+});
+
+describe("Follow-ups", () => {
+  function followUpSetup() {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "flow-sessions-"));
+    const sessions = new JobSessions(() => path.join(dir, "sessions.json"));
+    const runs: Array<{ agent: string } & ReturnType<typeof fakeRun>> = [];
+    let failNextResume = false;
+    const reports: MacAgentReport[] = [];
+    const jobs = new LocalAgentJobs({
+      service: {
+        start: async (agent, options) => {
+          if (options.resume && failNextResume) {
+            failNextResume = false;
+            throw new Error("No conversation found with session ID");
+          }
+          const run = { agent, ...fakeRun(options) };
+          runs.push(run);
+          return run.run;
+        },
+        status: async () => [],
+      },
+      projects: {
+        list: async () => [],
+        resolve: async (name) =>
+          name === "collabute-desktop"
+            ? { name, path: "/repo", repo: null, source: "found" as const }
+            : null,
+      },
+      report: async (_jobId, events) => {
+        reports.push(...events);
+      },
+      sessions,
+      flushMs: 5,
+    });
+    const finishFirst = async () => {
+      await jobs.start(start);
+      runs[0]!.channel.push({ type: "started", sessionId: "sess-1" });
+      runs[0]!.channel.finish({
+        status: "completed",
+        summary: "Fixed the upload test on fix/upload.",
+        sessionId: "sess-1",
+      });
+      await tick(30);
+    };
+    return {
+      jobs,
+      runs,
+      reports,
+      sessions,
+      dir,
+      finishFirst,
+      failResume: () => (failNextResume = true),
+    };
+  }
+
+  const followUp: MacAgentStart = {
+    jobId: "job-2",
+    agent: "claude",
+    title: "Open the PR",
+    task: "Now open a PR for it",
+    continues: "job-1",
+  };
+
+  it("remembers each job's session, folder and result on disk", async () => {
+    const { finishFirst, dir } = followUpSetup();
+    await finishFirst();
+    const again = new JobSessions(() => path.join(dir, "sessions.json"));
+    expect(await again.get("job-1")).toMatchObject({
+      agent: "claude",
+      sessionId: "sess-1",
+      cwd: "/repo",
+      mode: "code",
+      task: "Fix the flaky upload test",
+      summary: "Fixed the upload test on fix/upload.",
+    });
+  });
+
+  it("continues the same agent session in the same folder", async () => {
+    const { jobs, runs, finishFirst } = followUpSetup();
+    await finishFirst();
+    await jobs.start(followUp);
+    expect(runs[1]!.options.resume).toBe("sess-1");
+    expect(runs[1]!.options.cwd).toBe("/repo");
+    expect(runs[1]!.options.task).toBe("Now open a PR for it");
+  });
+
+  it("hands another agent the earlier work instead of the session", async () => {
+    const { jobs, runs, finishFirst } = followUpSetup();
+    await finishFirst();
+    await jobs.start({ ...followUp, agent: "codex", task: "Review it" });
+    expect(runs[1]!.options.resume).toBeUndefined();
+    expect(runs[1]!.options.cwd).toBe("/repo");
+    expect(runs[1]!.options.task).toContain(
+      "The earlier task: Fix the flaky upload test"
+    );
+    expect(runs[1]!.options.task).toContain(
+      "How it ended: Fixed the upload test on fix/upload."
+    );
+    expect(runs[1]!.options.task).toEndWith("Now: Review it");
+  });
+
+  it("starts fresh with the earlier work when the session can't be continued", async () => {
+    const { jobs, runs, reports, finishFirst, failResume } = followUpSetup();
+    await finishFirst();
+    failResume();
+    await jobs.start(followUp);
+    expect(runs).toHaveLength(2);
+    expect(runs[1]!.options.resume).toBeUndefined();
+    expect(runs[1]!.options.task).toContain("The earlier task:");
+    // No failure reached the server.
+    await tick(20);
+    expect(
+      reports.filter((r) => r.type === "done" && r.status === "failed")
+    ).toEqual([]);
+  });
+
+  it("starts fresh when a continued run fails before doing anything", async () => {
+    const { jobs, runs, finishFirst } = followUpSetup();
+    await finishFirst();
+    await jobs.start(followUp);
+    runs[1]!.channel.finish({ status: "failed", error: "session not found" });
+    await tick(20);
+    expect(runs).toHaveLength(3);
+    expect(runs[2]!.options.resume).toBeUndefined();
+    expect(runs[2]!.options.task).toEndWith("Now: Now open a PR for it");
+  });
+
+  it("uses the server's copy of the earlier work when this Mac never ran it", async () => {
+    const { jobs, runs } = followUpSetup();
+    await jobs.start({
+      ...followUp,
+      project: "collabute-desktop",
+      previous: { task: "Fix the login bug", summary: "Done on fix/login." },
+    });
+    expect(runs[0]!.options.resume).toBeUndefined();
+    expect(runs[0]!.options.cwd).toBe("/repo");
+    expect(runs[0]!.options.task).toContain(
+      "The earlier task: Fix the login bug"
+    );
+  });
+
+  it("asks for a project when the earlier run isn't on this Mac", async () => {
+    const { jobs, reports } = followUpSetup();
+    await jobs.start(followUp);
+    await tick(20);
+    expect(reports.at(-1)).toMatchObject({
+      type: "done",
+      status: "failed",
+      error:
+        "That earlier run isn't on this Mac. Say which project to work in.",
+    });
+  });
+
+  it("parses a follow-up start without a project", () => {
+    expect(
+      parseLocalAgentCommand("local-agent:start", {
+        jobId: "job-2",
+        agent: "claude",
+        title: "Open the PR",
+        task: "Now open a PR for it",
+        continues: "job-1",
+        previous: { task: "Fix it", summary: "Fixed." },
+      })
+    ).toEqual({
+      type: "start",
+      jobId: "job-2",
+      agent: "claude",
+      title: "Open the PR",
+      task: "Now open a PR for it",
+      continues: "job-1",
+      previous: { task: "Fix it", summary: "Fixed." },
+    });
   });
 });
