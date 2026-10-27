@@ -677,7 +677,7 @@ notarizes the DMG, uploads to `{COLLABUTE_UPDATE_BASE_URL}/dev/`, verifies
 | --- | --- | --- |
 | App name | Collabute | Collabute Dev |
 | Bundle ID | `com.collabute.desktop` | `com.collabute.desktop.dev` |
-| API | `api.collabute.ai` | dev Railway gateway |
+| API | `api.collabute.ai` | `api-dev.collabute.ai` |
 | Updates | `/production/` | `/dev/` |
 | Deep links | `collabute://` | `collabute-dev://` |
 

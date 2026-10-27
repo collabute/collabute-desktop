@@ -1,6 +1,19 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type {
+  CloudBrowserConnectResult,
+  CloudBrowserStatus,
+} from "../shared/cloud-browser";
+import type {
+  LocalAgentKind,
+  LocalAgentsSettings,
+  LocalAgentsState,
+} from "../shared/local-agents";
+import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
+import type { FlowChromeConnectResult, FlowChromeStatus } from "../shared/flow-chrome";
 import { parseDictationHistory } from "../shared/dictation-history";
 import { parseDictationAllowance } from "../shared/dictation-allowance";
+import type { FnKeyUsage } from "../shared/dictation-fn-key";
+import type { DictationHudUpdate } from "../shared/types/notch";
 import { IPC_CHANNELS } from "../shared/types";
 import type {
   BrowserAPI,
@@ -220,6 +233,7 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   TrayNavigationEvent,
+  VoiceConnectResult,
 } from "../shared/types";
 
 type UnsubscribeFn = () => void;
@@ -456,6 +470,40 @@ const collabuteAPI = {
     failed: (message: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
 
+    /** Agent mode: hand the finished transcript to the voice agent. */
+    submitAgent: (text: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_AGENT_SUBMIT, text),
+
+    /** Agent mode: the spoken reply finished playing (or was stopped). */
+    agentSpoken: (): void => {
+      ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
+    },
+
+    /** Agent mode: the user talked over Sarah; her reply was stopped. */
+    bargeIn: (): void => {
+      ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_BARGE_IN);
+    },
+
+    liveToken: (): Promise<FlowLiveToken> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_LIVE_TOKEN),
+
+    liveTool: (name: string, args: unknown): Promise<string> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_LIVE_TOOL, name, args),
+
+    liveEvent: (event: FlowLiveEvent): void => {
+      ipcRenderer.send(IPC_CHANNELS.VOICE_LIVE_EVENT, event);
+    },
+
+    /** Agent mode: how an integration sign-in asked for by main ended. */
+    connectResult: (result: VoiceConnectResult): void => {
+      ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT, result);
+    },
+
+    /** Live state for the notch HUD; fire-and-forget, sent many times a second. */
+    hud: (update: DictationHudUpdate): void => {
+      ipcRenderer.send(IPC_CHANNELS.DICTATION_HUD, update);
+    },
+
     getShortcut: (): Promise<DictationShortcut> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_SHORTCUT),
 
@@ -488,6 +536,12 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_HISTORY_CHANGED, handler);
     },
+
+    getFnKeyUsage: (): Promise<FnKeyUsage> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_FN_USAGE),
+
+    openKeyboardSettings: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS),
 
     getAllowance: (): Promise<DictationAllowance | null> =>
       ipcRenderer
@@ -1326,6 +1380,66 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_STATUS_CHANGED, handler);
+    },
+  },
+
+  flowChrome: {
+    getStatus: (): Promise<FlowChromeStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_CHROME_STATUS),
+
+    connect: (): Promise<FlowChromeConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_CHROME_CONNECT),
+
+    onStatus: (callback: (status: FlowChromeStatus) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, status: FlowChromeStatus) =>
+        callback(status);
+      ipcRenderer.on(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, handler);
+    },
+  },
+
+  localAgents: {
+    getState: (refresh?: boolean): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_STATE, refresh === true),
+    update: (
+      patch: Partial<Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">>
+    ): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_UPDATE, patch),
+    signIn: (id: LocalAgentKind): Promise<{ success: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_SIGN_IN, id),
+    install: (id: LocalAgentKind): Promise<void> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_INSTALL, id),
+    addProject: (): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_ADD_PROJECT),
+    removeProject: (path: string): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_REMOVE_PROJECT, path),
+    findProjects: (): Promise<LocalAgentsState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_FIND_PROJECTS),
+    onChange: (callback: (state: LocalAgentsState) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, state: LocalAgentsState) =>
+        callback(state);
+      ipcRenderer.on(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, handler);
+    },
+  },
+
+  cloudBrowser: {
+    getStatus: (): Promise<CloudBrowserStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLOUD_BROWSER_STATUS),
+
+    connect: (): Promise<CloudBrowserConnectResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLOUD_BROWSER_CONNECT),
+
+    forget: (): Promise<CloudBrowserStatus> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CLOUD_BROWSER_FORGET),
+
+    onStatus: (callback: (status: CloudBrowserStatus) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, status: CloudBrowserStatus) =>
+        callback(status);
+      ipcRenderer.on(IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED, handler);
     },
   },
 

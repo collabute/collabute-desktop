@@ -1,12 +1,13 @@
-export type DictationModifier = "command" | "control" | "option" | "shift";
+export type DictationModifier = "command" | "control" | "option" | "shift" | "fn";
 
 export type DictationShortcut =
   | { kind: "modifier"; modifier: DictationModifier }
   | { kind: "combo"; accelerator: string };
 
+/** Hold fn to dictate; a ⌘ double-tap is the voice agent. */
 export const DEFAULT_DICTATION_SHORTCUT: DictationShortcut = {
   kind: "modifier",
-  modifier: "command",
+  modifier: "fn",
 };
 
 const MODIFIER_ORDER = ["Command", "Control", "Alt", "Shift"] as const;
@@ -142,9 +143,33 @@ export function dictationShortcutParts(shortcut: DictationShortcut): string[] {
 
 export function dictationFinishHint(shortcut: DictationShortcut): string {
   const label = dictationShortcutParts(shortcut).join(" ");
+  if (isHoldToTalkShortcut(shortcut)) return `Release ${label} to finish`;
   return shortcut.kind === "modifier"
     ? `Tap ${label} once to finish`
     : `Press ${label} to finish`;
+}
+
+/**
+ * One-time move for the voice agent: dictation used to default to a ⌘
+ * double-tap, which is now the agent's gesture. A stored ⌘ shortcut becomes
+ * fn the first time; after that, whatever the user picks stays.
+ * `changed` means the preference should be saved (shortcut or marker).
+ */
+export function migrateDictationShortcutForAgent(
+  stored: unknown,
+  alreadyMigrated: boolean
+): { shortcut: DictationShortcut; changed: boolean } {
+  const shortcut = normalizeDictationShortcut(stored);
+  if (alreadyMigrated) return { shortcut, changed: false };
+  if (shortcut.kind === "modifier" && shortcut.modifier === "command") {
+    return { shortcut: DEFAULT_DICTATION_SHORTCUT, changed: true };
+  }
+  return { shortcut, changed: true };
+}
+
+/** fn is held while talking. The other modifiers are double-tapped. */
+export function isHoldToTalkShortcut(shortcut: DictationShortcut): boolean {
+  return shortcut.kind === "modifier" && shortcut.modifier === "fn";
 }
 
 export function dictationShortcutsMatch(
@@ -177,11 +202,13 @@ function isDictationModifier(value: unknown): value is DictationModifier {
     value === "command" ||
     value === "control" ||
     value === "option" ||
-    value === "shift"
+    value === "shift" ||
+    value === "fn"
   );
 }
 
 function modifierGlyph(modifier: DictationModifier): string {
+  if (modifier === "fn") return "fn";
   if (modifier === "control") return "⌃";
   if (modifier === "option") return "⌥";
   if (modifier === "shift") return "⇧";

@@ -290,6 +290,117 @@ export default defineTranslations({
     fa: "برای شروع صحبت دو بار بزنید. برای پایان یک بار بزنید.",
     ar: "انقر مرتين لبدء الكلام. انقر مرة للإنهاء.",
   },
+  "Hold to talk. Let go to finish.": {
+    fa: "برای صحبت نگه دارید. برای پایان رها کنید.",
+    ar: "اضغط مطولًا للكلام. اترك للإنهاء.",
+  },
+  "Cloud browser": { fa: "مرورگر ابری", ar: "المتصفح السحابي" },
+  "Flow in Chrome": { fa: "Flow در Chrome", ar: "Flow في Chrome" },
+  "Talk to Flow in": { fa: "صحبت با Flow به زبان", ar: "تحدّث مع Flow بلغة" },
+  "The language you speak to Flow and dictate in.": {
+    fa: "زبانی که با Flow حرف می‌زنید و دیکته می‌کنید.",
+    ar: "اللغة التي تتحدث بها مع Flow وتُملي بها.",
+  },
+  "Same as the app": { fa: "همان زبان برنامه", ar: "نفس لغة التطبيق" },
+  "Add Flow to Chrome, then press Let Flow work on websites.": {
+    fa: "Flow را به Chrome اضافه کنید، بعد «Let Flow work on websites» را بزنید.",
+    ar: "أضف Flow إلى Chrome، ثم اضغط «Let Flow work on websites».",
+  },
+  "Flow works on websites in your Chrome, where you're already signed in.": {
+    fa: "Flow در Chrome شما، جایی که از قبل وارد شده‌اید، روی وب‌سایت‌ها کار می‌کند.",
+    ar: "يعمل Flow على المواقع في Chrome لديك، حيث سجّلت دخولك بالفعل.",
+  },
+  "Connected. Flow works here while Chrome is open.": {
+    fa: "وصل است. تا وقتی Chrome باز است Flow اینجا کار می‌کند.",
+    ar: "متصل. يعمل Flow هنا ما دام Chrome مفتوحًا.",
+  },
+  "Let Flow do things on the websites you use, in your own Chrome.": {
+    fa: "بگذارید Flow در Chrome خودتان روی وب‌سایت‌هایی که استفاده می‌کنید کار کند.",
+    ar: "دع Flow ينجز الأمور على المواقع التي تستخدمها، في Chrome الخاص بك.",
+  },
+  "Open Chrome": { fa: "باز کردن Chrome", ar: "افتح Chrome" },
+  "Connect Chrome": { fa: "اتصال Chrome", ar: "اربط Chrome" },
+  "Connect Chrome was closed.": { fa: "اتصال Chrome بسته شد.", ar: "أُغلق ربط Chrome." },
+  "Connect sites was closed.": {
+    fa: "پنجرهٔ اتصال سایت‌ها بسته شد.",
+    ar: "أُغلقت نافذة ربط المواقع.",
+  },
+  "Starting your cloud browser…": {
+    fa: "مرورگر ابری‌تان را راه می‌اندازم…",
+    ar: "جارٍ تشغيل متصفحك السحابي…",
+  },
+  "Sign in to the sites in the window, then press Done.": {
+    fa: "در پنجره وارد سایت‌ها شوید، بعد «تمام» را بزنید.",
+    ar: "سجّل الدخول إلى المواقع في النافذة، ثم اضغط «تم».",
+  },
+  "Saving your sign-ins…": {
+    fa: "ورودهایتان را ذخیره می‌کنم…",
+    ar: "جارٍ حفظ تسجيلات دخولك…",
+  },
+  "Flow works on websites in the background, signed in to the sites you added.": {
+    fa: "Flow در پس‌زمینه روی سایت‌ها کار می‌کند و وارد سایت‌هایی است که اضافه کرده‌اید.",
+    ar: "يعمل Flow على المواقع في الخلفية، مسجّلًا الدخول إلى المواقع التي أضفتها.",
+  },
+  "Let Flow work on websites in the background. Sign in once to the sites it should use.": {
+    fa: "بگذارید Flow در پس‌زمینه روی سایت‌ها کار کند. یک بار وارد سایت‌هایی شوید که باید استفاده کند.",
+    ar: "دع Flow يعمل على المواقع في الخلفية. سجّل الدخول مرة واحدة إلى المواقع التي سيستخدمها.",
+  },
+  "Couldn’t forget your sign-ins. Try again.": {
+    fa: "نشد ورودهایتان را پاک کنم. دوباره امتحان کنید.",
+    ar: "تعذّر حذف تسجيلات دخولك. حاول مرة أخرى.",
+  },
+  "Forget all sign-ins?": { fa: "همهٔ ورودها پاک شود؟", ar: "حذف كل تسجيلات الدخول؟" },
+  Forget: { fa: "فراموش کن", ar: "انسَ" },
+  "Add sites": { fa: "افزودن سایت", ar: "إضافة مواقع" },
+  "Connect sites": { fa: "اتصال سایت‌ها", ar: "ربط المواقع" },
+  "Speak replies": {
+    fa: "پاسخ‌ها با صدا",
+    ar: "قراءة الردود بصوت",
+  },
+  "You can always talk to Flow. When replies aren’t spoken, they show on the notch.": {
+    fa: "همیشه می‌توانید با Flow حرف بزنید. وقتی پاسخ‌ها با صدا خوانده نمی‌شوند، روی ناچ نمایش داده می‌شوند.",
+    ar: "يمكنك دائمًا التحدث إلى Flow. عندما لا تُقرأ الردود بصوت، تظهر على النتوء.",
+  },
+  "Always": {
+    fa: "همیشه",
+    ar: "دائمًا",
+  },
+  "Only with headphones": {
+    fa: "فقط با هدفون",
+    ar: "فقط مع سماعات الرأس",
+  },
+  "Never, notch only": {
+    fa: "هرگز، فقط روی ناچ",
+    ar: "أبدًا، على النتوء فقط",
+  },
+  "Talk to Flow": {
+    fa: "صحبت با Flow",
+    ar: "تحدث إلى Flow",
+  },
+  "Off while dictation uses ⌘. Switch dictation to Hold fn to use a ⌘ double-tap for the agent.": {
+    fa: "تا وقتی دیکته از ⌘ استفاده می‌کند خاموش است. دیکته را روی «نگه داشتن fn» بگذارید تا دو بار زدن ⌘ برای دستیار باشد.",
+    ar: "متوقف ما دام الإملاء يستخدم ⌘. اجعل الإملاء على «الضغط المطول على fn» لتستخدم النقر المزدوج على ⌘ للمساعد.",
+  },
+  "Double-tap ⌘ and say what you need. Flow does it and answers out loud.": {
+    fa: "دو بار ⌘ را بزنید و بگویید چه می‌خواهید. Flow انجامش می‌دهد و با صدا جواب می‌دهد.",
+    ar: "انقر ⌘ مرتين وقل ما تحتاجه. ينفّذه Flow ويجيب بصوت مسموع.",
+  },
+  "Hold fn": {
+    fa: "نگه داشتن fn",
+    ar: "الضغط المطول على fn",
+  },
+  "Stop fn from opening other things": {
+    fa: "جلوگیری از باز شدن چیزهای دیگر با fn",
+    ar: "منع fn من فتح أشياء أخرى",
+  },
+  "macOS also acts when you let go of fn. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”.": {
+    fa: "macOS هم وقتی fn را رها می‌کنید کاری انجام می‌دهد. در تنظیمات Keyboard، گزینهٔ «Press 🌐 key to» را روی «Do Nothing» بگذارید.",
+    ar: "يتصرف macOS أيضًا عند ترك fn. في إعدادات Keyboard، اضبط «Press 🌐 key to» على «Do Nothing».",
+  },
+  "Open Keyboard settings": {
+    fa: "باز کردن تنظیمات Keyboard",
+    ar: "فتح إعدادات Keyboard",
+  },
   "Press to start talking. Press again to finish.": {
     fa: "برای شروع صحبت بزنید. برای پایان دوباره بزنید.",
     ar: "اضغط لبدء الكلام. اضغط مرة أخرى للإنهاء.",
@@ -498,5 +609,55 @@ export default defineTranslations({
   "Recurring themes across meetings and tasks.": {
     fa: "موضوعات تکرارشونده در جلسه‌ها و کارها.",
     ar: "المحاور المتكررة عبر الاجتماعات والمهام.",
+  },
+  // Agents on this Mac
+  "Couldn’t do that. Try again.": {
+    fa: "انجام نشد. دوباره امتحان کنید.",
+    ar: "تعذّر ذلك. حاول مرة أخرى.",
+  },
+  "Agents on this Mac": { fa: "عامل‌های این Mac", ar: "الوكلاء على هذا الـMac" },
+  "Ask Flow for coding work and it hands it to one of these. They run on this Mac with your own plan, and ask you before anything risky.":
+    {
+      fa: "کار برنامه‌نویسی را از Flow بخواهید تا آن را به یکی از این‌ها بسپارد. روی همین Mac و با اشتراک خودتان اجرا می‌شوند و پیش از هر کار پرخطری از شما می‌پرسند.",
+      ar: "اطلب من Flow عملًا برمجيًا فيسلّمه إلى أحد هؤلاء. يعملون على هذا الـMac باشتراكك الخاص، ويسألونك قبل أي خطوة محفوفة بالمخاطر.",
+    },
+  "Use first for code": { fa: "اول برای کد", ar: "الأول للبرمجة" },
+  "When you don’t name an agent.": {
+    fa: "وقتی نام عاملی را نمی‌برید.",
+    ar: "عندما لا تذكر اسم وكيل.",
+  },
+  Any: { fa: "هر کدام", ar: "أيّ منها" },
+  "Ask me before": { fa: "پیش از این‌ها بپرس", ar: "اسألني قبل" },
+  "Edits inside the project go ahead. Reading files never asks.": {
+    fa: "ویرایش‌های داخل پروژه انجام می‌شوند. خواندن فایل‌ها هرگز نمی‌پرسد.",
+    ar: "التعديلات داخل المشروع تُنفَّذ مباشرة. قراءة الملفات لا تحتاج إذنًا أبدًا.",
+  },
+  "Every change and command waits for your OK.": {
+    fa: "هر تغییر و فرمانی منتظر تأیید شما می‌ماند.",
+    ar: "كل تغيير وأمر ينتظر موافقتك.",
+  },
+  "Commands, pushes and PRs": {
+    fa: "فرمان‌ها، push و PR",
+    ar: "الأوامر والدفع وطلبات الدمج",
+  },
+  "Edits and commands": { fa: "ویرایش‌ها و فرمان‌ها", ar: "التعديلات والأوامر" },
+  "Folders the agents work in. Say a project’s name to Flow, like “fix the login test in the desktop app”.":
+    {
+      fa: "پوشه‌هایی که عامل‌ها در آن‌ها کار می‌کنند. نام پروژه را به Flow بگویید، مثلاً «تست ورود را در اپ دسکتاپ درست کن».",
+      ar: "المجلدات التي يعمل فيها الوكلاء. اذكر اسم المشروع لـFlow، مثل «أصلح اختبار تسجيل الدخول في تطبيق سطح المكتب».",
+    },
+  "Look in Documents": { fa: "جست‌وجو در Documents", ar: "ابحث في Documents" },
+  "No projects yet. Add a folder with a git repo.": {
+    fa: "هنوز پروژه‌ای نیست. پوشه‌ای با مخزن git اضافه کنید.",
+    ar: "لا توجد مشاريع بعد. أضف مجلدًا فيه مستودع git.",
+  },
+  "Not installed": { fa: "نصب نشده", ar: "غير مثبّت" },
+  "Signed out": { fa: "خارج شده", ar: "تم تسجيل الخروج" },
+  Install: { fa: "نصب", ar: "تثبيت" },
+  "Signing in…": { fa: "در حال ورود…", ar: "جارٍ تسجيل الدخول…" },
+  "Sign in": { fa: "ورود", ar: "تسجيل الدخول" },
+  "Let Flow use {name}": {
+    fa: "اجازه به Flow برای استفاده از {name}",
+    ar: "اسمح لـFlow باستخدام {name}",
   },
 });

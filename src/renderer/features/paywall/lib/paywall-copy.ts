@@ -189,7 +189,7 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
       t("Unlimited meetings, AI actions & dictation"),
       t("Tasks and follow-ups drafted from every meeting"),
       "Slack, Linear, Jira & Microsoft Teams",
-      "Vercel & iMessage",
+      "Vercel",
     ],
   },
   {

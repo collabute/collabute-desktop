@@ -1,5 +1,5 @@
 ---
-description: Collabute has no local DB migrations — gateway Railway preDeploy applies all schema changes
+description: Collabute has no local DB migrations — the gateway applies all schema changes when it starts
 alwaysApply: true
 ---
 
@@ -7,7 +7,7 @@ alwaysApply: true
 
 This app has **no database** and **no migrations**.
 
-Schema changes belong in `collabute-gateway` only. Railway applies them automatically on gateway deploy (`preDeployCommand`: `bun run migrate:deploy`).
+Schema changes belong in `collabute-gateway` only. The gateway applies them automatically when its container starts on AWS (`scripts/start.sh` runs the migrator before the app).
 
 **Agents must not:**
 

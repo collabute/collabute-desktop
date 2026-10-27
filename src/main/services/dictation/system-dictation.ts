@@ -3,16 +3,20 @@ import {
   BrowserWindow,
   dialog,
   globalShortcut,
+  ipcMain,
   Notification,
   powerSaveBlocker,
   screen,
+  shell,
   systemPreferences,
 } from "electron";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
+  isHoldToTalkShortcut,
   dictationShortcutsMatch,
   normalizeDictationShortcut,
   parseDictationShortcutUpdate,
@@ -23,15 +27,61 @@ import {
   type DictationHistoryEntry,
 } from "../../../shared/dictation-history";
 import type { DictationAllowance } from "../../../shared/dictation-allowance";
+import type { FnKeyUsage } from "../../../shared/dictation-fn-key";
+import type {
+  DictationHudUpdate,
+  NotchHudState,
+} from "../../../shared/types/notch";
+import { notchService } from "../notch/notch-service";
+import {
+  canConnectFromNotch,
+  classifyConfirmation,
+  fixSpokenNames,
+  isStrayTurn,
+  type VoiceConnectPrompt,
+  type VoiceTurnContext,
+  type VoiceTurnEvent,
+} from "../../../shared/voice-agent";
+import {
+  classifyVoiceDecision,
+  confirmPendingAction,
+  runVoiceTurn,
+  streamSpeech,
+  warmVoiceConnection,
+  type VoiceAgentAuth,
+} from "../voice/voice-agent-client";
+import { captureVoiceContext } from "../voice/context-snapshot";
+import {
+  flowLiveEnabled,
+  flowLiveVoice,
+  mintFlowLiveToken,
+} from "../voice/flow-live";
+import {
+  flowLiveInstructions,
+  flowLiveToolOutput,
+  spokenTail,
+  type FlowLiveEvent,
+} from "../../../shared/flow-live";
+import { APP_LANGUAGE_INFO, type AppLanguage } from "../../../shared/i18n/languages";
+import { SpeechQueue } from "../voice/speech-queue";
+import { AckVoice } from "../voice/ack-voice";
+import { ACK_LINES, ackTopic, allAckLines } from "../voice/ack-phrases";
+import { parseJobAction, type JobAction } from "../voice/agent-jobs-service";
 import type {
   DictationOverlayCommand,
   RecordingState,
+  VoiceConnectResult,
+  VoiceRepliesMode,
 } from "../../../shared/types";
 import { IPC_CHANNELS } from "../../../shared/types";
 import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
 import { requestMacAccessibility } from "../../lib/request-mac-accessibility";
-import { tMain } from "../../i18n";
+import { getMainIntlLocale, getMainLanguage, tMain } from "../../i18n";
 import { createDictationTapDetector } from "./command-double-tap";
+import {
+  createHoldToTalkDetector,
+  HOLD_TO_TALK_START_MS,
+} from "./hold-to-talk";
 import {
   DictationTapPermissionDenied,
   DictationTapUnavailable,
@@ -40,6 +90,8 @@ import {
 import { normalizeDictationText } from "./dictation-text";
 import { pasteDictationText } from "./paste-text";
 import type { DictationRouteAction } from "./route-transcript";
+import type { CloudBrowserConnectResult } from "../../../shared/cloud-browser";
+import type { FlowChromeConnectResult } from "../../../shared/flow-chrome";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
@@ -59,7 +111,38 @@ interface SystemDictationOptions {
   recordTranscript: (transcript: string) => Promise<DictationAllowance | null>;
   requestPaywall: (reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE") => void;
   routeTranscript: (transcript: string) => Promise<DictationRouteAction>;
+  /** Enables the voice agent (double-tap ⌘). */
+  voiceAgent?: VoiceAgentAuth;
+  /** Opens Settings › Integrations, for sign-ins the notch can't run. */
+  openIntegrationSettings?: () => void;
+  /** Connect sites for the cloud browser (provider `cloud_browser`). */
+  connectCloudBrowser?: () => Promise<CloudBrowserConnectResult>;
+  /** Connect the user's Chrome to Flow (provider `chrome_extension`). */
+  connectChrome?: () => Promise<FlowChromeConnectResult>;
+  /** A background job was approved, denied, stopped or opened from the notch. */
+  onJobAction?: (action: JobAction, jobId: string) => void;
+  /** The language the user talks to Flow in (Settings, or the app's). */
+  voiceLanguage?: () => AppLanguage;
+  /** When replies are spoken; notch only otherwise. */
+  voiceReplies?: () => VoiceRepliesMode;
+  /** Headphones or AirPods are the current output; null when unknown. */
+  headphonesConnected?: () => boolean | null;
 }
+
+/** A spoken conversation continues if the next request comes within this. */
+const AGENT_CONVERSATION_MS = 2 * 60_000;
+/** "On it" plays only if the answer isn't in by then. */
+const ACK_DELAY_MS = 250;
+/** With nothing said by then, one "still working" line fills the silence. */
+const HOLD_LINE_MS = 4_500;
+/** A card with buttons stays up this long after the follow-up listen ends. */
+const CARD_HOLD_MS = 20_000;
+/** How long a browser sign-in may take. */
+const CONNECT_TIMEOUT_MS = 3 * 60_000;
+/** "Linear connected" stays up this long before the request runs again. */
+const CONNECTED_HOLD_MS = 1_200;
+/** Let launch settle before loading the voice window in the background. */
+const PREWARM_DELAY_MS = 4_000;
 
 export class SystemDictationController {
   private window: BrowserWindow | null = null;
@@ -74,13 +157,68 @@ export class SystemDictationController {
   private trustPoll: NodeJS.Timeout | null = null;
   private unsubscribeRecording: (() => void) | null = null;
   private readonly detector = createDictationTapDetector();
+  private readonly holdDetector = createHoldToTalkDetector();
+  private holdTimer: NodeJS.Timeout | null = null;
+  /** This session draws in the native notch; the overlay window stays hidden. */
+  private notchMode = false;
+  private noticeTimer: NodeJS.Timeout | null = null;
+  /** What the open session's transcript is for. */
+  private mode: "dictate" | "agent" = "dictate";
+  private stopAgentTap: (() => void) | null = null;
+  private readonly agentDetector = createDictationTapDetector();
+  private agentConversation: { id: string; at: number } | null = null;
+  private pendingConfirmation: {
+    pendingId: string;
+    kind: string;
+    at: number;
+  } | null = null;
+  private agentTurn: AbortController | null = null;
+  private agentContext: Promise<VoiceTurnContext> | null = null;
+  private speech: SpeechQueue | null = null;
+  private ack: AckVoice | null = null;
+  private hold: AckVoice | null = null;
+  private ackTimer: NodeJS.Timeout | null = null;
+  private stillWorkingTimer: NodeJS.Timeout | null = null;
+  /** An integration the last request needs, until the user decides. */
+  private pendingConnect:
+    | (VoiceConnectPrompt & {
+        transcript: string;
+        conversationId: string;
+        at: number;
+      })
+    | null = null;
+  /** What Flow asked when something waits on a yes, to read natural answers. */
+  private decisionQuestion: string | null = null;
+  /** A listen opened over Sarah's reply; the notch keeps her card meanwhile. */
+  private overSpeech = false;
+  /** The last reply's notch card, shown on its own when replies aren't spoken. */
+  private replyState: NotchHudState | null = null;
+  /** A background job asked a yes/no question that hasn't been answered. */
+  private pendingJobDecision: { jobId: string; at: number } | null = null;
+  /** The reply card with buttons, kept up while it waits on a decision. */
+  private card: { state: NotchHudState; at: number } | null = null;
+  private connecting = false;
+  private readonly connectWaiters = new Map<
+    string,
+    (result: VoiceConnectResult) => void
+  >();
+  private unsubscribeNotchActions: (() => void) | null = null;
   private promptedThisLaunch = false;
   private shortcut: DictationShortcut = DEFAULT_DICTATION_SHORTCUT;
   private history: DictationHistoryEntry[] = [];
   private comboAccelerator: string | null = null;
   private capturing = false;
-  private starting = false;
+  /** Last allowance the gateway returned; checked again on every dictation. */
+  private allowance: DictationAllowance | null = null;
+  private dictationSession = 0;
   private languageStale = false;
+  private prewarmTimer: NodeJS.Timeout | null = null;
+  /** Flow Live (experiment): a realtime conversation is open. */
+  private live = false;
+  /** Flow is working on an ask_flow call; the notch shows its progress. */
+  private liveWorking = false;
+  /** Tool calls run one at a time; a request split in two waits its turn. */
+  private liveQueue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: SystemDictationOptions) {}
 
@@ -94,12 +232,49 @@ export class SystemDictationController {
       this.onRecordingState(state);
     });
     this.bindShortcut();
+    this.unsubscribeNotchActions = notchService.onAction((id) =>
+      this.onNotchAction(id)
+    );
+    this.prewarmTimer = setTimeout(() => this.prewarm(), PREWARM_DELAY_MS);
+  }
+
+  /**
+   * Loads the voice window and the notch helper ahead of the first gesture.
+   * Built on demand, the first dictation of a launch lost its opening words
+   * while the renderer booted.
+   */
+  private prewarm(): void {
+    this.prewarmTimer = null;
+    if (this.disposed) return;
+    this.ensureWindow();
+    if (process.env.COLLABUTE_NOTCH !== "0" && notchService.isAvailable()) {
+      notchService.setState({ kind: "idle" });
+    }
+    void this.refreshAllowance();
+    void this.ackVoice()
+      ?.prepare()
+      .then(() => this.holdVoice()?.prepare());
   }
 
   destroy(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.prewarmTimer) clearTimeout(this.prewarmTimer);
+    ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
+    ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
+    ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT);
+    ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_BARGE_IN);
+    ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_LIVE_EVENT);
+    this.unsubscribeNotchActions?.();
+    this.unsubscribeNotchActions = null;
+    this.speech?.stop();
+    this.clearAckTimer();
+    this.agentTurn?.abort();
+    this.releaseAgentTap();
+    this.clearNoticeTimer();
+    notchService.stop();
     this.clearTrustPoll();
+    this.clearHoldTimer();
     this.clearCombo();
     this.releaseTap();
     this.unsubscribeRecording?.();
@@ -111,6 +286,56 @@ export class SystemDictationController {
   }
 
   private registerIpc(): void {
+    ipcMain.on(
+      IPC_CHANNELS.DICTATION_HUD,
+      (_event, update: DictationHudUpdate) => {
+        this.onHud(update);
+      }
+    );
+
+    ipcMain.on(IPC_CHANNELS.VOICE_AGENT_SPOKEN, () => {
+      this.speech?.played();
+    });
+
+    ipcMain.on(IPC_CHANNELS.VOICE_AGENT_BARGE_IN, () => {
+      this.onBargeIn();
+    });
+
+    ipcMain.on(IPC_CHANNELS.VOICE_LIVE_EVENT, (_event, update: FlowLiveEvent) => {
+      if (update && typeof update.type === "string") this.onLiveEvent(update);
+    });
+
+    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.VOICE_LIVE_TOKEN, () =>
+      mintFlowLiveToken()
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.VOICE_LIVE_TOOL,
+      (_event, name: unknown, args: unknown) =>
+        this.runLiveTool(typeof name === "string" ? name : "", args)
+    );
+
+    ipcMain.on(
+      IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT,
+      (_event, result: VoiceConnectResult) => {
+        if (!result || typeof result.requestId !== "string") return;
+        this.connectWaiters.get(result.requestId)?.(result);
+      }
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.VOICE_AGENT_SUBMIT,
+      (_event, text: unknown) => {
+        if (this.disposed) return { success: false };
+        this.session = "idle";
+        // The notch moves straight on to "Thinking…", so only the window hides.
+        this.hide({ keepNotch: true });
+        const transcript = typeof text === "string" ? text.trim() : "";
+        if (transcript) void this.handleAgentTranscript(transcript);
+        return { success: true };
+      }
+    );
+
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_READY, () => {
       if (this.disposed) return;
       this.rendererReady = true;
@@ -125,7 +350,9 @@ export class SystemDictationController {
         const transcript = typeof text === "string" ? text : "";
         this.remember(transcript);
         if (transcript.trim()) {
-          void this.options.recordTranscript(transcript);
+          void this.options.recordTranscript(transcript).then((allowance) => {
+            if (allowance) this.allowance = allowance;
+          });
         }
         const action = transcript.trim()
           ? await this.options
@@ -145,8 +372,18 @@ export class SystemDictationController {
 
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_DISCARD, () => {
       if (this.disposed) return { success: false };
+      const agentBusy =
+        this.mode === "agent" &&
+        (this.agentTurn !== null ||
+          this.connecting ||
+          this.speech?.busy === true);
+      const awaitingClick =
+        this.mode === "agent" && this.decisionCard() !== null;
       this.session = "idle";
-      this.hide();
+      // The agent may still be working or talking, or a card may be waiting
+      // on a click: the notch stays theirs.
+      this.hide({ keepNotch: agentBusy || awaitingClick });
+      if (awaitingClick && !agentBusy) this.holdDecisionCard();
       return { success: true };
     });
 
@@ -187,6 +424,19 @@ export class SystemDictationController {
       IPC_CHANNELS.DICTATION_GET_HISTORY,
       () => {
         return this.history;
+      }
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_FN_USAGE,
+      () => readFnKeyUsage()
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS,
+      async () => {
+        await shell.openExternal(KEYBOARD_SETTINGS_URL);
+        return { success: true };
       }
     );
 
@@ -260,7 +510,12 @@ export class SystemDictationController {
         {
           onReady: () => {
             this.clearTrustPoll();
-            console.log(`[Dictation] Listening for a ${modifier} double-tap`);
+            this.startAgentTap();
+            console.log(
+              isHoldToTalkShortcut(this.shortcut)
+                ? `[Dictation] Listening for ${modifier} held down`
+                : `[Dictation] Listening for a ${modifier} double-tap`
+            );
           },
           onCommandFlag: (commandDown) => {
             this.onSample({ commandDown, otherKey: false });
@@ -313,6 +568,10 @@ export class SystemDictationController {
 
   private onSample(sample: { commandDown: boolean; otherKey: boolean }): void {
     if (this.disposed || this.capturing) return;
+    if (isHoldToTalkShortcut(this.shortcut)) {
+      this.onHoldSample(sample);
+      return;
+    }
     const listening = this.session === "open";
     const action = this.detector.push({ ...sample, at: Date.now() }, listening);
     if (action === "stop") {
@@ -320,6 +579,34 @@ export class SystemDictationController {
       return;
     }
     if (action === "start") this.begin();
+  }
+
+  private onHoldSample(sample: {
+    commandDown: boolean;
+    otherKey: boolean;
+  }): void {
+    const action = this.holdDetector.push({ ...sample, at: Date.now() });
+    if (action === "arm") {
+      this.clearHoldTimer();
+      this.holdTimer = setTimeout(() => {
+        this.holdTimer = null;
+        if (this.holdDetector.fire(Date.now())) this.begin();
+      }, HOLD_TO_TALK_START_MS);
+      return;
+    }
+    if (action === "disarm") {
+      this.clearHoldTimer();
+      return;
+    }
+    if (action !== "stop") return;
+    this.clearHoldTimer();
+    if (this.session === "open") this.publish({ type: "stop" });
+  }
+
+  private clearHoldTimer(): void {
+    if (!this.holdTimer) return;
+    clearTimeout(this.holdTimer);
+    this.holdTimer = null;
   }
 
   private toggle(): void {
@@ -332,29 +619,19 @@ export class SystemDictationController {
   }
 
   private begin(): void {
-    if (this.starting || this.session === "open" || this.disposed) return;
+    if (this.session === "open" || this.disposed) return;
     if (this.options.isMeetingRecordingActive()) {
       this.showNotice(tMain("Dictation pauses while a meeting is recording."));
       return;
     }
 
-    this.starting = true;
-    void this.openIfAllowed().finally(() => {
-      this.starting = false;
-    });
-  }
-
-  private async openIfAllowed(): Promise<void> {
-    const allowance = await this.options.readAllowance().catch(() => null);
-    if (this.disposed || this.session === "open") return;
-    if (allowance && !allowance.allowed) {
-      const reason = allowance.reason ?? "DICTATION_QUOTA_EXCEEDED";
-      this.options.requestPaywall(reason);
-      this.showNotice(
-        reason === "PAST_DUE"
-          ? tMain("Dictation is paused until billing is updated.")
-          : tMain("2,000 words used this month.")
-      );
+    // A known "used up" answer stops here; otherwise listen straight away
+    // and check the allowance alongside, so the first words aren't lost to
+    // a network round trip.
+    const known = this.allowance;
+    if (known && !known.allowed) {
+      this.blockDictation(known);
+      void this.refreshAllowance();
       return;
     }
 
@@ -369,12 +646,40 @@ export class SystemDictationController {
       return;
     }
 
+    this.mode = "dictate";
     this.session = "open";
     this.reveal();
+    if (this.notchMode) notchService.setState({ kind: "dictating" });
     this.publish({
       type: "start",
       finishHint: localizedFinishHint(this.shortcut),
     });
+
+    const session = ++this.dictationSession;
+    void this.refreshAllowance().then((allowance) => {
+      if (!allowance || allowance.allowed) return;
+      if (this.dictationSession !== session || this.mode !== "dictate") return;
+      if (this.session !== "open") return;
+      this.session = "idle";
+      this.publish({ type: "cancel" });
+      this.blockDictation(allowance);
+    });
+  }
+
+  private async refreshAllowance(): Promise<DictationAllowance | null> {
+    const allowance = await this.options.readAllowance().catch(() => null);
+    if (allowance) this.allowance = allowance;
+    return allowance;
+  }
+
+  private blockDictation(allowance: DictationAllowance): void {
+    const reason = allowance.reason ?? "DICTATION_QUOTA_EXCEEDED";
+    this.options.requestPaywall(reason);
+    this.showNotice(
+      reason === "PAST_DUE"
+        ? tMain("Dictation is paused until billing is updated.")
+        : tMain("2,000 words used this month.")
+    );
   }
 
   private setShortcut(value: unknown): {
@@ -414,6 +719,9 @@ export class SystemDictationController {
   private bindShortcut(): boolean {
     this.clearCombo();
     this.releaseTap();
+    this.releaseAgentTap();
+    this.clearHoldTimer();
+    this.holdDetector.reset();
     if (this.disposed) return true;
 
     if (this.shortcut.kind === "combo") {
@@ -426,12 +734,1041 @@ export class SystemDictationController {
       if (!registered) return false;
       this.comboAccelerator = this.shortcut.accelerator;
       this.clearTrustPoll();
+      this.startAgentTap();
       console.log(`[Dictation] Listening for ${this.shortcut.accelerator}`);
       return true;
     }
 
     this.tapUnavailable = false;
     this.ensureListening();
+    return true;
+  }
+
+  // ---- Voice agent (double-tap ⌘) ----------------------------------------
+
+  /**
+   * Listens for ⌘ double-taps for the agent. Off when dictation itself uses
+   * ⌘, when not signed in to an API, or until Accessibility is granted.
+   */
+  private startAgentTap(): void {
+    if (this.disposed || this.stopAgentTap || !this.options.voiceAgent) return;
+    if (process.platform !== "darwin") return;
+    if (
+      this.shortcut.kind === "modifier" &&
+      this.shortcut.modifier === "command"
+    ) {
+      console.log("[VoiceAgent] Off: dictation uses the ⌘ double-tap");
+      return;
+    }
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) return;
+    this.stopAgentTap = startMacCommandTap(
+      {
+        onReady: () => console.log("[VoiceAgent] Listening for a ⌘ double-tap"),
+        onCommandFlag: (down) =>
+          this.onAgentSample({ commandDown: down, otherKey: false }),
+        onOtherKeyDown: () =>
+          this.onAgentSample({ commandDown: true, otherKey: true }),
+        onFailed: (error) => {
+          console.warn("[VoiceAgent] ⌘ listener failed", error);
+          this.releaseAgentTap();
+        },
+      },
+      "command"
+    );
+  }
+
+  private releaseAgentTap(): void {
+    const stop = this.stopAgentTap;
+    this.stopAgentTap = null;
+    stop?.();
+  }
+
+  private onAgentSample(sample: {
+    commandDown: boolean;
+    otherKey: boolean;
+  }): void {
+    if (this.disposed || this.capturing) return;
+    // In a live conversation one tap of ⌘ hangs up.
+    if (this.live) {
+      if (this.agentDetector.push({ ...sample, at: Date.now() }, true)) {
+        this.stopLive();
+      }
+      return;
+    }
+    // While Sarah talks, one tap of ⌘ ends the conversation (talking over
+    // her is how to cut in).
+    if (this.overSpeech) {
+      const tap = this.agentDetector.push({ ...sample, at: Date.now() }, true);
+      if (tap === "stop") {
+        this.sendNow({ type: "speak-stop" });
+        this.stopAgent();
+      }
+      return;
+    }
+    const listening = this.session === "open" && this.mode === "agent";
+    const action = this.agentDetector.push(
+      { ...sample, at: Date.now() },
+      listening
+    );
+    if (action === "stop") {
+      this.publish({ type: "stop" });
+      return;
+    }
+    if (action === "start") this.beginAgent(false);
+  }
+
+  private beginAgent(followUp: boolean): void {
+    if (this.disposed || this.session === "open") return;
+    if (flowLiveEnabled()) {
+      this.beginLive();
+      return;
+    }
+    if (this.options.isMeetingRecordingActive()) {
+      this.showNotice(tMain("The agent pauses while a meeting is recording."));
+      return;
+    }
+    // Barge-in: a new request silences the current reply.
+    this.speech?.stop();
+    this.clearAckTimer();
+    this.clearNoticeTimer();
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+
+    this.mode = "agent";
+    this.session = "open";
+    this.reveal();
+    // A card waiting on a yes stays up while we listen for it.
+    if (this.notchMode) {
+      notchService.setState(this.decisionCard() ?? { kind: "agentListening" });
+    }
+    if (!followUp) this.agentContext = captureVoiceContext();
+    if (this.options.voiceAgent) warmVoiceConnection(this.options.voiceAgent);
+    this.publish({
+      type: "start",
+      mode: "agent",
+      followUp,
+      headphones: this.options.headphonesConnected?.() === true,
+      finishHint: tMain("Tap ⌘ to finish"),
+    });
+  }
+
+  private async handleAgentTranscript(heard: string): Promise<void> {
+    const transcript = fixSpokenNames(heard);
+    // A stray word or a lone "okay" isn't a request: keep listening quietly.
+    if (isStrayTurn(transcript) && !this.awaitingAnswer()) {
+      this.beginAgent(true);
+      return;
+    }
+    let answer = classifyConfirmation(transcript);
+    // Something waits on a yes and this isn't a stock "yes" / "no": read it
+    // properly ("yeah, cancel them all, they're old" is a yes).
+    const question = this.openQuestion();
+    const auth = this.options.voiceAgent;
+    if (!answer && question && auth && transcript.split(/\s+/).length <= 40) {
+      this.setAgentState({ kind: "working", status: tMain("Thinking…") });
+      answer = await classifyVoiceDecision(auth, question, transcript);
+    }
+    const connect = this.pendingConnect;
+    if (connect && answer && Date.now() - connect.at < AGENT_CONVERSATION_MS) {
+      if (answer === "yes") await this.startConnect();
+      else this.dismissDecision(tMain("Okay, I won't."));
+      return;
+    }
+    const pending = this.pendingConfirmation;
+    if (pending && answer && Date.now() - pending.at < AGENT_CONVERSATION_MS) {
+      await this.answerConfirmation(pending.pendingId, answer === "yes");
+      return;
+    }
+    const jobDecision = this.pendingJobDecision;
+    if (jobDecision && answer && Date.now() - jobDecision.at < AGENT_CONVERSATION_MS) {
+      this.answerJob(jobDecision.jobId, answer === "yes");
+      return;
+    }
+    // Anything else is a new request; whatever waited on a yes is dropped.
+    this.pendingConnect = null;
+    this.pendingJobDecision = null;
+    this.decisionQuestion = null;
+    this.card = null;
+    await this.runAgentTurn(transcript);
+  }
+
+  /** The yes/no Flow asked that's still open, if any. */
+  private openQuestion(): string | null {
+    return this.awaitingAnswer() ? this.decisionQuestion : null;
+  }
+
+  /** Something waits on the user's yes or no. */
+  private awaitingAnswer(): boolean {
+    const fresh = (at: number | undefined) =>
+      at !== undefined && Date.now() - at < AGENT_CONVERSATION_MS;
+    return (
+      fresh(this.pendingConnect?.at) ||
+      fresh(this.pendingConfirmation?.at) ||
+      fresh(this.pendingJobDecision?.at)
+    );
+  }
+
+  private async runAgentTurn(
+    transcript: string,
+    options: { acknowledge?: boolean } = {}
+  ): Promise<void> {
+    const auth = this.options.voiceAgent;
+    if (!auth) return;
+    const abort = new AbortController();
+    this.agentTurn = abort;
+    this.setAgentState({ kind: "working", status: tMain("Thinking…") });
+    void this.ackVoice()?.prepare();
+    void this.holdVoice()?.prepare();
+
+    let replied = false;
+    const waiting = () => !replied && this.agentTurn === abort;
+    if (options.acknowledge !== false && this.speaksReplies()) {
+      this.scheduleAck(waiting, transcript);
+    }
+
+    const recent =
+      this.agentConversation &&
+      Date.now() - this.agentConversation.at < AGENT_CONVERSATION_MS
+        ? this.agentConversation.id
+        : undefined;
+    const context = await withTimeout(this.agentContext, 400, {});
+
+    try {
+      for await (const event of runVoiceTurn(
+        auth,
+        { transcript, conversationId: recent, context },
+        abort.signal
+      )) {
+        if (abort.signal.aborted) return;
+        if (event.type === "status") {
+          this.setAgentState({ kind: "working", status: event.text });
+        } else if (event.type === "say") {
+          // One progress line at a time, and only while the answer is still out.
+          const speech = this.speaksReplies() ? this.speechQueue() : null;
+          if (waiting() && speech && !speech.has("progress")) {
+            speech.say("progress", { text: event.text });
+          }
+        } else if (event.type === "error") {
+          replied = true;
+          this.clearAckTimer();
+          this.showNotchNotice(event.error, "error");
+          return;
+        } else if (event.type === "reply") {
+          replied = true;
+          this.clearAckTimer();
+          this.agentConversation = { id: event.conversationId, at: Date.now() };
+          const now = Date.now();
+          this.pendingConfirmation = event.confirmation
+            ? { ...event.confirmation, at: now }
+            : null;
+          this.pendingConnect =
+            event.connect && canConnectFromNotch(event.connect)
+              ? {
+                  ...event.connect,
+                  transcript,
+                  conversationId: event.conversationId,
+                  at: now,
+                }
+              : null;
+          const state = replyCard(event);
+          this.card = state.actions?.length ? { state, at: now } : null;
+          this.replyState = state;
+          this.decisionQuestion =
+            event.confirmation || this.pendingConnect ? event.spoken : null;
+          this.setAgentState(state);
+          this.say(event.spoken, "listen");
+          return;
+        }
+      }
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      console.warn("[VoiceAgent] turn failed", error);
+      this.showNotchNotice(
+        tMain("Couldn't reach Collabute. Try again."),
+        "error"
+      );
+    } finally {
+      if (this.agentTurn === abort) this.agentTurn = null;
+      if (!replied) this.clearAckTimer();
+    }
+  }
+
+  private async answerConfirmation(
+    pendingId: string,
+    yes: boolean
+  ): Promise<void> {
+    const auth = this.options.voiceAgent;
+    if (!auth) return;
+    this.pendingConfirmation = null;
+    this.card = null;
+    this.setAgentState({
+      kind: "working",
+      status: yes ? tMain("Doing it…") : tMain("Cancelling…"),
+    });
+    try {
+      await confirmPendingAction(auth, pendingId, yes);
+      this.setAgentState({
+        kind: "speaking",
+        title: yes ? tMain("Done") : tMain("Cancelled"),
+      });
+      this.say(yes ? tMain("Done.") : tMain("Okay, I won't."), "idle");
+    } catch (error) {
+      console.warn("[VoiceAgent] confirmation failed", error);
+      this.showNotchNotice(
+        tMain("That didn't go through. Try again."),
+        "error"
+      );
+    }
+  }
+
+  /**
+   * Signs in to the integration a request was waiting on, without leaving
+   * the notch, then picks the request up again. The voice window runs the
+   * same browser sign-in as a chat connect card.
+   */
+  private async startConnect(): Promise<void> {
+    const pending = this.pendingConnect;
+    if (!pending) return;
+    this.pendingConnect = null;
+    this.card = null;
+    const target = pending.options[0] ?? {
+      provider: pending.provider,
+      name: pending.name,
+    };
+
+    this.connecting = true;
+    const chrome = target.provider === "chrome_extension";
+    this.setAgentState({
+      kind: "working",
+      status: chrome
+        ? tMain("Add Flow to Chrome, then press Let Flow work on websites")
+        : tMain("Finish signing in to {name} in your browser", {
+            name: target.name,
+          }),
+    });
+    this.say(chrome ? tMain("Opening Chrome.") : tMain("Opening your browser."), "none");
+    const result = await this.requestConnect(target.provider, target.name);
+    this.connecting = false;
+    if (this.disposed) return;
+
+    if (result.status === "connected") {
+      this.setAgentState({
+        kind: "notice",
+        tone: "success",
+        title: tMain("{name} connected", { name: target.name }),
+        detail: tMain("Picking up where we left off"),
+      });
+      this.say(
+        tMain("{name} is connected. Picking up where we left off.", {
+          name: target.name,
+        }),
+        "none"
+      );
+      this.agentConversation = { id: pending.conversationId, at: Date.now() };
+      await new Promise((resolve) => setTimeout(resolve, CONNECTED_HOLD_MS));
+      if (this.disposed || this.session === "open") return;
+      await this.runAgentTurn(pending.transcript, { acknowledge: false });
+      return;
+    }
+    if (result.status === "needs-settings") {
+      this.options.openIntegrationSettings?.();
+      this.showNotchNotice(
+        tMain("Finish setting up {name} in Settings", { name: target.name }),
+        "info"
+      );
+      return;
+    }
+    this.showNotchNotice(result.error, "error");
+  }
+
+  /** Asks the voice window to run a sign-in; resolves when it has ended. */
+  private requestConnect(
+    provider: string,
+    name: string
+  ): Promise<VoiceConnectResult> {
+    const requestId = randomUUID();
+    const failed = (error: string): VoiceConnectResult => ({
+      requestId,
+      status: "failed",
+      error,
+    });
+    // Chrome connects through the Store and the extension's own page.
+    const connectChrome = this.options.connectChrome;
+    if (provider === "chrome_extension" && connectChrome) {
+      return connectChrome().then(
+        (result) =>
+          result.status === "connected"
+            ? { requestId, status: "connected" }
+            : failed(
+                result.status === "cancelled"
+                  ? tMain("Connect Chrome was closed.")
+                  : result.error
+              ),
+        () => failed(tMain("Couldn't connect Chrome. Try again."))
+      );
+    }
+    // The cloud browser signs in through its own window, run from here.
+    const connectCloudBrowser = this.options.connectCloudBrowser;
+    if (provider === "cloud_browser" && connectCloudBrowser) {
+      return connectCloudBrowser().then(
+        (result) =>
+          result.status === "connected"
+            ? { requestId, status: "connected" }
+            : failed(
+                result.status === "cancelled"
+                  ? tMain("Connect sites was closed.")
+                  : result.error
+              ),
+        () => failed(tMain("Couldn't start the sign-in. Try again."))
+      );
+    }
+    if (!this.sendNow({ type: "connect", requestId, provider, name })) {
+      return Promise.resolve(
+        failed(tMain("Couldn't start the sign-in. Try again."))
+      );
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.connectWaiters.delete(requestId);
+        resolve(failed(tMain("The sign-in took too long. Try again.")));
+      }, CONNECT_TIMEOUT_MS);
+      this.connectWaiters.set(requestId, (result) => {
+        clearTimeout(timer);
+        this.connectWaiters.delete(requestId);
+        resolve(result);
+      });
+    });
+  }
+
+  // ---- Flow Live (experiment) ---------------------------------------------
+
+  /**
+   * Opens a realtime conversation: the model listens and talks, Flow's agent
+   * does the work through tools. Stays open until a ⌘ tap, a goodbye, or
+   * nobody speaking for a while.
+   */
+  private beginLive(): void {
+    if (this.options.isMeetingRecordingActive()) {
+      this.showNotice(tMain("The agent pauses while a meeting is recording."));
+      return;
+    }
+    this.speech?.stop();
+    this.clearAckTimer();
+    this.clearNoticeTimer();
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+
+    this.mode = "agent";
+    this.session = "open";
+    this.live = true;
+    this.liveWorking = false;
+    this.reveal();
+    if (this.notchMode) {
+      notchService.setState(this.decisionCard() ?? { kind: "agentListening" });
+    }
+    this.agentContext = captureVoiceContext();
+    if (this.options.voiceAgent) warmVoiceConnection(this.options.voiceAgent);
+    const now = new Date().toLocaleString(getMainIntlLocale(), {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    this.publish({
+      type: "live-start",
+      instructions: flowLiveInstructions({
+        appLanguage:
+          APP_LANGUAGE_INFO[this.options.voiceLanguage?.() ?? getMainLanguage()].englishName,
+        now,
+      }),
+      voice: flowLiveVoice(),
+      headphones: this.options.headphonesConnected?.() === true,
+    });
+  }
+
+  /** Hangs up: the conversation and anything Flow is doing for it end. */
+  private stopLive(): void {
+    if (!this.live) return;
+    this.publish({ type: "live-stop" });
+    this.endLive();
+  }
+
+  private endLive(): void {
+    this.live = false;
+    this.liveWorking = false;
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+    this.session = "idle";
+    const awaitingClick = this.decisionCard() !== null;
+    this.hide({ keepNotch: awaitingClick });
+    if (awaitingClick) this.holdDecisionCard();
+  }
+
+  private onLiveEvent(event: FlowLiveEvent): void {
+    if (this.disposed || !this.live) return;
+    if (event.type === "ended") {
+      this.endLive();
+      if (event.reason === "error") {
+        this.showNotchNotice(tMain("Couldn't reach Collabute. Try again."), "error");
+      }
+      return;
+    }
+    if (event.type === "error") {
+      console.warn("[FlowLive]", event.message);
+      return;
+    }
+    if (event.type === "debug") {
+      console.log("[FlowLive]", event.message);
+      return;
+    }
+    // While Flow works, the notch shows its progress, not the chatter.
+    if (this.liveWorking) return;
+    if (event.type === "listening") {
+      const card = event.transcript ? null : this.decisionCard();
+      this.setAgentState(card ?? { kind: "agentListening", transcript: event.transcript });
+      return;
+    }
+    if (event.type === "speaking") {
+      // A reply card (with its buttons) stays up while Flow reads it out.
+      if (this.decisionCard()) return;
+      this.setAgentState({ kind: "speaking", title: spokenTail(event.text) });
+      return;
+    }
+    // Spoken: the floor is the user's again.
+    this.setAgentState(this.decisionCard() ?? { kind: "agentListening" });
+  }
+
+  /** A tool the live model called; resolves the JSON it reads back. */
+  private async runLiveTool(name: string, args: unknown): Promise<string> {
+    const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+    if (!this.live) return flowLiveToolOutput({ error: "The conversation has ended." });
+    const run = async (): Promise<string> => {
+      if (!this.live) return flowLiveToolOutput({ error: "The conversation has ended." });
+      if (name === "ask_flow") {
+        const request =
+          typeof input.request === "string" ? fixSpokenNames(input.request.trim()) : "";
+        if (!request) return flowLiveToolOutput({ error: "No request given." });
+        return this.liveAsk(request);
+      }
+      if (name === "answer_flow") return this.liveAnswer(input.approve === true);
+      return flowLiveToolOutput({ error: `Unknown tool ${name}` });
+    };
+    const result = this.liveQueue.then(run, run);
+    this.liveQueue = result.catch(() => undefined);
+    return result;
+  }
+
+  /** One request to Flow's agent; its answer goes back to the live model. */
+  private async liveAsk(request: string): Promise<string> {
+    const auth = this.options.voiceAgent;
+    if (!auth) return flowLiveToolOutput({ error: "Not signed in to Collabute." });
+    // A new request drops whatever waited on a yes.
+    this.pendingConnect = null;
+    this.pendingConfirmation = null;
+    this.pendingJobDecision = null;
+    this.decisionQuestion = null;
+    this.card = null;
+    const result = await this.runLiveTurn(request);
+    return flowLiveToolOutput(result);
+  }
+
+  private async runLiveTurn(request: string): Promise<Record<string, unknown>> {
+    const auth = this.options.voiceAgent;
+    if (!auth) return { error: "Not signed in to Collabute." };
+    this.agentTurn?.abort();
+    const abort = new AbortController();
+    this.agentTurn = abort;
+    this.liveWorking = true;
+    this.setAgentState({ kind: "working", status: tMain("Thinking…") });
+    const recent =
+      this.agentConversation &&
+      Date.now() - this.agentConversation.at < AGENT_CONVERSATION_MS
+        ? this.agentConversation.id
+        : undefined;
+    const context = await withTimeout(this.agentContext, 400, {});
+    try {
+      for await (const event of runVoiceTurn(
+        auth,
+        { transcript: request, conversationId: recent, context },
+        abort.signal
+      )) {
+        if (abort.signal.aborted) return { error: "Cancelled." };
+        if (event.type === "status") {
+          this.setAgentState({ kind: "working", status: event.text });
+        } else if (event.type === "error") {
+          return { error: event.error };
+        } else if (event.type === "reply") {
+          const now = Date.now();
+          this.agentConversation = { id: event.conversationId, at: now };
+          this.pendingConfirmation = event.confirmation
+            ? { ...event.confirmation, at: now }
+            : null;
+          this.pendingConnect =
+            event.connect && canConnectFromNotch(event.connect)
+              ? { ...event.connect, transcript: request, conversationId: event.conversationId, at: now }
+              : null;
+          const state = replyCard(event);
+          this.card = state.actions?.length ? { state, at: now } : null;
+          this.decisionQuestion =
+            event.confirmation || this.pendingConnect ? event.spoken : null;
+          this.setAgentState(state);
+          return {
+            say: event.spoken,
+            details: event.text.slice(0, 2_000),
+            ...(event.confirmation || this.pendingConnect
+              ? { needs_yes_or_no: true }
+              : {}),
+          };
+        }
+      }
+      return { error: "Flow didn't answer." };
+    } catch (error) {
+      if (abort.signal.aborted) return { error: "Cancelled." };
+      console.warn("[FlowLive] turn failed", error);
+      return { error: "Couldn't reach Collabute." };
+    } finally {
+      if (this.agentTurn === abort) this.agentTurn = null;
+      this.liveWorking = false;
+    }
+  }
+
+  /** The user's yes or no to what Flow asked, passed on by the live model. */
+  private async liveAnswer(approve: boolean): Promise<string> {
+    const auth = this.options.voiceAgent;
+    const fresh = (at: number | undefined) =>
+      at !== undefined && Date.now() - at < AGENT_CONVERSATION_MS;
+    const pending = this.pendingConfirmation;
+    if (auth && pending && fresh(pending.at)) {
+      this.pendingConfirmation = null;
+      this.card = null;
+      this.decisionQuestion = null;
+      this.liveWorking = true;
+      this.setAgentState({
+        kind: "working",
+        status: approve ? tMain("Doing it…") : tMain("Cancelling…"),
+      });
+      try {
+        await confirmPendingAction(auth, pending.pendingId, approve);
+        this.setAgentState({
+          kind: "speaking",
+          title: approve ? tMain("Done") : tMain("Cancelled"),
+        });
+        return flowLiveToolOutput({ result: approve ? "Done, it went through." : "Cancelled. Nothing was done." });
+      } catch (error) {
+        console.warn("[FlowLive] confirmation failed", error);
+        return flowLiveToolOutput({ error: "That didn't go through." });
+      } finally {
+        this.liveWorking = false;
+      }
+    }
+    const connect = this.pendingConnect;
+    if (connect && fresh(connect.at)) {
+      this.pendingConnect = null;
+      this.card = null;
+      this.decisionQuestion = null;
+      if (!approve) return flowLiveToolOutput({ result: "Okay, not connecting it." });
+      const target = connect.options[0] ?? { provider: connect.provider, name: connect.name };
+      this.liveWorking = true;
+      this.connecting = true;
+      this.setAgentState({
+        kind: "working",
+        status: tMain("Finish signing in to {name} in your browser", { name: target.name }),
+      });
+      const result = await this.requestConnect(target.provider, target.name);
+      this.connecting = false;
+      this.liveWorking = false;
+      if (result.status !== "connected") {
+        return flowLiveToolOutput({
+          error:
+            result.status === "needs-settings"
+              ? `${target.name} has to be set up in Settings.`
+              : result.error,
+        });
+      }
+      this.agentConversation = { id: connect.conversationId, at: Date.now() };
+      const retry = await this.runLiveTurn(connect.transcript);
+      return flowLiveToolOutput({ connected: target.name, ...retry });
+    }
+    const job = this.pendingJobDecision;
+    if (job && fresh(job.at)) {
+      this.pendingJobDecision = null;
+      this.card = null;
+      this.decisionQuestion = null;
+      this.options.onJobAction?.(approve ? "approve" : "deny", job.jobId);
+      return flowLiveToolOutput({ result: approve ? "Approved, the job carries on." : "Skipped." });
+    }
+    return flowLiveToolOutput({ error: "Nothing is waiting on a yes or no." });
+  }
+
+  /** Stop: whatever the agent is doing or saying ends now. */
+  private stopAgent(): void {
+    if (this.live) {
+      this.stopLive();
+      return;
+    }
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+    this.overSpeech = false;
+    this.clearAckTimer();
+    this.closeListening();
+    this.pendingConnect = null;
+    this.card = null;
+    notchService.setState({ kind: "idle" });
+  }
+
+  /** A click on a notch card button. */
+  private onNotchAction(id: string): void {
+    if (this.disposed) return;
+    const jobAction = parseJobAction(id);
+    if (jobAction) {
+      if (jobAction.action === "approve" || jobAction.action === "deny") {
+        this.answerJob(jobAction.jobId, jobAction.action === "approve");
+      } else {
+        if (jobAction.action === "open") notchService.setState({ kind: "idle" });
+        this.options.onJobAction?.(jobAction.action, jobAction.jobId);
+      }
+      return;
+    }
+    if (id === "confirm" || id === "cancel") {
+      const pending = this.pendingConfirmation;
+      if (!pending) return;
+      this.closeListening();
+      void this.answerConfirmation(pending.pendingId, id === "confirm");
+      return;
+    }
+    if (id === "stop") {
+      this.stopAgent();
+      return;
+    }
+    if (id === "connect") {
+      if (!this.pendingConnect) return;
+      this.closeListening();
+      void this.startConnect();
+      return;
+    }
+    if (id === "settings") {
+      this.closeListening();
+      this.card = null;
+      this.options.openIntegrationSettings?.();
+      notchService.setState({ kind: "idle" });
+      return;
+    }
+    if (id === "dismiss") {
+      this.closeListening();
+      this.dismissDecision(null);
+    }
+  }
+
+  private dismissDecision(spoken: string | null): void {
+    this.pendingConnect = null;
+    this.pendingConfirmation = null;
+    this.card = null;
+    if (spoken) {
+      this.setAgentState({ kind: "speaking", title: tMain("Okay") });
+      this.say(spoken, "idle");
+    } else {
+      notchService.setState({ kind: "idle" });
+    }
+  }
+
+  // ---- Background jobs ----------------------------------------------------
+
+  /** True while the agent is listening, working or talking. */
+  isVoiceBusy(): boolean {
+    return (
+      this.session === "open" ||
+      this.agentTurn !== null ||
+      this.connecting ||
+      this.speech?.busy === true
+    );
+  }
+
+  /**
+   * Says something about a background job with its notch card. A job that
+   * waits on a yes gets Approve / Deny and a follow-up listen for the answer.
+   * False when the agent is busy (or has no voice); the caller tries later.
+   */
+  announceJob(input: {
+    text: string;
+    title: string;
+    detail?: string;
+    decisionJobId?: string;
+    openJobId?: string;
+  }): boolean {
+    if (this.disposed || !this.options.voiceAgent || this.isVoiceBusy()) return false;
+    if (this.options.isMeetingRecordingActive()) return false;
+    const state = jobCard(input);
+    this.pendingJobDecision = input.decisionJobId
+      ? { jobId: input.decisionJobId, at: Date.now() }
+      : null;
+    if (input.decisionJobId) this.decisionQuestion = input.text;
+    // Only a question waits on a decision; a result just stays up a while.
+    this.card = input.decisionJobId ? { state, at: Date.now() } : null;
+    this.clearNoticeTimer();
+    notchService.setState(state);
+    this.say(input.text, input.decisionJobId ? "listen" : "hold");
+    return true;
+  }
+
+  /** A quiet notch card for a job, no sound; it stays up a while for a click. */
+  showJobChip(input: { title: string; detail?: string; decisionJobId?: string }): void {
+    if (this.disposed || this.isVoiceBusy()) return;
+    const state = jobCard(input);
+    if (input.decisionJobId) {
+      this.pendingJobDecision = { jobId: input.decisionJobId, at: Date.now() };
+      this.card = { state, at: Date.now() };
+      this.holdDecisionCard();
+      return;
+    }
+    this.clearNoticeTimer();
+    notchService.setState(state);
+    this.idleSoon();
+  }
+
+  private answerJob(jobId: string, approved: boolean): void {
+    this.closeListening();
+    if (this.pendingJobDecision?.jobId === jobId) this.pendingJobDecision = null;
+    this.card = null;
+    this.options.onJobAction?.(approved ? "approve" : "deny", jobId);
+    this.setAgentState({ kind: "speaking", title: approved ? tMain("On it") : tMain("Skipped") });
+    this.say(approved ? tMain("On it.") : tMain("Okay, I'll skip that."), "idle");
+  }
+
+  /** Ends a follow-up listen (a click answered instead) and any speech. */
+  private closeListening(): void {
+    // A live conversation keeps listening; a click is just another answer.
+    if (this.live) return;
+    this.speech?.stop();
+    this.clearNoticeTimer();
+    if (this.session !== "open" || this.mode !== "agent") return;
+    this.session = "idle";
+    this.publish({ type: "cancel" });
+  }
+
+  /** The card that waits on a decision, while it is still fresh. */
+  private decisionCard(): NotchHudState | null {
+    const card = this.card;
+    if (!card || Date.now() - card.at > AGENT_CONVERSATION_MS) return null;
+    return card.state;
+  }
+
+  /** Nobody answered the follow-up: leave the card up a while for a click. */
+  private holdDecisionCard(): void {
+    const card = this.decisionCard();
+    if (!card) return;
+    this.clearNoticeTimer();
+    notchService.setState(card);
+    this.noticeTimer = setTimeout(() => {
+      this.noticeTimer = null;
+      if (this.session !== "open") notchService.setState({ kind: "idle" });
+    }, CARD_HOLD_MS);
+  }
+
+  /**
+   * Plays a quick "On it" if the answer isn't in by the time it would play,
+   * and later one "still working" line if nothing else has been said: the
+   * agent can take several seconds before its first tool step.
+   */
+  private scheduleAck(stillWaiting: () => boolean, transcript: string): void {
+    this.clearAckTimer();
+    // A line about what was asked ("Let me check your calendar."), not a
+    // stock "On it".
+    const topic = ackTopic(transcript);
+    const lines = topic === "general" ? generalAckPhrases() : ACK_LINES[topic];
+    this.ackTimer = setTimeout(() => {
+      this.ackTimer = null;
+      if (!stillWaiting()) return;
+      const pcm = this.ackVoice()?.pick(lines);
+      if (pcm) this.speechQueue()?.say("ack", { pcm });
+    }, ACK_DELAY_MS);
+    this.stillWorkingTimer = setTimeout(() => {
+      this.stillWorkingTimer = null;
+      const speech = this.speechQueue();
+      if (!stillWaiting() || !speech || speech.busy) return;
+      const pcm = this.holdVoice()?.pick();
+      if (pcm) speech.say("progress", { pcm });
+    }, HOLD_LINE_MS);
+  }
+
+  private clearAckTimer(): void {
+    if (this.ackTimer) clearTimeout(this.ackTimer);
+    if (this.stillWorkingTimer) clearTimeout(this.stillWorkingTimer);
+    this.ackTimer = null;
+    this.stillWorkingTimer = null;
+  }
+
+  /**
+   * Says the answer (or another line that ends a step) in Sarah's voice,
+   * after anything already playing; queued fillers are dropped. Then:
+   * "listen" opens the follow-up window, "idle" lets the notch rest, "none"
+   * leaves the notch to whoever comes next.
+   */
+  private say(text: string, then: SayThen): void {
+    // A live conversation speaks with the model's voice.
+    if (this.live) {
+      this.publish({ type: "live-note", text });
+      return;
+    }
+    const after = () => {
+      if (this.disposed || then === "none") return;
+      if (then === "listen" && !this.options.isMeetingRecordingActive()) {
+        this.beginAgent(true);
+        return;
+      }
+      this.idleSoon(then === "hold" ? RESULT_HOLD_MS : undefined);
+    };
+    const speech = this.speaksReplies() ? this.speechQueue() : null;
+    if (!speech) {
+      this.showWithoutVoice(text, then);
+      return;
+    }
+    speech.dropPending(["ack", "progress"]);
+    if (then !== "listen") {
+      speech.say("reply", { text }, after);
+      return;
+    }
+    // Listen while she talks, so the user can cut in like with a person.
+    speech.say(
+      "reply",
+      { text },
+      () => {
+        if (this.disposed) return;
+        // The listen opened over her reply goes on as the follow-up window.
+        if (this.overSpeech) {
+          this.overSpeech = false;
+          return;
+        }
+        if (this.session !== "open") after();
+      },
+      () => this.listenOverSpeech(text)
+    );
+  }
+
+  /**
+   * Replies without Sarah's voice (voice replies off, or headphones-only
+   * with none connected): the card stays up long enough to read, and the
+   * agent still listens for a follow-up.
+   */
+  private showWithoutVoice(text: string, then: SayThen): void {
+    if (this.disposed || then === "none") return;
+    const card = this.replyState;
+    if (then === "listen" && card && !this.options.isMeetingRecordingActive()) {
+      this.card ??= { state: card, at: Date.now() };
+      this.beginAgent(true);
+      return;
+    }
+    this.idleSoon(Math.max(readingTimeMs(text), then === "hold" ? RESULT_HOLD_MS : 0));
+  }
+
+  /**
+   * Opens the follow-up listen as Sarah starts a reply. The notch keeps her
+   * card until the user actually speaks.
+   */
+  private listenOverSpeech(spokenText: string): void {
+    if (this.disposed || this.session === "open") return;
+    if (this.options.isMeetingRecordingActive()) return;
+    this.mode = "agent";
+    this.session = "open";
+    this.overSpeech = true;
+    this.reveal();
+    this.publish({
+      type: "start",
+      mode: "agent",
+      followUp: true,
+      overSpeech: true,
+      spokenText,
+      headphones: this.options.headphonesConnected?.() === true,
+      finishHint: tMain("Tap ⌘ to finish"),
+    });
+  }
+
+  /** The user talked over Sarah (or double-tapped ⌘): she stops, the agent listens. */
+  private onBargeIn(): void {
+    if (this.disposed) return;
+    this.overSpeech = false;
+    this.speech?.stop();
+    this.clearAckTimer();
+    this.clearNoticeTimer();
+    if (this.notchMode) notchService.setState({ kind: "agentListening" });
+  }
+
+  /** Whether replies are spoken right now, per the user's setting. */
+  private speaksReplies(): boolean {
+    const mode = this.options.voiceReplies?.() ?? "always";
+    if (mode === "off") return false;
+    if (mode === "headphones") return this.options.headphonesConnected?.() === true;
+    return true;
+  }
+
+  private speechQueue(): SpeechQueue | null {
+    const auth = this.options.voiceAgent;
+    if (!auth) return null;
+    this.speech ??= new SpeechQueue({
+      sink: {
+        start: () => this.sendNow({ type: "speak-start" }),
+        chunk: (data) => {
+          this.sendNow({ type: "speak-chunk", data });
+        },
+        end: () => {
+          this.sendNow({ type: "speak-end" });
+        },
+        stop: () => {
+          this.sendNow({ type: "speak-stop" });
+        },
+      },
+      synthesize: (text, onChunk, signal) =>
+        streamSpeech(auth, text, onChunk, signal),
+      onError: (error) => console.warn("[VoiceAgent] speech failed", error),
+    });
+    return this.speech;
+  }
+
+  private ackVoice(): AckVoice | null {
+    this.ack ??= this.cachedVoice(ackPhrases);
+    return this.ack;
+  }
+
+  private holdVoice(): AckVoice | null {
+    this.hold ??= this.cachedVoice(holdPhrases);
+    return this.hold;
+  }
+
+  private cachedVoice(phrases: () => string[]): AckVoice | null {
+    const auth = this.options.voiceAgent;
+    if (!auth) return null;
+    return new AckVoice({
+      directory: path.join(app.getPath("userData"), "voice-cache"),
+      phrases,
+      synthesize: async (text) => {
+        const chunks: Uint8Array[] = [];
+        await streamSpeech(auth, text, (chunk) => chunks.push(chunk));
+        return Buffer.concat(chunks);
+      },
+    });
+  }
+
+  private setAgentState(state: NotchHudState): void {
+    if (this.notchMode || notchService.isAvailable()) notchService.setState(withStop(state));
+  }
+
+  /** Leaves the last card up briefly, then returns the notch to idle. */
+  private idleSoon(delayMs = 3_500): void {
+    this.clearNoticeTimer();
+    this.noticeTimer = setTimeout(() => {
+      this.noticeTimer = null;
+      if (this.session !== "open" && !this.speech?.busy) {
+        notchService.setState({ kind: "idle" });
+      }
+    }, delayMs);
+  }
+
+  /** Sends straight to the voice window, bypassing the one-slot command queue. */
+  private sendNow(command: DictationOverlayCommand): boolean {
+    const overlay = this.window;
+    if (!this.rendererReady || !overlay || overlay.isDestroyed()) return false;
+    overlay.webContents.send(IPC_CHANNELS.DICTATION_COMMAND, command);
     return true;
   }
 
@@ -444,7 +1781,54 @@ export class SystemDictationController {
   private showNotice(message: string): void {
     this.session = "idle";
     this.reveal();
+    if (this.notchMode) this.showNotchNotice(message, "info");
     this.publish({ type: "notice", message });
+  }
+
+  /** Live transcript and mic level from the overlay renderer, drawn in the notch. */
+  private onHud(update: DictationHudUpdate): void {
+    if (!this.notchMode || this.disposed) return;
+    if (update.type === "level") {
+      if (this.session === "open" || this.speech?.busy)
+        notchService.setLevel(update.value);
+      return;
+    }
+    if (update.type === "error") {
+      this.showNotchNotice(update.message, "error");
+      return;
+    }
+    if (this.session !== "open" || this.noticeTimer) return;
+    if (this.mode === "agent") {
+      // Sarah is still talking and the user hasn't cut in: keep her card.
+      if (this.overSpeech && !update.caption && update.phase !== "finishing") return;
+      const card = update.caption ? null : this.decisionCard();
+      notchService.setState(
+        update.phase === "finishing"
+          ? { kind: "working", status: tMain("Thinking…") }
+          : (card ?? { kind: "agentListening", transcript: update.caption })
+      );
+      return;
+    }
+    notchService.setState(
+      update.phase === "finishing"
+        ? { kind: "finishing", caption: update.caption }
+        : { kind: "dictating", caption: update.caption }
+    );
+  }
+
+  private showNotchNotice(message: string, tone: "info" | "error"): void {
+    this.clearNoticeTimer();
+    notchService.setState({ kind: "notice", title: message, tone });
+    this.noticeTimer = setTimeout(() => {
+      this.noticeTimer = null;
+      if (this.session !== "open") notchService.setState({ kind: "idle" });
+    }, 2_400);
+  }
+
+  private clearNoticeTimer(): void {
+    if (!this.noticeTimer) return;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
   }
 
   private onRecordingState(state: RecordingState): void {
@@ -494,17 +1878,29 @@ export class SystemDictationController {
 
   private reveal(): void {
     const overlay = this.ensureWindow();
+    // The overlay renderer still owns the mic and transcription; with the
+    // notch available it just never shows.
+    this.notchMode =
+      process.env.COLLABUTE_NOTCH !== "0" && notchService.isAvailable();
+    if (this.notchMode) {
+      this.clearNoticeTimer();
+      return;
+    }
     placeDictationWindow(overlay);
     if (!overlay.isVisible()) {
       overlay.showInactive();
     }
   }
 
-  private hide(): void {
+  private hide(options: { keepNotch?: boolean } = {}): void {
+    if (this.notchMode && !this.noticeTimer && !options.keepNotch) {
+      notchService.setState({ kind: "idle" });
+    }
     if (!this.window || this.window.isDestroyed()) return;
     if (this.languageStale) {
       this.languageStale = false;
       this.window.destroy();
+      this.ensureWindow();
       return;
     }
     this.window.hide();
@@ -523,6 +1919,7 @@ export class SystemDictationController {
       return;
     }
     overlay.destroy();
+    this.ensureWindow();
   }
 
   private ensureWindow(): BrowserWindow {
@@ -576,10 +1973,10 @@ export class SystemDictationController {
     });
     overlay.webContents.setBackgroundThrottling(false);
     overlay.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    overlay.webContents.on("console-message", (_event, level, message) => {
-      if (level < 2) return;
-      const levelTag = ["VERBOSE", "INFO", "WARN", "ERROR"][level] ?? "LOG";
-      console.log(`[Dictation:${levelTag}] ${message}`);
+    overlay.webContents.on("console-message", (event) => {
+      if (event.level !== "warning" && event.level !== "error") return;
+      const levelTag = event.level === "warning" ? "WARN" : "ERROR";
+      console.log(`[Dictation:${levelTag}] ${event.message}`);
     });
     overlay.on("closed", () => {
       if (this.window === overlay) {
@@ -657,7 +2054,156 @@ function placeDictationWindow(overlay: BrowserWindow): void {
 
 function localizedFinishHint(shortcut: DictationShortcut): string {
   const key = dictationShortcutParts(shortcut).join(" ");
+  if (isHoldToTalkShortcut(shortcut)) {
+    return tMain("Release {key} to finish", { key });
+  }
   return shortcut.kind === "modifier"
     ? tMain("Tap {key} once to finish", { key })
     : tMain("Press {key} to finish", { key });
+}
+
+const KEYBOARD_SETTINGS_URL =
+  "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
+
+/**
+ * What macOS does when fn (Globe) is pressed on its own. Anything but
+ * "nothing" also fires when fn is released after hold-to-talk.
+ */
+function readFnKeyUsage(): Promise<FnKeyUsage> {
+  return new Promise((resolve) => {
+    execFile(
+      "defaults",
+      ["read", "com.apple.HIToolbox", "AppleFnUsageType"],
+      { timeout: 2_000 },
+      (error, stdout) => {
+        // The key is missing until the user changes the setting once.
+        if (error) return resolve("unknown");
+        const value = Number.parseInt(stdout.trim(), 10);
+        if (value === 0) return resolve("nothing");
+        if (value === 1) return resolve("input-source");
+        if (value === 2) return resolve("emoji");
+        if (value === 3) return resolve("dictation");
+        resolve("unknown");
+      }
+    );
+  });
+}
+
+function withTimeout<T>(
+  promise: Promise<T> | null,
+  ms: number,
+  fallback: T
+): Promise<T> {
+  if (!promise) return Promise.resolve(fallback);
+  return Promise.race([
+    promise.catch(() => fallback),
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+/** Acknowledgements when the request fits no topic, in the app language. */
+function generalAckPhrases(): string[] {
+  return [tMain("Hmm, one sec."), tMain("Mm, let me see."), tMain("Okay, um, one moment.")];
+}
+
+/** Every acknowledgement to cache in Sarah's voice: topic lines, then general. */
+function ackPhrases(): string[] {
+  return allAckLines(generalAckPhrases());
+}
+
+/** One line for a long wait, before the agent's first progress line. */
+function holdPhrases(): string[] {
+  return [
+    tMain("Hmm, still on it."),
+    tMain("Bear with me a sec."),
+    tMain("Mm, almost there."),
+  ];
+}
+
+/** The notch card for a reply, with buttons when it waits on a decision. */
+function replyCard(
+  reply: Extract<VoiceTurnEvent, { type: "reply" }>
+): Extract<NotchHudState, { kind: "speaking" }> {
+  const card = {
+    kind: "speaking" as const,
+    title: reply.title,
+    detail: reply.detail,
+  };
+  if (reply.connect) {
+    return {
+      ...card,
+      actions: canConnectFromNotch(reply.connect)
+        ? [
+            { id: "dismiss", label: tMain("Not now"), style: "secondary" },
+            {
+              id: "connect",
+              label:
+                reply.connect.action === "reconnect"
+                  ? tMain("Reconnect")
+                  : tMain("Connect"),
+              style: "primary",
+            },
+          ]
+        : [{ id: "settings", label: tMain("Open Settings"), style: "primary" }],
+    };
+  }
+  if (reply.confirmation) {
+    return {
+      ...card,
+      actions: [
+        { id: "cancel", label: tMain("Cancel"), style: "secondary" },
+        { id: "confirm", label: tMain("Confirm"), style: "primary" },
+      ],
+    };
+  }
+  return card;
+}
+
+/** The notch card for a background job; Approve / Deny when it waits on a yes. */
+function jobCard(input: {
+  title: string;
+  detail?: string;
+  decisionJobId?: string;
+  openJobId?: string;
+}): Extract<NotchHudState, { kind: "speaking" }> {
+  return {
+    kind: "speaking",
+    title: input.title,
+    ...(input.detail ? { detail: input.detail } : {}),
+    ...(input.openJobId && !input.decisionJobId
+      ? { actions: [{ id: `open:${input.openJobId}`, label: tMain("Open"), style: "primary" as const }] }
+      : {}),
+    ...(input.decisionJobId
+      ? {
+          actions: [
+            { id: `deny:${input.decisionJobId}`, label: tMain("Deny"), style: "secondary" as const },
+            { id: `approve:${input.decisionJobId}`, label: tMain("Approve"), style: "primary" as const },
+          ],
+        }
+      : {}),
+  };
+}
+
+type SayThen = "listen" | "idle" | "hold" | "none";
+
+/** A finished job's result stays on the notch this long, to read or open. */
+const RESULT_HOLD_MS = 15_000;
+
+/**
+ * Adds Stop to a working or speaking card that has no buttons of its own,
+ * so the agent can always be cut off from the notch.
+ */
+function withStop(state: NotchHudState): NotchHudState {
+  if (state.kind !== "working" && state.kind !== "speaking") return state;
+  if (state.kind === "speaking" && state.actions?.length) return state;
+  return {
+    ...state,
+    actions: [{ id: "stop", label: tMain("Stop"), style: "secondary" }],
+  };
+}
+
+/** How long a reply shown without voice stays up: enough to read it. */
+function readingTimeMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(15_000, Math.max(4_000, words * 320));
 }

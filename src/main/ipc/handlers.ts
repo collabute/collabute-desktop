@@ -11,14 +11,19 @@ import { ClientToolExecutor } from "../services/browser/client-tool-executor";
 import { ChatToolBridge } from "../services/browser/chat-tool-bridge";
 import { readPrepReportResponse } from "./prep-report-fetch";
 import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
-import { app, BrowserWindow, clipboard, Menu } from "electron";
+import { app, BrowserWindow, clipboard, Menu, net } from "electron";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   DEFAULT_DICTATION_SHORTCUT,
   normalizeDictationShortcut,
 } from "../../shared/dictation-shortcut";
-import { IMESSAGE_AGENT_TONES, IPC_CHANNELS } from "../../shared/types";
+import {
+  IMESSAGE_AGENT_TONES,
+  IPC_CHANNELS,
+  normalizeVoiceRepliesMode,
+  normalizeVoiceLanguage,
+} from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { getPublicUpdateError } from "../lib/get-public-update-error";
@@ -148,6 +153,7 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   HomeChatSyncMessage,
+  VoiceTranscriptionTokenResponse,
 } from "../../shared/types";
 
 type TaskSuggestionWire = Omit<TaskSuggestion, "inferredLabels"> & {
@@ -234,6 +240,11 @@ import {
   mergeMeetingNotesByUpdatedAt,
 } from "../services/meeting-notes-store";
 import { tMain } from "../i18n";
+import { createSpareTokens } from "../services/voice/spare-token";
+import type { ApiFetch } from "../lib/fetch-with-auth-retry";
+
+/** Electron's pooled fetch: keeps the connection to the API warm between calls. */
+const pooledApiFetch: ApiFetch = (input, init) => net.fetch(input, init);
 
 function isRecordingBlockingAccountSwitch(status: string): boolean {
   return (
@@ -314,6 +325,8 @@ export function registerIpcHandlers(
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
+    voiceReplies: "always",
+    voiceLanguage: "app",
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -380,6 +393,8 @@ export function registerIpcHandlers(
           parsed.browserAgentEnabled ??
           DEFAULT_UI_PREFERENCES.browserAgentEnabled,
         language: normalizeAppLanguage(parsed.language),
+        voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
+        voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -397,7 +412,7 @@ export function registerIpcHandlers(
     executor: browserToolExecutor,
     service: browserService,
     isEnabled: isBrowserAgentEnabled,
-    fetchWithAuth: createFetchWithAuthRetry(authService),
+    fetchWithAuth: createFetchWithAuthRetry(authService, pooledApiFetch),
     baseUrl: () => storageService.getResolvedApiUrl(),
   });
   registerBrowserHandlers(
@@ -422,7 +437,7 @@ export function registerIpcHandlers(
   const warnOffline = (label: string) => {
     console.warn(`[IPC] Offline: ${label}`);
   };
-  const fetchWithAuthRetry = createFetchWithAuthRetry(authService);
+  const fetchWithAuthRetry = createFetchWithAuthRetry(authService, pooledApiFetch);
   registerCalendarProviderHandlers({
     registry: ipcHandlerRegistry,
     auth: authService,
@@ -908,6 +923,14 @@ export function registerIpcHandlers(
           updates.recordingPillEdge === undefined
             ? current.recordingPillEdge
             : updates.recordingPillEdge,
+        voiceReplies:
+          updates.voiceReplies === undefined
+            ? current.voiceReplies
+            : normalizeVoiceRepliesMode(updates.voiceReplies),
+        voiceLanguage:
+          updates.voiceLanguage === undefined
+            ? current.voiceLanguage
+            : normalizeVoiceLanguage(updates.voiceLanguage),
       };
       storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
       options?.onUiPreferencesChanged?.(next);
@@ -1376,65 +1399,78 @@ export function registerIpcHandlers(
     }
   );
 
+  const mintVoiceToken = async (
+    baseUrl: string
+  ): Promise<VoiceTranscriptionTokenResponse> => {
+    const accessToken =
+      (await authService.getFreshAccessToken()) ??
+      authService.getTokens()?.accessToken;
+    if (!accessToken) {
+      throw new Error("AUTHENTICATION_REQUIRED");
+    }
+
+    // net.fetch keeps the connection to the API warm between calls; Node's
+    // fetch opened a new one (~0.5s of TCP and TLS) every time.
+    const response = await net.fetch(`${baseUrl}/api/ai/voice-token`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+    const body = (await response.json().catch(() => null)) as {
+      token?: string;
+      url?: string;
+      model?: string;
+      expiresAt?: number;
+      code?: string;
+      error?: string | { code?: string; message?: string };
+      message?: string;
+    } | null;
+
+    if (
+      !response.ok ||
+      !body?.token ||
+      !body.url ||
+      !body.model ||
+      !body.model.includes("/")
+    ) {
+      const nested =
+        body?.error && typeof body.error === "object" ? body.error : null;
+      const code =
+        body?.code ??
+        nested?.code ??
+        (typeof body?.error === "string" ? body.error : undefined) ??
+        nested?.message ??
+        body?.message ??
+        "VOICE_TRANSCRIPTION_UNAVAILABLE";
+      console.error(
+        "[voice-transcription] Token mint failed:",
+        response.status,
+        code,
+        body
+      );
+      throw new Error(String(code));
+    }
+
+    return {
+      token: body.token,
+      url: body.url,
+      model: body.model,
+      expiresAt: body.expiresAt,
+    };
+  };
+  const voiceTokens = createSpareTokens({
+    mint: mintVoiceToken,
+    // Tokens live five minutes; leave room for a long dictation.
+    maxAgeMs: 3 * 60_000,
+  });
+
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.VOICE_TRANSCRIPTION_GET_TOKEN,
-    async () => {
-      const tokens = authService.getTokens();
-      if (!tokens?.accessToken) {
-        throw new Error("AUTHENTICATION_REQUIRED");
-      }
-
-      const baseUrl = storageService.getResolvedApiUrl().replace(/\/$/, "");
-      const response = await fetch(`${baseUrl}/api/ai/voice-token`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      const body = (await response.json().catch(() => null)) as {
-        token?: string;
-        url?: string;
-        model?: string;
-        expiresAt?: number;
-        code?: string;
-        error?: string | { code?: string; message?: string };
-        message?: string;
-      } | null;
-
-      if (
-        !response.ok ||
-        !body?.token ||
-        !body.url ||
-        !body.model ||
-        !body.model.includes("/")
-      ) {
-        const nested =
-          body?.error && typeof body.error === "object" ? body.error : null;
-        const code =
-          body?.code ??
-          nested?.code ??
-          (typeof body?.error === "string" ? body.error : undefined) ??
-          nested?.message ??
-          body?.message ??
-          "VOICE_TRANSCRIPTION_UNAVAILABLE";
-        console.error(
-          "[voice-transcription] Token mint failed:",
-          response.status,
-          code,
-          body
-        );
-        throw new Error(String(code));
-      }
-
-      return {
-        token: body.token,
-        url: body.url,
-        model: body.model,
-        expiresAt: body.expiresAt,
-      };
-    }
+    async () =>
+      voiceTokens.take(storageService.getResolvedApiUrl().replace(/\/$/, ""))
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_GET, async () => {
@@ -6058,21 +6094,22 @@ export function registerIpcHandlers(
           caldavResult,
           calendlyResult,
           calcomResult,
+        // net.fetch shares one warm connection; 14 Node fetches each opened their own.
         ] = await Promise.allSettled([
-          fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
-          fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
-          fetch(`${serverUrl}/api/linear/status`, { headers }),
-          fetch(`${serverUrl}/api/jira/status`, { headers }),
-          fetch(`${serverUrl}/api/slack/status`, { headers }),
-          fetch(`${serverUrl}/api/teams/status`, { headers }),
-          fetch(`${serverUrl}/api/imessage/status`, { headers }),
-          fetch(`${serverUrl}/api/vercel/status`, { headers }),
-          fetch(`${serverUrl}/api/posthog/status`, { headers }),
-          fetch(`${serverUrl}/api/github/status`, { headers }),
-          fetch(`${serverUrl}/api/notion/status`, { headers }),
-          fetch(`${serverUrl}/api/caldav/status`, { headers }),
-          fetch(`${serverUrl}/api/calendly-oauth/status`, { headers }),
-          fetch(`${serverUrl}/api/calcom-oauth/status`, { headers }),
+          net.fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
+          net.fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
+          net.fetch(`${serverUrl}/api/linear/status`, { headers }),
+          net.fetch(`${serverUrl}/api/jira/status`, { headers }),
+          net.fetch(`${serverUrl}/api/slack/status`, { headers }),
+          net.fetch(`${serverUrl}/api/teams/status`, { headers }),
+          net.fetch(`${serverUrl}/api/imessage/status`, { headers }),
+          net.fetch(`${serverUrl}/api/vercel/status`, { headers }),
+          net.fetch(`${serverUrl}/api/posthog/status`, { headers }),
+          net.fetch(`${serverUrl}/api/github/status`, { headers }),
+          net.fetch(`${serverUrl}/api/notion/status`, { headers }),
+          net.fetch(`${serverUrl}/api/caldav/status`, { headers }),
+          net.fetch(`${serverUrl}/api/calendly-oauth/status`, { headers }),
+          net.fetch(`${serverUrl}/api/calcom-oauth/status`, { headers }),
         ]);
 
         const google = { ...disconnectedStatus.google };
@@ -10331,7 +10368,10 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AGENT_ACCESS_LIST_MCP_CONNECTIONS,
     async () =>
-      listAgentAccess("AGENT_ACCESS_LIST_MCP_CONNECTIONS", "/api/mcp-connections")
+      listAgentAccess(
+        "AGENT_ACCESS_LIST_MCP_CONNECTIONS",
+        "/api/mcp-connections"
+      )
   );
 
   ipcHandlerRegistry.registerHandler(
@@ -10345,7 +10385,8 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AGENT_ACCESS_LIST_API_KEYS,
-    async () => listAgentAccess("AGENT_ACCESS_LIST_API_KEYS", "/api/agent-tokens")
+    async () =>
+      listAgentAccess("AGENT_ACCESS_LIST_API_KEYS", "/api/agent-tokens")
   );
 
   ipcHandlerRegistry.registerHandler(

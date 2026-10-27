@@ -19,6 +19,12 @@ import type {
   MeetingPrepReadyEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
+import { parseAgentJob, type AgentJob } from "../../../shared/agent-jobs";
+import {
+  parseLocalAgentCommand,
+  LOCAL_AGENT_SOCKET_EVENTS,
+  type LocalAgentCommand,
+} from "../local-agents/socket-protocol";
 import {
   createBearerExtraHeaders,
   createSocketIoAuthCallback,
@@ -40,6 +46,9 @@ type UserNotificationEvents = {
   meetingStatusChanged: [MeetingStatusChangedEvent];
   // New inbox events
   inboxNotification: [InboxNotification];
+  agentJobUpdated: [AgentJob];
+  /** Flow asked this Mac to start, steer or stop an agent run, or answered its question. */
+  localAgentCommand: [LocalAgentCommand];
   suggestionCreated: [SuggestionCreatedEvent];
   taskUpdated: [TaskUpdatedEvent];
   // Slack suggestion events
@@ -77,6 +86,8 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
   private isDestroyed = false;
   private forcedAuthRefreshAttempted = false;
   private forceRefreshNextConnect = false;
+  /** The latest agents-on-this-Mac report; sent again on every (re)connect. */
+  private localAgentsPresence: unknown = null;
 
   async connect(config: UserNotificationConfig): Promise<void> {
     if (this.isDestroyed) {
@@ -311,8 +322,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
     // Handle inbox notifications (AI-generated content)
     this.socket.on(
       WS_EVENTS.SERVER.INBOX_NOTIFICATION,
-      (event: InboxNotificationEvent) => {
-        if (!event?.notification) {
+      (event: InboxNotificationEvent | InboxNotification) => {
+        const notification = readInboxNotificationEvent(event);
+        if (!notification) {
           console.warn(
             "[UserNotificationClient] Inbox notification event missing notification payload:",
             event
@@ -320,13 +332,27 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           return;
         }
         console.log("[UserNotificationClient] Inbox notification:", {
-          id: event.notification.id,
-          type: event.notification.type,
-          title: event.notification.title,
+          id: notification.id,
+          type: notification.type,
+          title: notification.title,
         });
-        this.emit("inboxNotification", event.notification);
+        this.emit("inboxNotification", notification);
       }
     );
+
+    // A background agent job changed: status, step, question or result.
+    this.socket.on(WS_EVENTS.SERVER.AGENT_JOB_UPDATED, (payload: unknown) => {
+      const job = parseAgentJob(payload);
+      if (job) this.emit("agentJobUpdated", job);
+    });
+
+    // Flow's runs on this Mac: start, steer, stop, and answers from other screens.
+    for (const event of Object.values(LOCAL_AGENT_SOCKET_EVENTS.SERVER)) {
+      this.socket.on(event, (payload: unknown) => {
+        const command = parseLocalAgentCommand(event, payload);
+        if (command) this.emit("localAgentCommand", command);
+      });
+    }
 
     // Handle suggestion created events
     this.socket.on(
@@ -443,6 +469,21 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       "[UserNotificationClient] Listening for user:",
       this.config.userId
     );
+    this.sendLocalAgentsPresence();
+  }
+
+  /** Tells Flow which coding agents and projects this Mac has (now and on reconnect). */
+  reportLocalAgents(presence: unknown): void {
+    this.localAgentsPresence = presence;
+    this.sendLocalAgentsPresence();
+  }
+
+  private sendLocalAgentsPresence(): void {
+    if (!this.socket?.connected || this.localAgentsPresence === null) return;
+    this.socket.emit(
+      LOCAL_AGENT_SOCKET_EVENTS.CLIENT.PRESENCE,
+      this.localAgentsPresence
+    );
   }
 
   async disconnect(): Promise<void> {
@@ -489,4 +530,18 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
     this.forceDisconnect();
     this.removeAllListeners();
   }
+}
+
+/**
+ * The meeting service sends the notification itself, not wrapped in
+ * `{ notification }` as this client used to expect, so every live inbox push
+ * was dropped. Accept both shapes.
+ */
+export function readInboxNotificationEvent(
+  event: InboxNotificationEvent | InboxNotification | null | undefined
+): InboxNotification | null {
+  if (!event || typeof event !== "object") return null;
+  if ("notification" in event && event.notification) return event.notification;
+  const flat = event as InboxNotification;
+  return typeof flat.id === "string" && typeof flat.title === "string" ? flat : null;
 }

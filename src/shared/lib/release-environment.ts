@@ -70,7 +70,7 @@ function apiMatchesEnvironment(
     case "local":
       return hostname === "localhost" || hostname === "127.0.0.1";
     case "dev":
-      return hostname.includes("collabute-gateway-dev");
+      return hostname === "api-dev.collabute.ai";
     case "uat":
       return hostname.includes("collabute-gateway-uat");
     case "production":

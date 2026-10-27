@@ -236,7 +236,17 @@ export class LiveCueEngine {
 
   requestCatchUp(): LiveCueViewState {
     this.catchUpSeq += 1;
-    this.enqueue(this.buildLateJoinCue(`late_join:request:${this.catchUpSeq}`));
+    const cue = this.buildLateJoinCue(`late_join:request:${this.catchUpSeq}`);
+    // One catch-up card at a time: asking again refreshes the one on screen
+    // instead of queueing a duplicate behind it.
+    this.queue = this.queue.filter((queued) => queued.kind !== "late_join");
+    if (this.current?.kind === "late_join") {
+      this.seenIds.add(cue.id);
+      this.current = cue;
+      this.armCollapseTimer();
+    } else {
+      this.enqueue(cue);
+    }
     this.emit();
     return this.getViewState();
   }

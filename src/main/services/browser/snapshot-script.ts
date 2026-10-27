@@ -32,6 +32,17 @@ export type PageOp =
   | "location";
 
 export function collabutePageScript(op: PageOp, arg: any): any {
+  // Run in every frame (Flow in Chrome): a frame its parent can reach is
+  // already covered by the parent's run.
+  if (arg && arg.skipIfParentReaches && window !== window.parent) {
+    let reachable = false;
+    try {
+      reachable = Boolean(window.parent.document);
+    } catch {
+      reachable = false;
+    }
+    if (reachable) return null;
+  }
   const REF_ATTR = "data-collabute-ref";
   const FILLED_ATTR = "data-collabute-filled";
   const MAX_LINKS = 40;
@@ -42,11 +53,40 @@ export function collabutePageScript(op: PageOp, arg: any): any {
   const cap = (value: string, max: number): string =>
     value.length > max ? value.slice(0, max) : value;
 
-  // ── documents (main + same-origin iframes) ────────────────────────────────
+  // ── documents (main + same-origin iframes) and their shadow roots ─────────
   const unreadableFrames: string[] = [];
-  const docs: Document[] = [];
+  const docs: (Document | ShadowRoot)[] = [];
+  // Apps build whole UIs inside shadow roots. Open ones are readable as is;
+  // closed ones only through the extension API (chrome.dom), when present.
+  const MAX_SHADOW_ROOTS = 500;
+  let shadowRoots = 0;
+  const shadowOf = (el: Element): ShadowRoot | null => {
+    const open = (el as HTMLElement).shadowRoot;
+    if (open) return open;
+    const dom = (globalThis as any).chrome?.dom;
+    if (dom && typeof dom.openOrClosedShadowRoot === "function") {
+      try {
+        return dom.openOrClosedShadowRoot(el) ?? null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+  const collectShadows = (root: Document | ShadowRoot) => {
+    for (const el of Array.from(root.querySelectorAll("*"))) {
+      if (shadowRoots >= MAX_SHADOW_ROOTS) return;
+      const shadow = shadowOf(el);
+      if (shadow) {
+        shadowRoots += 1;
+        docs.push(shadow);
+        collectShadows(shadow);
+      }
+    }
+  };
   const collectDocs = (doc: Document, depth: number) => {
     docs.push(doc);
+    collectShadows(doc);
     if (depth > 3) return;
     const frames = Array.from(doc.querySelectorAll("iframe, frame"));
     for (const frame of frames) {
@@ -112,7 +152,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
     return norm(clone.textContent);
   };
 
-  const byIds = (doc: Document, ids: string | null): string => {
+  const byIds = (doc: Document | ShadowRoot, ids: string | null): string => {
     if (!ids) return "";
     return norm(
       ids
@@ -146,7 +186,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
 
   // Help text near the field, used only to find word/character limits.
   const helpText = (el: Element): string => {
-    const doc = el.ownerDocument;
+    const doc = el.getRootNode() as Document | ShadowRoot;
     const parts: string[] = [byIds(doc, el.getAttribute("aria-describedby"))];
     // Only text that follows the field before the next field starts: in flat
     // forms the next sibling is often the next question's <label>.
@@ -175,7 +215,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
   };
 
   const fieldLabels = (el: Element): Record<string, string> => {
-    const doc = el.ownerDocument;
+    const doc = el.getRootNode() as Document | ShadowRoot;
     const out: Record<string, string> = {};
     const labels = (el as HTMLInputElement).labels;
     if (labels) {
@@ -353,7 +393,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
       : member.getAttribute("aria-checked") === "true";
 
   const groupLabels = (el: Element, members: Element[]): Record<string, string> => {
-    const doc = el.ownerDocument;
+    const doc = el.getRootNode() as Document | ShadowRoot;
     const container =
       el.getAttribute("role") === "radiogroup" ? el : el.closest("[role=radiogroup]");
     const fieldset = (members[0] || el).closest("fieldset");
@@ -453,7 +493,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
       }
       out.labels = {
         ariaLabel: norm(el.getAttribute("aria-label")),
-        labelledBy: byIds(el.ownerDocument, el.getAttribute("aria-labelledby")),
+        labelledBy: byIds(el.getRootNode() as Document | ShadowRoot, el.getAttribute("aria-labelledby")),
         text: cap(text, 200),
         title: norm(el.getAttribute("title")),
         name: out.name,
@@ -722,7 +762,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
     const offset = frameOffset(el);
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;
-    const hit = el.ownerDocument.elementFromPoint(x, y);
+    const hit = (el.getRootNode() as Document | ShadowRoot).elementFromPoint(x, y);
     const obscured = !hit || !(hit === el || el.contains(hit) || hit.contains(el) || (hit as any).control === el);
     return {
       x: Math.round(x + offset.x),
@@ -731,6 +771,33 @@ export function collabutePageScript(op: PageOp, arg: any): any {
       height: rect.height,
       obscured,
     };
+  };
+
+  /**
+   * Clicks the way a mouse does: pointer and mouse down/up, then click. Many
+   * web apps (Telegram's chat list, menus, React Aria buttons) act on
+   * pointerdown or mousedown and ignore a bare element.click().
+   */
+  const pressLikeAUser = (el: HTMLElement) => {
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" as ScrollBehavior });
+    const rect = el.getBoundingClientRect();
+    const clientX = rect.left + rect.width / 2;
+    const clientY = rect.top + rect.height / 2;
+    // The event goes to the innermost element under the point, as a real click would.
+    const hit = (el.getRootNode() as Document | ShadowRoot).elementFromPoint(clientX, clientY);
+    const target = hit && el.contains(hit) ? (hit as HTMLElement) : el;
+    const view = el.ownerDocument.defaultView ?? window;
+    const mouse = { bubbles: true, cancelable: true, composed: true, view, clientX, clientY, button: 0 };
+    const pointer = { ...mouse, pointerId: 1, pointerType: "mouse", isPrimary: true };
+    const Pointer = (view as any).PointerEvent ?? MouseEvent;
+    target.dispatchEvent(new Pointer("pointerover", pointer));
+    target.dispatchEvent(new MouseEvent("mouseover", mouse));
+    target.dispatchEvent(new Pointer("pointerdown", { ...pointer, buttons: 1 }));
+    target.dispatchEvent(new MouseEvent("mousedown", { ...mouse, buttons: 1 }));
+    el.focus?.({ preventScroll: true });
+    target.dispatchEvent(new Pointer("pointerup", pointer));
+    target.dispatchEvent(new MouseEvent("mouseup", mouse));
+    target.click();
   };
 
   const findOption = (options: string[], wanted: string): number => {
@@ -743,16 +810,28 @@ export function collabutePageScript(op: PageOp, arg: any): any {
 
   const activeDeep = (): Element | null => {
     let active: Element | null = document.activeElement;
-    for (let i = 0; i < 5 && active && (active.tagName === "IFRAME" || active.tagName === "FRAME"); i += 1) {
-      try {
-        const inner: Document | null = (active as HTMLIFrameElement).contentDocument;
-        if (!inner) break;
-        active = inner.activeElement;
-      } catch {
-        break;
+    for (let i = 0; i < 10 && active; i += 1) {
+      let inner: Element | null = null;
+      if (active.tagName === "IFRAME" || active.tagName === "FRAME") {
+        try {
+          inner = (active as HTMLIFrameElement).contentDocument?.activeElement ?? null;
+        } catch {
+          inner = null;
+        }
+      } else {
+        inner = shadowOf(active)?.activeElement ?? null;
       }
+      if (!inner || inner === active) break;
+      active = inner;
     }
     return active;
+  };
+
+  const rootText = (root: Document | ShadowRoot): string => {
+    if ("body" in root) return root.body ? (root.body as HTMLElement).innerText : "";
+    return Array.from(root.children)
+      .map((child) => (child as HTMLElement).innerText ?? child.textContent ?? "")
+      .join(" ");
   };
 
   const fire = (el: Element, type: string) =>
@@ -783,8 +862,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
           );
         }
         if (pageText.length < 2000) {
-          const body = doc.body as HTMLElement | null;
-          pageText += ` ${cap(norm(body ? body.innerText : ""), 2000 - pageText.length)}`;
+          pageText += ` ${cap(norm(rootText(doc)), 2000 - pageText.length)}`;
         }
       }
       let visibleFieldCount = 0;
@@ -878,7 +956,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
         if (index < 0) return { ok: false };
         clickable = members[index] as HTMLElement;
       }
-      clickable.click();
+      pressLikeAUser(clickable);
       return { ok: true };
     }
     case "focus": {
@@ -983,8 +1061,7 @@ export function collabutePageScript(op: PageOp, arg: any): any {
       const wanted = norm(String(arg?.text ?? "")).toLowerCase();
       if (!wanted) return { found: false };
       for (const doc of docs) {
-        const body = doc.body as HTMLElement | null;
-        if (body && norm(body.innerText).toLowerCase().includes(wanted)) return { found: true };
+        if (norm(rootText(doc)).toLowerCase().includes(wanted)) return { found: true };
       }
       return { found: false };
     }

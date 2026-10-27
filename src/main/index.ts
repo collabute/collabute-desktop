@@ -9,11 +9,16 @@ import {
   protocol,
   net,
   Menu,
+  Notification,
   powerMonitor,
+  powerSaveBlocker,
+  ipcMain,
+  dialog,
 } from "electron";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { registerIpcHandlers } from "./ipc/handlers";
 import {
@@ -38,7 +43,7 @@ import {
 import { SpeechInputService } from "./services/speech-input";
 import {
   DEFAULT_DICTATION_SHORTCUT,
-  normalizeDictationShortcut,
+  migrateDictationShortcutForAgent,
 } from "../shared/dictation-shortcut";
 import { parseDictationHistory } from "../shared/dictation-history";
 import {
@@ -46,6 +51,33 @@ import {
   recordDictationTranscript,
 } from "./services/dictation/dictation-quota-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
+import { AgentJobsService } from "./services/voice/agent-jobs-service";
+import { LocalAgentsService } from "./services/local-agents/local-agents-service";
+import { runL0Check } from "./services/local-agents/l0-check";
+import { createFlowBrowser } from "./services/local-agents/flow-browser";
+import { JobSessions } from "./services/local-agents/job-sessions";
+import { LocalAgentJobs } from "./services/local-agents/local-agent-jobs";
+import type { LocalAgentCommand } from "./services/local-agents/socket-protocol";
+import { LocalProjects } from "./services/local-agents/projects";
+import {
+  LocalAgentsSettingsStore,
+  openTerminalSignIn,
+} from "./services/local-agents/agents-settings";
+import { registerLocalAgentsIpc } from "./services/local-agents/settings-ipc";
+import { CodexAgent } from "./services/local-agents/codex-agent";
+import { runL3Check } from "./services/local-agents/l3-check";
+import { runL6Check } from "./services/local-agents/l6-check";
+import {
+  classifyVoiceDecision,
+  runVoiceTurn,
+} from "./services/voice/voice-agent-client";
+import { CloudBrowserService } from "./services/cloud-browser/cloud-browser-service";
+import { FlowChromeService } from "./services/flow-chrome/flow-chrome-service";
+import { openInBrowser } from "./services/flow-chrome/open-in-browser";
+import { parseFlowChromeInstalledLink } from "../shared/flow-chrome";
+import { openStreamWindow } from "./services/cloud-browser/stream-window";
+import { playSoftChime } from "./services/voice/chime";
+import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
@@ -104,6 +136,11 @@ import {
   DEFAULT_APP_LANGUAGE,
   normalizeAppLanguage,
 } from "../shared/i18n/languages";
+import {
+  normalizeVoiceLanguage,
+  normalizeVoiceRepliesMode,
+  resolveVoiceLanguage,
+} from "../shared/types";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -186,6 +223,8 @@ class CollabuteApp {
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
+    voiceReplies: "always",
+    voiceLanguage: "app",
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -200,6 +239,72 @@ class CollabuteApp {
   private desktopCaptureOrchestrator: DesktopCaptureOrchestrator;
   private speechInputService: SpeechInputService;
   private systemDictation: SystemDictationController;
+  private agentJobs!: AgentJobsService;
+  /** Codex, Claude and Grok on this Mac, driven for Flow. Keeps the Mac awake while one runs. */
+  private readonly localAgents = new LocalAgentsService({
+    keepAwake: {
+      start: () => powerSaveBlocker.start("prevent-app-suspension"),
+      stop: (id) => powerSaveBlocker.stop(id),
+    },
+    logsDir: () => app.getPath("logs"),
+  });
+  /** Settings → Agents on this Mac: which agents, which one first, how much they may do. */
+  private readonly localAgentsSettings = new LocalAgentsSettingsStore(() =>
+    path.join(app.getPath("userData"), "local-agents-settings.json")
+  );
+  /** Folders the agents work in: the user's own list plus git repos we find. */
+  private readonly localProjects = new LocalProjects({
+    file: () => path.join(app.getPath("userData"), "local-agent-projects.json"),
+    // Documents and Desktop need macOS permission: dev builds already have
+    // it, packaged ones search there once the user asks in Settings.
+    searchProtected: () =>
+      !app.isPackaged || this.localAgentsSettings.current().searchProtected,
+  });
+  /** Flow's coding jobs on this Mac: started over the notification socket. */
+  private readonly localAgentJobs = new LocalAgentJobs({
+    service: this.localAgents,
+    projects: this.localProjects,
+    report: async (jobId, events) => {
+      await this.requestApi(
+        "POST",
+        `/api/agent-jobs/${encodeURIComponent(jobId)}/events`,
+        { events }
+      );
+    },
+    browser: createFlowBrowser({
+      fetch: (url, init) => net.fetch(url, init),
+      apiUrl: () => this.storageService.getResolvedApiUrl(),
+      accessToken: () => this.authService.getFreshAccessToken(),
+    }),
+    // Computer mode: the user's Mac apps through the notch helper's
+    // Accessibility bridge; it never moves the cursor.
+    mac: { call: (op, args) => notchService.ax(op, args) },
+    scratchDir: () => {
+      const dir = path.join(app.getPath("userData"), "agent-workspace");
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    },
+    sessions: new JobSessions(() =>
+      path.join(app.getPath("userData"), "local-agent-sessions.json")
+    ),
+    log: (line) => console.log(`[LocalAgents] ${line}`),
+    onJobsChanged: () => void this.reportLocalAgents(),
+    isEnabled: (id) =>
+      !this.localAgentsSettings.current().disabled.includes(id),
+    preferred: () => {
+      const preferred = this.localAgentsSettings.current().preferred;
+      return preferred === "auto" ? null : preferred;
+    },
+    autonomy: () => this.localAgentsSettings.current().autonomy,
+  });
+  private localAgentsPresenceTimer: NodeJS.Timeout | null = null;
+  /** The last socket commands for agent runs, for the voice checks. */
+  private readonly localAgentCommands: LocalAgentCommand[] = [];
+  private cloudBrowser!: CloudBrowserService;
+  private flowChrome!: FlowChromeService;
+  private screenLocked = false;
+  /** From the notch helper's audio-output watch; null until it reports. */
+  private headphonesConnected: boolean | null = null;
   private authService: AuthService;
   private notificationService: NotificationService;
   private userNotificationClient: UserNotificationClient;
@@ -259,6 +364,7 @@ class CollabuteApp {
       this.recordingService
     );
     this.uiPreferences = this.loadUiPreferences();
+    if (this.uiPreferencesNeedSave) this.persistUiPreferences();
     setMainLanguage(this.uiPreferences.language);
     this.dictationHistory = this.loadDictationHistory();
     this.systemDictation = new SystemDictationController({
@@ -293,6 +399,129 @@ class CollabuteApp {
           accessToken: this.authService.getTokens()?.accessToken ?? "",
           transcript,
         }),
+      voiceAgent: {
+        getApiUrl: () => this.storageService.getResolvedApiUrl(),
+        getAccessToken: () => this.authService.getFreshAccessToken(),
+      },
+      openIntegrationSettings: () => this.openSettingsFromTray("integrations"),
+      onJobAction: (action, jobId) => {
+        void this.agentJobs.act(action, jobId);
+      },
+      connectCloudBrowser: () => this.cloudBrowser.connect(),
+      connectChrome: () => this.flowChrome.connect(),
+      voiceReplies: () => this.uiPreferences.voiceReplies,
+      voiceLanguage: () =>
+        resolveVoiceLanguage(
+          this.uiPreferences.voiceLanguage,
+          this.uiPreferences.language
+        ),
+      headphonesConnected: () => this.headphonesConnected,
+    });
+    this.agentJobs = new AgentJobsService({
+      request: (method, path) => this.requestApi(method, path),
+      userState: () => ({
+        inMeeting: this.isMeetingRecordingActive(),
+        idleMs: powerMonitor.getSystemIdleTime() * 1000,
+        screenLocked: this.screenLocked,
+        // macOS doesn't tell apps about Focus; the notification itself will.
+        focusOn: false,
+        usingVoice: this.systemDictation.isVoiceBusy(),
+      }),
+      announce: (input) => this.systemDictation.announceJob(input),
+      showChip: (input) => this.systemDictation.showJobChip(input),
+      chime: () => playSoftChime(),
+      push: ({ title, body, conversationId }) =>
+        this.pushJobNotification(title, body, conversationId),
+      openConversation: (conversationId) => this.openHomeChat(conversationId),
+      watch: (jobId, title) => this.cloudBrowser.watch(jobId, title),
+      setNotchJobs: (message) => notchService.setJobs(message),
+    });
+    this.cloudBrowser = new CloudBrowserService({
+      request: (method, path) => this.requestApi(method, path),
+      openWindow: openStreamWindow,
+      onStatus: (status) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            window.webContents.send(
+              IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED,
+              status
+            );
+          }
+        }
+      },
+    });
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_STATUS, () =>
+      this.cloudBrowser.status()
+    );
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_CONNECT, () =>
+      this.cloudBrowser.connect()
+    );
+    ipcMain.handle(IPC_CHANNELS.CLOUD_BROWSER_FORGET, () =>
+      this.cloudBrowser.forget()
+    );
+    void this.localAgentsSettings.get();
+    registerLocalAgentsIpc({
+      handle: (channel, listener) => ipcMain.handle(channel, listener),
+      service: this.localAgents,
+      projects: this.localProjects,
+      settings: this.localAgentsSettings,
+      signIn: (id) =>
+        id === "codex"
+          ? new CodexAgent().signIn((url) => void shell.openExternal(url))
+          : openTerminalSignIn(id, (file) => shell.openPath(file)),
+      openExternal: (url) => shell.openExternal(url),
+      pickFolder: async () => {
+        const result = await dialog.showOpenDialog({
+          title: "Add a project folder",
+          properties: ["openDirectory"],
+        });
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      },
+      changed: (state) => {
+        void this.reportLocalAgents();
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            window.webContents.send(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, state);
+          }
+        }
+      },
+    });
+    this.flowChrome = new FlowChromeService({
+      request: (method, path, body) => this.requestApi(method, path, body),
+      openInBrowser,
+      showUnpackedExtension: async () => {
+        if (app.isPackaged) return false;
+        const dir =
+          process.env.COLLABUTE_FLOW_CHROME_DIR ??
+          path.join(
+            os.homedir(),
+            "Documents",
+            "collabute-browser-companion",
+            "dist"
+          );
+        if (!fs.existsSync(path.join(dir, "manifest.json"))) return false;
+        shell.showItemInFolder(path.join(dir, "manifest.json"));
+        return true;
+      },
+      onStatus: (status) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            window.webContents.send(
+              IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED,
+              status
+            );
+          }
+        }
+      },
+    });
+    ipcMain.handle(IPC_CHANNELS.FLOW_CHROME_STATUS, () =>
+      this.flowChrome.status()
+    );
+    ipcMain.handle(IPC_CHANNELS.FLOW_CHROME_CONNECT, () =>
+      this.flowChrome.connect()
+    );
+    notchService.onAudioRoute((headphones) => {
+      this.headphonesConnected = headphones;
     });
 
     // Global error handlers for main process
@@ -343,6 +572,15 @@ class CollabuteApp {
           title: data.title,
           meetingUrl: data.meetingUrl,
         });
+      }
+
+      // A background job's inbox item opens the job's chat.
+      if (
+        data.type === "inbox-notification" &&
+        typeof data.actionUrl === "string" &&
+        data.actionUrl.startsWith("/chat/job_")
+      ) {
+        this.openHomeChat(data.actionUrl.slice("/chat/".length));
       }
 
       // Handle transcript ready click - send to renderer for navigation
@@ -486,6 +724,22 @@ class CollabuteApp {
     });
 
     // Handle inbox notifications (AI-generated content) - forward to renderer
+    // Background agent jobs: live changes, and a fresh list after reconnects.
+    this.userNotificationClient.on("agentJobUpdated", (job) => {
+      this.agentJobs.update(job);
+    });
+    this.userNotificationClient.on("connected", () => {
+      void this.agentJobs.refresh();
+      void this.reportLocalAgents().then(() => {
+        this.maybeRunLocalAgentsL3Check();
+        this.maybeRunLocalAgentsL6Check();
+      });
+    });
+    // Flow handed coding work to this Mac, or steers, stops or answers a run.
+    this.userNotificationClient.on("localAgentCommand", (command) => {
+      void this.handleLocalAgentCommand(command);
+    });
+
     this.userNotificationClient.on("inboxNotification", (notification) => {
       this.notificationService.showInboxNotification(notification);
 
@@ -634,6 +888,50 @@ class CollabuteApp {
     this.meetingDetector.on("error", (error) => {
       console.warn("[MeetingDetector] detection error:", error.message);
     });
+  }
+
+  /**
+   * Tells Flow which coding agents and projects this Mac has, now and every
+   * ten minutes (sign-ins and new checkouts change slowly).
+   */
+  private async reportLocalAgents(
+    options: { refresh?: boolean } = {}
+  ): Promise<void> {
+    try {
+      const presence = await this.localAgentJobs.presence(options);
+      this.userNotificationClient.reportLocalAgents(presence);
+    } catch (error) {
+      console.warn("[LocalAgents] presence failed", error);
+    }
+    if (!this.localAgentsPresenceTimer) {
+      this.localAgentsPresenceTimer = setInterval(
+        () => void this.reportLocalAgents({ refresh: true }),
+        10 * 60_000
+      );
+      this.localAgentsPresenceTimer.unref?.();
+    }
+  }
+
+  private async handleLocalAgentCommand(
+    command: LocalAgentCommand
+  ): Promise<void> {
+    this.localAgentCommands.push(command);
+    if (this.localAgentCommands.length > 20) this.localAgentCommands.shift();
+    try {
+      if (command.type === "start") await this.localAgentJobs.start(command);
+      else if (command.type === "steer")
+        await this.localAgentJobs.steer(command.jobId, command.message);
+      else if (command.type === "stop")
+        await this.localAgentJobs.stop(command.jobId);
+      else
+        this.localAgentJobs.decide(
+          command.jobId,
+          command.approved,
+          command.approvalId
+        );
+    } catch (error) {
+      console.warn(`[LocalAgents] ${command.type} failed`, error);
+    }
   }
 
   private async connectUserNotifications(
@@ -2030,6 +2328,24 @@ class CollabuteApp {
     }
   }
 
+  /** Stored prefs needed a one-time migration; saved after loading. */
+  private uiPreferencesNeedSave = false;
+
+  private migrateDictationShortcut(parsed: Partial<UiPreferences>): {
+    dictationShortcut: UiPreferences["dictationShortcut"];
+    dictationShortcutMigratedForAgent: true;
+  } {
+    const { shortcut, changed } = migrateDictationShortcutForAgent(
+      parsed.dictationShortcut,
+      parsed.dictationShortcutMigratedForAgent === true
+    );
+    if (changed) this.uiPreferencesNeedSave = true;
+    return {
+      dictationShortcut: shortcut,
+      dictationShortcutMigratedForAgent: true,
+    };
+  }
+
   private loadUiPreferences(): UiPreferences {
     const raw = this.storageService.getSecure(CollabuteApp.UI_PREFERENCES_KEY);
     if (!raw) {
@@ -2060,11 +2376,13 @@ class CollabuteApp {
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
-        dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
+        ...this.migrateDictationShortcut(parsed),
         browserAgentEnabled:
           parsed.browserAgentEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.browserAgentEnabled,
         language: normalizeAppLanguage(parsed.language),
+        voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
+        voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;
@@ -2705,6 +3023,20 @@ class CollabuteApp {
         }
       }
 
+      // Flow in Chrome was just installed and asks to be paired.
+      const flowChromeExtension = parseFlowChromeInstalledLink(parsed);
+      if (flowChromeExtension) {
+        void this.flowChrome
+          .installedFrom(
+            flowChromeExtension.extensionId,
+            flowChromeExtension.nonce
+          )
+          .catch((error) => {
+            console.warn("[FlowChrome] pairing after install failed", error);
+          });
+        return;
+      }
+
       // Marketplace link claim: collabute://integrations/vercel/claim?pendingId=...
       if (route === "integrations/vercel/claim") {
         void this.handleVercelPendingClaim(parsed);
@@ -3041,6 +3373,7 @@ class CollabuteApp {
   private async onReady(): Promise<void> {
     console.log("[Collabute] onReady: entered");
     this.setupLogging();
+    this.maybeRunLocalAgentsCheck();
 
     // Initialize PostHog logger for OpenTelemetry logs
     posthogLogger.initialize();
@@ -3209,7 +3542,7 @@ class CollabuteApp {
               // In dev, Vite's React plugin injects an inline HMR preamble script
               `script-src 'self' 'unsafe-eval' blob: https://*.posthog.com https://us.i.posthog.com https://eu.i.posthog.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com${MAIN_WINDOW_VITE_DEV_SERVER_URL ? " 'unsafe-inline'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
-              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* http://127.0.0.1:* https://*.up.railway.app https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai https://ai-gateway.vercel.sh wss://ai-gateway.vercel.sh",
+              "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* http://127.0.0.1:* https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai https://ai-gateway.vercel.sh wss://ai-gateway.vercel.sh",
               "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com https://*.r2.dev https://*.amazonaws.com https://*.cloudflarestorage.com https://*.collabute.com https://*.collabute.ai",
               "font-src 'self' data: https://*.posthog.com",
               "worker-src 'self' blob:",
@@ -3296,6 +3629,12 @@ class CollabuteApp {
     powerMonitor.on("resume", () => {
       this.meetingDetector.notifySystemAwake();
       void this.authService.handleSystemResume();
+    });
+    powerMonitor.on("lock-screen", () => {
+      this.screenLocked = true;
+    });
+    powerMonitor.on("unlock-screen", () => {
+      this.screenLocked = false;
     });
   }
 
@@ -3390,13 +3729,13 @@ class CollabuteApp {
     });
 
     // Forward renderer console messages to main process stdout for debugging packaged apps
-    this.mainWindow.webContents.on(
-      "console-message",
-      (_event, level, message, line, sourceId) => {
-        const levelTag = ["VERBOSE", "INFO", "WARN", "ERROR"][level] ?? "LOG";
-        console.log(`[Renderer:${levelTag}] ${message} (${sourceId}:${line})`);
-      }
-    );
+    this.mainWindow.webContents.on("console-message", (event) => {
+      const levelTag =
+        event.level === "warning" ? "WARN" : event.level.toUpperCase();
+      console.log(
+        `[Renderer:${levelTag}] ${event.message} (${event.sourceId}:${event.lineNumber})`
+      );
+    });
 
     if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
       this.mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
@@ -3568,6 +3907,59 @@ class CollabuteApp {
     }
 
     sendEvent();
+  }
+
+  private isMeetingRecordingActive(): boolean {
+    const status = this.recordingService.getState().status;
+    return (
+      status === "starting" ||
+      status === "recording" ||
+      status === "paused" ||
+      status === "stopping"
+    );
+  }
+
+  /** Authenticated JSON call to the API for main-process features. */
+  private async requestApi(
+    method: "GET" | "POST" | "DELETE",
+    path: string,
+    body?: unknown
+  ): Promise<unknown> {
+    const token = await this.authService.getFreshAccessToken();
+    if (!token) throw new Error("Not signed in");
+    const base = this.storageService.getResolvedApiUrl().replace(/\/$/, "");
+    const response = await net.fetch(`${base}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!response.ok)
+      throw new Error(`${method} ${path} failed (${response.status})`);
+    return response.json();
+  }
+
+  /** Opens a home chat session (a background job's receipt) in the main window. */
+  private openHomeChat(sessionId: string): void {
+    this.showMainWindow();
+    this.emitTrayNavigation({ type: "open-home-chat", sessionId });
+  }
+
+  private pushJobNotification(
+    title: string,
+    body: string,
+    conversationId: string
+  ): void {
+    try {
+      const notification = new Notification({ title, body });
+      notification.on("click", () => this.openHomeChat(conversationId));
+      notification.show();
+    } catch (error) {
+      console.warn("[AgentJobs] could not show a notification", error);
+    }
   }
 
   private openSettingsFromTray(tab?: SettingsTabId): void {
@@ -3877,6 +4269,181 @@ class CollabuteApp {
     }
   }
 
+  /**
+   * L0 check (COLLABUTE_LOCAL_AGENTS_CHECK=1, optionally
+   * COLLABUTE_LOCAL_AGENTS_CHECK_AGENTS=codex,claude): runs a real task on each
+   * signed-in agent CLI from inside the app and writes
+   * <logs>/local-agents-l0.json. See src/main/services/local-agents/l0-check.ts.
+   */
+  private maybeRunLocalAgentsCheck(): void {
+    if (process.env.COLLABUTE_LOCAL_AGENTS_CHECK !== "1") return;
+    const scenarios = process.env.COLLABUTE_LOCAL_AGENTS_CHECK_SCENARIOS?.split(
+      ","
+    )
+      .map((name) => name.trim())
+      .filter(
+        (name): name is "fix_test" | "interrupt" | "steer" | "browser" =>
+          name === "fix_test" ||
+          name === "interrupt" ||
+          name === "steer" ||
+          name === "browser"
+      );
+    const agents = process.env.COLLABUTE_LOCAL_AGENTS_CHECK_AGENTS?.split(",")
+      .map((id) => id.trim())
+      .filter(
+        (id): id is "codex" | "claude" | "grok" =>
+          id === "codex" || id === "claude" || id === "grok"
+      );
+    void (async () => {
+      const log = (line: string) => console.log(`[LocalAgents] ${line}`);
+      log(`check starting (PATH from login shell; packaged=${app.isPackaged})`);
+      try {
+        const browser = createFlowBrowser({
+          fetch: (url, init) => net.fetch(url, init),
+          apiUrl: () => this.storageService.getResolvedApiUrl(),
+          accessToken: () => this.authService.getFreshAccessToken(),
+        });
+        const reports = await runL0Check(this.localAgents, {
+          browser,
+          ...(agents?.length ? { agents } : {}),
+          ...(scenarios?.length ? { scenarios } : {}),
+          log,
+        });
+        const out = path.join(app.getPath("logs"), "local-agents-l0.json");
+        fs.writeFileSync(
+          out,
+          JSON.stringify(
+            { packaged: app.isPackaged, at: new Date().toISOString(), reports },
+            null,
+            2
+          )
+        );
+        log(`check done: ${out}`);
+      } catch (error) {
+        log(`check failed: ${(error as Error).message}`);
+      }
+    })();
+  }
+
+  /**
+   * L3 check (COLLABUTE_LOCAL_AGENTS_L3_CHECK=claude or grok): a voice turn
+   * asks Flow to have that agent fix a failing test in a throwaway project,
+   * and the job is followed to its spoken end on DEV. Writes
+   * <logs>/local-agents-l3.json. See src/main/services/local-agents/l3-check.ts.
+   */
+  private l3CheckStarted = false;
+  private maybeRunLocalAgentsL3Check(): void {
+    const agent = process.env.COLLABUTE_LOCAL_AGENTS_L3_CHECK;
+    if (
+      this.l3CheckStarted ||
+      (agent !== "claude" && agent !== "grok" && agent !== "codex")
+    )
+      return;
+    this.l3CheckStarted = true;
+    const log = (line: string) => console.log(`[LocalAgents L3] ${line}`);
+    const voiceAuth = {
+      getApiUrl: () => this.storageService.getResolvedApiUrl(),
+      getAccessToken: () => this.authService.getFreshAccessToken(),
+    };
+    void (async () => {
+      try {
+        const report = await runL3Check(
+          {
+            projects: this.localProjects,
+            reportPresence: async () => {
+              await this.reportLocalAgents({ refresh: true });
+              await new Promise((resolve) => setTimeout(resolve, 1_500));
+            },
+            voiceTurn: (transcript, conversationId) =>
+              runVoiceTurn(voiceAuth, { transcript, conversationId }),
+            classify: (question, transcript) =>
+              classifyVoiceDecision(voiceAuth, question, transcript),
+            commands: () => [...this.localAgentCommands],
+            onJob: (listener) => {
+              this.userNotificationClient.on("agentJobUpdated", listener);
+              return () =>
+                this.userNotificationClient.off("agentJobUpdated", listener);
+            },
+            request: (method, apiPath) => this.requestApi(method, apiPath),
+            log,
+          },
+          agent,
+          (
+            [
+              "steer_stop",
+              "lost_start",
+              "lost_check",
+              "follow_up",
+              "real",
+            ] as const
+          ).find(
+            (name) => name === process.env.COLLABUTE_LOCAL_AGENTS_L3_SCENARIO
+          ) ?? "fix",
+          30 * 60_000,
+          process.env.COLLABUTE_LOCAL_AGENTS_REAL_TASK
+            ? {
+                say: process.env.COLLABUTE_LOCAL_AGENTS_REAL_TASK,
+                steer: process.env.COLLABUTE_LOCAL_AGENTS_REAL_STEER,
+              }
+            : undefined
+        );
+        const out = path.join(app.getPath("logs"), "local-agents-l3.json");
+        fs.writeFileSync(out, JSON.stringify(report, null, 2));
+        log(`${report.ok ? "PASS" : "FAIL"} in ${report.seconds}s: ${out}`);
+      } catch (error) {
+        log(`check failed: ${(error as Error).message}`);
+      }
+    })();
+  }
+
+  /**
+   * L6 check (COLLABUTE_LOCAL_AGENTS_L6_CHECK=claude): five computer-mode
+   * tasks by voice in real Mac apps, with the cursor sampled all along.
+   * Writes <logs>/local-agents-l6.json. See src/main/services/local-agents/l6-check.ts.
+   */
+  private l6CheckStarted = false;
+  private maybeRunLocalAgentsL6Check(): void {
+    const agent = process.env.COLLABUTE_LOCAL_AGENTS_L6_CHECK;
+    if (
+      this.l6CheckStarted ||
+      (agent !== "claude" && agent !== "grok" && agent !== "codex")
+    )
+      return;
+    this.l6CheckStarted = true;
+    const log = (line: string) => console.log(`[LocalAgents L6] ${line}`);
+    const voiceAuth = {
+      getApiUrl: () => this.storageService.getResolvedApiUrl(),
+      getAccessToken: () => this.authService.getFreshAccessToken(),
+    };
+    void (async () => {
+      try {
+        const report = await runL6Check(
+          {
+            voiceTurn: (transcript, conversationId) =>
+              runVoiceTurn(voiceAuth, { transcript, conversationId }),
+            classify: (question, transcript) =>
+              classifyVoiceDecision(voiceAuth, question, transcript),
+            onJob: (listener) => {
+              this.userNotificationClient.on("agentJobUpdated", listener);
+              return () =>
+                this.userNotificationClient.off("agentJobUpdated", listener);
+            },
+            request: (method, apiPath) => this.requestApi(method, apiPath),
+            ax: (op, args) => notchService.ax(op, args),
+            commands: () => [...this.localAgentCommands],
+            log,
+          },
+          agent
+        );
+        const out = path.join(app.getPath("logs"), "local-agents-l6.json");
+        fs.writeFileSync(out, JSON.stringify(report, null, 2));
+        log(`${report.ok ? "PASS" : "FAIL"}: ${out}`);
+      } catch (error) {
+        log(`check failed: ${(error as Error).message}`);
+      }
+    })();
+  }
+
   private onBeforeQuit(event?: Electron.Event): void {
     // A token refresh that is in flight has already rotated the refresh token
     // at WorkOS. Exiting before the response is written to disk leaves a spent
@@ -3900,6 +4467,8 @@ class CollabuteApp {
 
     // Mark that we're quitting - this allows window close to proceed on macOS
     this.isQuitting = true;
+    void this.localAgentJobs.stopAll();
+    void this.localAgents.interruptAll();
     this.hideMeetingPromptOverlay();
     this.clearDetectedMeetingWatch();
     if (this.recordingPillWindow && !this.recordingPillWindow.isDestroyed()) {

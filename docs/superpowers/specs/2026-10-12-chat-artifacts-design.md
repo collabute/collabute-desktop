@@ -216,5 +216,5 @@ sanitized; the owner check runs on every read.
   budget for `/api/chat/agent-stream`), then meeting-service, then desktop.
 - meeting-service env: `AI_GATEWAY_API_KEY` (images), optional
   `S3_ARTIFACTS_BUCKET`, optional `GOTENBERG_URL`, optional `ARTIFACT_MODEL`.
-- Gotenberg on Railway: service from image `gotenberg/gotenberg:8`, private
+- Gotenberg on AWS: service from image `gotenberg/gotenberg:8`, private
   networking only.

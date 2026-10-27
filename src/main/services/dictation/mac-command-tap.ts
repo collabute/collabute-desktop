@@ -7,6 +7,9 @@ const MODIFIER_MASKS: Record<DictationModifier, number> = {
   control: 0x00040000,
   option: 0x00080000,
   shift: 0x00020000,
+  // kCGEventFlagMaskSecondaryFn. Arrow and function keys also carry it, but
+  // only on keyDown; flagsChanged fires for the fn key itself.
+  fn: 0x00800000,
 };
 
 export class DictationTapPermissionDenied extends Error {

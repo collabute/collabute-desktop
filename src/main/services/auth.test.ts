@@ -5,9 +5,12 @@ import { MAX_STORED_ACCOUNTS } from "../../shared/lib/account-vault";
 
 const openExternalMock = mock(async () => undefined);
 
+// Bun shares module mocks across test files in one run, so every electron
+// mock lists the same exports (artifact-preview imports `session`).
 mock.module("electron", () => ({
   app: { isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
+  session: {},
   shell: { openExternal: openExternalMock },
 }));
 

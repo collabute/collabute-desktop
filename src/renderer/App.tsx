@@ -49,6 +49,7 @@ import type {
   ChatHistoryItem,
 } from "@shared/types";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
+import { resolveJobChatSession } from "@renderer/features/jobs/lib/job-deep-link";
 import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
@@ -2158,6 +2159,15 @@ export function App() {
     [finalizeHomeChatSession, loadHomeSession]
   );
 
+  // The notch tray and job notifications open a background job's chat.
+  useEffect(() => {
+    return window.collabute.tray.onNavigate((event: TrayNavigationEvent) => {
+      if (event.type === "open-home-chat") {
+        void handleOpenHomeChatSession(event.sessionId);
+      }
+    });
+  }, [handleOpenHomeChatSession]);
+
   const handleHomeChatSessionDeleted = useCallback(
     (item: ChatHistoryItem) => {
       if (item.kind !== "home" || activeHomeSessionId !== item.id) return;
@@ -3320,6 +3330,11 @@ export function App() {
                     >
                       <InboxView
                         onNotificationAction={(notification) => {
+                          const jobChat = resolveJobChatSession(notification);
+                          if (jobChat) {
+                            void handleOpenHomeChatSession(jobChat);
+                            return;
+                          }
                           const scheduleLink =
                             resolveScheduleDeepLink(notification);
                           if (scheduleLink) {

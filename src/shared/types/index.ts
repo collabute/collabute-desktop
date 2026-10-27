@@ -1,7 +1,7 @@
 import type { DictationShortcut } from "../dictation-shortcut";
 import type { DictationHistoryEntry } from "../dictation-history";
 import type { DictationAllowance } from "../dictation-allowance";
-import type { AppLanguage } from "../i18n/languages";
+import { isAppLanguage, type AppLanguage } from "../i18n/languages";
 
 export type { DictationShortcut, DictationHistoryEntry, DictationAllowance };
 
@@ -417,10 +417,50 @@ export interface SpeechInputState {
 }
 
 export type DictationOverlayCommand =
-  | { type: "start"; finishHint: string }
+  | {
+      type: "start";
+      finishHint: string;
+      /** "agent": the transcript goes to the voice agent instead of the cursor. */
+      mode?: "dictate" | "agent";
+      /** Listening right after a spoken reply; gives up if nobody speaks. */
+      followUp?: boolean;
+      /**
+       * Opened as Sarah starts a reply, so the user can talk over her.
+       * spokenText is what she's saying, to tell her voice from theirs.
+       */
+      overSpeech?: boolean;
+      spokenText?: string;
+      /** Headphones are the output: none of her voice reaches the mic. */
+      headphones?: boolean;
+    }
   | { type: "stop" }
   | { type: "cancel" }
-  | { type: "notice"; message: string };
+  | { type: "notice"; message: string }
+  // A spoken reply, streamed as PCM chunks (s16le, mono, 24 kHz).
+  | { type: "speak-start" }
+  | { type: "speak-chunk"; data: Uint8Array }
+  | { type: "speak-end" }
+  | { type: "speak-stop" }
+  // The voice agent asks the voice window to run an integration sign-in,
+  // the same flow as a chat connect card. It answers with connectResult.
+  | { type: "connect"; requestId: string; provider: string; name: string }
+  // Flow Live (experiment): a speech-to-speech session holds the conversation.
+  | {
+      type: "live-start";
+      instructions: string;
+      voice: string;
+      /** Headphones are the output: the mic never hears Flow. */
+      headphones: boolean;
+    }
+  | { type: "live-stop" }
+  /** Something happened outside the conversation (a click) Flow should say. */
+  | { type: "live-note"; text: string };
+
+/** How a sign-in the voice agent started ended. */
+export type VoiceConnectResult =
+  | { requestId: string; status: "connected" }
+  | { requestId: string; status: "needs-settings" }
+  | { requestId: string; status: "failed"; error: string };
 
 export interface SpeechInputStartResponse {
   success: boolean;
@@ -1407,6 +1447,8 @@ export interface TaskChatMessage {
   role: "user" | "assistant";
   content: string;
   createdAt: string;
+  /** Files this reply made; their content loads on demand. */
+  artifacts?: HomeChatGeneratedArtifactDisplayPart[];
 }
 
 export interface SuggestionContext {
@@ -1539,6 +1581,31 @@ export const IPC_CHANNELS = {
   DICTATION_GET_HISTORY: "dictation:get-history",
   DICTATION_HISTORY_CHANGED: "dictation:history-changed",
   DICTATION_GET_ALLOWANCE: "dictation:get-allowance",
+  DICTATION_GET_FN_USAGE: "dictation:get-fn-usage",
+  DICTATION_HUD: "dictation:hud",
+  VOICE_AGENT_SUBMIT: "voice-agent:submit",
+  VOICE_AGENT_SPOKEN: "voice-agent:spoken",
+  VOICE_AGENT_CONNECT_RESULT: "voice-agent:connect-result",
+  VOICE_AGENT_BARGE_IN: "voice-agent:barge-in",
+  VOICE_LIVE_TOKEN: "voice-live:token",
+  VOICE_LIVE_TOOL: "voice-live:tool",
+  VOICE_LIVE_EVENT: "voice-live:event",
+  CLOUD_BROWSER_STATUS: "cloud-browser:status",
+  FLOW_CHROME_STATUS: "flow-chrome:status",
+  FLOW_CHROME_CONNECT: "flow-chrome:connect",
+  FLOW_CHROME_STATUS_CHANGED: "flow-chrome:status-changed",
+  CLOUD_BROWSER_CONNECT: "cloud-browser:connect",
+  CLOUD_BROWSER_FORGET: "cloud-browser:forget",
+  CLOUD_BROWSER_STATUS_CHANGED: "cloud-browser:status-changed",
+  LOCAL_AGENTS_STATE: "local-agents:state",
+  LOCAL_AGENTS_UPDATE: "local-agents:update",
+  LOCAL_AGENTS_SIGN_IN: "local-agents:sign-in",
+  LOCAL_AGENTS_INSTALL: "local-agents:install",
+  LOCAL_AGENTS_ADD_PROJECT: "local-agents:add-project",
+  LOCAL_AGENTS_REMOVE_PROJECT: "local-agents:remove-project",
+  LOCAL_AGENTS_FIND_PROJECTS: "local-agents:find-projects",
+  LOCAL_AGENTS_CHANGED: "local-agents:changed",
+  DICTATION_OPEN_KEYBOARD_SETTINGS: "dictation:open-keyboard-settings",
   DICTATION_ALLOWANCE: "dictation:allowance",
   DICTATION_PAYWALL: "dictation:paywall",
 
@@ -2052,6 +2119,8 @@ export const WS_EVENTS = {
     ERROR: "error",
     // Inbox notifications
     INBOX_NOTIFICATION: "inbox:notification",
+    // A background agent job changed (meeting-service agent-jobs)
+    AGENT_JOB_UPDATED: "agent-job:updated",
     SUGGESTION_CREATED: "suggestion:created",
     TASK_UPDATED: "task:updated",
     // Slack suggestions (from communication-service via meeting-service)
@@ -2292,6 +2361,11 @@ export type TrayNavigationEvent =
       tab?: SettingsTabId;
     }
   | {
+      /** A home chat session, e.g. a background job's receipt. */
+      type: "open-home-chat";
+      sessionId: string;
+    }
+  | {
       type: "open-meeting";
       meetingId: string;
       upcomingContext?: UpcomingMeetingContext | null;
@@ -2320,6 +2394,31 @@ export type ThemeMode = "system" | "light" | "dark";
 
 export type RecordingPillEdge = "bottom" | "top" | "left" | "right";
 
+/**
+ * When the voice agent speaks its replies. Otherwise they show on the notch
+ * only, and you can still talk to it either way.
+ */
+export type VoiceRepliesMode = "always" | "headphones" | "off";
+
+export function normalizeVoiceRepliesMode(value: unknown): VoiceRepliesMode {
+  return value === "headphones" || value === "off" ? value : "always";
+}
+
+/**
+ * The language the user talks to Flow (and dictates) in: "app" follows the
+ * interface language. Separate because the speech model takes one language:
+ * told to expect English, it writes Persian speech out in Latin letters.
+ */
+export type VoiceLanguage = "app" | AppLanguage;
+
+export function normalizeVoiceLanguage(value: unknown): VoiceLanguage {
+  return isAppLanguage(value) ? value : "app";
+}
+
+export function resolveVoiceLanguage(voice: VoiceLanguage, app: AppLanguage): AppLanguage {
+  return voice === "app" ? app : voice;
+}
+
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   autoStartRecordingEnabled: boolean;
@@ -2328,10 +2427,16 @@ export interface UiPreferences {
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;
   dictationShortcut: DictationShortcut;
+  /** Set once the ⌘ double-tap was handed from dictation to the voice agent. */
+  dictationShortcutMigratedForAgent?: boolean;
   // Beta: built-in browser the chat agent can read and fill.
   browserAgentEnabled: boolean;
   /** Interface language. The renderer keeps a copy in localStorage for boot. */
   language: AppLanguage;
+  /** When the voice agent speaks its replies. */
+  voiceReplies: VoiceRepliesMode;
+  /** The language the user speaks to Flow and dictates in. */
+  voiceLanguage: VoiceLanguage;
 }
 
 // Folder/Collection Types

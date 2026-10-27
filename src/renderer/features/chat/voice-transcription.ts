@@ -1,3 +1,5 @@
+import type { AppLanguage } from "@shared/i18n/languages";
+import { normalizeVoiceLanguage, resolveVoiceLanguage } from "@shared/types";
 export const VOICE_TRANSCRIPTION_SAMPLE_RATE = 24_000;
 export const VOICE_TRANSCRIPTION_TOKEN_PATH = "/api/ai/voice-token";
 
@@ -32,4 +34,62 @@ export interface VoiceTranscriptionTokenResponse {
 
 export function prefetchVoiceTranscriptionSdk(): void {
   void Promise.all([import("@ai-sdk/gateway"), import("ai")]);
+}
+
+/** Appends what a reconnected stream heard to what the dropped one heard. */
+export function joinTranscript(before: string, after: string): string {
+  return [before.trim(), after.trim()].filter(Boolean).join(" ");
+}
+
+/**
+ * A stream error worth reconnecting for: the provider dropped the stream.
+ * Not when signed out, out of quota or rate limited; a new stream would fail
+ * the same way.
+ */
+export function isRecoverableStreamError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === "AbortError")
+    return false;
+  const message =
+    error instanceof Error
+      ? `${error.name} ${error.message}`
+      : typeof error === "string"
+        ? error
+        : JSON.stringify(error ?? "");
+  return !/AUTHENTICATION|UNAUTHORIZED|FORBIDDEN|RATE_LIMIT|QUOTA|401|403|429/i.test(
+    message
+  );
+}
+
+/** The stream ended without any text: the user said nothing (more). */
+export function isNoTranscriptError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    error.name === "AI_NoTranscriptGeneratedError" ||
+    /no transcript generated/i.test(error.message)
+  );
+}
+
+/**
+ * Tells the speech model which language to expect: the app's language.
+ * Without it, short or unclear turns came back in the wrong language
+ * ("Tá aberto?", "Ja."). It's a hint, not a lock: speech in another
+ * language still comes through (AI Gateway `azure.language`).
+ */
+export function transcriptionLanguageOptions(language: string): {
+  azure: { language: string };
+} {
+  return { azure: { language } };
+}
+
+/**
+ * The language to tell the speech model to expect: the user's voice
+ * language from Settings, or the app's language when it follows the app.
+ */
+export async function speechLanguage(appLanguage: AppLanguage): Promise<AppLanguage> {
+  try {
+    const preferences = await window.collabute.ui.getPreferences();
+    return resolveVoiceLanguage(normalizeVoiceLanguage(preferences.voiceLanguage), appLanguage);
+  } catch {
+    return appLanguage;
+  }
 }

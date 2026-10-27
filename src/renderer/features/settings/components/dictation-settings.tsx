@@ -8,9 +8,11 @@ import {
   type DictationHistoryEntry,
 } from "@shared/dictation-history";
 import type { DictationAllowance } from "@shared/dictation-allowance";
+import type { FnKeyUsage } from "@shared/dictation-fn-key";
 import {
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
+  isHoldToTalkShortcut,
   isModifierKey,
   modifierFromKey,
   shortcutFromCapture,
@@ -18,6 +20,11 @@ import {
 } from "@shared/dictation-shortcut";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
+import { VoiceRepliesSetting } from "./voice-replies-setting";
+import { VoiceLanguageSetting } from "./voice-language-setting";
+import { CloudBrowserSetting } from "./cloud-browser-setting";
+import { FlowChromeSetting } from "./flow-chrome-setting";
+import { LocalAgentsSettings } from "./local-agents-settings";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 /**
@@ -57,6 +64,7 @@ export function DictationSettings() {
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [allowance, setAllowance] = useState<DictationAllowance | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [fnUsage, setFnUsage] = useState<FnKeyUsage>("nothing");
   const copiedTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -85,6 +93,23 @@ export function DictationSettings() {
       unsubscribeAllowance();
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
+    };
+  }, [isMac]);
+
+  // The macOS setting can change while Settings is open, so re-read on focus.
+  useEffect(() => {
+    if (!isMac) return;
+    let active = true;
+    const read = () => {
+      void window.collabute.dictation.getFnKeyUsage().then((usage) => {
+        if (active) setFnUsage(usage);
+      });
+    };
+    read();
+    window.addEventListener("focus", read);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", read);
     };
   }, [isMac]);
 
@@ -172,13 +197,17 @@ export function DictationSettings() {
   }
 
   const keys = dictationShortcutParts(shortcut);
-  // A modifier shortcut is a double-tap, so show the key twice.
-  const shownKeys = shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
+  const holdToTalk = isHoldToTalkShortcut(shortcut);
+  // Other modifier shortcuts are a double-tap, so show the key twice.
+  const shownKeys =
+    shortcut.kind === "modifier" && !holdToTalk ? [...keys, ...keys] : keys;
   const detail = capturing
     ? t("Press a shortcut. Escape cancels.")
-    : shortcut.kind === "modifier"
-      ? t("Double-tap to start talking. Tap once to finish.")
-      : t("Press to start talking. Press again to finish.");
+    : holdToTalk
+      ? t("Hold to talk. Let go to finish.")
+      : shortcut.kind === "modifier"
+        ? t("Double-tap to start talking. Tap once to finish.")
+        : t("Press to start talking. Press again to finish.");
 
   return (
     <div className="space-y-10">
@@ -230,6 +259,20 @@ export function DictationSettings() {
               >
                 {capturing ? t("Cancel") : t("Change")}
               </Button>
+              {!holdToTalk ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  disabled={saving || capturing}
+                  onClick={() => {
+                    void save({ kind: "modifier", modifier: "fn" });
+                  }}
+                >
+                  {t("Hold fn")}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -251,7 +294,58 @@ export function DictationSettings() {
             </p>
           ) : null}
         </SettingsRow>
+        <SettingsRow
+          title={t("Talk to Flow")}
+          description={
+            shortcut.kind === "modifier" && shortcut.modifier === "command"
+              ? t(
+                  "Off while dictation uses ⌘. Switch dictation to Hold fn to use a ⌘ double-tap for the agent."
+                )
+              : t(
+                  "Double-tap ⌘ and say what you need. Flow does it and answers out loud."
+                )
+          }
+          control={
+            <div dir="ltr" className="flex gap-1.5" aria-hidden="true">
+              {["⌘", "⌘"].map((key, index) => (
+                <kbd
+                  key={`agent-${index}`}
+                  className="grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-small text-foreground"
+                >
+                  {key}
+                </kbd>
+              ))}
+            </div>
+          }
+        />
+        <VoiceRepliesSetting />
+        <VoiceLanguageSetting />
+        <FlowChromeSetting />
+        <CloudBrowserSetting />
+        {holdToTalk && fnUsage !== "nothing" ? (
+          <SettingsRow
+            title={t("Stop fn from opening other things")}
+            description={t(
+              "macOS also acts when you let go of fn. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”."
+            )}
+            control={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => {
+                  void window.collabute.dictation.openKeyboardSettings();
+                }}
+              >
+                {t("Open Keyboard settings")}
+              </Button>
+            }
+          />
+        ) : null}
       </SettingsSection>
+
+      <LocalAgentsSettings />
 
       <SettingsSection label={t("Recent")}>
         {history.length === 0 ? (

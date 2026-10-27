@@ -1,7 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
   Cancel01Icon,
-  Chat01Icon,
   Notification01Icon,
   Plug01Icon,
   SparklesIcon,
@@ -12,18 +11,12 @@ import type { AuthUser } from "@shared/types";
 import { ProfileSettings } from "./profile-settings";
 import { AiBehaviorSettings } from "./ai-behavior-settings";
 import { IntegrationsSettings } from "./integrations-settings";
-import { SidekickView } from "@renderer/features/sidekick";
 import { NotificationsSettings } from "./notifications-settings";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
 
-type TabId =
-  | "profile"
-  | "ai-behavior"
-  | "notifications"
-  | "integrations"
-  | "communication-agent";
+type TabId = "profile" | "ai-behavior" | "notifications" | "integrations";
 
 interface Tab {
   id: TabId;
@@ -51,11 +44,6 @@ const tabs: Tab[] = [
     id: "integrations",
     label: t("Connectors"),
     icon: <HugeiconsIcon icon={Plug01Icon} className="h-4 w-4" />,
-  },
-  {
-    id: "communication-agent",
-    label: t("Sidekick"),
-    icon: <HugeiconsIcon icon={Chat01Icon} className="h-4 w-4" />,
   },
 ];
 
@@ -121,7 +109,6 @@ export function SettingsPanel({ user, isOpen, onClose }: SettingsPanelProps) {
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
           {activeTab === "notifications" && <NotificationsSettings />}
           {activeTab === "integrations" && <IntegrationsSettings />}
-          {activeTab === "communication-agent" && <SidekickView user={user} />}
         </div>
       </div>
     </>

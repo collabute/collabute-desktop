@@ -1,4 +1,17 @@
 import type {
+  CloudBrowserConnectResult,
+  CloudBrowserStatus,
+} from "../cloud-browser";
+import type {
+  LocalAgentKind,
+  LocalAgentsSettings,
+  LocalAgentsState,
+} from "../local-agents";
+import type { FnKeyUsage } from "../dictation-fn-key";
+import type { DictationHudUpdate } from "./notch";
+import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
+import type { FlowChromeConnectResult, FlowChromeStatus } from "../flow-chrome";
+import type {
   BookingProviderCallbackResult,
   BookingProviderConnectResult,
   BookingProviderStatus,
@@ -211,6 +224,7 @@ import type {
   BehaviorEventInput,
   BehaviorRecordResponse,
   TrayNavigationEvent,
+  VoiceConnectResult,
 } from "./index";
 import type { AppEnvironmentInfo } from "../lib/release-environment";
 
@@ -329,6 +343,16 @@ export interface CollabuteAPI {
     commit: (text: string) => Promise<{ success: boolean; action: "paste" | "memory" }>;
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
+    hud: (update: DictationHudUpdate) => void;
+    submitAgent: (text: string) => Promise<{ success: boolean }>;
+    agentSpoken: () => void;
+    connectResult: (result: VoiceConnectResult) => void;
+    bargeIn: () => void;
+    /** Flow Live: a short-lived token for the realtime model. */
+    liveToken: () => Promise<FlowLiveToken>;
+    /** Flow Live: runs a tool the model called; resolves the output it reads. */
+    liveTool: (name: string, args: unknown) => Promise<string>;
+    liveEvent: (event: FlowLiveEvent) => void;
     getShortcut: () => Promise<DictationShortcut>;
     setShortcut: (shortcut: DictationShortcut) => Promise<{
       success: boolean;
@@ -342,6 +366,8 @@ export interface CollabuteAPI {
       callback: (entries: DictationHistoryEntry[]) => void
     ) => UnsubscribeFn;
     getAllowance: () => Promise<DictationAllowance | null>;
+    getFnKeyUsage: () => Promise<FnKeyUsage>;
+    openKeyboardSettings: () => Promise<{ success: boolean }>;
     onAllowance: (
       callback: (allowance: DictationAllowance) => void
     ) => UnsubscribeFn;
@@ -677,6 +703,30 @@ export interface CollabuteAPI {
     ) => UnsubscribeFn;
   };
 
+  flowChrome: {
+    getStatus: () => Promise<FlowChromeStatus>;
+    connect: () => Promise<FlowChromeConnectResult>;
+    onStatus: (callback: (status: FlowChromeStatus) => void) => UnsubscribeFn;
+  };
+  /** Settings → Agents on this Mac (Codex, Claude, Grok for Flow). */
+  localAgents: {
+    getState: (refresh?: boolean) => Promise<LocalAgentsState>;
+    update: (
+      patch: Partial<Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">>
+    ) => Promise<LocalAgentsState>;
+    signIn: (id: LocalAgentKind) => Promise<{ success: boolean; error?: string }>;
+    install: (id: LocalAgentKind) => Promise<void>;
+    addProject: () => Promise<LocalAgentsState>;
+    removeProject: (path: string) => Promise<LocalAgentsState>;
+    findProjects: () => Promise<LocalAgentsState>;
+    onChange: (callback: (state: LocalAgentsState) => void) => UnsubscribeFn;
+  };
+  cloudBrowser: {
+    getStatus: () => Promise<CloudBrowserStatus>;
+    connect: () => Promise<CloudBrowserConnectResult>;
+    forget: () => Promise<CloudBrowserStatus>;
+    onStatus: (callback: (status: CloudBrowserStatus) => void) => UnsubscribeFn;
+  };
   integrations: {
     connect: (
       provider: IntegrationProvider

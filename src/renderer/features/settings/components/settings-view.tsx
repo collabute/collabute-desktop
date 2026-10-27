@@ -6,7 +6,6 @@ import { DictationSettings } from "./dictation-settings";
 import { AiBehaviorSettings } from "./ai-behavior-settings";
 import { NotificationsSettings } from "./notifications-settings";
 import { IntegrationsSettings } from "./integrations-settings";
-import { SidekickView } from "@renderer/features/sidekick";
 import { TeamSettings } from "./team-settings";
 import { OrganizationSettings } from "./organization-settings";
 import { AboutSettings } from "./about-settings";
@@ -46,7 +45,11 @@ export function SettingsView({
   const canViewOrg =
     permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
   const activeTab: TabId =
-    initialTab === "organization" && !canViewOrg ? "team" : initialTab;
+    initialTab === "organization" && !canViewOrg
+      ? "team"
+      : initialTab === "communication-agent"
+        ? "ai-behavior"
+        : initialTab;
   const navItem = getSettingsNavItem(activeTab);
   const subTabs = navItem
     ? getVisibleSettingsTabs(navItem, { canViewOrg })
@@ -60,6 +63,10 @@ export function SettingsView({
     });
   }, []); // Only track once on mount
 
+  useEffect(() => {
+    if (initialTab === "communication-agent") onTabChange?.("ai-behavior");
+  }, [initialTab, onTabChange]);
+
   // Track tab changes
   useEffect(() => {
     if (activeTab === "profile") {
@@ -71,8 +78,6 @@ export function SettingsView({
     } else if (activeTab === "notifications") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_NOTIFICATIONS, {});
     } else if (activeTab === "integrations") {
-      trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
-    } else if (activeTab === "communication-agent") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_INTEGRATIONS, {});
     } else if (activeTab === "team") {
       trackEvent(SETTINGS_EVENTS.TAB_VIEWED_TEAM, {});
@@ -120,7 +125,6 @@ export function SettingsView({
               onOpenBilling={() => onTabChange?.("billing")}
             />
           )}
-          {activeTab === "communication-agent" && <SidekickView user={user} />}
           {activeTab === "mcp" && <McpSettings />}
           {activeTab === "organization" && <OrganizationSettings />}
           {activeTab === "about" && <AboutSettings />}

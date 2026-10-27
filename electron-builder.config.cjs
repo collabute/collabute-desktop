@@ -123,6 +123,10 @@ module.exports = {
         to: path.join("bin", "collabute-audio"),
       },
       {
+        from: path.join("resources", "bin", "collabute-notch"),
+        to: path.join("bin", "collabute-notch"),
+      },
+      {
         from: "node_modules/koffi",
         to: "koffi",
       },

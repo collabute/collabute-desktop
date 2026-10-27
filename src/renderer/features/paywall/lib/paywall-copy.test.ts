@@ -130,7 +130,7 @@ describe("PAYWALL_PLANS", () => {
     expect(features("teams")).toContain(
       "Slack, Linear, Jira & Microsoft Teams"
     );
-    expect(features("teams")).toContain("Vercel & iMessage");
+    expect(features("teams")).toContain("Vercel");
     expect(features("teams").join(" ")).not.toContain("Sidekick");
   });
 

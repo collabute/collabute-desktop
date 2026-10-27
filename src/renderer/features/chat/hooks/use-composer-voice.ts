@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   canRecoverCompletedVoiceTranscript,
+  isNoTranscriptError,
+  isRecoverableStreamError,
+  joinTranscript,
   prefetchVoiceTranscriptionSdk,
+  speechLanguage,
+  transcriptionLanguageOptions,
   VOICE_TRANSCRIPTION_SAMPLE_RATE,
   type VoiceTranscriptionTokenResponse,
 } from "@renderer/features/chat/voice-transcription";
-import { t } from "@renderer/lib/i18n";
+import { getAppLanguage, t } from "@renderer/lib/i18n";
 
 import {
   createPcmChunker,
   pcmBytesFor,
 } from "@renderer/features/chat/lib/pcm-chunker";
+import { createTranscriptAccumulator } from "@renderer/features/chat/lib/transcript-accumulator";
 
 const LEVEL_COUNT = 46;
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 8_000;
@@ -20,6 +26,11 @@ const EMPTY_LEVELS = Array.from({ length: LEVEL_COUNT }, (_, index) => {
 const PCM_WORKLET_NAME = "collabute-pcm-capture";
 // Stream ~100 ms per frame; the worklet emits ~3 ms blocks.
 const AUDIO_CHUNK_BYTES = pcmBytesFor(100, VOICE_TRANSCRIPTION_SAMPLE_RATE);
+const LEAD_SILENCE_BYTES = pcmBytesFor(300, VOICE_TRANSCRIPTION_SAMPLE_RATE);
+/** Fresh streams to open when the provider drops one mid-session. */
+const MAX_STREAM_RECONNECTS = 2;
+/** Streams the provider ends early (silence, its own limits) that are reopened in one turn. */
+const MAX_EARLY_STREAM_ENDS = 20;
 const PCM_WORKLET_SOURCE = `
 class CollabutePcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -406,24 +417,25 @@ export function useComposerVoice() {
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
 
+    // The token and SDK load over the network; the mic does not wait for
+    // them. Audio buffers in the stream until transcription connects, so
+    // nothing said in the first second is lost.
+    const setupPromise = fetchTranscriptionToken(abortController.signal);
+    const languagePromise = speechLanguage(getAppLanguage());
+    const sdkPromise = Promise.all([import("@ai-sdk/gateway"), import("ai")]);
+    setupPromise.catch(() => {});
+    sdkPromise.catch(() => {});
+
     try {
-      const [
-        setup,
-        stream,
-        [{ createGateway }, { experimental_streamTranscribe }],
-      ] = await Promise.all([
-        fetchTranscriptionToken(abortController.signal),
-        navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            channelCount: 1,
-          },
-          video: false,
-        }),
-        Promise.all([import("@ai-sdk/gateway"), import("ai")]),
-      ]);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+        video: false,
+      });
 
       if (
         abortController.signal.aborted ||
@@ -435,16 +447,23 @@ export function useComposerVoice() {
 
       streamRef.current = stream;
 
-      const audio = new ReadableStream<Uint8Array>({
-        start(controller) {
-          audioChunkerRef.current.clear();
-          audioControllerRef.current = controller;
-        },
-        cancel() {
-          audioControllerRef.current = null;
-          audioChunkerRef.current.clear();
-        },
-      });
+      // The capture feeds whichever stream is current, so a reconnect only
+      // needs a new one; audio buffers in it until transcription catches up.
+      const openAudio = () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            audioChunkerRef.current.clear();
+            audioControllerRef.current = controller;
+            // Without a moment of silence first, the model mishears the
+            // opening word ("Hey, can you" came back as "K. Can you").
+            controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
+          },
+          cancel() {
+            audioControllerRef.current = null;
+            audioChunkerRef.current.clear();
+          },
+        });
+      let audio = openAudio();
       await startAudioCapture(stream);
       if (
         abortController.signal.aborted ||
@@ -454,43 +473,116 @@ export function useComposerVoice() {
         return false;
       }
 
-      const clientGateway = createGateway({ apiKey: setup.token });
-      const result = experimental_streamTranscribe({
-        model: clientGateway.transcription(setup.model),
-        audio,
-        inputAudioFormat: {
-          type: "audio/pcm",
-          rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
-        },
-        abortSignal: abortController.signal,
-      });
-
       setIsListening(true);
       const transcriptionTask = (async () => {
-        let liveText = "";
-        try {
-          for await (const part of result.fullStream) {
-            if (part.type === "transcript-delta") {
-              liveText += part.delta;
-            } else if (
-              part.type === "transcript-partial" ||
-              part.type === "transcript-final"
-            ) {
-              liveText = part.text;
-            } else if (part.type === "error") {
-              throw part.error;
-            } else {
-              continue;
-            }
-
-            transcriptRef.current = liveText.trim();
-            setTranscript(liveText.trim());
+        // Words from streams that dropped; a reconnect carries on after them.
+        let heardBefore = "";
+        let reconnects = 0;
+        let earlyEnds = 0;
+        let currentSetup = setupPromise;
+        const stillListening = () =>
+          !abortController.signal.aborted &&
+          abortControllerRef.current === abortController &&
+          !completionRequestedRef.current;
+        // A new stream for the rest of the turn; the capture switches to it.
+        const reopen = () => {
+          const previous = audioControllerRef.current;
+          audio = openAudio();
+          try {
+            previous?.close();
+          } catch {
+            // Already closed by the ended stream.
           }
+          currentSetup = fetchTranscriptionToken(abortController.signal);
+        };
+        try {
+          for (;;) {
+            const accumulator = createTranscriptAccumulator();
+            try {
+              const [
+                setup,
+                [{ createGateway }, { experimental_streamTranscribe }],
+              ] = await Promise.all([currentSetup, sdkPromise]);
+              const clientGateway = createGateway({ apiKey: setup.token });
+              const result = experimental_streamTranscribe({
+                model: clientGateway.transcription(setup.model),
+                audio,
+                inputAudioFormat: {
+                  type: "audio/pcm",
+                  rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
+                },
+                providerOptions: transcriptionLanguageOptions(await languagePromise),
+                abortSignal: abortController.signal,
+              });
 
-          const finalText = (await result.text).trim() || liveText.trim();
-          transcriptRef.current = finalText;
-          setTranscript(finalText);
-          return finalText;
+              for await (const part of result.fullStream) {
+                if (part.type === "error") throw part.error;
+                if (
+                  part.type !== "transcript-delta" &&
+                  part.type !== "transcript-partial" &&
+                  part.type !== "transcript-final"
+                ) {
+                  continue;
+                }
+                const liveText = joinTranscript(
+                  heardBefore,
+                  accumulator.push(part)
+                );
+                transcriptRef.current = liveText;
+                setTranscript(liveText);
+              }
+
+              // The provider can end a stream on its own, with or without a
+              // final text. Before the user finishes, that isn't the end of
+              // their turn: keep what was heard and carry on in a new stream.
+              const streamText =
+                (
+                  await Promise.resolve(result.text).catch((error: unknown) => {
+                    if (isNoTranscriptError(error)) return "";
+                    throw error;
+                  })
+                ).trim() || accumulator.text().trim();
+              if (stillListening() && earlyEnds < MAX_EARLY_STREAM_ENDS) {
+                earlyEnds += 1;
+                heardBefore = joinTranscript(heardBefore, streamText);
+                reopen();
+                continue;
+              }
+              const finalText = joinTranscript(heardBefore, streamText);
+              transcriptRef.current = finalText;
+              setTranscript(finalText);
+              return finalText;
+            } catch (streamError) {
+              heardBefore = joinTranscript(heardBefore, accumulator.text());
+              if (!stillListening()) {
+                // Finished with nothing (more) said: not an error.
+                if (isNoTranscriptError(streamError)) return heardBefore;
+                throw streamError;
+              }
+              if (
+                isNoTranscriptError(streamError) &&
+                earlyEnds < MAX_EARLY_STREAM_ENDS
+              ) {
+                earlyEnds += 1;
+                reopen();
+                continue;
+              }
+              if (
+                reconnects >= MAX_STREAM_RECONNECTS ||
+                !isRecoverableStreamError(streamError)
+              ) {
+                throw streamError;
+              }
+              // The provider dropped the stream mid-sentence. Keep what was
+              // heard and carry on in a fresh one instead of losing it all.
+              reconnects += 1;
+              console.warn(
+                "[voice-transcription] stream dropped, reconnecting:",
+                describeVoiceError(streamError)
+              );
+              reopen();
+            }
+          }
         } catch (transcriptionError) {
           if (!abortController.signal.aborted) {
             console.error(

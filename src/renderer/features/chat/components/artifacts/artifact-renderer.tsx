@@ -32,6 +32,7 @@ import { MeetingSummaryCard } from "./meeting-summary-card";
 import { TaskSuggestionsCard } from "./task-suggestions-card";
 import { TaskPreviewCard } from "./task-preview-card";
 import { BulkTaskPreviewCard } from "./bulk-task-preview-card";
+import { BulkTaskUpdateCard, type BulkTaskUpdateData } from "./bulk-task-update-card";
 import { TaskSuccessCard } from "./task-success-card";
 import { TaskErrorCard } from "./task-error-card";
 import { CalendarEventPreviewCard } from "./calendar-event-preview-card";
@@ -443,6 +444,15 @@ export function ArtifactRenderer({
       }
 
       case "bulk_task_preview": {
+        // One change for many tasks: its own compact card, before and after.
+        if ((artifact.data as { action?: string })?.action === "bulk_update") {
+          return (
+            <BulkTaskUpdateCard
+              data={artifact.data as unknown as BulkTaskUpdateData}
+              onConfirm={onConfirmAction}
+            />
+          );
+        }
         if (isExecutedTaskResult(artifact.data)) {
           const errorCard = renderTaskExecutionError(
             artifact.data,

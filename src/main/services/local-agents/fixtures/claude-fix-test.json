@@ -1,0 +1,1147 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/tmp/flow-fixture",
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "tools": [
+      "Task",
+      "AskUserQuestion",
+      "Bash",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "DesignSync",
+      "Edit",
+      "EnterPlanMode",
+      "EnterWorktree",
+      "ExitPlanMode",
+      "ExitWorktree",
+      "ListAgents",
+      "Monitor",
+      "NotebookEdit",
+      "PushNotification",
+      "Read",
+      "RemoteTrigger",
+      "ReportFindings",
+      "ScheduleWakeup",
+      "SendMessage",
+      "Skill",
+      "TaskStop",
+      "ToolSearch",
+      "WebFetch",
+      "WebSearch",
+      "Workflow",
+      "Write",
+      "mcp__flow__notify"
+    ],
+    "mcp_servers": [
+      {
+        "name": "flow",
+        "status": "connected",
+        "source": "sdk"
+      }
+    ],
+    "model": "claude-opus-5-5",
+    "permissionMode": "default",
+    "slash_commands": [
+      "deep-research",
+      "design",
+      "design-sync",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring",
+      "advisor",
+      "agents",
+      "auto-mode-setup",
+      "autocompact",
+      "clear",
+      "color",
+      "compact",
+      "config",
+      "output-style",
+      "context",
+      "effort",
+      "fast",
+      "focus",
+      "heapdump",
+      "init",
+      "mcp",
+      "import",
+      "model",
+      "__remote-workflow",
+      "workflow-launch-exec",
+      "reload-plugins",
+      "reload-skills",
+      "rename",
+      "ultrareview",
+      "security-review",
+      "usage-credits",
+      "extra-usage",
+      "usage",
+      "insights",
+      "recap",
+      "skill-doctor",
+      "goal",
+      "design-consent",
+      "design-revoke",
+      "list-agents",
+      "team-onboarding"
+    ],
+    "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.310",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [
+      "deep-research",
+      "design",
+      "design-sync",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "schedule",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-telemetry",
+        "path": "builtin",
+        "source": "cc-plugin-telemetry@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1"
+    ],
+    "analytics_disabled": false,
+    "product_feedback_disabled": false,
+    "memory_paths": {
+      "auto": "/Users/me/.claude/projects/-private-var-folders-s9-r1hxtc651mzftshpy28p0vgw0000gp-T-flow-cap-7yitLC/memory/"
+    },
+    "original_cwd": "/private/tmp/flow-fixture",
+    "additional_directories": [],
+    "messaging_socket_path": "/tmp/cc-socks/64076.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "view_mode": "default"
+  },
+  {
+    "type": "rate_limit_event",
+    "rate_limit_info": {
+      "status": "allowed",
+      "resetsAt": 1792914600,
+      "rateLimitType": "five_hour",
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled",
+      "isUsingOverage": false,
+      "unifiedWindows": {
+        "five_hour": {
+          "utilization": 0.15,
+          "resetsAt": 1792914600,
+          "status": "allowed"
+        },
+        "seven_day": {
+          "utilization": 0.3,
+          "resetsAt": 1792915200,
+          "status": "allowed"
+        }
+      }
+    },
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSTuN1iYjKwndwhZQfz",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01KbRqHwLBkERje8W8Lvy3MJ",
+          "name": "Bash",
+          "input": {
+            "command": "node test.js; cat math.js test.js",
+            "description": "Run test and show source files"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 16303,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 16303
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:20.626Z",
+    "wire_tool_inputs": {
+      "toolu_01KbRqHwLBkERje8W8Lvy3MJ": {
+        "command": "cd /private/tmp/flow-fixture && node test.js; cat math.js test.js",
+        "description": "Run test and show source files"
+      }
+    },
+    "wire_ingest_context": {
+      "toolu_01KbRqHwLBkERje8W8Lvy3MJ": {
+        "cwd": "/private/tmp/flow-fixture"
+      }
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "Not that one, try again.",
+          "is_error": true,
+          "tool_use_id": "toolu_01KbRqHwLBkERje8W8Lvy3MJ"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:20.651Z",
+    "tool_use_result": "Error: Not that one, try again.",
+    "tool_result_meta": [
+      {
+        "id": "toolu_01KbRqHwLBkERje8W8Lvy3MJ",
+        "non_execution_kind": "permission-rule",
+        "permission_decision": {
+          "decision": "reject",
+          "source": "user_reject"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSTuN1iYjKwndwhZQfz",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_019K2Jx2hkaUQnLzN1VnyYbG",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__flow__notify",
+            "max_results": 1
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 16303,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 16303
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:21.035Z",
+    "wire_tool_inputs": {
+      "toolu_019K2Jx2hkaUQnLzN1VnyYbG": {
+        "query": "select:mcp__flow__notify",
+        "max_results": 1
+      }
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_019K2Jx2hkaUQnLzN1VnyYbG",
+          "content": [
+            {
+              "type": "tool_reference",
+              "tool_name": "mcp__flow__notify"
+            }
+          ]
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:21.047Z",
+    "tool_use_result": {
+      "matches": ["mcp__flow__notify"],
+      "query": "select:mcp__flow__notify",
+      "total_deferred_tools": 54
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_019K2Jx2hkaUQnLzN1VnyYbG",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSUCzAj1ueNZcsBFnz7",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSgQUKEAgTGAI4AUIIdGhpbmtpbmcSDHqrl5WHVWvGxsf7zBoMVvqYHJJlQFY0HUCZIjAUADeS5sP7dgEVT5lNBhpfOfFljoRZmKHlDuzCXC8PWaz78FoKDf2MCeLeMocEGtsqngRt72CyS2MV3qchbz4b0jnnG3CTO2zGhRfIxYQDvuYmQJ2HBuXFqeImNtXEG59XfbPsNPynqxa0GH2Zotf8DVp1EA3az33d2Hax+DMCuJC2YSX6vOyrMwODNoe+v1WS8OkpD0Tv/FHPXGe1il2uG9qAYKTzyZW3tuV7dXdGbcVbBYXUZAUd5EEHNBdOF7qwVvtyD0IHBsZwyJEuE8qlfravZM+K5+ewx/YIeBi5jPdnc4iRCDRcAHaDu7MgybCmPZfyImG/zLcJ9H1rLqvTDCy8NpqpOQPCRz8LUxinjofzdoJnHUenMCgoh5cH+SC8JJ1zAVW3pckb/wTfSofhiTJP9CUs4YitWpeKAcYxia/iEialznYA9IWUES6OEmpAA8GMkVNk6MSMupJEJ6ASZnHlf/47jNM2LrinxBgrwApFXtyXHtZ+xAxbGqiLlMWTZIo5ykvT2g3dYXRpAZr0PLco2UhCkXtxxcI0xyFe+Luc3cxE5NBtrTm+5sDBzKCpFUGcQURGlFvvY1AaDet04gPDuu/jOWCS0ZrQIIXgnRe7ce0koGJGIpAlJEBp3QmsNisokAe99gGaijzi0IMWhsS5gwypS/5+u0qBHvvMwBQroYYkI3HXCBiNJcVv3pJESRwuG/4QeueMyIvIFJGJdQDoLli1IAvjvozgUnHnVAeUqITKiocHJ0zcp/FLmsE45r44duUwPprZcLR5a0k0bxgB"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3201,
+        "cache_read_input_tokens": 16303,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3201
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:24.549Z",
+    "thinking_duration_ms": 441,
+    "thinking_display": "updates"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSUCzAj1ueNZcsBFnz7",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01AE28cRsVvxmHrNFEZrYFXm",
+          "name": "Bash",
+          "input": {
+            "command": "node test.js",
+            "description": "Run the test"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3201,
+        "cache_read_input_tokens": 16303,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3201
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:25.622Z",
+    "wire_tool_inputs": {
+      "toolu_01AE28cRsVvxmHrNFEZrYFXm": {
+        "command": "cd /private/tmp/flow-fixture && node test.js",
+        "description": "Run the test"
+      }
+    },
+    "wire_ingest_context": {
+      "toolu_01AE28cRsVvxmHrNFEZrYFXm": {
+        "cwd": "/private/tmp/flow-fixture"
+      }
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "content": "Exit code 1\nnode:assert:152\n  throw new AssertionError(obj);\n  ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n-1 !== 5\n\n    at Object.<anonymous> (/private/tmp/flow-fixture/test.js:3:8)\n    at Module._compile (node:internal/modules/cjs/loader:1929:14)\n    at Object..js (node:internal/modules/cjs/loader:2060:10)\n    at Module.load (node:internal/modules/cjs/loader:1651:32)\n    at Module._load (node:internal/modules/cjs/loader:1443:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47 {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: -1,\n  expected: 5,\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n\nNode.js v24.22.1",
+          "is_error": true,
+          "tool_use_id": "toolu_01AE28cRsVvxmHrNFEZrYFXm"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:25.732Z",
+    "tool_use_result": "Error: Exit code 1\nnode:assert:152\n  throw new AssertionError(obj);\n  ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n-1 !== 5\n\n    at Object.<anonymous> (/private/tmp/flow-fixture/test.js:3:8)\n    at Module._compile (node:internal/modules/cjs/loader:1929:14)\n    at Object..js (node:internal/modules/cjs/loader:2060:10)\n    at Module.load (node:internal/modules/cjs/loader:1651:32)\n    at Module._load (node:internal/modules/cjs/loader:1443:12)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47 {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: -1,\n  expected: 5,\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n\nNode.js v24.22.1",
+    "tool_result_meta": [
+      {
+        "id": "toolu_01AE28cRsVvxmHrNFEZrYFXm",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "user_temporary"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSUYvE5MDzLPsB43mYU",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01T8Hfog266HpHT46HVvg9Ya",
+          "name": "Read",
+          "input": {
+            "file_path": "/private/tmp/flow-fixture/math.js"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 622,
+        "cache_read_input_tokens": 19504,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 622
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:28.287Z",
+    "wire_tool_inputs": {
+      "toolu_01T8Hfog266HpHT46HVvg9Ya": {
+        "file_path": "/private/tmp/flow-fixture/math.js"
+      }
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01T8Hfog266HpHT46HVvg9Ya",
+          "type": "tool_result",
+          "content": "1\texports.add = (a, b) => a - b;\n2\t"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:28.307Z",
+    "tool_use_result": {
+      "type": "text",
+      "file": {
+        "filePath": "/private/tmp/flow-fixture/math.js",
+        "content": "exports.add = (a, b) => a - b;\n",
+        "numLines": 2,
+        "startLine": 1,
+        "totalLines": 2
+      }
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_01T8Hfog266HpHT46HVvg9Ya",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "mode"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSUYvE5MDzLPsB43mYU",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_015CHiHZqhNjVekK57ohzSrb",
+          "name": "Read",
+          "input": {
+            "file_path": "/private/tmp/flow-fixture/test.js"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 622,
+        "cache_read_input_tokens": 19504,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 622
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:28.838Z",
+    "wire_tool_inputs": {
+      "toolu_015CHiHZqhNjVekK57ohzSrb": {
+        "file_path": "/private/tmp/flow-fixture/test.js"
+      }
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_015CHiHZqhNjVekK57ohzSrb",
+          "type": "tool_result",
+          "content": "1\tconst assert = require(\"node:assert\");\n2\tconst { add } = require(\"./math\");\n3\tassert.strictEqual(add(2, 3), 5);\n4\tconsole.log(\"ok\");\n5\t"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:28.845Z",
+    "tool_use_result": {
+      "type": "text",
+      "file": {
+        "filePath": "/private/tmp/flow-fixture/test.js",
+        "content": "const assert = require(\"node:assert\");\nconst { add } = require(\"./math\");\nassert.strictEqual(add(2, 3), 5);\nconsole.log(\"ok\");\n",
+        "numLines": 5,
+        "startLine": 1,
+        "totalLines": 5
+      }
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_015CHiHZqhNjVekK57ohzSrb",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "config",
+          "reason_type": "mode"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSUnKNPVaHwiUb2WcFd",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01TmnnQCGf8VkF7KdvRzhW4c",
+          "name": "Edit",
+          "input": {
+            "replace_all": false,
+            "file_path": "/private/tmp/flow-fixture/math.js",
+            "old_string": "a - b",
+            "new_string": "a + b"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 354,
+        "cache_read_input_tokens": 20126,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 354
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:31.731Z",
+    "wire_tool_inputs": {
+      "toolu_01TmnnQCGf8VkF7KdvRzhW4c": {
+        "file_path": "/private/tmp/flow-fixture/math.js",
+        "old_string": "a - b",
+        "new_string": "a + b"
+      }
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01TmnnQCGf8VkF7KdvRzhW4c",
+          "type": "tool_result",
+          "content": "The file /private/tmp/flow-fixture/math.js has been updated successfully. (file state is current in your context — no need to Read it back)"
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:31.748Z",
+    "tool_use_result": {
+      "filePath": "/private/tmp/flow-fixture/math.js",
+      "oldString": "a - b",
+      "newString": "a + b",
+      "originalFile": "exports.add = (a, b) => a - b;\n",
+      "structuredPatch": [
+        {
+          "oldStart": 1,
+          "oldLines": 1,
+          "newStart": 1,
+          "newLines": 1,
+          "lines": [
+            "-exports.add = (a, b) => a - b;",
+            "+exports.add = (a, b) => a + b;"
+          ]
+        }
+      ],
+      "userModified": false,
+      "replaceAll": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_01TmnnQCGf8VkF7KdvRzhW4c",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "user_temporary"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSUnKNPVaHwiUb2WcFd",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01H7Lgyw99rEDZDuKb7BEYBz",
+          "name": "Bash",
+          "input": {
+            "command": "node test.js",
+            "description": "Re-run the test"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 354,
+        "cache_read_input_tokens": 20126,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 354
+        },
+        "output_tokens": 16,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:32.905Z",
+    "wire_tool_inputs": {
+      "toolu_01H7Lgyw99rEDZDuKb7BEYBz": {
+        "command": "cd /private/tmp/flow-fixture && node test.js",
+        "description": "Re-run the test"
+      }
+    },
+    "wire_ingest_context": {
+      "toolu_01H7Lgyw99rEDZDuKb7BEYBz": {
+        "cwd": "/private/tmp/flow-fixture"
+      }
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01H7Lgyw99rEDZDuKb7BEYBz",
+          "type": "tool_result",
+          "content": "ok",
+          "is_error": false
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:32.971Z",
+    "tool_use_result": {
+      "stdout": "ok",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false,
+      "noOutputExpected": false
+    },
+    "tool_result_meta": [
+      {
+        "id": "toolu_01H7Lgyw99rEDZDuKb7BEYBz",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "user_temporary"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSV5tZ399sUer1nHCR2",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_0198r3E3HxbLhrGSjua9m7mQ",
+          "name": "mcp__flow__notify",
+          "input": {
+            "text": "Fixed add() in math.js (it subtracted instead of adding); node test.js now passes."
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 435,
+        "cache_read_input_tokens": 20480,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 435
+        },
+        "output_tokens": 24,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:37.062Z",
+    "wire_tool_inputs": {
+      "toolu_0198r3E3HxbLhrGSjua9m7mQ": {
+        "text": "Fixed add() in math.js (it subtracted instead of adding); node test.js now passes."
+      }
+    },
+    "tool_use_meta": [
+      {
+        "id": "toolu_0198r3E3HxbLhrGSjua9m7mQ",
+        "display_name": "Notify",
+        "server_display_name": "flow",
+        "tool_name": "notify"
+      }
+    ]
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_0198r3E3HxbLhrGSjua9m7mQ",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "Shown to the user."
+            }
+          ]
+        }
+      ]
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:37.074Z",
+    "tool_use_result": [
+      {
+        "type": "text",
+        "text": "Shown to the user."
+      }
+    ],
+    "tool_result_meta": [
+      {
+        "id": "toolu_0198r3E3HxbLhrGSjua9m7mQ",
+        "permission_decision": {
+          "decision": "accept",
+          "source": "user_temporary"
+        }
+      }
+    ]
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011CgNSVQff3XxJpPW71jXJc",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "The test passes now. In `math.js`, `add` returned `a - b` instead of `a + b`, so `add(2, 3)` gave -1 instead of 5. I made that one-character change, and `node test.js` now prints `ok`.\n\nMy first try at running the test failed with an odd \"Not that one, try again.\" message. Running `node test.js` again on its own worked. I've sent the one-line summary through the flow notify tool."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 148,
+        "cache_read_input_tokens": 20915,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 148
+        },
+        "output_tokens": 137,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    },
+    "parent_tool_use_id": null,
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "timestamp": "2026-10-25T05:56:40.164Z"
+  },
+  {
+    "duration_api_ms": 24062,
+    "stop_reason": "end_turn",
+    "session_id": "7bbb6985-e6a6-476b-bd80-be9f43d43972",
+    "total_cost_usd": 0.20948600000000003,
+    "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 21063,
+      "cache_read_input_tokens": 97328,
+      "output_tokens": 1067,
+      "output_tokens_details": {
+        "thinking_tokens": 36
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 21063,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 137,
+          "cache_read_input_tokens": 20915,
+          "cache_creation_input_tokens": 148,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 148
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "inputTokens": 1209,
+        "outputTokens": 15,
+        "cacheReadInputTokens": 0,
+        "cacheCreationInputTokens": 0,
+        "webSearchRequests": 0,
+        "costUSD": 0.0001284,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 0,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      },
+      "claude-opus-5-5": {
+        "inputTokens": 12,
+        "outputTokens": 1067,
+        "cacheReadInputTokens": 97328,
+        "cacheCreationInputTokens": 21063,
+        "webSearchRequests": 0,
+        "costUSD": 0.20935760000000003,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 36,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": [
+      {
+        "tool_name": "Bash",
+        "tool_use_id": "toolu_01KbRqHwLBkERje8W8Lvy3MJ",
+        "tool_input": {
+          "command": "node test.js; cat math.js test.js",
+          "description": "Run test and show source files"
+        }
+      }
+    ],
+    "terminal_reason": "completed",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "subagent_stats": {
+      "spawned": 0,
+      "requested": {
+        "background": 0,
+        "foreground": 0,
+        "unset": 0
+      },
+      "started_in_background": 0,
+      "max_depth": 0,
+      "spawned_by_subagents": 0,
+      "completed": 0,
+      "failed": 0,
+      "killed": {
+        "parent": 0,
+        "user": 0,
+        "system": 0
+      },
+      "refused": {
+        "depth_limit": 0,
+        "concurrency_limit": 0,
+        "budget": 0
+      },
+      "by_type": {}
+    },
+    "safety_stops": 0,
+    "is_error": false,
+    "num_turns": 9,
+    "subtype": "success",
+    "api_error_status": null,
+    "result": "The test passes now. In `math.js`, `add` returned `a - b` instead of `a + b`, so `add(2, 3)` gave -1 instead of 5. I made that one-character change, and `node test.js` now prints `ok`.\n\nMy first try at running the test failed with an odd \"Not that one, try again.\" message. Running `node test.js` again on its own worked. I've sent the one-line summary through the flow notify tool.",
+    "ttft_ms": 4061,
+    "type": "result",
+    "duration_ms": 23620,
+    "ttft_stream_ms": 2741,
+    "time_to_request_ms": 24,
+    "first_content_frame_ms": 2741,
+    "queued_turn_count": 0,
+    "result_index": 0,
+    "model_usage_since_last_result": {
+      "claude-haiku-5-5": {
+        "inputTokens": 1209,
+        "outputTokens": 15,
+        "cacheReadInputTokens": 0,
+        "cacheCreationInputTokens": 0,
+        "webSearchRequests": 0,
+        "costUSD": 0.0001284,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 0,
+        "canonicalModel": "claude-haiku-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      },
+      "claude-opus-5-5": {
+        "inputTokens": 12,
+        "outputTokens": 1067,
+        "cacheReadInputTokens": 97328,
+        "cacheCreationInputTokens": 21063,
+        "webSearchRequests": 0,
+        "costUSD": 0.20935760000000003,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 36,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    }
+  }
+]

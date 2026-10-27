@@ -9,7 +9,24 @@ import type { AuthService } from "../services/auth";
  * token can be produced — callers should let that propagate so the renderer
  * sees an error instead of caching empty data as success.
  */
-export function createFetchWithAuthRetry(authService: AuthService) {
+export type ApiFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Picks the fetch for one call. `pooled` (Electron's net.fetch) keeps the
+ * connection to the API open between calls; Node's fetch in the main
+ * process reconnected every time (~0.5s of TCP and TLS per call). Bodies
+ * other than plain strings (streams, forms) stay on Node's fetch, which
+ * every existing caller was written against.
+ */
+export function chooseApiFetch(pooled: ApiFetch | null, init?: RequestInit): ApiFetch {
+  const plainBody = init?.body === undefined || init?.body === null || typeof init.body === "string";
+  return pooled && plainBody ? pooled : (input, options) => fetch(input, options);
+}
+
+export function createFetchWithAuthRetry(
+  authService: AuthService,
+  pooledFetch: ApiFetch | null = null
+) {
   return async (input: string, init?: RequestInit): Promise<Response> => {
     const execute = async (forceRefresh: boolean): Promise<Response> => {
       const token = await authService.getFreshAccessToken(
@@ -22,7 +39,7 @@ export function createFetchWithAuthRetry(authService: AuthService) {
       const headers = new Headers(init?.headers);
       headers.set("Authorization", `Bearer ${token}`);
 
-      return fetch(input, {
+      return chooseApiFetch(pooledFetch, init)(input, {
         ...init,
         headers,
       });
