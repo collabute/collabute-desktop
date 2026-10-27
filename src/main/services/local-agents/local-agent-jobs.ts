@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { JobSessions } from "./job-sessions";
 import type { LocalAgentsService, ManagedRun } from "./local-agents-service";
 import type { LocalProjects } from "./projects";
 import { autoDecision, friendlyRunError, type Autonomy } from "./run-policy";
@@ -44,6 +45,10 @@ export type MacAgentStart = {
   project?: string;
   /** "computer": the run also gets the user's Chrome and Mac apps through Flow. */
   mode?: "code" | "computer";
+  /** An earlier job this continues: same agent session, same folder. */
+  continues?: string;
+  /** The earlier job's task and result, for when its session is gone. */
+  previous?: { task: string; summary?: string };
 };
 
 /** One report, as POST /api/agent-jobs/:id/events takes it. */
@@ -88,6 +93,8 @@ export type LocalAgentJobsDeps = {
   mac?: FlowMacApps;
   /** Where computer-mode runs without a project work (notes, downloads). */
   scratchDir?(): string;
+  /** Each job's agent session and folder, so follow-ups can continue it. */
+  sessions?: Pick<JobSessions, "get" | "put">;
   /** Steps are batched this long; questions and the end go at once. */
   flushMs?: number;
   log?(line: string): void;
@@ -146,7 +153,27 @@ type JobState = {
   sending: Promise<void>;
   lastUsage: Extract<MacAgentReport, { type: "usage" }> | null;
   stopped: boolean;
+  mode: "code" | "computer";
+  /** The session this run continues, while it hasn't done anything yet. */
+  resuming: { sessionId: string; fallbackTask: string } | null;
+  /** The run took a step or asked something. */
+  progressed: boolean;
 };
+
+/** A fresh run's task when the earlier session can't be continued. */
+export function continuationTask(
+  task: string,
+  previous: { task: string; summary?: string }
+): string {
+  return [
+    "This continues earlier work in this folder. You don't have that conversation, so check the current state of the files and git before changing anything.",
+    `The earlier task: ${clip(previous.task, 4_000)}`,
+    previous.summary ? `How it ended: ${clip(previous.summary, 4_000)}` : null,
+    `Now: ${task}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 export class LocalAgentJobs {
   private readonly jobs = new Map<string, JobState>();
@@ -203,37 +230,114 @@ export class LocalAgentJobs {
       sending: Promise.resolve(),
       lastUsage: null,
       stopped: false,
+      mode: start.mode === "computer" ? "computer" : "code",
+      resuming: null,
+      progressed: false,
     };
     this.jobs.set(start.jobId, state);
     this.deps.onJobsChanged?.();
-    const label = LOCAL_AGENT_LABELS[start.agent];
 
-    const computer = start.mode === "computer";
+    // A follow-up continues the earlier job's session in its folder. When
+    // that session is gone (another Mac, another agent), it starts fresh
+    // there with what the earlier run did.
+    const earlier = start.continues
+      ? await this.deps.sessions?.get(start.continues).catch(() => null)
+      : null;
+    if (earlier) state.mode = earlier.mode;
+    const previous =
+      start.previous ??
+      (earlier ? { task: earlier.task, summary: earlier.summary } : undefined);
+    let task = start.task;
+    let resume: string | undefined;
+    if (earlier?.agent === start.agent && earlier.sessionId) {
+      resume = earlier.sessionId;
+    } else if (start.continues && previous) {
+      task = continuationTask(start.task, previous);
+    }
+
+    const computer = state.mode === "computer";
     const project = start.project
       ? await this.deps.projects.resolve(start.project).catch(() => null)
       : null;
     const scratch =
-      computer && !start.project ? this.deps.scratchDir?.() : undefined;
-    const cwd = project?.path ?? scratch;
+      computer && !start.project && !earlier
+        ? this.deps.scratchDir?.()
+        : undefined;
+    const cwd = project?.path ?? earlier?.cwd ?? scratch;
     if (!cwd) {
       this.end(state, {
         type: "done",
         status: "failed",
         error: start.project
           ? `The project "${start.project}" isn't on this Mac any more.`
-          : "Say which project this is for.",
+          : start.continues
+            ? "That earlier run isn't on this Mac. Say which project to work in."
+            : "Say which project this is for.",
       });
       return;
     }
+    // The earlier session lives in the earlier folder.
+    if (resume && earlier && cwd !== earlier.cwd) {
+      resume = undefined;
+      if (previous) task = continuationTask(start.task, previous);
+    }
+    if (resume && previous) {
+      state.resuming = {
+        sessionId: resume,
+        fallbackTask: continuationTask(start.task, previous),
+      };
+    }
 
     state.cwd = cwd;
+    void this.remember(state, {
+      task: start.task,
+      ...(project ? { project: project.name } : {}),
+      ...(resume ? { sessionId: resume } : {}),
+    });
     // Before the run starts: its first question must not land before this.
     this.queue(state, { type: "started", agent: start.agent }, true);
+    await this.launch(state, task, resume);
+  }
+
+  private remember(
+    state: JobState,
+    patch: {
+      task?: string;
+      project?: string;
+      sessionId?: string;
+      summary?: string;
+    }
+  ): Promise<void> {
+    if (!this.deps.sessions || !state.cwd) return Promise.resolve();
+    return this.deps.sessions
+      .put(state.start.jobId, {
+        agent: state.start.agent,
+        cwd: state.cwd,
+        mode: state.mode,
+        task: state.start.task,
+        ...patch,
+      })
+      .catch((error: Error) =>
+        this.log(
+          `job ${state.start.jobId}: couldn't save its session: ${error.message}`
+        )
+      );
+  }
+
+  private async launch(
+    state: JobState,
+    task: string,
+    resume: string | undefined
+  ): Promise<void> {
+    const { start } = state;
+    const label = LOCAL_AGENT_LABELS[start.agent];
+    const computer = state.mode === "computer";
     try {
       state.run = await this.deps.service.start(start.agent, {
         jobId: start.jobId,
-        task: start.task,
-        cwd,
+        task,
+        cwd: state.cwd,
+        ...(resume ? { resume } : {}),
         instructions: jobInstructions(
           start.title,
           computer ? "computer" : "code"
@@ -255,6 +359,7 @@ export class LocalAgentJobs {
         approve: (request, signal) => this.approve(state, request, signal),
       });
     } catch (error) {
+      if (resume && (await this.startFresh(state))) return;
       this.end(state, {
         type: "done",
         status: "failed",
@@ -266,9 +371,24 @@ export class LocalAgentJobs {
       return;
     }
     this.log(
-      `job ${start.jobId}: ${label} started in ${project?.name ?? "computer mode"}`
+      `job ${start.jobId}: ${label} ${resume ? "continued" : "started"} in ${state.cwd}`
     );
     void this.follow(state, state.run);
+  }
+
+  /**
+   * The earlier session couldn't be continued (deleted, or the agent can't
+   * resume): start over in the same folder with what the earlier run did.
+   */
+  private async startFresh(state: JobState): Promise<boolean> {
+    const resuming = state.resuming;
+    if (!resuming || state.progressed || state.stopped) return false;
+    state.resuming = null;
+    this.log(
+      `job ${state.start.jobId}: couldn't continue session ${resuming.sessionId}; starting fresh`
+    );
+    await this.launch(state, resuming.fallbackTask, undefined);
+    return true;
   }
 
   /** The user answered on the notch, by voice, or on another screen. */
@@ -403,6 +523,11 @@ export class LocalAgentJobs {
   private async follow(state: JobState, run: ManagedRun): Promise<void> {
     for await (const event of run.stream()) this.translate(state, event);
     const result = await run.done;
+    if (result.status === "failed" && (await this.startFresh(state))) return;
+    await this.remember(state, {
+      ...(result.sessionId ? { sessionId: result.sessionId } : {}),
+      ...(result.summary ? { summary: clip(result.summary, 4_000) } : {}),
+    });
     this.end(state, {
       type: "done",
       status: result.status,
@@ -419,6 +544,11 @@ export class LocalAgentJobs {
   }
 
   private translate(state: JobState, event: RunEvent): void {
+    if (event.type === "started" && event.sessionId) {
+      void this.remember(state, { sessionId: event.sessionId });
+    } else if (event.type === "step" || event.type === "approval") {
+      state.progressed = true;
+    }
     if (event.type === "step") {
       // Started steps move the notch line; failures are worth a line too.
       if (event.status === "completed") return;

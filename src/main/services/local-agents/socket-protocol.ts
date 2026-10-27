@@ -41,8 +41,17 @@ export function parseLocalAgentCommand(
       const task = str(value.task, 10_000);
       const project = str(value.project, 200);
       const computer = value.mode === "computer";
-      // Code runs need a project; computer-mode runs can do without.
-      if (!agent || !title || !task || (!project && !computer)) return null;
+      const continues = str(value.continues, 64);
+      const earlier =
+        value.previous && typeof value.previous === "object"
+          ? (value.previous as Record<string, unknown>)
+          : null;
+      const previousTask = earlier ? str(earlier.task, 10_000) : null;
+      const previousSummary = earlier ? str(earlier.summary, 20_000) : null;
+      // Code runs need a project, unless they continue an earlier run's
+      // folder; computer-mode runs can do without.
+      if (!agent || !title || !task) return null;
+      if (!project && !computer && !continues) return null;
       return {
         type: "start",
         jobId,
@@ -51,6 +60,15 @@ export function parseLocalAgentCommand(
         task,
         ...(project ? { project } : {}),
         ...(computer ? { mode: "computer" as const } : {}),
+        ...(continues ? { continues } : {}),
+        ...(previousTask
+          ? {
+              previous: {
+                task: previousTask,
+                ...(previousSummary ? { summary: previousSummary } : {}),
+              },
+            }
+          : {}),
       };
     }
     case LOCAL_AGENT_SOCKET_EVENTS.SERVER.STEER: {

@@ -55,6 +55,7 @@ import { AgentJobsService } from "./services/voice/agent-jobs-service";
 import { LocalAgentsService } from "./services/local-agents/local-agents-service";
 import { runL0Check } from "./services/local-agents/l0-check";
 import { createFlowBrowser } from "./services/local-agents/flow-browser";
+import { JobSessions } from "./services/local-agents/job-sessions";
 import { LocalAgentJobs } from "./services/local-agents/local-agent-jobs";
 import type { LocalAgentCommand } from "./services/local-agents/socket-protocol";
 import { LocalProjects } from "./services/local-agents/projects";
@@ -283,6 +284,9 @@ class CollabuteApp {
       fs.mkdirSync(dir, { recursive: true });
       return dir;
     },
+    sessions: new JobSessions(() =>
+      path.join(app.getPath("userData"), "local-agent-sessions.json")
+    ),
     log: (line) => console.log(`[LocalAgents] ${line}`),
     onJobsChanged: () => void this.reportLocalAgents(),
     isEnabled: (id) =>
@@ -4364,7 +4368,15 @@ class CollabuteApp {
             log,
           },
           agent,
-          (["steer_stop", "lost_start", "lost_check", "real"] as const).find(
+          (
+            [
+              "steer_stop",
+              "lost_start",
+              "lost_check",
+              "follow_up",
+              "real",
+            ] as const
+          ).find(
             (name) => name === process.env.COLLABUTE_LOCAL_AGENTS_L3_SCENARIO
           ) ?? "fix",
           30 * 60_000,

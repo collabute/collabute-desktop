@@ -424,7 +424,12 @@ export class GrokAgent implements LocalAgent {
           },
         });
         const httpMcp = init.agentCapabilities?.mcpCapabilities?.http === true;
-        const session = await agent.request(acp.methods.agent.session.new, {
+        if (
+          options.resume &&
+          !init.agentCapabilities?.sessionCapabilities?.resume
+        )
+          throw new Error("This Grok version can't continue a session");
+        const sessionParams: acp.NewSessionRequest = {
           cwd: options.cwd,
           mcpServers: httpMcp
             ? [
@@ -441,8 +446,20 @@ export class GrokAgent implements LocalAgent {
                 },
               ]
             : [],
-        });
-        sessionId = session.sessionId;
+        };
+        if (options.resume) {
+          await agent.request(acp.methods.agent.session.resume, {
+            sessionId: options.resume,
+            ...sessionParams,
+          });
+          sessionId = options.resume;
+        } else {
+          const session = await agent.request(
+            acp.methods.agent.session.new,
+            sessionParams
+          );
+          sessionId = session.sessionId;
+        }
         channel.push({ type: "started", sessionId });
         // ACP has no system-prompt field; Flow's instructions lead the first prompt.
         const first = [
