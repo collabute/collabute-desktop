@@ -1447,6 +1447,8 @@ export interface TaskChatMessage {
   role: "user" | "assistant";
   content: string;
   createdAt: string;
+  /** Files this reply made; their content loads on demand. */
+  artifacts?: HomeChatGeneratedArtifactDisplayPart[];
 }
 
 export interface SuggestionContext {

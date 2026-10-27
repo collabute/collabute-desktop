@@ -25,6 +25,7 @@ import {
   patchArtifactsByPendingId,
   runChatConfirmation,
 } from "@renderer/features/chat/lib/chat-confirmation";
+import { hydrateTaskChatMessages } from "../lib/task-chat-history";
 import { externalTaskKeys } from "./use-external-task-queries";
 
 interface UseTaskChatOptions {
@@ -362,22 +363,7 @@ export function useTaskChat({
       .getMessages(taskId)
       .then((persisted) => {
         if (cancelled || persisted.length === 0) return;
-        const hydrated: ChatMessage[] = persisted.map((m, i) => ({
-          id: `persisted-${i}-${m.createdAt}`,
-          role: m.role,
-          content: m.content,
-          timestamp: new Date(m.createdAt).getTime(),
-          assistantParts:
-            m.role === "assistant"
-              ? [
-                  {
-                    id: `part-text-persisted-${i}`,
-                    type: "text_chunk" as const,
-                    text: m.content,
-                  },
-                ]
-              : undefined,
-        }));
+        const hydrated = hydrateTaskChatMessages(persisted);
         setMessages(hydrated);
       })
       .catch((err) => {
