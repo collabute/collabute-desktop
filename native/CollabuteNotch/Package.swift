@@ -8,8 +8,11 @@ let package = Package(
         .executable(name: "collabute-notch", targets: ["CollabuteNotch"])
     ],
     targets: [
+        // Voice Glow (MIT, libraries.dev), vendored: see Sources/VoiceGlowKit/README.md.
+        .target(name: "VoiceGlowKit", exclude: ["LICENSE", "README.md"]),
         .executableTarget(
             name: "CollabuteNotch",
+            dependencies: ["VoiceGlowKit"],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),

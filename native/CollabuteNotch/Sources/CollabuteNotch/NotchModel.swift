@@ -37,7 +37,18 @@ final class LevelMeter: ObservableObject {
     /// The latest level, 0–1.
     var current: CGFloat { levels.last ?? 0 }
 
+    /// The latest level as sent, without the floor and gain the bars use;
+    /// 0 once updates stop, so the glow settles. Read every frame by the
+    /// glow without redrawing the notch.
+    var live: CGFloat {
+        Date().timeIntervalSince(liveAt) < 0.25 ? liveValue : 0
+    }
+    private var liveValue: CGFloat = 0
+    private var liveAt = Date.distantPast
+
     func push(_ value: CGFloat) {
+        liveValue = value
+        liveAt = Date()
         var next = levels
         next.removeFirst()
         // Quiet rooms still show a little life; loud speech doesn't clip.
@@ -47,6 +58,7 @@ final class LevelMeter: ObservableObject {
 
     func reset() {
         levels = Array(repeating: 0.08, count: Self.count)
+        liveValue = 0
     }
 }
 

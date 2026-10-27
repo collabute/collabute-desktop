@@ -65,17 +65,26 @@ struct NotchRootView: View {
         let shape = NotchShape(bottomRadius: l.bottomRadius, topFlare: NotchLayout.topFlare)
         NotchContent(model: model, layout: l)
             .frame(width: l.width - 2 * NotchLayout.topFlare, alignment: .top)
-            .frame(minHeight: model.geometry.height, alignment: .top)
+            .frame(minHeight: model.geometry.height + strip(l), alignment: .top)
             .padding(.horizontal, NotchLayout.topFlare)
             .background(
-                shape
-                    .fill(Color.black)
-                    .overlay(
-                        // Without a hardware notch the shape sits on app content; a
-                        // hairline keeps its edge readable on dark windows.
-                        shape.stroke(Color.white.opacity(model.geometry.isHardware ? 0 : 0.14), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(l.hasBody ? 0.35 : 0), radius: 14, y: 6)
+                // Voice Glow rises from the bottom edge, under the text.
+                NotchGlow(
+                    mode: GlowMode.for(model.state.kind),
+                    meter: model.meter,
+                    cornerRadius: l.bottomRadius,
+                    compact: !l.hasBody
+                ) {
+                    shape
+                        .fill(Color.black)
+                        .overlay(
+                            // Without a hardware notch the shape sits on app content; a
+                            // hairline keeps its edge readable on dark windows.
+                            shape.stroke(Color.white.opacity(model.geometry.isHardware ? 0 : 0.14), lineWidth: 1)
+                        )
+                }
+                .clipShape(shape)
+                .shadow(color: .black.opacity(l.hasBody ? 0.35 : 0), radius: 14, y: 6)
             )
             .clipShape(shape)
             .background(
@@ -96,6 +105,13 @@ struct NotchRootView: View {
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(accessibilityText)
+    }
+
+    /// A hardware notch hides whatever is level with the camera, so the
+    /// dictation pill reaches a little below it for the glow.
+    private func strip(_ l: NotchLayout) -> CGFloat {
+        let dictating = model.state.kind == .dictating || model.state.kind == .finishing
+        return dictating && !l.hasBody && model.geometry.isHardware ? NotchGlow<EmptyView>.dictationStrip : 0
     }
 
     private var accessibilityText: String {
@@ -134,7 +150,13 @@ enum Notch {
     static let green = Color(red: 0.3, green: 0.85, blue: 0.5)
     /// Gap between the top row and the first line below it.
     static let bodyTop: CGFloat = 4
-    static let bodyBottom: CGFloat = 16
+    /// Room under the text for the glow to rise into.
+    static var bodyBottom: CGFloat { hasGlow ? 26 : 16 }
+    /// Voice Glow needs SwiftUI shaders (macOS 14); 13 keeps the bars.
+    static var hasGlow: Bool {
+        if #available(macOS 14.0, *) { return true }
+        return false
+    }
 }
 
 /// What fills the area below the top row. Each kind swaps in with a blur
@@ -208,9 +230,17 @@ struct NotchContent: View {
                 ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11)
             }
         case .dictating:
-            Waveform(meter: model.meter, style: .plain).frame(width: 32, height: 13)
+            if Notch.hasGlow {
+                MicDot()
+            } else {
+                Waveform(meter: model.meter, style: .plain).frame(width: 32, height: 13)
+            }
         case .finishing:
-            Waveform(meter: model.meter, style: .plain).frame(width: 32, height: 13).opacity(0.3)
+            if Notch.hasGlow {
+                MicDot().opacity(0.35)
+            } else {
+                Waveform(meter: model.meter, style: .plain).frame(width: 32, height: 13).opacity(0.3)
+            }
         case .agentListening:
             Orb(mode: .listening, meter: model.meter).frame(width: 16, height: 16)
         case .working:
@@ -359,7 +389,8 @@ struct WorkingBody: View {
             }
             .animation(NotchMotion.content, value: done)
             .animation(NotchMotion.content, value: current)
-            SweepBar().frame(height: 2)
+            // The glow's sweeping beam shows progress where it can.
+            if !Notch.hasGlow { SweepBar().frame(height: 2) }
         }
     }
 }
@@ -653,6 +684,16 @@ struct ActionRow: View {
 
     private var ordered: [NotchAction] {
         actions.filter { $0.style != .primary } + actions.filter { $0.style == .primary }
+    }
+}
+
+/// A small mic while dictating; the glow below shows the voice.
+struct MicDot: View {
+    var body: some View {
+        Image(systemName: "mic.fill")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.85))
+            .frame(width: 16, height: 16)
     }
 }
 
