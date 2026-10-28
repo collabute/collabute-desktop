@@ -43,6 +43,10 @@ export interface AgentPage {
   navigate(url: string, timeoutMs: number): Promise<void>;
   markFilled(refs: string[]): Promise<void>;
   signInProbe(): Promise<SignInSignals>;
+  /** Starts noting when the page last changed; call before an action. */
+  trackActivity(): Promise<void>;
+  /** Ms since the page last changed (0 when unknown, e.g. after a navigation). */
+  quietFor(): Promise<number>;
   dispose(): void;
 }
 
@@ -139,7 +143,23 @@ export class CdpAgentPage implements AgentPage {
   }
 
   private async run<T>(op: PageOp, arg?: unknown): Promise<T> {
-    const expression = pageScriptExpression(op, arg);
+    return this.evaluate<T>(pageScriptExpression(op, arg));
+  }
+
+  async trackActivity(): Promise<void> {
+    await this.evaluate(
+      `(() => { const s = globalThis.__flowActivity; if (s) { s.last = Date.now(); return; } const state = { last: Date.now() }; new MutationObserver(() => { state.last = Date.now(); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true }); globalThis.__flowActivity = state; })()`
+    ).catch(() => undefined);
+  }
+
+  async quietFor(): Promise<number> {
+    const value = await this.evaluate<number>(
+      `(() => { const s = globalThis.__flowActivity; return s ? Date.now() - s.last : 0; })()`
+    ).catch(() => 0);
+    return typeof value === "number" ? value : 0;
+  }
+
+  private async evaluate<T>(expression: string): Promise<T> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         const contextId = await this.isolatedContext();

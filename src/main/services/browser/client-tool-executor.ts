@@ -26,6 +26,11 @@ export interface ExecuteContext {
 }
 
 const REVEAL_WAIT_MS = 3_000;
+/** After a click that doesn't navigate: see settleAfterClick. */
+const SETTLE_POLL_MS = 80;
+const SETTLE_MIN_MS = 120;
+const SETTLE_QUIET_MS = 300;
+const SETTLE_MAX_MS = 2_000;
 const TIMEOUT_SAFETY_MS = 2_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_READ_CHARS = 20_000;
@@ -65,6 +70,19 @@ interface Takeover {
 interface PendingReview {
   request: FillReviewRequest;
   resolve: (response: FillReviewResponse | null) => void;
+}
+
+/** The page's elements as browserSnapshot reports them. */
+async function pageSnapshot(page: AgentPage) {
+  const raw = await page.snapshot();
+  const formatted = formatSnapshot(raw);
+  return {
+    url: raw.url,
+    title: raw.title,
+    snapshot: formatted.text,
+    elementCount: formatted.elementCount,
+    truncated: formatted.truncated,
+  };
 }
 
 const stringArg = (args: Record<string, unknown>, key: string): string | undefined => {
@@ -312,17 +330,7 @@ export class ClientToolExecutor {
         return this.waitForUser(args, conversationId, signal, deadline);
       case "browserSnapshot": {
         const { id, page } = this.resolveTab(args, "Reading the page");
-        const raw = await page.snapshot();
-        const formatted = formatSnapshot(raw);
-        return {
-          tabId: id,
-          url: raw.url,
-          title: raw.title,
-          snapshot: formatted.text,
-          elementCount: formatted.elementCount,
-          truncated: formatted.truncated,
-          signInRequired: await signInRequired(page),
-        };
+        return { tabId: id, ...(await pageSnapshot(page)), signInRequired: await signInRequired(page) };
       }
       case "browserRead": {
         const { id, page } = this.resolveTab(args, "Reading the page");
@@ -398,7 +406,10 @@ export class ClientToolExecutor {
       this.service.markAgentDriving(tabId, 2_000);
     }
     this.throwIfBlockedNavigation(tabId);
-    return { tabId, url: page.url(), title: page.title(), signInRequired: await signInRequired(page) };
+    // The page comes with the result, so the agent needn't ask for it next.
+    const signIn = await signInRequired(page);
+    const snapshot = signIn ? null : await pageSnapshot(page).catch(() => null);
+    return { tabId, url: page.url(), title: page.title(), signInRequired: signIn, ...(snapshot ?? {}) };
   }
 
   // ── waiting on the user ────────────────────────────────────────────────
@@ -533,6 +544,7 @@ export class ClientToolExecutor {
     const { id, page } = this.resolveTab(args, "Clicking");
     const before = page.url();
     let label = ref;
+    let navigates = false;
     // Policy runs on the element as described by the same page evaluation
     // that returns the click point.
     const guard = (element: DescribedElement) => {
@@ -548,6 +560,7 @@ export class ClientToolExecutor {
         );
       }
       const isLink = element.kind === "link" && isNavigationHref(element.href, before);
+      navigates = isLink;
       if (isLink && element.href) assertPublicUrl(new URL(element.href, before).toString(), before);
       if (!isLink && !this.service.isWriteAllowed(conversationId, originOf(before))) {
         throw new ClientToolError(
@@ -560,13 +573,35 @@ export class ClientToolExecutor {
     this.service.takeBlockedAgentNavigation(id);
     this.service.markAgentDriving(id, 30_000);
     try {
+      await page.trackActivity();
       await page.click(ref, guard);
-      await this.service.waitForSettle(id, 1_500, Math.max(0, Math.min(15_000, deadline - Date.now() - 1_000)));
+      const loadMs = Math.max(0, Math.min(15_000, deadline - Date.now() - 1_000));
+      // A link to another page waits for it to start loading; anything else
+      // (a chat opening in an app) only until the page stops changing.
+      if (navigates) await this.service.waitForSettle(id, 1_500, loadMs);
+      else await this.settleAfterClick(id, page, loadMs);
     } finally {
       this.service.markAgentDriving(id, 2_000);
     }
     this.throwIfBlockedNavigation(id);
-    return { tabId: id, url: page.url(), title: page.title(), navigated: page.url() !== before };
+    // The page as it is now comes with the result.
+    const snapshot = await pageSnapshot(page).catch(() => null);
+    return { tabId: id, url: page.url(), title: page.title(), navigated: page.url() !== before, ...(snapshot ?? {}) };
+  }
+
+  /** After a click in an app: done once the page hasn't changed for 300ms (2s at most). */
+  private async settleAfterClick(id: string, page: AgentPage, loadMs: number): Promise<void> {
+    const started = Date.now();
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
+      const elapsed = Date.now() - started;
+      if (this.service.isTabLoading(id)) {
+        await this.service.waitForSettle(id, 0, Math.max(0, loadMs - elapsed));
+        return;
+      }
+      if (elapsed >= SETTLE_MAX_MS) return;
+      if (elapsed >= SETTLE_MIN_MS && (await page.quietFor()) >= SETTLE_QUIET_MS) return;
+    }
   }
 
   private throwIfBlockedNavigation(tabId: string): void {
