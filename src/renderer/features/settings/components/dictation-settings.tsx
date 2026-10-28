@@ -8,11 +8,13 @@ import {
   type DictationHistoryEntry,
 } from "@shared/dictation-history";
 import type { DictationAllowance } from "@shared/dictation-allowance";
-import type { FnKeyUsage } from "@shared/dictation-fn-key";
+import {
+  systemDictationClash,
+  type SystemDictationKey,
+} from "@shared/system-dictation-key";
 import {
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
-  isHoldToTalkShortcut,
   isModifierKey,
   modifierFromKey,
   shortcutFromCapture,
@@ -20,11 +22,6 @@ import {
 } from "@shared/dictation-shortcut";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
-import { VoiceRepliesSetting } from "./voice-replies-setting";
-import { VoiceLanguageSetting } from "./voice-language-setting";
-import { CloudBrowserSetting } from "./cloud-browser-setting";
-import { FlowChromeSetting } from "./flow-chrome-setting";
-import { LocalAgentsSettings } from "./local-agents-settings";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 /**
@@ -64,7 +61,7 @@ export function DictationSettings() {
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [allowance, setAllowance] = useState<DictationAllowance | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [fnUsage, setFnUsage] = useState<FnKeyUsage>("nothing");
+  const [systemKey, setSystemKey] = useState<SystemDictationKey>("unknown");
   const copiedTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -101,8 +98,8 @@ export function DictationSettings() {
     if (!isMac) return;
     let active = true;
     const read = () => {
-      void window.collabute.dictation.getFnKeyUsage().then((usage) => {
-        if (active) setFnUsage(usage);
+      void window.collabute.dictation.getSystemDictationKey().then((key) => {
+        if (active) setSystemKey(key);
       });
     };
     read();
@@ -197,17 +194,15 @@ export function DictationSettings() {
   }
 
   const keys = dictationShortcutParts(shortcut);
-  const holdToTalk = isHoldToTalkShortcut(shortcut);
-  // Other modifier shortcuts are a double-tap, so show the key twice.
-  const shownKeys =
-    shortcut.kind === "modifier" && !holdToTalk ? [...keys, ...keys] : keys;
+  // Modifier shortcuts are a double-tap, so show the key twice.
+  const shownKeys = shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
   const detail = capturing
     ? t("Press a shortcut. Escape cancels.")
-    : holdToTalk
-      ? t("Hold to talk. Let go to finish.")
-      : shortcut.kind === "modifier"
-        ? t("Double-tap to start talking. Tap once to finish.")
-        : t("Press to start talking. Press again to finish.");
+    : shortcut.kind === "modifier"
+      ? t("Double-tap to start talking. Tap once to finish.")
+      : t("Press to start talking. Press again to finish.");
+  const clash = systemDictationClash(systemKey, shortcut);
+  const clashKeys = clash === "dictation" ? shownKeys.join(" ") : "⌘ ⌘";
 
   return (
     <div className="space-y-10">
@@ -259,20 +254,6 @@ export function DictationSettings() {
               >
                 {capturing ? t("Cancel") : t("Change")}
               </Button>
-              {!holdToTalk ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full"
-                  disabled={saving || capturing}
-                  onClick={() => {
-                    void save({ kind: "modifier", modifier: "fn" });
-                  }}
-                >
-                  {t("Hold fn")}
-                </Button>
-              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -294,39 +275,21 @@ export function DictationSettings() {
             </p>
           ) : null}
         </SettingsRow>
-        <SettingsRow
-          title={t("Talk to Flow")}
-          description={
-            shortcut.kind === "modifier" && shortcut.modifier === "command"
-              ? t(
-                  "Off while dictation uses ⌘. Switch dictation to Hold fn to use a ⌘ double-tap for the agent."
-                )
-              : t(
-                  "Double-tap ⌘ and say what you need. Flow does it and answers out loud."
-                )
-          }
-          control={
-            <div dir="ltr" className="flex gap-1.5" aria-hidden="true">
-              {["⌘", "⌘"].map((key, index) => (
-                <kbd
-                  key={`agent-${index}`}
-                  className="grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-small text-foreground"
-                >
-                  {key}
-                </kbd>
-              ))}
-            </div>
-          }
-        />
-        <VoiceRepliesSetting />
-        <VoiceLanguageSetting />
-        <FlowChromeSetting />
-        <CloudBrowserSetting />
-        {holdToTalk && fnUsage !== "nothing" ? (
+        {shortcut.kind === "modifier" && shortcut.modifier === "command" ? (
           <SettingsRow
-            title={t("Stop fn from opening other things")}
+            title={t("Talk to Flow is off")}
             description={t(
-              "macOS also acts when you let go of fn. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”."
+              "Flow uses a ⌘ double-tap too. Reset dictation to get it back."
+            )}
+          />
+        ) : null}
+        {clash ? (
+          <SettingsRow
+            title={t("macOS Dictation also starts on {keys}", {
+              keys: clashKeys,
+            })}
+            description={t(
+              "Both would start at once. In Keyboard settings, change the Dictation shortcut or turn Dictation off."
             )}
             control={
               <Button
@@ -345,8 +308,6 @@ export function DictationSettings() {
         ) : null}
       </SettingsSection>
 
-      <LocalAgentsSettings />
-
       <SettingsSection label={t("Recent")}>
         {history.length === 0 ? (
           <SettingsRow
@@ -356,7 +317,7 @@ export function DictationSettings() {
             )}
           />
         ) : (
-          history.map((entry) => (
+          history.slice(0, 5).map((entry) => (
             <SettingsRow
               key={entry.id}
               title={

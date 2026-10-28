@@ -266,11 +266,9 @@ struct NotchContent: View {
             } else if model.runningJobs > 0 {
                 Text("\(model.runningJobs)").font(.system(size: 10, weight: .medium)).foregroundStyle(Notch.dim)
             }
-        case .dictating:
-            Text("fn").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(Notch.dim)
         case .finishing:
             Spinner().frame(width: 11, height: 11)
-        case .agentListening, .notice:
+        case .dictating, .agentListening, .notice:
             EmptyView()
         case .speaking, .working:
             if s.canStop { StopButton() }

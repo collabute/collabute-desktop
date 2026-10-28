@@ -7,8 +7,15 @@ import type {
   LocalAgentsSettings,
   LocalAgentsState,
 } from "../local-agents";
-import type { FnKeyUsage } from "../dictation-fn-key";
-import type { DictationHudUpdate } from "./notch";
+import type { SystemDictationKey } from "../system-dictation-key";
+import type { DictationStats } from "../dictation-stats";
+import type { DictationReplacement } from "../dictation-dictionary";
+import type {
+  DictationHudUpdate,
+  FlowStartResult,
+  FlowVoiceState,
+} from "./notch";
+import type { AgentJob, AgentJobAction } from "../agent-jobs";
 import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
 import type { FlowChromeConnectResult, FlowChromeStatus } from "../flow-chrome";
 import type {
@@ -340,7 +347,9 @@ export interface CollabuteAPI {
 
   dictation: {
     ready: () => Promise<void>;
-    commit: (text: string) => Promise<{ success: boolean; action: "paste" | "memory" }>;
+    commit: (
+      text: string
+    ) => Promise<{ success: boolean; action: "paste" | "memory" }>;
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
@@ -365,8 +374,17 @@ export interface CollabuteAPI {
     onHistory: (
       callback: (entries: DictationHistoryEntry[]) => void
     ) => UnsubscribeFn;
+    /** Empties the history; word counts and time saved are kept. */
+    clearHistory: () => Promise<{ success: boolean }>;
+    getStats: () => Promise<DictationStats>;
+    onStats: (callback: (stats: DictationStats) => void) => UnsubscribeFn;
+    getDictionary: () => Promise<DictationReplacement[]>;
+    /** Replaces the whole list; `entries` is what is stored after cleanup. */
+    setDictionary: (
+      entries: DictationReplacement[]
+    ) => Promise<{ success: boolean; entries: DictationReplacement[] }>;
     getAllowance: () => Promise<DictationAllowance | null>;
-    getFnKeyUsage: () => Promise<FnKeyUsage>;
+    getSystemDictationKey: () => Promise<SystemDictationKey>;
     openKeyboardSettings: () => Promise<{ success: boolean }>;
     onAllowance: (
       callback: (allowance: DictationAllowance) => void
@@ -712,14 +730,34 @@ export interface CollabuteAPI {
   localAgents: {
     getState: (refresh?: boolean) => Promise<LocalAgentsState>;
     update: (
-      patch: Partial<Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">>
+      patch: Partial<
+        Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">
+      >
     ) => Promise<LocalAgentsState>;
-    signIn: (id: LocalAgentKind) => Promise<{ success: boolean; error?: string }>;
+    signIn: (
+      id: LocalAgentKind
+    ) => Promise<{ success: boolean; error?: string }>;
     install: (id: LocalAgentKind) => Promise<void>;
     addProject: () => Promise<LocalAgentsState>;
     removeProject: (path: string) => Promise<LocalAgentsState>;
     findProjects: () => Promise<LocalAgentsState>;
     onChange: (callback: (state: LocalAgentsState) => void) => UnsubscribeFn;
+  };
+  /** Flow's background jobs: Activity and Flow home. */
+  agentJobs: {
+    list: () => Promise<AgentJob[]>;
+    act: (
+      action: AgentJobAction,
+      jobId: string
+    ) => Promise<{ success: boolean }>;
+    onChange: (callback: (jobs: AgentJob[]) => void) => UnsubscribeFn;
+  };
+  /** Flow's live state (the notch's, for the main window) and Talk to Flow. */
+  voice: {
+    getState: () => Promise<FlowVoiceState>;
+    onState: (callback: (state: FlowVoiceState) => void) => UnsubscribeFn;
+    startFlow: () => Promise<FlowStartResult>;
+    stopFlow: () => Promise<{ success: boolean }>;
   };
   cloudBrowser: {
     getStatus: () => Promise<CloudBrowserStatus>;
@@ -905,7 +943,10 @@ export interface CollabuteAPI {
     list: () => Promise<SchedulesListResponse>;
     get: (scheduleId: string) => Promise<Schedule>;
     create: (input: CreateScheduleInput) => Promise<Schedule>;
-    update: (scheduleId: string, input: UpdateScheduleInput) => Promise<Schedule>;
+    update: (
+      scheduleId: string,
+      input: UpdateScheduleInput
+    ) => Promise<Schedule>;
     delete: (scheduleId: string) => Promise<void>;
     listRuns: (scheduleId: string) => Promise<ScheduleRunsListResponse>;
     runNow: (scheduleId: string) => Promise<ScheduleRunNowResponse>;
@@ -1047,7 +1088,9 @@ export interface CollabuteAPI {
 
   implementations: {
     list: (taskId: string) => Promise<ImplementationListResult>;
-    create: (input: CreateImplementationInput) => Promise<ImplementationProposal>;
+    create: (
+      input: CreateImplementationInput
+    ) => Promise<ImplementationProposal>;
     approve: (proposalId: string) => Promise<{ id: string; status: string }>;
     rejectProposal: (
       proposalId: string
@@ -1068,12 +1111,16 @@ export interface CollabuteAPI {
   };
 
   codingAgents: {
-    getStatus: (provider: CodingAgentProvider) => Promise<CodingAgentConnectionStatus>;
+    getStatus: (
+      provider: CodingAgentProvider
+    ) => Promise<CodingAgentConnectionStatus>;
     connect: (
       provider: CodingAgentProvider,
       input: CodingAgentConnectInput
     ) => Promise<CodingAgentConnectionStatus>;
-    disconnect: (provider: CodingAgentProvider) => Promise<{ success: boolean }>;
+    disconnect: (
+      provider: CodingAgentProvider
+    ) => Promise<{ success: boolean }>;
   };
 
   granola: {

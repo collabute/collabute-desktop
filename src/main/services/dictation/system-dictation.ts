@@ -16,7 +16,6 @@ import path from "node:path";
 import {
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
-  isHoldToTalkShortcut,
   dictationShortcutsMatch,
   normalizeDictationShortcut,
   parseDictationShortcutUpdate,
@@ -26,8 +25,21 @@ import {
   rememberDictation,
   type DictationHistoryEntry,
 } from "../../../shared/dictation-history";
+import {
+  emptyDictationStats,
+  recordDictationStats,
+  type DictationStats,
+} from "../../../shared/dictation-stats";
+import {
+  applyDictationDictionary,
+  parseDictationDictionary,
+  type DictationReplacement,
+} from "../../../shared/dictation-dictionary";
 import type { DictationAllowance } from "../../../shared/dictation-allowance";
-import type { FnKeyUsage } from "../../../shared/dictation-fn-key";
+import {
+  parseSystemDictationHotkey,
+  type SystemDictationKey,
+} from "../../../shared/system-dictation-key";
 import type {
   DictationHudUpdate,
   NotchHudState,
@@ -62,7 +74,10 @@ import {
   spokenTail,
   type FlowLiveEvent,
 } from "../../../shared/flow-live";
-import { APP_LANGUAGE_INFO, type AppLanguage } from "../../../shared/i18n/languages";
+import {
+  APP_LANGUAGE_INFO,
+  type AppLanguage,
+} from "../../../shared/i18n/languages";
 import { SpeechQueue } from "../voice/speech-queue";
 import { AckVoice } from "../voice/ack-voice";
 import { ACK_LINES, ackTopic, allAckLines } from "../voice/ack-phrases";
@@ -78,10 +93,6 @@ import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
 import { requestMacAccessibility } from "../../lib/request-mac-accessibility";
 import { getMainIntlLocale, getMainLanguage, tMain } from "../../i18n";
 import { createDictationTapDetector } from "./command-double-tap";
-import {
-  createHoldToTalkDetector,
-  HOLD_TO_TALK_START_MS,
-} from "./hold-to-talk";
 import {
   DictationTapPermissionDenied,
   DictationTapUnavailable,
@@ -107,6 +118,12 @@ interface SystemDictationOptions {
   saveShortcut: (shortcut: DictationShortcut) => void;
   loadHistory: () => DictationHistoryEntry[];
   saveHistory: (entries: DictationHistoryEntry[]) => void;
+  /** Word counts that outlive the history; seeded from it on first load. */
+  loadStats: () => DictationStats;
+  saveStats: (stats: DictationStats) => void;
+  /** Spoken form → written form, applied before a transcript is pasted. */
+  loadDictionary: () => DictationReplacement[];
+  saveDictionary: (entries: DictationReplacement[]) => void;
   readAllowance: () => Promise<DictationAllowance | null>;
   recordTranscript: (transcript: string) => Promise<DictationAllowance | null>;
   requestPaywall: (reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE") => void;
@@ -157,8 +174,6 @@ export class SystemDictationController {
   private trustPoll: NodeJS.Timeout | null = null;
   private unsubscribeRecording: (() => void) | null = null;
   private readonly detector = createDictationTapDetector();
-  private readonly holdDetector = createHoldToTalkDetector();
-  private holdTimer: NodeJS.Timeout | null = null;
   /** This session draws in the native notch; the overlay window stays hidden. */
   private notchMode = false;
   private noticeTimer: NodeJS.Timeout | null = null;
@@ -206,6 +221,8 @@ export class SystemDictationController {
   private promptedThisLaunch = false;
   private shortcut: DictationShortcut = DEFAULT_DICTATION_SHORTCUT;
   private history: DictationHistoryEntry[] = [];
+  private stats: DictationStats = emptyDictationStats();
+  private dictionary: DictationReplacement[] = [];
   private comboAccelerator: string | null = null;
   private capturing = false;
   /** Last allowance the gateway returned; checked again on every dictation. */
@@ -227,6 +244,8 @@ export class SystemDictationController {
 
     this.shortcut = normalizeDictationShortcut(this.options.getShortcut());
     this.history = this.options.loadHistory();
+    this.stats = this.options.loadStats();
+    this.dictionary = this.options.loadDictionary();
     this.registerIpc();
     this.unsubscribeRecording = this.options.subscribeRecording((state) => {
       this.onRecordingState(state);
@@ -274,7 +293,6 @@ export class SystemDictationController {
     this.clearNoticeTimer();
     notchService.stop();
     this.clearTrustPoll();
-    this.clearHoldTimer();
     this.clearCombo();
     this.releaseTap();
     this.unsubscribeRecording?.();
@@ -301,9 +319,12 @@ export class SystemDictationController {
       this.onBargeIn();
     });
 
-    ipcMain.on(IPC_CHANNELS.VOICE_LIVE_EVENT, (_event, update: FlowLiveEvent) => {
-      if (update && typeof update.type === "string") this.onLiveEvent(update);
-    });
+    ipcMain.on(
+      IPC_CHANNELS.VOICE_LIVE_EVENT,
+      (_event, update: FlowLiveEvent) => {
+        if (update && typeof update.type === "string") this.onLiveEvent(update);
+      }
+    );
 
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.VOICE_LIVE_TOKEN, () =>
       mintFlowLiveToken()
@@ -347,7 +368,10 @@ export class SystemDictationController {
       async (_event, text: unknown) => {
         if (this.disposed) return { success: false, action: "paste" as const };
         this.session = "idle";
-        const transcript = typeof text === "string" ? text : "";
+        const transcript = applyDictationDictionary(
+          typeof text === "string" ? text : "",
+          this.dictionary
+        );
         this.remember(transcript);
         if (transcript.trim()) {
           void this.options.recordTranscript(transcript).then((allowance) => {
@@ -428,8 +452,47 @@ export class SystemDictationController {
     );
 
     ipcHandlerRegistry.registerHandler(
-      IPC_CHANNELS.DICTATION_GET_FN_USAGE,
-      () => readFnKeyUsage()
+      IPC_CHANNELS.DICTATION_CLEAR_HISTORY,
+      () => {
+        this.history = [];
+        try {
+          this.options.saveHistory(this.history);
+        } catch (error) {
+          console.warn("[Dictation] Could not clear history", error);
+          return { success: false };
+        }
+        return { success: true };
+      }
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_STATS,
+      () => this.stats
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_DICTIONARY,
+      () => this.dictionary
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_SET_DICTIONARY,
+      (_event, value: unknown) => {
+        const next = parseDictationDictionary(value);
+        try {
+          this.options.saveDictionary(next);
+        } catch (error) {
+          console.warn("[Dictation] Could not store dictionary", error);
+          return { success: false, entries: this.dictionary };
+        }
+        this.dictionary = next;
+        return { success: true, entries: next };
+      }
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_SYSTEM_KEY,
+      () => readSystemDictationKey()
     );
 
     ipcHandlerRegistry.registerHandler(
@@ -472,6 +535,12 @@ export class SystemDictationController {
     } catch (error) {
       console.warn("[Dictation] Could not store history", error);
     }
+    this.stats = recordDictationStats(this.stats, text, new Date());
+    try {
+      this.options.saveStats(this.stats);
+    } catch (error) {
+      console.warn("[Dictation] Could not store stats", error);
+    }
   }
 
   useShortcut(shortcut: DictationShortcut): void {
@@ -511,11 +580,7 @@ export class SystemDictationController {
           onReady: () => {
             this.clearTrustPoll();
             this.startAgentTap();
-            console.log(
-              isHoldToTalkShortcut(this.shortcut)
-                ? `[Dictation] Listening for ${modifier} held down`
-                : `[Dictation] Listening for a ${modifier} double-tap`
-            );
+            console.log(`[Dictation] Listening for a ${modifier} double-tap`);
           },
           onCommandFlag: (commandDown) => {
             this.onSample({ commandDown, otherKey: false });
@@ -568,10 +633,6 @@ export class SystemDictationController {
 
   private onSample(sample: { commandDown: boolean; otherKey: boolean }): void {
     if (this.disposed || this.capturing) return;
-    if (isHoldToTalkShortcut(this.shortcut)) {
-      this.onHoldSample(sample);
-      return;
-    }
     const listening = this.session === "open";
     const action = this.detector.push({ ...sample, at: Date.now() }, listening);
     if (action === "stop") {
@@ -579,34 +640,6 @@ export class SystemDictationController {
       return;
     }
     if (action === "start") this.begin();
-  }
-
-  private onHoldSample(sample: {
-    commandDown: boolean;
-    otherKey: boolean;
-  }): void {
-    const action = this.holdDetector.push({ ...sample, at: Date.now() });
-    if (action === "arm") {
-      this.clearHoldTimer();
-      this.holdTimer = setTimeout(() => {
-        this.holdTimer = null;
-        if (this.holdDetector.fire(Date.now())) this.begin();
-      }, HOLD_TO_TALK_START_MS);
-      return;
-    }
-    if (action === "disarm") {
-      this.clearHoldTimer();
-      return;
-    }
-    if (action !== "stop") return;
-    this.clearHoldTimer();
-    if (this.session === "open") this.publish({ type: "stop" });
-  }
-
-  private clearHoldTimer(): void {
-    if (!this.holdTimer) return;
-    clearTimeout(this.holdTimer);
-    this.holdTimer = null;
   }
 
   private toggle(): void {
@@ -720,8 +753,6 @@ export class SystemDictationController {
     this.clearCombo();
     this.releaseTap();
     this.releaseAgentTap();
-    this.clearHoldTimer();
-    this.holdDetector.reset();
     if (this.disposed) return true;
 
     if (this.shortcut.kind === "combo") {
@@ -880,7 +911,11 @@ export class SystemDictationController {
       return;
     }
     const jobDecision = this.pendingJobDecision;
-    if (jobDecision && answer && Date.now() - jobDecision.at < AGENT_CONVERSATION_MS) {
+    if (
+      jobDecision &&
+      answer &&
+      Date.now() - jobDecision.at < AGENT_CONVERSATION_MS
+    ) {
       this.answerJob(jobDecision.jobId, answer === "yes");
       return;
     }
@@ -1046,7 +1081,10 @@ export class SystemDictationController {
             name: target.name,
           }),
     });
-    this.say(chrome ? tMain("Opening Chrome.") : tMain("Opening your browser."), "none");
+    this.say(
+      chrome ? tMain("Opening Chrome.") : tMain("Opening your browser."),
+      "none"
+    );
     const result = await this.requestConnect(target.provider, target.name);
     this.connecting = false;
     if (this.disposed) return;
@@ -1180,7 +1218,8 @@ export class SystemDictationController {
       type: "live-start",
       instructions: flowLiveInstructions({
         appLanguage:
-          APP_LANGUAGE_INFO[this.options.voiceLanguage?.() ?? getMainLanguage()].englishName,
+          APP_LANGUAGE_INFO[this.options.voiceLanguage?.() ?? getMainLanguage()]
+            .englishName,
         now,
       }),
       voice: flowLiveVoice(),
@@ -1211,7 +1250,10 @@ export class SystemDictationController {
     if (event.type === "ended") {
       this.endLive();
       if (event.reason === "error") {
-        this.showNotchNotice(tMain("Couldn't reach Collabute. Try again."), "error");
+        this.showNotchNotice(
+          tMain("Couldn't reach Collabute. Try again."),
+          "error"
+        );
       }
       return;
     }
@@ -1227,7 +1269,9 @@ export class SystemDictationController {
     if (this.liveWorking) return;
     if (event.type === "listening") {
       const card = event.transcript ? null : this.decisionCard();
-      this.setAgentState(card ?? { kind: "agentListening", transcript: event.transcript });
+      this.setAgentState(
+        card ?? { kind: "agentListening", transcript: event.transcript }
+      );
       return;
     }
     if (event.type === "speaking") {
@@ -1242,17 +1286,25 @@ export class SystemDictationController {
 
   /** A tool the live model called; resolves the JSON it reads back. */
   private async runLiveTool(name: string, args: unknown): Promise<string> {
-    const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
-    if (!this.live) return flowLiveToolOutput({ error: "The conversation has ended." });
+    const input = (args && typeof args === "object" ? args : {}) as Record<
+      string,
+      unknown
+    >;
+    if (!this.live)
+      return flowLiveToolOutput({ error: "The conversation has ended." });
     const run = async (): Promise<string> => {
-      if (!this.live) return flowLiveToolOutput({ error: "The conversation has ended." });
+      if (!this.live)
+        return flowLiveToolOutput({ error: "The conversation has ended." });
       if (name === "ask_flow") {
         const request =
-          typeof input.request === "string" ? fixSpokenNames(input.request.trim()) : "";
+          typeof input.request === "string"
+            ? fixSpokenNames(input.request.trim())
+            : "";
         if (!request) return flowLiveToolOutput({ error: "No request given." });
         return this.liveAsk(request);
       }
-      if (name === "answer_flow") return this.liveAnswer(input.approve === true);
+      if (name === "answer_flow")
+        return this.liveAnswer(input.approve === true);
       return flowLiveToolOutput({ error: `Unknown tool ${name}` });
     };
     const result = this.liveQueue.then(run, run);
@@ -1263,7 +1315,8 @@ export class SystemDictationController {
   /** One request to Flow's agent; its answer goes back to the live model. */
   private async liveAsk(request: string): Promise<string> {
     const auth = this.options.voiceAgent;
-    if (!auth) return flowLiveToolOutput({ error: "Not signed in to Collabute." });
+    if (!auth)
+      return flowLiveToolOutput({ error: "Not signed in to Collabute." });
     // A new request drops whatever waited on a yes.
     this.pendingConnect = null;
     this.pendingConfirmation = null;
@@ -1307,7 +1360,12 @@ export class SystemDictationController {
             : null;
           this.pendingConnect =
             event.connect && canConnectFromNotch(event.connect)
-              ? { ...event.connect, transcript: request, conversationId: event.conversationId, at: now }
+              ? {
+                  ...event.connect,
+                  transcript: request,
+                  conversationId: event.conversationId,
+                  at: now,
+                }
               : null;
           const state = replyCard(event);
           this.card = state.actions?.length ? { state, at: now } : null;
@@ -1355,7 +1413,11 @@ export class SystemDictationController {
           kind: "speaking",
           title: approve ? tMain("Done") : tMain("Cancelled"),
         });
-        return flowLiveToolOutput({ result: approve ? "Done, it went through." : "Cancelled. Nothing was done." });
+        return flowLiveToolOutput({
+          result: approve
+            ? "Done, it went through."
+            : "Cancelled. Nothing was done.",
+        });
       } catch (error) {
         console.warn("[FlowLive] confirmation failed", error);
         return flowLiveToolOutput({ error: "That didn't go through." });
@@ -1368,13 +1430,19 @@ export class SystemDictationController {
       this.pendingConnect = null;
       this.card = null;
       this.decisionQuestion = null;
-      if (!approve) return flowLiveToolOutput({ result: "Okay, not connecting it." });
-      const target = connect.options[0] ?? { provider: connect.provider, name: connect.name };
+      if (!approve)
+        return flowLiveToolOutput({ result: "Okay, not connecting it." });
+      const target = connect.options[0] ?? {
+        provider: connect.provider,
+        name: connect.name,
+      };
       this.liveWorking = true;
       this.connecting = true;
       this.setAgentState({
         kind: "working",
-        status: tMain("Finish signing in to {name} in your browser", { name: target.name }),
+        status: tMain("Finish signing in to {name} in your browser", {
+          name: target.name,
+        }),
       });
       const result = await this.requestConnect(target.provider, target.name);
       this.connecting = false;
@@ -1397,7 +1465,9 @@ export class SystemDictationController {
       this.card = null;
       this.decisionQuestion = null;
       this.options.onJobAction?.(approve ? "approve" : "deny", job.jobId);
-      return flowLiveToolOutput({ result: approve ? "Approved, the job carries on." : "Skipped." });
+      return flowLiveToolOutput({
+        result: approve ? "Approved, the job carries on." : "Skipped.",
+      });
     }
     return flowLiveToolOutput({ error: "Nothing is waiting on a yes or no." });
   }
@@ -1426,7 +1496,8 @@ export class SystemDictationController {
       if (jobAction.action === "approve" || jobAction.action === "deny") {
         this.answerJob(jobAction.jobId, jobAction.action === "approve");
       } else {
-        if (jobAction.action === "open") notchService.setState({ kind: "idle" });
+        if (jobAction.action === "open")
+          notchService.setState({ kind: "idle" });
         this.options.onJobAction?.(jobAction.action, jobAction.jobId);
       }
       return;
@@ -1476,6 +1547,39 @@ export class SystemDictationController {
   // ---- Background jobs ----------------------------------------------------
 
   /** True while the agent is listening, working or talking. */
+  /** The main window's Talk to Flow button: the same as a ⌘ double-tap. */
+  startFlow(): {
+    success: boolean;
+    reason?: "unavailable" | "busy" | "meeting";
+  } {
+    if (
+      this.disposed ||
+      process.platform !== "darwin" ||
+      !this.options.voiceAgent
+    ) {
+      return { success: false, reason: "unavailable" };
+    }
+    if (this.capturing || this.session === "open") {
+      return { success: false, reason: "busy" };
+    }
+    if (!flowLiveEnabled() && this.options.isMeetingRecordingActive()) {
+      this.showNotice(tMain("The agent pauses while a meeting is recording."));
+      return { success: false, reason: "meeting" };
+    }
+    this.beginAgent(false);
+    return { success: true };
+  }
+
+  /** Ends Flow's conversation from the main window: listening, working or talking. */
+  stopFlow(): { success: boolean } {
+    if (this.disposed) return { success: false };
+    // Same as a ⌘ tap over her reply; stopAgent() cancels an open listen.
+    if (this.overSpeech || this.speech?.busy)
+      this.sendNow({ type: "speak-stop" });
+    this.stopAgent();
+    return { success: true };
+  }
+
   isVoiceBusy(): boolean {
     return (
       this.session === "open" ||
@@ -1497,7 +1601,8 @@ export class SystemDictationController {
     decisionJobId?: string;
     openJobId?: string;
   }): boolean {
-    if (this.disposed || !this.options.voiceAgent || this.isVoiceBusy()) return false;
+    if (this.disposed || !this.options.voiceAgent || this.isVoiceBusy())
+      return false;
     if (this.options.isMeetingRecordingActive()) return false;
     const state = jobCard(input);
     this.pendingJobDecision = input.decisionJobId
@@ -1513,7 +1618,11 @@ export class SystemDictationController {
   }
 
   /** A quiet notch card for a job, no sound; it stays up a while for a click. */
-  showJobChip(input: { title: string; detail?: string; decisionJobId?: string }): void {
+  showJobChip(input: {
+    title: string;
+    detail?: string;
+    decisionJobId?: string;
+  }): void {
     if (this.disposed || this.isVoiceBusy()) return;
     const state = jobCard(input);
     if (input.decisionJobId) {
@@ -1529,11 +1638,18 @@ export class SystemDictationController {
 
   private answerJob(jobId: string, approved: boolean): void {
     this.closeListening();
-    if (this.pendingJobDecision?.jobId === jobId) this.pendingJobDecision = null;
+    if (this.pendingJobDecision?.jobId === jobId)
+      this.pendingJobDecision = null;
     this.card = null;
     this.options.onJobAction?.(approved ? "approve" : "deny", jobId);
-    this.setAgentState({ kind: "speaking", title: approved ? tMain("On it") : tMain("Skipped") });
-    this.say(approved ? tMain("On it.") : tMain("Okay, I'll skip that."), "idle");
+    this.setAgentState({
+      kind: "speaking",
+      title: approved ? tMain("On it") : tMain("Skipped"),
+    });
+    this.say(
+      approved ? tMain("On it.") : tMain("Okay, I'll skip that."),
+      "idle"
+    );
   }
 
   /** Ends a follow-up listen (a click answered instead) and any speech. */
@@ -1659,7 +1775,9 @@ export class SystemDictationController {
       this.beginAgent(true);
       return;
     }
-    this.idleSoon(Math.max(readingTimeMs(text), then === "hold" ? RESULT_HOLD_MS : 0));
+    this.idleSoon(
+      Math.max(readingTimeMs(text), then === "hold" ? RESULT_HOLD_MS : 0)
+    );
   }
 
   /**
@@ -1698,7 +1816,8 @@ export class SystemDictationController {
   private speaksReplies(): boolean {
     const mode = this.options.voiceReplies?.() ?? "always";
     if (mode === "off") return false;
-    if (mode === "headphones") return this.options.headphonesConnected?.() === true;
+    if (mode === "headphones")
+      return this.options.headphonesConnected?.() === true;
     return true;
   }
 
@@ -1750,7 +1869,8 @@ export class SystemDictationController {
   }
 
   private setAgentState(state: NotchHudState): void {
-    if (this.notchMode || notchService.isAvailable()) notchService.setState(withStop(state));
+    if (this.notchMode || notchService.isAvailable())
+      notchService.setState(withStop(state));
   }
 
   /** Leaves the last card up briefly, then returns the notch to idle. */
@@ -1800,7 +1920,8 @@ export class SystemDictationController {
     if (this.session !== "open" || this.noticeTimer) return;
     if (this.mode === "agent") {
       // Sarah is still talking and the user hasn't cut in: keep her card.
-      if (this.overSpeech && !update.caption && update.phase !== "finishing") return;
+      if (this.overSpeech && !update.caption && update.phase !== "finishing")
+        return;
       const card = update.caption ? null : this.decisionCard();
       notchService.setState(
         update.phase === "finishing"
@@ -2020,7 +2141,9 @@ export class SystemDictationController {
       title: tMain("Dictate into any app"),
       message:
         this.shortcut.kind === "modifier"
-          ? tMain("Double-tap ⌘ to turn speech into text.")
+          ? tMain("Double-tap {key} to turn speech into text.", {
+              key: dictationShortcutParts(this.shortcut).join(" "),
+            })
           : tMain("Press {key} to turn speech into text.", {
               key: dictationShortcutParts(this.shortcut).join(" "),
             }),
@@ -2054,9 +2177,6 @@ function placeDictationWindow(overlay: BrowserWindow): void {
 
 function localizedFinishHint(shortcut: DictationShortcut): string {
   const key = dictationShortcutParts(shortcut).join(" ");
-  if (isHoldToTalkShortcut(shortcut)) {
-    return tMain("Release {key} to finish", { key });
-  }
   return shortcut.kind === "modifier"
     ? tMain("Tap {key} once to finish", { key })
     : tMain("Press {key} to finish", { key });
@@ -2065,25 +2185,33 @@ function localizedFinishHint(shortcut: DictationShortcut): string {
 const KEYBOARD_SETTINGS_URL =
   "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
 
+const SYMBOLIC_HOTKEYS_PLIST = path.join(
+  app.getPath("home"),
+  "Library/Preferences/com.apple.symbolichotkeys.plist"
+);
+
 /**
- * What macOS does when fn (Globe) is pressed on its own. Anything but
- * "nothing" also fires when fn is released after hold-to-talk.
+ * The modifier macOS's own Dictation starts on when double-pressed. If it is
+ * the same as ours, both would start at once.
  */
-function readFnKeyUsage(): Promise<FnKeyUsage> {
+function readSystemDictationKey(): Promise<SystemDictationKey> {
+  if (process.platform !== "darwin") return Promise.resolve("unknown");
   return new Promise((resolve) => {
     execFile(
-      "defaults",
-      ["read", "com.apple.HIToolbox", "AppleFnUsageType"],
+      "plutil",
+      [
+        "-extract",
+        "AppleSymbolicHotKeys.164",
+        "json",
+        "-o",
+        "-",
+        SYMBOLIC_HOTKEYS_PLIST,
+      ],
       { timeout: 2_000 },
       (error, stdout) => {
-        // The key is missing until the user changes the setting once.
+        // The entry is missing until the user changes the shortcut once.
         if (error) return resolve("unknown");
-        const value = Number.parseInt(stdout.trim(), 10);
-        if (value === 0) return resolve("nothing");
-        if (value === 1) return resolve("input-source");
-        if (value === 2) return resolve("emoji");
-        if (value === 3) return resolve("dictation");
-        resolve("unknown");
+        resolve(parseSystemDictationHotkey(stdout));
       }
     );
   });
@@ -2103,7 +2231,11 @@ function withTimeout<T>(
 
 /** Acknowledgements when the request fits no topic, in the app language. */
 function generalAckPhrases(): string[] {
-  return [tMain("Hmm, one sec."), tMain("Mm, let me see."), tMain("Okay, um, one moment.")];
+  return [
+    tMain("Hmm, one sec."),
+    tMain("Mm, let me see."),
+    tMain("Okay, um, one moment."),
+  ];
 }
 
 /** Every acknowledgement to cache in Sarah's voice: topic lines, then general. */
@@ -2171,13 +2303,29 @@ function jobCard(input: {
     title: input.title,
     ...(input.detail ? { detail: input.detail } : {}),
     ...(input.openJobId && !input.decisionJobId
-      ? { actions: [{ id: `open:${input.openJobId}`, label: tMain("Open"), style: "primary" as const }] }
+      ? {
+          actions: [
+            {
+              id: `open:${input.openJobId}`,
+              label: tMain("Open"),
+              style: "primary" as const,
+            },
+          ],
+        }
       : {}),
     ...(input.decisionJobId
       ? {
           actions: [
-            { id: `deny:${input.decisionJobId}`, label: tMain("Deny"), style: "secondary" as const },
-            { id: `approve:${input.decisionJobId}`, label: tMain("Approve"), style: "primary" as const },
+            {
+              id: `deny:${input.decisionJobId}`,
+              label: tMain("Deny"),
+              style: "secondary" as const,
+            },
+            {
+              id: `approve:${input.decisionJobId}`,
+              label: tMain("Approve"),
+              style: "primary" as const,
+            },
           ],
         }
       : {}),

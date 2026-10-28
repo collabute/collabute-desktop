@@ -2,6 +2,7 @@ import {
   isActiveJob,
   parseAgentJob,
   type AgentJob,
+  type AgentJobAction,
 } from "../../../shared/agent-jobs";
 import {
   decideNotification,
@@ -29,7 +30,7 @@ export interface NotchJobsMessage {
   items: NotchJobItem[];
 }
 
-export type JobAction = "approve" | "deny" | "cancel" | "open" | "watch";
+export type JobAction = AgentJobAction;
 
 export interface AgentJobsHooks {
   /** Authenticated API call; resolves the parsed JSON body or throws. */
@@ -64,6 +65,8 @@ export interface AgentJobsHooks {
   /** Shows a job's cloud browser live. */
   watch?: (jobId: string, title: string) => Promise<boolean>;
   setNotchJobs: (message: NotchJobsMessage) => void;
+  /** The job list changed: the main window's Activity and Flow home. */
+  onJobsChanged?: (jobs: AgentJob[]) => void;
   now?: () => number;
 }
 
@@ -317,6 +320,7 @@ export class AgentJobsService {
         ...(job.watchable && isActiveJob(job) ? { watchable: true } : {}),
       })),
     });
+    this.hooks.onJobsChanged?.(all);
   }
 }
 

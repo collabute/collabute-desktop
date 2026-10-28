@@ -1,11 +1,5 @@
 // Query key factories
-export {
-  meetingKeys,
-  calendarKeys,
-  feedbackKeys,
-  insightsKeys,
-  recommendationsKeys,
-} from "./query-keys";
+export { meetingKeys, calendarKeys } from "./query-keys";
 
 // Meeting queries
 export {
@@ -137,11 +131,6 @@ export {
   useMeetingConnections,
 } from "@renderer/features/memory/hooks/use-org-memory";
 
-export {
-  proactiveDeckKeys,
-  useProactiveDeck,
-} from "@renderer/features/home/hooks/use-proactive-deck";
-export { useBlockerEscalation } from "@renderer/features/tasks/hooks/use-blocker-escalation";
 
 // Slack queries
 export {
@@ -213,31 +202,6 @@ export {
   useUpdateImessageSettings,
   useDisableImessage,
 } from "@renderer/features/integrations/hooks/use-imessage-queries";
-
-// Feedback queries
-export {
-  useUploadFeedback,
-  useFeedbackList,
-  useFeedbackItem,
-  useSearchFeedback,
-} from "@renderer/features/feedback/hooks/use-feedback-queries";
-
-// Insights queries
-export {
-  useInsightsDashboard,
-  usePainPoints,
-  useFeatureRequests,
-  useInsightDetail,
-  useTrends,
-} from "@renderer/features/insights/hooks/use-insights-queries";
-
-// Recommendations queries
-export {
-  useRecommendations,
-  useGenerateRecommendations,
-  useApproveRecommendation,
-  useRejectRecommendation,
-} from "@renderer/features/insights/hooks/use-recommendations-queries";
 
 // PostHog analytics
 export { usePostHogPageview } from "./use-posthog-pageview";

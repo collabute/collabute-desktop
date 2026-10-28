@@ -29,6 +29,7 @@ export class NotchService {
   private lastLevelAt = 0;
   private jobs: NotchJobsMessage | null = null;
   private readonly actionListeners = new Set<(id: string) => void>();
+  private readonly stateListeners = new Set<(state: NotchHudState) => void>();
   private readonly audioRouteListeners = new Set<(headphones: boolean) => void>();
   /** Accessibility requests waiting for the helper's answer, by id. */
   private readonly axPending = new Map<
@@ -48,6 +49,7 @@ export class NotchService {
 
   setState(state: NotchHudState): void {
     this.state = state;
+    for (const listener of this.stateListeners) listener(state);
     if (!this.ensureRunning()) return;
     this.write({ type: "state", state });
   }
@@ -110,6 +112,17 @@ export class NotchService {
   }
 
   /** A card button was clicked. Returns an unsubscribe function. */
+  /** The last state set, whether or not the helper is drawing it. */
+  getState(): NotchHudState {
+    return this.state;
+  }
+
+  /** Every state change, for the main window's mirror of the notch. */
+  onState(listener: (state: NotchHudState) => void): () => void {
+    this.stateListeners.add(listener);
+    return () => this.stateListeners.delete(listener);
+  }
+
   onAction(listener: (id: string) => void): () => void {
     this.actionListeners.add(listener);
     return () => this.actionListeners.delete(listener);

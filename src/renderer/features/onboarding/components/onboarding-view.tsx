@@ -1,6 +1,9 @@
 import { useState, useCallback } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { OnboardingForm } from "./onboarding-form";
 import { MemoryPreviewCard } from "./memory-preview-card";
+import { VoiceSetupStep } from "./voice-setup-step";
+import { REVEAL } from "../lib/motion";
 import {
   OnboardingHeadline,
   OnboardingShell,
@@ -10,6 +13,11 @@ import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import type { OnboardingCompletionResult } from "@shared/lib/onboarding";
 import { t } from "@renderer/lib/i18n";
+import { isMacPlatform } from "@renderer/lib/platform";
+import {
+  dictationShortcutParts,
+  type DictationShortcut,
+} from "@shared/dictation-shortcut";
 
 interface OnboardingViewProps {
   userName?: string;
@@ -35,6 +43,13 @@ export function OnboardingView({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Voice comes first on the Mac, so the profile can be said instead of typed.
+  const [stage, setStage] = useState<"voice" | "profile">(() =>
+    isMacPlatform() ? "voice" : "profile"
+  );
+  const [shortcut, setShortcut] = useState<DictationShortcut | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   const handleFieldChange = useCallback(
     (
@@ -83,6 +98,10 @@ export function OnboardingView({
 
       if (result.success) {
         shouldResetSubmitting = false;
+        // Let setup settle back before Home rises in its place.
+        setLeaving(true);
+        if (!reduceMotion)
+          await new Promise((resolve) => setTimeout(resolve, 320));
         await completeOnboardingFlow(result, data);
       } else {
         const errorMsg = result.error ?? t("Failed to complete onboarding");
@@ -124,29 +143,79 @@ export function OnboardingView({
   };
 
   const firstName = formData.name.trim().split(/\s+/)[0];
+  const keys = shortcut ? dictationShortcutParts(shortcut).join(" ") : "";
+  const voiceLede = shortcut
+    ? shortcut.kind === "modifier"
+      ? t("Click a field, double-tap {keys} and say it. Typing works too.", {
+          keys,
+        })
+      : t("Click a field and use {keys} to say it. Typing works too.", { keys })
+    : null;
+
+  if (stage === "voice") {
+    return (
+      <OnboardingShell
+        step="voice"
+        aside={
+          <SceneNote
+            eyebrow={t("How it listens")}
+            className="mt-auto max-w-[360px]"
+          >
+            <p className="font-display text-[22px] font-light italic leading-snug tracking-[-0.01em]">
+              {t("“It listens when you ask, and stops when you tap again.”")}
+            </p>
+            <p className="mt-2 text-small leading-5 text-white/75">
+              {t(
+                "System audio and meeting reminders wait until your first meeting."
+              )}
+            </p>
+          </SceneNote>
+        }
+      >
+        <VoiceSetupStep
+          onContinue={(next) => {
+            setShortcut(next);
+            setStage("profile");
+          }}
+        />
+      </OnboardingShell>
+    );
+  }
 
   return (
     <OnboardingShell
       step="profile"
+      leaving={leaving}
       aside={
         <>
-          <MemoryPreviewCard
-            name={formData.name}
-            companyName={formData.companyName}
-            role={formData.role}
-            acceptedLegal={formData.acceptedLegal}
-          />
+          {/* Drops onto the scene like a card set on a desk. */}
+          <motion.div
+            initial={{ opacity: 0, y: -14, rotate: -3, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }}
+            transition={{
+              type: "spring",
+              stiffness: 260,
+              damping: 24,
+              delay: 0.25,
+            }}
+          >
+            <MemoryPreviewCard
+              name={formData.name}
+              companyName={formData.companyName}
+              role={formData.role}
+              acceptedLegal={formData.acceptedLegal}
+            />
+          </motion.div>
           <SceneNote className="max-w-[340px]">
             <p className="font-display text-[22px] font-light italic leading-snug tracking-[-0.01em]">
-              {t(
-                "“A teammate with a memory. It picks up what the team drops.”"
-              )}
+              {t("“Say it once. It remembers who you are and how you work.”")}
             </p>
           </SceneNote>
         </>
       }
     >
       <OnboardingHeadline
+        arrive={shortcut === null}
         title={
           firstName ? t("Welcome, {name}.", { name: firstName }) : t("Welcome.")
         }
@@ -155,27 +224,32 @@ export function OnboardingView({
             ? organizationName
               ? t("{team} is waiting.", { team: organizationName })
               : t("Your team is waiting.")
-            : t("Let's set up your desk.")
+            : t("Tell it who you are.")
         }
         lede={
-          isPersonalOnboarding
+          voiceLede ??
+          (isPersonalOnboarding
             ? t(
                 "A couple of details, so your teammates' Collabute knows who you are."
               )
             : t(
                 "Three quick details, so your teammate knows who it's working with."
-              )
+              ))
         }
       />
 
-      {error && (
-        <div
-          role="alert"
-          className="mt-6 rounded-[12px] border border-destructive/25 bg-destructive/10 px-4 py-3 text-small text-destructive"
-        >
-          {error}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {error ? (
+          <motion.div key="error" {...REVEAL} className="overflow-hidden">
+            <div
+              role="alert"
+              className="mt-6 rounded-[12px] border border-destructive/25 bg-destructive/10 px-4 py-3 text-small text-destructive"
+            >
+              {error}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       <div className="mt-9">
         <OnboardingForm

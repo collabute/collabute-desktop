@@ -1580,8 +1580,13 @@ export const IPC_CHANNELS = {
   DICTATION_END_CAPTURE: "dictation:end-capture",
   DICTATION_GET_HISTORY: "dictation:get-history",
   DICTATION_HISTORY_CHANGED: "dictation:history-changed",
+  DICTATION_CLEAR_HISTORY: "dictation:clear-history",
+  DICTATION_GET_STATS: "dictation:get-stats",
+  DICTATION_STATS_CHANGED: "dictation:stats-changed",
+  DICTATION_GET_DICTIONARY: "dictation:get-dictionary",
+  DICTATION_SET_DICTIONARY: "dictation:set-dictionary",
   DICTATION_GET_ALLOWANCE: "dictation:get-allowance",
-  DICTATION_GET_FN_USAGE: "dictation:get-fn-usage",
+  DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
   DICTATION_HUD: "dictation:hud",
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
   VOICE_AGENT_SPOKEN: "voice-agent:spoken",
@@ -1590,6 +1595,15 @@ export const IPC_CHANNELS = {
   VOICE_LIVE_TOKEN: "voice-live:token",
   VOICE_LIVE_TOOL: "voice-live:tool",
   VOICE_LIVE_EVENT: "voice-live:event",
+  /** Flow's state for the main window (mirrors the notch). */
+  VOICE_GET_STATE: "voice:get-state",
+  VOICE_STATE_CHANGED: "voice:state",
+  VOICE_START_FLOW: "voice:start-flow",
+  VOICE_STOP_FLOW: "voice:stop-flow",
+  /** Flow's background jobs for the main window. */
+  AGENT_JOBS_LIST: "agentJobs:list",
+  AGENT_JOBS_ACT: "agentJobs:act",
+  AGENT_JOBS_CHANGED: "agentJobs:changed",
   CLOUD_BROWSER_STATUS: "cloud-browser:status",
   FLOW_CHROME_STATUS: "flow-chrome:status",
   FLOW_CHROME_CONNECT: "flow-chrome:connect",
@@ -2341,7 +2355,13 @@ export interface CalendarEvent {
 
 export type SettingsTabId =
   | "profile"
+  /** Flow's voice: the ⌘⌘ shortcut, spoken replies, the language you speak. */
+  | "voice"
   | "dictation"
+  /** Coding agents on this Mac, and repository defaults. */
+  | "agents"
+  /** Flow in Chrome, the cloud browser, and the built-in browser. */
+  | "browsers"
   | "ai-behavior"
   | "notifications"
   | "integrations"
@@ -2415,7 +2435,10 @@ export function normalizeVoiceLanguage(value: unknown): VoiceLanguage {
   return isAppLanguage(value) ? value : "app";
 }
 
-export function resolveVoiceLanguage(voice: VoiceLanguage, app: AppLanguage): AppLanguage {
+export function resolveVoiceLanguage(
+  voice: VoiceLanguage,
+  app: AppLanguage
+): AppLanguage {
   return voice === "app" ? app : voice;
 }
 

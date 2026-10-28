@@ -66,31 +66,21 @@ describe("product onboarding tour state", () => {
     ).toBeTruthy();
   });
 
-  it("dedupes steps and marks the tour done after all required steps complete", () => {
+  it("marks the tour done after the first ask and ignores repeats", () => {
     let state = activateProductOnboardingTour(
       new MemoryStorage(),
       "user-1",
       100
     );
 
-    state = completeProductOnboardingTourStep(
-      state,
-      "connect_integration",
-      110
-    );
-    state = completeProductOnboardingTourStep(
-      state,
-      "connect_integration",
-      120
-    );
-    state = completeProductOnboardingTourStep(state, "capture_meeting", 130);
-    state = completeProductOnboardingTourStep(state, "ask_chat", 140);
+    state = completeProductOnboardingTourStep(state, "first_ask", 110);
+    state = completeProductOnboardingTourStep(state, "first_ask", 120);
 
     expect(state).toEqual({
       status: "done",
-      completedSteps: ["connect_integration", "capture_meeting", "ask_chat"],
+      completedSteps: ["first_ask"],
       startedAt: 100,
-      completedAt: 140,
+      completedAt: 110,
     });
   });
 
@@ -105,14 +95,14 @@ describe("product onboarding tour state", () => {
     const storage = new MemoryStorage();
     writeProductOnboardingTourState(storage, "user-1", {
       status: "active",
-      completedSteps: ["connect_integration"],
+      completedSteps: ["first_ask"],
       startedAt: 100,
     });
 
     const raw = JSON.parse(
       storage.getItem(getProductOnboardingTourStorageKey("user-1")) ?? "{}"
     );
-    raw.completedSteps.push("unknown_step");
+    raw.completedSteps.push("unknown_step", "connect_integration");
     storage.setItem(
       getProductOnboardingTourStorageKey("user-1"),
       JSON.stringify(raw)
@@ -120,7 +110,7 @@ describe("product onboarding tour state", () => {
 
     expect(readProductOnboardingTourState(storage, "user-1")).toEqual({
       status: "active",
-      completedSteps: ["connect_integration"],
+      completedSteps: ["first_ask"],
       startedAt: 100,
       completedAt: undefined,
     });

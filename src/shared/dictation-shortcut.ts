@@ -1,13 +1,13 @@
-export type DictationModifier = "command" | "control" | "option" | "shift" | "fn";
+export type DictationModifier = "command" | "control" | "option" | "shift";
 
 export type DictationShortcut =
   | { kind: "modifier"; modifier: DictationModifier }
   | { kind: "combo"; accelerator: string };
 
-/** Hold fn to dictate; a ⌘ double-tap is the voice agent. */
+/** Double-tap ⌃ to dictate; a ⌘ double-tap is the voice agent. */
 export const DEFAULT_DICTATION_SHORTCUT: DictationShortcut = {
   kind: "modifier",
-  modifier: "fn",
+  modifier: "control",
 };
 
 const MODIFIER_ORDER = ["Command", "Control", "Alt", "Shift"] as const;
@@ -47,13 +47,7 @@ const RESERVED_ACCELERATORS = new Set([
   "Control+Z",
 ]);
 
-const BLOCKED_KEYS = new Set([
-  "Escape",
-  "Enter",
-  "Tab",
-  "Backspace",
-  "Delete",
-]);
+const BLOCKED_KEYS = new Set(["Escape", "Enter", "Tab", "Backspace", "Delete"]);
 
 export interface ShortcutCapture {
   key: string;
@@ -63,7 +57,9 @@ export interface ShortcutCapture {
   shiftKey: boolean;
 }
 
-export function parseDictationShortcutUpdate(value: unknown): DictationShortcut | null {
+export function parseDictationShortcutUpdate(
+  value: unknown
+): DictationShortcut | null {
   const shortcut = normalizeDictationShortcut(value);
   if (!value || typeof value !== "object") return null;
   const kind = (value as { kind?: unknown }).kind;
@@ -73,7 +69,11 @@ export function parseDictationShortcutUpdate(value: unknown): DictationShortcut 
 
 export function normalizeDictationShortcut(value: unknown): DictationShortcut {
   if (!value || typeof value !== "object") return DEFAULT_DICTATION_SHORTCUT;
-  const record = value as { kind?: unknown; modifier?: unknown; accelerator?: unknown };
+  const record = value as {
+    kind?: unknown;
+    modifier?: unknown;
+    accelerator?: unknown;
+  };
 
   if (record.kind === "modifier" && isDictationModifier(record.modifier)) {
     return { kind: "modifier", modifier: record.modifier };
@@ -121,7 +121,9 @@ export function shortcutFromCapture(
 
   const accelerator = [...modifiers, key].join("+");
   if (RESERVED_ACCELERATORS.has(accelerator)) {
-    return { error: "That shortcut belongs to the system. Try another combination." };
+    return {
+      error: "That shortcut belongs to the system. Try another combination.",
+    };
   }
 
   return { shortcut: { kind: "combo", accelerator } };
@@ -143,7 +145,6 @@ export function dictationShortcutParts(shortcut: DictationShortcut): string[] {
 
 export function dictationFinishHint(shortcut: DictationShortcut): string {
   const label = dictationShortcutParts(shortcut).join(" ");
-  if (isHoldToTalkShortcut(shortcut)) return `Release ${label} to finish`;
   return shortcut.kind === "modifier"
     ? `Tap ${label} once to finish`
     : `Press ${label} to finish`;
@@ -152,7 +153,8 @@ export function dictationFinishHint(shortcut: DictationShortcut): string {
 /**
  * One-time move for the voice agent: dictation used to default to a ⌘
  * double-tap, which is now the agent's gesture. A stored ⌘ shortcut becomes
- * fn the first time; after that, whatever the user picks stays.
+ * the default the first time; after that, whatever the user picks stays.
+ * Hold fn is gone: a stored fn shortcut normalizes to the default.
  * `changed` means the preference should be saved (shortcut or marker).
  */
 export function migrateDictationShortcutForAgent(
@@ -165,11 +167,6 @@ export function migrateDictationShortcutForAgent(
     return { shortcut: DEFAULT_DICTATION_SHORTCUT, changed: true };
   }
   return { shortcut, changed: true };
-}
-
-/** fn is held while talking. The other modifiers are double-tapped. */
-export function isHoldToTalkShortcut(shortcut: DictationShortcut): boolean {
-  return shortcut.kind === "modifier" && shortcut.modifier === "fn";
 }
 
 export function dictationShortcutsMatch(
@@ -187,7 +184,9 @@ export function dictationShortcutsMatch(
 }
 
 export function isModifierKey(key: string): boolean {
-  return key === "Meta" || key === "Control" || key === "Alt" || key === "Shift";
+  return (
+    key === "Meta" || key === "Control" || key === "Alt" || key === "Shift"
+  );
 }
 
 export function modifierFromKey(key: string): DictationModifier {
@@ -202,13 +201,11 @@ function isDictationModifier(value: unknown): value is DictationModifier {
     value === "command" ||
     value === "control" ||
     value === "option" ||
-    value === "shift" ||
-    value === "fn"
+    value === "shift"
   );
 }
 
 function modifierGlyph(modifier: DictationModifier): string {
-  if (modifier === "fn") return "fn";
   if (modifier === "control") return "⌃";
   if (modifier === "option") return "⌥";
   if (modifier === "shift") return "⇧";
@@ -235,7 +232,8 @@ function canonicalAccelerator(raw: string): string | null {
   if (!key) return null;
   if (modifiers.length === 0 && !isFunctionKey(key)) return null;
   modifiers.sort(
-    (left, right) => MODIFIER_ORDER.indexOf(left as (typeof MODIFIER_ORDER)[number]) -
+    (left, right) =>
+      MODIFIER_ORDER.indexOf(left as (typeof MODIFIER_ORDER)[number]) -
       MODIFIER_ORDER.indexOf(right as (typeof MODIFIER_ORDER)[number])
   );
   return [...modifiers, key].join("+");

@@ -51,7 +51,12 @@ import {
   recordDictationTranscript,
 } from "./services/dictation/dictation-quota-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
-import { AgentJobsService } from "./services/voice/agent-jobs-service";
+import { DictationStore } from "./services/dictation/dictation-store";
+import {
+  AgentJobsService,
+  parseJobAction,
+} from "./services/voice/agent-jobs-service";
+import { toFlowVoiceState } from "../shared/types/notch";
 import { LocalAgentsService } from "./services/local-agents/local-agents-service";
 import { runL0Check } from "./services/local-agents/l0-check";
 import { createFlowBrowser } from "./services/local-agents/flow-browser";
@@ -367,6 +372,13 @@ class CollabuteApp {
     if (this.uiPreferencesNeedSave) this.persistUiPreferences();
     setMainLanguage(this.uiPreferences.language);
     this.dictationHistory = this.loadDictationHistory();
+    const dictationStore = new DictationStore(
+      this.storageService,
+      (channel, payload) => {
+        if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+        this.mainWindow.webContents.send(channel, payload);
+      }
+    );
     this.systemDictation = new SystemDictationController({
       isMeetingRecordingActive: () => {
         const status = this.recordingService.getState().status;
@@ -389,6 +401,10 @@ class CollabuteApp {
       },
       loadHistory: () => this.dictationHistory,
       saveHistory: (entries) => this.persistDictationHistory(entries),
+      loadStats: () => dictationStore.loadStats(this.dictationHistory),
+      saveStats: (stats) => dictationStore.saveStats(stats),
+      loadDictionary: () => dictationStore.loadDictionary(),
+      saveDictionary: (entries) => dictationStore.saveDictionary(entries),
       readAllowance: () => this.fetchDictationAllowance(),
       recordTranscript: (transcript) =>
         this.recordDictationTranscript(transcript),
@@ -435,6 +451,43 @@ class CollabuteApp {
       openConversation: (conversationId) => this.openHomeChat(conversationId),
       watch: (jobId, title) => this.cloudBrowser.watch(jobId, title),
       setNotchJobs: (message) => notchService.setJobs(message),
+      onJobsChanged: (jobs) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            window.webContents.send(IPC_CHANNELS.AGENT_JOBS_CHANGED, jobs);
+          }
+        }
+      },
+    });
+    ipcMain.handle(IPC_CHANNELS.AGENT_JOBS_LIST, () => this.agentJobs.list());
+    ipcMain.handle(
+      IPC_CHANNELS.AGENT_JOBS_ACT,
+      async (_event, action: unknown, jobId: unknown) => {
+        const parsed =
+          typeof action === "string" && typeof jobId === "string"
+            ? parseJobAction(`${action}:${jobId}`)
+            : null;
+        if (!parsed) return { success: false };
+        await this.agentJobs.act(parsed.action, parsed.jobId);
+        return { success: true };
+      }
+    );
+    ipcMain.handle(IPC_CHANNELS.VOICE_GET_STATE, () =>
+      toFlowVoiceState(notchService.getState())
+    );
+    ipcMain.handle(IPC_CHANNELS.VOICE_START_FLOW, () =>
+      this.systemDictation.startFlow()
+    );
+    ipcMain.handle(IPC_CHANNELS.VOICE_STOP_FLOW, () =>
+      this.systemDictation.stopFlow()
+    );
+    notchService.onState((state) => {
+      const payload = toFlowVoiceState(state);
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+          window.webContents.send(IPC_CHANNELS.VOICE_STATE_CHANGED, payload);
+        }
+      }
     });
     this.cloudBrowser = new CloudBrowserService({
       request: (method, path) => this.requestApi(method, path),

@@ -5,7 +5,7 @@ import VoiceGlowKit
 /// What the glow along the notch's bottom edge is showing.
 enum GlowMode: Equatable {
     case off
-    /// The user dictating (fn): a small glow that follows the mic.
+    /// The user dictating: a small glow that follows the mic.
     case dictation
     /// Flow listening to the user: cool colours, following the mic.
     case listening

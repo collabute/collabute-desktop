@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { captionTail, parseNotchOutput } from "./notch";
+import { captionTail, parseNotchOutput, toFlowVoiceState } from "./notch";
 
 describe("captionTail", () => {
   it("keeps short text as is", () => {
@@ -38,5 +38,23 @@ describe("parseNotchOutput", () => {
     expect(parseNotchOutput("2026-10-23 log line")).toBeNull();
     expect(parseNotchOutput('{"type":"action","id":""}')).toBeNull();
     expect(parseNotchOutput('{"type":"action","id":3}')).toBeNull();
+  });
+});
+
+describe("toFlowVoiceState", () => {
+  it("maps notch states to what the window shows", () => {
+    expect(toFlowVoiceState({ kind: "idle" })).toEqual({ kind: "idle" });
+    expect(
+      toFlowVoiceState({ kind: "finishing", caption: " hello " })
+    ).toEqual({ kind: "dictating", text: "hello" });
+    expect(toFlowVoiceState({ kind: "agentListening" })).toEqual({
+      kind: "listening",
+    });
+    expect(
+      toFlowVoiceState({ kind: "working", status: "Checking your calendar" })
+    ).toEqual({ kind: "working", text: "Checking your calendar" });
+    expect(
+      toFlowVoiceState({ kind: "notice", title: "Done", tone: "success" })
+    ).toEqual({ kind: "notice", text: "Done" });
   });
 });

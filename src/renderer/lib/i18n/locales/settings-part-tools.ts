@@ -290,10 +290,6 @@ export default defineTranslations({
     fa: "برای شروع صحبت دو بار بزنید. برای پایان یک بار بزنید.",
     ar: "انقر مرتين لبدء الكلام. انقر مرة للإنهاء.",
   },
-  "Hold to talk. Let go to finish.": {
-    fa: "برای صحبت نگه دارید. برای پایان رها کنید.",
-    ar: "اضغط مطولًا للكلام. اترك للإنهاء.",
-  },
   "Cloud browser": { fa: "مرورگر ابری", ar: "المتصفح السحابي" },
   "Flow in Chrome": { fa: "Flow در Chrome", ar: "Flow في Chrome" },
   "Talk to Flow in": { fa: "صحبت با Flow به زبان", ar: "تحدّث مع Flow بلغة" },
@@ -320,7 +316,10 @@ export default defineTranslations({
   },
   "Open Chrome": { fa: "باز کردن Chrome", ar: "افتح Chrome" },
   "Connect Chrome": { fa: "اتصال Chrome", ar: "اربط Chrome" },
-  "Connect Chrome was closed.": { fa: "اتصال Chrome بسته شد.", ar: "أُغلق ربط Chrome." },
+  "Connect Chrome was closed.": {
+    fa: "اتصال Chrome بسته شد.",
+    ar: "أُغلق ربط Chrome.",
+  },
   "Connect sites was closed.": {
     fa: "پنجرهٔ اتصال سایت‌ها بسته شد.",
     ar: "أُغلقت نافذة ربط المواقع.",
@@ -337,19 +336,24 @@ export default defineTranslations({
     fa: "ورودهایتان را ذخیره می‌کنم…",
     ar: "جارٍ حفظ تسجيلات دخولك…",
   },
-  "Flow works on websites in the background, signed in to the sites you added.": {
-    fa: "Flow در پس‌زمینه روی سایت‌ها کار می‌کند و وارد سایت‌هایی است که اضافه کرده‌اید.",
-    ar: "يعمل Flow على المواقع في الخلفية، مسجّلًا الدخول إلى المواقع التي أضفتها.",
-  },
-  "Let Flow work on websites in the background. Sign in once to the sites it should use.": {
-    fa: "بگذارید Flow در پس‌زمینه روی سایت‌ها کار کند. یک بار وارد سایت‌هایی شوید که باید استفاده کند.",
-    ar: "دع Flow يعمل على المواقع في الخلفية. سجّل الدخول مرة واحدة إلى المواقع التي سيستخدمها.",
-  },
+  "Flow works on websites in the background, signed in to the sites you added.":
+    {
+      fa: "Flow در پس‌زمینه روی سایت‌ها کار می‌کند و وارد سایت‌هایی است که اضافه کرده‌اید.",
+      ar: "يعمل Flow على المواقع في الخلفية، مسجّلًا الدخول إلى المواقع التي أضفتها.",
+    },
+  "Let Flow work on websites in the background. Sign in once to the sites it should use.":
+    {
+      fa: "بگذارید Flow در پس‌زمینه روی سایت‌ها کار کند. یک بار وارد سایت‌هایی شوید که باید استفاده کند.",
+      ar: "دع Flow يعمل على المواقع في الخلفية. سجّل الدخول مرة واحدة إلى المواقع التي سيستخدمها.",
+    },
   "Couldn’t forget your sign-ins. Try again.": {
     fa: "نشد ورودهایتان را پاک کنم. دوباره امتحان کنید.",
     ar: "تعذّر حذف تسجيلات دخولك. حاول مرة أخرى.",
   },
-  "Forget all sign-ins?": { fa: "همهٔ ورودها پاک شود؟", ar: "حذف كل تسجيلات الدخول؟" },
+  "Forget all sign-ins?": {
+    fa: "همهٔ ورودها پاک شود؟",
+    ar: "حذف كل تسجيلات الدخول؟",
+  },
   Forget: { fa: "فراموش کن", ar: "انسَ" },
   "Add sites": { fa: "افزودن سایت", ar: "إضافة مواقع" },
   "Connect sites": { fa: "اتصال سایت‌ها", ar: "ربط المواقع" },
@@ -357,11 +361,12 @@ export default defineTranslations({
     fa: "پاسخ‌ها با صدا",
     ar: "قراءة الردود بصوت",
   },
-  "You can always talk to Flow. When replies aren’t spoken, they show on the notch.": {
-    fa: "همیشه می‌توانید با Flow حرف بزنید. وقتی پاسخ‌ها با صدا خوانده نمی‌شوند، روی ناچ نمایش داده می‌شوند.",
-    ar: "يمكنك دائمًا التحدث إلى Flow. عندما لا تُقرأ الردود بصوت، تظهر على النتوء.",
-  },
-  "Always": {
+  "You can always talk to Flow. When replies aren’t spoken, they show on the notch.":
+    {
+      fa: "همیشه می‌توانید با Flow حرف بزنید. وقتی پاسخ‌ها با صدا خوانده نمی‌شوند، روی ناچ نمایش داده می‌شوند.",
+      ar: "يمكنك دائمًا التحدث إلى Flow. عندما لا تُقرأ الردود بصوت، تظهر على النتوء.",
+    },
+  Always: {
     fa: "همیشه",
     ar: "دائمًا",
   },
@@ -377,25 +382,9 @@ export default defineTranslations({
     fa: "صحبت با Flow",
     ar: "تحدث إلى Flow",
   },
-  "Off while dictation uses ⌘. Switch dictation to Hold fn to use a ⌘ double-tap for the agent.": {
-    fa: "تا وقتی دیکته از ⌘ استفاده می‌کند خاموش است. دیکته را روی «نگه داشتن fn» بگذارید تا دو بار زدن ⌘ برای دستیار باشد.",
-    ar: "متوقف ما دام الإملاء يستخدم ⌘. اجعل الإملاء على «الضغط المطول على fn» لتستخدم النقر المزدوج على ⌘ للمساعد.",
-  },
   "Double-tap ⌘ and say what you need. Flow does it and answers out loud.": {
     fa: "دو بار ⌘ را بزنید و بگویید چه می‌خواهید. Flow انجامش می‌دهد و با صدا جواب می‌دهد.",
     ar: "انقر ⌘ مرتين وقل ما تحتاجه. ينفّذه Flow ويجيب بصوت مسموع.",
-  },
-  "Hold fn": {
-    fa: "نگه داشتن fn",
-    ar: "الضغط المطول على fn",
-  },
-  "Stop fn from opening other things": {
-    fa: "جلوگیری از باز شدن چیزهای دیگر با fn",
-    ar: "منع fn من فتح أشياء أخرى",
-  },
-  "macOS also acts when you let go of fn. In Keyboard settings, set “Press 🌐 key to” to “Do Nothing”.": {
-    fa: "macOS هم وقتی fn را رها می‌کنید کاری انجام می‌دهد. در تنظیمات Keyboard، گزینهٔ «Press 🌐 key to» را روی «Do Nothing» بگذارید.",
-    ar: "يتصرف macOS أيضًا عند ترك fn. في إعدادات Keyboard، اضبط «Press 🌐 key to» على «Do Nothing».",
   },
   "Open Keyboard settings": {
     fa: "باز کردن تنظیمات Keyboard",

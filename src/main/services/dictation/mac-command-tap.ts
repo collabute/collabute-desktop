@@ -7,14 +7,13 @@ const MODIFIER_MASKS: Record<DictationModifier, number> = {
   control: 0x00040000,
   option: 0x00080000,
   shift: 0x00020000,
-  // kCGEventFlagMaskSecondaryFn. Arrow and function keys also carry it, but
-  // only on keyDown; flagsChanged fires for the fn key itself.
-  fn: 0x00800000,
 };
 
 export class DictationTapPermissionDenied extends Error {
   constructor() {
-    super("Accessibility permission is required to hear the dictation shortcut.");
+    super(
+      "Accessibility permission is required to hear the dictation shortcut."
+    );
     this.name = "DictationTapPermissionDenied";
   }
 }
@@ -30,7 +29,9 @@ interface CommandTapHandlers {
   onReady?: () => void;
   onCommandFlag: (down: boolean) => void;
   onOtherKeyDown: () => void;
-  onFailed?: (error: DictationTapPermissionDenied | DictationTapUnavailable) => void;
+  onFailed?: (
+    error: DictationTapPermissionDenied | DictationTapUnavailable
+  ) => void;
 }
 
 interface TapWorkerMessage {

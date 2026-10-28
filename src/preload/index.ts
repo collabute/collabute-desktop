@@ -9,11 +9,32 @@ import type {
   LocalAgentsState,
 } from "../shared/local-agents";
 import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
-import type { FlowChromeConnectResult, FlowChromeStatus } from "../shared/flow-chrome";
+import type {
+  FlowChromeConnectResult,
+  FlowChromeStatus,
+} from "../shared/flow-chrome";
 import { parseDictationHistory } from "../shared/dictation-history";
+import {
+  emptyDictationStats,
+  parseDictationStats,
+  type DictationStats,
+} from "../shared/dictation-stats";
+import {
+  parseDictationDictionary,
+  type DictationReplacement,
+} from "../shared/dictation-dictionary";
 import { parseDictationAllowance } from "../shared/dictation-allowance";
-import type { FnKeyUsage } from "../shared/dictation-fn-key";
-import type { DictationHudUpdate } from "../shared/types/notch";
+import type { SystemDictationKey } from "../shared/system-dictation-key";
+import type {
+  DictationHudUpdate,
+  FlowStartResult,
+  FlowVoiceState,
+} from "../shared/types/notch";
+import {
+  parseAgentJobList,
+  type AgentJob,
+  type AgentJobAction,
+} from "../shared/agent-jobs";
 import { IPC_CHANNELS } from "../shared/types";
 import type {
   BrowserAPI,
@@ -534,11 +555,52 @@ const collabuteAPI = {
       };
       ipcRenderer.on(IPC_CHANNELS.DICTATION_HISTORY_CHANGED, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_HISTORY_CHANGED, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.DICTATION_HISTORY_CHANGED,
+          handler
+        );
     },
 
-    getFnKeyUsage: (): Promise<FnKeyUsage> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_FN_USAGE),
+    clearHistory: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_CLEAR_HISTORY),
+
+    getStats: (): Promise<DictationStats> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_STATS)
+        .then(
+          (stats: unknown) =>
+            parseDictationStats(stats) ?? emptyDictationStats()
+        ),
+
+    onStats: (callback: (stats: DictationStats) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, stats: unknown) => {
+        callback(parseDictationStats(stats) ?? emptyDictationStats());
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_STATS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.DICTATION_STATS_CHANGED,
+          handler
+        );
+    },
+
+    getDictionary: (): Promise<DictationReplacement[]> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_DICTIONARY)
+        .then((entries: unknown) => parseDictationDictionary(entries)),
+
+    setDictionary: (
+      entries: DictationReplacement[]
+    ): Promise<{ success: boolean; entries: DictationReplacement[] }> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_SET_DICTIONARY, entries)
+        .then((result: { success?: unknown; entries?: unknown } | null) => ({
+          success: result?.success === true,
+          entries: parseDictationDictionary(result?.entries),
+        })),
+
+    getSystemDictationKey: (): Promise<SystemDictationKey> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_SYSTEM_KEY),
 
     openKeyboardSettings: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS),
@@ -757,40 +819,61 @@ const collabuteAPI = {
   browser: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_GET_STATE),
     onState: (callback) => {
-      const handler = (_: Electron.IpcRendererEvent, state: BrowserState) => callback(state);
+      const handler = (_: Electron.IpcRendererEvent, state: BrowserState) =>
+        callback(state);
       ipcRenderer.on(IPC_CHANNELS.BROWSER_STATE, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_STATE, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_STATE, handler);
     },
     onRevealRequest: (callback) => {
       const handler = () => callback();
       ipcRenderer.on(IPC_CHANNELS.BROWSER_REVEAL_REQUEST, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_REVEAL_REQUEST, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.BROWSER_REVEAL_REQUEST,
+          handler
+        );
     },
-    setBounds: (bounds) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_SET_BOUNDS, bounds),
-    navigate: (url, tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_NAVIGATE, url, tabId),
+    setBounds: (bounds) =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_SET_BOUNDS, bounds),
+    navigate: (url, tabId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_NAVIGATE, url, tabId),
     newTab: (url) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_NEW_TAB, url),
-    closeTab: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_CLOSE_TAB, tabId),
-    activateTab: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_ACTIVATE_TAB, tabId),
+    closeTab: (tabId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_CLOSE_TAB, tabId),
+    activateTab: (tabId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_ACTIVATE_TAB, tabId),
     back: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_BACK, tabId),
     forward: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_FORWARD, tabId),
     reload: (tabId) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_RELOAD, tabId),
     stopAgent: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_STOP_AGENT),
-    finishUserStep: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_FINISH_USER_STEP),
-    takeOver: (tabId?: string) => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_TAKE_OVER, tabId),
+    finishUserStep: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_FINISH_USER_STEP),
+    takeOver: (tabId?: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_TAKE_OVER, tabId),
     keepControl: () => ipcRenderer.invoke(IPC_CHANNELS.BROWSER_KEEP_CONTROL),
     onFillReview: (callback) => {
-      const handler = (_: Electron.IpcRendererEvent, request: FillReviewRequest) => callback(request);
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        request: FillReviewRequest
+      ) => callback(request);
       ipcRenderer.on(IPC_CHANNELS.BROWSER_FILL_REVIEW, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_FILL_REVIEW, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_FILL_REVIEW, handler);
     },
     respondFillReview: (response) =>
       ipcRenderer.invoke(IPC_CHANNELS.BROWSER_RESPOND_FILL_REVIEW, response),
     getPendingFillReviews: () =>
       ipcRenderer.invoke(IPC_CHANNELS.BROWSER_GET_PENDING_FILL_REVIEWS),
     onFillReviewEnded: (callback) => {
-      const handler = (_: Electron.IpcRendererEvent, reviewId: string) => callback(reviewId);
+      const handler = (_: Electron.IpcRendererEvent, reviewId: string) =>
+        callback(reviewId);
       ipcRenderer.on(IPC_CHANNELS.BROWSER_FILL_REVIEW_ENDED, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.BROWSER_FILL_REVIEW_ENDED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.BROWSER_FILL_REVIEW_ENDED,
+          handler
+        );
     },
   } satisfies BrowserAPI,
 
@@ -798,29 +881,46 @@ const collabuteAPI = {
     capabilities: () => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_CAPABILITIES),
     list: () => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LIST),
     get: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_GET, id),
-    getContext: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_CONTEXT, id),
-    upload: (input: import("../shared/types/documents").DocumentUpload) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_UPLOAD, input),
+    getContext: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_CONTEXT, id),
+    upload: (input: import("../shared/types/documents").DocumentUpload) =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_UPLOAD, input),
     retry: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_RETRY, id),
-    update: (id: string, patch: import("../shared/types/documents").DocumentUpdate) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_UPDATE, id, patch),
-    delete: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_DELETE, id),
-    download: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_DOWNLOAD, id),
-    onUploadProgress: (callback: (progress: import("../shared/types/documents").DocumentUploadProgress) => void) => {
-      const handler = (_: Electron.IpcRendererEvent, progress: import("../shared/types/documents").DocumentUploadProgress) => callback(progress);
+    update: (
+      id: string,
+      patch: import("../shared/types/documents").DocumentUpdate
+    ) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_UPDATE, id, patch),
+    delete: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_DELETE, id),
+    download: (id: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_DOWNLOAD, id),
+    onUploadProgress: (
+      callback: (
+        progress: import("../shared/types/documents").DocumentUploadProgress
+      ) => void
+    ) => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        progress: import("../shared/types/documents").DocumentUploadProgress
+      ) => callback(progress);
       ipcRenderer.on(IPC_CHANNELS.DOCUMENTS_PROGRESS, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.DOCUMENTS_PROGRESS, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DOCUMENTS_PROGRESS, handler);
     },
   },
   artifacts: {
     get: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_GET, id),
     versions: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_VERSIONS, id),
-    fetchFile: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_FETCH_FILE, id),
+    fetchFile: (id) =>
+      ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_FETCH_FILE, id),
     setPreviewHtml: (token, html) =>
       ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_SET_PREVIEW, token, html),
     releasePreview: (token) =>
       ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_RELEASE_PREVIEW, token),
     save: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_SAVE, id),
     open: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_OPEN, id),
-    copyImage: (id) => ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_COPY_IMAGE, id),
+    copyImage: (id) =>
+      ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_COPY_IMAGE, id),
     addToDocuments: (id) =>
       ipcRenderer.invoke(IPC_CHANNELS.ARTIFACTS_ADD_TO_DOCUMENTS, id),
   } satisfies import("../shared/types/artifacts").ArtifactsBridge,
@@ -1255,10 +1355,8 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.LIVE_CUE_SET_COLLAPSE_HELD, held),
 
     onChanged: (callback: (state: LiveCueViewState) => void): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        state: LiveCueViewState
-      ) => callback(state);
+      const handler = (_: Electron.IpcRendererEvent, state: LiveCueViewState) =>
+        callback(state);
       ipcRenderer.on(IPC_CHANNELS.LIVE_CUE_CHANGED, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.LIVE_CUE_CHANGED, handler);
@@ -1335,14 +1433,20 @@ const collabuteAPI = {
       ) => callback(payload);
       ipcRenderer.on(IPC_CHANNELS.MEETING_END_PROMPT_SHOW, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_END_PROMPT_SHOW, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.MEETING_END_PROMPT_SHOW,
+          handler
+        );
     },
 
     onHide: (callback: () => void): UnsubscribeFn => {
       const handler = () => callback();
       ipcRenderer.on(IPC_CHANNELS.MEETING_END_PROMPT_HIDE, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.MEETING_END_PROMPT_HIDE, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.MEETING_END_PROMPT_HIDE,
+          handler
+        );
     },
   },
 
@@ -1391,11 +1495,16 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_CHROME_CONNECT),
 
     onStatus: (callback: (status: FlowChromeStatus) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, status: FlowChromeStatus) =>
-        callback(status);
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        status: FlowChromeStatus
+      ) => callback(status);
       ipcRenderer.on(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.FLOW_CHROME_STATUS_CHANGED,
+          handler
+        );
     },
   },
 
@@ -1403,10 +1512,14 @@ const collabuteAPI = {
     getState: (refresh?: boolean): Promise<LocalAgentsState> =>
       ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_STATE, refresh === true),
     update: (
-      patch: Partial<Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">>
+      patch: Partial<
+        Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">
+      >
     ): Promise<LocalAgentsState> =>
       ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_UPDATE, patch),
-    signIn: (id: LocalAgentKind): Promise<{ success: boolean; error?: string }> =>
+    signIn: (
+      id: LocalAgentKind
+    ): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_SIGN_IN, id),
     install: (id: LocalAgentKind): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.LOCAL_AGENTS_INSTALL, id),
@@ -1420,8 +1533,42 @@ const collabuteAPI = {
       const handler = (_: Electron.IpcRendererEvent, state: LocalAgentsState) =>
         callback(state);
       ipcRenderer.on(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, handler);
-      return () => ipcRenderer.removeListener(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.LOCAL_AGENTS_CHANGED, handler);
     },
+  },
+
+  agentJobs: {
+    list: (): Promise<AgentJob[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_JOBS_LIST).then(parseAgentJobList),
+    act: (
+      action: AgentJobAction,
+      jobId: string
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.AGENT_JOBS_ACT, action, jobId),
+    onChange: (callback: (jobs: AgentJob[]) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, jobs: unknown) =>
+        callback(parseAgentJobList(jobs));
+      ipcRenderer.on(IPC_CHANNELS.AGENT_JOBS_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.AGENT_JOBS_CHANGED, handler);
+    },
+  },
+
+  voice: {
+    getState: (): Promise<FlowVoiceState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_GET_STATE),
+    onState: (callback: (state: FlowVoiceState) => void): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, state: FlowVoiceState) =>
+        callback(state);
+      ipcRenderer.on(IPC_CHANNELS.VOICE_STATE_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.VOICE_STATE_CHANGED, handler);
+    },
+    startFlow: (): Promise<FlowStartResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_START_FLOW),
+    stopFlow: (): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_STOP_FLOW),
   },
 
   cloudBrowser: {
@@ -1434,12 +1581,19 @@ const collabuteAPI = {
     forget: (): Promise<CloudBrowserStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.CLOUD_BROWSER_FORGET),
 
-    onStatus: (callback: (status: CloudBrowserStatus) => void): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, status: CloudBrowserStatus) =>
-        callback(status);
+    onStatus: (
+      callback: (status: CloudBrowserStatus) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        status: CloudBrowserStatus
+      ) => callback(status);
       ipcRenderer.on(IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED, handler);
       return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED, handler);
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.CLOUD_BROWSER_STATUS_CHANGED,
+          handler
+        );
     },
   },
 
@@ -1922,7 +2076,11 @@ const collabuteAPI = {
       meetingId: string,
       share: { channel: "email"; target: string }
     ): Promise<boolean> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_TRAIL_RECORD_SHARE, meetingId, share),
+      ipcRenderer.invoke(
+        IPC_CHANNELS.MEETING_TRAIL_RECORD_SHARE,
+        meetingId,
+        share
+      ),
   },
 
   externalTasks: {
@@ -2046,10 +2204,7 @@ const collabuteAPI = {
     create: (input: UpsertRepoBindingInput): Promise<RepoBinding> =>
       ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_CREATE, input),
 
-    update: (
-      id: string,
-      input: UpsertRepoBindingInput
-    ): Promise<RepoBinding> =>
+    update: (id: string, input: UpsertRepoBindingInput): Promise<RepoBinding> =>
       ipcRenderer.invoke(IPC_CHANNELS.REPO_BINDINGS_UPDATE, id, input),
 
     delete: (id: string): Promise<{ success: boolean }> =>
@@ -2065,9 +2220,7 @@ const collabuteAPI = {
     ): Promise<ImplementationProposal> =>
       ipcRenderer.invoke(IPC_CHANNELS.IMPLEMENTATIONS_CREATE, input),
 
-    approve: (
-      proposalId: string
-    ): Promise<{ id: string; status: string }> =>
+    approve: (proposalId: string): Promise<{ id: string; status: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_PROPOSALS_APPROVE, proposalId),
 
     rejectProposal: (

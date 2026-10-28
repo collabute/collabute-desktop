@@ -31,7 +31,6 @@ import {
   useUpdateAiBehaviorPreferences,
 } from "@renderer/features/settings/hooks/use-ai-behavior-preferences";
 import { useSettingsAutosave } from "@renderer/features/settings/hooks/use-settings-autosave";
-import { BrowserAgentSetting } from "@renderer/features/browser";
 import { AutosaveError } from "./autosave-error";
 import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
 
@@ -321,10 +320,6 @@ export function AiBehaviorSettings({ user }: AiBehaviorSettingsProps) {
             ))}
           </ul>
         ) : null}
-      </SettingsSection>
-
-      <SettingsSection label={t("Built-in browser")}>
-        <BrowserAgentSetting />
       </SettingsSection>
     </div>
   );

@@ -3,12 +3,21 @@ import { defineTranslations } from "@shared/i18n/translate";
 /** Chat artifact cards: task, email, calendar, Notion, routine, and connect prompts. */
 export default defineTranslations({
   // Tasks and issues
-  "That didn't go through. Try again.": { fa: "انجام نشد. دوباره امتحان کنید.", ar: "لم يتم ذلك. حاول مرة أخرى." },
+  "That didn't go through. Try again.": {
+    fa: "انجام نشد. دوباره امتحان کنید.",
+    ar: "لم يتم ذلك. حاول مرة أخرى.",
+  },
   "and {count} more": { fa: "و {count} مورد دیگر", ar: "و{count} أخرى" },
   "Not found: {keys}": { fa: "پیدا نشد: {keys}", ar: "غير موجود: {keys}" },
-  "Updated {updated}; {failed} didn't change.": { fa: "{updated} مورد به‌روز شد؛ {failed} مورد تغییر نکرد.", ar: "تم تحديث {updated}؛ لم يتغير {failed}." },
-  "Updated {updated} tasks.": { fa: "{updated} کار به‌روز شد.", ar: "تم تحديث {updated} مهمة." },
-  "Confirm": { fa: "تأیید", ar: "تأكيد" },
+  "Updated {updated}; {failed} didn't change.": {
+    fa: "{updated} مورد به‌روز شد؛ {failed} مورد تغییر نکرد.",
+    ar: "تم تحديث {updated}؛ لم يتغير {failed}.",
+  },
+  "Updated {updated} tasks.": {
+    fa: "{updated} کار به‌روز شد.",
+    ar: "تم تحديث {updated} مهمة.",
+  },
+  Confirm: { fa: "تأیید", ar: "تأكيد" },
   "Create issue": { fa: "ایجاد ایشو", ar: "إنشاء مشكلة" },
   "Create task": { fa: "ایجاد کار", ar: "إنشاء مهمة" },
   "Update issue": { fa: "به‌روزرسانی ایشو", ar: "تحديث المشكلة" },
@@ -792,7 +801,10 @@ export default defineTranslations({
   "Untitled file": { fa: "فایل بدون عنوان", ar: "ملف بلا عنوان" },
   "Writing…": { fa: "در حال نوشتن…", ar: "جارٍ الكتابة…" },
   "Generating image…": { fa: "در حال ساخت تصویر…", ar: "جارٍ إنشاء الصورة…" },
-  "Loading preview…": { fa: "در حال بارگذاری پیش‌نمایش…", ar: "جارٍ تحميل المعاينة…" },
+  "Loading preview…": {
+    fa: "در حال بارگذاری پیش‌نمایش…",
+    ar: "جارٍ تحميل المعاينة…",
+  },
   "Preview of {title}": { fa: "پیش‌نمایش {title}", ar: "معاينة {title}" },
   "This file couldn't be created.": {
     fa: "این فایل ساخته نشد.",
@@ -805,7 +817,10 @@ export default defineTranslations({
   Expand: { fa: "بزرگ‌نمایی", ar: "توسيع" },
   "Save…": { fa: "ذخیره…", ar: "حفظ…" },
   "Add to Documents": { fa: "افزودن به اسناد", ar: "إضافة إلى المستندات" },
-  "Added to Documents": { fa: "به اسناد اضافه شد", ar: "تمت الإضافة إلى المستندات" },
+  "Added to Documents": {
+    fa: "به اسناد اضافه شد",
+    ar: "تمت الإضافة إلى المستندات",
+  },
   Versions: { fa: "نسخه‌ها", ar: "الإصدارات" },
   "Version {number}": { fa: "نسخه {number}", ar: "الإصدار {number}" },
   "v{number}": { fa: "نسخه {number}", ar: "إصدار {number}" },

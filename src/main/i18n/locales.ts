@@ -174,9 +174,9 @@ const main = defineTranslations({
     ar: "الميكروفون مستخدم لتسجيل اجتماع.",
   },
   "Dictate into any app": { fa: "دیکته در هر برنامه", ar: "أملِ في أي تطبيق" },
-  "Double-tap ⌘ to turn speech into text.": {
-    fa: "برای تبدیل گفتار به متن، دو بار ⌘ را بزنید.",
-    ar: "انقر ⌘ مرتين لتحويل الكلام إلى نص.",
+  "Double-tap {key} to turn speech into text.": {
+    fa: "برای تبدیل گفتار به متن، دو بار {key} را بزنید.",
+    ar: "انقر {key} مرتين لتحويل الكلام إلى نص.",
   },
   "Press {key} to turn speech into text.": {
     fa: "برای تبدیل گفتار به متن، {key} را بزنید.",
@@ -251,7 +251,7 @@ const main = defineTranslations({
     fa: "انجامش می‌دهم",
     ar: "سأقوم بذلك",
   },
-  "Skipped": {
+  Skipped: {
     fa: "رد شد",
     ar: "تم التخطي",
   },
@@ -259,11 +259,11 @@ const main = defineTranslations({
     fa: "باشه، از آن می‌گذرم.",
     ar: "حسنًا، سأتخطى ذلك.",
   },
-  "Deny": {
+  Deny: {
     fa: "رد کردن",
     ar: "رفض",
   },
-  "Approve": {
+  Approve: {
     fa: "تأیید",
     ar: "موافقة",
   },
@@ -291,11 +291,11 @@ const main = defineTranslations({
     fa: "خب، تقریباً تمومه.",
     ar: "حسنًا، اقتربت.",
   },
-  "Open": {
+  Open: {
     fa: "باز کردن",
     ar: "فتح",
   },
-  "Stop": {
+  Stop: {
     fa: "توقف",
     ar: "إيقاف",
   },
@@ -378,10 +378,6 @@ const main = defineTranslations({
   Confirm: {
     fa: "تأیید",
     ar: "تأكيد",
-  },
-  "Release {key} to finish": {
-    fa: "برای پایان {key} را رها کنید",
-    ar: "اترك {key} للإنهاء",
   },
   "Press {key} to finish": {
     fa: "برای پایان {key} را بزنید",

@@ -2,7 +2,7 @@
   "name": "collabute-desktop",
   "productName": "Collabute",
   "version": "2026.33.6",
-  "description": "A teammate with a memory.",
+  "description": "The voice for work.",
   "main": ".vite/build/index.js",
   "scripts": {
     "postinstall": "install-electron",
