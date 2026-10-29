@@ -324,6 +324,12 @@ export class BrowserService {
    * Waits for a navigation the agent may have triggered: up to `startMs` for
    * one to begin, then up to `maxMs` overall for loading to stop.
    */
+  /** Whether the tab is loading a page (a click that navigated). */
+  isTabLoading(tabId: string): boolean {
+    const wc = this.tabs.get(tabId)?.view.webContents;
+    return Boolean(wc && !wc.isDestroyed() && wc.isLoading());
+  }
+
   async waitForSettle(tabId: string, startMs: number, maxMs: number): Promise<void> {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
