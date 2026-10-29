@@ -12,6 +12,10 @@ import { integrationsStatusKeys } from "./use-integrations-status";
 import { caldavKeys } from "./use-caldav-queries";
 import { mcpConnectorKeys } from "./use-mcp-connector-queries";
 import { describeMcpConnectorError } from "@renderer/features/integrations/lib/mcp-connector-errors";
+import {
+  confirmMcpConnectorConnected,
+  isMcpConnectorConnected,
+} from "@renderer/features/integrations/lib/mcp-connector-callback";
 
 interface IntegrationConnectActionOptions {
   onOpenSettings?: (provider?: CanonicalIntegrationProvider | null) => void;
@@ -107,8 +111,14 @@ function waitForPendingConnection(
       unsubs.push(
         window.collabute.mcpConnectors.onCallback((result) => {
           if (result.provider !== "linear") return;
-          if (result.success) succeed();
-          else fail(describeMcpConnectorError("Linear", result.errorCode));
+          if (!result.success) {
+            fail(describeMcpConnectorError("Linear", result.errorCode));
+            return;
+          }
+          // A success link can be crafted; trust the connector list instead.
+          void confirmMcpConnectorConnected("linear").then((connected) => {
+            if (connected) succeed();
+          });
         })
       );
     }
@@ -138,14 +148,7 @@ function waitForPendingConnection(
           }
           if (provider === "linear") {
             const connectors = await window.collabute.mcpConnectors.list();
-            if (
-              connectors.some(
-                (connector) =>
-                  connector.provider === "linear" && connector.connected
-              )
-            ) {
-              succeed();
-            }
+            if (isMcpConnectorConnected(connectors, "linear")) succeed();
           }
         } catch {
           // keep waiting for the callback
@@ -317,9 +320,8 @@ export function useIntegrationConnectAction({
       }
 
       if (
-        action === "select_default_team" ||
-        ((action === "select_default_project" || action === "select_project") &&
-          normalizedProvider !== "posthog")
+        (action === "select_default_project" || action === "select_project") &&
+        normalizedProvider !== "posthog"
       ) {
         onOpenSettings?.(normalizedProvider);
         return;

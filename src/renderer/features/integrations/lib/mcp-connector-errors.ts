@@ -23,6 +23,10 @@ export function describeMcpConnectorError(
         "The {provider} sign-in expired or was interrupted. Please try again.",
         { provider: providerName }
       );
+    case "claim_signed_out":
+      return t("Sign in again, then connect {provider}.", {
+        provider: providerName,
+      });
     case "claim_wrong_account":
       return t(
         "This {provider} connection wasn't started from this account. Try connecting again.",

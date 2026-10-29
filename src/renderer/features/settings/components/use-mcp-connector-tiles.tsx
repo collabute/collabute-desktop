@@ -64,30 +64,39 @@ export function useMcpConnectorTiles({
       return next;
     });
 
-  // The deep link from the gateway's OAuth callback.
+  // The deep link from the gateway's OAuth callback. A reported success only
+  // counts once the connector list shows it (applyMcpConnectorCallback).
   useEffect(() => {
-    return window.collabute.mcpConnectors.onCallback((result) => {
-      stopAwaiting(result.provider);
-      const errorMessage = applyMcpConnectorCallback(queryClient, result);
-      onError(errorMessage);
-      if (result.success) {
-        trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
-          integrationType: result.provider,
-        });
-      } else {
-        trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
-          integrationType: result.provider,
-          errorMessage: result.errorCode ?? undefined,
-        });
-      }
+    let active = true;
+    const unsubscribe = window.collabute.mcpConnectors.onCallback((result) => {
+      void applyMcpConnectorCallback(queryClient, result).then((outcome) => {
+        if (!active || outcome.kind === "unconfirmed") return;
+        stopAwaiting(result.provider);
+        if (outcome.kind === "connected") {
+          onError(null);
+          trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
+            integrationType: result.provider,
+          });
+        } else {
+          onError(outcome.message);
+          trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
+            integrationType: result.provider,
+            errorMessage: result.errorCode ?? undefined,
+          });
+        }
+      });
     });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [onError, queryClient]);
 
   // A refetch (e.g. on window focus) can show the connection before the deep
   // link arrives, or instead of it when the link never reaches the app.
   useEffect(() => {
     for (const connector of connectors) {
-      if (connector.connected) stopAwaiting(connector.provider);
+      if (connector.status === "connected") stopAwaiting(connector.provider);
     }
   }, [connectors]);
 

@@ -15,6 +15,9 @@ describe("describeMcpConnectorError", () => {
   });
 
   it("explains claim failures", () => {
+    expect(describeMcpConnectorError("Linear", "claim_signed_out")).toBe(
+      "Sign in again, then connect Linear."
+    );
     expect(describeMcpConnectorError("Linear", "claim_wrong_account")).toBe(
       "This Linear connection wasn't started from this account. Try connecting again."
     );

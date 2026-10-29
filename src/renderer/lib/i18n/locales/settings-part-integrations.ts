@@ -247,6 +247,10 @@ export default defineTranslations({
     fa: "اتصال {provider} کامل نشد. لطفاً کمی بعد دوباره امتحان کنید.",
     ar: "لم يكتمل ربط {provider}. يُرجى المحاولة مرة أخرى بعد قليل.",
   },
+  "Sign in again, then connect {provider}.": {
+    fa: "دوباره وارد شوید، سپس {provider} را وصل کنید.",
+    ar: "سجّل الدخول مرة أخرى، ثم اربط {provider}.",
+  },
   "This {provider} connection wasn't started from this account. Try connecting again.":
     {
       fa: "این اتصال {provider} از این حساب شروع نشده بود. دوباره وصل شوید.",

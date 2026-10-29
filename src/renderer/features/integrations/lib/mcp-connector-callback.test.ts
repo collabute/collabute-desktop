@@ -1,11 +1,14 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import type { McpConnectorStatus } from "@shared/types";
 import { integrationsStatusKeys } from "@renderer/features/integrations/hooks/use-integrations-status";
 import { mcpConnectorKeys } from "@renderer/features/integrations/hooks/use-mcp-connector-queries";
-import { applyMcpConnectorCallback } from "./mcp-connector-callback";
+import {
+  applyMcpConnectorCallback,
+  confirmMcpConnectorConnected,
+} from "./mcp-connector-callback";
 
-const linear: McpConnectorStatus = {
+const disconnected: McpConnectorStatus = {
   provider: "linear",
   displayName: "Linear",
   serverUrl: "https://mcp.linear.app/mcp",
@@ -19,9 +22,17 @@ const linear: McpConnectorStatus = {
   lastError: null,
 };
 
+const connected: McpConnectorStatus = {
+  ...disconnected,
+  connected: true,
+  status: "connected",
+  accountLabel: "Ada Lovelace",
+  connectedAt: "2026-10-28T09:00:00.000Z",
+};
+
 function seededClient() {
   const queryClient = new QueryClient();
-  queryClient.setQueryData(mcpConnectorKeys.list(), [linear]);
+  queryClient.setQueryData(mcpConnectorKeys.list(), [disconnected]);
   queryClient.setQueryData(integrationsStatusKeys.snapshot(), {});
   return queryClient;
 }
@@ -30,47 +41,89 @@ function isInvalidated(queryClient: QueryClient, queryKey: readonly unknown[]) {
   return queryClient.getQueryState(queryKey)?.isInvalidated === true;
 }
 
-describe("applyMcpConnectorCallback", () => {
-  it("refreshes the connector list and integrations snapshot after a claim succeeds", () => {
-    const queryClient = seededClient();
+const success = { provider: "linear", success: true, errorCode: null };
 
-    expect(
-      applyMcpConnectorCallback(queryClient, {
-        provider: "linear",
-        success: true,
-        errorCode: null,
-      })
-    ).toBeNull();
-    expect(isInvalidated(queryClient, mcpConnectorKeys.list())).toBe(true);
+describe("applyMcpConnectorCallback", () => {
+  it("reports connected once a fresh connector list shows it", async () => {
+    const queryClient = seededClient();
+    const list = mock(async () => [connected]);
+
+    await expect(
+      applyMcpConnectorCallback(queryClient, success, list)
+    ).resolves.toEqual({ kind: "connected" });
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(mcpConnectorKeys.list())).toEqual([
+      connected,
+    ]);
     expect(isInvalidated(queryClient, integrationsStatusKeys.snapshot())).toBe(
       true
     );
   });
 
-  it("maps a claim from another account (4xx) to the friendly error", () => {
+  it("doesn't trust a success the connector list doesn't show", async () => {
+    // e.g. a crafted collabute://open?integration=mcp_linear&status=success
     const queryClient = seededClient();
 
-    expect(
-      applyMcpConnectorCallback(queryClient, {
-        provider: "linear",
-        success: false,
-        errorCode: "claim_wrong_account",
+    await expect(
+      applyMcpConnectorCallback(queryClient, success, async () => [disconnected])
+    ).resolves.toEqual({ kind: "unconfirmed" });
+    await expect(
+      applyMcpConnectorCallback(queryClient, success, async () => [
+        { ...connected, status: "error" },
+      ])
+    ).resolves.toEqual({ kind: "unconfirmed" });
+    await expect(
+      applyMcpConnectorCallback(queryClient, success, async () => {
+        throw new Error("offline");
       })
-    ).toBe(
-      "This Linear connection wasn't started from this account. Try connecting again."
-    );
+    ).resolves.toEqual({ kind: "unconfirmed" });
+  });
+
+  it("maps a claim from another account to the friendly error", async () => {
+    const queryClient = seededClient();
+    const list = mock(async () => [connected]);
+
+    await expect(
+      applyMcpConnectorCallback(
+        queryClient,
+        { provider: "linear", success: false, errorCode: "claim_wrong_account" },
+        list
+      )
+    ).resolves.toEqual({
+      kind: "failed",
+      message:
+        "This Linear connection wasn't started from this account. Try connecting again.",
+    });
+    expect(list).not.toHaveBeenCalled();
     expect(isInvalidated(queryClient, mcpConnectorKeys.list())).toBe(true);
   });
 
-  it("maps an expired claim and names an uncached provider", () => {
-    expect(
+  it("maps an expired claim and names an uncached provider", async () => {
+    await expect(
       applyMcpConnectorCallback(new QueryClient(), {
         provider: "slack",
         success: false,
         errorCode: "claim_expired",
       })
-    ).toBe(
-      "This Slack sign-in link expired or was already used. Try connecting again."
-    );
+    ).resolves.toEqual({
+      kind: "failed",
+      message:
+        "This Slack sign-in link expired or was already used. Try connecting again.",
+    });
+  });
+});
+
+describe("confirmMcpConnectorConnected", () => {
+  it("is true only when the provider's entry says connected", async () => {
+    expect(await confirmMcpConnectorConnected("linear", async () => [connected])).toBe(true);
+    expect(await confirmMcpConnectorConnected("slack", async () => [connected])).toBe(false);
+    expect(
+      await confirmMcpConnectorConnected("linear", async () => [disconnected])
+    ).toBe(false);
+    expect(
+      await confirmMcpConnectorConnected("linear", async () => {
+        throw new Error("down");
+      })
+    ).toBe(false);
   });
 });
