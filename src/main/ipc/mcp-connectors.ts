@@ -30,6 +30,11 @@ export interface McpConnectorHandlerDeps {
   openExternal: (url: string) => Promise<boolean>;
   /** True in unpackaged (dev) builds, where a local gateway serves http://localhost. */
   allowLoopbackHttp: () => boolean;
+  /**
+   * Where the gateway sends the browser back: `desktop` (collabute://) or
+   * `desktop-dev` (collabute-dev://, the DEV build's scheme). Defaults to `desktop`.
+   */
+  returnTarget?: () => "desktop" | "desktop-dev";
   isOffline: () => boolean;
   warnOffline: (label: string) => void;
 }
@@ -103,7 +108,7 @@ export async function connectMcpConnector(
   const provider = assertProviderId(providerInput);
   ensureOnline(deps, "MCP_CONNECTORS_CONNECT");
   const response = await deps.apiFetch(
-    `${deps.baseUrl()}/api/mcp-connectors/${encodeURIComponent(provider)}/oauth/url?returnTo=desktop`
+    `${deps.baseUrl()}/api/mcp-connectors/${encodeURIComponent(provider)}/oauth/url?returnTo=${deps.returnTarget?.() ?? "desktop"}`
   );
   if (!response.ok) {
     throw new Error(

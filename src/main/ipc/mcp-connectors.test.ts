@@ -124,6 +124,18 @@ describe("MCP connector IPC handlers", () => {
       expect(openExternal).toHaveBeenCalledWith(authorizeUrl);
     });
 
+    it("asks for the DEV build's return target when it has one", async () => {
+      const { apiFetch, invoke } = setup(
+        () => json(200, { url: "https://mcp.linear.app/authorize?state=abc" }),
+        { returnTarget: () => "desktop-dev" }
+      );
+
+      await invoke(IPC_CHANNELS.MCP_CONNECTORS_CONNECT, "linear");
+      expect(apiFetch).toHaveBeenCalledWith(
+        "https://api.test/api/mcp-connectors/linear/oauth/url?returnTo=desktop-dev"
+      );
+    });
+
     it("surfaces the gateway's message when the provider isn't configured", async () => {
       const { openExternal, invoke } = setup(() =>
         json(503, { message: "Linear connector is not configured" })

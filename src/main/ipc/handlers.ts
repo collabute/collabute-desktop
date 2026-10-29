@@ -425,6 +425,8 @@ export function registerIpcHandlers(
     baseUrl: () => storageService.getResolvedApiUrl(),
     openExternal: safeOpenExternal,
     allowLoopbackHttp: () => !app.isPackaged,
+    returnTarget: () =>
+      process.env.COLLABUTE_PROTOCOL_SCHEME === "collabute-dev" ? "desktop-dev" : "desktop",
     isOffline,
     warnOffline,
   });
