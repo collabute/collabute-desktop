@@ -6,7 +6,6 @@ import type {
   BulkTaskPreviewRow,
 } from "@renderer/features/chat/components/types";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
-import { linearStatusFromMcpConnectors } from "@shared/lib/linear-connector-status";
 
 export const LINEAR_PRIORITY_OPTIONS = [
   "NONE",
@@ -132,23 +131,6 @@ export function getTaskErrorCode(
           : undefined;
 
   return candidate?.trim() || undefined;
-}
-
-export async function verifyLinearTaskWriteReady(): Promise<string | null> {
-  try {
-    const linearStatus = linearStatusFromMcpConnectors(
-      await window.collabute.mcpConnectors.list()
-    );
-    if (!linearStatus.connected) {
-      return t(
-        "Linear is not connected. Reconnect Linear in Settings > Connectors."
-      );
-    }
-  } catch (error) {
-    console.warn("[LinearTaskReview] Failed to verify Linear status:", error);
-  }
-
-  return null;
 }
 
 export function getBulkRowWarnings(row: BulkTaskPreviewRow): string[] {

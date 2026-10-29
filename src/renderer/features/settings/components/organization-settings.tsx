@@ -27,7 +27,6 @@ import {
 import {
   OrgPermission,
   type OrgSettings,
-  type TaskDestination,
 } from "@shared/types";
 import { AutosaveError } from "./autosave-error";
 import { cn } from "@renderer/lib/utils";
@@ -266,7 +265,6 @@ export function OrganizationSettings() {
     setTimezoneMode(mode);
     setDraft({
       ...settings,
-      defaultTaskDestination: settings.defaultTaskDestination ?? "COLLABUTE",
       timezone:
         mode === "automatic"
           ? deviceTimezone
@@ -311,17 +309,11 @@ export function OrganizationSettings() {
   const handlePolicyChange = (
     updates: Pick<
       Partial<OrgSettings>,
-      "allowMemberInvites" | "requireAdminApproval" | "defaultTaskDestination"
+      "allowMemberInvites" | "requireAdminApproval"
     >
   ) => {
     setDraft((current) => (current ? { ...current, ...updates } : current));
     autosave.saveNow(updates);
-  };
-
-  const handleTaskDestinationChange = (
-    defaultTaskDestination: TaskDestination
-  ) => {
-    handlePolicyChange({ defaultTaskDestination });
   };
 
   const handleMeetingAccessEnabled = (enabled: boolean) => {
@@ -439,38 +431,6 @@ export function OrganizationSettings() {
                     {zone}
                   </SelectItem>
                 ))}
-              </SelectContent>
-            </Select>
-          }
-        />
-      </SettingsSection>
-
-      <SettingsSection
-        label={t("Action items")}
-        description={canEditPolicies ? undefined : adminOnly}
-      >
-        <SettingsRow
-          title={t("Where approved tasks go")}
-          description={t(
-            "Follow-ups people approve are filed here unless they pick another place."
-          )}
-          control={
-            <Select
-              value={draft.defaultTaskDestination ?? "COLLABUTE"}
-              onValueChange={(value) =>
-                handleTaskDestinationChange(value as TaskDestination)
-              }
-              disabled={!canEditPolicies}
-            >
-              <SelectTrigger
-                className="h-9 w-48 rounded-full"
-                aria-label={t("Default task destination")}
-              >
-                <SelectValue placeholder={t("Select destination")} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="COLLABUTE">Collabute</SelectItem>
-                <SelectItem value="LINEAR">Linear</SelectItem>
               </SelectContent>
             </Select>
           }

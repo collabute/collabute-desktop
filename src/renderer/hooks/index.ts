@@ -84,9 +84,6 @@ export {
   meetingTrailKeys,
 } from "@renderer/features/meetings/hooks/use-meeting-trail";
 
-// Linear status
-export { useLinearStatus } from "@renderer/features/tasks/hooks/use-linear-status";
-
 // Team queries
 export {
   teamKeys,

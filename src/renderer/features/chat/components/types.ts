@@ -48,7 +48,6 @@ export type IntegrationRequirementProvider =
 export type IntegrationRequirementReason =
   | "not_connected"
   | "reconnect_required"
-  | "default_team_required"
   | "default_project_required"
   | "scope_missing"
   | "permission_denied"
@@ -59,7 +58,6 @@ export type IntegrationRequirementReason =
 export type IntegrationRequirementAction =
   | "connect"
   | "reconnect"
-  | "select_default_team"
   | "select_default_project"
   | "select_project"
   | "ask_admin"

@@ -645,7 +645,6 @@ export default defineTranslations({
     ar: "فشل ربط {name}",
   },
   "Continue conversation": { fa: "ادامه گفتگو", ar: "متابعة المحادثة" },
-  "Select Linear team": { fa: "انتخاب تیم Linear", ar: "اختر فريق Linear" },
   "Select PostHog project": {
     fa: "انتخاب پروژه PostHog",
     ar: "اختر مشروع PostHog",

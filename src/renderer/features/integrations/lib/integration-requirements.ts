@@ -109,8 +109,6 @@ export function getConnectPromptActionLabel(
   switch (action) {
     case "reconnect":
       return t("Reconnect {name}", { name: integrationName });
-    case "select_default_team":
-      return t("Select Linear team");
     case "select_default_project":
     case "select_project":
       return normalizedProvider === "posthog" ||
@@ -157,8 +155,6 @@ export function inferRequiredAction(
     case "reconnect_required":
     case "scope_missing":
       return "reconnect";
-    case "default_team_required":
-      return "select_default_team";
     case "default_project_required":
       return normalizedProvider === "posthog"
         ? "select_project"

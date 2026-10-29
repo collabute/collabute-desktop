@@ -494,10 +494,6 @@ export default defineTranslations({
     fa: "طرح فعلی شما این یکپارچه‌سازی را شامل نمی‌شود.",
     ar: "خطتك الحالية لا تتضمن هذا التكامل.",
   },
-  "Choose a default Linear team before using this workflow.": {
-    fa: "پیش از استفاده از این روند، یک تیم پیش‌فرض Linear انتخاب کنید.",
-    ar: "اختر فريق Linear الافتراضي قبل استخدام سير العمل هذا.",
-  },
   "Choose a PostHog project to continue.": {
     fa: "برای ادامه یک پروژه PostHog انتخاب کنید.",
     ar: "اختر مشروع PostHog للمتابعة.",

@@ -111,11 +111,9 @@ export function ConnectPromptCard({
       ? t("Your workspace admin needs to connect or enable this integration.")
       : action === "upgrade"
         ? t("Your current plan does not include this integration.")
-        : action === "select_default_team"
-          ? t("Choose a default Linear team before using this workflow.")
-          : action === "select_default_project" || action === "select_project"
-            ? t("Choose a PostHog project to continue.")
-            : "";
+        : action === "select_default_project" || action === "select_project"
+          ? t("Choose a PostHog project to continue.")
+          : "";
   const busy = state === "connecting" || loadingProjects;
   const choices =
     action === "connect" || action === "reconnect" || action === "open_settings"

@@ -8,7 +8,6 @@ export default defineTranslations({
     fa: "در حال بارگذاری جزئیات کار…",
     ar: "جارٍ تحميل تفاصيل المهمة…",
   },
-  "Action items": { fa: "اقدام‌ها", ar: "الإجراءات" },
   "{count}+": { fa: "+{count}", ar: "+{count}" },
   Project: { fa: "پروژه", ar: "المشروع" },
   "Project: {name}": { fa: "پروژه: {name}", ar: "المشروع: {name}" },
@@ -54,10 +53,6 @@ export default defineTranslations({
   "Jira access expired. Reconnect Jira in Integrations.": {
     fa: "دسترسی Jira منقضی شده است. Jira را در یکپارچه‌سازی‌ها دوباره وصل کنید.",
     ar: "انتهت صلاحية الوصول إلى Jira. أعد ربط Jira من التكاملات.",
-  },
-  "Linear is not connected. Reconnect Linear in Settings > Connectors.": {
-    fa: "Linear وصل نیست. آن را در تنظیمات > اتصال‌ها دوباره وصل کنید.",
-    ar: "Linear غير مرتبط. أعد ربطه من الإعدادات > الموصلات.",
   },
 
   // Tasks page

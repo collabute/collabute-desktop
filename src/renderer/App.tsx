@@ -122,7 +122,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { performanceMetrics } from "@renderer/lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "@renderer/features/settings/hooks/use-org-settings";
-import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
 import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
@@ -243,7 +242,6 @@ function getMissingAuthBridgeMethods(): string[] {
 
 export function App() {
   const queryClient = useQueryClient();
-  const { providerType: activeProviderType } = useActiveTaskProvider();
 
   // Fill reviews can arrive before the browser pane mounts.
   useEffect(startFillReviewSync, []);
@@ -581,7 +579,9 @@ export function App() {
   } = useChat({
     meetingId: meetingIdForChat,
     scheduleId: chatScheduleId,
-    providerType: activeProviderType ?? null,
+    // Chat task tools write native Collabute tasks only. Linear writes go
+    // through Flow's Linear connector tools (prepare_linear_*), not here.
+    providerType: "COLLABUTE",
   });
   const resetSessionStateRef = useRef(resetSessionState);
   useEffect(() => {
@@ -837,7 +837,7 @@ export function App() {
                   queryFn: fetchIntegrationsStatus,
                   staleTime: 3 * 60 * 1000,
                 }),
-                // Linear's "connected" comes from this list (useLinearStatus).
+                // Linear's "connected" comes from this list.
                 queryClient.prefetchQuery({
                   queryKey: mcpConnectorKeys.list(),
                   queryFn: () => window.collabute.mcpConnectors.list(),
