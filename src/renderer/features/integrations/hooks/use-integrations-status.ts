@@ -25,25 +25,10 @@ export function normalizeIntegrationsStatusSnapshot(
       teamName: null,
       lastSyncedAt: null,
     },
-    jira: snapshot?.jira ?? {
-      connected: false,
-      cloudId: null,
-      siteUrl: null,
-      siteName: null,
-      projectId: null,
-      projectName: null,
-      lastSyncedAt: null,
-    },
     slack: snapshot?.slack ?? {
       connected: false,
       workspaceName: null,
       workspaceId: null,
-      installedAt: null,
-    },
-    teams: snapshot?.teams ?? {
-      connected: false,
-      tenantName: null,
-      tenantId: null,
       installedAt: null,
     },
     imessage: snapshot?.imessage ?? {

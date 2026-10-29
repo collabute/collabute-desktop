@@ -471,7 +471,6 @@ export function OrganizationSettings() {
               <SelectContent>
                 <SelectItem value="COLLABUTE">Collabute</SelectItem>
                 <SelectItem value="LINEAR">Linear</SelectItem>
-                <SelectItem value="JIRA">Jira</SelectItem>
               </SelectContent>
             </Select>
           }

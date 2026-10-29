@@ -10,7 +10,6 @@ import {
   IntegrationManageDialog,
   IntegrationProviderLogo,
   IntegrationsBentoView,
-  IntegrationSyncButtons,
   type IntegrationCategoryConfig,
 } from "@renderer/features/integrations/components";
 import type { IntegrationTileStatus } from "@renderer/features/integrations/components/types";
@@ -24,28 +23,12 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import {
-  useConnectLinear,
-  useDisconnectLinear,
-  useLinearTeams,
-  useSetLinearDefaultTeam,
-  useSyncExternalTasks,
-  useExternalTasksSyncStatus,
-} from "@renderer/features/tasks/hooks/use-external-task-queries";
-import {
-  useConnectJira,
-  useDisconnectJira,
-  useJiraProjects,
-  useSetJiraDefaultProject,
-} from "@renderer/features/integrations/hooks/use-jira-queries";
-import {
   useConnectVercel,
   useDisconnectVercel,
 } from "@renderer/features/integrations/hooks/use-vercel-queries";
-import { formatLastSyncedLabel } from "@renderer/features/tasks/lib/external-task-sync-utils";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 import { openPaywall, showPaywallForError } from "@renderer/features/paywall";
-import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
 import { getPremiumIntegrationAccess } from "@renderer/features/integrations/lib/premium-integration-access";
 import {
   useConnectNotion,
@@ -55,10 +38,6 @@ import {
   useConnectSlack,
   useDisconnectSlack,
 } from "@renderer/features/integrations/hooks/use-slack-queries";
-import {
-  useConnectTeams,
-  useDisconnectTeams,
-} from "@renderer/features/integrations/hooks/use-teams-queries";
 import {
   useConnectGithubMcp,
   useDisconnectGithubMcp,
@@ -85,16 +64,8 @@ import {
 } from "@renderer/features/integrations/hooks/use-integrations-status";
 import { useBillingEntitlement } from "@renderer/features/settings/hooks/use-billing-queries";
 import { Switch } from "@renderer/components/ui/switch";
-import { SlackChannelPicker } from "@renderer/features/integrations/components/slack/slack-channel-picker";
-import { TeamsChannelPicker } from "@renderer/features/integrations/components/teams/teams-channel-picker";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
-import {
-  INTEGRATION_EVENTS,
-  LINEAR_EVENTS,
-  JIRA_EVENTS,
-  SLACK_EVENTS,
-  TEAMS_EVENTS,
-} from "@renderer/lib/analytics/events";
+import { INTEGRATION_EVENTS, SLACK_EVENTS } from "@renderer/lib/analytics/events";
 import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
 import {
   CODING_AGENT_SETUP,
@@ -109,6 +80,7 @@ import {
 import { DEFAULT_CODING_AGENT_ALLOWED_ROLES } from "@renderer/features/implementations/hooks/use-coding-agent-access";
 import { RepositoryDefaultsSettings } from "./repository-defaults";
 import { useCalendarProviderTiles } from "./calendars/use-calendar-provider-tiles";
+import { useMcpConnectorTiles } from "./use-mcp-connector-tiles";
 
 const CODING_AGENT_TILES: Record<
   CodingAgentProvider,
@@ -174,10 +146,7 @@ function IntegrationAccessControl({
   canConfigure,
 }: {
   integrationType:
-    | "linear"
-    | "jira"
     | "slack"
-    | "microsoft_teams"
     | "vercel"
     | "github"
     | "posthog"
@@ -280,18 +249,14 @@ export function IntegrationsSettings({
   type IntegrationType =
     | "google"
     | "outlook"
-    | "linear"
-    | "jira"
     | "vercel"
     | "slack"
-    | "teams"
     | "github"
     | "posthog"
     | "notion"
     | CodingAgentProvider;
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const linearOAuthErrorRef = useRef<string | null>(null);
   const slackOAuthErrorRef = useRef<string | null>(null);
   const [dialogFeedback, setDialogFeedback] = useState<{
     tone: "success" | "error";
@@ -342,7 +307,6 @@ export function IntegrationsSettings({
   const [isDisconnectingGoogle, setIsDisconnectingGoogle] = useState(false);
   const [isConnectingOutlook, setIsConnectingOutlook] = useState(false);
   const [isDisconnectingOutlook, setIsDisconnectingOutlook] = useState(false);
-  const [shouldLoadLinearTeams, setShouldLoadLinearTeams] = useState(false);
   const [optimisticallyConnectedGoogle, setOptimisticallyConnectedGoogle] =
     useState<{ email?: string } | null>(null);
   const [optimisticallyConnectedOutlook, setOptimisticallyConnectedOutlook] =
@@ -354,6 +318,11 @@ export function IntegrationsSettings({
 
   const { data: integrationsStatus, isLoading: integrationsLoading } =
     useIntegrationsStatus();
+  const {
+    tiles: mcpConnectorTiles,
+    dialog: mcpConnectorDialog,
+    loadError: mcpConnectorsLoadError,
+  } = useMcpConnectorTiles({ onError: setErrorMessage });
   const {
     statuses: codingAgentStatusesFromApi,
     statusLoading: codingAgentStatusLoading,
@@ -394,12 +363,6 @@ export function IntegrationsSettings({
   const outlookStatusFromApi = integrationsStatus?.outlook ?? {
     connected: false,
   };
-  const linearStatusFromApi = integrationsStatus?.linear ?? {
-    connected: false,
-    teamId: null,
-    teamName: null,
-    lastSyncedAt: null,
-  };
   const vercelStatusFromApi = integrationsStatus?.vercel ?? {
     connected: false,
     accountName: null,
@@ -412,12 +375,6 @@ export function IntegrationsSettings({
     connected: false,
     workspaceName: null,
     workspaceId: null,
-    installedAt: null,
-  };
-  const teamsStatusFromApi = integrationsStatus?.teams ?? {
-    connected: false,
-    tenantName: null,
-    tenantId: null,
     installedAt: null,
   };
   const githubStatusFromApi = integrationsStatus?.github ?? {
@@ -446,15 +403,6 @@ export function IntegrationsSettings({
     lastValidationError: null,
     availableProjects: [],
   };
-  const jiraStatusFromApi = integrationsStatus?.jira ?? {
-    connected: false,
-    cloudId: null,
-    siteUrl: null,
-    siteName: null,
-    projectId: null,
-    projectName: null,
-    lastSyncedAt: null,
-  };
   const notionStatusFromApi = integrationsStatus?.notion ?? {
     connected: false,
     workspaceName: null,
@@ -474,9 +422,6 @@ export function IntegrationsSettings({
       : optimisticallyConnectedOutlook
         ? { connected: true, email: optimisticallyConnectedOutlook.email }
         : outlookStatusFromApi;
-  const linearStatus = optimisticallyDisconnected.linear
-    ? { ...linearStatusFromApi, connected: false, teamId: null, teamName: null }
-    : linearStatusFromApi;
   const vercelStatus = optimisticallyDisconnected.vercel
     ? {
         ...vercelStatusFromApi,
@@ -493,14 +438,6 @@ export function IntegrationsSettings({
         workspaceId: null,
       }
     : slackStatusFromApi;
-  const teamsStatus = optimisticallyDisconnected.teams
-    ? {
-        ...teamsStatusFromApi,
-        connected: false,
-        tenantName: null,
-        tenantId: null,
-      }
-    : teamsStatusFromApi;
   const posthogStatus = optimisticallyDisconnected.posthog
     ? {
         ...posthogStatusFromApi,
@@ -510,15 +447,6 @@ export function IntegrationsSettings({
         projectName: null,
       }
     : posthogStatusFromApi;
-  const jiraStatus = optimisticallyDisconnected.jira
-    ? {
-        ...jiraStatusFromApi,
-        connected: false,
-        projectId: null,
-        projectName: null,
-        siteName: null,
-      }
-    : jiraStatusFromApi;
   const notionStatus = optimisticallyDisconnected.notion
     ? {
         ...notionStatusFromApi,
@@ -544,8 +472,6 @@ export function IntegrationsSettings({
         }
       : codingAgentStatusesFromApi[provider]
   );
-  const linearConnected = linearStatus.connected;
-  const jiraConnected = jiraStatus.connected;
 
   const clearOptimisticDisconnect = useCallback(
     (integration: IntegrationType) => {
@@ -569,43 +495,6 @@ export function IntegrationsSettings({
     []
   );
 
-  // Linear integration
-  const connectLinear = useConnectLinear();
-  const disconnectLinear = useDisconnectLinear();
-  const syncLinearTasks = useSyncExternalTasks("LINEAR");
-  const syncJiraTasks = useSyncExternalTasks("JIRA");
-  const { data: linearSyncStatus } = useExternalTasksSyncStatus(
-    linearConnected,
-    "LINEAR"
-  );
-  const { data: jiraSyncStatus } = useExternalTasksSyncStatus(
-    jiraConnected,
-    "JIRA"
-  );
-  const [isConnectingLinear, setIsConnectingLinear] = useState(false);
-  const {
-    data: linearTeams,
-    isLoading: teamsLoading,
-    isError: teamsError,
-    error: teamsQueryError,
-    refetch: refetchTeams,
-  } = useLinearTeams(linearConnected && shouldLoadLinearTeams);
-  const setDefaultTeam = useSetLinearDefaultTeam();
-
-  // Jira integration
-  const connectJira = useConnectJira();
-  const disconnectJira = useDisconnectJira();
-  const [isConnectingJira, setIsConnectingJira] = useState(false);
-  const [shouldLoadJiraProjects, setShouldLoadJiraProjects] = useState(false);
-  const {
-    data: jiraProjects,
-    isLoading: jiraProjectsLoading,
-    isError: jiraProjectsError,
-    refetch: refetchJiraProjects,
-  } = useJiraProjects(jiraConnected && shouldLoadJiraProjects);
-  const setDefaultJiraProject = useSetJiraDefaultProject();
-  const needsJiraProjectSelection = jiraConnected && !jiraStatus.projectId;
-
   const connectVercel = useConnectVercel();
   const disconnectVercel = useDisconnectVercel();
   const [isConnectingVercel, setIsConnectingVercel] = useState(false);
@@ -614,11 +503,6 @@ export function IntegrationsSettings({
   const connectSlack = useConnectSlack();
   const disconnectSlack = useDisconnectSlack();
   const [isConnectingSlack, setIsConnectingSlack] = useState(false);
-
-  // Microsoft Teams integration
-  const connectTeams = useConnectTeams();
-  const disconnectTeams = useDisconnectTeams();
-  const [isConnectingTeams, setIsConnectingTeams] = useState(false);
 
   const connectGithubMcp = useConnectGithubMcp();
   const disconnectGithubMcp = useDisconnectGithubMcp();
@@ -631,7 +515,7 @@ export function IntegrationsSettings({
   const disconnectNotion = useDisconnectNotion();
   const [isConnectingNotion, setIsConnectingNotion] = useState(false);
 
-  // Org integrations (Slack, Linear) — only admins/owners can connect/configure
+  // Org integrations (Slack, Vercel, GitHub) — only admins/owners can connect/configure
   const { data: permissions } = useMyPermissions();
   const canConnectOrgIntegrations =
     permissions?.role === "admin" || permissions?.role === "owner";
@@ -683,40 +567,13 @@ export function IntegrationsSettings({
       variant: "upgrade",
       source: "integrations-settings",
     });
-  const needsLinearTeamSelection = linearConnected && !linearStatus.teamId;
-  const teamsErrorMessage =
-    teamsQueryError instanceof Error ? teamsQueryError.message : null;
-  const linearTeamsErrorText =
-    teamsErrorMessage?.replace(/^\[LINEAR_TEAMS_\d+\]\s*/, "") ??
-    t("Failed to load teams");
   const vercelExpiresAgo = formatRelativeTimestamp(vercelStatus.expiresAt);
-
-  useEffect(() => {
-    if (linearConnected && !linearStatus.teamId) {
-      setShouldLoadLinearTeams(true);
-    }
-    if (!linearConnected) {
-      setShouldLoadLinearTeams(false);
-    }
-  }, [linearConnected, linearStatus.teamId]);
-
-  useEffect(() => {
-    if (jiraConnected && !jiraStatus.projectId) {
-      setShouldLoadJiraProjects(true);
-    }
-    if (!jiraConnected) {
-      setShouldLoadJiraProjects(false);
-    }
-  }, [jiraConnected, jiraStatus.projectId]);
 
   useEffect(() => {
     if (!googleStatusFromApi.connected) clearOptimisticDisconnect("google");
     if (!outlookStatusFromApi.connected) clearOptimisticDisconnect("outlook");
-    if (!linearStatusFromApi.connected) clearOptimisticDisconnect("linear");
-    if (!jiraStatusFromApi.connected) clearOptimisticDisconnect("jira");
     if (!vercelStatusFromApi.connected) clearOptimisticDisconnect("vercel");
     if (!slackStatusFromApi.connected) clearOptimisticDisconnect("slack");
-    if (!teamsStatusFromApi.connected) clearOptimisticDisconnect("teams");
     if (!githubStatusFromApi.connected) clearOptimisticDisconnect("github");
     if (!posthogStatusFromApi.connected) clearOptimisticDisconnect("posthog");
     if (!notionStatusFromApi.connected) clearOptimisticDisconnect("notion");
@@ -730,12 +587,9 @@ export function IntegrationsSettings({
     googleStatusFromApi.connected,
     outlookStatusFromApi.connected,
     githubStatusFromApi.connected,
-    jiraStatusFromApi.connected,
-    linearStatusFromApi.connected,
     notionStatusFromApi.connected,
     posthogStatusFromApi.connected,
     slackStatusFromApi.connected,
-    teamsStatusFromApi.connected,
     vercelStatusFromApi.connected,
     codingAgentStatusesFromApi,
   ]);
@@ -791,29 +645,6 @@ export function IntegrationsSettings({
   }, [invalidateIntegrationsStatus]);
 
   useEffect(() => {
-    const unsubscribe = window.collabute.linear.onCallback((result) => {
-      if (!result.success) {
-        const message =
-          result.error ??
-          t("{provider} could not be connected. Please try again.", {
-            provider: "Linear",
-          });
-        linearOAuthErrorRef.current = message;
-        setErrorMessage(message);
-      } else {
-        linearOAuthErrorRef.current = null;
-        setErrorMessage(null);
-      }
-      setIsConnectingLinear(false);
-      void invalidateIntegrationsStatus();
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [invalidateIntegrationsStatus]);
-
-  useEffect(() => {
     const unsubscribe = window.collabute.slack.onCallback((result) => {
       if (!result.success) {
         const message =
@@ -828,25 +659,6 @@ export function IntegrationsSettings({
         setErrorMessage(null);
       }
       setIsConnectingSlack(false);
-      void invalidateIntegrationsStatus();
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [invalidateIntegrationsStatus]);
-
-  useEffect(() => {
-    const unsubscribe = window.collabute.teams.onCallback((result) => {
-      if (!result.success) {
-        setErrorMessage(
-          result.error ??
-            t("{provider} connection failed", { provider: "Microsoft Teams" })
-        );
-      } else {
-        setErrorMessage(null);
-      }
-      setIsConnectingTeams(false);
       void invalidateIntegrationsStatus();
     });
 
@@ -1117,88 +929,6 @@ export function IntegrationsSettings({
     });
   };
 
-  const handleConnectLinear = () => {
-    clearOptimisticDisconnect("linear");
-    linearOAuthErrorRef.current = null;
-    setErrorMessage(null);
-    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-      integrationType: "linear",
-    });
-    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-      integrationType: "linear",
-    });
-    setIsConnectingLinear(true);
-    connectLinear.mutate(undefined, {
-      onSuccess: () => {
-        void invalidateIntegrationsStatus();
-        setManageDialog("linear");
-      },
-      onError: (err) => {
-        if (linearOAuthErrorRef.current) {
-          setErrorMessage(linearOAuthErrorRef.current);
-          return;
-        }
-        handleIntegrationError(
-          err,
-          t("Failed to connect {provider}", { provider: "Linear" }),
-          "linear-connect"
-        );
-      },
-      onSettled: () => setIsConnectingLinear(false),
-    });
-  };
-
-  const handleDisconnectLinear = () => {
-    startOptimisticDisconnect("linear");
-    disconnectLinear.mutate(undefined, {
-      onSuccess: () => {
-        setManageDialog(null);
-        void invalidateIntegrationsStatus();
-      },
-      onError: () => {
-        clearOptimisticDisconnect("linear");
-      },
-    });
-  };
-
-  const handleConnectJira = () => {
-    clearOptimisticDisconnect("jira");
-    setErrorMessage(null);
-    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-      integrationType: "jira",
-    });
-    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-      integrationType: "jira",
-    });
-    setIsConnectingJira(true);
-    connectJira.mutate(undefined, {
-      onSuccess: () => {
-        void invalidateIntegrationsStatus();
-        setManageDialog("jira");
-      },
-      onError: (err) =>
-        handleIntegrationError(
-          err,
-          t("Failed to connect {provider}", { provider: "Jira" }),
-          "jira-connect"
-        ),
-      onSettled: () => setIsConnectingJira(false),
-    });
-  };
-
-  const handleDisconnectJira = () => {
-    startOptimisticDisconnect("jira");
-    disconnectJira.mutate(undefined, {
-      onSuccess: () => {
-        setManageDialog(null);
-        void invalidateIntegrationsStatus();
-      },
-      onError: () => {
-        clearOptimisticDisconnect("jira");
-      },
-    });
-  };
-
   const handleConnectVercel = () => {
     clearOptimisticDisconnect("vercel");
     setErrorMessage(null);
@@ -1288,44 +1018,6 @@ export function IntegrationsSettings({
     });
   };
 
-  const handleConnectTeams = () => {
-    clearOptimisticDisconnect("teams");
-    setErrorMessage(null);
-    trackEvent(INTEGRATION_EVENTS.CLICKED_CONNECT, {
-      integrationType: "microsoft_teams",
-    });
-    trackEvent(INTEGRATION_EVENTS.STARTED_AUTH, {
-      integrationType: "microsoft_teams",
-    });
-    setIsConnectingTeams(true);
-    connectTeams.mutate(undefined, {
-      onSuccess: () => {
-        void invalidateIntegrationsStatus();
-      },
-      onError: (err) =>
-        handleIntegrationError(
-          err,
-          t("Failed to connect {provider}", { provider: "Microsoft Teams" }),
-          "teams-connect"
-        ),
-      onSettled: () => setIsConnectingTeams(false),
-    });
-  };
-
-  const handleDisconnectTeams = () => {
-    startOptimisticDisconnect("teams");
-    trackEvent(TEAMS_EVENTS.DISCONNECTED, {});
-    disconnectTeams.mutate(undefined, {
-      onSuccess: () => {
-        setManageDialog(null);
-        void invalidateIntegrationsStatus();
-      },
-      onError: () => {
-        clearOptimisticDisconnect("teams");
-      },
-    });
-  };
-
   const handleConnectPosthog = () => {
     clearOptimisticDisconnect("posthog");
     setErrorMessage(null);
@@ -1410,78 +1102,6 @@ export function IntegrationsSettings({
     }
     if (outlookStatus.needsReauth) return { kind: "needs_reauth" };
     if (outlookStatus.connected) return { kind: "connected" };
-    return { kind: "disconnected" };
-  };
-
-  const linearTileStatus = (): IntegrationTileStatus => {
-    if (isConnectingLinear || disconnectLinear.isPending) {
-      return pendingTileStatus(
-        isConnectingLinear,
-        disconnectLinear.isPending && Boolean(optimisticallyDisconnected.linear)
-      );
-    }
-    if (jiraConnected) {
-      return {
-        kind: "disabled",
-        reason: t("Disconnect Jira first to use Linear"),
-      };
-    }
-    if (linearConnected && needsLinearTeamSelection) {
-      return { kind: "needs_setup" };
-    }
-    if (linearConnected) return { kind: "connected" };
-    if (premiumIntegrationAccess === "loading") {
-      return { kind: "pending", action: "connect" };
-    }
-    if (premiumIntegrationAccess === "unavailable") {
-      return { kind: "disabled", reason: premiumUnavailableReason };
-    }
-    if (!canUsePremiumIntegrations) {
-      return {
-        kind: "disabled",
-        reason: premiumDisabledReason,
-        onUpgrade: openIntegrationPaywall,
-      };
-    }
-    if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: t("Ask your admin to connect") };
-    }
-    return { kind: "disconnected" };
-  };
-
-  const jiraTileStatus = (): IntegrationTileStatus => {
-    if (isConnectingJira || disconnectJira.isPending) {
-      return pendingTileStatus(
-        isConnectingJira,
-        disconnectJira.isPending && Boolean(optimisticallyDisconnected.jira)
-      );
-    }
-    if (linearConnected) {
-      return {
-        kind: "disabled",
-        reason: t("Disconnect Linear first to use Jira"),
-      };
-    }
-    if (jiraConnected && needsJiraProjectSelection) {
-      return { kind: "needs_setup" };
-    }
-    if (jiraConnected) return { kind: "connected" };
-    if (premiumIntegrationAccess === "loading") {
-      return { kind: "pending", action: "connect" };
-    }
-    if (premiumIntegrationAccess === "unavailable") {
-      return { kind: "disabled", reason: premiumUnavailableReason };
-    }
-    if (!canUsePremiumIntegrations) {
-      return {
-        kind: "disabled",
-        reason: premiumDisabledReason,
-        onUpgrade: openIntegrationPaywall,
-      };
-    }
-    if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: t("Ask your admin to connect") };
-    }
     return { kind: "disconnected" };
   };
 
@@ -1579,33 +1199,6 @@ export function IntegrationsSettings({
       );
     }
     if (slackStatus.connected) return { kind: "connected" };
-    if (premiumIntegrationAccess === "loading") {
-      return { kind: "pending", action: "connect" };
-    }
-    if (premiumIntegrationAccess === "unavailable") {
-      return { kind: "disabled", reason: premiumUnavailableReason };
-    }
-    if (!canUsePremiumIntegrations) {
-      return {
-        kind: "disabled",
-        reason: premiumDisabledReason,
-        onUpgrade: openIntegrationPaywall,
-      };
-    }
-    if (!canConnectOrgIntegrations) {
-      return { kind: "disabled", reason: t("Ask your admin to connect") };
-    }
-    return { kind: "disconnected" };
-  };
-
-  const teamsTileStatus = (): IntegrationTileStatus => {
-    if (isConnectingTeams || disconnectTeams.isPending) {
-      return pendingTileStatus(
-        isConnectingTeams,
-        disconnectTeams.isPending && Boolean(optimisticallyDisconnected.teams)
-      );
-    }
-    if (teamsStatus.connected) return { kind: "connected" };
     if (premiumIntegrationAccess === "loading") {
       return { kind: "pending", action: "connect" };
     }
@@ -1732,34 +1325,18 @@ export function IntegrationsSettings({
       ),
       providers: schedulingTiles,
     },
-    {
-      id: "task-management",
-      title: t("Task Management"),
-      providers: [
-        {
-          id: "linear",
-          name: "Linear",
-          description: t("Sync tasks and create issues from meetings"),
-          subtitle: linearStatus.teamName ?? undefined,
-          logo: <IntegrationProviderLogo src="/linear-icon.png" alt="Linear" />,
-          status: linearTileStatus(),
-          onConnect: handleConnectLinear,
-          onManage: () => setManageDialog("linear"),
-          onSetup: () => setManageDialog("linear"),
-        },
-        {
-          id: "jira",
-          name: "Jira",
-          description: t("Turn meeting action items into Jira issues"),
-          subtitle: jiraStatus.projectName ?? jiraStatus.siteName ?? undefined,
-          logo: <IntegrationProviderLogo src="/jira-logo.png" alt="Jira" />,
-          status: jiraTileStatus(),
-          onConnect: handleConnectJira,
-          onManage: () => setManageDialog("jira"),
-          onSetup: () => setManageDialog("jira"),
-        },
-      ],
-    },
+    ...(mcpConnectorTiles.length > 0
+      ? [
+          {
+            id: "flow-connectors",
+            title: t("Flow connectors"),
+            description: t(
+              "Apps Flow can work in for you. Each connection is personal to you."
+            ),
+            providers: mcpConnectorTiles,
+          },
+        ]
+      : []),
     {
       id: "infrastructure",
       title: t("Infrastructure"),
@@ -1831,21 +1408,6 @@ export function IntegrationsSettings({
           status: slackTileStatus(),
           onConnect: handleConnectSlack,
           onManage: () => setManageDialog("slack"),
-        },
-        {
-          id: "teams",
-          name: "Microsoft Teams",
-          description: t("Keep everyone aligned after each meeting"),
-          subtitle: teamsStatus.tenantName ?? undefined,
-          logo: (
-            <IntegrationProviderLogo
-              src="/teams-logo.png"
-              alt="Microsoft Teams"
-            />
-          ),
-          status: teamsTileStatus(),
-          onConnect: handleConnectTeams,
-          onManage: () => setManageDialog("teams"),
         },
       ],
     },
@@ -1988,320 +1550,6 @@ export function IntegrationsSettings({
                 handleDisconnectOutlook,
                 isDisconnectingOutlook,
                 false
-              )}
-            </div>
-          </IntegrationManageDialog>
-        );
-
-      case "linear":
-        return (
-          <IntegrationManageDialog
-            open
-            feedback={feedback}
-            onOpenChange={(open) => !open && setManageDialog(null)}
-            title="Linear"
-            logo={
-              <IntegrationProviderLogo
-                src="/linear-icon.png"
-                alt="Linear"
-                className="mb-0 mt-0 h-8 w-8"
-              />
-            }
-          >
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">
-                  {linearSyncStatus?.lastSyncError ??
-                    formatLastSyncedLabel(
-                      linearSyncStatus?.lastSyncedAt ?? null
-                    ) ??
-                    t("Not synced yet")}
-                </p>
-                <IntegrationSyncButtons
-                  isQueueing={syncLinearTasks.isPending}
-                  inProgress={linearSyncStatus?.inProgress ?? false}
-                  onSync={(fullSync) =>
-                    syncLinearTasks.mutate(
-                      { providerType: "LINEAR", fullSync },
-                      {
-                        onSuccess: () =>
-                          setDialogFeedback({
-                            tone: "success",
-                            message: t(
-                              "Sync queued — tasks will refresh shortly"
-                            ),
-                          }),
-                        onError: (err) =>
-                          handleIntegrationError(
-                            err,
-                            t("Sync failed"),
-                            "external-task-sync",
-                            "dialog"
-                          ),
-                      }
-                    )
-                  }
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  {t("Default team")}
-                </label>
-                {!canConfigureOrgIntegrations && linearStatus.teamId ? (
-                  <span className="text-xs text-muted-foreground">
-                    {linearStatus.teamName ?? t("Selected team")}
-                  </span>
-                ) : !shouldLoadLinearTeams && linearStatus.teamId ? (
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">
-                      {linearStatus.teamName ?? t("Selected team")}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      type="button"
-                      onClick={() => setShouldLoadLinearTeams(true)}
-                    >
-                      {t("Change")}
-                    </Button>
-                  </div>
-                ) : teamsLoading ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
-                    {t("Loading teams…")}
-                  </div>
-                ) : teamsError ? (
-                  <div className="flex items-center gap-2 text-xs text-destructive">
-                    <HugeiconsIcon
-                      icon={Cancel01Icon}
-                      className="h-3.5 w-3.5"
-                    />
-                    <span>{linearTeamsErrorText}</span>
-                    <button
-                      type="button"
-                      onClick={() => refetchTeams()}
-                      className="underline hover:no-underline"
-                    >
-                      {t("Retry")}
-                    </button>
-                  </div>
-                ) : canConfigureOrgIntegrations &&
-                  linearTeams &&
-                  linearTeams.length > 0 ? (
-                  <Select
-                    value={linearStatus.teamId ?? undefined}
-                    onOpenChange={(open) => {
-                      if (open) setShouldLoadLinearTeams(true);
-                    }}
-                    onValueChange={(teamId) => {
-                      const option = toLinearTeamOptions(linearTeams).find(
-                        (o) => o.value === teamId
-                      );
-                      trackEvent(LINEAR_EVENTS.TEAM_SELECTED, {
-                        teamId,
-                        teamName: option?.label,
-                      });
-                      setDefaultTeam.mutate(teamId, {
-                        onSuccess: () => {
-                          setDialogFeedback({
-                            tone: "success",
-                            message: t("Linear default team saved"),
-                          });
-                          void invalidateIntegrationsStatus();
-                        },
-                        onError: (err) => {
-                          setDialogFeedback({
-                            tone: "error",
-                            message: t("Couldn't save default team: {error}", {
-                              error: cleanIpcErrorMessage(err),
-                            }),
-                          });
-                        },
-                      });
-                    }}
-                    disabled={setDefaultTeam.isPending}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder={t("Select a team…")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {toLinearTeamOptions(linearTeams).map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    {!canConfigureOrgIntegrations
-                      ? t("Ask your admin to select a default team")
-                      : t("No teams found in your Linear workspace")}
-                  </span>
-                )}
-              </div>
-
-              <IntegrationAccessControl
-                integrationType="linear"
-                isConnected={linearConnected}
-                canConfigure={canConfigureOrgIntegrations}
-              />
-
-              {disconnectSection(
-                handleDisconnectLinear,
-                disconnectLinear.isPending,
-                !canConnectOrgIntegrations
-              )}
-            </div>
-          </IntegrationManageDialog>
-        );
-
-      case "jira":
-        return (
-          <IntegrationManageDialog
-            open
-            feedback={feedback}
-            onOpenChange={(open) => !open && setManageDialog(null)}
-            title="Jira"
-            logo={
-              <IntegrationProviderLogo
-                src="/jira-logo.png"
-                alt="Jira"
-                className="mb-0 mt-0 h-8 w-8"
-              />
-            }
-          >
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">
-                  {jiraSyncStatus?.lastSyncError ??
-                    formatLastSyncedLabel(
-                      jiraSyncStatus?.lastSyncedAt ?? null
-                    ) ??
-                    t("Not synced yet")}
-                </p>
-                <IntegrationSyncButtons
-                  isQueueing={syncJiraTasks.isPending}
-                  inProgress={jiraSyncStatus?.inProgress ?? false}
-                  onSync={(fullSync) =>
-                    syncJiraTasks.mutate(
-                      { providerType: "JIRA", fullSync },
-                      {
-                        onSuccess: () =>
-                          setDialogFeedback({
-                            tone: "success",
-                            message: t(
-                              "Sync queued — tasks will refresh shortly"
-                            ),
-                          }),
-                        onError: (err) =>
-                          handleIntegrationError(
-                            err,
-                            t("Sync failed"),
-                            "external-task-sync",
-                            "dialog"
-                          ),
-                      }
-                    )
-                  }
-                />
-              </div>
-
-              <div>
-                <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  {t("Default project")}
-                </label>
-                {!canConfigureOrgIntegrations && jiraStatus.projectId ? (
-                  <span className="text-xs text-muted-foreground">
-                    {jiraStatus.projectName ?? t("Selected project")}
-                  </span>
-                ) : !shouldLoadJiraProjects && jiraStatus.projectId ? (
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">
-                      {jiraStatus.projectName ?? t("Selected project")}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      type="button"
-                      onClick={() => setShouldLoadJiraProjects(true)}
-                    >
-                      {t("Change")}
-                    </Button>
-                  </div>
-                ) : jiraProjectsLoading ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <HugeiconsIcon icon={LinerIcon} className="animate-spin" />
-                    {t("Loading projects…")}
-                  </div>
-                ) : jiraProjectsError ? (
-                  <div className="flex items-center gap-2 text-xs text-destructive">
-                    <HugeiconsIcon
-                      icon={Cancel01Icon}
-                      className="h-3.5 w-3.5"
-                    />
-                    <span>{t("Failed to load projects")}</span>
-                    <button
-                      type="button"
-                      onClick={() => refetchJiraProjects()}
-                      className="underline hover:no-underline"
-                    >
-                      {t("Retry")}
-                    </button>
-                  </div>
-                ) : canConfigureOrgIntegrations &&
-                  jiraProjects &&
-                  jiraProjects.length > 0 ? (
-                  <Select
-                    value={jiraStatus.projectId ?? undefined}
-                    onOpenChange={(open) => {
-                      if (open) setShouldLoadJiraProjects(true);
-                    }}
-                    onValueChange={(projectId) => {
-                      const project = jiraProjects.find(
-                        (p) => p.id === projectId
-                      );
-                      trackEvent(JIRA_EVENTS.PROJECT_SELECTED, {
-                        projectId,
-                        projectName: project?.name,
-                      });
-                      setDefaultJiraProject.mutate(projectId, {
-                        onSuccess: () => void invalidateIntegrationsStatus(),
-                      });
-                    }}
-                    disabled={setDefaultJiraProject.isPending}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder={t("Select a project…")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {jiraProjects.map((project) => (
-                        <SelectItem key={project.id} value={project.id}>
-                          {project.name} ({project.key})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    {!canConfigureOrgIntegrations
-                      ? t("Ask your admin to select a default project")
-                      : t("No projects found in your Jira site")}
-                  </span>
-                )}
-              </div>
-
-              <IntegrationAccessControl
-                integrationType="jira"
-                isConnected={jiraConnected}
-                canConfigure={canConfigureOrgIntegrations}
-              />
-
-              {disconnectSection(
-                handleDisconnectJira,
-                disconnectJira.isPending,
-                !canConnectOrgIntegrations
               )}
             </div>
           </IntegrationManageDialog>
@@ -2524,12 +1772,6 @@ export function IntegrationsSettings({
                   {t("Workspace: {name}", { name: slackStatus.workspaceName })}
                 </p>
               ) : null}
-              <div>
-                <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  {t("Monitored channels")}
-                </label>
-                <SlackChannelPicker compact />
-              </div>
               <IntegrationAccessControl
                 integrationType="slack"
                 isConnected={slackStatus.connected}
@@ -2538,47 +1780,6 @@ export function IntegrationsSettings({
               {disconnectSection(
                 handleDisconnectSlack,
                 disconnectSlack.isPending,
-                !canConnectOrgIntegrations
-              )}
-            </div>
-          </IntegrationManageDialog>
-        );
-
-      case "teams":
-        return (
-          <IntegrationManageDialog
-            open
-            feedback={feedback}
-            onOpenChange={(open) => !open && setManageDialog(null)}
-            title="Microsoft Teams"
-            logo={
-              <IntegrationProviderLogo
-                src="/teams-logo.png"
-                alt="Microsoft Teams"
-                className="mb-0 mt-0 h-8 w-8"
-              />
-            }
-          >
-            <div className="space-y-4">
-              {teamsStatus.tenantName ? (
-                <p className="text-xs text-muted-foreground">
-                  {t("Tenant: {name}", { name: teamsStatus.tenantName })}
-                </p>
-              ) : null}
-              <div>
-                <label className="mb-2 block text-xs font-medium text-muted-foreground">
-                  {t("Monitored channels")}
-                </label>
-                <TeamsChannelPicker compact />
-              </div>
-              <IntegrationAccessControl
-                integrationType="microsoft_teams"
-                isConnected={teamsStatus.connected}
-                canConfigure={canConfigureOrgIntegrations}
-              />
-              {disconnectSection(
-                handleDisconnectTeams,
-                disconnectTeams.isPending,
                 !canConnectOrgIntegrations
               )}
             </div>
@@ -2748,7 +1949,7 @@ export function IntegrationsSettings({
 
   return (
     <IntegrationsBentoView
-      errorMessage={errorMessage}
+      errorMessage={errorMessage ?? mcpConnectorsLoadError}
       categories={integrationCategories}
       manageDialog={renderManageDialog()}
       providerDialog={
@@ -2783,6 +1984,7 @@ export function IntegrationsSettings({
             onOpenChange={setGranolaDialogOpen}
           />
           {calendarProviderDialogs}
+          {mcpConnectorDialog}
         </>
       }
     />

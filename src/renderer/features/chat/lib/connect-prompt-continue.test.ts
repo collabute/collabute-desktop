@@ -177,20 +177,18 @@ describe("connect-prompt-continue", () => {
   });
 
   it("merges skipped integrations without duplicates", () => {
-    const teams = connectPrompt("microsoft_teams", "Microsoft Teams");
-    expect(mergeSkippedIntegrations(["slack"], teams)).toEqual([
+    const notion = connectPrompt("notion", "Notion");
+    expect(mergeSkippedIntegrations(["slack"], notion)).toEqual([
       "slack",
-      "microsoft_teams",
+      "notion",
     ]);
-    expect(mergeSkippedIntegrations(["microsoft_teams"], teams)).toEqual([
-      "microsoft_teams",
-    ]);
+    expect(mergeSkippedIntegrations(["notion"], notion)).toEqual(["notion"]);
     expect(
       mergeSkippedIntegrations([], connectPrompt("outlook_calendar", "Outlook Calendar"))
     ).toEqual(["google_calendar", "outlook_calendar", "caldav_calendar"]);
     expect(
       mergeSkippedIntegrations([], connectPrompt("linear", "Linear or Jira"))
-    ).toEqual(["linear", "jira"]);
+    ).toEqual(["linear"]);
   });
 
   it("hides the default connect assistant sentence", () => {
@@ -293,12 +291,10 @@ describe("connect-prompt-continue", () => {
     // Booking sources are not calendars: no calendar chooser for them.
     expect(connectChoicesFor(connectPrompt("calendly", "Calendly"))).toEqual([]);
     expect(connectChoicesFor(connectPrompt("calcom", "Cal.com"))).toEqual([]);
+    // Linear is the only task tracker, so there is nothing to choose.
     expect(
-      providers(connectChoicesFor(connectPrompt("linear", "Linear or Jira")))
-    ).toEqual([
-      ["linear", true],
-      ["jira", true],
-    ]);
+      connectChoicesFor(connectPrompt("linear", "Linear or Jira"))
+    ).toEqual([]);
     expect(connectChoicesFor(connectPrompt("slack", "Slack"))).toEqual([]);
   });
 

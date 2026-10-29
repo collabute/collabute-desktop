@@ -17,7 +17,6 @@ import type {
 import type {
   ChatStreamEvent,
   ChatMessagePart,
-  LinearTeamMember,
   TaskProviderType,
 } from "@shared/types";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
@@ -68,10 +67,6 @@ import {
   type ChatConfirmationContinuation,
 } from "@renderer/features/chat/lib/chat-confirmation";
 import {
-  buildLinearMemberDirectoryContext,
-  shouldAttachLinearMemberContext,
-} from "@renderer/features/chat/lib/linear-member-chat-context";
-import {
   buildTaskOperationContext,
   shouldAttachTaskOperationContext,
 } from "@renderer/features/tasks/lib/task-chat-context";
@@ -85,8 +80,6 @@ import {
   createCoalescedHomeSessionSync,
   type CoalescedHomeSessionSync,
 } from "@renderer/features/chat/lib/home-chat-sync";
-import { useLinearStatus } from "@renderer/features/tasks/hooks/use-external-task-queries";
-import { useJiraStatus } from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useInvalidateHomeChatSessions } from "./use-home-chat-sessions";
 import { useReasoningBuffer } from "./use-reasoning-buffer";
 import { OPENMOJI_RESPONSE_STYLE_HINT } from "@renderer/features/chat/lib/openmoji";
@@ -172,10 +165,6 @@ export function useChat({
   providerType,
 }: UseChatOptions): UseChatReturn {
   const STREAM_CHUNK_BATCH_MS = 32;
-  const { data: linearStatus } = useLinearStatus();
-  const { data: jiraStatus } = useJiraStatus();
-  const isLinearConnected = linearStatus?.connected ?? false;
-  const isJiraConnected = jiraStatus?.connected ?? false;
   const invalidateHomeChatSessions = useInvalidateHomeChatSessions();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -192,14 +181,6 @@ export function useChat({
   const conversationIdByContextRef = useRef<ConversationContextMap>(
     resetConversationContext()
   );
-  const linearTeamMembersCacheRef = useRef<{
-    members: LinearTeamMember[];
-    fetchedAt: number;
-  } | null>(null);
-  const linearMemberDirectoryFailureRef = useRef<{
-    code?: string;
-    failedAt: number;
-  } | null>(null);
   const currentContextKeyRef = useRef<string>(
     getConversationContextKey(meetingId, scheduleId)
   );
@@ -516,113 +497,6 @@ export function useChat({
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
       }
-    },
-    []
-  );
-
-  const getLinearMemberDirectoryContext = useCallback(
-    async (query: string): Promise<string> => {
-      if (!shouldAttachLinearMemberContext(query)) {
-        return "";
-      }
-
-      const cached = linearTeamMembersCacheRef.current;
-      const now = Date.now();
-      if (cached && now - cached.fetchedAt < 5 * 60 * 1000) {
-        return buildLinearMemberDirectoryContext(cached.members);
-      }
-      const recentFailure = linearMemberDirectoryFailureRef.current;
-      if (
-        (recentFailure?.code === "LINEAR_RECONNECT_REQUIRED" ||
-          recentFailure?.code === "JIRA_RECONNECT_REQUIRED") &&
-        now - recentFailure.failedAt < 5 * 60 * 1000
-      ) {
-        return "";
-      }
-
-      try {
-        const preferredProviderType =
-          providerType ??
-          (isLinearConnected ? "LINEAR" : isJiraConnected ? "JIRA" : undefined);
-        const fetchMembers =
-          preferredProviderType === "LINEAR"
-            ? window.collabute.linear.getTeamMembers()
-            : preferredProviderType === "JIRA"
-              ? window.collabute.jira.getTeamMembers().then((members) =>
-                  members.map((m) => ({
-                    id: m.accountId,
-                    name: m.displayName,
-                    email: m.emailAddress ?? "",
-                    displayName: m.displayName,
-                    avatarUrl: m.avatarUrls?.["48x48"],
-                    active: m.active,
-                    externalId: m.accountId,
-                  }))
-                )
-              : Promise.resolve([]);
-        const members = await withTimeout(
-          fetchMembers,
-          2500,
-          "Timed out fetching team members"
-        );
-
-        if (members.length > 0) {
-          linearTeamMembersCacheRef.current = {
-            members,
-            fetchedAt: now,
-          };
-        }
-        linearMemberDirectoryFailureRef.current = null;
-
-        return buildLinearMemberDirectoryContext(members);
-      } catch (fetchError) {
-        const errorCode =
-          typeof fetchError === "object" &&
-          fetchError !== null &&
-          "code" in fetchError &&
-          typeof (fetchError as { code?: unknown }).code === "string"
-            ? ((fetchError as { code?: string }).code ?? undefined)
-            : undefined;
-        if (
-          errorCode === "LINEAR_RECONNECT_REQUIRED" ||
-          errorCode === "JIRA_RECONNECT_REQUIRED"
-        ) {
-          linearMemberDirectoryFailureRef.current = {
-            code: errorCode,
-            failedAt: now,
-          };
-        }
-        console.warn(
-          "[useChat] Skipping Linear member directory context:",
-          fetchError
-        );
-        return "";
-      }
-    },
-    [isJiraConnected, isLinearConnected, providerType, withTimeout]
-  );
-
-  /**
-   * Synchronous, ~0ms cache-only read of the Linear member directory context.
-   *
-   * Kept off the critical path so the chat request can leave the renderer
-   * immediately (the async {@link getLinearMemberDirectoryContext} can block up
-   * to 2.5s on a cold cache). When the cache is warm we still attach the
-   * context; on a cold cache we skip it for this turn and warm the cache in the
-   * background for the next one.
-   */
-  const getCachedLinearMemberDirectoryContext = useCallback(
-    (query: string): string => {
-      if (!shouldAttachLinearMemberContext(query)) {
-        return "";
-      }
-
-      const cached = linearTeamMembersCacheRef.current;
-      if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
-        return buildLinearMemberDirectoryContext(cached.members);
-      }
-
-      return "";
     },
     []
   );
@@ -1131,20 +1005,6 @@ export function useChat({
           requestParts.push({ type: "text", text: attachmentContext });
         }
 
-        // Attach member context only when it's already cached (~0ms), so a cold
-        // fetch never delays the stream start. Warm the cache in the background
-        // for subsequent turns without blocking this request.
-        const linearMemberDirectoryContext =
-          getCachedLinearMemberDirectoryContext(trimmedQuestion);
-        if (linearMemberDirectoryContext) {
-          requestParts.push({
-            type: "text",
-            text: linearMemberDirectoryContext,
-          });
-        } else {
-          void getLinearMemberDirectoryContext(trimmedQuestion);
-        }
-
         if (
           providerType &&
           shouldAttachTaskOperationContext({
@@ -1259,8 +1119,6 @@ export function useChat({
       cancelActiveStream,
       finalizeActiveStream,
       flushPendingAssistantText,
-      getCachedLinearMemberDirectoryContext,
-      getLinearMemberDirectoryContext,
       meetingId,
       scheduleId,
       providerType,

@@ -60,7 +60,7 @@ describe("integration requirement artifacts", () => {
     );
   });
 
-  it("renders generic task-provider setup prompts as open settings CTAs", () => {
+  it("turns an older Linear-or-Jira prompt into a Linear connect", () => {
     const prompt = normalizeConnectPromptData({
       type: "connect_prompt",
       notConnected: true,
@@ -71,9 +71,10 @@ describe("integration requirement artifacts", () => {
       message: "I can help with that, but Linear or Jira isn't connected yet. Connect it and I'll continue.",
     });
 
-    expect(prompt.integrationName).toBe("Linear or Jira");
-    expect(prompt.requiredAction).toBe("open_settings");
-    expect(getConnectPromptActionLabel(prompt)).toBe("Open task settings");
+    expect(prompt.integrationName).toBe("Linear");
+    expect(prompt.integrationType).toBe("linear");
+    expect(prompt.requiredAction).toBe("connect");
+    expect(getConnectPromptActionLabel(prompt)).toBe("Connect Linear");
   });
 
   it("hides connect prompts from background calendar reads", () => {

@@ -361,9 +361,7 @@ export const INTEGRATION_EVENTS = {
   COMPLETED_AUTH: "Integration_Completed_Auth",
   FAILED_AUTH: "Integration_Failed_Auth",
   CONNECTED_LINEAR: "Integration_Connected_Linear",
-  CONNECTED_JIRA: "Integration_Connected_Jira",
   CONNECTED_SLACK: "Integration_Connected_Slack",
-  CONNECTED_TEAMS: "Integration_Connected_Teams",
   CONNECTED_GOOGLE_CALENDAR: "Integration_Connected_GoogleCalendar",
   SELECTED_WORKSPACE: "Integration_Selected_Workspace",
   SELECTED_TEAM: "Integration_Selected_Team",
@@ -380,27 +378,6 @@ export const BLOCKER_ESCALATION_EVENTS = {
   FAILED: "Blocker_Escalation_Failed",
 } as const;
 
-export const LINEAR_EVENTS = {
-  SYNC_STARTED: "Linear_Sync_Started",
-  SYNC_COMPLETED: "Linear_Sync_Completed",
-  SYNC_FAILED: "Linear_Sync_Failed",
-  TICKET_CREATED: "Linear_Ticket_Created",
-  TICKET_UPDATED: "Linear_Ticket_Updated",
-  PROJECT_SELECTED: "Linear_Project_Selected",
-  TEAM_SELECTED: "Linear_Team_Selected",
-  AUTO_ASSIGN_RECONNECT_REQUIRED: "Linear_AutoAssign_Reconnect_Required",
-  AUTO_ASSIGN_AGENT_INSTALL_REQUIRED: "Linear_AutoAssign_AgentInstall_Required",
-  DISCONNECTED: "Linear_Disconnected",
-} as const;
-
-export const JIRA_EVENTS = {
-  SYNC_STARTED: "Jira_Sync_Started",
-  SYNC_COMPLETED: "Jira_Sync_Completed",
-  SYNC_FAILED: "Jira_Sync_Failed",
-  PROJECT_SELECTED: "Jira_Project_Selected",
-  DISCONNECTED: "Jira_Disconnected",
-} as const;
-
 export const SLACK_EVENTS = {
   CONNECTED: "Slack_Connected",
   DISCONNECTED: "Slack_Disconnected",
@@ -408,13 +385,6 @@ export const SLACK_EVENTS = {
   MESSAGE_POSTED: "Slack_Message_Posted",
   NOTIFICATION_SENT: "Slack_Notification_Sent",
   SUMMARY_POSTED: "Slack_Summary_Posted",
-} as const;
-
-export const TEAMS_EVENTS = {
-  CONNECTED: "Teams_Connected",
-  DISCONNECTED: "Teams_Disconnected",
-  MESSAGE_POSTED: "Teams_Message_Posted",
-  SUMMARY_POSTED: "Teams_Summary_Posted",
 } as const;
 
 // Notifications
@@ -711,10 +681,8 @@ export type AnalyticsEventName =
   | (typeof MEETING_LIBRARY_EVENTS)[keyof typeof MEETING_LIBRARY_EVENTS]
   | (typeof MEETING_DETAIL_EVENTS)[keyof typeof MEETING_DETAIL_EVENTS]
   | (typeof INTEGRATION_EVENTS)[keyof typeof INTEGRATION_EVENTS]
-  | (typeof LINEAR_EVENTS)[keyof typeof LINEAR_EVENTS]
   | (typeof BLOCKER_ESCALATION_EVENTS)[keyof typeof BLOCKER_ESCALATION_EVENTS]
   | (typeof SLACK_EVENTS)[keyof typeof SLACK_EVENTS]
-  | (typeof TEAMS_EVENTS)[keyof typeof TEAMS_EVENTS]
   | (typeof NOTIFICATION_EVENTS)[keyof typeof NOTIFICATION_EVENTS]
   | (typeof ANALYTICS_INSIGHT_EVENTS)[keyof typeof ANALYTICS_INSIGHT_EVENTS]
   | (typeof BEHAVIORAL_EVENTS)[keyof typeof BEHAVIORAL_EVENTS]
