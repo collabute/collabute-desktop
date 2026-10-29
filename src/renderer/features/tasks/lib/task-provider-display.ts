@@ -35,7 +35,7 @@ const PROVIDER_DISPLAY: Record<TaskProviderType, TaskProviderDisplayInfo> = {
   JIRA: {
     name: "Jira",
     analyticsKey: "jira",
-    logo: "/jira-logo.png",
+    logo: null,
     createdAction: "CREATED_JIRA",
     issueBaseUrl: null, // Jira URLs are instance-specific, cannot construct generically
   },

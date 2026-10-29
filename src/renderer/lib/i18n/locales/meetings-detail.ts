@@ -156,10 +156,6 @@ export default defineTranslations({
     fa: "اشتراک‌گذاری جلسه در Slack ناموفق بود",
     ar: "تعذّرت مشاركة الاجتماع على Slack",
   },
-  "Failed to share meeting to Teams": {
-    fa: "اشتراک‌گذاری جلسه در Teams ناموفق بود",
-    ar: "تعذّرت مشاركة الاجتماع على Teams",
-  },
   "Could not create share link. Please try again.": {
     fa: "ساخت لینک اشتراک ممکن نشد. لطفاً دوباره تلاش کنید.",
     ar: "تعذّر إنشاء رابط المشاركة. يُرجى المحاولة مرة أخرى.",
@@ -205,10 +201,6 @@ export default defineTranslations({
     fa: "ارسال به Slack ناموفق بود",
     ar: "تعذّر الإرسال إلى Slack",
   },
-  "Failed to send to Teams": {
-    fa: "ارسال به Teams ناموفق بود",
-    ar: "تعذّر الإرسال إلى Teams",
-  },
   "Failed to copy share link": {
     fa: "کپی لینک اشتراک ناموفق بود",
     ar: "تعذّر نسخ رابط المشاركة",
@@ -230,10 +222,6 @@ export default defineTranslations({
   Public: { fa: "عمومی", ar: "عام" },
   "Share via Gmail": { fa: "اشتراک‌گذاری با Gmail", ar: "المشاركة عبر Gmail" },
   "Share via Slack": { fa: "اشتراک‌گذاری در Slack", ar: "المشاركة عبر Slack" },
-  "Share via Microsoft Teams": {
-    fa: "اشتراک‌گذاری در Microsoft Teams",
-    ar: "المشاركة عبر Microsoft Teams",
-  },
   "Email address": { fa: "نشانی ایمیل", ar: "عنوان البريد الإلكتروني" },
   "Recipient email": { fa: "ایمیل گیرنده", ar: "بريد المستلم" },
   "Recipient email address": {
@@ -244,11 +232,9 @@ export default defineTranslations({
   "Share with": { fa: "اشتراک‌گذاری با", ar: "مشاركة مع" },
   "Match unavailable": { fa: "تطبیق در دسترس نیست", ar: "المطابقة غير متاحة" },
   "Not on Slack": { fa: "در Slack نیست", ar: "ليس على Slack" },
-  "Not on Teams": { fa: "در Teams نیست", ar: "ليس على Teams" },
   Sent: { fa: "ارسال شد", ar: "تم الإرسال" },
   "Sending…": { fa: "در حال ارسال…", ar: "جارٍ الإرسال…" },
   "Send to Slack": { fa: "ارسال به Slack", ar: "إرسال إلى Slack" },
-  "Send to Teams": { fa: "ارسال به Teams", ar: "إرسال إلى Teams" },
   "Share with organization members": {
     fa: "اشتراک‌گذاری با اعضای سازمان",
     ar: "المشاركة مع أعضاء المؤسسة",

@@ -70,20 +70,6 @@ export {
   useInboxNewNotificationListener,
 } from "@renderer/features/inbox/hooks/use-inbox-queries";
 
-// Suggestion queries
-export {
-  suggestionKeys,
-  useSuggestions,
-  usePendingSuggestions,
-  useSuggestion,
-  usePendingSuggestionCount,
-  usePendingSuggestionCountsByMeeting,
-  useApproveSuggestion,
-  useModifySuggestion,
-  useRejectSuggestion,
-  useTransformSuggestion,
-} from "@renderer/features/tasks/hooks/use-suggestion-queries";
-
 // Smart action layer (meeting action map)
 export {
   meetingActionKeys,
@@ -97,24 +83,6 @@ export {
   useRecordMeetingShare,
   meetingTrailKeys,
 } from "@renderer/features/meetings/hooks/use-meeting-trail";
-
-// External task queries
-export {
-  externalTaskKeys,
-  linearKeys,
-  useExternalTasks,
-  useExternalTasksInfinite,
-  useExternalTask,
-  useSyncExternalTasks,
-  shouldAutoSyncExternalTasks,
-  useLinearStatus,
-  useConnectLinear,
-  useDisconnectLinear,
-  useLinearTeams,
-  useSetLinearDefaultTeam,
-  useLinearTeamMembers,
-  useExternalTasksSyncStatus,
-} from "@renderer/features/tasks/hooks/use-external-task-queries";
 
 // Team queries
 export {
@@ -138,18 +106,6 @@ export {
   useSlackStatus,
   useConnectSlack,
   useDisconnectSlack,
-  useSlackChannels,
-  useSlackSuggestions,
-  useSlackSuggestionsForContext,
-  useSlackSuggestion,
-  useSlackSuggestionsPendingCount,
-  useSendSlackSuggestion,
-  useSkipSlackSuggestion,
-  useEditSlackSuggestion,
-  useSnoozeSlackSuggestion,
-  useSlackProactiveConfig,
-  useUpdateSlackProactiveConfig,
-  useRunSlackProactive,
 } from "@renderer/features/integrations/hooks/use-slack-queries";
 
 // Unified integrations status
@@ -169,30 +125,6 @@ export {
 
 // Slack participant matching
 export { useSlackParticipantMatch } from "@renderer/features/integrations/hooks/use-slack-participant-match";
-
-// Microsoft Teams participant matching
-export { useTeamsParticipantMatch } from "@renderer/features/integrations/hooks/use-teams-participant-match";
-
-// Microsoft Teams queries
-export {
-  teamsKeys,
-  useTeamsStatus,
-  useConnectTeams,
-  useDisconnectTeams,
-  useTeamsTeams,
-  useTeamsChannels,
-  useTeamsMonitors,
-  useCreateTeamsMonitor,
-  useUpdateTeamsMonitor,
-  useDeleteTeamsMonitor,
-  useTeamsSuggestions,
-  useTeamsSuggestionsPendingCount,
-  useSendTeamsSuggestion,
-  useDismissTeamsSuggestion,
-  useTeamsProactiveConfig,
-  useUpdateTeamsProactiveConfig,
-  useRunTeamsProactive,
-} from "@renderer/features/integrations/hooks/use-teams-queries";
 
 // iMessage Agent queries
 export {

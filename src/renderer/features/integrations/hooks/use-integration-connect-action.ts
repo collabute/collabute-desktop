@@ -10,6 +10,13 @@ import {
 import { calendarKeys } from "@renderer/hooks/query-keys";
 import { integrationsStatusKeys } from "./use-integrations-status";
 import { caldavKeys } from "./use-caldav-queries";
+import { mcpConnectorKeys } from "./use-mcp-connector-queries";
+import { describeMcpConnectorError } from "@renderer/features/integrations/lib/mcp-connector-errors";
+import {
+  confirmMcpConnectorConnected,
+  registerMcpConnectorCallbackView,
+  isMcpConnectorConnected,
+} from "@renderer/features/integrations/lib/mcp-connector-callback";
 
 interface IntegrationConnectActionOptions {
   onOpenSettings?: (provider?: CanonicalIntegrationProvider | null) => void;
@@ -19,7 +26,7 @@ interface IntegrationConnectActionInput {
   provider: string;
   data?: ConnectPromptArtifactData;
   resume?: () => Promise<void> | void;
-  /** When set, select this PostHog/Jira project instead of opening settings. */
+  /** When set, select this PostHog project instead of opening settings. */
   projectId?: string;
 }
 
@@ -101,6 +108,23 @@ function waitForPendingConnection(
       );
     }
 
+    if (provider === "linear") {
+      unsubs.push(registerMcpConnectorCallbackView());
+      unsubs.push(
+        window.collabute.mcpConnectors.onCallback((result) => {
+          if (result.provider !== "linear") return;
+          if (!result.success) {
+            fail(describeMcpConnectorError("Linear", result.errorCode));
+            return;
+          }
+          // A success link can be crafted; trust the connector list instead.
+          void confirmMcpConnectorConnected("linear").then((connected) => {
+            if (connected) succeed();
+          });
+        })
+      );
+    }
+
     unsubs.push(
       window.collabute.integrations.onCallback((data) => {
         if (normalizeIntegrationProvider(data.provider) !== provider) return;
@@ -123,6 +147,10 @@ function waitForPendingConnection(
           if (provider === "calendly" || provider === "calcom") {
             const status = await window.collabute[provider].getStatus();
             if (status.connected) succeed();
+          }
+          if (provider === "linear") {
+            const connectors = await window.collabute.mcpConnectors.list();
+            if (isMcpConnectorConnected(connectors, "linear")) succeed();
           }
         } catch {
           // keep waiting for the callback
@@ -157,16 +185,12 @@ export async function connectIntegrationProvider(
       result = await window.collabute.calcom.connect();
       break;
     case "linear":
-      result = await window.collabute.linear.connect();
-      break;
-    case "jira":
-      result = await window.collabute.jira.connect();
+      // Remote MCP connector: the browser flow ends on a deep link.
+      await window.collabute.mcpConnectors.connect("linear");
+      result = { success: true, pending: true };
       break;
     case "slack":
       result = await window.collabute.slack.connect();
-      break;
-    case "microsoft_teams":
-      result = await window.collabute.teams.connect();
       break;
     case "vercel":
       result = await window.collabute.vercel.connect();
@@ -222,9 +246,8 @@ export function useIntegrationConnectAction({
         queryClient.invalidateQueries({ queryKey: ["calcom"] }),
         queryClient.invalidateQueries({ queryKey: calendarKeys.all }),
         queryClient.invalidateQueries({ queryKey: ["linear"] }),
-        queryClient.invalidateQueries({ queryKey: ["jira"] }),
         queryClient.invalidateQueries({ queryKey: ["slack"] }),
-        queryClient.invalidateQueries({ queryKey: ["teams"] }),
+        queryClient.invalidateQueries({ queryKey: mcpConnectorKeys.all }),
         queryClient.invalidateQueries({ queryKey: ["vercel"] }),
         queryClient.invalidateQueries({ queryKey: ["github"] }),
         queryClient.invalidateQueries({ queryKey: ["posthog"] }),
@@ -299,9 +322,8 @@ export function useIntegrationConnectAction({
       }
 
       if (
-        action === "select_default_team" ||
-        ((action === "select_default_project" || action === "select_project") &&
-          normalizedProvider !== "posthog")
+        (action === "select_default_project" || action === "select_project") &&
+        normalizedProvider !== "posthog"
       ) {
         onOpenSettings?.(normalizedProvider);
         return;

@@ -34,13 +34,13 @@ export interface PollIntegrationStatusOptions<TStatus> {
 /**
  * Shared "open a browser OAuth flow, then poll our own status endpoint until
  * it flips to connected" loop used by every desktop-initiated integration
- * connect flow (Notion, Slack, Teams, Vercel, PostHog). Each caller keeps its
+ * connect flow (Notion, Slack, Vercel, PostHog). Each caller keeps its
  * own success/timeout/error handling on top — this only owns the
  * wait-and-retry control flow, so the near-identical hand-rolled loops that
  * used to live in each IPC handler can't drift from one another.
  *
  * Two timeout styles are supported because the original handlers used both:
- * an attempt-count budget (Notion/Slack/Teams: exactly `maxAttempts` tries
+ * an attempt-count budget (Notion/Slack: exactly `maxAttempts` tries
  * regardless of how long each one takes) and a wall-clock deadline
  * (Vercel/PostHog: keep trying until `maxDurationMs` has elapsed). Pass
  * whichever one the original call site used to preserve its exact timeout

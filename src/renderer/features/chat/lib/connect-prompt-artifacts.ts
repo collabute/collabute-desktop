@@ -25,13 +25,11 @@ function inferProviderFromResume(
 function inferProviderFromTool(toolName?: string): string | null {
   if (!toolName) return null;
   if (/calendar/i.test(toolName)) return "google_calendar";
-  if (/teams/i.test(toolName)) return "microsoft_teams";
   if (/slack/i.test(toolName)) return "slack";
   if (/vercel/i.test(toolName)) return "vercel";
   if (/github/i.test(toolName)) return "github";
   if (/posthog/i.test(toolName)) return "posthog";
   if (/notion/i.test(toolName)) return "notion";
-  if (/jira/i.test(toolName)) return "jira";
   if (/linear|task/i.test(toolName)) return "linear";
   return null;
 }

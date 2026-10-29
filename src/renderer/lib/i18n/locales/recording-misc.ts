@@ -764,11 +764,6 @@ export default defineTranslations({
     fa: "جلسه را به دل کار بیاورید.",
     ar: "اجلب الاجتماع إلى العمل.",
   },
-  "Connect Slack, Microsoft Teams, Notion, Jira and more with the {plan} plan.":
-    {
-      fa: "با طرح {plan}، Slack، Microsoft Teams، Notion، Jira و بیشتر را وصل کنید.",
-      ar: "اربط Slack وMicrosoft Teams وNotion وJira وغيرها مع خطة {plan}.",
-    },
   "You've reached the Free plan limit.": {
     fa: "به سقف طرح رایگان رسیده‌اید.",
     ar: "لقد بلغت حد الخطة المجانية.",

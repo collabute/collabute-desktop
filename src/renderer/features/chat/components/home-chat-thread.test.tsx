@@ -606,22 +606,22 @@ describe("HomeChatThread catch-up meeting evidence", () => {
 });
 
 describe("HomeChatThread connect Skip/Connect card", () => {
-  const teamsConnectArtifact: Artifact = {
-    id: "teams-1",
+  const notionConnectArtifact: Artifact = {
+    id: "notion-1",
     type: "connect_prompt",
     status: "complete",
-    toolName: "getTeamsConversations",
+    toolName: "searchNotion",
     data: {
       type: "connect_prompt",
       notConnected: true,
-      integrationType: "microsoft_teams",
-      integrationName: "Microsoft Teams",
+      integrationType: "notion",
+      integrationName: "Notion",
       message:
-        "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+        "I can help with that, but Notion isn't connected yet. Connect it and I'll continue.",
     },
   };
 
-  it("shows Skip and Connect when Teams is not connected", () => {
+  it("shows Skip and Connect when Notion is not connected", () => {
     const html = renderToStaticMarkup(
       <ThemeProvider>
         <HomeChatThread
@@ -629,36 +629,36 @@ describe("HomeChatThread connect Skip/Connect card", () => {
             {
               id: "user-1",
               role: "user",
-              content: "any updates on Microsoft teams?",
+              content: "anything in Notion about the launch?",
               timestamp: 0,
             },
             {
               id: "assistant-1",
               role: "assistant",
               content:
-                "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+                "I can help with that, but Notion isn't connected yet. Connect it and I'll continue.",
               timestamp: 1,
               isStreaming: false,
               assistantParts: [
                 {
                   id: "part-tool-call-c1",
                   type: "tool_call",
-                  toolCallId: "teams-1",
-                  toolName: "getTeamsConversations",
+                  toolCallId: "notion-1",
+                  toolName: "searchNotion",
                 },
                 {
                   id: "part-tool-result-c1",
                   type: "tool_result",
-                  toolCallId: "teams-1",
-                  toolName: "getTeamsConversations",
+                  toolCallId: "notion-1",
+                  toolName: "searchNotion",
                 },
                 {
                   id: "t1",
                   type: "text_chunk",
-                  text: "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+                  text: "I can help with that, but Notion isn't connected yet. Connect it and I'll continue.",
                 },
               ],
-              artifacts: [teamsConnectArtifact],
+              artifacts: [notionConnectArtifact],
             },
           ]}
           isLoading={false}
@@ -671,7 +671,7 @@ describe("HomeChatThread connect Skip/Connect card", () => {
     );
 
     expect(html).toContain('data-slot="connect-prompt-card"');
-    expect(html).toContain("Microsoft Teams");
+    expect(html).toContain("Notion");
     expect(html).toContain("Skip");
     expect(html).toContain("Connect");
     expect(html).not.toContain("go connect");
@@ -686,7 +686,7 @@ describe("HomeChatThread connect Skip/Connect card", () => {
             {
               id: "user-1",
               role: "user",
-              content: "any updates on Microsoft teams?",
+              content: "anything in Notion about the launch?",
               timestamp: 0,
             },
             {
@@ -697,14 +697,14 @@ describe("HomeChatThread connect Skip/Connect card", () => {
               isStreaming: false,
               artifacts: [
                 {
-                  ...teamsConnectArtifact,
+                  ...notionConnectArtifact,
                   data: {
                     type: "connect_prompt",
                     notConnected: true,
-                    integrationType: "microsoft_teams",
-                    integrationName: "Microsoft Teams",
+                    integrationType: "notion",
+                    integrationName: "Notion",
                     message:
-                      "I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue.",
+                      "I can help with that, but Notion isn't connected yet. Connect it and I'll continue.",
                     skipped: true,
                   },
                 },

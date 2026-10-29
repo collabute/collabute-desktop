@@ -5,7 +5,6 @@ import {
 } from "@shared/types";
 import {
   NO_PARTICIPANT_FILTER_VALUE,
-  applyPendingSuggestionCounts,
   applyMeetingFiltersAndSort,
   buildMeetingLabelOptions,
   buildMeetingParticipantOptions,
@@ -40,22 +39,6 @@ function createMeeting(
 }
 
 describe("meetings-listing", () => {
-  it("uses pending meeting suggestions as the task count shown in the library", () => {
-    const meetings = [
-      createMeeting({ id: "with-suggestions", taskCount: 0 }),
-      createMeeting({ id: "without-suggestions", taskCount: 7 }),
-    ];
-
-    expect(
-      applyPendingSuggestionCounts(meetings, {
-        "with-suggestions": 2,
-      }).map(({ id, taskCount }) => ({ id, taskCount }))
-    ).toEqual([
-      { id: "with-suggestions", taskCount: 2 },
-      { id: "without-suggestions", taskCount: 0 },
-    ]);
-  });
-
   it("keeps smart mode and splits into upcoming/recent", () => {
     const meetings = [
       createMeeting({

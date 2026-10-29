@@ -240,19 +240,6 @@ export default defineTranslations({
     fa: "خودکار ({timezone})",
     ar: "تلقائي ({timezone})",
   },
-  "Where approved tasks go": {
-    fa: "مقصد کارهای تأییدشده",
-    ar: "وجهة المهام المعتمدة",
-  },
-  "Follow-ups people approve are filed here unless they pick another place.": {
-    fa: "پیگیری‌هایی که افراد تأیید می‌کنند اینجا ثبت می‌شوند، مگر جای دیگری انتخاب کنند.",
-    ar: "تُحفظ المتابعات التي يوافق عليها الأشخاص هنا ما لم يختاروا مكانًا آخر.",
-  },
-  "Default task destination": {
-    fa: "مقصد پیش‌فرض کارها",
-    ar: "الوجهة الافتراضية للمهام",
-  },
-  "Select destination": { fa: "انتخاب مقصد", ar: "اختر الوجهة" },
   "Meeting context": { fa: "زمینه جلسه", ar: "سياق الاجتماع" },
   "Share meeting context with teammates": {
     fa: "اشتراک زمینه جلسه با هم‌تیمی‌ها",

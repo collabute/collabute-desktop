@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 /**
  * Short-lived store for OAuth `state` nonces used by deep-link completion flows
- * (Outlook / Teams). The connect handler generates a nonce when launching the
+ * (Outlook). The connect handler generates a nonce when launching the
  * browser flow; the completion deep-link handler validates the returned `state`
  * against the stored value to prevent cross-flow code injection (CSRF).
  *

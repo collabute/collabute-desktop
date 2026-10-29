@@ -1227,9 +1227,7 @@ export type IntegrationMentionProvider =
   | "calendly"
   | "calcom"
   | "linear"
-  | "jira"
   | "slack"
-  | "microsoft_teams"
   | "vercel"
   | "github"
   | "posthog"
@@ -1848,31 +1846,14 @@ export const IPC_CHANNELS = {
   TASK_LIST_CHAT_MESSAGES: "task-list-chat:messages",
   TASK_LIST_CHAT_CONFIRM_ACTION: "task-list-chat:confirm-action",
 
-  // External Tasks (Linear, Jira, etc.)
-  EXTERNAL_TASKS_LIST: "external-tasks:list",
-  EXTERNAL_TASKS_GET: "external-tasks:get",
-  EXTERNAL_TASKS_SYNC: "external-tasks:sync",
-  EXTERNAL_TASKS_AUTO_ASSIGN: "external-tasks:auto-assign",
-  EXTERNAL_TASKS_UPDATE: "external-tasks:update",
-  EXTERNAL_TASKS_SYNC_STATUS: "external-tasks:sync-status",
-
   // Linear Integration
-  LINEAR_STATUS: "linear:status",
-  LINEAR_CONNECT: "linear:connect",
-  LINEAR_CALLBACK: "linear:callback",
-  LINEAR_DISCONNECT: "linear:disconnect",
-  LINEAR_TEAMS: "linear:teams",
-  LINEAR_SET_DEFAULT_TEAM: "linear:set-default-team",
-  LINEAR_TEAM_MEMBERS: "linear:team-members",
   LINEAR_IMAGE_PROXY: "linear:image-proxy",
 
-  // Jira Integration
-  JIRA_STATUS: "jira:status",
-  JIRA_CONNECT: "jira:connect",
-  JIRA_DISCONNECT: "jira:disconnect",
-  JIRA_PROJECTS: "jira:projects",
-  JIRA_SET_DEFAULT_PROJECT: "jira:set-default-project",
-  JIRA_TEAM_MEMBERS: "jira:team-members",
+  // Per-user remote MCP connectors (gateway /api/mcp-connectors)
+  MCP_CONNECTORS_LIST: "mcp-connectors:list",
+  MCP_CONNECTORS_CONNECT: "mcp-connectors:connect",
+  MCP_CONNECTORS_DISCONNECT: "mcp-connectors:disconnect",
+  MCP_CONNECTORS_CALLBACK: "mcp-connectors:callback",
 
   // Vercel Integration
   VERCEL_STATUS: "vercel:status",
@@ -1925,20 +1906,7 @@ export const IPC_CHANNELS = {
   SLACK_CONNECT: "slack:connect",
   SLACK_DISCONNECT: "slack:disconnect",
   INTEGRATIONS_ALL_STATUS: "integrations:all-status",
-  SLACK_CHANNELS: "slack:channels",
   SLACK_CALLBACK: "slack:callback",
-
-  // Suggestions (AI task suggestions)
-  SUGGESTIONS_LIST: "suggestions:list",
-  SUGGESTIONS_PENDING_COUNT: "suggestions:pending-count",
-  SUGGESTIONS_PENDING_COUNTS_BY_MEETING:
-    "suggestions:pending-counts-by-meeting",
-  SUGGESTIONS_APPROVE: "suggestions:approve",
-  SUGGESTIONS_REJECT: "suggestions:reject",
-  SUGGESTIONS_MODIFY: "suggestions:modify",
-  SUGGESTIONS_GET: "suggestions:get",
-  SUGGESTIONS_TRANSFORM: "suggestions:transform",
-  SUGGESTION_CREATED: "suggestion:created",
 
   // Smart action layer (meeting action map)
   MEETING_ACTIONS_LIST: "meeting-actions:list",
@@ -1948,64 +1916,14 @@ export const IPC_CHANNELS = {
   MEETING_TRAIL_GET: "meeting-trail:get",
   MEETING_TRAIL_RECORD_SHARE: "meeting-trail:record-share",
 
-  // Slack Channel Monitors
-  SLACK_MONITORS_LIST: "slack:monitors:list",
-  SLACK_MONITORS_CREATE: "slack:monitors:create",
-  SLACK_MONITORS_UPDATE: "slack:monitors:update",
-  SLACK_MONITORS_DELETE: "slack:monitors:delete",
-
-  // Slack Suggestions
-  SLACK_SUGGESTIONS_LIST: "slack:suggestions:list",
-  SLACK_SUGGESTIONS_GET: "slack:suggestions:get",
-  SLACK_SUGGESTIONS_SEND: "slack:suggestions:send",
-  SLACK_SUGGESTIONS_SKIP: "slack:suggestions:skip",
-  SLACK_SUGGESTIONS_EDIT: "slack:suggestions:edit",
-  SLACK_SUGGESTIONS_SNOOZE: "slack:suggestions:snooze",
-  SLACK_SUGGESTIONS_PENDING_COUNT: "slack:suggestions:pending-count",
-  SLACK_SUGGESTION_READY: "slack:suggestion:ready",
-
   // Slack Participant Matching
   SLACK_MATCH_PARTICIPANTS: "slack:match-participants",
-
-  // Slack Proactive
-  SLACK_PROACTIVE_CONFIG_GET: "slack:proactive:config:get",
-  SLACK_PROACTIVE_CONFIG_UPDATE: "slack:proactive:config:update",
-  SLACK_PROACTIVE_RUN: "slack:proactive:run",
-
-  // Microsoft Teams Integration
-  TEAMS_STATUS: "teams:status",
-  TEAMS_CONNECT: "teams:connect",
-  TEAMS_DISCONNECT: "teams:disconnect",
-  TEAMS_CALLBACK: "teams:callback",
-  TEAMS_TEAMS_LIST: "teams:teams:list",
-  TEAMS_CHANNELS: "teams:channels",
 
   // iMessage Agent
   IMESSAGE_STATUS: "imessage:status",
   IMESSAGE_SETUP_CODE: "imessage:setup-code",
   IMESSAGE_SETTINGS_UPDATE: "imessage:settings:update",
   IMESSAGE_DISABLE: "imessage:disable",
-
-  // Teams Channel Monitors
-  TEAMS_MONITORS_LIST: "teams:monitors:list",
-  TEAMS_MONITORS_CREATE: "teams:monitors:create",
-  TEAMS_MONITORS_UPDATE: "teams:monitors:update",
-  TEAMS_MONITORS_DELETE: "teams:monitors:delete",
-
-  // Teams Suggestions
-  TEAMS_SUGGESTIONS_LIST: "teams:suggestions:list",
-  TEAMS_SUGGESTIONS_SEND: "teams:suggestions:send",
-  TEAMS_SUGGESTIONS_DISMISS: "teams:suggestions:dismiss",
-  TEAMS_SUGGESTIONS_PENDING_COUNT: "teams:suggestions:pending-count",
-  TEAMS_SUGGESTION_READY: "teams:suggestion:ready",
-
-  // Teams Participant Matching
-  TEAMS_MATCH_PARTICIPANTS: "teams:match-participants",
-
-  // Teams Proactive
-  TEAMS_PROACTIVE_CONFIG_GET: "teams:proactive:config:get",
-  TEAMS_PROACTIVE_CONFIG_UPDATE: "teams:proactive:config:update",
-  TEAMS_PROACTIVE_RUN: "teams:proactive:run",
 
   // Shell
   SHELL_OPEN_EXTERNAL: "shell:open-external",
@@ -2057,7 +1975,6 @@ export const IPC_CHANNELS = {
   // Meeting Share (post-meeting auto-share)
   MEETING_SHARE_READY: "meeting:share-ready",
   MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
-  MEETING_SHARE_TO_TEAMS: "meeting:share-to-teams",
   MEETING_SHARE_DISMISS: "meeting:share-dismiss",
 
   // Share Link (copyable URL)
@@ -2135,12 +2052,7 @@ export const WS_EVENTS = {
     INBOX_NOTIFICATION: "inbox:notification",
     // A background agent job changed (meeting-service agent-jobs)
     AGENT_JOB_UPDATED: "agent-job:updated",
-    SUGGESTION_CREATED: "suggestion:created",
     TASK_UPDATED: "task:updated",
-    // Slack suggestions (from communication-service via meeting-service)
-    SLACK_SUGGESTION_READY: "slack:suggestion-ready",
-    // Teams suggestions (from communication-service via meeting-service)
-    TEAMS_SUGGESTION_READY: "teams:suggestion-ready",
     // Post-meeting share content ready
     MEETING_SHARE_READY: "meeting:share-ready",
   },
@@ -2149,12 +2061,6 @@ export const WS_EVENTS = {
 // WebSocket event payloads
 export interface InboxNotificationEvent {
   notification: InboxNotification;
-}
-
-export interface SuggestionCreatedEvent {
-  meetingId: string;
-  suggestionCount: number;
-  suggestions: TaskSuggestion[];
 }
 
 export interface TaskUpdatedEvent {
@@ -3122,16 +3028,6 @@ export interface DetectedActionDispatchResponse {
   error?: string;
 }
 
-export interface SuggestionsListResponse {
-  suggestions: TaskSuggestion[];
-}
-
-export interface SuggestionsPendingCountResponse {
-  count: number;
-}
-
-export type PendingSuggestionCountsByMeeting = Record<string, number>;
-
 export interface SuggestionApproveResponse {
   result: {
     success: boolean;
@@ -3140,10 +3036,6 @@ export interface SuggestionApproveResponse {
     externalTaskUrl?: string;
     error?: string;
   };
-}
-
-export interface SuggestionModifyRequest {
-  prompt: string;
 }
 
 export interface AssigneeNotInLinearClarification {
@@ -3196,112 +3088,14 @@ export type NormalizedTaskStatus =
   | "DONE"
   | "CANCELLED";
 
-export interface ExternalTask {
-  id: string;
-  providerType: TaskProviderType;
-  externalId: string;
-  externalKey: string; // "ENG-123"
-  externalUrl: string;
-  title: string;
-  description: string | null;
-  status: NormalizedTaskStatus;
-  priority: NormalizedTaskPriority;
-  assigneeUserId: string | null;
-  assigneeExternalId: string | null;
-  assigneeName: string | null;
-  assigneeAvatarUrl: string | null;
-  dueDate: string | null;
-  projectId: string | null;
-  projectName: string | null;
-  lastSyncedAt: string;
-  createdAt: string;
-}
-
-export interface ExternalTasksListResponse {
-  tasks: ExternalTask[];
-  total: number;
-}
-
-export interface ExternalTasksListOptions {
-  status?: string;
-  providerType?: TaskProviderType;
-  excludeCompleted?: boolean;
-  limit?: number;
-  offset?: number;
-}
-
-export interface ExternalTaskSyncStatus {
-  inProgress: boolean;
-  syncStartedAt: string | null;
-  lastSyncedAt: string | null;
-  lastSyncError: string | null;
-  syncEnabled: boolean;
-  providerType: TaskProviderType;
-}
-
-export interface ExternalTasksSyncOptions {
-  providerType?: TaskProviderType;
-  fullSync?: boolean;
-}
-
-export type ExternalTasksErrorCode =
-  | "LINEAR_RECONNECT_REQUIRED"
-  | "JIRA_RECONNECT_REQUIRED";
-
-export interface ExternalTasksApiError {
-  code?: ExternalTasksErrorCode;
-  message?: string;
-}
-
-export interface AssigneeSuggestion {
-  memberExternalId: string;
-  memberName: string;
-  memberAvatarUrl: string | null;
-  memberEmail: string;
-  reason: string;
-  signals: string[];
-}
-
-// Linear Integration Status
+/**
+ * The signed-in user's Linear connection, from the gateway's MCP connector
+ * list (see linearStatusFromMcpConnectors).
+ */
 export interface LinearIntegrationStatus {
   connected: boolean;
-  teamId: string | null;
-  teamName: string | null;
-  lastSyncedAt: string | null;
-}
-
-export interface LinearTeam {
-  /** Gateway's internal linear_teams row id — NOT accepted by the API. */
-  id: string;
-  /** Linear team UUID — the value POST /api/linear/teams/default expects. */
-  teamId?: string;
-  name: string;
-  key: string;
-}
-
-// Jira Integration Status
-export interface JiraIntegrationStatus {
-  connected: boolean;
-  cloudId: string | null;
-  siteUrl: string | null;
-  siteName: string | null;
-  projectId: string | null;
-  projectName: string | null;
-  lastSyncedAt: string | null;
-}
-
-export interface JiraProject {
-  id: string;
-  name: string;
-  key: string;
-}
-
-export interface JiraTeamMember {
-  accountId: string;
-  displayName: string;
-  emailAddress?: string;
-  avatarUrls?: Record<string, string>;
-  active: boolean;
+  /** Linear account the connector signed in as, when the gateway knows it. */
+  accountLabel: string | null;
 }
 
 // Slack Integration Status
@@ -3310,6 +3104,45 @@ export interface SlackIntegrationStatus {
   workspaceName: string | null;
   workspaceId: string | null;
   installedAt: string | null;
+}
+
+/**
+ * A per-user remote MCP connector (Linear today, Slack next), as the gateway
+ * returns it from GET /api/mcp-connectors. `status: "error"` means a stored
+ * connection stopped working (e.g. the vendor revoked it) and needs a reconnect.
+ */
+export type McpConnectorConnectionStatus = "connected" | "error" | "disconnected";
+
+export interface McpConnectorStatus {
+  provider: string;
+  displayName: string;
+  serverUrl: string;
+  authMode: "dcr" | "preregistered";
+  /** False when the gateway is missing config for this provider. */
+  available: boolean;
+  connected: boolean;
+  status: McpConnectorConnectionStatus;
+  accountLabel: string | null;
+  scopes: string[];
+  connectedAt: string | null;
+  lastError: string | null;
+}
+
+/**
+ * Sent to the renderer when the browser OAuth flow returns via collabute://open
+ * (after main has claimed the connection). The renderer confirms a success
+ * against the connector list before showing it as connected.
+ */
+export interface McpConnectorCallbackResult {
+  provider: string;
+  success: boolean;
+  /**
+   * Gateway error code such as "access_denied", or a claim failure:
+   * "missing_claim", "claim_signed_out", "claim_wrong_account",
+   * "claim_expired", "claim_failed".
+   * Null on success.
+   */
+  errorCode: string | null;
 }
 
 export interface VercelIntegrationStatus {
@@ -3653,16 +3486,6 @@ export interface ImessageAgentSetupResult {
   error?: string;
 }
 
-// Microsoft Teams Integration Status
-export interface TeamsIntegrationStatus {
-  connected: boolean;
-  tenantName: string | null;
-  tenantId: string | null;
-  installedAt: string | null;
-  botInstalled?: boolean;
-  warnings?: string[];
-}
-
 export interface IntegrationsStatusSnapshot {
   google: GoogleCalendarStatus;
   outlook: OutlookCalendarStatus;
@@ -3670,9 +3493,7 @@ export interface IntegrationsStatusSnapshot {
   calendly: BookingProviderStatus;
   calcom: BookingProviderStatus;
   linear: LinearIntegrationStatus;
-  jira: JiraIntegrationStatus;
   slack: SlackIntegrationStatus;
-  teams: TeamsIntegrationStatus;
   imessage: ImessageAgentStatus;
   vercel: VercelIntegrationStatus;
   github: McpProviderIntegrationStatus;
@@ -3754,104 +3575,10 @@ export interface SlackWorkspaceInfo {
   domain: string;
 }
 
-export interface SlackChannel {
-  id: string;
-  name: string;
-  isPrivate: boolean;
-  isMember: boolean;
-}
-
 export interface SlackConnectResult {
   success: boolean;
   workspaceName?: string;
   error?: string;
-}
-
-export interface ChannelMonitor {
-  id: string;
-  organizationId: string;
-  channelId: string;
-  channelName: string | null;
-  isActive: boolean;
-  filterKeywords: string[] | null;
-  monitorThreads: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-// Slack Suggestion types (from communication-service)
-export interface SlackSuggestion {
-  id: string;
-  organizationId: string;
-  userId: string;
-  trigger: string;
-  contextType: "meeting" | "task" | "action_item" | "chat" | "blocker";
-  contextId: string;
-  suggestionType: "dm" | "channel";
-  recipientId: string;
-  recipientName: string;
-  recipientType: "user" | "channel";
-  message: string;
-  messageBlocks: Record<string, unknown>[] | null;
-  status: "pending" | "sent" | "skipped" | "edited" | "expired" | "snoozed";
-  relevanceScore: number;
-  aiReasoning?: string;
-  metadata: Record<string, unknown>;
-  proactiveType?: SlackProactiveType;
-  priority?: "low" | "medium" | "high";
-  dedupeKey?: string;
-  scheduledFor?: string | null;
-  originMessageId?: string | null;
-  originChannelId?: string | null;
-  originMessageTs?: string | null;
-  hasReply?: boolean;
-  lastCheckedAt?: string | null;
-  followUpSentAt?: string | null;
-  createdAt: string;
-  actedAt: string | null;
-  expiresAt: string;
-}
-
-export interface SlackSuggestionsListResponse {
-  suggestions: SlackSuggestion[];
-  total: number;
-  limit: number;
-  offset: number;
-}
-
-export type SlackProactiveType =
-  | "post_meeting_auto_draft"
-  | "owner_nudge_reminder"
-  | "blocker_escalation_alert"
-  | "decision_broadcast_suggestion"
-  | "no_response_follow_up";
-
-export interface SlackProactiveFeatureToggles {
-  postMeetingAutoDraft: boolean;
-  ownerNudgeReminders: boolean;
-  blockerEscalationAlerts: boolean;
-  decisionBroadcastSuggestions: boolean;
-  noResponseFollowUp: boolean;
-}
-
-export interface SlackProactiveConfig {
-  enabled: boolean;
-  approvalRequired: boolean;
-  quietHoursStart: string;
-  quietHoursEnd: string;
-  timezone: string;
-  confidenceThreshold: number;
-  features: SlackProactiveFeatureToggles;
-}
-
-export interface SlackProactiveRunInput {
-  proactiveType: SlackProactiveType;
-  meetingId?: string;
-  taskId?: string;
-  contextId?: string;
-  recipientId?: string;
-  recipientType?: "user" | "channel";
-  dryRun?: boolean;
 }
 
 export interface SlackShareToRecipientInput {
@@ -3896,137 +3623,6 @@ export interface ShareLinkInfo {
   shareUrl: string;
   accessMode: "public" | "private";
   expiresAt: string;
-}
-
-// WebSocket notification payload (from meeting-service)
-export interface SlackSuggestionReadyPayload {
-  id: string;
-  contextType: string;
-  contextId: string;
-  preview: string;
-}
-
-// ─── Microsoft Teams Integration ────────────────────────────
-
-export interface TeamsTeamInfo {
-  id: string;
-  name: string;
-  description?: string;
-}
-
-export interface TeamsChannelInfo {
-  id: string;
-  teamId: string;
-  teamName?: string;
-  name: string;
-  channelType: "standard" | "private" | "shared";
-  appInstalled: boolean;
-}
-
-export interface TeamsConnectResult {
-  success: boolean;
-  tenantName?: string;
-  error?: string;
-}
-
-export interface TeamsChannelMonitor {
-  id: string;
-  organizationId: string;
-  teamId: string;
-  teamName: string | null;
-  channelId: string;
-  channelName: string | null;
-  isActive: boolean;
-  filterKeywords: string[] | null;
-  monitorThreads: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface TeamsSuggestion {
-  id: string;
-  trigger: string;
-  contextType: string;
-  contextId: string;
-  suggestionType: string;
-  recipientId: string;
-  recipientName: string;
-  recipientType: string;
-  message: string;
-  status: string;
-  relevanceScore: number;
-  aiReasoning: string | null;
-  createdAt: string;
-  expiresAt: string;
-}
-
-export type TeamsProactiveType =
-  | "post_meeting_auto_draft"
-  | "owner_nudge_reminder"
-  | "blocker_escalation_alert"
-  | "decision_broadcast_suggestion"
-  | "no_response_follow_up";
-
-export interface TeamsProactiveFeatureToggles {
-  postMeetingAutoDraft: boolean;
-  ownerNudgeReminders: boolean;
-  blockerEscalationAlerts: boolean;
-  decisionBroadcastSuggestions: boolean;
-  noResponseFollowUp: boolean;
-}
-
-export interface TeamsProactiveConfig {
-  enabled: boolean;
-  approvalRequired: boolean;
-  quietHoursStart: string;
-  quietHoursEnd: string;
-  timezone: string;
-  confidenceThreshold: number;
-  features: TeamsProactiveFeatureToggles;
-}
-
-export interface TeamsProactiveRunInput {
-  proactiveType: TeamsProactiveType;
-  meetingId?: string;
-  taskId?: string;
-  contextId?: string;
-  recipientId?: string;
-  recipientType?: "user" | "channel";
-  dryRun?: boolean;
-}
-
-export interface TeamsShareToRecipientInput {
-  meetingId: string;
-  recipientType: "user" | "channel";
-  recipientId: string;
-  teamId?: string;
-  messageOverride?: string;
-  source?: "manual" | "proactive";
-}
-
-export interface TeamsShareToRecipientResult {
-  success: boolean;
-  messageId?: string;
-  errorCode?: string;
-  errorMessage?: string;
-}
-
-// Teams recipient match (from participant matching)
-export interface TeamsRecipientMatch {
-  participantEmail: string;
-  participantName: string;
-  aadUserId: string | null;
-  teamsUserName: string | null;
-  teamsAvatarUrl: string | null;
-  matchConfidence: "high" | "medium" | "low" | "none";
-}
-
-// WebSocket notification payload (from meeting-service)
-export interface TeamsSuggestionReadyPayload {
-  id: string;
-  contextType: string;
-  contextId: string;
-  preview: string;
 }
 
 // ─── Memory Traces ──────────────────────────────────────────

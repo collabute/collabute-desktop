@@ -52,10 +52,6 @@ export default defineTranslations({
     ar: "تعذّر فصل {provider}",
   },
   "Failed to update": { fa: "به‌روزرسانی انجام نشد", ar: "تعذّر التحديث" },
-  "Failed to load teams": {
-    fa: "بارگذاری تیم‌ها انجام نشد",
-    ar: "تعذّر تحميل الفرق",
-  },
   "Couldn't check the connection": {
     fa: "بررسی اتصال ممکن نشد",
     ar: "تعذّر التحقق من الاتصال",
@@ -106,14 +102,6 @@ export default defineTranslations({
     fa: "طرح شما تأیید نشد. اتصال اینترنت را بررسی کنید و دوباره امتحان کنید.",
     ar: "تعذّر التحقق من خطتك. تحقق من اتصالك وحاول مرة أخرى.",
   },
-  "Disconnect Jira first to use Linear": {
-    fa: "برای استفاده از Linear، ابتدا اتصال Jira را قطع کنید",
-    ar: "افصل Jira أولًا لاستخدام Linear",
-  },
-  "Disconnect Linear first to use Jira": {
-    fa: "برای استفاده از Jira، ابتدا اتصال Linear را قطع کنید",
-    ar: "افصل Linear أولًا لاستخدام Jira",
-  },
   "Upgrade to import notes into the company brain": {
     fa: "برای وارد کردن یادداشت‌ها به مغز شرکت، ارتقا دهید",
     ar: "قم بالترقية لاستيراد الملاحظات إلى عقل الشركة",
@@ -130,14 +118,6 @@ export default defineTranslations({
     ar: "قراءة أحداث تقويم Outlook وكتابتها",
   },
   "Task Management": { fa: "مدیریت کارها", ar: "إدارة المهام" },
-  "Sync tasks and create issues from meetings": {
-    fa: "همگام‌سازی کارها و ساخت تیکت از جلسه‌ها",
-    ar: "مزامنة المهام وإنشاء التذاكر من الاجتماعات",
-  },
-  "Turn meeting action items into Jira issues": {
-    fa: "اقدام‌های جلسه را به تیکت‌های Jira تبدیل کنید",
-    ar: "حوّل بنود العمل في الاجتماعات إلى تذاكر Jira",
-  },
   Infrastructure: { fa: "زیرساخت", ar: "البنية التحتية" },
   "Bring deployment context into your meetings": {
     fa: "اطلاعات استقرار را به جلسه‌هایتان بیاورید",
@@ -166,10 +146,6 @@ export default defineTranslations({
     fa: "نتیجهٔ جلسه‌ها را با تیمتان به اشتراک بگذارید",
     ar: "شارك نتائج الاجتماعات مع فريقك",
   },
-  "Keep everyone aligned after each meeting": {
-    fa: "بعد از هر جلسه، همه را هماهنگ نگه دارید",
-    ar: "أبقِ الجميع على اطلاع بعد كل اجتماع",
-  },
   Analytics: { fa: "تحلیل‌ها", ar: "التحليلات" },
   "Dashboards, insights, and analytics for AI chat": {
     fa: "داشبوردها، بینش‌ها و تحلیل‌ها برای گفت‌وگو با هوش مصنوعی",
@@ -192,37 +168,9 @@ export default defineTranslations({
   "Connected as {email}": { fa: "متصل با {email}", ar: "متصل باسم {email}" },
   "Installed on {name}": { fa: "نصب‌شده روی {name}", ar: "مثبّت على {name}" },
   "Workspace: {name}": { fa: "فضای کاری: {name}", ar: "مساحة العمل: {name}" },
-  "Tenant: {name}": { fa: "سازمان: {name}", ar: "المؤسسة: {name}" },
-  "Monitored channels": { fa: "کانال‌های تحت نظر", ar: "القنوات المُراقَبة" },
-  "Not synced yet": { fa: "هنوز همگام‌سازی نشده", ar: "لم تتم المزامنة بعد" },
-  "Sync queued — tasks will refresh shortly": {
-    fa: "همگام‌سازی در صف قرار گرفت — کارها به‌زودی به‌روز می‌شوند",
-    ar: "أُضيفت المزامنة إلى قائمة الانتظار — سيتم تحديث المهام قريبًا",
-  },
-  "Sync failed": { fa: "همگام‌سازی ناموفق بود", ar: "فشلت المزامنة" },
   Change: { fa: "تغییر", ar: "تغيير" },
   "Default team": { fa: "تیم پیش‌فرض", ar: "الفريق الافتراضي" },
-  "Selected team": { fa: "تیم انتخاب‌شده", ar: "الفريق المحدد" },
-  "Loading teams…": { fa: "در حال بارگذاری تیم‌ها…", ar: "جارٍ تحميل الفرق…" },
-  "Select a team…": { fa: "یک تیم انتخاب کنید…", ar: "اختر فريقًا…" },
-  "Linear default team saved": {
-    fa: "تیم پیش‌فرض Linear ذخیره شد",
-    ar: "تم حفظ فريق Linear الافتراضي",
-  },
-  "Couldn't save default team: {error}": {
-    fa: "ذخیرهٔ تیم پیش‌فرض ممکن نشد: {error}",
-    ar: "تعذّر حفظ الفريق الافتراضي: {error}",
-  },
-  "Ask your admin to select a default team": {
-    fa: "از مدیرتان بخواهید تیم پیش‌فرض را انتخاب کند",
-    ar: "اطلب من المسؤول اختيار فريق افتراضي",
-  },
-  "No teams found in your Linear workspace": {
-    fa: "هیچ تیمی در فضای کاری Linear شما پیدا نشد",
-    ar: "لم يتم العثور على فرق في مساحة عمل Linear",
-  },
   "Default project": { fa: "پروژهٔ پیش‌فرض", ar: "المشروع الافتراضي" },
-  "Selected project": { fa: "پروژهٔ انتخاب‌شده", ar: "المشروع المحدد" },
   "Loading projects…": {
     fa: "در حال بارگذاری پروژه‌ها…",
     ar: "جارٍ تحميل المشاريع…",
@@ -235,10 +183,6 @@ export default defineTranslations({
   "Ask your admin to select a default project": {
     fa: "از مدیرتان بخواهید پروژهٔ پیش‌فرض را انتخاب کند",
     ar: "اطلب من المسؤول اختيار مشروع افتراضي",
-  },
-  "No projects found in your Jira site": {
-    fa: "هیچ پروژه‌ای در سایت Jira شما پیدا نشد",
-    ar: "لم يتم العثور على مشاريع في موقع Jira",
   },
   "Default PostHog project updated": {
     fa: "پروژهٔ پیش‌فرض PostHog به‌روز شد",
@@ -265,5 +209,65 @@ export default defineTranslations({
   "Loading integration status…": {
     fa: "در حال بارگذاری وضعیت اتصال‌ها…",
     ar: "جارٍ تحميل حالة التكاملات…",
+  },
+  "Flow connectors": { fa: "اتصال‌های Flow", ar: "موصلات Flow" },
+  "Apps Flow can work in for you. Each connection is personal to you.": {
+    fa: "برنامه‌هایی که Flow می‌تواند برایتان در آن‌ها کار کند. هر اتصال فقط مخصوص شماست.",
+    ar: "تطبيقات يمكن لـ Flow العمل فيها نيابةً عنك. كل اتصال خاص بك.",
+  },
+  "Let Flow read and act in {provider} for you": {
+    fa: "به Flow اجازه دهید در {provider} برایتان بخواند و کار کند",
+    ar: "اسمح لـ Flow بالقراءة والعمل في {provider} نيابةً عنك",
+  },
+  "{provider} stopped working for Flow. Reconnect to keep using it.": {
+    fa: "اتصال {provider} برای Flow از کار افتاده است. برای ادامهٔ استفاده دوباره وصل کنید.",
+    ar: "توقف {provider} عن العمل مع Flow. أعد الربط لمواصلة استخدامه.",
+  },
+  "Flow can read and update {provider} for you, and asks before it changes anything. This connection is personal to you.":
+    {
+      fa: "Flow می‌تواند {provider} را برایتان بخواند و به‌روز کند و پیش از هر تغییری از شما می‌پرسد. این اتصال فقط مخصوص شماست.",
+      ar: "يمكن لـ Flow قراءة {provider} وتحديثه نيابةً عنك، ويسألك قبل أن يغيّر أي شيء. هذا الاتصال خاص بك.",
+    },
+  "Couldn't load connectors. Check your connection and try again.": {
+    fa: "بارگذاری اتصال‌ها ممکن نشد. اتصال اینترنت را بررسی کنید و دوباره امتحان کنید.",
+    ar: "تعذّر تحميل الموصلات. تحقق من اتصالك وحاول مرة أخرى.",
+  },
+  "Needs reconnecting": { fa: "نیاز به اتصال دوباره", ar: "يحتاج إلى إعادة الربط" },
+  "Not available yet": { fa: "هنوز در دسترس نیست", ar: "غير متاح بعد" },
+  "Connected as {account}": { fa: "متصل با {account}", ar: "متصل باسم {account}" },
+  "{provider} authorization was cancelled.": {
+    fa: "مجوزدهی {provider} لغو شد.",
+    ar: "أُلغي تفويض {provider}.",
+  },
+  "The {provider} sign-in expired or was interrupted. Please try again.": {
+    fa: "ورود به {provider} منقضی شد یا قطع شد. لطفاً دوباره امتحان کنید.",
+    ar: "انتهت صلاحية تسجيل الدخول إلى {provider} أو انقطع. يُرجى المحاولة مرة أخرى.",
+  },
+  "{provider} didn't finish connecting. Please try again in a moment.": {
+    fa: "اتصال {provider} کامل نشد. لطفاً کمی بعد دوباره امتحان کنید.",
+    ar: "لم يكتمل ربط {provider}. يُرجى المحاولة مرة أخرى بعد قليل.",
+  },
+  "Sign in again, then connect {provider}.": {
+    fa: "دوباره وارد شوید، سپس {provider} را وصل کنید.",
+    ar: "سجّل الدخول مرة أخرى، ثم اربط {provider}.",
+  },
+  "This {provider} connection wasn't started from this account. Try connecting again.":
+    {
+      fa: "این اتصال {provider} از این حساب شروع نشده بود. دوباره وصل شوید.",
+      ar: "لم يبدأ ربط {provider} هذا من هذا الحساب. حاول الربط مرة أخرى.",
+    },
+  "This {provider} sign-in link expired or was already used. Try connecting again.":
+    {
+      fa: "این پیوند ورود {provider} منقضی شده یا قبلاً استفاده شده است. دوباره وصل شوید.",
+      ar: "انتهت صلاحية رابط تسجيل الدخول إلى {provider} أو سبق استخدامه. حاول الربط مرة أخرى.",
+    },
+  "Couldn't finish connecting {provider}. Check your connection and try again.":
+    {
+      fa: "اتصال {provider} تمام نشد. اتصال اینترنت خود را بررسی کنید و دوباره امتحان کنید.",
+      ar: "تعذّر إكمال ربط {provider}. تحقق من اتصالك وحاول مرة أخرى.",
+    },
+  "Connect Slack, Linear, Notion and more with the {plan} plan.": {
+    fa: "با طرح {plan}، Slack، Linear، Notion و بیشتر را وصل کنید.",
+    ar: "اربط Slack وLinear وNotion وغيرها مع خطة {plan}.",
   },
 });

@@ -289,15 +289,7 @@ export default defineTranslations({
     ar: "جارٍ قراءة آخر الملاحظات والعمل المفتوح…",
   },
   "Draft a follow-up": { fa: "نوشتن پیش‌نویس پیگیری", ar: "صياغة متابعة" },
-  "Failed to load suggested tasks": {
-    fa: "کارهای پیشنهادی بارگذاری نشد",
-    ar: "فشل تحميل المهام المقترحة",
-  },
   "Follow-ups": { fa: "پیگیری‌ها", ar: "المتابعات" },
-  "Tasks drafted from what was said. Approve the ones that are right.": {
-    fa: "کارهایی که از گفته‌ها پیش‌نویس شده‌اند. موارد درست را تأیید کنید.",
-    ar: "مهام صيغت مما قيل. وافق على الصحيح منها.",
-  },
   "Smart actions": { fa: "اقدام‌های هوشمند", ar: "الإجراءات الذكية" },
   "Spotted in the conversation. Confirm to act on them.": {
     fa: "در گفتگو پیدا شد. برای انجام، تأیید کنید.",

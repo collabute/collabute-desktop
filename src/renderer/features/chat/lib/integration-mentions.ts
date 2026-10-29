@@ -73,23 +73,11 @@ const INTEGRATION_CONFIG: Record<
     iconSrc: "/linear-icon.png",
     keywords: ["linear", "tasks", "issues"],
   },
-  jira: {
-    provider: "jira",
-    label: "Jira",
-    iconSrc: "/jira-logo.png",
-    keywords: ["jira", "tasks", "issues"],
-  },
   slack: {
     provider: "slack",
     label: "Slack",
     iconSrc: "/slack-logo.png",
     keywords: ["slack", "messages", "channels"],
-  },
-  microsoft_teams: {
-    provider: "microsoft_teams",
-    label: "Microsoft Teams",
-    iconSrc: "/teams-logo.png",
-    keywords: ["teams", "microsoft teams", "messages", "channels"],
   },
   vercel: {
     provider: "vercel",
@@ -157,19 +145,11 @@ export function buildConnectedIntegrationMentionOptions(
   }
 
   if (snapshot.linear?.connected) {
-    options.push(withSubtitle("linear", snapshot.linear.teamName));
-  }
-
-  if (snapshot.jira?.connected) {
-    options.push(withSubtitle("jira", snapshot.jira.projectName ?? snapshot.jira.siteName));
+    options.push(withSubtitle("linear", snapshot.linear.accountLabel));
   }
 
   if (snapshot.slack?.connected) {
     options.push(withSubtitle("slack", snapshot.slack.workspaceName));
-  }
-
-  if (snapshot.teams?.connected) {
-    options.push(withSubtitle("microsoft_teams", snapshot.teams.tenantName));
   }
 
   if (snapshot.vercel?.connected) {

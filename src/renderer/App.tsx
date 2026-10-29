@@ -89,14 +89,10 @@ import {
   meetingKeys,
   calendarKeys,
   inboxKeys,
-  slackKeys,
-  teamsKeys,
-  externalTaskKeys,
-  linearKeys,
   integrationsStatusKeys,
   fetchIntegrationsStatus,
 } from "@renderer/hooks";
-import { jiraKeys } from "@renderer/features/integrations/hooks/use-jira-queries";
+import { mcpConnectorKeys } from "@renderer/features/integrations/hooks/use-mcp-connector-queries";
 import { identifyUser, resetUser } from "@renderer/lib/posthog";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import {
@@ -126,7 +122,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { performanceMetrics } from "@renderer/lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "@renderer/features/settings/hooks/use-org-settings";
-import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
 import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
@@ -148,6 +143,11 @@ import {
 import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 import { openPaywall, PaywallHost } from "@renderer/features/paywall";
 import { FeatureIntroHost } from "@renderer/features/feature-intro";
+import {
+  hasMcpConnectorCallbackView,
+  holdMcpConnectorFailure,
+  isRepeatOfConnectedClaim,
+} from "@renderer/features/integrations/lib/mcp-connector-callback";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
@@ -247,7 +247,6 @@ function getMissingAuthBridgeMethods(): string[] {
 
 export function App() {
   const queryClient = useQueryClient();
-  const { providerType: activeProviderType } = useActiveTaskProvider();
 
   // Fill reviews can arrive before the browser pane mounts.
   useEffect(startFillReviewSync, []);
@@ -333,9 +332,6 @@ export function App() {
   const currentContextTargetRef = useRef<"meeting" | "task" | null>(null);
   const previousMeetingSelectionRef = useRef<string | null>(null);
   const hasRecordedHeuristicSessionRef = useRef(false);
-  const slackSuggestionEventTimestampsRef = useRef<Map<string, number>>(
-    new Map()
-  );
 
   const checkSubscriptionRequired = useCallback(async (): Promise<boolean> => {
     try {
@@ -588,7 +584,9 @@ export function App() {
   } = useChat({
     meetingId: meetingIdForChat,
     scheduleId: chatScheduleId,
-    providerType: activeProviderType ?? null,
+    // Chat task tools write native Collabute tasks only. Linear writes go
+    // through Flow's Linear connector tools (prepare_linear_*), not here.
+    providerType: "COLLABUTE",
   });
   const resetSessionStateRef = useRef(resetSessionState);
   useEffect(() => {
@@ -844,49 +842,13 @@ export function App() {
                   queryFn: fetchIntegrationsStatus,
                   staleTime: 3 * 60 * 1000,
                 }),
+                // Linear's "connected" comes from this list.
+                queryClient.prefetchQuery({
+                  queryKey: mcpConnectorKeys.list(),
+                  queryFn: () => window.collabute.mcpConnectors.list(),
+                  staleTime: 60 * 1000,
+                }),
               ]);
-
-              const integrations = await fetchIntegrationsStatus();
-              // Seed dedicated Linear/Jira status caches so Tasks/sidebar
-              // don't race a cold status fetch against a stale disconnected value.
-              queryClient.setQueryData(
-                linearKeys.status(),
-                integrations.linear
-              );
-              queryClient.setQueryData(jiraKeys.status(), integrations.jira);
-
-              const providerType = integrations.linear.connected
-                ? ("LINEAR" as const)
-                : integrations.jira.connected
-                  ? ("JIRA" as const)
-                  : undefined;
-
-              if (providerType) {
-                await Promise.allSettled([
-                  queryClient.prefetchQuery({
-                    queryKey: externalTaskKeys.list({
-                      providerType,
-                      excludeCompleted: true,
-                      limit: 100,
-                    }),
-                    queryFn: () =>
-                      window.collabute.externalTasks.list({
-                        providerType,
-                        excludeCompleted: true,
-                        limit: 100,
-                      }),
-                    staleTime: 2 * 60 * 1000,
-                  }),
-                  queryClient.prefetchQuery({
-                    queryKey: externalTaskKeys.syncStatus(providerType),
-                    queryFn: () =>
-                      window.collabute.externalTasks.getSyncStatus(
-                        providerType
-                      ),
-                    staleTime: 30 * 1000,
-                  }),
-                ]);
-              }
             };
 
             const onboardingRequired =
@@ -1203,48 +1165,6 @@ export function App() {
         queryClient.invalidateQueries({ queryKey: calendarKeys.all });
       });
 
-    const unsubSlackSuggestionReady =
-      window.collabute.slack.suggestions.onSuggestionReady((payload) => {
-        const now = Date.now();
-        const seenAt = slackSuggestionEventTimestampsRef.current.get(
-          payload.id
-        );
-        if (seenAt && now - seenAt < 3000) {
-          return;
-        }
-
-        slackSuggestionEventTimestampsRef.current.set(payload.id, now);
-        for (const [
-          suggestionId,
-          timestamp,
-        ] of slackSuggestionEventTimestampsRef.current) {
-          if (now - timestamp > 15000) {
-            slackSuggestionEventTimestampsRef.current.delete(suggestionId);
-          }
-        }
-
-        queryClient.invalidateQueries({
-          queryKey: slackKeys.suggestions.all(),
-        });
-        queryClient.invalidateQueries({
-          queryKey: slackKeys.suggestions.pendingCount(),
-        });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
-      });
-
-    const unsubTeamsSuggestionReady =
-      window.collabute.teams.suggestions.onSuggestionReady(() => {
-        queryClient.invalidateQueries({
-          queryKey: teamsKeys.suggestions.all(),
-        });
-        queryClient.invalidateQueries({
-          queryKey: teamsKeys.suggestions.pendingCount(),
-        });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
-      });
-
     // Listen for notification clicks to navigate
     const unsubNotificationClick = window.collabute.notifications.onClicked(
       (data) => {
@@ -1416,8 +1336,6 @@ export function App() {
       unsubTranscriptComplete();
       unsubShareReady();
       unsubCalendarWatchSyncCompleted();
-      unsubSlackSuggestionReady();
-      unsubTeamsSuggestionReady();
       unsubNotificationClick();
       unsubNotificationEvent();
       unsubTrayEvent();
@@ -1746,6 +1664,23 @@ export function App() {
       unsubStop();
     };
   }, [startRecordingIntent, stopRecordingIntent]);
+
+  // A connector sign-in that failed while no connector screen was open (cold
+  // start, or the user left Settings): open Settings › Connectors so the error
+  // is shown there instead of being lost.
+  useEffect(
+    () =>
+      window.collabute.mcpConnectors.onCallback((result) => {
+        if (result.success || hasMcpConnectorCallbackView()) return;
+        void isRepeatOfConnectedClaim(result).then((repeat) => {
+          if (repeat || hasMcpConnectorCallbackView()) return;
+          holdMcpConnectorFailure(result);
+          setSettingsTab("integrations");
+          setActiveView("settings");
+        });
+      }),
+    []
+  );
 
   useEffect(() => {
     const unsubNavigate = window.collabute.tray.onNavigate(

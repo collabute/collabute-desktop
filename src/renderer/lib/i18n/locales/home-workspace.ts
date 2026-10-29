@@ -206,7 +206,6 @@ export default defineTranslations({
     ar: "اربط {provider} لإنشاء تذكرة من هذا العائق.",
   },
   "Hide editor": { fa: "پنهان کردن ویرایشگر", ar: "إخفاء المحرر" },
-  "Edit fields": { fa: "ویرایش فیلدها", ar: "تعديل الحقول" },
   "Connect {provider}": { fa: "اتصال {provider}", ar: "ربط {provider}" },
   "Create {item}": { fa: "ایجاد {item}", ar: "إنشاء {item}" },
   "Step 2 of 2 · Notify team on Slack": {
@@ -234,58 +233,10 @@ export default defineTranslations({
   "Mark as read": { fa: "علامت‌گذاری به‌عنوان خوانده‌شده", ar: "تحديد كمقروء" },
   "Delete notification": { fa: "حذف اعلان", ar: "حذف الإشعار" },
   Unread: { fa: "خوانده‌نشده", ar: "غير مقروءة" },
-  "Slack suggestions": { fa: "پیشنهادهای Slack", ar: "اقتراحات Slack" },
-  "Teams suggestions": { fa: "پیشنهادهای Teams", ar: "اقتراحات Teams" },
   "Filter notifications": { fa: "فیلتر اعلان‌ها", ar: "تصفية الإشعارات" },
   "Mark all as read": {
     fa: "علامت‌گذاری همه به‌عنوان خوانده‌شده",
     ar: "تحديد الكل كمقروء",
-  },
-  "Loading Slack suggestions…": {
-    fa: "در حال بارگذاری پیشنهادهای Slack…",
-    ar: "جارٍ تحميل اقتراحات Slack…",
-  },
-  "No Slack suggestions": {
-    fa: "پیشنهاد Slack نیست",
-    ar: "لا توجد اقتراحات Slack",
-  },
-  "New draft suggestions will appear here for review.": {
-    fa: "پیش‌نویس‌های پیشنهادی جدید برای بازبینی اینجا نمایش داده می‌شوند.",
-    ar: "ستظهر مسودات الاقتراحات الجديدة هنا للمراجعة.",
-  },
-  "Pending suggestions": { fa: "پیشنهادهای در انتظار", ar: "اقتراحات معلّقة" },
-  "Why suggested: {reason}": {
-    fa: "دلیل پیشنهاد: {reason}",
-    ar: "سبب الاقتراح: {reason}",
-  },
-  "Failed to send suggestion": {
-    fa: "ارسال پیشنهاد انجام نشد",
-    ar: "فشل إرسال الاقتراح",
-  },
-  "Message cannot be empty": {
-    fa: "پیام نمی‌تواند خالی باشد",
-    ar: "لا يمكن أن تكون الرسالة فارغة",
-  },
-  "Failed to skip suggestion": {
-    fa: "رد کردن پیشنهاد انجام نشد",
-    ar: "فشل تخطي الاقتراح",
-  },
-  "Failed to snooze suggestion": {
-    fa: "به تعویق انداختن پیشنهاد انجام نشد",
-    ar: "فشل تأجيل الاقتراح",
-  },
-  "Snooze 24h": { fa: "تعویق ۲۴ ساعته", ar: "تأجيل 24 ساعة" },
-  "Loading Teams suggestions…": {
-    fa: "در حال بارگذاری پیشنهادهای Teams…",
-    ar: "جارٍ تحميل اقتراحات Teams…",
-  },
-  "No Teams suggestions": {
-    fa: "پیشنهاد Teams نیست",
-    ar: "لا توجد اقتراحات Teams",
-  },
-  "Failed to dismiss suggestion": {
-    fa: "کنار گذاشتن پیشنهاد انجام نشد",
-    ar: "فشل تجاهل الاقتراح",
   },
   "Loading notifications…": {
     fa: "در حال بارگذاری اعلان‌ها…",

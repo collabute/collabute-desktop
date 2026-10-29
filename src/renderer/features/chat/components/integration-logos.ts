@@ -23,7 +23,6 @@ const INTEGRATION_LOGOS: Record<string, string> = {
   calcom: "/calcom-logo.svg",
   "cal.com": "/calcom-logo.svg",
   linear: "/linear-icon.png",
-  jira: "/jira-logo.png",
   gmail: "/gmail-logo.webp",
   slack: "/slack-logo.png",
   microsoft_teams: "/teams-logo.png",

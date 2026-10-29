@@ -508,8 +508,6 @@ export default defineTranslations({
 
   // Integrations
   "Your tools": { fa: "ابزارهای شما", ar: "أدواتك" },
-  "Sync now": { fa: "همگام‌سازی", ar: "مزامنة الآن" },
-  "Full resync": { fa: "همگام‌سازی کامل", ar: "إعادة مزامنة كاملة" },
   "Setup required": { fa: "نیاز به راه‌اندازی", ar: "يلزم الإعداد" },
   "Reconnect to restore access": {
     fa: "برای بازگرداندن دسترسی دوباره وصل کنید",
@@ -517,54 +515,6 @@ export default defineTranslations({
   },
   "{name} settings": { fa: "تنظیمات {name}", ar: "إعدادات {name}" },
   Setup: { fa: "راه‌اندازی", ar: "الإعداد" },
-  "Loading teams...": {
-    fa: "در حال بارگذاری تیم‌ها...",
-    ar: "جارٍ تحميل الفرق...",
-  },
-  "({count} keywords)": {
-    fa: "({count} کلیدواژه)",
-    ar: "({count} كلمات مفتاحية)",
-  },
-  "Remove channel": { fa: "حذف کانال", ar: "إزالة القناة" },
-  "Select a team": { fa: "یک تیم انتخاب کنید", ar: "اختر فريقًا" },
-  "No teams found. Make sure the Collabute app is installed in at least one team.":
-    {
-      fa: "تیمی پیدا نشد. مطمئن شوید برنامه Collabute دست‌کم در یک تیم نصب است.",
-      ar: "لم يتم العثور على فرق. تأكد من تثبيت تطبيق Collabute في فريق واحد على الأقل.",
-    },
-  "Select channels to monitor": {
-    fa: "کانال‌هایی برای پایش انتخاب کنید",
-    ar: "اختر القنوات لمراقبتها",
-  },
-  "Loading channels...": {
-    fa: "در حال بارگذاری کانال‌ها...",
-    ar: "جارٍ تحميل القنوات...",
-  },
-  "Install app in team first": {
-    fa: "ابتدا برنامه را در تیم نصب کنید",
-    ar: "ثبّت التطبيق في الفريق أولًا",
-  },
-  "All available channels are monitored": {
-    fa: "همه کانال‌های موجود پایش می‌شوند",
-    ar: "تتم مراقبة كل القنوات المتاحة",
-  },
-  "Add 1 channel": { fa: "افزودن ۱ کانال", ar: "إضافة قناة واحدة" },
-  "Add {count} channels": {
-    fa: "افزودن {count} کانال",
-    ar: "إضافة {count} قنوات",
-  },
-  "Add channels": { fa: "افزودن کانال", ar: "إضافة قنوات" },
-  "The Collabute app must be installed in a team before its channels can be monitored.":
-    {
-      fa: "پیش از پایش کانال‌های یک تیم، برنامه Collabute باید در آن نصب باشد.",
-      ar: "يجب تثبيت تطبيق Collabute في الفريق قبل مراقبة قنواته.",
-    },
-  "Monitored channels": { fa: "کانال‌های تحت پایش", ar: "القنوات المراقَبة" },
-  "Invite bot first": { fa: "ابتدا ربات را دعوت کنید", ar: "ادعُ الروبوت أولًا" },
-  "The bot must be a member of a channel before it can be monitored.": {
-    fa: "ربات باید عضو کانال باشد تا بتوان آن را پایش کرد.",
-    ar: "يجب أن يكون الروبوت عضوًا في القناة قبل مراقبتها.",
-  },
   "API key": { fa: "کلید API", ar: "مفتاح API" },
   "CSV export": { fa: "خروجی CSV", ar: "تصدير CSV" },
   "Importing from Granola": {
@@ -694,21 +644,11 @@ export default defineTranslations({
     fa: "اتصال {name} انجام نشد",
     ar: "فشل ربط {name}",
   },
-  "Failed to dismiss Teams suggestion": {
-    fa: "کنار گذاشتن پیشنهاد Teams انجام نشد",
-    ar: "فشل تجاهل اقتراح Teams",
-  },
   "Continue conversation": { fa: "ادامه گفتگو", ar: "متابعة المحادثة" },
-  "Open task settings": {
-    fa: "باز کردن تنظیمات کار",
-    ar: "فتح إعدادات المهام",
-  },
-  "Select Linear team": { fa: "انتخاب تیم Linear", ar: "اختر فريق Linear" },
   "Select PostHog project": {
     fa: "انتخاب پروژه PostHog",
     ar: "اختر مشروع PostHog",
   },
-  "Select Jira project": { fa: "انتخاب پروژه Jira", ar: "اختر مشروع Jira" },
   "Select {name} project": {
     fa: "انتخاب پروژه {name}",
     ar: "اختر مشروع {name}",

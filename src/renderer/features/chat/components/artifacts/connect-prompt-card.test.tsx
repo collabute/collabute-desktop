@@ -6,21 +6,21 @@ describe("ConnectPromptCard", () => {
   it("renders logo title Skip and Connect without come-back copy", () => {
     const html = renderToStaticMarkup(
       <ConnectPromptCard
-        integrationType="microsoft_teams"
-        integrationName="Microsoft Teams"
-        message="I can help with that, but Microsoft Teams isn't connected yet. Connect it and I'll continue."
-        toolName="getTeamsConversations"
+        integrationType="notion"
+        integrationName="Notion"
+        message="I can help with that, but Notion isn't connected yet. Connect it and I'll continue."
+        toolName="searchNotion"
         onConnect={() => {}}
         onSkip={() => {}}
       />
     );
 
     expect(html).toContain('data-slot="connect-prompt-card"');
-    expect(html).toContain("Microsoft Teams");
-    expect(html).toContain("Fetching Teams messages");
+    expect(html).toContain("Notion");
+    expect(html).toContain("Searching Notion");
     expect(html).toContain("Skip");
     expect(html).toContain("Connect");
-    expect(html).not.toContain("Connect Microsoft Teams</button>");
+    expect(html).not.toContain("Connect Notion</button>");
     expect(html).not.toContain("go connect");
     expect(html).not.toContain("come back");
     expect(html).not.toContain("Connect it and I'll continue");
@@ -89,7 +89,7 @@ describe("ConnectPromptCard", () => {
     expect(html).not.toContain("Google Calendar");
   });
 
-  it("lets the user pick Linear or Jira for tasks", () => {
+  it("offers no Jira choice for an older Linear-or-Jira prompt", () => {
     const html = renderToStaticMarkup(
       <ConnectPromptCard
         integrationType="linear"
@@ -102,10 +102,9 @@ describe("ConnectPromptCard", () => {
       />
     );
 
-    expect(html).toContain("Connect a task tracker");
-    expect(html).toContain('aria-label="Connect Linear"');
-    expect(html).toContain('aria-label="Connect Jira"');
-    expect(html).toContain('aria-label="Skip connecting a task tracker"');
+    expect(html).toContain("Connect");
+    expect(html).not.toContain('aria-label="Connect Jira"');
+    expect(html).not.toContain("Connect a task tracker");
   });
 
   it("keeps admin action labels and still offers Skip", () => {

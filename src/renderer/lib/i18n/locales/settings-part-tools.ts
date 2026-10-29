@@ -16,14 +16,6 @@ export default defineTranslations({
     ar: "استخدم الصيغة owner/name.",
   },
   "Choose a branch.": { fa: "یک شاخه انتخاب کنید.", ar: "اختر فرعًا." },
-  "Choose a Linear team.": {
-    fa: "یک تیم Linear انتخاب کنید.",
-    ar: "اختر فريق Linear.",
-  },
-  "Choose a Jira project.": {
-    fa: "یک پروژه Jira انتخاب کنید.",
-    ar: "اختر مشروع Jira.",
-  },
   "Repository defaults": {
     fa: "پیش‌فرض‌های مخزن",
     ar: "الإعدادات الافتراضية للمستودع",
