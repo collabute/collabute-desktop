@@ -134,7 +134,10 @@ import {
   isSafeExternalUrl,
   safeOpenExternal,
 } from "./utils/safe-open-external";
-import { parseIntegrationOAuthCompletion } from "./lib/integration-oauth-completion";
+import {
+  parseIntegrationOAuthCompletion,
+  parseMcpConnectorOAuthCompletion,
+} from "./lib/integration-oauth-completion";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
 import {
@@ -744,26 +747,6 @@ class CollabuteApp {
 
     this.userNotificationClient.on("meetingPrepReady", (event) => {
       this.mainWindow?.webContents.send(IPC_CHANNELS.MEETING_PREP_READY, event);
-    });
-
-    // Handle Slack suggestion ready events
-    this.userNotificationClient.on("slackSuggestionReady", (event) => {
-      if (this.mainWindow) {
-        this.mainWindow.webContents.send(
-          IPC_CHANNELS.SLACK_SUGGESTION_READY,
-          event
-        );
-      }
-    });
-
-    // Handle Teams suggestion ready events
-    this.userNotificationClient.on("teamsSuggestionReady", (event) => {
-      if (this.mainWindow) {
-        this.mainWindow.webContents.send(
-          IPC_CHANNELS.TEAMS_SUGGESTION_READY,
-          event
-        );
-      }
     });
 
     // Handle post-meeting share ready events
@@ -3050,18 +3033,20 @@ class CollabuteApp {
 
       // Generic open/focus: collabute://open — used by integration success pages
       if (route === "open") {
-        if (parsed.searchParams.get("integration") === "teams") {
-          this.handleTeamsOAuthComplete(parsed);
+        const mcpCompletion = parseMcpConnectorOAuthCompletion(parsed);
+        if (mcpCompletion && this.mainWindow) {
+          this.mainWindow.webContents.send(
+            IPC_CHANNELS.MCP_CONNECTORS_CALLBACK,
+            mcpCompletion
+          );
+          this.mainWindow.show();
+          this.mainWindow.focus();
           return;
         }
 
         const integrationCompletion = parseIntegrationOAuthCompletion(parsed);
         if (integrationCompletion && this.mainWindow) {
-          const channel =
-            integrationCompletion.provider === "linear"
-              ? IPC_CHANNELS.LINEAR_CALLBACK
-              : IPC_CHANNELS.SLACK_CALLBACK;
-          this.mainWindow.webContents.send(channel, {
+          this.mainWindow.webContents.send(IPC_CHANNELS.SLACK_CALLBACK, {
             success: integrationCompletion.success,
             error: integrationCompletion.error,
           });
@@ -3294,45 +3279,6 @@ class CollabuteApp {
         syncError
       );
     });
-  }
-
-  private handleTeamsOAuthComplete(parsed: URL): void {
-    const returnedState = parsed.searchParams.get("state");
-    const stateValid = consumeOAuthState("teams", returnedState);
-
-    // Reject the completion deep link when the gateway round-tripped a `state`
-    // that does not match the nonce we generated when launching the flow
-    // (CSRF). When no state is returned, the integration still connects via the
-    // status-polling loop in TEAMS_CONNECT, so we do not hard-fail here.
-    if (returnedState && !stateValid) {
-      console.error("[App] Teams OAuth completion rejected: state mismatch");
-      if (this.mainWindow) {
-        this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
-          success: false,
-          error: "OAuth state mismatch",
-        });
-      }
-      return;
-    }
-
-    const status = parsed.searchParams.get("status");
-    const error = parsed.searchParams.get("error");
-    const success = status === "connected" || status === "success";
-
-    if (this.mainWindow) {
-      this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
-        success,
-        error: success
-          ? undefined
-          : (error ?? "Microsoft Teams connection failed"),
-      });
-      this.mainWindow.show();
-      this.mainWindow.focus();
-    }
-
-    if (!success) {
-      console.error("[App] Teams OAuth failed:", error ?? "Unknown error");
-    }
   }
 
   private async handleVercelPendingClaim(parsed: URL): Promise<void> {

@@ -138,10 +138,6 @@ import type {
   SchedulesListResponse,
   ScheduleRunsListResponse,
   ScheduleRunNowResponse,
-  SuggestionCreatedEvent,
-  SuggestionStatus,
-  PendingSuggestionCountsByMeeting,
-  TaskSuggestion,
   MeetingActionsResponse,
   MeetingTrailResponse,
   DetectedAction,
@@ -149,23 +145,11 @@ import type {
   DetectedActionDispatchResponse,
   DetectedActionStatus,
   LiveCueViewState,
-  SuggestionApproveResponse,
-  SuggestionModifyResponse,
-  SuggestionModifications,
-  ExternalTask,
-  ExternalTasksListResponse,
-  ExternalTaskSyncStatus,
-  ExternalTasksSyncOptions,
-  TaskProviderType,
-  AssigneeSuggestion,
   IntegrationsStatusSnapshot,
   LinearIntegrationStatus,
-  LinearTeam,
-  LinearTeamMember,
-  JiraIntegrationStatus,
-  JiraProject,
-  JiraTeamMember,
   VercelIntegrationStatus,
+  McpConnectorStatus,
+  McpConnectorCallbackResult,
   McpProviderIntegrationStatus,
   CodingAgentProvider,
   CodingAgentConnectInput,
@@ -192,30 +176,12 @@ import type {
   NotionConnectResult,
   SlackIntegrationStatus,
   SlackConnectResult,
-  SlackChannel,
-  ChannelMonitor,
-  SlackSuggestion,
-  SlackSuggestionsListResponse,
-  SlackSuggestionReadyPayload,
-  SlackProactiveConfig,
-  SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
   ImessageAgentStatus,
   ImessageAgentSettings,
   ImessageAgentSetupResult,
   UpdateImessageAgentSettingsInput,
-  TeamsIntegrationStatus,
-  TeamsConnectResult,
-  TeamsTeamInfo,
-  TeamsChannelInfo,
-  TeamsChannelMonitor,
-  TeamsSuggestion,
-  TeamsSuggestionReadyPayload,
-  TeamsProactiveConfig,
-  TeamsProactiveRunInput,
-  TeamsShareToRecipientInput,
-  TeamsShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   MeetingInternalShareEntry,
@@ -1969,69 +1935,6 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.SCHEDULES_CANCEL_RUN, scheduleId, runId),
   },
 
-  suggestions: {
-    list: (options?: {
-      status?: SuggestionStatus;
-      meetingId?: string;
-    }): Promise<TaskSuggestion[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_LIST, options),
-
-    get: (suggestionId: string): Promise<TaskSuggestion | null> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_GET, suggestionId),
-
-    getPendingCount: (): Promise<number> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT),
-
-    getPendingCountsByMeeting: (): Promise<PendingSuggestionCountsByMeeting> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_PENDING_COUNTS_BY_MEETING),
-
-    approve: (
-      suggestionId: string,
-      modifications?: SuggestionModifications
-    ): Promise<SuggestionApproveResponse> =>
-      ipcRenderer.invoke(
-        IPC_CHANNELS.SUGGESTIONS_APPROVE,
-        suggestionId,
-        modifications
-      ),
-
-    modify: (
-      suggestionId: string,
-      prompt: string
-    ): Promise<SuggestionModifyResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_MODIFY, suggestionId, {
-        prompt,
-      }),
-
-    reject: (
-      suggestionId: string,
-      reason?: string
-    ): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SUGGESTIONS_REJECT, suggestionId, reason),
-
-    transformToUpdate: (
-      suggestionId: string,
-      targetExternalTaskKey: string
-    ): Promise<TaskSuggestion | null> =>
-      ipcRenderer.invoke(
-        IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
-        suggestionId,
-        targetExternalTaskKey
-      ),
-
-    onCreated: (
-      callback: (payload: SuggestionCreatedEvent) => void
-    ): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        payload: SuggestionCreatedEvent
-      ) => callback(payload);
-      ipcRenderer.on(IPC_CHANNELS.SUGGESTION_CREATED, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.SUGGESTION_CREATED, handler);
-    },
-  },
-
   meetingActions: {
     list: (meetingId: string): Promise<MeetingActionsResponse> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_ACTIONS_LIST, meetingId),
@@ -2083,90 +1986,38 @@ const collabuteAPI = {
       ),
   },
 
-  externalTasks: {
-    list: (options?: {
-      status?: string;
-      providerType?: TaskProviderType;
-      excludeCompleted?: boolean;
-      limit?: number;
-      offset?: number;
-    }): Promise<ExternalTasksListResponse> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_LIST, options),
-
-    get: (taskId: string): Promise<ExternalTask | null> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_GET, taskId),
-
-    sync: (options?: ExternalTasksSyncOptions): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC, options),
-
-    autoAssign: (taskId: string): Promise<AssigneeSuggestion[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_AUTO_ASSIGN, taskId),
-
-    update: (
-      taskId: string,
-      updates: Record<string, unknown>
-    ): Promise<ExternalTask | null> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_UPDATE, taskId, updates),
-
-    getSyncStatus: (
-      providerType?: TaskProviderType
-    ): Promise<ExternalTaskSyncStatus> =>
-      ipcRenderer.invoke(IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS, providerType),
-  },
-
   linear: {
     getStatus: (): Promise<LinearIntegrationStatus> =>
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_STATUS),
-
-    connect: (): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_CONNECT),
-
-    onCallback: (
-      callback: (result: { success: boolean; error?: string }) => void
-    ): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        result: { success: boolean; error?: string }
-      ) => callback(result);
-      ipcRenderer.on(IPC_CHANNELS.LINEAR_CALLBACK, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.LINEAR_CALLBACK, handler);
-    },
-
-    disconnect: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_DISCONNECT),
-
-    getTeams: (): Promise<LinearTeam[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_TEAMS),
-
-    setDefaultTeam: (teamId: string): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_SET_DEFAULT_TEAM, teamId),
-
-    getTeamMembers: (): Promise<LinearTeamMember[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.LINEAR_TEAM_MEMBERS),
 
     proxyImage: (url: string): Promise<string | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.LINEAR_IMAGE_PROXY, url),
   },
 
-  jira: {
-    getStatus: (): Promise<JiraIntegrationStatus> =>
-      ipcRenderer.invoke(IPC_CHANNELS.JIRA_STATUS),
+  mcpConnectors: {
+    list: (): Promise<McpConnectorStatus[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MCP_CONNECTORS_LIST),
 
-    connect: (): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.JIRA_CONNECT),
+    connect: (provider: string): Promise<{ success: true }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MCP_CONNECTORS_CONNECT, provider),
 
-    disconnect: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.JIRA_DISCONNECT),
+    disconnect: (provider: string): Promise<{ success: true }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MCP_CONNECTORS_DISCONNECT, provider),
 
-    getProjects: (): Promise<JiraProject[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.JIRA_PROJECTS),
-
-    setDefaultProject: (projectId: string): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.JIRA_SET_DEFAULT_PROJECT, projectId),
-
-    getTeamMembers: (): Promise<JiraTeamMember[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.JIRA_TEAM_MEMBERS),
+    onCallback: (
+      callback: (result: McpConnectorCallbackResult) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        result: McpConnectorCallbackResult
+      ) => callback(result);
+      ipcRenderer.on(IPC_CHANNELS.MCP_CONNECTORS_CALLBACK, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.MCP_CONNECTORS_CALLBACK,
+          handler
+        );
+    },
   },
 
   vercel: {
@@ -2347,9 +2198,6 @@ const collabuteAPI = {
     disconnect: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.SLACK_DISCONNECT),
 
-    getChannels: (): Promise<SlackChannel[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.SLACK_CHANNELS),
-
     onCallback: (
       callback: (result: {
         success: boolean;
@@ -2364,130 +2212,6 @@ const collabuteAPI = {
       ipcRenderer.on(IPC_CHANNELS.SLACK_CALLBACK, handler);
       return () =>
         ipcRenderer.removeListener(IPC_CHANNELS.SLACK_CALLBACK, handler);
-    },
-
-    // Channel Monitors API
-    monitors: {
-      list: (): Promise<ChannelMonitor[]> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_LIST),
-
-      create: (input: {
-        channelId: string;
-        channelName?: string;
-        filterKeywords?: string[];
-      }): Promise<{
-        success: boolean;
-        monitor?: ChannelMonitor;
-        error?: string;
-      }> => ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_CREATE, input),
-
-      update: (
-        id: string,
-        input: {
-          isActive?: boolean;
-          filterKeywords?: string[];
-          monitorThreads?: boolean;
-        }
-      ): Promise<{
-        success: boolean;
-        monitor?: ChannelMonitor;
-        error?: string;
-      }> => ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_UPDATE, id, input),
-
-      delete: (id: string): Promise<{ success: boolean }> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_MONITORS_DELETE, id),
-    },
-
-    // Suggestions API
-    suggestions: {
-      list: (options?: {
-        status?: string;
-        contextType?: string;
-        contextId?: string;
-        limit?: number;
-        offset?: number;
-      }): Promise<SlackSuggestionsListResponse> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_LIST, options),
-
-      get: (suggestionId: string): Promise<SlackSuggestion | null> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_GET, suggestionId),
-
-      send: (
-        suggestionId: string
-      ): Promise<{
-        success: boolean;
-        suggestion?: SlackSuggestion;
-        error?: string;
-      }> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_SEND, suggestionId),
-
-      skip: (
-        suggestionId: string
-      ): Promise<{
-        success: boolean;
-        suggestion?: SlackSuggestion;
-        error?: string;
-      }> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_SKIP, suggestionId),
-
-      edit: (
-        suggestionId: string,
-        edits: {
-          message?: string;
-          recipientId?: string;
-          recipientName?: string;
-          recipientType?: "user" | "channel";
-        }
-      ): Promise<{
-        success: boolean;
-        suggestion?: SlackSuggestion;
-        error?: string;
-      }> =>
-        ipcRenderer.invoke(
-          IPC_CHANNELS.SLACK_SUGGESTIONS_EDIT,
-          suggestionId,
-          edits
-        ),
-      snooze: (
-        suggestionId: string,
-        until: string
-      ): Promise<{ success: boolean }> =>
-        ipcRenderer.invoke(
-          IPC_CHANNELS.SLACK_SUGGESTIONS_SNOOZE,
-          suggestionId,
-          until
-        ),
-
-      getPendingCount: (): Promise<number> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT),
-
-      onSuggestionReady: (
-        callback: (payload: SlackSuggestionReadyPayload) => void
-      ): UnsubscribeFn => {
-        const handler = (
-          _: Electron.IpcRendererEvent,
-          payload: SlackSuggestionReadyPayload
-        ) => callback(payload);
-        ipcRenderer.on(IPC_CHANNELS.SLACK_SUGGESTION_READY, handler);
-        return () =>
-          ipcRenderer.removeListener(
-            IPC_CHANNELS.SLACK_SUGGESTION_READY,
-            handler
-          );
-      },
-    },
-
-    proactive: {
-      getConfig: (): Promise<SlackProactiveConfig> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_PROACTIVE_CONFIG_GET),
-      updateConfig: (
-        updates: Partial<SlackProactiveConfig>
-      ): Promise<SlackProactiveConfig> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_PROACTIVE_CONFIG_UPDATE, updates),
-      run: (
-        input: SlackProactiveRunInput
-      ): Promise<{ success: boolean; createdSuggestionIds?: string[] }> =>
-        ipcRenderer.invoke(IPC_CHANNELS.SLACK_PROACTIVE_RUN, input),
     },
 
     // Participant matching
@@ -2508,155 +2232,6 @@ const collabuteAPI = {
     }> =>
       ipcRenderer.invoke(
         IPC_CHANNELS.SLACK_MATCH_PARTICIPANTS,
-        meetingId,
-        participantEmails
-      ),
-  },
-
-  teams: {
-    getStatus: (): Promise<TeamsIntegrationStatus> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_STATUS),
-
-    connect: (): Promise<TeamsConnectResult> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_CONNECT),
-
-    disconnect: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_DISCONNECT),
-
-    getTeams: (): Promise<TeamsTeamInfo[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_TEAMS_LIST),
-
-    getChannels: (teamId?: string): Promise<TeamsChannelInfo[]> =>
-      ipcRenderer.invoke(IPC_CHANNELS.TEAMS_CHANNELS, teamId),
-
-    onCallback: (
-      callback: (result: {
-        success: boolean;
-        tenantName?: string;
-        error?: string;
-      }) => void
-    ): UnsubscribeFn => {
-      const handler = (
-        _: Electron.IpcRendererEvent,
-        result: { success: boolean; tenantName?: string; error?: string }
-      ) => callback(result);
-      ipcRenderer.on(IPC_CHANNELS.TEAMS_CALLBACK, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.TEAMS_CALLBACK, handler);
-    },
-
-    // Channel Monitors API
-    monitors: {
-      list: (): Promise<TeamsChannelMonitor[]> =>
-        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_MONITORS_LIST),
-
-      create: (input: {
-        teamId: string;
-        teamName?: string;
-        channelId: string;
-        channelName?: string;
-        filterKeywords?: string[];
-      }): Promise<{
-        success: boolean;
-        monitor?: TeamsChannelMonitor;
-        error?: string;
-      }> => ipcRenderer.invoke(IPC_CHANNELS.TEAMS_MONITORS_CREATE, input),
-
-      update: (
-        id: string,
-        input: {
-          isActive?: boolean;
-          filterKeywords?: string[];
-          monitorThreads?: boolean;
-        }
-      ): Promise<{
-        success: boolean;
-        monitor?: TeamsChannelMonitor;
-        error?: string;
-      }> => ipcRenderer.invoke(IPC_CHANNELS.TEAMS_MONITORS_UPDATE, id, input),
-
-      delete: (id: string): Promise<{ success: boolean }> =>
-        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_MONITORS_DELETE, id),
-    },
-
-    // Suggestions API
-    suggestions: {
-      list: (options?: {
-        status?: string;
-        limit?: number;
-      }): Promise<TeamsSuggestion[]> =>
-        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_SUGGESTIONS_LIST, options),
-
-      send: (
-        suggestionId: string,
-        messageOverride?: string
-      ): Promise<{
-        success: boolean;
-        messageId?: string;
-        error?: string;
-      }> =>
-        ipcRenderer.invoke(
-          IPC_CHANNELS.TEAMS_SUGGESTIONS_SEND,
-          suggestionId,
-          messageOverride
-        ),
-
-      dismiss: (suggestionId: string): Promise<{ success: boolean }> =>
-        ipcRenderer.invoke(
-          IPC_CHANNELS.TEAMS_SUGGESTIONS_DISMISS,
-          suggestionId
-        ),
-
-      getPendingCount: (): Promise<number> =>
-        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_SUGGESTIONS_PENDING_COUNT),
-
-      onSuggestionReady: (
-        callback: (payload: TeamsSuggestionReadyPayload) => void
-      ): UnsubscribeFn => {
-        const handler = (
-          _: Electron.IpcRendererEvent,
-          payload: TeamsSuggestionReadyPayload
-        ) => callback(payload);
-        ipcRenderer.on(IPC_CHANNELS.TEAMS_SUGGESTION_READY, handler);
-        return () =>
-          ipcRenderer.removeListener(
-            IPC_CHANNELS.TEAMS_SUGGESTION_READY,
-            handler
-          );
-      },
-    },
-
-    proactive: {
-      getConfig: (): Promise<TeamsProactiveConfig> =>
-        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_PROACTIVE_CONFIG_GET),
-      updateConfig: (
-        updates: Partial<TeamsProactiveConfig>
-      ): Promise<TeamsProactiveConfig> =>
-        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_PROACTIVE_CONFIG_UPDATE, updates),
-      run: (
-        input: TeamsProactiveRunInput
-      ): Promise<{ success: boolean; createdSuggestionIds?: string[] }> =>
-        ipcRenderer.invoke(IPC_CHANNELS.TEAMS_PROACTIVE_RUN, input),
-    },
-
-    // Participant matching
-    matchParticipants: (
-      meetingId: string,
-      participantEmails: string[]
-    ): Promise<{
-      success: boolean;
-      matches?: Array<{
-        participantEmail: string;
-        participantName: string;
-        aadUserId: string | null;
-        teamsUserName: string | null;
-        teamsAvatarUrl: string | null;
-        matchConfidence: "high" | "medium" | "low" | "none";
-      }>;
-      error?: string;
-    }> =>
-      ipcRenderer.invoke(
-        IPC_CHANNELS.TEAMS_MATCH_PARTICIPANTS,
         meetingId,
         participantEmails
       ),
@@ -2910,10 +2485,6 @@ const collabuteAPI = {
       input: string | SlackShareToRecipientInput
     ): Promise<SlackShareToRecipientResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, input),
-    shareToTeams: (
-      input: TeamsShareToRecipientInput
-    ): Promise<TeamsShareToRecipientResult> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_TEAMS, input),
     dismiss: (meetingId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
     getShareLink: (meetingId: string): Promise<ShareLinkInfo | null> =>
