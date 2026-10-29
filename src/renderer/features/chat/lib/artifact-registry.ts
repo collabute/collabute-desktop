@@ -20,7 +20,15 @@ export interface ArtifactTypeMeta {
   role: ArtifactRole;
   /** Tools that create this type. Required for answer + hitl (except connect_prompt). */
   tools?: readonly string[];
+  /** For tool families named at runtime (one per connector tool). */
+  toolPattern?: RegExp;
 }
+
+/**
+ * Flow's connector write tools: `prepare_<provider>_<tool>`, e.g.
+ * prepare_linear_create_issue. Native tools are camelCase, so they never match.
+ */
+export const CONNECTOR_WRITE_TOOL_PATTERN = /^prepare_[a-z0-9]+_[a-z0-9_]+$/;
 
 export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
   calendar_events: { role: "evidence" },
@@ -93,6 +101,10 @@ export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
     role: "hitl",
     tools: ["prepareCreateNotionPage", "prepareUpdateNotionPage"],
   },
+  connector_action_preview: {
+    role: "hitl",
+    toolPattern: CONNECTOR_WRITE_TOOL_PATTERN,
+  },
   company_brain_preview: {
     role: "hitl",
     tools: [
@@ -144,6 +156,20 @@ export const ALWAYS_VISIBLE_TOOLS: ReadonlySet<string> = new Set(
     ([, meta]) => meta.tools ?? []
   )
 );
+
+/** The type a tool family creates, for tools matched by a registry toolPattern. */
+export function artifactTypeForToolPattern(
+  toolName: string
+): ArtifactType | undefined {
+  return REGISTRY_ENTRIES.find(([, meta]) => meta.toolPattern?.test(toolName))?.[0];
+}
+
+/** Hitl tools by name or by a hitl entry's toolPattern. */
+export function isAlwaysVisibleTool(toolName: string): boolean {
+  if (ALWAYS_VISIBLE_TOOLS.has(toolName)) return true;
+  const type = artifactTypeForToolPattern(toolName);
+  return type !== undefined && getArtifactRole(type) === "hitl";
+}
 
 /** Answer + hitl types render inline. */
 export const INLINE_ARTIFACT_TYPES_WITH_TRACE: ReadonlySet<Artifact["type"]> =

@@ -3,6 +3,7 @@ import type {
   BookingActionPreviewArtifactData,
   BulkTaskPreviewArtifactData,
   CalendarEventPreviewArtifactData,
+  ConnectorActionPreviewArtifactData,
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
   SchedulePreviewArtifactData,
@@ -11,6 +12,11 @@ import type {
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { formatScheduleSpec } from "@renderer/features/schedules/lib/schedule-display";
 import { getTaskActionProvider } from "@renderer/features/tasks/lib/task-provider-display";
+import {
+  connectorActionLabel,
+  connectorProviderName,
+  connectorTitleArgument,
+} from "@renderer/features/chat/lib/connector-action-display";
 
 export interface ReviewArtifactPresentation {
   title: string;
@@ -174,6 +180,16 @@ export function getReviewArtifactPresentation(
                 ? t("New row")
                 : t("New page"),
         badge: "Notion",
+      };
+    }
+    case "connector_action_preview": {
+      const data = artifact.data as ConnectorActionPreviewArtifactData;
+      const action = connectorActionLabel(data.toolName ?? "");
+      const titled = connectorTitleArgument(data.arguments);
+      return {
+        title: titled?.value ?? action,
+        description: titled ? action : undefined,
+        badge: connectorProviderName(data),
       };
     }
     default:

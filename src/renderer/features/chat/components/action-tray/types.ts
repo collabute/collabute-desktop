@@ -5,6 +5,7 @@ import type {
   BookingActionPreviewArtifactData,
   SchedulePreviewArtifactData,
   ConnectPromptArtifactData,
+  ConnectorActionPreviewArtifactData,
   EmailPreviewArtifactData,
   IntegrationType,
   NotionPagePreviewArtifactData,
@@ -331,6 +332,28 @@ function toChatAction(artifact: Artifact): ChatAction | null {
     };
   }
 
+  if (artifact.type === "connector_action_preview") {
+    const connectorData = artifact.data as ConnectorActionPreviewArtifactData;
+    if (!connectorData.pendingId) {
+      return null;
+    }
+
+    const presentation = getReviewArtifactPresentation(artifact);
+
+    return {
+      kind: "review_artifact",
+      pendingId: connectorData.pendingId,
+      title: presentation?.title ?? t("Run action"),
+      description: presentation?.description,
+      badge: presentation?.badge,
+      sourceTool: artifact.toolName,
+      artifact,
+      approveLabel: t("Confirm"),
+      cancelLabel: t("Cancel"),
+      reviewLabel: t("Review details"),
+    };
+  }
+
   if (artifact.type === "company_brain_preview") {
     const brainData = artifact.data as {
       pendingId?: string;
@@ -456,6 +479,7 @@ const REVIEW_ARTIFACT_TYPES = new Set<string>([
   "schedule_preview",
   "email_preview",
   "notion_page_preview",
+  "connector_action_preview",
   "company_brain_preview",
 ]);
 

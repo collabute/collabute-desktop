@@ -10,7 +10,10 @@ import {
 } from "@renderer/lib/hugeicons";
 import { createElement, type ComponentType } from "react";
 import type { ArtifactType } from "@renderer/features/chat/components/types";
-import { ARTIFACT_TYPE_REGISTRY } from "@renderer/features/chat/lib/artifact-registry";
+import {
+  ARTIFACT_TYPE_REGISTRY,
+  artifactTypeForToolPattern,
+} from "@renderer/features/chat/lib/artifact-registry";
 
 // Tool name to human-readable label mapping
 export const TOOL_LABELS: Record<string, string> = {
@@ -397,7 +400,11 @@ export function getToolLabel(
 // treatment (backing data, no dedicated card) — never a domain card like
 // meetings, which renders a misleading empty state for foreign payloads.
 export function getArtifactType(toolName: string): ArtifactType {
-  return TOOL_TO_ARTIFACT_TYPE[toolName] || "provider_result";
+  return (
+    TOOL_TO_ARTIFACT_TYPE[toolName] ||
+    artifactTypeForToolPattern(toolName) ||
+    "provider_result"
+  );
 }
 
 export function getToolIcon(toolName: string): ToolIconConfig {

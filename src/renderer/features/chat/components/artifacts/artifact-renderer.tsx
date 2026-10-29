@@ -12,6 +12,7 @@ import type {
   SchedulePreviewArtifactData,
   EmailPreviewArtifactData,
   NotionPagePreviewArtifactData,
+  ConnectorActionPreviewArtifactData,
   ConnectPromptArtifactData,
   ConnectIntegrationOptions,
   VercelProjectSelectionArtifactData,
@@ -43,6 +44,7 @@ import {
 import { SchedulePreviewCard } from "./schedule-preview-card";
 import { EmailPreviewCard } from "./email-preview-card";
 import { NotionPagePreviewCard } from "./notion-page-preview-card";
+import { ConnectorActionPreviewCard } from "./connector-action-preview-card";
 import { ConnectPromptCard } from "./connect-prompt-card";
 import {
   VercelBillingSummaryCard,
@@ -591,6 +593,19 @@ export function ArtifactRenderer({
                 ? (data) => onSkipConnect(data, artifact.id)
                 : undefined
             }
+          />
+        );
+      }
+
+      case "connector_action_preview": {
+        const connectorData =
+          artifact.data as ConnectorActionPreviewArtifactData;
+        if (!connectorData) return null;
+        if (connectorData.pendingId && !onConfirmAction) return null;
+        return (
+          <ConnectorActionPreviewCard
+            data={connectorData}
+            onConfirm={onConfirmAction ?? (async () => ({ success: false }))}
           />
         );
       }

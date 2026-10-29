@@ -784,6 +784,40 @@ export default defineTranslations({
   "{count}m ago": { fa: "{count} دقیقه پیش", ar: "قبل {count} د" },
   "{count}h ago": { fa: "{count} ساعت پیش", ar: "قبل {count} س" },
   "{count}d ago": { fa: "{count} روز پیش", ar: "قبل {count} ي" },
+  // Connector actions (Linear writes through Flow's connector)
+  "Connected app": { fa: "برنامهٔ متصل", ar: "التطبيق المتصل" },
+  "Add comment": { fa: "افزودن نظر", ar: "إضافة تعليق" },
+  "Create project": { fa: "ایجاد پروژه", ar: "إنشاء مشروع" },
+  "Update project": { fa: "به‌روزرسانی پروژه", ar: "تحديث المشروع" },
+  "Create label": { fa: "ایجاد برچسب", ar: "إنشاء تصنيف" },
+  "Create document": { fa: "ایجاد سند", ar: "إنشاء مستند" },
+  "Update document": { fa: "به‌روزرسانی سند", ar: "تحديث المستند" },
+  "Run action": { fa: "اجرای اقدام", ar: "تنفيذ الإجراء" },
+  Comment: { fa: "نظر", ar: "تعليق" },
+  "Parent issue": { fa: "مسئلهٔ والد", ar: "المشكلة الأم" },
+  Issue: { fa: "مسئله", ar: "المشكلة" },
+  "Couldn't finish this in {provider}.": {
+    fa: "انجام این کار در {provider} تمام نشد.",
+    ar: "تعذّر إكمال هذا في {provider}.",
+  },
+  "Couldn't cancel. Try again.": {
+    fa: "لغو نشد. دوباره امتحان کنید.",
+    ar: "تعذّر الإلغاء. حاول مرة أخرى.",
+  },
+  "Working in {provider}…": {
+    fa: "در حال انجام در {provider}…",
+    ar: "جارٍ العمل في {provider}…",
+  },
+  "Done in {provider}.": {
+    fa: "در {provider} انجام شد.",
+    ar: "تم في {provider}.",
+  },
+  "Open in {provider}": { fa: "باز کردن در {provider}", ar: "فتح في {provider}" },
+  "Nothing was changed in {provider}.": {
+    fa: "چیزی در {provider} تغییر نکرد.",
+    ar: "لم يتغير شيء في {provider}.",
+  },
+
   // Created files (createArtifact)
   Word: { fa: "ورد", ar: "وورد" },
   "Untitled file": { fa: "فایل بدون عنوان", ar: "ملف بلا عنوان" },

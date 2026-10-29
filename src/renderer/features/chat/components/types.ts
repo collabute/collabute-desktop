@@ -84,6 +84,7 @@ export type ArtifactType =
   | "schedule_preview"
   | "email_preview"
   | "notion_page_preview"
+  | "connector_action_preview"
   | "company_brain_preview"
   | "implementation_preview"
   | "connect_prompt"
@@ -417,6 +418,29 @@ export interface NotionPagePreviewArtifactData {
     markdown?: string;
     properties?: Record<string, unknown>;
   };
+  requiresConfirmation: boolean;
+  confirmationState?: ConfirmationState;
+  confirmationResult?: Record<string, unknown>;
+  confirmationError?: string;
+  error?: string;
+}
+
+/**
+ * A write through the user's remote MCP connector (Linear today), prepared by
+ * a `prepare_<provider>_<tool>` call and run on confirmAction. The server runs
+ * the previewed arguments as they are; there is nothing to edit.
+ */
+export interface ConnectorActionPreviewArtifactData {
+  type: "connector_action_preview";
+  pendingId: string;
+  /** Connector id, e.g. "linear". */
+  provider: string;
+  providerName?: string;
+  /** The connector's tool, e.g. "linear.create_issue". */
+  toolName: string;
+  /** First line of the tool's description. */
+  title?: string;
+  arguments?: Record<string, unknown>;
   requiresConfirmation: boolean;
   confirmationState?: ConfirmationState;
   confirmationResult?: Record<string, unknown>;
