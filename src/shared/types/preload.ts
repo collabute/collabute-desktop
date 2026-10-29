@@ -967,14 +967,6 @@ export interface CollabuteAPI {
     /** Opens the provider's OAuth page; completion arrives via onCallback. */
     connect: (provider: string) => Promise<{ success: true }>;
     disconnect: (provider: string) => Promise<{ success: true }>;
-    /**
-     * Claims a pending browser connection for the signed-in user. Main does
-     * this itself for deep links; failures resolve with an errorCode.
-     */
-    claim: (
-      provider: string,
-      claim: string
-    ) => Promise<McpConnectorCallbackResult>;
     onCallback: (
       callback: (result: McpConnectorCallbackResult) => void
     ) => UnsubscribeFn;

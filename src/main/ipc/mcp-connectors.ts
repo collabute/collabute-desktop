@@ -3,7 +3,10 @@ import type {
   McpConnectorCallbackResult,
   McpConnectorStatus,
 } from "../../shared/types";
-import { normalizeMcpConnectorClaim } from "../lib/integration-oauth-completion";
+import {
+  normalizeMcpConnectorClaim,
+  type McpConnectorOAuthCompletion,
+} from "../lib/integration-oauth-completion";
 import { readIntegrationApiError } from "../lib/read-integration-api-error";
 import type { IpcHandlerRegistry } from "../utils/ipc-handler-registry";
 
@@ -25,6 +28,8 @@ export interface McpConnectorHandlerDeps {
   baseUrl: () => string;
   /** Opens a URL in the system browser; resolves false when the URL is refused. */
   openExternal: (url: string) => Promise<boolean>;
+  /** True in unpackaged (dev) builds, where a local gateway serves http://localhost. */
+  allowLoopbackHttp: () => boolean;
   isOffline: () => boolean;
   warnOffline: (label: string) => void;
 }
@@ -43,6 +48,24 @@ function ensureOnline(deps: McpConnectorHandlerDeps, label: string): void {
     deps.warnOffline(label);
     throw new Error("Offline");
   }
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/** The vendor's authorize page must be https (a local http gateway in dev only). */
+function isAllowedOAuthUrl(url: string, allowLoopbackHttp: boolean): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === "https:") return true;
+  return (
+    allowLoopbackHttp &&
+    parsed.protocol === "http:" &&
+    LOOPBACK_HOSTS.has(parsed.hostname)
+  );
 }
 
 function isConnectorStatus(value: unknown): value is McpConnectorStatus {
@@ -91,7 +114,10 @@ export async function connectMcpConnector(
   if (typeof url !== "string" || !url) {
     throw new Error("No OAuth URL received");
   }
-  if (!(await deps.openExternal(url))) {
+  if (
+    !isAllowedOAuthUrl(url, deps.allowLoopbackHttp()) ||
+    !(await deps.openExternal(url))
+  ) {
     throw new Error("Blocked unsafe OAuth URL");
   }
   return { success: true };
@@ -120,11 +146,20 @@ export type McpConnectorClaimDeps = Pick<
   "apiFetch" | "baseUrl" | "isOffline" | "warnOffline"
 >;
 
+/** fetchWithAuthRetry throws this when no access token can be produced. */
+const NOT_AUTHENTICATED = "Not authenticated";
+
 /**
  * Finishes a browser connection by claiming its one-time code for the
- * signed-in user. Only a malformed provider id throws; every other failure
- * comes back as an error code the renderer maps to copy
- * (describeMcpConnectorError). Never logs the code.
+ * signed-in user (POST /api/mcp-connectors/:provider/claim). Only a malformed
+ * provider id throws; every other failure comes back as an error code the
+ * renderer maps to copy (describeMcpConnectorError):
+ * - malformed claim (never sent): missing_claim
+ * - 401 after the auth retry, or no session: claim_signed_out
+ * - 403 (started from another account): claim_wrong_account
+ * - 400 / 404 / 410 (malformed, unknown provider, unknown/expired/used): claim_expired
+ * - 5xx, other statuses, network errors or offline: claim_failed
+ * Never logs the code.
  */
 export async function claimMcpConnector(
   deps: McpConnectorClaimDeps,
@@ -156,6 +191,10 @@ export async function claimMcpConnector(
       }
     );
   } catch (error) {
+    if (error instanceof Error && error.message === NOT_AUTHENTICATED) {
+      console.warn(`[McpConnectors] ${provider} claim skipped: signed out`);
+      return fail("claim_signed_out");
+    }
     // Only the error's name: a message could echo the request.
     console.warn(
       `[McpConnectors] ${provider} claim request failed:`,
@@ -167,15 +206,43 @@ export async function claimMcpConnector(
   if (response.ok) return { provider, success: true, errorCode: null };
 
   console.warn(`[McpConnectors] ${provider} claim refused: ${response.status}`);
-  // 401/403: the flow was started from another account. Other 4xx: the code
-  // expired, was already used, or is unknown. 5xx: try again later.
-  if (response.status === 401 || response.status === 403) {
-    return fail("claim_wrong_account");
+  switch (response.status) {
+    case 401:
+      return fail("claim_signed_out");
+    case 403:
+      return fail("claim_wrong_account");
+    case 400:
+    case 404:
+    case 410:
+      return fail("claim_expired");
+    default:
+      return fail("claim_failed");
   }
-  if (response.status >= 400 && response.status < 500) {
-    return fail("claim_expired");
+}
+
+/**
+ * The outcome to send on MCP_CONNECTORS_CALLBACK for a parsed
+ * collabute://open?integration=mcp_<provider> link. A pending link is
+ * claimed for the signed-in user first. A bare `status=success` is passed on
+ * as reported; the renderer only shows it as connected once the connector
+ * list agrees, since anyone can craft that link.
+ */
+export async function completeMcpConnectorOAuth(
+  deps: McpConnectorClaimDeps,
+  completion: McpConnectorOAuthCompletion
+): Promise<McpConnectorCallbackResult> {
+  switch (completion.status) {
+    case "pending":
+      return claimMcpConnector(deps, completion.provider, completion.claim);
+    case "success":
+      return { provider: completion.provider, success: true, errorCode: null };
+    case "error":
+      return {
+        provider: completion.provider,
+        success: false,
+        errorCode: completion.errorCode,
+      };
   }
-  return fail("claim_failed");
 }
 
 export function registerMcpConnectorHandlers(
@@ -191,10 +258,5 @@ export function registerMcpConnectorHandlers(
   deps.registry.registerHandler(
     IPC_CHANNELS.MCP_CONNECTORS_DISCONNECT,
     (_event, provider: unknown) => disconnectMcpConnector(deps, provider)
-  );
-  deps.registry.registerHandler(
-    IPC_CHANNELS.MCP_CONNECTORS_CLAIM,
-    (_event, provider: unknown, claim: unknown) =>
-      claimMcpConnector(deps, provider, claim)
   );
 }

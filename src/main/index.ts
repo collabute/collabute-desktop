@@ -140,7 +140,8 @@ import {
   redactDeepLinkForLog,
   type McpConnectorOAuthCompletion,
 } from "./lib/integration-oauth-completion";
-import { claimMcpConnector } from "./ipc/mcp-connectors";
+import { completeMcpConnectorOAuth } from "./ipc/mcp-connectors";
+import { createReadinessGate } from "./lib/readiness-gate";
 import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
@@ -240,6 +241,16 @@ class CollabuteApp {
   };
 
   private mainWindow: BrowserWindow | null = null;
+  /**
+   * Connector claim links wait here on a cold start: macOS can deliver
+   * open-url before the app is ready, the session is loaded and the window
+   * that shows the outcome has loaded.
+   */
+  private readonly mcpClaimGate = createReadinessGate([
+    "app",
+    "auth",
+    "window",
+  ] as const);
   private recordingPillWindow: BrowserWindow | null = null;
   private meetingPromptWindow: BrowserWindow | null = null;
   private meetingEndPromptWindow: BrowserWindow | null = null;
@@ -1545,33 +1556,32 @@ class CollabuteApp {
   private async completeMcpConnectorOAuth(
     completion: McpConnectorOAuthCompletion
   ): Promise<void> {
-    this.mainWindow?.show();
-    this.mainWindow?.focus();
+    this.showMainWindow();
 
-    const result =
-      completion.status === "pending"
-        ? await claimMcpConnector(
-            {
-              apiFetch: createFetchWithAuthRetry(this.authService, (input, init) =>
-                net.fetch(input, init)
-              ),
-              baseUrl: () => this.storageService.getResolvedApiUrl(),
-              isOffline: () => !this.networkMonitor.isOnline(),
-              warnOffline: (label) => console.warn(`[IPC] Offline: ${label}`),
-            },
-            completion.provider,
-            completion.claim
-          )
-        : {
-            provider: completion.provider,
-            success: completion.status === "success",
-            errorCode: completion.status === "error" ? completion.errorCode : null,
-          };
-
-    this.mainWindow?.webContents.send(
-      IPC_CHANNELS.MCP_CONNECTORS_CALLBACK,
-      result
+    const result = await completeMcpConnectorOAuth(
+      {
+        apiFetch: createFetchWithAuthRetry(this.authService, (input, init) =>
+          net.fetch(input, init)
+        ),
+        baseUrl: () => this.storageService.getResolvedApiUrl(),
+        isOffline: () => !this.networkMonitor.isOnline(),
+        warnOffline: (label) => console.warn(`[IPC] Offline: ${label}`),
+      },
+      completion
     );
+
+    const window = this.mainWindow;
+    if (!window || window.isDestroyed()) return;
+    const send = () => {
+      if (!window.isDestroyed()) {
+        window.webContents.send(IPC_CHANNELS.MCP_CONNECTORS_CALLBACK, result);
+      }
+    };
+    if (window.webContents.isLoadingMainFrame()) {
+      window.webContents.once("did-finish-load", send);
+    } else {
+      send();
+    }
   }
 
   private normalizeProtocolArg(value?: string | null): string | null {
@@ -3076,7 +3086,9 @@ class CollabuteApp {
       if (route === "open") {
         const mcpCompletion = parseMcpConnectorOAuthCompletion(parsed);
         if (mcpCompletion) {
-          void this.completeMcpConnectorOAuth(mcpCompletion);
+          this.mcpClaimGate.run(
+            () => void this.completeMcpConnectorOAuth(mcpCompletion)
+          );
           return;
         }
 
@@ -3407,6 +3419,7 @@ class CollabuteApp {
 
   private async onReady(): Promise<void> {
     console.log("[Collabute] onReady: entered");
+    this.mcpClaimGate.markReady("app");
     this.setupLogging();
     this.maybeRunLocalAgentsCheck();
 
@@ -3618,6 +3631,7 @@ class CollabuteApp {
     console.log("[Collabute] onReady: before auth initialize");
     await this.authService.initialize();
     console.log("[Collabute] onReady: after auth initialize");
+    this.mcpClaimGate.markReady("auth");
 
     if (this.authService.isAuthenticated()) {
       const user = this.authService.getCurrentUser();
@@ -3761,6 +3775,7 @@ class CollabuteApp {
     // Diagnostic: confirm when page finishes loading
     this.mainWindow.webContents.on("did-finish-load", () => {
       console.log("[Collabute] did-finish-load: renderer loaded successfully");
+      this.mcpClaimGate.markReady("window");
     });
 
     // Forward renderer console messages to main process stdout for debugging packaged apps

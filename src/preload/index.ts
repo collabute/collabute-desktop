@@ -2000,12 +2000,6 @@ const collabuteAPI = {
     disconnect: (provider: string): Promise<{ success: true }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MCP_CONNECTORS_DISCONNECT, provider),
 
-    claim: (
-      provider: string,
-      claim: string
-    ): Promise<McpConnectorCallbackResult> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, provider, claim),
-
     onCallback: (
       callback: (result: McpConnectorCallbackResult) => void
     ): UnsubscribeFn => {

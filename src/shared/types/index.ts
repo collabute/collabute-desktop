@@ -1854,7 +1854,6 @@ export const IPC_CHANNELS = {
   MCP_CONNECTORS_CONNECT: "mcp-connectors:connect",
   MCP_CONNECTORS_DISCONNECT: "mcp-connectors:disconnect",
   MCP_CONNECTORS_CALLBACK: "mcp-connectors:callback",
-  MCP_CONNECTORS_CLAIM: "mcp-connectors:claim",
 
   // Vercel Integration
   VERCEL_STATUS: "vercel:status",
@@ -3131,14 +3130,16 @@ export interface McpConnectorStatus {
 
 /**
  * Sent to the renderer when the browser OAuth flow returns via collabute://open
- * (after main has claimed the connection), and returned by MCP_CONNECTORS_CLAIM.
+ * (after main has claimed the connection). The renderer confirms a success
+ * against the connector list before showing it as connected.
  */
 export interface McpConnectorCallbackResult {
   provider: string;
   success: boolean;
   /**
    * Gateway error code such as "access_denied", or a claim failure:
-   * "missing_claim", "claim_wrong_account", "claim_expired", "claim_failed".
+   * "missing_claim", "claim_signed_out", "claim_wrong_account",
+   * "claim_expired", "claim_failed".
    * Null on success.
    */
   errorCode: string | null;

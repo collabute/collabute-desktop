@@ -424,6 +424,7 @@ export function registerIpcHandlers(
     apiFetch: fetchWithAuthRetry,
     baseUrl: () => storageService.getResolvedApiUrl(),
     openExternal: safeOpenExternal,
+    allowLoopbackHttp: () => !app.isPackaged,
     isOffline,
     warnOffline,
   });

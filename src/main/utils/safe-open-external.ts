@@ -63,9 +63,22 @@ export function isHostnameAllowed(
   });
 }
 
+/** Scheme and host only: a refused URL can carry OAuth state or tokens. */
+export function describeUrlForLog(input: string): string {
+  try {
+    const parsed = new URL(input);
+    return parsed.host ? `${parsed.protocol}//${parsed.host}` : parsed.protocol;
+  } catch {
+    return "[unparseable URL]";
+  }
+}
+
 export async function safeOpenExternal(input: string): Promise<boolean> {
   if (!isSafeExternalUrl(input)) {
-    console.warn("[Security] Blocked unsafe external URL:", input);
+    console.warn(
+      "[Security] Blocked unsafe external URL:",
+      describeUrlForLog(input)
+    );
     return false;
   }
 

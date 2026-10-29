@@ -2,6 +2,8 @@ import { describe, expect, it, mock } from "bun:test";
 import { IPC_CHANNELS } from "../../shared/types";
 import type { McpConnectorStatus } from "../../shared/types";
 import {
+  claimMcpConnector,
+  completeMcpConnectorOAuth,
   registerMcpConnectorHandlers,
   type McpConnectorHandlerDeps,
 } from "./mcp-connectors";
@@ -47,6 +49,7 @@ function setup(
     apiFetch,
     baseUrl: () => "https://api.test",
     openExternal,
+    allowLoopbackHttp: () => false,
     isOffline: () => false,
     warnOffline: () => {},
     ...overrides,
@@ -56,8 +59,19 @@ function setup(
     if (!handler) throw new Error(`no handler for ${channel}`);
     return handler({}, ...args);
   };
-  return { apiFetch, openExternal, invoke };
+  const deps = {
+    apiFetch,
+    baseUrl: () => "https://api.test",
+    isOffline: () => false,
+    warnOffline: () => {},
+    ...overrides,
+  };
+  const claim = (provider: unknown, code: unknown) =>
+    claimMcpConnector(deps, provider, code);
+  return { apiFetch, openExternal, invoke, claim, deps };
 }
+
+const CLAIM = "one-time-claim-code_0123";
 
 describe("MCP connector IPC handlers", () => {
   describe("list", () => {
@@ -134,6 +148,47 @@ describe("MCP connector IPC handlers", () => {
       ).rejects.toThrow("Blocked unsafe OAuth URL");
     });
 
+    it("refuses a non-https OAuth URL before opening anything", async () => {
+      for (const url of [
+        "http://mcp.linear.app/authorize",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "collabute://open?integration=mcp_linear&status=success",
+        "http://localhost:8080/oauth",
+        "not a url",
+      ]) {
+        const { openExternal, invoke } = setup(() => json(200, { url }));
+        await expect(
+          invoke(IPC_CHANNELS.MCP_CONNECTORS_CONNECT, "linear")
+        ).rejects.toThrow("Blocked unsafe OAuth URL");
+        expect(openExternal).not.toHaveBeenCalled();
+      }
+    });
+
+    it("allows a local http gateway only in dev builds", async () => {
+      for (const url of [
+        "http://localhost:8080/api/mcp-connectors/linear/oauth/start",
+        "http://127.0.0.1:8080/api/mcp-connectors/linear/oauth/start",
+      ]) {
+        const dev = setup(() => json(200, { url }), {
+          allowLoopbackHttp: () => true,
+        });
+        await expect(
+          dev.invoke(IPC_CHANNELS.MCP_CONNECTORS_CONNECT, "linear")
+        ).resolves.toEqual({ success: true });
+        expect(dev.openExternal).toHaveBeenCalledWith(url);
+      }
+
+      const devRemote = setup(
+        () => json(200, { url: "http://evil.example/authorize" }),
+        { allowLoopbackHttp: () => true }
+      );
+      await expect(
+        devRemote.invoke(IPC_CHANNELS.MCP_CONNECTORS_CONNECT, "linear")
+      ).rejects.toThrow("Blocked unsafe OAuth URL");
+      expect(devRemote.openExternal).not.toHaveBeenCalled();
+    });
+
     it("rejects provider ids that aren't a plain slug", async () => {
       const { apiFetch, invoke } = setup(() => json(200, { url: "x" }));
 
@@ -170,76 +225,111 @@ describe("MCP connector IPC handlers", () => {
     });
   });
 
+  it("doesn't expose the claim over IPC", () => {
+    const channels = new Set<string>();
+    registerMcpConnectorHandlers({
+      registry: {
+        registerHandler: (channel: string) => {
+          channels.add(channel);
+        },
+      } as McpConnectorHandlerDeps["registry"],
+      apiFetch: async () => json(200, {}),
+      baseUrl: () => "https://api.test",
+      openExternal: async () => true,
+      allowLoopbackHttp: () => false,
+      isOffline: () => false,
+      warnOffline: () => {},
+    });
+    expect([...channels].some((channel) => channel.includes("claim"))).toBe(
+      false
+    );
+  });
+
   describe("claim", () => {
     it("POSTs the claim code as JSON and reports success", async () => {
-      const { apiFetch, invoke } = setup(() => json(200, { success: true }));
+      const { apiFetch, claim } = setup(() => json(200, { connector: linear }));
 
-      await expect(
-        invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "linear", "one-time-code")
-      ).resolves.toEqual({ provider: "linear", success: true, errorCode: null });
+      await expect(claim("linear", CLAIM)).resolves.toEqual({
+        provider: "linear",
+        success: true,
+        errorCode: null,
+      });
       expect(apiFetch).toHaveBeenCalledWith(
         "https://api.test/api/mcp-connectors/linear/claim",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ claim: "one-time-code" }),
+          body: JSON.stringify({ claim: CLAIM }),
         }
       );
     });
 
-    it("maps a wrong-account refusal to claim_wrong_account", async () => {
-      for (const status of [401, 403]) {
-        const { invoke } = setup(() =>
-          json(status, { message: "Claim belongs to another user" })
-        );
-
-        await expect(
-          invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "linear", "one-time-code")
-        ).resolves.toEqual({
+    it("maps each gateway status to its error code", async () => {
+      const expected: Array<[number, string]> = [
+        [400, "claim_expired"],
+        [401, "claim_signed_out"],
+        [403, "claim_wrong_account"],
+        [404, "claim_expired"],
+        [410, "claim_expired"],
+        [409, "claim_failed"],
+        [429, "claim_failed"],
+        [500, "claim_failed"],
+        [503, "claim_failed"],
+      ];
+      for (const [status, errorCode] of expected) {
+        const { claim } = setup(() => json(status, { message: "nope" }));
+        await expect(claim("linear", CLAIM)).resolves.toEqual({
           provider: "linear",
           success: false,
-          errorCode: "claim_wrong_account",
+          errorCode,
         });
       }
     });
 
-    it("maps other 4xx (expired, used, unknown) to claim_expired", async () => {
-      for (const status of [400, 404, 409, 410]) {
-        const { invoke } = setup(() => json(status, { message: "Expired" }));
+    it("reports claim_signed_out when there's no session to send", async () => {
+      const { claim } = setup(() => {
+        // What fetchWithAuthRetry throws when no token can be produced.
+        throw new Error("Not authenticated");
+      });
 
-        await expect(
-          invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "linear", "one-time-code")
-        ).resolves.toMatchObject({ success: false, errorCode: "claim_expired" });
-      }
+      await expect(claim("linear", CLAIM)).resolves.toMatchObject({
+        success: false,
+        errorCode: "claim_signed_out",
+      });
     });
 
-    it("reports claim_failed for gateway errors, network errors and offline", async () => {
-      const gatewayDown = setup(() => json(503, {}));
-      await expect(
-        gatewayDown.invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "linear", "code")
-      ).resolves.toMatchObject({ success: false, errorCode: "claim_failed" });
-
+    it("reports claim_failed for network errors and offline", async () => {
       const networkError = setup(() => {
         throw new Error("socket hang up");
       });
-      await expect(
-        networkError.invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "linear", "code")
-      ).resolves.toMatchObject({ success: false, errorCode: "claim_failed" });
+      await expect(networkError.claim("linear", CLAIM)).resolves.toMatchObject(
+        { success: false, errorCode: "claim_failed" }
+      );
 
       const offline = setup(() => json(200, {}), { isOffline: () => true });
-      await expect(
-        offline.invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "linear", "code")
-      ).resolves.toMatchObject({ success: false, errorCode: "claim_failed" });
+      await expect(offline.claim("linear", CLAIM)).resolves.toMatchObject({
+        success: false,
+        errorCode: "claim_failed",
+      });
       expect(offline.apiFetch).not.toHaveBeenCalled();
     });
 
-    it("rejects a missing or empty claim without calling the gateway", async () => {
-      const { apiFetch, invoke } = setup(() => json(200, { success: true }));
+    it("rejects a malformed claim without calling the gateway", async () => {
+      const { apiFetch, claim } = setup(() => json(200, { success: true }));
 
-      for (const claim of [undefined, null, "", "   ", 42, "x".repeat(513)]) {
-        await expect(
-          invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "linear", claim)
-        ).resolves.toEqual({
+      for (const code of [
+        undefined,
+        null,
+        "",
+        "   ",
+        42,
+        "a".repeat(15),
+        "x".repeat(513),
+        `${CLAIM}/..`,
+        ` ${CLAIM}`,
+        `${CLAIM}=`,
+      ]) {
+        await expect(claim("linear", code)).resolves.toEqual({
           provider: "linear",
           success: false,
           errorCode: "missing_claim",
@@ -249,11 +339,11 @@ describe("MCP connector IPC handlers", () => {
     });
 
     it("rejects bad provider ids without calling the gateway", async () => {
-      const { apiFetch, invoke } = setup(() => json(200, { success: true }));
+      const { apiFetch, claim } = setup(() => json(200, { success: true }));
 
-      await expect(
-        invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "../linear", "code")
-      ).rejects.toThrow("Unknown connector");
+      await expect(claim("../linear", CLAIM)).rejects.toThrow(
+        "Unknown connector"
+      );
       expect(apiFetch).not.toHaveBeenCalled();
     });
 
@@ -262,21 +352,73 @@ describe("MCP connector IPC handlers", () => {
       const logged: unknown[] = [];
       console.warn = (...args: unknown[]) => logged.push(...args);
       try {
-        const { invoke } = setup(() => json(403, {}));
-        await invoke(IPC_CHANNELS.MCP_CONNECTORS_CLAIM, "linear", "s3cret-claim");
-        const failing = setup(() => {
-          throw new Error("boom s3cret-claim");
-        });
-        await failing.invoke(
-          IPC_CHANNELS.MCP_CONNECTORS_CLAIM,
-          "linear",
-          "s3cret-claim"
-        );
+        await setup(() => json(403, {})).claim("linear", CLAIM);
+        await setup(() => {
+          throw new Error(`boom ${CLAIM}`);
+        }).claim("linear", CLAIM);
       } finally {
         console.warn = warn;
       }
       expect(logged.length).toBeGreaterThan(0);
-      expect(JSON.stringify(logged.map(String))).not.toContain("s3cret-claim");
+      expect(JSON.stringify(logged.map(String))).not.toContain(CLAIM);
+    });
+  });
+
+  describe("completeMcpConnectorOAuth", () => {
+    it("claims a pending link and reports the gateway's answer", async () => {
+      const { apiFetch, deps } = setup(() => json(200, { connector: linear }));
+
+      await expect(
+        completeMcpConnectorOAuth(deps, {
+          provider: "linear",
+          status: "pending",
+          claim: CLAIM,
+        })
+      ).resolves.toEqual({ provider: "linear", success: true, errorCode: null });
+      expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports a refused claim as an error", async () => {
+      const { deps } = setup(() => json(410, {}));
+
+      await expect(
+        completeMcpConnectorOAuth(deps, {
+          provider: "linear",
+          status: "pending",
+          claim: CLAIM,
+        })
+      ).resolves.toEqual({
+        provider: "linear",
+        success: false,
+        errorCode: "claim_expired",
+      });
+    });
+
+    it("forwards an error link without calling the gateway", async () => {
+      const { apiFetch, deps } = setup(() => json(200, {}));
+
+      await expect(
+        completeMcpConnectorOAuth(deps, {
+          provider: "linear",
+          status: "error",
+          errorCode: "access_denied",
+        })
+      ).resolves.toEqual({
+        provider: "linear",
+        success: false,
+        errorCode: "access_denied",
+      });
+      expect(apiFetch).not.toHaveBeenCalled();
+    });
+
+    it("passes a bare success on without calling the gateway", async () => {
+      // The renderer confirms it against the connector list.
+      const { apiFetch, deps } = setup(() => json(200, {}));
+
+      await expect(
+        completeMcpConnectorOAuth(deps, { provider: "linear", status: "success" })
+      ).resolves.toEqual({ provider: "linear", success: true, errorCode: null });
+      expect(apiFetch).not.toHaveBeenCalled();
     });
   });
 });

@@ -9,7 +9,7 @@ mock.module("electron", () => ({
   shell: { openExternal: mock(async () => undefined) },
 }));
 
-const { isHostnameAllowed, isSafeExternalUrl } =
+const { describeUrlForLog, isHostnameAllowed, isSafeExternalUrl } =
   await import("./safe-open-external");
 
 describe("isSafeExternalUrl sms links", () => {
@@ -46,5 +46,19 @@ describe("isHostnameAllowed", () => {
       isHostnameAllowed("accounts.google.com.attacker.example", allowed)
     ).toBe(false);
     expect(isHostnameAllowed("notaccounts.google.com", allowed)).toBe(false);
+  });
+});
+
+describe("describeUrlForLog", () => {
+  it("keeps only the scheme and host", () => {
+    expect(
+      describeUrlForLog(
+        "http://evil.example/authorize?state=s3cret&code=abc#token=t"
+      )
+    ).toBe("http://evil.example");
+    expect(describeUrlForLog("javascript:alert(document.cookie)")).toBe(
+      "javascript:"
+    );
+    expect(describeUrlForLog("not a url ?token=x")).toBe("[unparseable URL]");
   });
 });

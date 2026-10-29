@@ -52,18 +52,22 @@ describe("parseMcpConnectorOAuthCompletion", () => {
     expect(
       parseMcpConnectorOAuthCompletion(
         new URL(
-          "collabute://open?integration=mcp_linear&status=pending&claim=c1aim-Code_42"
+          "collabute://open?integration=mcp_linear&status=pending&claim=c1aim-Code_42-abcdef"
         )
       )
-    ).toEqual({ provider: "linear", status: "pending", claim: "c1aim-Code_42" });
+    ).toEqual({ provider: "linear", status: "pending", claim: "c1aim-Code_42-abcdef" });
   });
 
-  it("turns a pending link without a usable claim into missing_claim", () => {
+  it("turns a pending link without a well-formed claim into missing_claim", () => {
     for (const link of [
       "collabute://open?integration=mcp_linear&status=pending",
       "collabute://open?integration=mcp_linear&status=pending&claim=",
       "collabute://open?integration=mcp_linear&status=pending&claim=%20%20",
+      // Too short, too long, or outside [A-Za-z0-9_-].
+      "collabute://open?integration=mcp_linear&status=pending&claim=short-claim",
       `collabute://open?integration=mcp_linear&status=pending&claim=${"x".repeat(513)}`,
+      "collabute://open?integration=mcp_linear&status=pending&claim=c1aim-Code_42%2Fslash",
+      "collabute://open?integration=mcp_linear&status=pending&claim=%20c1aim-Code_42-padded",
     ]) {
       expect(parseMcpConnectorOAuthCompletion(new URL(link))).toEqual({
         provider: "linear",
@@ -73,7 +77,19 @@ describe("parseMcpConnectorOAuthCompletion", () => {
     }
   });
 
-  it("still reads a successful connector completion", () => {
+  it("accepts claims from 16 to 512 URL-safe characters", () => {
+    for (const claim of ["a".repeat(16), "A-z_0".repeat(100) + "ab"]) {
+      expect(
+        parseMcpConnectorOAuthCompletion(
+          new URL(
+            `collabute://open?integration=mcp_linear&status=pending&claim=${claim}`
+          )
+        )
+      ).toEqual({ provider: "linear", status: "pending", claim });
+    }
+  });
+
+  it("passes a bare success on (unverified) for the renderer to re-check", () => {
     expect(
       parseMcpConnectorOAuthCompletion(
         new URL("collabute://open?integration=mcp_linear&status=success")
@@ -139,12 +155,50 @@ describe("redactDeepLinkForLog", () => {
       "collabute://open?integration=mcp_linear&status=pending&claim=s3cret-claim"
     );
     expect(logged).not.toContain("s3cret-claim");
-    expect(logged).toContain("integration=mcp_linear");
-    expect(logged).toContain("claim=%5Bredacted%5D");
+    expect(logged).toBe(
+      "collabute://open?integration=mcp_linear&status=pending&claim=[redacted]"
+    );
   });
 
-  it("leaves links without secrets alone", () => {
-    const link = "collabute://open?integration=mcp_linear&status=success";
-    expect(redactDeepLinkForLog(link)).toBe(link);
+  it("masks every param outside the allow-list", () => {
+    const secrets = {
+      exchange_code: "x-exch",
+      pendingId: "x-pend",
+      state: "x-state",
+      claim: "x-claim",
+      code: "x-code",
+      token: "x-token",
+      session_id: "x-sess",
+      somethingNew: "x-new",
+    };
+    const query = new URLSearchParams({
+      integration: "vercel",
+      ...secrets,
+    }).toString();
+    const logged = redactDeepLinkForLog(
+      `collabute://integrations/vercel/claim?${query}`
+    );
+
+    expect(logged.startsWith("collabute://integrations/vercel/claim?")).toBe(
+      true
+    );
+    expect(logged).toContain("integration=vercel");
+    for (const [name, value] of Object.entries(secrets)) {
+      expect(logged).toContain(`${name}=[redacted]`);
+      expect(logged).not.toContain(value);
+    }
+  });
+
+  it("keeps the route and allow-listed params", () => {
+    expect(
+      redactDeepLinkForLog(
+        "collabute://open?integration=mcp_linear&status=error&error=access_denied&provider=linear"
+      )
+    ).toBe(
+      "collabute://open?integration=mcp_linear&status=error&error=access_denied&provider=linear"
+    );
+    expect(redactDeepLinkForLog("collabute://billing/success")).toBe(
+      "collabute://billing/success"
+    );
   });
 });
