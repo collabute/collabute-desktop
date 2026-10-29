@@ -6,6 +6,7 @@ import type {
   BulkTaskPreviewRow,
 } from "@renderer/features/chat/components/types";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { linearStatusFromMcpConnectors } from "@shared/lib/linear-connector-status";
 
 export const LINEAR_PRIORITY_OPTIONS = [
   "NONE",
@@ -135,15 +136,12 @@ export function getTaskErrorCode(
 
 export async function verifyLinearTaskWriteReady(): Promise<string | null> {
   try {
-    const linearStatus = await window.collabute.linear.getStatus();
+    const linearStatus = linearStatusFromMcpConnectors(
+      await window.collabute.mcpConnectors.list()
+    );
     if (!linearStatus.connected) {
       return t(
         "Linear is not connected. Reconnect Linear in Settings > Connectors."
-      );
-    }
-    if (!linearStatus.teamId) {
-      return t(
-        "No default Linear team is selected. Choose a default team in Settings > Connectors, then try again."
       );
     }
   } catch (error) {

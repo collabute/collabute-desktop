@@ -145,7 +145,7 @@ export function buildConnectedIntegrationMentionOptions(
   }
 
   if (snapshot.linear?.connected) {
-    options.push(withSubtitle("linear", snapshot.linear.teamName));
+    options.push(withSubtitle("linear", snapshot.linear.accountLabel));
   }
 
   if (snapshot.slack?.connected) {

@@ -247,6 +247,21 @@ export default defineTranslations({
     fa: "اتصال {provider} کامل نشد. لطفاً کمی بعد دوباره امتحان کنید.",
     ar: "لم يكتمل ربط {provider}. يُرجى المحاولة مرة أخرى بعد قليل.",
   },
+  "This {provider} connection wasn't started from this account. Try connecting again.":
+    {
+      fa: "این اتصال {provider} از این حساب شروع نشده بود. دوباره وصل شوید.",
+      ar: "لم يبدأ ربط {provider} هذا من هذا الحساب. حاول الربط مرة أخرى.",
+    },
+  "This {provider} sign-in link expired or was already used. Try connecting again.":
+    {
+      fa: "این پیوند ورود {provider} منقضی شده یا قبلاً استفاده شده است. دوباره وصل شوید.",
+      ar: "انتهت صلاحية رابط تسجيل الدخول إلى {provider} أو سبق استخدامه. حاول الربط مرة أخرى.",
+    },
+  "Couldn't finish connecting {provider}. Check your connection and try again.":
+    {
+      fa: "اتصال {provider} تمام نشد. اتصال اینترنت خود را بررسی کنید و دوباره امتحان کنید.",
+      ar: "تعذّر إكمال ربط {provider}. تحقق من اتصالك وحاول مرة أخرى.",
+    },
   "Connect Slack, Linear, Notion and more with the {plan} plan.": {
     fa: "با طرح {plan}، Slack، Linear، Notion و بیشتر را وصل کنید.",
     ar: "اربط Slack وLinear وNotion وغيرها مع خطة {plan}.",

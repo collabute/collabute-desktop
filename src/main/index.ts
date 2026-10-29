@@ -137,7 +137,11 @@ import {
 import {
   parseIntegrationOAuthCompletion,
   parseMcpConnectorOAuthCompletion,
+  redactDeepLinkForLog,
+  type McpConnectorOAuthCompletion,
 } from "./lib/integration-oauth-completion";
+import { claimMcpConnector } from "./ipc/mcp-connectors";
+import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
 import {
@@ -1531,6 +1535,43 @@ class CollabuteApp {
       calendarCounterpartEmail: counterpartEmail,
       twoAttendeeSpeakerAttribution: Boolean(counterpartEmail),
     };
+  }
+
+  /**
+   * Finishes a gateway MCP connector flow from its collabute://open link.
+   * A pending link is claimed for the signed-in user first, so the
+   * connection only becomes active on the account that started it.
+   */
+  private async completeMcpConnectorOAuth(
+    completion: McpConnectorOAuthCompletion
+  ): Promise<void> {
+    this.mainWindow?.show();
+    this.mainWindow?.focus();
+
+    const result =
+      completion.status === "pending"
+        ? await claimMcpConnector(
+            {
+              apiFetch: createFetchWithAuthRetry(this.authService, (input, init) =>
+                net.fetch(input, init)
+              ),
+              baseUrl: () => this.storageService.getResolvedApiUrl(),
+              isOffline: () => !this.networkMonitor.isOnline(),
+              warnOffline: (label) => console.warn(`[IPC] Offline: ${label}`),
+            },
+            completion.provider,
+            completion.claim
+          )
+        : {
+            provider: completion.provider,
+            success: completion.status === "success",
+            errorCode: completion.status === "error" ? completion.errorCode : null,
+          };
+
+    this.mainWindow?.webContents.send(
+      IPC_CHANNELS.MCP_CONNECTORS_CALLBACK,
+      result
+    );
   }
 
   private normalizeProtocolArg(value?: string | null): string | null {
@@ -3005,7 +3046,7 @@ class CollabuteApp {
     try {
       const parsed = new URL(url);
       const route = this.getDeepLinkRoute(parsed);
-      console.log("[App] Handling deep link:", url);
+      console.log("[App] Handling deep link:", redactDeepLinkForLog(url));
 
       if (parsed.host === "auth" && parsed.pathname === "/callback") {
         void this.authService.handleAuthCallback(url);
@@ -3034,13 +3075,8 @@ class CollabuteApp {
       // Generic open/focus: collabute://open — used by integration success pages
       if (route === "open") {
         const mcpCompletion = parseMcpConnectorOAuthCompletion(parsed);
-        if (mcpCompletion && this.mainWindow) {
-          this.mainWindow.webContents.send(
-            IPC_CHANNELS.MCP_CONNECTORS_CALLBACK,
-            mcpCompletion
-          );
-          this.mainWindow.show();
-          this.mainWindow.focus();
+        if (mcpCompletion) {
+          void this.completeMcpConnectorOAuth(mcpCompletion);
           return;
         }
 

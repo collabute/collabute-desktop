@@ -1,5 +1,9 @@
 import { IPC_CHANNELS } from "../../shared/types";
-import type { McpConnectorStatus } from "../../shared/types";
+import type {
+  McpConnectorCallbackResult,
+  McpConnectorStatus,
+} from "../../shared/types";
+import { normalizeMcpConnectorClaim } from "../lib/integration-oauth-completion";
 import { readIntegrationApiError } from "../lib/read-integration-api-error";
 import type { IpcHandlerRegistry } from "../utils/ipc-handler-registry";
 
@@ -7,8 +11,10 @@ import type { IpcHandlerRegistry } from "../utils/ipc-handler-registry";
  * Per-user remote MCP connectors (Linear today, Slack later), served by the
  * gateway under /api/mcp-connectors. Connecting opens the vendor's OAuth page
  * in the browser; the gateway finishes by redirecting to
- * collabute://open?integration=mcp_<provider>&status=…, which index.ts turns
- * into MCP_CONNECTORS_CALLBACK for the renderer.
+ * collabute://open?integration=mcp_<provider>&status=pending&claim=<code>.
+ * index.ts claims that code for the signed-in user (claimMcpConnector), so a
+ * link started from someone else's account can't attach their connection to
+ * this one, then sends the outcome to the renderer on MCP_CONNECTORS_CALLBACK.
  *
  * Kept free of Electron imports so the handlers can be tested directly.
  */
@@ -109,6 +115,69 @@ export async function disconnectMcpConnector(
   return { success: true };
 }
 
+export type McpConnectorClaimDeps = Pick<
+  McpConnectorHandlerDeps,
+  "apiFetch" | "baseUrl" | "isOffline" | "warnOffline"
+>;
+
+/**
+ * Finishes a browser connection by claiming its one-time code for the
+ * signed-in user. Only a malformed provider id throws; every other failure
+ * comes back as an error code the renderer maps to copy
+ * (describeMcpConnectorError). Never logs the code.
+ */
+export async function claimMcpConnector(
+  deps: McpConnectorClaimDeps,
+  providerInput: unknown,
+  claimInput: unknown
+): Promise<McpConnectorCallbackResult> {
+  const provider = assertProviderId(providerInput);
+  const fail = (errorCode: string): McpConnectorCallbackResult => ({
+    provider,
+    success: false,
+    errorCode,
+  });
+
+  const claim = normalizeMcpConnectorClaim(claimInput);
+  if (!claim) return fail("missing_claim");
+  if (deps.isOffline()) {
+    deps.warnOffline("MCP_CONNECTORS_CLAIM");
+    return fail("claim_failed");
+  }
+
+  let response: Response;
+  try {
+    response = await deps.apiFetch(
+      `${deps.baseUrl()}/api/mcp-connectors/${encodeURIComponent(provider)}/claim`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ claim }),
+      }
+    );
+  } catch (error) {
+    // Only the error's name: a message could echo the request.
+    console.warn(
+      `[McpConnectors] ${provider} claim request failed:`,
+      error instanceof Error ? error.name : "unknown error"
+    );
+    return fail("claim_failed");
+  }
+
+  if (response.ok) return { provider, success: true, errorCode: null };
+
+  console.warn(`[McpConnectors] ${provider} claim refused: ${response.status}`);
+  // 401/403: the flow was started from another account. Other 4xx: the code
+  // expired, was already used, or is unknown. 5xx: try again later.
+  if (response.status === 401 || response.status === 403) {
+    return fail("claim_wrong_account");
+  }
+  if (response.status >= 400 && response.status < 500) {
+    return fail("claim_expired");
+  }
+  return fail("claim_failed");
+}
+
 export function registerMcpConnectorHandlers(
   deps: McpConnectorHandlerDeps
 ): void {
@@ -122,5 +191,10 @@ export function registerMcpConnectorHandlers(
   deps.registry.registerHandler(
     IPC_CHANNELS.MCP_CONNECTORS_DISCONNECT,
     (_event, provider: unknown) => disconnectMcpConnector(deps, provider)
+  );
+  deps.registry.registerHandler(
+    IPC_CHANNELS.MCP_CONNECTORS_CLAIM,
+    (_event, provider: unknown, claim: unknown) =>
+      claimMcpConnector(deps, provider, claim)
   );
 }

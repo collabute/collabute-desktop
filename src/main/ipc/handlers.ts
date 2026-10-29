@@ -3,6 +3,10 @@ import { registerArtifactHandlers } from "./artifacts";
 import { registerBrowserHandlers } from "./browser";
 import { registerMcpConnectorHandlers } from "./mcp-connectors";
 import {
+  DISCONNECTED_LINEAR_STATUS,
+  linearStatusFromMcpConnectors,
+} from "../../shared/lib/linear-connector-status";
+import {
   normalizeBookingProviderStatus,
   normalizeCaldavStatus,
   registerCalendarProviderHandlers,
@@ -5128,12 +5132,7 @@ export function registerIpcHandlers(
         caldav: normalizeCaldavStatus(null),
         calendly: normalizeBookingProviderStatus(null),
         calcom: normalizeBookingProviderStatus(null),
-        linear: {
-          connected: false,
-          teamId: null as string | null,
-          teamName: null as string | null,
-          lastSyncedAt: null as string | null,
-        },
+        linear: DISCONNECTED_LINEAR_STATUS,
         slack: {
           connected: false,
           workspaceName: null as string | null,
@@ -5204,7 +5203,7 @@ export function registerIpcHandlers(
         const [
           googleResult,
           outlookResult,
-          linearResult,
+          mcpConnectorsResult,
           slackResult,
           imessageResult,
           vercelResult,
@@ -5218,7 +5217,8 @@ export function registerIpcHandlers(
         ] = await Promise.allSettled([
           net.fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
           net.fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
-          net.fetch(`${serverUrl}/api/linear/status`, { headers }),
+          // Linear is a per-user MCP connector; its entry says "connected".
+          net.fetch(`${serverUrl}/api/mcp-connectors`, { headers }),
           net.fetch(`${serverUrl}/api/slack/status`, { headers }),
           net.fetch(`${serverUrl}/api/imessage/status`, { headers }),
           net.fetch(`${serverUrl}/api/vercel/status`, { headers }),
@@ -5235,7 +5235,7 @@ export function registerIpcHandlers(
         let caldav = { ...disconnectedStatus.caldav };
         let calendly = { ...disconnectedStatus.calendly };
         let calcom = { ...disconnectedStatus.calcom };
-        const linear = { ...disconnectedStatus.linear };
+        let linear = disconnectedStatus.linear;
         const slack = { ...disconnectedStatus.slack };
         let imessage = { ...disconnectedStatus.imessage };
         const vercel = { ...disconnectedStatus.vercel };
@@ -5274,20 +5274,14 @@ export function registerIpcHandlers(
           );
         }
 
-        if (linearResult.status === "fulfilled" && linearResult.value.ok) {
-          const linearData = (await linearResult.value.json()) as {
-            isConnected: boolean;
-            defaultTeamId?: string;
-            defaultTeamName?: string;
-            lastSyncedAt?: string | null;
-            lastSyncError?: string | null;
+        if (
+          mcpConnectorsResult.status === "fulfilled" &&
+          mcpConnectorsResult.value.ok
+        ) {
+          const mcpConnectorsData = (await mcpConnectorsResult.value.json()) as {
+            connectors?: unknown;
           };
-          linear.connected = linearData.isConnected;
-          linear.teamId = linearData.defaultTeamId ?? null;
-          linear.teamName = linearData.defaultTeamName ?? null;
-          linear.lastSyncedAt = linearData.isConnected
-            ? (linearData.lastSyncedAt ?? null)
-            : null;
+          linear = linearStatusFromMcpConnectors(mcpConnectorsData.connectors);
         }
 
 
@@ -6689,50 +6683,6 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.POSTHOG_MCP_DISCONNECT, () =>
     disconnectPosthogMcp()
   );
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_STATUS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    // Truly logged out — safe to report disconnected (not a transient failure).
-    if (!tokens?.accessToken) {
-      return {
-        connected: false,
-        teamId: null,
-        teamName: null,
-        lastSyncedAt: null,
-      };
-    }
-
-    if (isOffline()) {
-      warnOffline("LINEAR_STATUS");
-      // Throw so React Query does not cache a false-negative as success.
-      throw new Error("Offline");
-    }
-
-    const response = await fetchWithAuthRetry(`${serverUrl}/api/linear/status`);
-
-    if (!response.ok) {
-      console.error("[Linear] Error fetching status:", response.status);
-      throw new Error(`Linear status fetch failed: ${response.status}`);
-    }
-
-    // Transform backend response (isConnected) to desktop format (connected)
-    const data = (await response.json()) as {
-      isConnected: boolean;
-      organizationName?: string;
-      defaultTeamId?: string;
-      defaultTeamName?: string;
-      lastSyncedAt?: string | null;
-    };
-
-    return {
-      connected: data.isConnected,
-      teamId: data.defaultTeamId ?? null,
-      teamName: data.defaultTeamName ?? null,
-      lastSyncedAt: data.lastSyncedAt ?? null,
-    };
-  });
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LINEAR_IMAGE_PROXY,

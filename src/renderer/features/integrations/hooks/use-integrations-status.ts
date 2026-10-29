@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { IntegrationsStatusSnapshot } from "@shared/types";
+import { DISCONNECTED_LINEAR_STATUS } from "@shared/lib/linear-connector-status";
 
 export const integrationsStatusKeys = {
   all: ["integrations-status"] as const,
@@ -19,12 +20,7 @@ export function normalizeIntegrationsStatusSnapshot(
     },
     calendly: snapshot?.calendly ?? { connected: false },
     calcom: snapshot?.calcom ?? { connected: false },
-    linear: snapshot?.linear ?? {
-      connected: false,
-      teamId: null,
-      teamName: null,
-      lastSyncedAt: null,
-    },
+    linear: snapshot?.linear ?? DISCONNECTED_LINEAR_STATUS,
     slack: snapshot?.slack ?? {
       connected: false,
       workspaceName: null,

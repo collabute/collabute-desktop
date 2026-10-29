@@ -89,10 +89,10 @@ import {
   meetingKeys,
   calendarKeys,
   inboxKeys,
-  linearKeys,
   integrationsStatusKeys,
   fetchIntegrationsStatus,
 } from "@renderer/hooks";
+import { mcpConnectorKeys } from "@renderer/features/integrations/hooks/use-mcp-connector-queries";
 import { identifyUser, resetUser } from "@renderer/lib/posthog";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import {
@@ -837,15 +837,13 @@ export function App() {
                   queryFn: fetchIntegrationsStatus,
                   staleTime: 3 * 60 * 1000,
                 }),
+                // Linear's "connected" comes from this list (useLinearStatus).
+                queryClient.prefetchQuery({
+                  queryKey: mcpConnectorKeys.list(),
+                  queryFn: () => window.collabute.mcpConnectors.list(),
+                  staleTime: 60 * 1000,
+                }),
               ]);
-
-              const integrations = await fetchIntegrationsStatus();
-              // Seed the dedicated Linear status cache so the sidebar
-              // doesn't race a cold status fetch against a stale disconnected value.
-              queryClient.setQueryData(
-                linearKeys.status(),
-                integrations.linear
-              );
             };
 
             const onboardingRequired =

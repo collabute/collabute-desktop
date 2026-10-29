@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   parseIntegrationOAuthCompletion,
   parseMcpConnectorOAuthCompletion,
+  redactDeepLinkForLog,
 } from "./integration-oauth-completion";
 
 describe("parseIntegrationOAuthCompletion", () => {
@@ -47,12 +48,37 @@ describe("parseIntegrationOAuthCompletion", () => {
 });
 
 describe("parseMcpConnectorOAuthCompletion", () => {
-  it("reads a successful connector completion", () => {
+  it("returns the provider and claim code of a pending completion", () => {
+    expect(
+      parseMcpConnectorOAuthCompletion(
+        new URL(
+          "collabute://open?integration=mcp_linear&status=pending&claim=c1aim-Code_42"
+        )
+      )
+    ).toEqual({ provider: "linear", status: "pending", claim: "c1aim-Code_42" });
+  });
+
+  it("turns a pending link without a usable claim into missing_claim", () => {
+    for (const link of [
+      "collabute://open?integration=mcp_linear&status=pending",
+      "collabute://open?integration=mcp_linear&status=pending&claim=",
+      "collabute://open?integration=mcp_linear&status=pending&claim=%20%20",
+      `collabute://open?integration=mcp_linear&status=pending&claim=${"x".repeat(513)}`,
+    ]) {
+      expect(parseMcpConnectorOAuthCompletion(new URL(link))).toEqual({
+        provider: "linear",
+        status: "error",
+        errorCode: "missing_claim",
+      });
+    }
+  });
+
+  it("still reads a successful connector completion", () => {
     expect(
       parseMcpConnectorOAuthCompletion(
         new URL("collabute://open?integration=mcp_linear&status=success")
       )
-    ).toEqual({ provider: "linear", success: true, errorCode: null });
+    ).toEqual({ provider: "linear", status: "success" });
   });
 
   it("keeps the gateway's error code on failure", () => {
@@ -64,7 +90,7 @@ describe("parseMcpConnectorOAuthCompletion", () => {
       )
     ).toEqual({
       provider: "linear",
-      success: false,
+      status: "error",
       errorCode: "oauth_exchange_failed",
     });
   });
@@ -74,22 +100,22 @@ describe("parseMcpConnectorOAuthCompletion", () => {
       parseMcpConnectorOAuthCompletion(
         new URL("collabute://open?integration=mcp_slack&status=error")
       )
-    ).toEqual({ provider: "slack", success: false, errorCode: "oauth_failed" });
+    ).toEqual({ provider: "slack", status: "error", errorCode: "oauth_failed" });
     expect(
       parseMcpConnectorOAuthCompletion(
         new URL(
           "collabute://open?integration=mcp_linear&status=error&error=%3Cscript%3E"
         )
-      )?.errorCode
-    ).toBe("oauth_failed");
+      )
+    ).toEqual({ provider: "linear", status: "error", errorCode: "oauth_failed" });
   });
 
-  it("treats any status other than success as a failure", () => {
+  it("treats any other status as a failure", () => {
     expect(
       parseMcpConnectorOAuthCompletion(
         new URL("collabute://open?integration=mcp_linear&status=connected")
-      )?.success
-    ).toBe(false);
+      )?.status
+    ).toBe("error");
   });
 
   it("ignores other integrations and malformed provider ids", () => {
@@ -99,9 +125,26 @@ describe("parseMcpConnectorOAuthCompletion", () => {
       "collabute://open?integration=mcp_&status=success",
       "collabute://open?integration=mcp_Linear&status=success",
       "collabute://open?integration=mcp_..%2Fx&status=success",
+      "collabute://open?integration=mcp_Linear&status=pending&claim=abc",
       "collabute://open",
     ]) {
       expect(parseMcpConnectorOAuthCompletion(new URL(link))).toBeNull();
     }
+  });
+});
+
+describe("redactDeepLinkForLog", () => {
+  it("masks the claim code", () => {
+    const logged = redactDeepLinkForLog(
+      "collabute://open?integration=mcp_linear&status=pending&claim=s3cret-claim"
+    );
+    expect(logged).not.toContain("s3cret-claim");
+    expect(logged).toContain("integration=mcp_linear");
+    expect(logged).toContain("claim=%5Bredacted%5D");
+  });
+
+  it("leaves links without secrets alone", () => {
+    const link = "collabute://open?integration=mcp_linear&status=success";
+    expect(redactDeepLinkForLog(link)).toBe(link);
   });
 });

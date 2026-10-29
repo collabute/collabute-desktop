@@ -9,12 +9,11 @@ import {
   type IntegrationCategoryConfig,
 } from "@renderer/features/integrations/components";
 import {
-  mcpConnectorKeys,
   useConnectMcpConnector,
   useDisconnectMcpConnector,
   useMcpConnectors,
 } from "@renderer/features/integrations/hooks/use-mcp-connector-queries";
-import { describeMcpConnectorError } from "@renderer/features/integrations/lib/mcp-connector-errors";
+import { applyMcpConnectorCallback } from "@renderer/features/integrations/lib/mcp-connector-callback";
 import {
   mcpConnectorLogo,
   mcpConnectorSubtitle,
@@ -69,19 +68,13 @@ export function useMcpConnectorTiles({
   useEffect(() => {
     return window.collabute.mcpConnectors.onCallback((result) => {
       stopAwaiting(result.provider);
-      void queryClient.invalidateQueries({ queryKey: mcpConnectorKeys.all });
-      const name =
-        queryClient
-          .getQueryData<McpConnectorStatus[]>(mcpConnectorKeys.list())
-          ?.find((connector) => connector.provider === result.provider)
-          ?.displayName ?? result.provider;
+      const errorMessage = applyMcpConnectorCallback(queryClient, result);
+      onError(errorMessage);
       if (result.success) {
-        onError(null);
         trackEvent(INTEGRATION_EVENTS.COMPLETED_SETUP, {
           integrationType: result.provider,
         });
       } else {
-        onError(describeMcpConnectorError(name, result.errorCode));
         trackEvent(INTEGRATION_EVENTS.FAILED_AUTH, {
           integrationType: result.provider,
           errorMessage: result.errorCode ?? undefined,

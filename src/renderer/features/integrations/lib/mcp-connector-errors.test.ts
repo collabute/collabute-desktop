@@ -14,6 +14,19 @@ describe("describeMcpConnectorError", () => {
     ).toBe("The Linear sign-in expired or was interrupted. Please try again.");
   });
 
+  it("explains claim failures", () => {
+    expect(describeMcpConnectorError("Linear", "claim_wrong_account")).toBe(
+      "This Linear connection wasn't started from this account. Try connecting again."
+    );
+    const expired =
+      "This Linear sign-in link expired or was already used. Try connecting again.";
+    expect(describeMcpConnectorError("Linear", "claim_expired")).toBe(expired);
+    expect(describeMcpConnectorError("Linear", "missing_claim")).toBe(expired);
+    expect(describeMcpConnectorError("Linear", "claim_failed")).toBe(
+      "Couldn't finish connecting Linear. Check your connection and try again."
+    );
+  });
+
   it("falls back to the generic message for unknown or missing codes", () => {
     const generic = "Linear could not be connected. Please try again.";
     expect(describeMcpConnectorError("Linear", "oauth_failed")).toBe(generic);

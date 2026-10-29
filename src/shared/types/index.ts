@@ -1847,7 +1847,6 @@ export const IPC_CHANNELS = {
   TASK_LIST_CHAT_CONFIRM_ACTION: "task-list-chat:confirm-action",
 
   // Linear Integration
-  LINEAR_STATUS: "linear:status",
   LINEAR_IMAGE_PROXY: "linear:image-proxy",
 
   // Per-user remote MCP connectors (gateway /api/mcp-connectors)
@@ -1855,6 +1854,7 @@ export const IPC_CHANNELS = {
   MCP_CONNECTORS_CONNECT: "mcp-connectors:connect",
   MCP_CONNECTORS_DISCONNECT: "mcp-connectors:disconnect",
   MCP_CONNECTORS_CALLBACK: "mcp-connectors:callback",
+  MCP_CONNECTORS_CLAIM: "mcp-connectors:claim",
 
   // Vercel Integration
   VERCEL_STATUS: "vercel:status",
@@ -3089,12 +3089,14 @@ export type NormalizedTaskStatus =
   | "DONE"
   | "CANCELLED";
 
-// Linear Integration Status
+/**
+ * The signed-in user's Linear connection, from the gateway's MCP connector
+ * list (see linearStatusFromMcpConnectors).
+ */
 export interface LinearIntegrationStatus {
   connected: boolean;
-  teamId: string | null;
-  teamName: string | null;
-  lastSyncedAt: string | null;
+  /** Linear account the connector signed in as, when the gateway knows it. */
+  accountLabel: string | null;
 }
 
 // Slack Integration Status
@@ -3127,11 +3129,18 @@ export interface McpConnectorStatus {
   lastError: string | null;
 }
 
-/** Sent to the renderer when the browser OAuth flow returns via collabute://open. */
+/**
+ * Sent to the renderer when the browser OAuth flow returns via collabute://open
+ * (after main has claimed the connection), and returned by MCP_CONNECTORS_CLAIM.
+ */
 export interface McpConnectorCallbackResult {
   provider: string;
   success: boolean;
-  /** Gateway error code such as "access_denied"; null on success. */
+  /**
+   * Gateway error code such as "access_denied", or a claim failure:
+   * "missing_claim", "claim_wrong_account", "claim_expired", "claim_failed".
+   * Null on success.
+   */
   errorCode: string | null;
 }
 

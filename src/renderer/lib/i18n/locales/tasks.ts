@@ -59,11 +59,6 @@ export default defineTranslations({
     fa: "Linear وصل نیست. آن را در تنظیمات > اتصال‌ها دوباره وصل کنید.",
     ar: "Linear غير مرتبط. أعد ربطه من الإعدادات > الموصلات.",
   },
-  "No default Linear team is selected. Choose a default team in Settings > Connectors, then try again.":
-    {
-      fa: "هیچ تیم پیش‌فرض Linear انتخاب نشده است. در تنظیمات > اتصال‌ها یک تیم پیش‌فرض انتخاب کنید و دوباره امتحان کنید.",
-      ar: "لم يتم اختيار فريق Linear افتراضي. اختر فريقًا افتراضيًا من الإعدادات > الموصلات، ثم حاول مرة أخرى.",
-    },
 
   // Tasks page
   "Tasks.": { fa: "کارها.", ar: "المهام." },
