@@ -502,10 +502,6 @@ export default defineTranslations({
     fa: "برای ادامه یک پروژه PostHog انتخاب کنید.",
     ar: "اختر مشروع PostHog للمتابعة.",
   },
-  "Choose a default Jira project before using this workflow.": {
-    fa: "پیش از استفاده از این روند، یک پروژه پیش‌فرض Jira انتخاب کنید.",
-    ar: "اختر مشروع Jira الافتراضي قبل استخدام سير العمل هذا.",
-  },
   "Connect a calendar": { fa: "اتصال تقویم", ar: "ربط تقويم" },
   "Connect a task tracker": {
     fa: "اتصال ابزار مدیریت کار",
@@ -515,10 +511,6 @@ export default defineTranslations({
   "Skip connecting a calendar": {
     fa: "فعلاً تقویم وصل نکن",
     ar: "تخطي ربط التقويم",
-  },
-  "Skip connecting a task tracker": {
-    fa: "فعلاً ابزار مدیریت کار وصل نکن",
-    ar: "تخطي ربط أداة تتبع المهام",
   },
   "Skip connecting an app": {
     fa: "فعلاً برنامه‌ای وصل نکن",
