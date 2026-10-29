@@ -441,6 +441,8 @@ export interface ConnectorActionPreviewArtifactData {
   /** First line of the tool's description. */
   title?: string;
   arguments?: Record<string, unknown>;
+  /** Meeting action item the confirm also marks as filed (from the server's handoff record, not the model). */
+  linkedActionItem?: { id: string; title: string };
   requiresConfirmation: boolean;
   confirmationState?: ConfirmationState;
   confirmationResult?: Record<string, unknown>;

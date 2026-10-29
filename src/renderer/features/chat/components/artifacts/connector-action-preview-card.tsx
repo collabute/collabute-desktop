@@ -79,6 +79,14 @@ function resultError(result: Record<string, unknown> | null): string | null {
   return result.success === false ? t("That didn't go through. Try again.") : null;
 }
 
+/** Title of the meeting action item the confirm also marks as filed, if any. */
+export function linkedActionItemTitle(
+  data: Pick<ConnectorActionPreviewArtifactData, "linkedActionItem">
+): string | null {
+  const title = data.linkedActionItem?.title;
+  return typeof title === "string" && title.trim() ? title.trim() : null;
+}
+
 function resultUrl(result: Record<string, unknown> | null): string | null {
   const url = result?.url;
   return typeof url === "string" && url.startsWith("https://") ? url : null;
@@ -187,6 +195,7 @@ export function ConnectorActionPreviewCard({
     data.provider,
     new Set(titleArgument ? [titleArgument.name] : [])
   );
+  const linkedTitle = linkedActionItemTitle(data);
 
   return (
     <ApprovalCard
@@ -224,6 +233,13 @@ export function ConnectorActionPreviewCard({
             </div>
           ))}
         </dl>
+      ) : null}
+      {linkedTitle ? (
+        <p dir="auto" className="mt-2 text-small leading-5 text-chat-faint">
+          {t("Also marks the meeting action item “{title}” as filed.", {
+            title: linkedTitle,
+          })}
+        </p>
       ) : null}
     </ApprovalCard>
   );

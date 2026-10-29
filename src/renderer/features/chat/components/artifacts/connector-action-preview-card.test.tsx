@@ -6,7 +6,10 @@ import type {
 } from "@renderer/features/chat/components/types";
 import { getPendingChatActions } from "@renderer/features/chat/components/action-tray";
 import { ArtifactRenderer } from "./artifact-renderer";
-import { createConnectorActionHandlers } from "./connector-action-preview-card";
+import {
+  createConnectorActionHandlers,
+  linkedActionItemTitle,
+} from "./connector-action-preview-card";
 
 // The shape collabute-meeting-service#186 returns from prepare_linear_<tool>.
 function preview(
@@ -170,5 +173,22 @@ describe("ConnectorActionPreviewCard", () => {
       badge: "Linear",
       approveLabel: "Confirm",
     });
+  });
+});
+
+describe("ConnectorActionPreviewCard linked action item", () => {
+  it("says which meeting action item the confirm also marks as filed", () => {
+    const html = render(
+      preview({ linkedActionItem: { id: "act_1", title: "Ship the login fix" } })
+    );
+    expect(html).toContain("Also marks the meeting action item “Ship the login fix” as filed.");
+  });
+
+  it("shows no linked-item line when the server sent none", () => {
+    expect(render(preview())).not.toContain("Also marks the meeting action item");
+  });
+
+  it("ignores a blank linked-item title", () => {
+    expect(linkedActionItemTitle({ linkedActionItem: { id: "act_1", title: "  " } })).toBeNull();
   });
 });

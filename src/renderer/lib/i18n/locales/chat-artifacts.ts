@@ -817,6 +817,10 @@ export default defineTranslations({
     fa: "چیزی در {provider} تغییر نکرد.",
     ar: "لم يتغير شيء في {provider}.",
   },
+  "Also marks the meeting action item “{title}” as filed.": {
+    fa: "مورد اقدام جلسه «{title}» هم ثبت‌شده علامت می‌خورد.",
+    ar: "يضع أيضًا علامة على بند الإجراء «{title}» من الاجتماع كمُسجَّل.",
+  },
 
   // Created files (createArtifact)
   Word: { fa: "ورد", ar: "وورد" },
