@@ -149,7 +149,14 @@ export async function disconnectMcpConnector(
 export type McpConnectorClaimDeps = Pick<
   McpConnectorHandlerDeps,
   "apiFetch" | "baseUrl" | "isOffline" | "warnOffline"
->;
+> & {
+  /**
+   * Whether a session is stored. fetchWithAuthRetry also says "Not
+   * authenticated" when a refresh fails on a flaky network, which is a
+   * connection problem, not a sign-out.
+   */
+  isSignedIn?: () => boolean;
+};
 
 /** fetchWithAuthRetry throws this when no access token can be produced. */
 const NOT_AUTHENTICATED = "Not authenticated";
@@ -197,6 +204,10 @@ export async function claimMcpConnector(
     );
   } catch (error) {
     if (error instanceof Error && error.message === NOT_AUTHENTICATED) {
+      if (deps.isSignedIn?.()) {
+        console.warn(`[McpConnectors] ${provider} claim failed: token refresh failed`);
+        return fail("claim_failed");
+      }
       console.warn(`[McpConnectors] ${provider} claim skipped: signed out`);
       return fail("claim_signed_out");
     }

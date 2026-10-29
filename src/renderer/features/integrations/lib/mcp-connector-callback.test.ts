@@ -6,6 +6,11 @@ import { mcpConnectorKeys } from "@renderer/features/integrations/hooks/use-mcp-
 import {
   applyMcpConnectorCallback,
   confirmMcpConnectorConnected,
+  hasMcpConnectorCallbackView,
+  holdMcpConnectorFailure,
+  isRepeatOfConnectedClaim,
+  registerMcpConnectorCallbackView,
+  takeHeldMcpConnectorFailure,
 } from "./mcp-connector-callback";
 
 const disconnected: McpConnectorStatus = {
@@ -125,5 +130,46 @@ describe("confirmMcpConnectorConnected", () => {
         throw new Error("down");
       })
     ).toBe(false);
+  });
+});
+
+describe("callback views and held failures", () => {
+  it("counts registered views and releases each once", () => {
+    expect(hasMcpConnectorCallbackView()).toBe(false);
+    const release = registerMcpConnectorCallbackView();
+    expect(hasMcpConnectorCallbackView()).toBe(true);
+    release();
+    release();
+    expect(hasMcpConnectorCallbackView()).toBe(false);
+  });
+
+  it("hands a held failure to the next taker only", () => {
+    const failure = { provider: "linear", success: false, errorCode: "claim_wrong_account" };
+    holdMcpConnectorFailure(failure);
+    expect(takeHeldMcpConnectorFailure()).toEqual(failure);
+    expect(takeHeldMcpConnectorFailure()).toBeNull();
+  });
+});
+
+describe("isRepeatOfConnectedClaim", () => {
+  const expired = { provider: "linear", success: false, errorCode: "claim_expired" };
+
+  it("treats an expired claim as a repeat when the provider is already connected", async () => {
+    expect(await isRepeatOfConnectedClaim(expired, async () => [connected])).toBe(true);
+  });
+
+  it("keeps an expired claim as a failure when the provider isn't connected", async () => {
+    expect(await isRepeatOfConnectedClaim(expired, async () => [disconnected])).toBe(false);
+  });
+
+  it("never treats other errors as repeats", async () => {
+    const wrong = { ...expired, errorCode: "claim_wrong_account" };
+    expect(await isRepeatOfConnectedClaim(wrong, async () => [connected])).toBe(false);
+  });
+
+  it("shows nothing for a second click on a link that already connected", async () => {
+    const queryClient = seededClient();
+    const outcome = await applyMcpConnectorCallback(queryClient, expired, async () => [connected]);
+    expect(outcome).toEqual({ kind: "unconfirmed" });
   });
 });

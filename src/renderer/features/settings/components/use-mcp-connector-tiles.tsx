@@ -13,7 +13,11 @@ import {
   useDisconnectMcpConnector,
   useMcpConnectors,
 } from "@renderer/features/integrations/hooks/use-mcp-connector-queries";
-import { applyMcpConnectorCallback } from "@renderer/features/integrations/lib/mcp-connector-callback";
+import {
+  applyMcpConnectorCallback,
+  registerMcpConnectorCallbackView,
+  takeHeldMcpConnectorFailure,
+} from "@renderer/features/integrations/lib/mcp-connector-callback";
 import {
   mcpConnectorLogo,
   mcpConnectorSubtitle,
@@ -22,7 +26,7 @@ import {
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { INTEGRATION_EVENTS } from "@renderer/lib/analytics/events";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
-import type { McpConnectorStatus } from "@shared/types";
+import type { McpConnectorCallbackResult, McpConnectorStatus } from "@shared/types";
 
 type ProviderTile = IntegrationCategoryConfig["providers"][number];
 
@@ -68,7 +72,8 @@ export function useMcpConnectorTiles({
   // counts once the connector list shows it (applyMcpConnectorCallback).
   useEffect(() => {
     let active = true;
-    const unsubscribe = window.collabute.mcpConnectors.onCallback((result) => {
+    const release = registerMcpConnectorCallbackView();
+    const handle = (result: McpConnectorCallbackResult) => {
       void applyMcpConnectorCallback(queryClient, result).then((outcome) => {
         if (!active || outcome.kind === "unconfirmed") return;
         stopAwaiting(result.provider);
@@ -85,10 +90,15 @@ export function useMcpConnectorTiles({
           });
         }
       });
-    });
+    };
+    const unsubscribe = window.collabute.mcpConnectors.onCallback(handle);
+    // A failure that arrived while no connector screen was open.
+    const held = takeHeldMcpConnectorFailure();
+    if (held) handle(held);
     return () => {
       active = false;
       unsubscribe();
+      release();
     };
   }, [onError, queryClient]);
 

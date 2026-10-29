@@ -14,6 +14,7 @@ import { mcpConnectorKeys } from "./use-mcp-connector-queries";
 import { describeMcpConnectorError } from "@renderer/features/integrations/lib/mcp-connector-errors";
 import {
   confirmMcpConnectorConnected,
+  registerMcpConnectorCallbackView,
   isMcpConnectorConnected,
 } from "@renderer/features/integrations/lib/mcp-connector-callback";
 
@@ -108,6 +109,7 @@ function waitForPendingConnection(
     }
 
     if (provider === "linear") {
+      unsubs.push(registerMcpConnectorCallbackView());
       unsubs.push(
         window.collabute.mcpConnectors.onCallback((result) => {
           if (result.provider !== "linear") return;

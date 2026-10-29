@@ -49,6 +49,52 @@ export async function confirmMcpConnectorConnected(
   }
 }
 
+let callbackViews = 0;
+let heldFailure: McpConnectorCallbackResult | null = null;
+
+/**
+ * Screens that show a connector callback's outcome (the Settings cards, a chat
+ * connect wait) register while they're mounted. When none is, the app opens
+ * Settings and hands it the failure, so a cold-start or background claim error
+ * isn't lost.
+ */
+export function registerMcpConnectorCallbackView(): () => void {
+  callbackViews += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    callbackViews -= 1;
+  };
+}
+
+export function hasMcpConnectorCallbackView(): boolean {
+  return callbackViews > 0;
+}
+
+/** Keeps a failure nobody was showing until the Settings cards mount. */
+export function holdMcpConnectorFailure(result: McpConnectorCallbackResult): void {
+  heldFailure = result;
+}
+
+export function takeHeldMcpConnectorFailure(): McpConnectorCallbackResult | null {
+  const result = heldFailure;
+  heldFailure = null;
+  return result;
+}
+
+/**
+ * True when a failure is only a repeat of a link that already worked: the
+ * claim is single-use, so clicking the same link again reports it as expired.
+ */
+export async function isRepeatOfConnectedClaim(
+  result: McpConnectorCallbackResult,
+  listConnectors: ListConnectors = listFromMain
+): Promise<boolean> {
+  if (result.success || result.errorCode !== "claim_expired") return false;
+  return confirmMcpConnectorConnected(result.provider, listConnectors);
+}
+
 export type McpConnectorCallbackOutcome =
   | { kind: "connected" }
   /** Reported success the connector list doesn't show (yet): change nothing. */
@@ -70,6 +116,9 @@ export async function applyMcpConnectorCallback(
 
   if (!result.success) {
     void queryClient.invalidateQueries({ queryKey: mcpConnectorKeys.all });
+    if (await isRepeatOfConnectedClaim(result, listConnectors)) {
+      return { kind: "unconfirmed" };
+    }
     return {
       kind: "failed",
       message: describeMcpConnectorError(

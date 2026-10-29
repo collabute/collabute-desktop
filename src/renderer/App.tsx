@@ -144,6 +144,11 @@ import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 import { openPaywall, PaywallHost } from "@renderer/features/paywall";
 import { FeatureIntroHost } from "@renderer/features/feature-intro";
 import {
+  hasMcpConnectorCallbackView,
+  holdMcpConnectorFailure,
+  isRepeatOfConnectedClaim,
+} from "@renderer/features/integrations/lib/mcp-connector-callback";
+import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
   type OnboardingCompletionResult,
@@ -1659,6 +1664,23 @@ export function App() {
       unsubStop();
     };
   }, [startRecordingIntent, stopRecordingIntent]);
+
+  // A connector sign-in that failed while no connector screen was open (cold
+  // start, or the user left Settings): open Settings › Connectors so the error
+  // is shown there instead of being lost.
+  useEffect(
+    () =>
+      window.collabute.mcpConnectors.onCallback((result) => {
+        if (result.success || hasMcpConnectorCallbackView()) return;
+        void isRepeatOfConnectedClaim(result).then((repeat) => {
+          if (repeat || hasMcpConnectorCallbackView()) return;
+          holdMcpConnectorFailure(result);
+          setSettingsTab("integrations");
+          setActiveView("settings");
+        });
+      }),
+    []
+  );
 
   useEffect(() => {
     const unsubNavigate = window.collabute.tray.onNavigate(

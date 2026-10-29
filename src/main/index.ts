@@ -1566,6 +1566,7 @@ class CollabuteApp {
         baseUrl: () => this.storageService.getResolvedApiUrl(),
         isOffline: () => !this.networkMonitor.isOnline(),
         warnOffline: (label) => console.warn(`[IPC] Offline: ${label}`),
+        isSignedIn: () => this.authService.isAuthenticated(),
       },
       completion
     );

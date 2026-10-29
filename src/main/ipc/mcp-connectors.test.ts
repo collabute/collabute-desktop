@@ -310,6 +310,16 @@ describe("MCP connector IPC handlers", () => {
       });
     });
 
+    it("reports claim_failed when a stored session just couldn't refresh", async () => {
+      const { deps } = setup(() => {
+        throw new Error("Not authenticated");
+      });
+
+      await expect(
+        claimMcpConnector({ ...deps, isSignedIn: () => true }, "linear", CLAIM)
+      ).resolves.toMatchObject({ success: false, errorCode: "claim_failed" });
+    });
+
     it("reports claim_failed for network errors and offline", async () => {
       const networkError = setup(() => {
         throw new Error("socket hang up");
