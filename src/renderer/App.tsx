@@ -46,6 +46,8 @@ import type {
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import type { ActivityTab } from "@renderer/features/activity/lib/activity-tabs";
 import { resolveJobChatSession } from "@renderer/features/jobs/lib/job-deep-link";
+import { resolveAgentMessageAction } from "@shared/agent-message";
+import { resolveAgentMessageRoute } from "@renderer/features/inbox/lib/agent-message-route";
 import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
@@ -2369,6 +2371,81 @@ export function App() {
     setIsCreatingSchedule(false);
   }, []);
 
+  // An agent's inbox message opens its link only when it is an app path we
+  // know, a collabute:// link main accepts, or an https:// page. With no link,
+  // or one we refuse, it opens Activity › Inbox.
+  const handleOpenAgentMessageAction = useCallback(
+    (actionUrl: string | null | undefined) => {
+      const openInbox = () => {
+        void handleViewChange("activity").then(() =>
+          handleActivityTabChange("inbox")
+        );
+      };
+      const action = resolveAgentMessageAction(actionUrl);
+      if (!action) {
+        openInbox();
+        return;
+      }
+      if (action.kind === "external") {
+        void window.collabute.shell.openExternal(action.url);
+        return;
+      }
+      if (action.kind === "deep-link") {
+        void window.collabute.inbox
+          .openDeepLink(action.url)
+          .then((result) => {
+            if (!result?.success) openInbox();
+          })
+          .catch(openInbox);
+        return;
+      }
+      const route = resolveAgentMessageRoute(action.path);
+      if (!route) {
+        openInbox();
+        return;
+      }
+      switch (route.kind) {
+        case "view":
+          void handleViewChange(route.view);
+          return;
+        case "activity":
+          void handleViewChange("activity").then(() =>
+            handleActivityTabChange(route.tab)
+          );
+          return;
+        case "chat":
+          void handleOpenHomeChatSession(route.sessionId);
+          return;
+        case "meeting":
+          selectMeeting(route.meetingId, { activateMeetings: true });
+          return;
+        case "schedule":
+          selectSchedule(route.scheduleId, { activateSchedules: true });
+          return;
+      }
+    },
+    [
+      handleActivityTabChange,
+      handleOpenHomeChatSession,
+      handleViewChange,
+      selectMeeting,
+      selectSchedule,
+    ]
+  );
+
+  // Clicking an agent message's macOS notification lands here for app paths,
+  // and with no path when its link is missing or was refused.
+  useEffect(() => {
+    return window.collabute.notifications.onClicked((data) => {
+      if (
+        data.type === "inbox-notification" &&
+        data.inboxType === "AGENT_MESSAGE"
+      ) {
+        handleOpenAgentMessageAction(data.actionUrl);
+      }
+    });
+  }, [handleOpenAgentMessageAction]);
+
   const handleViewAllMeetings = useCallback(() => {
     setActiveView("meetings");
   }, []);
@@ -2741,6 +2818,12 @@ export function App() {
                         inbox={
                           <InboxView
                             onNotificationAction={(notification) => {
+                              if (notification.type === "AGENT_MESSAGE") {
+                                handleOpenAgentMessageAction(
+                                  notification.actionUrl
+                                );
+                                return;
+                              }
                               const jobChat =
                                 resolveJobChatSession(notification);
                               if (jobChat) {

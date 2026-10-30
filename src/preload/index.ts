@@ -1677,6 +1677,8 @@ const collabuteAPI = {
         eventId?: string;
         meetingUrl?: string;
         meetingId?: string;
+        inboxType?: string;
+        actionUrl?: string | null;
       }) => void
     ): UnsubscribeFn => {
       const handler = (
@@ -1686,6 +1688,8 @@ const collabuteAPI = {
           eventId?: string;
           meetingUrl?: string;
           meetingId?: string;
+          inboxType?: string;
+          actionUrl?: string | null;
         }
       ) => callback(data);
       ipcRenderer.on(IPC_CHANNELS.NOTIFICATION_CLICKED, handler);
@@ -1891,6 +1895,10 @@ const collabuteAPI = {
 
     delete: (notificationId: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.INBOX_DELETE, notificationId),
+
+    /** Opens an agent message's collabute:// link; main checks the route. */
+    openDeepLink: (url: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.INBOX_OPEN_DEEP_LINK, url),
 
     onNewNotification: (
       callback: (notification: InboxNotification) => void

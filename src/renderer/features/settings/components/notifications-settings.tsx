@@ -9,8 +9,10 @@ import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   NOTIFICATION_CATEGORY_OPTIONS,
-  NOTIFICATION_DELIVERY_OPTIONS,
+  getNotificationCategoryOptions,
+  getNotificationDeliveryOptions,
   normalizeNotificationPreferences,
+  toNotificationPreferencesInput,
 } from "@renderer/features/settings/lib/notification-preferences";
 import {
   useNotificationPreferences,
@@ -25,22 +27,12 @@ type NotificationDraft = Record<NotificationCategory, NotificationDeliveryMode>;
 function toDraft(
   preferences = DEFAULT_NOTIFICATION_PREFERENCES
 ): NotificationDraft {
-  const normalized = normalizeNotificationPreferences(preferences);
   return Object.fromEntries(
-    normalized.preferences.map((preference) => [
-      preference.category,
-      preference.deliveryMode,
-    ])
+    [
+      ...DEFAULT_NOTIFICATION_PREFERENCES.preferences,
+      ...normalizeNotificationPreferences(preferences).preferences,
+    ].map((preference) => [preference.category, preference.deliveryMode])
   ) as NotificationDraft;
-}
-
-function toInput(draft: NotificationDraft): UpdateNotificationPreferencesInput {
-  return {
-    preferences: NOTIFICATION_CATEGORY_OPTIONS.map((option) => ({
-      category: option.id,
-      deliveryMode: draft[option.id],
-    })),
-  };
 }
 
 export function NotificationsSettings() {
@@ -48,6 +40,9 @@ export function NotificationsSettings() {
   const updatePreferences = useUpdateNotificationPreferences();
   const [draft, setDraft] = useState<NotificationDraft>(() => toDraft());
   const initializedRef = useRef(false);
+  const categoryOptions = data
+    ? getNotificationCategoryOptions(data)
+    : NOTIFICATION_CATEGORY_OPTIONS;
   const autosave = useSettingsAutosave<UpdateNotificationPreferencesInput>(
     (input) => updatePreferences.mutateAsync(input),
     { fallbackError: t("Failed to save notification preferences") }
@@ -64,10 +59,12 @@ export function NotificationsSettings() {
     category: NotificationCategory,
     deliveryMode: NotificationDeliveryMode
   ) => {
-    if (draft[category] === deliveryMode) return;
+    if (!data || draft[category] === deliveryMode) return;
     const next = { ...draft, [category]: deliveryMode };
     setDraft(next);
-    autosave.saveNow(toInput(next));
+    // Send only what the server listed: an older gateway rejects the whole
+    // save if it sees a category it doesn't know.
+    autosave.saveNow(toNotificationPreferencesInput(data, next));
   };
 
   return (
@@ -88,18 +85,18 @@ export function NotificationsSettings() {
           "Right away, gathered into a digest, or not at all. Applies to your inbox and digests."
         )}
       >
-        {NOTIFICATION_CATEGORY_OPTIONS.map((category) => (
+        {categoryOptions.map((category) => (
           <SettingsRow
             key={category.id}
             title={category.label}
             description={category.description}
             control={
               <SettingsChoice
-                options={NOTIFICATION_DELIVERY_OPTIONS}
+                options={getNotificationDeliveryOptions(category.id)}
                 value={draft[category.id]}
                 onChange={(mode) => setDeliveryMode(category.id, mode)}
                 ariaLabel={`${category.label} delivery`}
-                disabled={isLoading}
+                disabled={isLoading || !data}
               />
             }
           />

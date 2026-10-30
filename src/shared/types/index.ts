@@ -174,6 +174,7 @@ export const NOTIFICATION_CATEGORIES = [
   "TICKET_UPDATE",
   "BLOCKER_ALERT",
   "INTEGRATIONS",
+  "AGENT_MESSAGES",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -1822,6 +1823,7 @@ export const IPC_CHANNELS = {
   INBOX_UNREAD_COUNT: "inbox:unread-count",
   INBOX_DELETE: "inbox:delete",
   INBOX_ON_NEW: "inbox:on-new",
+  INBOX_OPEN_DEEP_LINK: "inbox:open-deep-link",
 
   // Schedules / Automations
   SCHEDULES_LIST: "schedules:list",
@@ -2125,6 +2127,7 @@ export interface NotificationClickData {
   eventId?: string;
   notificationId?: string;
   actionUrl?: string | null;
+  inboxType?: InboxNotificationType;
 }
 
 export interface MeetingDetectedPromptPayload {
@@ -2635,13 +2638,16 @@ export type InboxNotificationType =
   | "TRANSCRIPT_READY"
   | "SYNC_COMPLETED"
   | "VERCEL_DEPLOY_FAILED"
-  | "VERCEL_RUNTIME_ERROR_SPIKE";
+  | "VERCEL_RUNTIME_ERROR_SPIKE"
+  /** Sent by an agent; metadata is parsed by `@shared/agent-message`. */
+  | "AGENT_MESSAGE";
 
 export type NotificationSourceType =
   | "MEETING"
   | "SUGGESTION"
   | "EXTERNAL_TASK"
-  | "SYSTEM";
+  | "SYSTEM"
+  | "AGENT";
 
 export interface InboxNotification {
   id: string;

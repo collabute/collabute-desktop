@@ -6,6 +6,7 @@ import {
   type NotificationDeliveryMode,
   type NotificationPreference,
   type NotificationPreferencesResponse,
+  type UpdateNotificationPreferencesInput,
 } from "@shared/types";
 
 export const NOTIFICATION_CATEGORY_OPTIONS: Array<{
@@ -35,6 +36,11 @@ export const NOTIFICATION_CATEGORY_OPTIONS: Array<{
       "Connections and disconnections for Slack, Teams, Google, Microsoft, and Notion."
     ),
   },
+  {
+    id: "AGENT_MESSAGES",
+    label: t("Messages from agents"),
+    description: t("Notes Flow and your coding agents send you."),
+  },
 ];
 
 export const NOTIFICATION_DELIVERY_OPTIONS: Array<{
@@ -59,6 +65,32 @@ export const NOTIFICATION_DELIVERY_OPTIONS: Array<{
   },
 ];
 
+/**
+ * The gateway sends messages from agents right away even when their category
+ * is Batched, because a digest would drop the sender and the link. So that row
+ * offers only Immediate and Off.
+ */
+const IMMEDIATE_ONLY_CATEGORIES = new Set<NotificationCategory>([
+  "AGENT_MESSAGES",
+]);
+
+/** The delivery choices a category's row offers. */
+export function getNotificationDeliveryOptions(category: NotificationCategory) {
+  return IMMEDIATE_ONLY_CATEGORIES.has(category)
+    ? NOTIFICATION_DELIVERY_OPTIONS.filter((option) => option.id !== "BATCHED")
+    : NOTIFICATION_DELIVERY_OPTIONS;
+}
+
+/** Shows and saves Batched as Immediate for categories that can't batch. */
+export function toEffectiveDeliveryMode(
+  category: NotificationCategory,
+  deliveryMode: NotificationDeliveryMode
+): NotificationDeliveryMode {
+  return deliveryMode === "BATCHED" && IMMEDIATE_ONLY_CATEGORIES.has(category)
+    ? "IMMEDIATE"
+    : deliveryMode;
+}
+
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferencesResponse =
   {
     preferences: NOTIFICATION_CATEGORY_OPTIONS.map((option) => ({
@@ -68,6 +100,11 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferencesResponse =
     })),
   };
 
+/**
+ * Keeps only the categories the gateway returned, in display order. An older
+ * gateway doesn't know newer categories (such as AGENT_MESSAGES) and rejects a
+ * save that includes them, so the settings screen shows and sends only these.
+ */
 export function normalizeNotificationPreferences(
   response: Partial<NotificationPreferencesResponse> | null | undefined
 ): NotificationPreferencesResponse {
@@ -79,7 +116,10 @@ export function normalizeNotificationPreferences(
     ) {
       incoming.set(preference.category, {
         category: preference.category,
-        deliveryMode: preference.deliveryMode,
+        deliveryMode: toEffectiveDeliveryMode(
+          preference.category,
+          preference.deliveryMode
+        ),
         updatedAt:
           typeof preference.updatedAt === "string"
             ? preference.updatedAt
@@ -89,14 +129,38 @@ export function normalizeNotificationPreferences(
   }
 
   return {
-    preferences: NOTIFICATION_CATEGORIES.map(
-      (category) =>
-        incoming.get(category) ?? {
-          category,
-          deliveryMode: "IMMEDIATE",
-          updatedAt: null,
-        }
-    ),
+    preferences: NOTIFICATION_CATEGORIES.flatMap((category) => {
+      const preference = incoming.get(category);
+      return preference ? [preference] : [];
+    }),
+  };
+}
+
+/** The category rows the server knows about, in display order. */
+export function getNotificationCategoryOptions(
+  response: NotificationPreferencesResponse
+) {
+  const supported = new Set(
+    response.preferences.map((preference) => preference.category)
+  );
+  return NOTIFICATION_CATEGORY_OPTIONS.filter((option) =>
+    supported.has(option.id)
+  );
+}
+
+/** A save body holding only the categories the server returned. */
+export function toNotificationPreferencesInput(
+  response: NotificationPreferencesResponse,
+  deliveryModes: Partial<Record<NotificationCategory, NotificationDeliveryMode>>
+): UpdateNotificationPreferencesInput {
+  return {
+    preferences: getNotificationCategoryOptions(response).map((option) => ({
+      category: option.id,
+      deliveryMode: toEffectiveDeliveryMode(
+        option.id,
+        deliveryModes[option.id] ?? "IMMEDIATE"
+      ),
+    })),
   };
 }
 

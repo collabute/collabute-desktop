@@ -7,6 +7,7 @@ import {
   CheckmarkCircle01Icon,
   File01Icon,
   NineCircleIcon,
+  RoboticIcon,
   RotateClockwiseIcon,
   TramIcon,
   Video02Icon,
@@ -34,6 +35,11 @@ import { NOTIFICATION_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import type { InboxNotification, InboxNotificationType } from "@shared/types";
 import { isScheduleNotification } from "@renderer/features/schedules/lib/schedule-deep-link";
+import {
+  isAgentMessage,
+  isHighPriorityAgentMessage,
+} from "@shared/agent-message";
+import { AgentSenderLabel } from "./agent-sender-label";
 
 /* ─────────────────────────────────────────────────────────
  * INBOX LAYOUT – centered column aligned with Home/Meetings
@@ -63,7 +69,12 @@ function getNotificationIcon(
   notification?: InboxNotification
 ) {
   const size = LAYOUT.iconSizeRow;
-  if (notification && isScheduleNotification(notification)) {
+  // An agent message may link to /schedules/…; it still gets the agent icon.
+  if (
+    type !== "AGENT_MESSAGE" &&
+    notification &&
+    isScheduleNotification(notification)
+  ) {
     const kind =
       notification.metadata &&
       typeof notification.metadata === "object" &&
@@ -131,6 +142,19 @@ function getNotificationIcon(
           size={size}
           weight="fill"
           className="text-[var(--tone-peach)]"
+        />
+      );
+    case "AGENT_MESSAGE":
+      return (
+        <HugeiconsIcon
+          icon={RoboticIcon}
+          size={size}
+          weight="fill"
+          className={
+            notification && isHighPriorityAgentMessage(notification)
+              ? "text-[var(--tone-peach)]"
+              : "text-[var(--tone-lilac)]"
+          }
         />
       );
     default:
@@ -204,6 +228,8 @@ function NotificationRow({
   const analyticsEvent = mapInboxNotificationToEvent(notification);
   const analyticsProperties =
     getNotificationAnalyticsProperties(analyticsEvent);
+  const fromAgent = isAgentMessage(notification);
+  const highPriority = isHighPriorityAgentMessage(notification);
 
   const handleActivate = (interaction: "mouse" | "keyboard") => {
     trackEvent(NOTIFICATION_EVENTS.CLICKED, analyticsProperties);
@@ -286,14 +312,36 @@ function NotificationRow({
         >
           {notification.title}
         </p>
-        <p className="text-micro text-muted-foreground mt-0.5 line-clamp-1">
-          {notification.description && (
-            <span>
-              <bdi>{notification.description}</bdi> ·{" "}
-            </span>
-          )}
-          <span>{formatNotificationTime(notification.createdAt)}</span>
-        </p>
+        {fromAgent ? (
+          <>
+            {notification.description && (
+              <p
+                dir="auto"
+                className="text-micro text-muted-foreground mt-0.5 line-clamp-3 whitespace-pre-line break-words"
+              >
+                {notification.description}
+              </p>
+            )}
+            <p className="text-micro text-muted-foreground mt-0.5 truncate">
+              {highPriority && (
+                <span className="font-medium text-[var(--tone-peach)]">
+                  {t("High priority")} ·{" "}
+                </span>
+              )}
+              <AgentSenderLabel notification={notification} />{" "}
+              · <span>{formatNotificationTime(notification.createdAt)}</span>
+            </p>
+          </>
+        ) : (
+          <p className="text-micro text-muted-foreground mt-0.5 line-clamp-1">
+            {notification.description && (
+              <span>
+                <bdi>{notification.description}</bdi> ·{" "}
+              </span>
+            )}
+            <span>{formatNotificationTime(notification.createdAt)}</span>
+          </p>
+        )}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
         {!notification.read && (
