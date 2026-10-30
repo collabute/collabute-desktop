@@ -9,8 +9,8 @@ import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   NOTIFICATION_CATEGORY_OPTIONS,
-  NOTIFICATION_DELIVERY_OPTIONS,
   getNotificationCategoryOptions,
+  getNotificationDeliveryOptions,
   normalizeNotificationPreferences,
   toNotificationPreferencesInput,
 } from "@renderer/features/settings/lib/notification-preferences";
@@ -92,7 +92,7 @@ export function NotificationsSettings() {
             description={category.description}
             control={
               <SettingsChoice
-                options={NOTIFICATION_DELIVERY_OPTIONS}
+                options={getNotificationDeliveryOptions(category.id)}
                 value={draft[category.id]}
                 onChange={(mode) => setDeliveryMode(category.id, mode)}
                 ariaLabel={`${category.label} delivery`}

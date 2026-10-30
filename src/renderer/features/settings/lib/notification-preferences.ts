@@ -65,6 +65,32 @@ export const NOTIFICATION_DELIVERY_OPTIONS: Array<{
   },
 ];
 
+/**
+ * The gateway sends messages from agents right away even when their category
+ * is Batched, because a digest would drop the sender and the link. So that row
+ * offers only Immediate and Off.
+ */
+const IMMEDIATE_ONLY_CATEGORIES = new Set<NotificationCategory>([
+  "AGENT_MESSAGES",
+]);
+
+/** The delivery choices a category's row offers. */
+export function getNotificationDeliveryOptions(category: NotificationCategory) {
+  return IMMEDIATE_ONLY_CATEGORIES.has(category)
+    ? NOTIFICATION_DELIVERY_OPTIONS.filter((option) => option.id !== "BATCHED")
+    : NOTIFICATION_DELIVERY_OPTIONS;
+}
+
+/** Shows and saves Batched as Immediate for categories that can't batch. */
+export function toEffectiveDeliveryMode(
+  category: NotificationCategory,
+  deliveryMode: NotificationDeliveryMode
+): NotificationDeliveryMode {
+  return deliveryMode === "BATCHED" && IMMEDIATE_ONLY_CATEGORIES.has(category)
+    ? "IMMEDIATE"
+    : deliveryMode;
+}
+
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferencesResponse =
   {
     preferences: NOTIFICATION_CATEGORY_OPTIONS.map((option) => ({
@@ -90,7 +116,10 @@ export function normalizeNotificationPreferences(
     ) {
       incoming.set(preference.category, {
         category: preference.category,
-        deliveryMode: preference.deliveryMode,
+        deliveryMode: toEffectiveDeliveryMode(
+          preference.category,
+          preference.deliveryMode
+        ),
         updatedAt:
           typeof preference.updatedAt === "string"
             ? preference.updatedAt
@@ -127,7 +156,10 @@ export function toNotificationPreferencesInput(
   return {
     preferences: getNotificationCategoryOptions(response).map((option) => ({
       category: option.id,
-      deliveryMode: deliveryModes[option.id] ?? "IMMEDIATE",
+      deliveryMode: toEffectiveDeliveryMode(
+        option.id,
+        deliveryModes[option.id] ?? "IMMEDIATE"
+      ),
     })),
   };
 }
