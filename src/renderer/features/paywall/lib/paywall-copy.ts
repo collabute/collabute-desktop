@@ -110,15 +110,6 @@ export function getPaywallHeadline(
           : t("Your notes are safe. Upgrade to keep going without limits."),
       };
     }
-    case "DICTATION_QUOTA_EXCEEDED":
-      return {
-        eyebrow: t("2,000 of 2,000 words this month"),
-        title: t("You've used this month's dictation."),
-        turn: t("Keep talking."),
-        description: t(
-          "Free includes 2,000 dictation words a month. Pro and Business include unlimited dictation."
-        ),
-      };
     case "TEAM_SIZE_REQUIRES_SUBSCRIPTION": {
       const size = context.entitlement?.billingTeamSize ?? 0;
       return {
@@ -176,7 +167,7 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
     features: [
       t("30 meetings a month"),
       t("100 AI actions a month"),
-      t("2,000 dictation words a month"),
+      t("Unlimited dictation"),
       "Google Calendar & Notion",
     ],
   },

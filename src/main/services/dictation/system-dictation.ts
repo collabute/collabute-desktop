@@ -125,8 +125,7 @@ interface SystemDictationOptions {
   loadDictionary: () => DictationReplacement[];
   saveDictionary: (entries: DictationReplacement[]) => void;
   readAllowance: () => Promise<DictationAllowance | null>;
-  recordTranscript: (transcript: string) => Promise<DictationAllowance | null>;
-  requestPaywall: (reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE") => void;
+  requestPaywall: (reason: "PAST_DUE") => void;
   routeTranscript: (transcript: string) => Promise<DictationRouteAction>;
   /** Enables the voice agent (double-tap ⌘). */
   voiceAgent?: VoiceAgentAuth;
@@ -373,11 +372,6 @@ export class SystemDictationController {
           this.dictionary
         );
         this.remember(transcript);
-        if (transcript.trim()) {
-          void this.options.recordTranscript(transcript).then((allowance) => {
-            if (allowance) this.allowance = allowance;
-          });
-        }
         const action = transcript.trim()
           ? await this.options
               .routeTranscript(transcript)
@@ -500,13 +494,6 @@ export class SystemDictationController {
       async () => {
         await shell.openExternal(KEYBOARD_SETTINGS_URL);
         return { success: true };
-      }
-    );
-
-    ipcHandlerRegistry.registerHandler(
-      IPC_CHANNELS.DICTATION_GET_ALLOWANCE,
-      () => {
-        return this.options.readAllowance();
       }
     );
 
@@ -658,12 +645,11 @@ export class SystemDictationController {
       return;
     }
 
-    // A known "used up" answer stops here; otherwise listen straight away
-    // and check the allowance alongside, so the first words aren't lost to
-    // a network round trip.
-    const known = this.allowance;
-    if (known && !known.allowed) {
-      this.blockDictation(known);
+    // A known "billing past due" answer stops here; otherwise listen straight
+    // away and check the allowance alongside, so the first words aren't lost
+    // to a network round trip.
+    if (this.allowance?.reason === "PAST_DUE") {
+      this.blockDictation();
       void this.refreshAllowance();
       return;
     }
@@ -690,12 +676,12 @@ export class SystemDictationController {
 
     const session = ++this.dictationSession;
     void this.refreshAllowance().then((allowance) => {
-      if (!allowance || allowance.allowed) return;
+      if (allowance?.reason !== "PAST_DUE") return;
       if (this.dictationSession !== session || this.mode !== "dictate") return;
       if (this.session !== "open") return;
       this.session = "idle";
       this.publish({ type: "cancel" });
-      this.blockDictation(allowance);
+      this.blockDictation();
     });
   }
 
@@ -705,14 +691,9 @@ export class SystemDictationController {
     return allowance;
   }
 
-  private blockDictation(allowance: DictationAllowance): void {
-    const reason = allowance.reason ?? "DICTATION_QUOTA_EXCEEDED";
-    this.options.requestPaywall(reason);
-    this.showNotice(
-      reason === "PAST_DUE"
-        ? tMain("Dictation is paused until billing is updated.")
-        : tMain("2,000 words used this month.")
-    );
+  private blockDictation(): void {
+    this.options.requestPaywall("PAST_DUE");
+    this.showNotice(tMain("Dictation is paused until billing is updated."));
   }
 
   private setShortcut(value: unknown): {
