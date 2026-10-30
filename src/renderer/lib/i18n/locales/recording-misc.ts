@@ -785,20 +785,6 @@ export default defineTranslations({
     fa: "یادداشت‌هایتان امن است. برای ادامه بدون محدودیت ارتقا دهید.",
     ar: "ملاحظاتك بأمان. قم بالترقية للمتابعة بلا حدود.",
   },
-  "2,000 of 2,000 words this month": {
-    fa: "۲٬۰۰۰ از ۲٬۰۰۰ کلمه این ماه",
-    ar: "2,000 من 2,000 كلمة هذا الشهر",
-  },
-  "You've used this month's dictation.": {
-    fa: "سهمیه دیکته این ماه را مصرف کرده‌اید.",
-    ar: "لقد استهلكت إملاء هذا الشهر.",
-  },
-  "Keep talking.": { fa: "به حرف زدن ادامه دهید.", ar: "واصل الحديث." },
-  "Free includes 2,000 dictation words a month. Pro and Business include unlimited dictation.":
-    {
-      fa: "طرح رایگان ماهانه ۲٬۰۰۰ کلمه دیکته دارد. Pro و Business دیکته نامحدود دارند.",
-      ar: "تتضمن الخطة المجانية 2,000 كلمة إملاء شهريًا. تتضمن Pro وBusiness إملاءً غير محدود.",
-    },
   "{count} people on your team": {
     fa: "{count} نفر در تیم شما",
     ar: "{count} أشخاص في فريقك",
@@ -844,9 +830,9 @@ export default defineTranslations({
     fa: "۱۰۰ اقدام هوش مصنوعی در ماه",
     ar: "100 إجراء ذكاء اصطناعي شهريًا",
   },
-  "2,000 dictation words a month": {
-    fa: "۲٬۰۰۰ کلمه دیکته در ماه",
-    ar: "2,000 كلمة إملاء شهريًا",
+  "Unlimited dictation": {
+    fa: "دیکته نامحدود",
+    ar: "إملاء بلا حدود",
   },
   "Everything in Free, plus": {
     fa: "همه امکانات رایگان، به‌علاوه",

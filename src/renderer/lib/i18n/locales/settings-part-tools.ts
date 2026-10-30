@@ -406,11 +406,6 @@ export default defineTranslations({
     ar: "اضغط لبدء الكلام. اضغط مرة أخرى للإنهاء.",
   },
   Shortcut: { fa: "میان‌بر", ar: "الاختصار" },
-  "Speak into whatever field your cursor is in. {used} of {limit} words used this month.":
-    {
-      fa: "در هر کادری که مکان‌نما هست صحبت کنید. این ماه {used} از {limit} کلمه استفاده شده.",
-      ar: "تحدّث في أي حقل يوجد فيه المؤشر. استُخدمت {used} من {limit} كلمة هذا الشهر.",
-    },
   "Speak into whatever field your cursor is in.": {
     fa: "در هر کادری که مکان‌نما هست صحبت کنید.",
     ar: "تحدّث في أي حقل يوجد فيه المؤشر.",

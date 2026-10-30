@@ -1580,7 +1580,6 @@ export const IPC_CHANNELS = {
   DICTATION_END_CAPTURE: "dictation:end-capture",
   DICTATION_GET_HISTORY: "dictation:get-history",
   DICTATION_HISTORY_CHANGED: "dictation:history-changed",
-  DICTATION_GET_ALLOWANCE: "dictation:get-allowance",
   DICTATION_GET_FN_USAGE: "dictation:get-fn-usage",
   DICTATION_HUD: "dictation:hud",
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
@@ -1606,7 +1605,6 @@ export const IPC_CHANNELS = {
   LOCAL_AGENTS_FIND_PROJECTS: "local-agents:find-projects",
   LOCAL_AGENTS_CHANGED: "local-agents:changed",
   DICTATION_OPEN_KEYBOARD_SETTINGS: "dictation:open-keyboard-settings",
-  DICTATION_ALLOWANCE: "dictation:allowance",
   DICTATION_PAYWALL: "dictation:paywall",
 
   // Audio

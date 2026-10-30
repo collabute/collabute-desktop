@@ -42,7 +42,6 @@ const GATE_CODES: Record<string, Omit<SubscriptionGate, "reason"> & { reason?: s
   },
   TEAM_SIZE_REQUIRES_SUBSCRIPTION: { requiredTier: "teams", variant: "upgrade" },
   FREE_QUOTA_EXCEEDED: { requiredTier: "teams", variant: "upgrade" },
-  DICTATION_QUOTA_EXCEEDED: { requiredTier: "teams", variant: "upgrade" },
   PAST_DUE: { requiredTier: "teams", variant: "past_due" },
 };
 

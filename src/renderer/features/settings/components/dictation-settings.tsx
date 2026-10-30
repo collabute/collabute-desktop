@@ -7,7 +7,6 @@ import {
   parseDictationHistory,
   type DictationHistoryEntry,
 } from "@shared/dictation-history";
-import type { DictationAllowance } from "@shared/dictation-allowance";
 import type { FnKeyUsage } from "@shared/dictation-fn-key";
 import {
   DEFAULT_DICTATION_SHORTCUT,
@@ -62,7 +61,6 @@ export function DictationSettings() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
-  const [allowance, setAllowance] = useState<DictationAllowance | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [fnUsage, setFnUsage] = useState<FnKeyUsage>("nothing");
   const copiedTimer = useRef<number | null>(null);
@@ -79,18 +77,9 @@ export function DictationSettings() {
     const unsubscribe = window.collabute.dictation.onHistory((entries) => {
       if (active) setHistory(entries);
     });
-    void window.collabute.dictation.getAllowance().then((stored) => {
-      if (active) setAllowance(stored);
-    });
-    const unsubscribeAllowance = window.collabute.dictation.onAllowance(
-      (next) => {
-        if (active) setAllowance(next);
-      }
-    );
     return () => {
       active = false;
       unsubscribe();
-      unsubscribeAllowance();
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
     };
@@ -213,14 +202,7 @@ export function DictationSettings() {
     <div className="space-y-10">
       <SettingsSection
         label={t("Shortcut")}
-        description={
-          allowance?.limited && allowance.limit != null
-            ? t(
-                "Speak into whatever field your cursor is in. {used} of {limit} words used this month.",
-                { used: allowance.used, limit: allowance.limit }
-              )
-            : t("Speak into whatever field your cursor is in.")
-        }
+        description={t("Speak into whatever field your cursor is in.")}
       >
         <SettingsRow
           title={t("Start and finish")}

@@ -6,28 +6,24 @@ import {
 
 const QUOTA_TIMEOUT_MS = 4_000;
 
-function quotaUrl(apiUrl: string, path: string): string {
-  return `${apiUrl.replace(/\/$/, "")}/api/ai/dictation-quota${path}`;
+function quotaUrl(apiUrl: string): string {
+  return `${apiUrl.replace(/\/$/, "")}/api/ai/dictation-quota`;
 }
 
-async function requestAllowance(
-  apiUrl: string,
-  accessToken: string,
-  path: string,
-  body?: { transcript: string }
-): Promise<DictationAllowance | null> {
+export async function readDictationAllowance(input: {
+  apiUrl: string;
+  accessToken: string;
+}): Promise<DictationAllowance | null> {
+  const { apiUrl, accessToken } = input;
   if (!accessToken.trim()) return null;
 
   try {
     // Chromium's stack reuses the connection; Node's fetch reconnected each time.
-    const response = await net.fetch(quotaUrl(apiUrl, path), {
-      method: body ? "POST" : "GET",
+    const response = await net.fetch(quotaUrl(apiUrl), {
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${accessToken}`,
-        ...(body ? { "Content-Type": "application/json" } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(QUOTA_TIMEOUT_MS),
     });
     if (response.status === 404) return null;
@@ -38,19 +34,3 @@ async function requestAllowance(
   }
 }
 
-export function readDictationAllowance(input: {
-  apiUrl: string;
-  accessToken: string;
-}): Promise<DictationAllowance | null> {
-  return requestAllowance(input.apiUrl, input.accessToken, "");
-}
-
-export function recordDictationTranscript(input: {
-  apiUrl: string;
-  accessToken: string;
-  transcript: string;
-}): Promise<DictationAllowance | null> {
-  return requestAllowance(input.apiUrl, input.accessToken, "/record", {
-    transcript: input.transcript,
-  });
-}
