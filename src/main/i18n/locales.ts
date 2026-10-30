@@ -164,10 +164,6 @@ const main = defineTranslations({
     fa: "دیکته تا به‌روزرسانی صورت‌حساب متوقف است.",
     ar: "الإملاء متوقف حتى يتم تحديث الفوترة.",
   },
-  "2,000 words used this month.": {
-    fa: "۲٬۰۰۰ کلمه این ماه استفاده شد.",
-    ar: "استُخدمت 2,000 كلمة هذا الشهر.",
-  },
   "Dictation stopped": { fa: "دیکته متوقف شد", ar: "توقف الإملاء" },
   "The microphone is in use for a meeting recording.": {
     fa: "میکروفون برای ضبط جلسه در حال استفاده است.",

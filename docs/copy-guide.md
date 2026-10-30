@@ -95,4 +95,4 @@ Rules behind the table:
 ## Where the app and website differ on purpose
 
 - The website's zero-retention switch says "Sorry, we don't do that here!". The app drops the exclamation mark ("Sorry, we don’t do that here.") to keep the no-exclamation rule.
-- The website calls dictation **Flow**; the app calls it **dictation**. Pricing in the app says "2,000 dictation words a month" for the website's "Flow with 2,000 words a month".
+- The website calls dictation **Flow**; the app calls it **dictation**. Pricing in the app says "Unlimited dictation" on every plan, matching the website's unlimited Flow.

@@ -3,7 +3,7 @@ export interface DictationAllowance {
   limited: boolean;
   used: number;
   limit: number | null;
-  reason?: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE";
+  reason?: "PAST_DUE";
 }
 
 export function parseDictationAllowance(value: unknown): DictationAllowance | null {
@@ -20,10 +20,7 @@ export function parseDictationAllowance(value: unknown): DictationAllowance | nu
   if (record.limit !== null && (typeof record.limit !== "number" || !Number.isFinite(record.limit))) {
     return null;
   }
-  const reason =
-    record.reason === "DICTATION_QUOTA_EXCEEDED" || record.reason === "PAST_DUE"
-      ? record.reason
-      : undefined;
+  const reason = record.reason === "PAST_DUE" ? record.reason : undefined;
   return {
     allowed: record.allowed,
     limited: record.limited,

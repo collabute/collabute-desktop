@@ -11,7 +11,6 @@ import type {
 import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
 import type { FlowChromeConnectResult, FlowChromeStatus } from "../shared/flow-chrome";
 import { parseDictationHistory } from "../shared/dictation-history";
-import { parseDictationAllowance } from "../shared/dictation-allowance";
 import type { FnKeyUsage } from "../shared/dictation-fn-key";
 import type { DictationHudUpdate } from "../shared/types/notch";
 import { IPC_CHANNELS } from "../shared/types";
@@ -39,7 +38,6 @@ import type {
   DictationOverlayCommand,
   DictationShortcut,
   DictationHistoryEntry,
-  DictationAllowance,
   MeetingModeChangedEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
@@ -542,23 +540,6 @@ const collabuteAPI = {
 
     openKeyboardSettings: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS),
-
-    getAllowance: (): Promise<DictationAllowance | null> =>
-      ipcRenderer
-        .invoke(IPC_CHANNELS.DICTATION_GET_ALLOWANCE)
-        .then((allowance: unknown) => parseDictationAllowance(allowance)),
-
-    onAllowance: (
-      callback: (allowance: DictationAllowance) => void
-    ): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, allowance: unknown) => {
-        const parsed = parseDictationAllowance(allowance);
-        if (parsed) callback(parsed);
-      };
-      ipcRenderer.on(IPC_CHANNELS.DICTATION_ALLOWANCE, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_ALLOWANCE, handler);
-    },
 
     onPaywall: (callback: (reason: string) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, reason: unknown) => {
