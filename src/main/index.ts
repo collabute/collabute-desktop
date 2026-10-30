@@ -48,7 +48,6 @@ import {
 import { parseDictationHistory } from "../shared/dictation-history";
 import {
   readDictationAllowance,
-  recordDictationTranscript,
 } from "./services/dictation/dictation-quota-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { DictationStore } from "./services/dictation/dictation-store";
@@ -428,8 +427,6 @@ class CollabuteApp {
       loadDictionary: () => dictationStore.loadDictionary(),
       saveDictionary: (entries) => dictationStore.saveDictionary(entries),
       readAllowance: () => this.fetchDictationAllowance(),
-      recordTranscript: (transcript) =>
-        this.recordDictationTranscript(transcript),
       requestPaywall: (reason) => this.openDictationPaywall(reason),
       routeTranscript: (transcript) =>
         routeFinishedDictation({
@@ -2552,23 +2549,7 @@ class CollabuteApp {
     return readDictationAllowance(this.dictationAuth());
   }
 
-  private async recordDictationTranscript(transcript: string) {
-    const allowance = await recordDictationTranscript({
-      ...this.dictationAuth(),
-      transcript,
-    });
-    if (!allowance || !this.mainWindow || this.mainWindow.isDestroyed())
-      return allowance;
-    this.mainWindow.webContents.send(
-      IPC_CHANNELS.DICTATION_ALLOWANCE,
-      allowance
-    );
-    return allowance;
-  }
-
-  private openDictationPaywall(
-    reason: "DICTATION_QUOTA_EXCEEDED" | "PAST_DUE"
-  ): void {
+  private openDictationPaywall(reason: "PAST_DUE"): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     if (!this.mainWindow.isVisible()) this.mainWindow.show();
     this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_PAYWALL, reason);

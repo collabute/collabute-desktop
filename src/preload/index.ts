@@ -23,7 +23,6 @@ import {
   parseDictationDictionary,
   type DictationReplacement,
 } from "../shared/dictation-dictionary";
-import { parseDictationAllowance } from "../shared/dictation-allowance";
 import type { SystemDictationKey } from "../shared/system-dictation-key";
 import type {
   DictationHudUpdate,
@@ -60,7 +59,6 @@ import type {
   DictationOverlayCommand,
   DictationShortcut,
   DictationHistoryEntry,
-  DictationAllowance,
   MeetingModeChangedEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
@@ -569,23 +567,6 @@ const collabuteAPI = {
 
     openKeyboardSettings: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS),
-
-    getAllowance: (): Promise<DictationAllowance | null> =>
-      ipcRenderer
-        .invoke(IPC_CHANNELS.DICTATION_GET_ALLOWANCE)
-        .then((allowance: unknown) => parseDictationAllowance(allowance)),
-
-    onAllowance: (
-      callback: (allowance: DictationAllowance) => void
-    ): UnsubscribeFn => {
-      const handler = (_: Electron.IpcRendererEvent, allowance: unknown) => {
-        const parsed = parseDictationAllowance(allowance);
-        if (parsed) callback(parsed);
-      };
-      ipcRenderer.on(IPC_CHANNELS.DICTATION_ALLOWANCE, handler);
-      return () =>
-        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_ALLOWANCE, handler);
-    },
 
     onPaywall: (callback: (reason: string) => void): UnsubscribeFn => {
       const handler = (_: Electron.IpcRendererEvent, reason: unknown) => {

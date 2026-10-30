@@ -189,7 +189,6 @@ import type {
   DictationOverlayCommand,
   DictationShortcut,
   DictationHistoryEntry,
-  DictationAllowance,
   NativeNotificationEvent,
   BehaviorAdaptationProfile,
   AiBehaviorPreferences,
@@ -349,12 +348,8 @@ export interface CollabuteAPI {
     setDictionary: (
       entries: DictationReplacement[]
     ) => Promise<{ success: boolean; entries: DictationReplacement[] }>;
-    getAllowance: () => Promise<DictationAllowance | null>;
     getSystemDictationKey: () => Promise<SystemDictationKey>;
     openKeyboardSettings: () => Promise<{ success: boolean }>;
-    onAllowance: (
-      callback: (allowance: DictationAllowance) => void
-    ) => UnsubscribeFn;
     onPaywall: (callback: (reason: string) => void) => UnsubscribeFn;
     onCommand: (
       callback: (command: DictationOverlayCommand) => void

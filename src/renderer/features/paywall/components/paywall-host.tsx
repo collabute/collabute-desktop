@@ -18,19 +18,11 @@ export function PaywallHost() {
 
   useEffect(() => {
     return window.collabute.dictation.onPaywall((reason) => {
-      if (reason === "PAST_DUE") {
-        openPaywall({
-          reason: "PAST_DUE",
-          requiredTier: "teams",
-          variant: "past_due",
-          source: "dictation",
-        });
-        return;
-      }
+      if (reason !== "PAST_DUE") return;
       openPaywall({
-        reason: "DICTATION_QUOTA_EXCEEDED",
+        reason: "PAST_DUE",
         requiredTier: "teams",
-        variant: "upgrade",
+        variant: "past_due",
         source: "dictation",
       });
     });
