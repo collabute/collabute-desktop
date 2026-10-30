@@ -232,6 +232,7 @@ export default defineTranslations({
   Older: { fa: "قدیمی‌تر", ar: "أقدم" },
   "Mark as read": { fa: "علامت‌گذاری به‌عنوان خوانده‌شده", ar: "تحديد كمقروء" },
   "Delete notification": { fa: "حذف اعلان", ar: "حذف الإشعار" },
+  "From {agent}": { fa: "از {agent}", ar: "من {agent}" },
   Unread: { fa: "خوانده‌نشده", ar: "غير مقروءة" },
   "Filter notifications": { fa: "فیلتر اعلان‌ها", ar: "تصفية الإشعارات" },
   "Mark all as read": {

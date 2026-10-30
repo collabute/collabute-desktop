@@ -146,6 +146,10 @@ import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
 import {
+  resolveAgentMessageAction,
+  toAgentSafeDeepLink,
+} from "../shared/agent-message";
+import {
   DEFAULT_APP_LANGUAGE,
   normalizeAppLanguage,
 } from "../shared/i18n/languages";
@@ -478,6 +482,12 @@ class CollabuteApp {
       },
     });
     ipcMain.handle(IPC_CHANNELS.AGENT_JOBS_LIST, () => this.agentJobs.list());
+    // A collabute:// link in an agent's inbox message.
+    ipcMain.handle(IPC_CHANNELS.INBOX_OPEN_DEEP_LINK, (_event, url: unknown) =>
+      typeof url === "string"
+        ? { success: this.openAgentDeepLink(url) }
+        : { success: false }
+    );
     ipcMain.handle(
       IPC_CHANNELS.AGENT_JOBS_ACT,
       async (_event, action: unknown, jobId: unknown) => {
@@ -643,6 +653,16 @@ class CollabuteApp {
           title: data.title,
           meetingUrl: data.meetingUrl,
         });
+      }
+
+      // An agent's message opens its link: app paths through the renderer,
+      // collabute:// through the deep-link handler, https in the browser.
+      if (
+        data.type === "inbox-notification" &&
+        data.inboxType === "AGENT_MESSAGE"
+      ) {
+        this.openAgentMessageAction(data.actionUrl);
+        return;
       }
 
       // A background job's inbox item opens the job's chat.
@@ -3991,6 +4011,43 @@ class CollabuteApp {
     if (!response.ok)
       throw new Error(`${method} ${path} failed (${response.status})`);
     return response.json();
+  }
+
+  /** Opens the link on an agent's message, if it is one we allow. */
+  private openAgentMessageAction(actionUrl: string | null | undefined): void {
+    const action = resolveAgentMessageAction(actionUrl);
+    if (action?.kind === "external") {
+      void safeOpenExternal(action.url);
+      return;
+    }
+    if (action?.kind === "deep-link") {
+      this.openAgentDeepLink(action.url);
+      return;
+    }
+    if (action?.kind === "app" && this.mainWindow) {
+      this.mainWindow.webContents.send(IPC_CHANNELS.NOTIFICATION_CLICKED, {
+        type: "inbox-notification",
+        inboxType: "AGENT_MESSAGE",
+        actionUrl: action.path,
+      });
+    }
+  }
+
+  /**
+   * Hands an agent's collabute:// link to the deep-link handler. Only plain
+   * navigation routes pass; sign-in, OAuth, claim and pairing links never do.
+   */
+  private openAgentDeepLink(url: string): boolean {
+    const safe = toAgentSafeDeepLink(url);
+    if (!safe) {
+      console.warn(
+        "[Inbox] Ignored agent deep link:",
+        redactDeepLinkForLog(url)
+      );
+      return false;
+    }
+    this.handleDeepLink(safe);
+    return true;
   }
 
   /** Opens a home chat session (a background job's receipt) in the main window. */

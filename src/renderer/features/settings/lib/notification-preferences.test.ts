@@ -13,6 +13,7 @@ describe("notification preferences", () => {
       "TICKET_UPDATE",
       "BLOCKER_ALERT",
       "INTEGRATIONS",
+      "AGENT_MESSAGES",
     ]);
   });
 
@@ -30,6 +31,7 @@ describe("notification preferences", () => {
       { category: "TICKET_UPDATE", deliveryMode: "IMMEDIATE", updatedAt: null },
       { category: "BLOCKER_ALERT", deliveryMode: "IMMEDIATE", updatedAt: null },
       { category: "INTEGRATIONS", deliveryMode: "IMMEDIATE", updatedAt: null },
+      { category: "AGENT_MESSAGES", deliveryMode: "IMMEDIATE", updatedAt: null },
     ]);
   });
 
@@ -58,6 +60,7 @@ describe("notification preferences", () => {
       },
       { category: "BLOCKER_ALERT", deliveryMode: "IMMEDIATE", updatedAt: null },
       { category: "INTEGRATIONS", deliveryMode: "IMMEDIATE", updatedAt: null },
+      { category: "AGENT_MESSAGES", deliveryMode: "IMMEDIATE", updatedAt: null },
     ]);
   });
 });

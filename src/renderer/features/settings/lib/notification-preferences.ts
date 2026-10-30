@@ -35,6 +35,11 @@ export const NOTIFICATION_CATEGORY_OPTIONS: Array<{
       "Connections and disconnections for Slack, Teams, Google, Microsoft, and Notion."
     ),
   },
+  {
+    id: "AGENT_MESSAGES",
+    label: t("Messages from agents"),
+    description: t("Notes Flow and your coding agents send you."),
+  },
 ];
 
 export const NOTIFICATION_DELIVERY_OPTIONS: Array<{

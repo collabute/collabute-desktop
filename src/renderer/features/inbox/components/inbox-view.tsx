@@ -7,6 +7,7 @@ import {
   CheckmarkCircle01Icon,
   File01Icon,
   NineCircleIcon,
+  RoboticIcon,
   RotateClockwiseIcon,
   TramIcon,
   Video02Icon,
@@ -34,6 +35,11 @@ import { NOTIFICATION_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import type { InboxNotification, InboxNotificationType } from "@shared/types";
 import { isScheduleNotification } from "@renderer/features/schedules/lib/schedule-deep-link";
+import {
+  getAgentMessageSenderLabel,
+  isAgentMessage,
+  isHighPriorityAgentMessage,
+} from "@shared/agent-message";
 
 /* ─────────────────────────────────────────────────────────
  * INBOX LAYOUT – centered column aligned with Home/Meetings
@@ -133,6 +139,19 @@ function getNotificationIcon(
           className="text-[var(--tone-peach)]"
         />
       );
+    case "AGENT_MESSAGE":
+      return (
+        <HugeiconsIcon
+          icon={RoboticIcon}
+          size={size}
+          weight="fill"
+          className={
+            notification && isHighPriorityAgentMessage(notification)
+              ? "text-[var(--tone-peach)]"
+              : "text-[var(--tone-lilac)]"
+          }
+        />
+      );
     default:
       return (
         <HugeiconsIcon
@@ -204,6 +223,8 @@ function NotificationRow({
   const analyticsEvent = mapInboxNotificationToEvent(notification);
   const analyticsProperties =
     getNotificationAnalyticsProperties(analyticsEvent);
+  const fromAgent = isAgentMessage(notification);
+  const highPriority = isHighPriorityAgentMessage(notification);
 
   const handleActivate = (interaction: "mouse" | "keyboard") => {
     trackEvent(NOTIFICATION_EVENTS.CLICKED, analyticsProperties);
@@ -286,14 +307,40 @@ function NotificationRow({
         >
           {notification.title}
         </p>
-        <p className="text-micro text-muted-foreground mt-0.5 line-clamp-1">
-          {notification.description && (
-            <span>
-              <bdi>{notification.description}</bdi> ·{" "}
-            </span>
-          )}
-          <span>{formatNotificationTime(notification.createdAt)}</span>
-        </p>
+        {fromAgent ? (
+          <>
+            {notification.description && (
+              <p
+                dir="auto"
+                className="text-micro text-muted-foreground mt-0.5 line-clamp-3 whitespace-pre-line break-words"
+              >
+                {notification.description}
+              </p>
+            )}
+            <p className="text-micro text-muted-foreground mt-0.5 truncate">
+              {highPriority && (
+                <span className="font-medium text-[var(--tone-peach)]">
+                  {t("High priority")} ·{" "}
+                </span>
+              )}
+              <span>
+                {t("From {agent}", {
+                  agent: getAgentMessageSenderLabel(notification),
+                })}
+              </span>{" "}
+              · <span>{formatNotificationTime(notification.createdAt)}</span>
+            </p>
+          </>
+        ) : (
+          <p className="text-micro text-muted-foreground mt-0.5 line-clamp-1">
+            {notification.description && (
+              <span>
+                <bdi>{notification.description}</bdi> ·{" "}
+              </span>
+            )}
+            <span>{formatNotificationTime(notification.createdAt)}</span>
+          </p>
+        )}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
         {!notification.read && (

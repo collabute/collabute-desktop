@@ -443,6 +443,11 @@ export default defineTranslations({
       fa: "وصل و قطع شدن Slack، Teams، Google، Microsoft و Notion.",
       ar: "عمليات الربط والفصل لـ Slack وTeams وGoogle وMicrosoft وNotion.",
     },
+  "Messages from agents": { fa: "پیام‌های عامل‌ها", ar: "رسائل من الوكلاء" },
+  "Notes Flow and your coding agents send you.": {
+    fa: "یادداشت‌هایی که Flow و عامل‌های کدنویسی‌تان برایتان می‌فرستند.",
+    ar: "ملاحظات يرسلها لك Flow ووكلاء البرمجة لديك.",
+  },
   Immediate: { fa: "فوری", ar: "فوري" },
   "Show as soon as it is ready.": {
     fa: "به‌محض آماده شدن نمایش بده.",

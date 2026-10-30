@@ -132,4 +132,6 @@ export default defineTranslations({
     fa: "این درخواست دیگر منتظر تأیید نیست.",
     ar: "لم يعد هذا الطلب بانتظار الموافقة.",
   },
+  // Inbox messages from agents
+  "An agent": { fa: "یک عامل", ar: "وكيل" },
 });

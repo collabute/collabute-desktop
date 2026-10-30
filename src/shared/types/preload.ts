@@ -839,6 +839,8 @@ export interface CollabuteAPI {
         eventId?: string;
         meetingUrl?: string;
         meetingId?: string;
+        inboxType?: string;
+        actionUrl?: string | null;
       }) => void
     ) => UnsubscribeFn;
     onEvent: (
@@ -900,6 +902,8 @@ export interface CollabuteAPI {
     markRead: (notificationIds: string[]) => Promise<{ updated: number }>;
     markAllRead: () => Promise<{ updated: number }>;
     delete: (notificationId: string) => Promise<{ success: boolean }>;
+    /** Opens an agent message's collabute:// link; main checks the route. */
+    openDeepLink: (url: string) => Promise<{ success: boolean }>;
     onNewNotification: (
       callback: (notification: InboxNotification) => void
     ) => UnsubscribeFn;

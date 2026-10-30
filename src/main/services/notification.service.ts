@@ -12,6 +12,10 @@ import {
   NOTIFICATION_BODY,
 } from "../constants/notifications";
 import { tMain } from "../i18n";
+import {
+  getAgentMessageSenderLabel,
+  isAgentMessage,
+} from "../../shared/agent-message";
 
 const DEFAULT_SETTINGS: NotificationSettings = {
   enabled: true,
@@ -314,11 +318,19 @@ export class NotificationService extends EventEmitter {
     notification.show();
   }
 
+  /**
+   * Only items the gateway delivers right away reach here: it holds back
+   * categories set to Batched or Off in Settings › Notifications.
+   */
   showInboxNotification(notification: InboxNotification): void {
     const body = notification.description ?? "";
     const nativeNotification = new Notification({
       title: notification.title,
       body,
+      // An agent's message names its sender under the title.
+      ...(isAgentMessage(notification)
+        ? { subtitle: getAgentMessageSenderLabel(notification) }
+        : {}),
       silent: false,
     });
     const notificationType = this.mapInboxNotificationType(notification.type);
@@ -357,6 +369,7 @@ export class NotificationService extends EventEmitter {
         notificationId: notification.id,
         meetingId,
         actionUrl: notification.actionUrl,
+        inboxType: notification.type,
       });
       this.focusMainWindow();
     });
