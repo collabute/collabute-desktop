@@ -6,6 +6,7 @@ import {
   type NotificationDeliveryMode,
   type NotificationPreference,
   type NotificationPreferencesResponse,
+  type UpdateNotificationPreferencesInput,
 } from "@shared/types";
 
 export const NOTIFICATION_CATEGORY_OPTIONS: Array<{
@@ -73,6 +74,11 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferencesResponse =
     })),
   };
 
+/**
+ * Keeps only the categories the gateway returned, in display order. An older
+ * gateway doesn't know newer categories (such as AGENT_MESSAGES) and rejects a
+ * save that includes them, so the settings screen shows and sends only these.
+ */
 export function normalizeNotificationPreferences(
   response: Partial<NotificationPreferencesResponse> | null | undefined
 ): NotificationPreferencesResponse {
@@ -94,14 +100,35 @@ export function normalizeNotificationPreferences(
   }
 
   return {
-    preferences: NOTIFICATION_CATEGORIES.map(
-      (category) =>
-        incoming.get(category) ?? {
-          category,
-          deliveryMode: "IMMEDIATE",
-          updatedAt: null,
-        }
-    ),
+    preferences: NOTIFICATION_CATEGORIES.flatMap((category) => {
+      const preference = incoming.get(category);
+      return preference ? [preference] : [];
+    }),
+  };
+}
+
+/** The category rows the server knows about, in display order. */
+export function getNotificationCategoryOptions(
+  response: NotificationPreferencesResponse
+) {
+  const supported = new Set(
+    response.preferences.map((preference) => preference.category)
+  );
+  return NOTIFICATION_CATEGORY_OPTIONS.filter((option) =>
+    supported.has(option.id)
+  );
+}
+
+/** A save body holding only the categories the server returned. */
+export function toNotificationPreferencesInput(
+  response: NotificationPreferencesResponse,
+  deliveryModes: Partial<Record<NotificationCategory, NotificationDeliveryMode>>
+): UpdateNotificationPreferencesInput {
+  return {
+    preferences: getNotificationCategoryOptions(response).map((option) => ({
+      category: option.id,
+      deliveryMode: deliveryModes[option.id] ?? "IMMEDIATE",
+    })),
   };
 }
 

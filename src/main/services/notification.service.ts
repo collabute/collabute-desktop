@@ -15,6 +15,7 @@ import { tMain } from "../i18n";
 import {
   getAgentMessageSenderLabel,
   isAgentMessage,
+  resolveAgentMessageAction,
 } from "../../shared/agent-message";
 
 const DEFAULT_SETTINGS: NotificationSettings = {
@@ -371,7 +372,11 @@ export class NotificationService extends EventEmitter {
         actionUrl: notification.actionUrl,
         inboxType: notification.type,
       });
-      this.focusMainWindow();
+      // An agent's https link opens in the browser, so the app stays put.
+      const opensExternally =
+        isAgentMessage(notification) &&
+        resolveAgentMessageAction(notification.actionUrl)?.kind === "external";
+      if (!opensExternally) this.focusMainWindow();
     });
 
     nativeNotification.on("close", () => {

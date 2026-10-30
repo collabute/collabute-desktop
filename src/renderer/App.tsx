@@ -2372,21 +2372,38 @@ export function App() {
   }, []);
 
   // An agent's inbox message opens its link only when it is an app path we
-  // know, a collabute:// link, or an https:// page. Anything else is ignored.
+  // know, a collabute:// link main accepts, or an https:// page. With no link,
+  // or one we refuse, it opens Activity › Inbox.
   const handleOpenAgentMessageAction = useCallback(
     (actionUrl: string | null | undefined) => {
+      const openInbox = () => {
+        void handleViewChange("activity").then(() =>
+          handleActivityTabChange("inbox")
+        );
+      };
       const action = resolveAgentMessageAction(actionUrl);
-      if (!action) return;
+      if (!action) {
+        openInbox();
+        return;
+      }
       if (action.kind === "external") {
         void window.collabute.shell.openExternal(action.url);
         return;
       }
       if (action.kind === "deep-link") {
-        void window.collabute.inbox.openDeepLink(action.url);
+        void window.collabute.inbox
+          .openDeepLink(action.url)
+          .then((result) => {
+            if (!result?.success) openInbox();
+          })
+          .catch(openInbox);
         return;
       }
       const route = resolveAgentMessageRoute(action.path);
-      if (!route) return;
+      if (!route) {
+        openInbox();
+        return;
+      }
       switch (route.kind) {
         case "view":
           void handleViewChange(route.view);
@@ -2416,7 +2433,8 @@ export function App() {
     ]
   );
 
-  // Clicking an agent message's macOS notification lands here for app paths.
+  // Clicking an agent message's macOS notification lands here for app paths,
+  // and with no path when its link is missing or was refused.
   useEffect(() => {
     return window.collabute.notifications.onClicked((data) => {
       if (

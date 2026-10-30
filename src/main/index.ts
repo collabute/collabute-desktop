@@ -4020,17 +4020,17 @@ class CollabuteApp {
       void safeOpenExternal(action.url);
       return;
     }
-    if (action?.kind === "deep-link") {
-      this.openAgentDeepLink(action.url);
+    if (action?.kind === "deep-link" && this.openAgentDeepLink(action.url)) {
       return;
     }
-    if (action?.kind === "app" && this.mainWindow) {
-      this.mainWindow.webContents.send(IPC_CHANNELS.NOTIFICATION_CLICKED, {
-        type: "inbox-notification",
-        inboxType: "AGENT_MESSAGE",
-        actionUrl: action.path,
-      });
-    }
+    // App paths open in the renderer. With no link, or one we refused, the
+    // renderer opens Activity › Inbox instead; the notification service has
+    // already brought the window forward.
+    this.mainWindow?.webContents.send(IPC_CHANNELS.NOTIFICATION_CLICKED, {
+      type: "inbox-notification",
+      inboxType: "AGENT_MESSAGE",
+      actionUrl: action?.kind === "app" ? action.path : null,
+    });
   }
 
   /**

@@ -67,6 +67,29 @@ describe("parseAgentMessageMetadata", () => {
     expect(label?.length).toBe(80);
     expect(label?.endsWith("…")).toBe(true);
   });
+
+  it("strips bidi controls so a label can't pose as another sender", () => {
+    // U+202E (right-to-left override) would render "Flow\u202Etxt.exe" reversed.
+    expect(
+      parseAgentMessageMetadata({
+        agent: { id: "a", label: "Flow\u202Etxt.exe" },
+      }).agent?.label
+    ).toBe("Flowtxt.exe");
+    expect(
+      parseAgentMessageMetadata({
+        agent: {
+          id: "a",
+          label:
+            "\u200eA\u200fB\u202aC\u202bD\u202cE\u202dF\u2066G\u2067H\u2068I\u2069",
+        },
+      }).agent?.label
+    ).toBe("ABCDEFGHI");
+    expect(
+      parseAgentMessageMetadata({
+        agent: { id: "a", label: "\u202e\u2066 \u2069" },
+      }).agent
+    ).toBeNull();
+  });
 });
 
 describe("getAgentMessageSenderLabel", () => {
@@ -191,6 +214,54 @@ describe("toAgentSafeDeepLink", () => {
       "/meetings/m_1",
     ]) {
       expect(toAgentSafeDeepLink(url)).toBeNull();
+    }
+  });
+
+  it("normalises odd spellings of the open route to the bare link", () => {
+    for (const url of [
+      "collabute:///open",
+      "collabute:open",
+      "collabute://open/",
+      "COLLABUTE://open",
+    ]) {
+      expect(toAgentSafeDeepLink(url)).toBe("collabute://open");
+    }
+  });
+
+  it("rejects credentials, traversal, encoded slashes and other casings", () => {
+    for (const url of [
+      "collabute://x:y@open",
+      "collabute://x@open",
+      "collabute://open/../auth/callback",
+      "collabute://auth%2Fcallback",
+      "collabute://open%2F..%2Fauth%2Fcallback",
+      "collabute://OPEN",
+      "collabute://Open",
+      "collabute://open:80",
+      "collabute://open/x",
+    ]) {
+      expect(toAgentSafeDeepLink(url)).toBeNull();
+    }
+  });
+
+  it("uses the build's own protocol scheme", () => {
+    const previous = process.env.COLLABUTE_PROTOCOL_SCHEME;
+    process.env.COLLABUTE_PROTOCOL_SCHEME = "collabute-dev";
+    try {
+      expect(toAgentSafeDeepLink("collabute-dev://open")).toBe(
+        "collabute-dev://open"
+      );
+      expect(toAgentSafeDeepLink("collabute-dev:///open?x=1")).toBe(
+        "collabute-dev://open"
+      );
+      expect(
+        toAgentSafeDeepLink("collabute-dev://auth/callback?code=x")
+      ).toBeNull();
+      expect(toAgentSafeDeepLink("collabute-dev://x:y@open")).toBeNull();
+      expect(toAgentSafeDeepLink("collabute-dev://OPEN")).toBeNull();
+    } finally {
+      if (previous === undefined) delete process.env.COLLABUTE_PROTOCOL_SCHEME;
+      else process.env.COLLABUTE_PROTOCOL_SCHEME = previous;
     }
   });
 });

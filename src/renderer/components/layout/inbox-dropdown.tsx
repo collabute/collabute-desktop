@@ -22,10 +22,10 @@ import {
 import type { InboxNotification } from "@shared/types";
 import { isScheduleNotification } from "@renderer/features/schedules/lib/schedule-deep-link";
 import {
-  getAgentMessageSenderLabel,
   isAgentMessage,
   isHighPriorityAgentMessage,
 } from "@shared/agent-message";
+import { AgentSenderLabel } from "@renderer/features/inbox/components/agent-sender-label";
 
 interface InboxDropdownProps {
   isOpen: boolean;
@@ -183,7 +183,8 @@ function NotificationItem({
   const highPriority = isHighPriorityAgentMessage(notification);
 
   const getIcon = () => {
-    if (isScheduleNotification(notification)) {
+    // An agent message may link to /schedules/…; it still gets the agent icon.
+    if (!fromAgent && isScheduleNotification(notification)) {
       const kind =
         notification.metadata &&
         typeof notification.metadata === "object" &&
@@ -334,11 +335,7 @@ function NotificationItem({
                   {t("High priority")} ·{" "}
                 </span>
               )}
-              <span>
-                {t("From {agent}", {
-                  agent: getAgentMessageSenderLabel(notification),
-                })}
-              </span>{" "}
+              <AgentSenderLabel notification={notification} />{" "}
               ·{" "}
             </>
           )}

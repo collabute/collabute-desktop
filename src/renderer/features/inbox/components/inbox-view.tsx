@@ -36,10 +36,10 @@ import { trackEvent } from "@renderer/lib/analytics/tracker";
 import type { InboxNotification, InboxNotificationType } from "@shared/types";
 import { isScheduleNotification } from "@renderer/features/schedules/lib/schedule-deep-link";
 import {
-  getAgentMessageSenderLabel,
   isAgentMessage,
   isHighPriorityAgentMessage,
 } from "@shared/agent-message";
+import { AgentSenderLabel } from "./agent-sender-label";
 
 /* ─────────────────────────────────────────────────────────
  * INBOX LAYOUT – centered column aligned with Home/Meetings
@@ -69,7 +69,12 @@ function getNotificationIcon(
   notification?: InboxNotification
 ) {
   const size = LAYOUT.iconSizeRow;
-  if (notification && isScheduleNotification(notification)) {
+  // An agent message may link to /schedules/…; it still gets the agent icon.
+  if (
+    type !== "AGENT_MESSAGE" &&
+    notification &&
+    isScheduleNotification(notification)
+  ) {
     const kind =
       notification.metadata &&
       typeof notification.metadata === "object" &&
@@ -323,11 +328,7 @@ function NotificationRow({
                   {t("High priority")} ·{" "}
                 </span>
               )}
-              <span>
-                {t("From {agent}", {
-                  agent: getAgentMessageSenderLabel(notification),
-                })}
-              </span>{" "}
+              <AgentSenderLabel notification={notification} />{" "}
               · <span>{formatNotificationTime(notification.createdAt)}</span>
             </p>
           </>

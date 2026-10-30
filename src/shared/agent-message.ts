@@ -30,10 +30,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Bidi controls (LRM, RLM, ALM, embeddings, overrides, isolates). An agent could
+ * use them to make its label read as someone else's, so they are dropped.
+ */
+const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
 function cleanLabel(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  // eslint-disable-next-line no-control-regex
-  const label = value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const label = value
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(BIDI_CONTROLS, "")
+    .trim();
   if (!label) return null;
   return label.length > MAX_AGENT_LABEL_LENGTH
     ? `${label.slice(0, MAX_AGENT_LABEL_LENGTH - 1).trimEnd()}…`
@@ -128,6 +137,7 @@ export function resolveAgentMessageAction(
     return { kind: "external", url: parsed.href };
   }
   if (deepLinkProtocols().has(parsed.protocol)) {
+    if (parsed.username || parsed.password) return null;
     return { kind: "deep-link", url: actionUrl };
   }
   return null;
