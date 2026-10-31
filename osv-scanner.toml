@@ -19,3 +19,11 @@ reason = "Dev-only Electron unpacker; no fixed extract-zip release on npm yet."
 [[IgnoredVulns]]
 id = "GHSA-7pqw-9j4j-h8q3"
 reason = "Dev-only Electron unpacker; no fixed extract-zip release on npm yet."
+
+# minimatch is pulled only by build and lint tooling (eslint, typescript-eslint,
+# @electron/asar, electron-builder, electron-forge); no production dependency
+# reaches it. The only fix (GHSA-g3hv-75wg-m249) is 11.0.1+, and forcing 11
+# breaks @electron/asar packaging (empty archive) and eslint's ignore patterns.
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+reason = "Dev-only build/lint dependency; the 11.x fix breaks @electron/asar and eslint."
