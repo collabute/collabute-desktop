@@ -389,10 +389,11 @@ class CollabuteApp {
       this.permissionsService,
       this.recordingService
     );
-    this.uiPreferences = this.loadUiPreferences();
-    if (this.uiPreferencesNeedSave) this.persistUiPreferences();
-    setMainLanguage(this.uiPreferences.language);
-    this.dictationHistory = this.loadDictationHistory();
+    // Stored preferences and history are encrypted, and safeStorage can't
+    // decrypt before the app is ready (on macOS too), so they load in
+    // onReady. Read here, they fell back to defaults on every launch: the
+    // dictation shortcut reset and the history was replaced.
+    this.uiPreferences = CollabuteApp.DEFAULT_UI_PREFERENCES;
     const dictationStore = new DictationStore(
       this.storageService,
       (channel, payload) => {
@@ -2433,6 +2434,14 @@ class CollabuteApp {
     }
   }
 
+  /** Encrypted preferences and dictation history; readable once ready. */
+  private loadStoredState(): void {
+    this.uiPreferences = this.loadUiPreferences();
+    if (this.uiPreferencesNeedSave) this.persistUiPreferences();
+    setMainLanguage(this.uiPreferences.language);
+    this.dictationHistory = this.loadDictationHistory();
+  }
+
   /** Stored prefs needed a one-time migration; saved after loading. */
   private uiPreferencesNeedSave = false;
 
@@ -3421,6 +3430,7 @@ class CollabuteApp {
 
   private async onReady(): Promise<void> {
     console.log("[Collabute] onReady: entered");
+    this.loadStoredState();
     this.mcpClaimGate.markReady("app");
     this.setupLogging();
     this.maybeRunLocalAgentsCheck();

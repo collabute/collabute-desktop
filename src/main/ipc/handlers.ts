@@ -363,6 +363,11 @@ export function registerIpcHandlers(
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ?? DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
         dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
+        // Kept through every save, or the one-time ⌘ → default move ran again
+        // on the next launch after any setting changed in the window.
+        ...(parsed.dictationShortcutMigratedForAgent === true
+          ? { dictationShortcutMigratedForAgent: true }
+          : {}),
         browserAgentEnabled:
           parsed.browserAgentEnabled ??
           DEFAULT_UI_PREFERENCES.browserAgentEnabled,
