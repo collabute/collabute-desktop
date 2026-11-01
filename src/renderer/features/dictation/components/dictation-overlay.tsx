@@ -403,6 +403,15 @@ export function DictationOverlay() {
     });
   }, [voice.transcript, voice.isListening, finishingPhase]);
 
+  // Flow dictation: main cleans the locked-in words while the user is still
+  // talking, so the paste doesn't wait on it.
+  useEffect(() => {
+    if (mode !== "dictate" || !voice.isListening || !voice.settledTranscript) {
+      return;
+    }
+    window.collabute.dictation.progress(voice.settledTranscript);
+  }, [mode, voice.settledTranscript, voice.isListening]);
+
   useEffect(() => {
     if (!voice.isListening) return;
     const latest = voice.levels[voice.levels.length - 1];

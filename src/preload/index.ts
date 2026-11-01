@@ -24,6 +24,10 @@ import {
   type DictationReplacement,
 } from "../shared/dictation-dictionary";
 import type { SystemDictationKey } from "../shared/system-dictation-key";
+import {
+  parseDictationCommitMetrics,
+  type DictationCommitMetrics,
+} from "../shared/dictation-commit-metrics";
 import type {
   DictationHudUpdate,
   FlowStartResult,
@@ -490,6 +494,24 @@ const collabuteAPI = {
     /** Live state for the notch HUD; fire-and-forget, sent many times a second. */
     hud: (update: DictationHudUpdate): void => {
       ipcRenderer.send(IPC_CHANNELS.DICTATION_HUD, update);
+    },
+
+    /** The settled transcript so far, so main can clean it while you talk. */
+    progress: (settled: string): void => {
+      ipcRenderer.send(IPC_CHANNELS.DICTATION_PROGRESS, settled);
+    },
+
+    /** A Flow dictation was pasted: timing and clean-up counts, no text. */
+    onCommitted: (
+      callback: (metrics: DictationCommitMetrics) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, value: unknown) => {
+        const metrics = parseDictationCommitMetrics(value);
+        if (metrics) callback(metrics);
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_COMMITTED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_COMMITTED, handler);
     },
 
     getShortcut: (): Promise<DictationShortcut> =>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import { routeFinishedDictation } from "./route-transcript";
+import { routeBody, routeFinishedDictation } from "./route-transcript";
 
 describe("routeFinishedDictation", () => {
   const originalFetch = globalThis.fetch;
@@ -38,5 +38,14 @@ describe("routeFinishedDictation", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+  });
+
+  test("sends the cleaned text alongside the transcript when it differs", () => {
+    expect(routeBody("um ship it", "Ship it")).toEqual({
+      transcript: "um ship it",
+      cleaned: "Ship it",
+    });
+    expect(routeBody("Ship it", "Ship it")).toEqual({ transcript: "Ship it" });
+    expect(routeBody("Ship it", undefined)).toEqual({ transcript: "Ship it" });
   });
 });

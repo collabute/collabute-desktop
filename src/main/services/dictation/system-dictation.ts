@@ -108,6 +108,16 @@ import {
 import { normalizeDictationText } from "./dictation-text";
 import { pasteDictationText } from "./paste-text";
 import type { DictationRouteAction } from "./route-transcript";
+import type {
+  DictationCleanRequest,
+  DictationCleanResult,
+} from "./dictation-clean-client";
+import { captureFrontmostApp, styleForApp } from "./dictation-style";
+import {
+  LiveDictationCleaner,
+  type LiveCleanOutcome,
+} from "./live-dictation-cleaner";
+import type { DictationCommitMetrics } from "../../../shared/dictation-commit-metrics";
 import type { CloudBrowserConnectResult } from "../../../shared/cloud-browser";
 import type { FlowChromeConnectResult } from "../../../shared/flow-chrome";
 
@@ -139,7 +149,19 @@ interface SystemDictationOptions {
   readAllowance: () => Promise<DictationAllowance | null>;
   /** Opens the paywall in the main window (dictation past due, Obvee gates). */
   requestPaywall: (reason: VoicePaywallReason) => void;
-  routeTranscript: (transcript: string) => Promise<DictationRouteAction>;
+  /** `cleaned` is what will be pasted; `transcript` is what was heard. */
+  routeTranscript: (
+    transcript: string,
+    cleaned?: string
+  ) => Promise<DictationRouteAction>;
+  /** Cleans dictation segments on the gateway (/api/ai/dictation-clean). */
+  cleanSegments?: (
+    request: DictationCleanRequest
+  ) => Promise<DictationCleanResult>;
+  /** Settings › Dictation › "Clean up as I talk"; off = local pass only. */
+  cleanLive?: () => boolean;
+  /** A dictation was pasted: timing and clean-up counts, never text. */
+  onCommitted?: (metrics: DictationCommitMetrics) => void;
   /** Enables the voice agent (double-tap ⌘). */
   voiceAgent?: VoiceAgentAuth;
   /** Opens Settings › Integrations, for sign-ins the notch can't run. */
@@ -172,6 +194,10 @@ const CONNECT_TIMEOUT_MS = 3 * 60_000;
 const CONNECTED_HOLD_MS = 1_200;
 /** Let launch settle before loading the voice window in the background. */
 const PREWARM_DELAY_MS = 4_000;
+/** dictation-clean answered 404 (not deployed): local pass only for this long. */
+const CLEAN_RETRY_AFTER_MS = 10 * 60_000;
+/** Longest settled transcript taken from the overlay (as normalizeDictationText). */
+const MAX_PROGRESS_CHARS = 20_000;
 
 export class SystemDictationController {
   private window: BrowserWindow | null = null;
@@ -259,6 +285,12 @@ export class SystemDictationController {
   private liveWorking = false;
   /** Tool calls run one at a time; a request split in two waits its turn. */
   private liveQueue: Promise<unknown> = Promise.resolve();
+  /** Cleans the open Flow dictation while it's spoken. */
+  private dictationCleaner: LiveDictationCleaner | null = null;
+  /** When the finish tap was seen, for commit latency. */
+  private stopRequestedAt = 0;
+  /** dictation-clean isn't deployed: don't ask again before this. */
+  private cleanUnavailableUntil = 0;
 
   constructor(private readonly options: SystemDictationOptions) {}
 
@@ -304,6 +336,8 @@ export class SystemDictationController {
     if (this.prewarmTimer) clearTimeout(this.prewarmTimer);
     void this.stopLiveMeter();
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
+    ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_PROGRESS);
+    this.dropDictationCleaner();
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT);
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_BARGE_IN);
@@ -334,6 +368,10 @@ export class SystemDictationController {
         this.onHud(update);
       }
     );
+
+    ipcMain.on(IPC_CHANNELS.DICTATION_PROGRESS, (_event, settled: unknown) => {
+      this.onDictationProgress(settled);
+    });
 
     ipcMain.on(IPC_CHANNELS.VOICE_AGENT_SPOKEN, () => {
       this.speech?.played();
@@ -396,15 +434,23 @@ export class SystemDictationController {
       IPC_CHANNELS.DICTATION_COMMIT,
       async (_event, text: unknown) => {
         if (this.disposed) return { success: false, action: "paste" as const };
+        const committedAt = Date.now();
+        const stoppedAt = Math.min(this.stopRequestedAt || committedAt, committedAt);
+        this.stopRequestedAt = 0;
         this.session = "idle";
-        const transcript = applyDictationDictionary(
+        const heard = applyDictationDictionary(
           typeof text === "string" ? text : "",
           this.dictionary
         );
+        const cleaner = this.dictationCleaner;
+        this.dictationCleaner = null;
+        const outcome = await this.finishCleaning(cleaner, heard);
+        const cleanMs = Date.now() - committedAt;
+        const transcript = outcome.text;
         this.remember(transcript);
         const action = transcript.trim()
           ? await this.options
-              .routeTranscript(transcript)
+              .routeTranscript(heard, transcript)
               .catch(() => "paste" as const)
           : "paste";
         if (action === "memory") {
@@ -413,6 +459,14 @@ export class SystemDictationController {
         this.hide();
         if (transcript.trim()) {
           await pasteDictationText(transcript);
+          this.reportCommit({
+            latencyMs: Date.now() - stoppedAt,
+            cleanMs,
+            aiSegments: outcome.aiSegments,
+            localSegments: outcome.localSegments,
+            cleanMode: outcome.mode,
+            style: cleaner?.style ?? "default",
+          });
         }
         return { success: true, action: "paste" as const };
       }
@@ -420,6 +474,7 @@ export class SystemDictationController {
 
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_DISCARD, () => {
       if (this.disposed) return { success: false };
+      this.dropDictationCleaner();
       const agentBusy =
         this.mode === "agent" &&
         (this.agentTurn !== null ||
@@ -440,6 +495,7 @@ export class SystemDictationController {
       (_event, message: unknown) => {
         if (this.disposed) return { success: false };
         this.session = "idle";
+        this.dropDictationCleaner();
         if (typeof message === "string" && message.trim()) {
           console.warn("[Dictation]", message.trim());
         }
@@ -536,6 +592,78 @@ export class SystemDictationController {
         return { success: true };
       }
     );
+  }
+
+  /** A new Flow dictation: clean it while it's spoken, styled for the app in front. */
+  private startDictationCleaner(): void {
+    this.dropDictationCleaner();
+    this.stopRequestedAt = 0;
+    const clean = this.options.cleanSegments;
+    const cleaner = new LiveDictationCleaner({
+      aiEnabled:
+        clean !== undefined &&
+        (this.options.cleanLive?.() ?? true) &&
+        Date.now() >= this.cleanUnavailableUntil,
+      clean: clean ?? (() => Promise.resolve({ status: "failed" as const })),
+      onUnavailable: () => {
+        this.cleanUnavailableUntil = Date.now() + CLEAN_RETRY_AFTER_MS;
+      },
+      language: this.options.voiceLanguage?.(),
+    });
+    this.dictationCleaner = cleaner;
+    void captureFrontmostApp()
+      .then((app) => {
+        if (this.dictationCleaner !== cleaner) return;
+        cleaner.setContext({ ...app, style: styleForApp(app) });
+      })
+      .catch(() => {});
+  }
+
+  /** Discarded, failed or replaced: in-flight clean-up requests are aborted. */
+  private dropDictationCleaner(): void {
+    this.dictationCleaner?.cancel();
+    this.dictationCleaner = null;
+  }
+
+  private onDictationProgress(settled: unknown): void {
+    if (this.disposed || typeof settled !== "string") return;
+    if (this.session !== "open" || this.mode !== "dictate") return;
+    this.dictationCleaner?.pushSettled(
+      applyDictationDictionary(
+        settled.slice(0, MAX_PROGRESS_CHARS),
+        this.dictionary
+      )
+    );
+  }
+
+  /** The cleaned transcript; the local pass alone if anything goes wrong. */
+  private async finishCleaning(
+    cleaner: LiveDictationCleaner | null,
+    heard: string
+  ): Promise<LiveCleanOutcome> {
+    if (!heard.trim()) {
+      cleaner?.cancel();
+      return { text: "", aiSegments: 0, localSegments: 0, mode: "short" };
+    }
+    const local = (): Promise<LiveCleanOutcome> =>
+      new LiveDictationCleaner({
+        aiEnabled: false,
+        clean: () => Promise.resolve({ status: "failed" }),
+      }).finish(heard);
+    try {
+      return cleaner ? await cleaner.finish(heard) : await local();
+    } catch (error) {
+      console.warn("[Dictation] Clean-up failed; pasting as heard", error);
+      return { text: heard.trim(), aiSegments: 0, localSegments: 0, mode: "off" };
+    }
+  }
+
+  private reportCommit(metrics: DictationCommitMetrics): void {
+    try {
+      this.options.onCommitted?.(metrics);
+    } catch {
+      // Analytics never gets in the way of dictation.
+    }
   }
 
   private remember(transcript: string): void {
@@ -653,6 +781,7 @@ export class SystemDictationController {
     const listening = this.session === "open";
     const action = this.detector.push({ ...sample, at: Date.now() }, listening);
     if (action === "stop") {
+      if (this.mode === "dictate") this.stopRequestedAt = Date.now();
       this.publish({ type: "stop" });
       return;
     }
@@ -662,6 +791,7 @@ export class SystemDictationController {
   private toggle(): void {
     if (this.capturing || this.disposed) return;
     if (this.session === "open") {
+      if (this.mode === "dictate") this.stopRequestedAt = Date.now();
       this.publish({ type: "stop" });
       return;
     }
@@ -697,6 +827,7 @@ export class SystemDictationController {
 
     this.mode = "dictate";
     this.session = "open";
+    this.startDictationCleaner();
     this.reveal();
     if (this.notchMode) notchService.setState({ kind: "dictating" });
     this.publish({

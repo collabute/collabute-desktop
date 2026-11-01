@@ -308,6 +308,49 @@ export default defineTranslations({
   },
   "Open Chrome": { fa: "باز کردن Chrome", ar: "افتح Chrome" },
   "Connect Chrome": { fa: "اتصال Chrome", ar: "اربط Chrome" },
+  "Chrome": { fa: "Chrome", ar: "Chrome" },
+  "Chrome closed": { fa: "Chrome بسته است", ar: "Chrome مغلق" },
+  "Chrome extension": { fa: "افزونهٔ Chrome", ar: "إضافة Chrome" },
+  "Bring Flow to Chrome.": {
+    fa: "Flow را به Chrome بیاورید.",
+    ar: "أحضر Flow إلى Chrome.",
+  },
+  "Where you're signed in.": {
+    fa: "جایی که وارد شده‌اید.",
+    ar: "حيث سجّلت دخولك.",
+  },
+  "Flow can do things on websites in your own Chrome, where you're already signed in.":
+    {
+      fa: "Flow می‌تواند در Chrome خودتان، جایی که از قبل وارد شده‌اید، روی وب‌سایت‌ها کارهایی انجام دهد.",
+      ar: "يستطيع Flow إنجاز الأمور على المواقع في Chrome الخاص بك، حيث سجّلت دخولك بالفعل.",
+    },
+  "How it works": { fa: "چطور کار می‌کند", ar: "كيف يعمل" },
+  "“Your Chrome, your sign-ins.”": {
+    fa: "«Chrome خودتان، ورودهای خودتان.»",
+    ar: "«Chrome الخاص بك، وتسجيلات دخولك.»",
+  },
+  "No new logins: it uses the sites you're already signed in to. Remove it from Chrome any time.":
+    {
+      fa: "ورود تازه‌ای لازم نیست: از سایت‌هایی استفاده می‌کند که از قبل واردشان شده‌اید. هر وقت خواستید آن را از Chrome حذف کنید.",
+      ar: "لا حاجة لتسجيل دخول جديد: يستخدم المواقع التي سجّلت دخولك إليها بالفعل. أزله من Chrome في أي وقت.",
+    },
+  "Let Flow work on sites you're signed in to.": {
+    fa: "بگذارید Flow روی سایت‌هایی که واردشان شده‌اید کار کند.",
+    ar: "دع Flow يعمل على المواقع التي سجّلت دخولك إليها.",
+  },
+  // Connect Chrome failures, sent in English by the main process.
+  "Chrome didn't connect in time. Try again.": {
+    fa: "Chrome به‌موقع وصل نشد. دوباره امتحان کنید.",
+    ar: "لم يتصل Chrome في الوقت المحدد. حاول مرة أخرى.",
+  },
+  "Couldn't connect Chrome. Try again.": {
+    fa: "اتصال Chrome ممکن نشد. دوباره امتحان کنید.",
+    ar: "تعذّر ربط Chrome. حاول مرة أخرى.",
+  },
+  "Flow in Chrome isn't in the Chrome Web Store yet.": {
+    fa: "Flow در Chrome هنوز در Chrome Web Store نیست.",
+    ar: "Flow في Chrome غير متوفر في Chrome Web Store بعد.",
+  },
   "Connect Chrome was closed.": {
     fa: "اتصال Chrome بسته شد.",
     ar: "أُغلق ربط Chrome.",
@@ -392,6 +435,16 @@ export default defineTranslations({
     ar: "تحدّث في أي حقل يوجد فيه المؤشر.",
   },
   "Start and finish": { fa: "شروع و پایان", ar: "البدء والإنهاء" },
+  "Clean-up": { fa: "مرتب‌سازی", ar: "التنقيح" },
+  "Clean up as I talk": {
+    fa: "مرتب‌سازی هم‌زمان با صحبت",
+    ar: "التنقيح أثناء الكلام",
+  },
+  "AI removes filler words and fixes punctuation while you speak, so pasting stays instant. Off: only quick fixes on this Mac.":
+    {
+      fa: "هوش مصنوعی هم‌زمان با صحبت شما کلمه‌های اضافه را حذف و نشانه‌گذاری را درست می‌کند تا چسباندن فوری بماند. خاموش: فقط اصلاح‌های سریع روی همین مک.",
+      ar: "يحذف الذكاء الاصطناعي كلمات الحشو ويصحّح علامات الترقيم أثناء كلامك، فيبقى اللصق فوريًا. عند الإيقاف: تصحيحات سريعة على هذا الماك فقط.",
+    },
   "Current shortcut {keys}": {
     fa: "میان‌بر فعلی {keys}",
     ar: "الاختصار الحالي {keys}",

@@ -3,7 +3,7 @@ import { Cancel01Icon, LinerIcon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@renderer/lib/utils";
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { getIntlLocale, t, translateServerLabel } from "@renderer/lib/i18n";
 import { Badge } from "@renderer/components/ui/badge";
 import {
   CodingAgentConnectDialog,
@@ -76,7 +76,15 @@ import {
 import {
   CODING_AGENT_PROVIDERS,
   type CodingAgentProvider,
+  type SettingsTabId,
 } from "@shared/types";
+import {
+  FlowChromeLogo,
+  flowChromeStateLabel,
+  useFlowChromeConnect,
+  useFlowChromeStatus,
+  useTrackFlowChromePromptShown,
+} from "@renderer/features/flow-chrome";
 import { DEFAULT_CODING_AGENT_ALLOWED_ROLES } from "@renderer/features/implementations/hooks/use-coding-agent-access";
 import { RepositoryDefaultsSettings } from "./repository-defaults";
 import { useCalendarProviderTiles } from "./calendars/use-calendar-provider-tiles";
@@ -241,10 +249,12 @@ function pendingTileStatus(
 
 interface IntegrationsSettingsProps {
   onOpenBilling?: () => void;
+  onOpenTab?: (tab: SettingsTabId) => void;
 }
 
 export function IntegrationsSettings({
   onOpenBilling: _onOpenBilling,
+  onOpenTab,
 }: IntegrationsSettingsProps) {
   type IntegrationType =
     | "google"
@@ -323,6 +333,15 @@ export function IntegrationsSettings({
     dialog: mcpConnectorDialog,
     loadError: mcpConnectorsLoadError,
   } = useMcpConnectorTiles({ onError: setErrorMessage });
+  const flowChrome = useFlowChromeStatus();
+  const flowChromeConnection = useFlowChromeConnect(
+    "settings",
+    flowChrome.state
+  );
+  useTrackFlowChromePromptShown(
+    "settings",
+    flowChrome.loaded && flowChrome.state !== "connected"
+  );
   const {
     statuses: codingAgentStatusesFromApi,
     statusLoading: codingAgentStatusLoading,
@@ -1277,6 +1296,23 @@ export function IntegrationsSettings({
     return { kind: "disconnected" };
   };
 
+  // Flow in Chrome: Connected, Chrome closed (paired, Chrome isn't running)
+  // or Not connected, which is also what a failed status read shows.
+  const flowChromeTileStatus = (): IntegrationTileStatus => {
+    if (flowChromeConnection.connecting) {
+      return { kind: "pending", action: "connect" };
+    }
+    if (flowChrome.state === "connected") return { kind: "connected" };
+    if (flowChrome.state === "chrome-closed") {
+      return {
+        kind: "needs_reauth",
+        label: flowChromeStateLabel("chrome-closed"),
+        actionLabel: t("Reconnect"),
+      };
+    }
+    return { kind: "disconnected" };
+  };
+
   const integrationCategories: IntegrationCategoryConfig[] = [
     {
       id: "calendars",
@@ -1324,6 +1360,27 @@ export function IntegrationsSettings({
         "Adds booking details — invitee answers, event type — to your meetings. Works with or without a connected calendar."
       ),
       providers: schedulingTiles,
+    },
+    {
+      id: "browser",
+      title: t("Browser"),
+      description: t(
+        "Flow can do things on websites in your own Chrome, where you're already signed in."
+      ),
+      providers: [
+        {
+          id: "flow-chrome",
+          name: t("Chrome extension"),
+          description: flowChromeConnection.connecting
+            ? t("Add Flow to Chrome, then press Let Flow work on websites.")
+            : flowChromeStateLabel(flowChrome.state),
+          logo: <FlowChromeLogo />,
+          status: flowChromeTileStatus(),
+          onConnect: () => void flowChromeConnection.connect(),
+          onReconnect: () => void flowChromeConnection.connect(),
+          onManage: onOpenTab ? () => onOpenTab("browsers") : undefined,
+        },
+      ],
     },
     ...(mcpConnectorTiles.length > 0
       ? [
@@ -1949,7 +2006,13 @@ export function IntegrationsSettings({
 
   return (
     <IntegrationsBentoView
-      errorMessage={errorMessage ?? mcpConnectorsLoadError}
+      errorMessage={
+        errorMessage ??
+        mcpConnectorsLoadError ??
+        (flowChromeConnection.error
+          ? translateServerLabel(flowChromeConnection.error)
+          : null)
+      }
       categories={integrationCategories}
       manageDialog={renderManageDialog()}
       providerDialog={

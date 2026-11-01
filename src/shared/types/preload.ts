@@ -10,6 +10,7 @@ import type {
 import type { SystemDictationKey } from "../system-dictation-key";
 import type { DictationStats } from "../dictation-stats";
 import type { DictationReplacement } from "../dictation-dictionary";
+import type { DictationCommitMetrics } from "../dictation-commit-metrics";
 import type {
   DictationHudUpdate,
   FlowStartResult,
@@ -286,6 +287,10 @@ export interface CollabuteAPI {
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
+    progress: (settled: string) => void;
+    onCommitted: (
+      callback: (metrics: DictationCommitMetrics) => void
+    ) => UnsubscribeFn;
     /** audioDurationMs: how long the user spoke, sent with the voice turn. */
     submitAgent: (
       text: string,

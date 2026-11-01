@@ -242,6 +242,8 @@ export function useComposerVoice() {
   const [isListening, setIsListening] = useState(false);
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [transcript, setTranscript] = useState("");
+  /** The locked-in words only, without the still-changing partial tail. */
+  const [settledTranscript, setSettledTranscript] = useState("");
   const [levels, setLevels] = useState(EMPTY_LEVELS);
   const [error, setError] = useState<string | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -413,6 +415,7 @@ export function useComposerVoice() {
     transcriptRef.current = "";
     completionRequestedRef.current = false;
     setTranscript("");
+    setSettledTranscript("");
     setIsFinalizing(false);
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
@@ -530,6 +533,9 @@ export function useComposerVoice() {
                 );
                 transcriptRef.current = liveText;
                 setTranscript(liveText);
+                setSettledTranscript(
+                  joinTranscript(heardBefore, accumulator.settledText())
+                );
               }
 
               // The provider can end a stream on its own, with or without a
@@ -551,6 +557,7 @@ export function useComposerVoice() {
               const finalText = joinTranscript(heardBefore, streamText);
               transcriptRef.current = finalText;
               setTranscript(finalText);
+              setSettledTranscript(finalText);
               return finalText;
             } catch (streamError) {
               heardBefore = joinTranscript(heardBefore, accumulator.text());
@@ -674,6 +681,7 @@ export function useComposerVoice() {
     abortActiveSession();
     transcriptRef.current = "";
     setTranscript("");
+    setSettledTranscript("");
     setIsFinalizing(false);
     setIsListening(false);
   }, [abortActiveSession]);
@@ -700,6 +708,7 @@ export function useComposerVoice() {
     isListening,
     isFinalizing,
     transcript,
+    settledTranscript,
     levels,
     error,
     start,
