@@ -119,6 +119,27 @@ describe("LiveDictationCleaner", () => {
     });
   });
 
+  it("still drops fillers when the gateway hands a segment back unchanged", async () => {
+    const clock = new FakeClock();
+    const raw = "I'm talking to my uh, wife and she's like, um, super busy.";
+    const clean = mock(
+      (request: DictationCleanRequest): Promise<DictationCleanResult> =>
+        Promise.resolve({
+          status: "ok",
+          segments: new Map(
+            request.segments.map((segment) => [segment.id, segment.text])
+          ),
+        })
+    );
+    const live = cleaner(clock, clean);
+    live.pushSettled(raw);
+    await settle();
+    const outcome = await live.finish(raw);
+    expect(outcome.aiSegments).toBe(1);
+    expect(outcome.text).not.toMatch(/\b(uh|um)\b/i);
+    expect(outcome.text).toContain("my wife");
+  });
+
   it("uses the local pass for a tail that isn't back within 400 ms", async () => {
     const clock = new FakeClock();
     const { clean, signals } = gateway(clock, (request) =>

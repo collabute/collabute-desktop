@@ -321,7 +321,12 @@ export class LiveDictationCleaner {
           : undefined;
       let piece: string;
       if (cached) {
-        piece = cached.text;
+        // The gateway can hand a segment back unchanged (its safety fallback),
+        // so the instant local pass always runs on top: fillers never survive.
+        piece = localCleanDictation(cached.text, {
+          style: this.context.style,
+          sentenceStart: endsSentence(text),
+        });
         aiSegments += 1;
       } else {
         piece = localCleanDictation(rest, {
