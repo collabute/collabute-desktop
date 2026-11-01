@@ -1,11 +1,11 @@
 import type { IconSvgElement } from "@renderer/lib/hugeicons";
 import {
+  AiVoiceIcon,
   CreditCardIcon,
   CustomerSupportIcon,
-  Mic02Icon,
   Notification01Icon,
   Plug01Icon,
-  SparklesIcon,
+  RoboticIcon,
   User02Icon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
@@ -37,6 +37,8 @@ export interface SettingsNavItem {
   headline: SettingsHeadlineCopy;
   /** The first tab is the one the sidebar row opens. */
   tabs: readonly [SettingsSubTab, ...SettingsSubTab[]];
+  /** Only for people who belong to an organization (Team, Organization). */
+  requiresOrg?: boolean;
 }
 
 export interface SettingsNavGroup {
@@ -46,39 +48,31 @@ export interface SettingsNavGroup {
 
 export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
   {
-    label: t("Personal"),
+    label: t("Voice and agents"),
     items: [
       {
-        label: t("Profile"),
-        headline: { title: t("Profile."), turn: t("Make it yours.") },
-        icon: User02Icon,
-        tabs: [{ id: "profile", label: t("Profile") }],
+        label: t("Voice"),
+        headline: { title: t("Voice."), turn: t("Talk, don’t type.") },
+        icon: AiVoiceIcon,
+        tabs: [
+          { id: "voice", label: t("Voice") },
+          { id: "dictation", label: t("Dictation") },
+        ],
       },
       {
-        label: t("Notifications"),
-        headline: { title: t("Notifications."), turn: t("Only what matters.") },
-        icon: Notification01Icon,
-        tabs: [{ id: "notifications", label: t("Notifications") }],
-      },
-      {
-        label: t("Dictation"),
-        headline: { title: t("Dictation."), turn: t("Talk, don’t type.") },
-        icon: Mic02Icon,
-        tabs: [{ id: "dictation", label: t("Dictation") }],
-      },
-      {
-        label: t("AI Behavior"),
-        headline: {
-          title: t("AI behavior."),
-          turn: t("How Collabute works with you."),
-        },
-        icon: SparklesIcon,
-        tabs: [{ id: "ai-behavior", label: t("Assistant") }],
+        label: t("Agents"),
+        headline: { title: t("Agents."), turn: t("Hand off the work.") },
+        icon: RoboticIcon,
+        tabs: [
+          { id: "agents", label: t("Coding") },
+          { id: "browsers", label: t("Browsers") },
+          { id: "ai-behavior", label: t("Assistant") },
+        ],
       },
     ],
   },
   {
-    label: t("Workspace"),
+    label: t("Connections"),
     items: [
       {
         label: t("Connectors"),
@@ -93,9 +87,36 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         ],
       },
       {
+        label: t("Notifications"),
+        headline: { title: t("Notifications."), turn: t("Only what matters.") },
+        icon: Notification01Icon,
+        tabs: [{ id: "notifications", label: t("Notifications") }],
+      },
+    ],
+  },
+  {
+    label: t("Account"),
+    items: [
+      {
+        label: t("Profile"),
+        headline: { title: t("Profile."), turn: t("Make it yours.") },
+        icon: User02Icon,
+        tabs: [{ id: "profile", label: t("Profile") }],
+      },
+      {
+        label: t("Plan"),
+        headline: { title: t("Plan."), turn: t("Pick what fits.") },
+        icon: CreditCardIcon,
+        tabs: [
+          { id: "billing", label: t("Plan") },
+          { id: "refer", label: t("Refer & earn") },
+        ],
+      },
+      {
         label: t("Team"),
         headline: { title: t("Team."), turn: t("Who’s in the room.") },
         icon: UserGroupIcon,
+        requiresOrg: true,
         tabs: [
           { id: "team", label: t("Members") },
           {
@@ -105,18 +126,23 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
           },
         ],
       },
-      {
-        label: t("Billing"),
-        headline: { title: t("Billing."), turn: t("Plans and seats.") },
-        icon: CreditCardIcon,
-        tabs: [
-          { id: "billing", label: t("Plan") },
-          { id: "refer", label: t("Refer & earn") },
-        ],
-      },
     ],
   },
 ];
+
+/**
+ * The sidebar groups this person sees: Team and Organization only show for
+ * someone in an organization. Groups left empty are dropped.
+ */
+export function visibleSettingsNavGroups(
+  isOrgUser: boolean
+): readonly SettingsNavGroup[] {
+  if (isOrgUser) return SETTINGS_NAV_GROUPS;
+  return SETTINGS_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.requiresOrg),
+  })).filter((group) => group.items.length > 0);
+}
 
 /** Pinned to the bottom of the settings sidebar, above the version line. */
 export const SETTINGS_HELP_ITEM: SettingsNavItem = {
@@ -148,6 +174,11 @@ export function getSettingsNavItem(
   return ALL_NAV_ITEMS.find((item) =>
     item.tabs.some((entry) => entry.id === tab)
   );
+}
+
+/** True when the tab sits on a row only organization members see. */
+export function settingsTabRequiresOrg(tab: SettingsTabId): boolean {
+  return getSettingsNavItem(tab)?.requiresOrg === true;
 }
 
 export function getVisibleSettingsTabs(

@@ -30,14 +30,6 @@ export default defineTranslations({
     fa: "یادداشت‌برداری برای این جلسه شروع نشد.",
     ar: "تعذّر بدء تدوين الملاحظات لهذا الاجتماع.",
   },
-  "Could not start the notetaker. Please try again.": {
-    fa: "یادداشت‌بردار شروع نشد. دوباره امتحان کنید.",
-    ar: "تعذّر بدء مدوّن الملاحظات. يُرجى المحاولة مرة أخرى.",
-  },
-  "Couldn't send the meeting notetaker.": {
-    fa: "یادداشت‌بردار جلسه فرستاده نشد.",
-    ar: "تعذّر إرسال مدوّن ملاحظات الاجتماع.",
-  },
   "Meeting detected": { fa: "جلسه شناسایی شد", ar: "تم اكتشاف اجتماع" },
   "Not now": { fa: "الان نه", ar: "ليس الآن" },
   "Take notes": { fa: "یادداشت‌برداری", ar: "تدوين الملاحظات" },
@@ -764,11 +756,6 @@ export default defineTranslations({
     fa: "جلسه را به دل کار بیاورید.",
     ar: "اجلب الاجتماع إلى العمل.",
   },
-  "Connect Slack, Microsoft Teams, Notion, Jira and more with the {plan} plan.":
-    {
-      fa: "با طرح {plan}، Slack، Microsoft Teams، Notion، Jira و بیشتر را وصل کنید.",
-      ar: "اربط Slack وMicrosoft Teams وNotion وJira وغيرها مع خطة {plan}.",
-    },
   "You've reached the Free plan limit.": {
     fa: "به سقف طرح رایگان رسیده‌اید.",
     ar: "لقد بلغت حد الخطة المجانية.",

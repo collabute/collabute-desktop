@@ -19,7 +19,6 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { randomUUID } from "node:crypto";
 import { registerIpcHandlers } from "./ipc/handlers";
 import {
   ARTIFACT_SCHEME_PRIVILEGES,
@@ -50,7 +49,13 @@ import {
   readDictationAllowance,
 } from "./services/dictation/dictation-quota-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
-import { AgentJobsService } from "./services/voice/agent-jobs-service";
+import { DictationStore } from "./services/dictation/dictation-store";
+import {
+  AgentJobsService,
+  parseJobAction,
+} from "./services/voice/agent-jobs-service";
+import { toFlowVoiceState } from "../shared/types/notch";
+import type { VoicePaywallReason } from "../shared/voice-agent";
 import { LocalAgentsService } from "./services/local-agents/local-agents-service";
 import { runL0Check } from "./services/local-agents/l0-check";
 import { createFlowBrowser } from "./services/local-agents/flow-browser";
@@ -80,10 +85,7 @@ import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
-import {
-  MeetingApiClient,
-  MeetingApiError,
-} from "./services/api/meeting-api-client";
+import { MeetingApiClient } from "./services/api/meeting-api-client";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { NetworkMonitor } from "./services/network-monitor";
@@ -98,7 +100,6 @@ import {
   type BookingProvider,
   type CalendarEvent,
   type CalendarEventReminder,
-  type DesktopCaptureMode,
   type DesktopCaptureOrigin,
   type MeetingDetectedPromptPayload,
   type MeetingEndedPromptPayload,
@@ -128,9 +129,21 @@ import {
   isSafeExternalUrl,
   safeOpenExternal,
 } from "./utils/safe-open-external";
-import { parseIntegrationOAuthCompletion } from "./lib/integration-oauth-completion";
+import {
+  parseIntegrationOAuthCompletion,
+  parseMcpConnectorOAuthCompletion,
+  redactDeepLinkForLog,
+  type McpConnectorOAuthCompletion,
+} from "./lib/integration-oauth-completion";
+import { completeMcpConnectorOAuth } from "./ipc/mcp-connectors";
+import { createReadinessGate } from "./lib/readiness-gate";
+import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
+import {
+  resolveAgentMessageAction,
+  toAgentSafeDeepLink,
+} from "../shared/agent-message";
 import {
   DEFAULT_APP_LANGUAGE,
   normalizeAppLanguage,
@@ -215,7 +228,6 @@ class CollabuteApp {
   private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
-    meetingBotAutoCaptureEnabled: false,
     recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -227,6 +239,16 @@ class CollabuteApp {
   };
 
   private mainWindow: BrowserWindow | null = null;
+  /**
+   * Connector claim links wait here on a cold start: macOS can deliver
+   * open-url before the app is ready, the session is loaded and the window
+   * that shows the outcome has loaded.
+   */
+  private readonly mcpClaimGate = createReadinessGate([
+    "app",
+    "auth",
+    "window",
+  ] as const);
   private recordingPillWindow: BrowserWindow | null = null;
   private meetingPromptWindow: BrowserWindow | null = null;
   private meetingEndPromptWindow: BrowserWindow | null = null;
@@ -344,9 +366,7 @@ class CollabuteApp {
       this.liveCueEngine.ingestTranscript(segment);
     });
     this.authService = new AuthService(this.storageService);
-    this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator(
-      this.authService
-    );
+    this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator();
     this.notificationService = new NotificationService(this.storageService);
     this.userNotificationClient = new UserNotificationClient();
     this.meetingDetector = new MeetingDetectorService({
@@ -362,10 +382,18 @@ class CollabuteApp {
       this.permissionsService,
       this.recordingService
     );
-    this.uiPreferences = this.loadUiPreferences();
-    if (this.uiPreferencesNeedSave) this.persistUiPreferences();
-    setMainLanguage(this.uiPreferences.language);
-    this.dictationHistory = this.loadDictationHistory();
+    // Stored preferences and history are encrypted, and safeStorage can't
+    // decrypt before the app is ready (on macOS too), so they load in
+    // onReady. Read here, they fell back to defaults on every launch: the
+    // dictation shortcut reset and the history was replaced.
+    this.uiPreferences = CollabuteApp.DEFAULT_UI_PREFERENCES;
+    const dictationStore = new DictationStore(
+      this.storageService,
+      (channel, payload) => {
+        if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+        this.mainWindow.webContents.send(channel, payload);
+      }
+    );
     this.systemDictation = new SystemDictationController({
       isMeetingRecordingActive: () => {
         const status = this.recordingService.getState().status;
@@ -388,6 +416,10 @@ class CollabuteApp {
       },
       loadHistory: () => this.dictationHistory,
       saveHistory: (entries) => this.persistDictationHistory(entries),
+      loadStats: () => dictationStore.loadStats(this.dictationHistory),
+      saveStats: (stats) => dictationStore.saveStats(stats),
+      loadDictionary: () => dictationStore.loadDictionary(),
+      saveDictionary: (entries) => dictationStore.saveDictionary(entries),
       readAllowance: () => this.fetchDictationAllowance(),
       requestPaywall: (reason) => this.openDictationPaywall(reason),
       routeTranscript: (transcript) =>
@@ -432,6 +464,49 @@ class CollabuteApp {
       openConversation: (conversationId) => this.openHomeChat(conversationId),
       watch: (jobId, title) => this.cloudBrowser.watch(jobId, title),
       setNotchJobs: (message) => notchService.setJobs(message),
+      onJobsChanged: (jobs) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (!window.isDestroyed()) {
+            window.webContents.send(IPC_CHANNELS.AGENT_JOBS_CHANGED, jobs);
+          }
+        }
+      },
+    });
+    ipcMain.handle(IPC_CHANNELS.AGENT_JOBS_LIST, () => this.agentJobs.list());
+    // A collabute:// link in an agent's inbox message.
+    ipcMain.handle(IPC_CHANNELS.INBOX_OPEN_DEEP_LINK, (_event, url: unknown) =>
+      typeof url === "string"
+        ? { success: this.openAgentDeepLink(url) }
+        : { success: false }
+    );
+    ipcMain.handle(
+      IPC_CHANNELS.AGENT_JOBS_ACT,
+      async (_event, action: unknown, jobId: unknown) => {
+        const parsed =
+          typeof action === "string" && typeof jobId === "string"
+            ? parseJobAction(`${action}:${jobId}`)
+            : null;
+        if (!parsed) return { success: false };
+        await this.agentJobs.act(parsed.action, parsed.jobId);
+        return { success: true };
+      }
+    );
+    ipcMain.handle(IPC_CHANNELS.VOICE_GET_STATE, () =>
+      toFlowVoiceState(notchService.getState())
+    );
+    ipcMain.handle(IPC_CHANNELS.VOICE_START_FLOW, () =>
+      this.systemDictation.startFlow()
+    );
+    ipcMain.handle(IPC_CHANNELS.VOICE_STOP_FLOW, () =>
+      this.systemDictation.stopFlow()
+    );
+    notchService.onState((state) => {
+      const payload = toFlowVoiceState(state);
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+          window.webContents.send(IPC_CHANNELS.VOICE_STATE_CHANGED, payload);
+        }
+      }
     });
     this.cloudBrowser = new CloudBrowserService({
       request: (method, path) => this.requestApi(method, path),
@@ -571,6 +646,16 @@ class CollabuteApp {
         });
       }
 
+      // An agent's message opens its link: app paths through the renderer,
+      // collabute:// through the deep-link handler, https in the browser.
+      if (
+        data.type === "inbox-notification" &&
+        data.inboxType === "AGENT_MESSAGE"
+      ) {
+        this.openAgentMessageAction(data.actionUrl);
+        return;
+      }
+
       // A background job's inbox item opens the job's chat.
       if (
         data.type === "inbox-notification" &&
@@ -688,26 +773,6 @@ class CollabuteApp {
 
     this.userNotificationClient.on("meetingPrepReady", (event) => {
       this.mainWindow?.webContents.send(IPC_CHANNELS.MEETING_PREP_READY, event);
-    });
-
-    // Handle Slack suggestion ready events
-    this.userNotificationClient.on("slackSuggestionReady", (event) => {
-      if (this.mainWindow) {
-        this.mainWindow.webContents.send(
-          IPC_CHANNELS.SLACK_SUGGESTION_READY,
-          event
-        );
-      }
-    });
-
-    // Handle Teams suggestion ready events
-    this.userNotificationClient.on("teamsSuggestionReady", (event) => {
-      if (this.mainWindow) {
-        this.mainWindow.webContents.send(
-          IPC_CHANNELS.TEAMS_SUGGESTION_READY,
-          event
-        );
-      }
     });
 
     // Handle post-meeting share ready events
@@ -1004,7 +1069,6 @@ class CollabuteApp {
       onOpenSettings: () => this.openSettingsFromTray(),
       onStartRecording: () => {
         void this.startRecordingFromMeetingPrompt({
-          captureMode: "LOCAL_SYSTEM_AUDIO",
           captureOrigin: "TRAY",
         });
       },
@@ -1494,6 +1558,43 @@ class CollabuteApp {
     };
   }
 
+  /**
+   * Finishes a gateway MCP connector flow from its collabute://open link.
+   * A pending link is claimed for the signed-in user first, so the
+   * connection only becomes active on the account that started it.
+   */
+  private async completeMcpConnectorOAuth(
+    completion: McpConnectorOAuthCompletion
+  ): Promise<void> {
+    this.showMainWindow();
+
+    const result = await completeMcpConnectorOAuth(
+      {
+        apiFetch: createFetchWithAuthRetry(this.authService, (input, init) =>
+          net.fetch(input, init)
+        ),
+        baseUrl: () => this.storageService.getResolvedApiUrl(),
+        isOffline: () => !this.networkMonitor.isOnline(),
+        warnOffline: (label) => console.warn(`[IPC] Offline: ${label}`),
+        isSignedIn: () => this.authService.isAuthenticated(),
+      },
+      completion
+    );
+
+    const window = this.mainWindow;
+    if (!window || window.isDestroyed()) return;
+    const send = () => {
+      if (!window.isDestroyed()) {
+        window.webContents.send(IPC_CHANNELS.MCP_CONNECTORS_CALLBACK, result);
+      }
+    };
+    if (window.webContents.isLoadingMainFrame()) {
+      window.webContents.once("did-finish-load", send);
+    } else {
+      send();
+    }
+  }
+
   private normalizeProtocolArg(value?: string | null): string | null {
     if (!value) return null;
     const normalized = value.trim().replace(/^"+|"+$/g, "");
@@ -1547,12 +1648,6 @@ class CollabuteApp {
     }
 
     if (this.recordingService.getState().status !== "idle") {
-      return;
-    }
-
-    // Calendar automation owns capture while this preference is enabled. Do
-    // not surface or silently start an overlapping system-audio recording.
-    if (this.uiPreferences.meetingBotAutoCaptureEnabled) {
       return;
     }
 
@@ -1735,10 +1830,6 @@ class CollabuteApp {
       return;
     }
 
-    if (this.uiPreferences.meetingBotAutoCaptureEnabled) {
-      return;
-    }
-
     if (this.uiPreferences.autoStartRecordingEnabled) {
       void this.startRecordingFromMeetingPrompt({
         ...payload,
@@ -1815,7 +1906,6 @@ class CollabuteApp {
     calendarAttendees?: string[];
     sourceApp?: string;
     detectionId?: string;
-    captureMode?: DesktopCaptureMode;
     captureOrigin?: DesktopCaptureOrigin;
     captureIdempotencyKey?: string;
   }): Promise<RecordingStartResponse> {
@@ -1830,7 +1920,6 @@ class CollabuteApp {
       );
       return this.desktopCaptureOrchestrator.alreadyRecording({
         origin,
-        requestedMode: input?.captureMode,
         active: {
           meetingId: currentRecording.meetingId,
           meetingName: currentRecording.meetingName,
@@ -1840,88 +1929,7 @@ class CollabuteApp {
 
     const result = await this.desktopCaptureOrchestrator.start({
       origin: input?.captureOrigin ?? "PROMPT",
-      requestedMode: input?.captureMode,
       idempotencyKey: input?.captureIdempotencyKey,
-      startBot: async (transport) => {
-        const token = await this.authService.getFreshAccessToken();
-        if (!token) {
-          return {
-            success: false,
-            error: "Please sign in to send the meeting notetaker.",
-            code: "AUTH_REQUIRED",
-          };
-        }
-        const meetingUrl = input?.meetingUrl?.trim();
-        if (!meetingUrl) {
-          return {
-            success: false,
-            error:
-              "A direct Google Meet or Zoom link is required to send the notetaker.",
-            code: "BOT_MEETING_URL_REQUIRED",
-          };
-        }
-        try {
-          const client = new MeetingApiClient({
-            baseUrl: this.storageService.getResolvedApiUrl(),
-            token,
-          });
-          await client.renewAutomaticCaptureConsent(
-            `desktop:meeting-bot-consent:${randomUUID()}`
-          );
-          const reservation = await client.reserveMeetingBot(
-            meetingUrl,
-            transport.idempotencyKey ?? `desktop:bot:${randomUUID()}`,
-            input?.calendarEventId
-          );
-          if (!reservation.captureId) {
-            return {
-              success: false,
-              error: "The meeting notetaker could not be reserved.",
-              code: "BOT_RESERVATION_FAILED",
-            };
-          }
-          const capture = await client.getMeetingBotCapture(
-            reservation.captureId
-          );
-          if (["FAILED", "PARTIAL"].includes(capture.status)) {
-            return {
-              success: false,
-              error:
-                "The previous notetaker attempt failed. Use Retry notetaker to try again safely.",
-              code: "BOT_RETRY_REQUIRED",
-              ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
-            };
-          }
-          if (["CANCELLED", "CANCEL_REQUESTED"].includes(capture.status)) {
-            return {
-              success: false,
-              error:
-                "This notetaker request is being cancelled. Wait a moment before sending it again.",
-              code: "BOT_CANCELLING",
-              ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
-            };
-          }
-          this.showMainWindow();
-          return {
-            success: true,
-            ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
-            code: "BOT_RESERVED",
-          };
-        } catch (error) {
-          console.error("[Main] Failed to reserve meeting bot:", error);
-          return {
-            success: false,
-            error:
-              error instanceof MeetingApiError
-                ? error.message
-                : "Couldn't send the meeting notetaker. Please try again.",
-            code:
-              error instanceof MeetingApiError && error.status === 428
-                ? "CAPTURE_CONSENT_REQUIRED"
-                : "BOT_RESERVATION_FAILED",
-          };
-        }
-      },
       startLocal: async (transport) => {
         const token = await this.authService.getFreshAccessToken();
         if (!token) {
@@ -2036,33 +2044,21 @@ class CollabuteApp {
 
     if (!result.success) {
       this.notificationService.showNotification(
-        result.code === "CAPTURE_REAUTH_REQUIRED" ||
-          result.code === "CAPTURE_AUTH_UNTRUSTED"
-          ? tMain("Sign in again required")
-          : input?.captureMode === "BOT"
-            ? tMain("Couldn't send notetaker")
-            : tMain("Couldn't start recording"),
-        result.error ??
-          (input?.captureMode === "BOT"
-            ? tMain("Open Collabute and try sending the notetaker again.")
-            : tMain("Open Collabute and start recording manually.")),
+        tMain("Couldn't start recording"),
+        result.error ?? tMain("Open Collabute and start recording manually."),
         { silent: true }
       );
       return result;
     }
 
-    const isBotCapture =
-      input?.captureMode === "BOT" || result.code === "BOT_RESERVED";
-    if (!isBotCapture) {
-      this.beginWatchingDetectedMeeting({
-        detectionId: input?.detectionId,
-        title: input?.title,
-        meetingUrl: input?.meetingUrl ?? null,
-        sourceApp: input?.sourceApp,
-        eventId: input?.eventId,
-        scheduledEnd: this.recordingService.getScheduledEnd(),
-      });
-    }
+    this.beginWatchingDetectedMeeting({
+      detectionId: input?.detectionId,
+      title: input?.title,
+      meetingUrl: input?.meetingUrl ?? null,
+      sourceApp: input?.sourceApp,
+      eventId: input?.eventId,
+      scheduledEnd: this.recordingService.getScheduledEnd(),
+    });
 
     return result;
   }
@@ -2325,6 +2321,14 @@ class CollabuteApp {
     }
   }
 
+  /** Encrypted preferences and dictation history; readable once ready. */
+  private loadStoredState(): void {
+    this.uiPreferences = this.loadUiPreferences();
+    if (this.uiPreferencesNeedSave) this.persistUiPreferences();
+    setMainLanguage(this.uiPreferences.language);
+    this.dictationHistory = this.loadDictationHistory();
+  }
+
   /** Stored prefs needed a one-time migration; saved after loading. */
   private uiPreferencesNeedSave = false;
 
@@ -2358,9 +2362,6 @@ class CollabuteApp {
         autoStartRecordingEnabled:
           parsed.autoStartRecordingEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
-        meetingBotAutoCaptureEnabled:
-          parsed.meetingBotAutoCaptureEnabled ??
-          CollabuteApp.DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
         recordingPillEdge:
           parsed.recordingPillEdge === "top" ||
           parsed.recordingPillEdge === "left" ||
@@ -2441,7 +2442,7 @@ class CollabuteApp {
     return readDictationAllowance(this.dictationAuth());
   }
 
-  private openDictationPaywall(reason: "PAST_DUE"): void {
+  private openDictationPaywall(reason: VoicePaywallReason): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     if (!this.mainWindow.isVisible()) this.mainWindow.show();
     this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_PAYWALL, reason);
@@ -2950,7 +2951,7 @@ class CollabuteApp {
     try {
       const parsed = new URL(url);
       const route = this.getDeepLinkRoute(parsed);
-      console.log("[App] Handling deep link:", url);
+      console.log("[App] Handling deep link:", redactDeepLinkForLog(url));
 
       if (parsed.host === "auth" && parsed.pathname === "/callback") {
         void this.authService.handleAuthCallback(url);
@@ -2978,18 +2979,17 @@ class CollabuteApp {
 
       // Generic open/focus: collabute://open — used by integration success pages
       if (route === "open") {
-        if (parsed.searchParams.get("integration") === "teams") {
-          this.handleTeamsOAuthComplete(parsed);
+        const mcpCompletion = parseMcpConnectorOAuthCompletion(parsed);
+        if (mcpCompletion) {
+          this.mcpClaimGate.run(
+            () => void this.completeMcpConnectorOAuth(mcpCompletion)
+          );
           return;
         }
 
         const integrationCompletion = parseIntegrationOAuthCompletion(parsed);
         if (integrationCompletion && this.mainWindow) {
-          const channel =
-            integrationCompletion.provider === "linear"
-              ? IPC_CHANNELS.LINEAR_CALLBACK
-              : IPC_CHANNELS.SLACK_CALLBACK;
-          this.mainWindow.webContents.send(channel, {
+          this.mainWindow.webContents.send(IPC_CHANNELS.SLACK_CALLBACK, {
             success: integrationCompletion.success,
             error: integrationCompletion.error,
           });
@@ -3224,45 +3224,6 @@ class CollabuteApp {
     });
   }
 
-  private handleTeamsOAuthComplete(parsed: URL): void {
-    const returnedState = parsed.searchParams.get("state");
-    const stateValid = consumeOAuthState("teams", returnedState);
-
-    // Reject the completion deep link when the gateway round-tripped a `state`
-    // that does not match the nonce we generated when launching the flow
-    // (CSRF). When no state is returned, the integration still connects via the
-    // status-polling loop in TEAMS_CONNECT, so we do not hard-fail here.
-    if (returnedState && !stateValid) {
-      console.error("[App] Teams OAuth completion rejected: state mismatch");
-      if (this.mainWindow) {
-        this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
-          success: false,
-          error: "OAuth state mismatch",
-        });
-      }
-      return;
-    }
-
-    const status = parsed.searchParams.get("status");
-    const error = parsed.searchParams.get("error");
-    const success = status === "connected" || status === "success";
-
-    if (this.mainWindow) {
-      this.mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
-        success,
-        error: success
-          ? undefined
-          : (error ?? "Microsoft Teams connection failed"),
-      });
-      this.mainWindow.show();
-      this.mainWindow.focus();
-    }
-
-    if (!success) {
-      console.error("[App] Teams OAuth failed:", error ?? "Unknown error");
-    }
-  }
-
   private async handleVercelPendingClaim(parsed: URL): Promise<void> {
     const pendingId = parsed.searchParams.get("pendingId");
     if (!pendingId) {
@@ -3353,6 +3314,8 @@ class CollabuteApp {
 
   private async onReady(): Promise<void> {
     console.log("[Collabute] onReady: entered");
+    this.loadStoredState();
+    this.mcpClaimGate.markReady("app");
     this.setupLogging();
     this.maybeRunLocalAgentsCheck();
 
@@ -3564,6 +3527,7 @@ class CollabuteApp {
     console.log("[Collabute] onReady: before auth initialize");
     await this.authService.initialize();
     console.log("[Collabute] onReady: after auth initialize");
+    this.mcpClaimGate.markReady("auth");
 
     if (this.authService.isAuthenticated()) {
       const user = this.authService.getCurrentUser();
@@ -3707,6 +3671,7 @@ class CollabuteApp {
     // Diagnostic: confirm when page finishes loading
     this.mainWindow.webContents.on("did-finish-load", () => {
       console.log("[Collabute] did-finish-load: renderer loaded successfully");
+      this.mcpClaimGate.markReady("window");
     });
 
     // Forward renderer console messages to main process stdout for debugging packaged apps
@@ -3921,6 +3886,43 @@ class CollabuteApp {
     if (!response.ok)
       throw new Error(`${method} ${path} failed (${response.status})`);
     return response.json();
+  }
+
+  /** Opens the link on an agent's message, if it is one we allow. */
+  private openAgentMessageAction(actionUrl: string | null | undefined): void {
+    const action = resolveAgentMessageAction(actionUrl);
+    if (action?.kind === "external") {
+      void safeOpenExternal(action.url);
+      return;
+    }
+    if (action?.kind === "deep-link" && this.openAgentDeepLink(action.url)) {
+      return;
+    }
+    // App paths open in the renderer. With no link, or one we refused, the
+    // renderer opens Activity › Inbox instead; the notification service has
+    // already brought the window forward.
+    this.mainWindow?.webContents.send(IPC_CHANNELS.NOTIFICATION_CLICKED, {
+      type: "inbox-notification",
+      inboxType: "AGENT_MESSAGE",
+      actionUrl: action?.kind === "app" ? action.path : null,
+    });
+  }
+
+  /**
+   * Hands an agent's collabute:// link to the deep-link handler. Only plain
+   * navigation routes pass; sign-in, OAuth, claim and pairing links never do.
+   */
+  private openAgentDeepLink(url: string): boolean {
+    const safe = toAgentSafeDeepLink(url);
+    if (!safe) {
+      console.warn(
+        "[Inbox] Ignored agent deep link:",
+        redactDeepLinkForLog(url)
+      );
+      return false;
+    }
+    this.handleDeepLink(safe);
+    return true;
   }
 
   /** Opens a home chat session (a background job's receipt) in the main window. */
@@ -4336,7 +4338,12 @@ class CollabuteApp {
               await new Promise((resolve) => setTimeout(resolve, 1_500));
             },
             voiceTurn: (transcript, conversationId) =>
-              runVoiceTurn(voiceAuth, { transcript, conversationId }),
+              runVoiceTurn(voiceAuth, {
+                transcript,
+                conversationId,
+                // Typed by the check, not spoken.
+                audioDurationMs: 0,
+              }),
             classify: (question, transcript) =>
               classifyVoiceDecision(voiceAuth, question, transcript),
             commands: () => [...this.localAgentCommands],
@@ -4401,7 +4408,12 @@ class CollabuteApp {
         const report = await runL6Check(
           {
             voiceTurn: (transcript, conversationId) =>
-              runVoiceTurn(voiceAuth, { transcript, conversationId }),
+              runVoiceTurn(voiceAuth, {
+                transcript,
+                conversationId,
+                // Typed by the check, not spoken.
+                audioDurationMs: 0,
+              }),
             classify: (question, transcript) =>
               classifyVoiceDecision(voiceAuth, question, transcript),
             onJob: (listener) => {

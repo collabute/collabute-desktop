@@ -24,15 +24,6 @@ import {
   useGithubRepos,
 } from "@renderer/features/implementations/hooks/use-implementation-queries";
 import { useCodingAgentStatuses } from "@renderer/features/integrations/hooks/use-coding-agent-queries";
-import {
-  useJiraProjects,
-  useJiraStatus,
-} from "@renderer/features/integrations/hooks/use-jira-queries";
-import { toLinearTeamOptions } from "@renderer/features/integrations/lib/linear-team-options";
-import {
-  useLinearStatus,
-  useLinearTeams,
-} from "@renderer/features/tasks/hooks/use-external-task-queries";
 import { cleanIpcErrorMessage } from "@renderer/lib/ipc-error";
 import { t } from "@renderer/lib/i18n";
 import {
@@ -42,6 +33,11 @@ import {
   useUpdateRepoBinding,
 } from "../hooks/use-repo-binding-queries";
 
+/**
+ * "linear" and "jira" only appear when editing a binding that already has
+ * that scope: the team and project lists came from the retired task sync, so
+ * new defaults are org-wide (or folder-wide, made elsewhere).
+ */
 type ScopeChoice = "organization" | "linear" | "jira" | "folder";
 const NONE_PROVIDER = "none";
 
@@ -101,20 +97,12 @@ function draftToInput(draft: Draft): UpsertRepoBindingInput {
   };
 }
 
-function BindingScopeLabel({
-  binding,
-  linearLabel,
-  jiraLabel,
-}: {
-  binding: RepoBinding;
-  linearLabel: string | null;
-  jiraLabel: string | null;
-}) {
+function BindingScopeLabel({ binding }: { binding: RepoBinding }) {
   if (binding.linearTeamId) {
-    return <>{linearLabel ?? t("Linear team")}</>;
+    return <>{t("Linear team")}</>;
   }
   if (binding.jiraProjectId) {
-    return <>{jiraLabel ?? t("Jira project")}</>;
+    return <>{t("Project")}</>;
   }
   if (binding.folderId) {
     return <>{t("Folder")}</>;
@@ -129,12 +117,6 @@ export function RepositoryDefaultsSettings({
 }) {
   const bindingsQuery = useRepoBindings(true);
   const reposQuery = useGithubRepos(true);
-  const linearStatus = useLinearStatus();
-  const jiraStatus = useJiraStatus();
-  const linearConnected = linearStatus.data?.connected === true;
-  const jiraConnected = jiraStatus.data?.connected === true;
-  const linearTeams = useLinearTeams(linearConnected);
-  const jiraProjects = useJiraProjects(jiraConnected);
   const agentStatuses = useCodingAgentStatuses();
   const createBinding = useCreateRepoBinding();
   const updateBinding = useUpdateRepoBinding();
@@ -156,10 +138,6 @@ export function RepositoryDefaultsSettings({
       ? t("{provider} (not connected)", { provider: providerLabel(provider) })
       : providerLabel(provider);
 
-  const linearOptions = useMemo(
-    () => toLinearTeamOptions(linearTeams.data ?? []),
-    [linearTeams.data]
-  );
   const repoOptions = useMemo(
     () =>
       (reposQuery.data ?? [])
@@ -185,39 +163,23 @@ export function RepositoryDefaultsSettings({
     return names;
   }, [branchesQuery.data, draft?.baseBranch]);
 
-  const linearNameById = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const option of linearOptions) {
-      names.set(option.value, option.label);
-    }
-    return names;
-  }, [linearOptions]);
-
-  const jiraNameById = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const project of jiraProjects.data ?? []) {
-      names.set(project.id, `${project.name} (${project.key})`);
-    }
-    return names;
-  }, [jiraProjects.data]);
-
   const bindings = bindingsQuery.data ?? [];
   const formBusy = createBinding.isPending || updateBinding.isPending;
   const scopeOptions = useMemo(() => {
     const options: { value: ScopeChoice; label: string }[] = [
       { value: "organization", label: t("Organization") },
     ];
-    if (linearConnected || draft?.scope === "linear") {
+    if (draft?.linearTeamId) {
       options.push({ value: "linear", label: t("Linear team") });
     }
-    if (jiraConnected || draft?.scope === "jira") {
-      options.push({ value: "jira", label: t("Jira project") });
+    if (draft?.jiraProjectId) {
+      options.push({ value: "jira", label: t("Project") });
     }
     if (draft?.folderId) {
       options.push({ value: "folder", label: t("Folder") });
     }
     return options;
-  }, [draft?.folderId, draft?.scope, jiraConnected, linearConnected]);
+  }, [draft?.folderId, draft?.jiraProjectId, draft?.linearTeamId]);
 
   const openCreate = () => {
     setConfirmDeleteId(null);
@@ -260,14 +222,6 @@ export function RepositoryDefaultsSettings({
     }
     if (!draft.baseBranch.trim()) {
       setFormError(t("Choose a branch."));
-      return;
-    }
-    if (draft.scope === "linear" && !draft.linearTeamId.trim()) {
-      setFormError(t("Choose a Linear team."));
-      return;
-    }
-    if (draft.scope === "jira" && !draft.jiraProjectId.trim()) {
-      setFormError(t("Choose a Jira project."));
       return;
     }
 
@@ -347,19 +301,7 @@ export function RepositoryDefaultsSettings({
                   {" · "}
                   {providerLabel(binding.preferredProvider)}
                   {" · "}
-                  <BindingScopeLabel
-                    binding={binding}
-                    linearLabel={
-                      binding.linearTeamId
-                        ? (linearNameById.get(binding.linearTeamId) ?? null)
-                        : null
-                    }
-                    jiraLabel={
-                      binding.jiraProjectId
-                        ? (jiraNameById.get(binding.jiraProjectId) ?? null)
-                        : null
-                    }
-                  />
+                  <BindingScopeLabel binding={binding} />
                 </p>
                 {binding.preferredProvider &&
                 agentDisconnected(binding.preferredProvider) ? (
@@ -576,50 +518,6 @@ export function RepositoryDefaultsSettings({
               ))}
             </SelectContent>
           </Select>
-
-          {draft.scope === "linear" ? (
-            <Select
-              value={draft.linearTeamId || undefined}
-              onValueChange={(linearTeamId) =>
-                setDraft((current) =>
-                  current ? { ...current, linearTeamId } : current
-                )
-              }
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder={t("Linear team")} />
-              </SelectTrigger>
-              <SelectContent>
-                {linearOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
-
-          {draft.scope === "jira" ? (
-            <Select
-              value={draft.jiraProjectId || undefined}
-              onValueChange={(jiraProjectId) =>
-                setDraft((current) =>
-                  current ? { ...current, jiraProjectId } : current
-                )
-              }
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder={t("Jira project")} />
-              </SelectTrigger>
-              <SelectContent>
-                {(jiraProjects.data ?? []).map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name} ({project.key})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
 
           <div className="flex items-center justify-end gap-1">
             <Button

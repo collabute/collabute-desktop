@@ -217,23 +217,7 @@ export default defineTranslations({
   "Posted to {target}": { fa: "در {target} منتشر شد", ar: "نُشر في {target}" },
   "Sent to {target}": { fa: "به {target} ارسال شد", ar: "أُرسل إلى {target}" },
 
-  // Notetaker
-  "Notetaker scheduled": {
-    fa: "یادداشت‌بردار زمان‌بندی شد",
-    ar: "تمت جدولة مدوّن الملاحظات",
-  },
-  "In meeting": { fa: "در جلسه", ar: "في الاجتماع" },
-  "Processing notes": {
-    fa: "در حال پردازش یادداشت‌ها",
-    ar: "جارٍ معالجة الملاحظات",
-  },
-  "Notes ready": { fa: "یادداشت‌ها آماده است", ar: "الملاحظات جاهزة" },
   "Removing…": { fa: "در حال حذف…", ar: "جارٍ الإزالة…" },
-  "Retry notetaker": {
-    fa: "تلاش دوباره یادداشت‌بردار",
-    ar: "إعادة محاولة مدوّن الملاحظات",
-  },
-  "Send notetaker": { fa: "ارسال یادداشت‌بردار", ar: "إرسال مدوّن الملاحظات" },
 
   // Highlight kinds and actions
   Commitment: { fa: "تعهد", ar: "التزام" },
@@ -289,15 +273,7 @@ export default defineTranslations({
     ar: "جارٍ قراءة آخر الملاحظات والعمل المفتوح…",
   },
   "Draft a follow-up": { fa: "نوشتن پیش‌نویس پیگیری", ar: "صياغة متابعة" },
-  "Failed to load suggested tasks": {
-    fa: "کارهای پیشنهادی بارگذاری نشد",
-    ar: "فشل تحميل المهام المقترحة",
-  },
   "Follow-ups": { fa: "پیگیری‌ها", ar: "المتابعات" },
-  "Tasks drafted from what was said. Approve the ones that are right.": {
-    fa: "کارهایی که از گفته‌ها پیش‌نویس شده‌اند. موارد درست را تأیید کنید.",
-    ar: "مهام صيغت مما قيل. وافق على الصحيح منها.",
-  },
   "Smart actions": { fa: "اقدام‌های هوشمند", ar: "الإجراءات الذكية" },
   "Spotted in the conversation. Confirm to act on them.": {
     fa: "در گفتگو پیدا شد. برای انجام، تأیید کنید.",

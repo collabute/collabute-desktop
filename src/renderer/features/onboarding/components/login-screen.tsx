@@ -53,12 +53,12 @@ export function LoginScreen({ authError }: { authError: string | null }) {
 
       <main className="relative z-10 flex flex-1 flex-col items-center px-8 pt-[13vh] text-center">
         <h1 className="headline-arrive font-display text-[52px] leading-[1.02] tracking-[-0.03em] text-[var(--hero-ink)] sm:text-[64px]">
-          {t("Stay on")}
-          <em className="block font-light italic">{t("the same page")}</em>
+          {t("Say it.")}
+          <em className="block font-light italic">{t("It gets done.")}</em>
         </h1>
         <p className="headline-arrive-sub mt-5 max-w-[26rem] text-[15.5px] font-[450] leading-6 text-[var(--hero-ink-muted)]">
           {t(
-            "A teammate with a memory. Sign in and pick up where your team left off."
+            "The voice for work. Talk instead of typing and clicking, and Collabute does the work."
           )}
         </p>
 

@@ -1,6 +1,11 @@
 import { registerDocumentHandlers } from "./documents";
 import { registerArtifactHandlers } from "./artifacts";
 import { registerBrowserHandlers } from "./browser";
+import { registerMcpConnectorHandlers } from "./mcp-connectors";
+import {
+  DISCONNECTED_LINEAR_STATUS,
+  linearStatusFromMcpConnectors,
+} from "../../shared/lib/linear-connector-status";
 import {
   normalizeBookingProviderStatus,
   normalizeCaldavStatus,
@@ -12,7 +17,6 @@ import { ChatToolBridge } from "../services/browser/chat-tool-bridge";
 import { readPrepReportResponse } from "./prep-report-fetch";
 import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
 import { app, BrowserWindow, clipboard, Menu, net } from "electron";
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   DEFAULT_DICTATION_SHORTCUT,
@@ -27,7 +31,6 @@ import {
 import { deepLinkUrl } from "../../shared/deep-link";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { getPublicUpdateError } from "../lib/get-public-update-error";
-import { collectPendingSuggestionCountsByMeeting } from "../lib/pending-suggestion-counts";
 import type {
   PermissionType,
   RecordingStartOptions,
@@ -80,8 +83,6 @@ import type {
   SchedulesListResponse,
   ScheduleRunsListResponse,
   ScheduleRunNowResponse,
-  InferredLabel,
-  TaskSuggestion,
   MeetingActionsResponse,
   MeetingTrailResponse,
   DetectedAction,
@@ -89,22 +90,6 @@ import type {
   DetectedActionDispatchResponse,
   DetectedActionStatus,
   LiveCueViewState,
-  SuggestionStatus,
-  SuggestionsListResponse,
-  SuggestionsPendingCountResponse,
-  PendingSuggestionCountsByMeeting,
-  SuggestionApproveResponse,
-  SuggestionModifyRequest,
-  SuggestionModifyResponse,
-  SuggestionModifications,
-  ExternalTask,
-  ExternalTasksListResponse,
-  ExternalTaskSyncStatus,
-  ExternalTasksApiError,
-  TaskProviderType,
-  LinearTeamMember,
-  JiraTeamMember,
-  AssigneeSuggestion,
   VercelIntegrationStatus,
   ImessageAgentSettings,
   ImessageAgentStatus,
@@ -134,7 +119,6 @@ import type {
   UpsertRepoBindingInput,
   PosthogMcpStatus,
   PosthogProjectOption,
-  JiraIntegrationStatus,
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
@@ -147,6 +131,7 @@ import type {
   BlockerEscalationSlackDraftResponse,
   BillingInterval,
   BillingTier,
+  PersonalBillingTier,
   BehaviorAdaptationProfile,
   AiBehaviorPreferences,
   UpdateAiBehaviorPreferencesInput,
@@ -156,16 +141,6 @@ import type {
   VoiceTranscriptionTokenResponse,
 } from "../../shared/types";
 
-type TaskSuggestionWire = Omit<TaskSuggestion, "inferredLabels"> & {
-  confidence?: unknown;
-  confidenceFactors?: unknown;
-  inferredLabels?: Array<InferredLabel & { confidence?: unknown }> | null;
-};
-
-type AssigneeSuggestionWire = AssigneeSuggestion & {
-  confidence?: unknown;
-};
-
 import type { PermissionsService } from "../services/permissions";
 import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
@@ -174,7 +149,6 @@ import type { AuthService } from "../services/auth";
 import type { DesktopCaptureOrchestrator } from "../services/desktop-capture-orchestrator";
 import { createFetchWithAuthRetry } from "../lib/fetch-with-auth-retry";
 import { requestImessageAgentStatus } from "../lib/request-imessage-agent-status";
-import { requestSetLinearDefaultTeam } from "../lib/linear-set-default-team";
 import {
   createJsonStatusFetcher,
   pollIntegrationStatus,
@@ -188,7 +162,12 @@ import {
   normalizeBillingEntitlement,
   normalizeBillingStatus,
   normalizeTeamBillingError,
+  OBVEE_CREDIT_PACKS_MAX,
 } from "../../shared/lib/billing";
+import {
+  GatewayRequestError,
+  readGatewayErrorInfo,
+} from "../../shared/lib/gateway-error";
 import {
   assertCreateImplementationInput,
   assertImplementationPreflightInput,
@@ -220,7 +199,6 @@ import {
   type PersonalOnboardingCompleteResult,
 } from "../../shared/lib/onboarding";
 import { QAClient } from "../services/api/qa-client";
-import { MeetingApiClient } from "../services/api/meeting-api-client";
 import { ChatClient } from "../services/api/chat-client";
 import { ChatRequestRegistry } from "../services/api/chat-request-registry";
 import { TaskChatClient } from "../services/api/task-chat-client";
@@ -289,7 +267,6 @@ export function registerIpcHandlers(
       detectionId?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
-      captureMode?: RecordingStartOptions["captureMode"];
       captureIdempotencyKey?: string;
     }) =>
       | Promise<{
@@ -318,7 +295,6 @@ export function registerIpcHandlers(
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
-    meetingBotAutoCaptureEnabled: false,
     recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -374,9 +350,6 @@ export function registerIpcHandlers(
         autoStartRecordingEnabled:
           parsed.autoStartRecordingEnabled ??
           DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
-        meetingBotAutoCaptureEnabled:
-          parsed.meetingBotAutoCaptureEnabled ??
-          DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
         recordingPillEdge:
           parsed.recordingPillEdge === "top" ||
           parsed.recordingPillEdge === "left" ||
@@ -389,6 +362,11 @@ export function registerIpcHandlers(
         hideToTrayOnClose:
           parsed.hideToTrayOnClose ?? DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
         dictationShortcut: normalizeDictationShortcut(parsed.dictationShortcut),
+        // Kept through every save, or the one-time ⌘ → default move ran again
+        // on the next launch after any setting changed in the window.
+        ...(parsed.dictationShortcutMigratedForAgent === true
+          ? { dictationShortcutMigratedForAgent: true }
+          : {}),
         browserAgentEnabled:
           parsed.browserAgentEnabled ??
           DEFAULT_UI_PREFERENCES.browserAgentEnabled,
@@ -421,18 +399,6 @@ export function registerIpcHandlers(
     browserToolExecutor
   );
 
-  const createMeetingCaptureClient = async (): Promise<MeetingApiClient> => {
-    const token = await authService.getFreshAccessToken();
-    if (!token) {
-      throw new Error("Please sign in to manage automatic meeting bots.");
-    }
-
-    return new MeetingApiClient({
-      baseUrl: storageService.getResolvedApiUrl(),
-      token,
-    });
-  };
-
   const isOffline = () => !networkMonitor.isOnline();
   const warnOffline = (label: string) => {
     console.warn(`[IPC] Offline: ${label}`);
@@ -442,6 +408,17 @@ export function registerIpcHandlers(
     registry: ipcHandlerRegistry,
     auth: authService,
     baseUrl: () => storageService.getResolvedApiUrl(),
+    isOffline,
+    warnOffline,
+  });
+  registerMcpConnectorHandlers({
+    registry: ipcHandlerRegistry,
+    apiFetch: fetchWithAuthRetry,
+    baseUrl: () => storageService.getResolvedApiUrl(),
+    openExternal: safeOpenExternal,
+    allowLoopbackHttp: () => !app.isPackaged,
+    returnTarget: () =>
+      process.env.COLLABUTE_PROTOCOL_SCHEME === "collabute-dev" ? "desktop-dev" : "desktop",
     isOffline,
     warnOffline,
   });
@@ -938,130 +915,6 @@ export function registerIpcHandlers(
     }
   );
 
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_GET,
-    async () => {
-      const preferences = parseUiPreferences(
-        storageService.getSecure(UI_PREFERENCES_KEY)
-      );
-
-      try {
-        const client = await createMeetingCaptureClient();
-        const readiness = await client.getMeetingCaptureReadiness();
-        const available =
-          readiness.rolloutEnabled &&
-          readiness.permissionGranted &&
-          readiness.entitlement === "ALLOWED";
-
-        return {
-          enabled: preferences.meetingBotAutoCaptureEnabled,
-          available,
-          consentRequired: readiness.consentRequired,
-        };
-      } catch (error) {
-        return {
-          enabled: preferences.meetingBotAutoCaptureEnabled,
-          available: false,
-          consentRequired: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Meeting bot automation is unavailable.",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_SET,
-    async (_, input: { enabled?: unknown; acceptDisclosure?: unknown }) => {
-      if (typeof input?.enabled !== "boolean") {
-        return {
-          success: false,
-          error: "A valid automation preference is required.",
-        };
-      }
-
-      try {
-        const client = await createMeetingCaptureClient();
-
-        if (input.enabled) {
-          const readiness = await client.getMeetingCaptureReadiness();
-          if (
-            !readiness.rolloutEnabled ||
-            !readiness.permissionGranted ||
-            readiness.entitlement !== "ALLOWED"
-          ) {
-            return {
-              success: false,
-              error:
-                "Meeting bot automation is not available for this account.",
-            };
-          }
-
-          if (readiness.consentRequired) {
-            if (input.acceptDisclosure !== true) {
-              return { success: false, consentRequired: true };
-            }
-            await client.acceptMeetingCaptureDisclosure(
-              `desktop:meeting-bot-consent:${randomUUID()}`
-            );
-          }
-        }
-
-        const policy = await client.getMeetingCapturePolicy();
-        await client.updateMeetingCapturePolicy(
-          policy.effective,
-          input.enabled ? "ALL_ELIGIBLE" : "DISABLED"
-        );
-
-        const current = parseUiPreferences(
-          storageService.getSecure(UI_PREFERENCES_KEY)
-        );
-        const next: UiPreferences = {
-          ...current,
-          meetingBotAutoCaptureEnabled: input.enabled,
-          // A user must deliberately choose one capture path. Turning bots on
-          // disables local automatic recording before the preference is stored.
-          autoStartRecordingEnabled: input.enabled
-            ? false
-            : current.autoStartRecordingEnabled,
-        };
-        storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
-        options?.onUiPreferencesChanged?.(next);
-        return { success: true, enabled: next.meetingBotAutoCaptureEnabled };
-      } catch (error) {
-        return {
-          success: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Unable to update meeting bot automation.",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_CAPTURE_UPCOMING_GET,
-    async () => {
-      const client = await createMeetingCaptureClient();
-      return client.listUpcomingMeetingBotCaptures();
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_CAPTURE_RETRY,
-    async (_, captureId: string) => {
-      if (!captureId?.trim()) throw new Error("A capture id is required.");
-      const client = await createMeetingCaptureClient();
-      return client.retryMeetingBot(
-        captureId,
-        `desktop:bot-retry:${captureId}:${randomUUID()}`
-      );
-    }
-  );
-
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_THEME_SET, (_, mode) => {
     if (mode !== "system" && mode !== "light" && mode !== "dark") {
       throw new Error("Invalid theme mode");
@@ -1172,7 +1025,6 @@ export function registerIpcHandlers(
         detectionId?: string;
         calendarEventId?: string;
         calendarAttendees?: string[];
-        captureMode?: RecordingStartOptions["captureMode"];
         captureIdempotencyKey?: string;
       }
     ) => {
@@ -1204,11 +1056,11 @@ export function registerIpcHandlers(
     async (event) => {
       const window = BrowserWindow.fromWebContents(event.sender);
       return await new Promise<{
-        action: "start-recording" | "send-bot" | "dismiss" | "none";
+        action: "start-recording" | "dismiss" | "none";
       }>((resolve) => {
         let settled = false;
         const finish = (
-          action: "start-recording" | "send-bot" | "dismiss" | "none"
+          action: "start-recording" | "dismiss" | "none"
         ) => {
           if (settled) return;
           settled = true;
@@ -1219,10 +1071,6 @@ export function registerIpcHandlers(
           {
             label: tMain("Take Notes"),
             click: () => finish("start-recording"),
-          },
-          {
-            label: tMain("Send meeting notetaker"),
-            click: () => finish("send-bot"),
           },
           {
             label: tMain("Dismiss"),
@@ -1269,49 +1117,8 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECORDING_START,
     async (_, recordingOptions?: RecordingStartOptions) => {
-      const preferences = parseUiPreferences(
-        storageService.getSecure(UI_PREFERENCES_KEY)
-      );
-      const shouldUseMeetingBot =
-        recordingOptions?.captureMode === "BOT" ||
-        (preferences.meetingBotAutoCaptureEnabled &&
-          Boolean(recordingOptions?.meetingUrl));
-
-      if (shouldUseMeetingBot) {
-        if (!options?.onMeetingPromptStartRecording) {
-          return {
-            success: false,
-            code: "BOT_RESERVATION_UNAVAILABLE",
-            error:
-              "Meeting bot capture is not available in this version of Collabute.",
-          };
-        }
-        return options.onMeetingPromptStartRecording({
-          title: recordingOptions?.title,
-          meetingUrl: recordingOptions?.meetingUrl,
-          calendarEventId: recordingOptions?.calendarEventId,
-          calendarAttendees: recordingOptions?.calendarAttendees,
-          captureMode: "BOT",
-          captureIdempotencyKey:
-            recordingOptions?.captureIdempotencyKey ??
-            (recordingOptions?.calendarEventId
-              ? `desktop:bot:${recordingOptions.calendarEventId}`
-              : undefined),
-        });
-      }
-
-      if (preferences.meetingBotAutoCaptureEnabled) {
-        return {
-          success: false,
-          code: "LOCAL_CAPTURE_DISABLED",
-          error:
-            "Add a Google Meet or Zoom link to send the meeting notetaker.",
-        };
-      }
-
       return desktopCaptureOrchestrator.start({
         origin: "MANUAL",
-        requestedMode: recordingOptions?.captureMode,
         idempotencyKey: recordingOptions?.captureIdempotencyKey,
         startLocal: async (transport) => {
           const serverUrl =
@@ -2613,55 +2420,7 @@ export function registerIpcHandlers(
             data.type === "bulk_task_executed") &&
           executionError
         ) {
-          let taskError = executionError;
-
-          if (
-            !executionErrorCode &&
-            /failed to (create|update|assign)/i.test(taskError)
-          ) {
-            try {
-              const linearStatusResponse = await fetchWithAuthRetry(
-                `${serverUrl}/api/linear/status`,
-                { method: "GET" }
-              );
-              const linearStatusRaw = await linearStatusResponse.text();
-              let linearStatus: Record<string, unknown> = {};
-              try {
-                linearStatus = linearStatusRaw
-                  ? (JSON.parse(linearStatusRaw) as Record<string, unknown>)
-                  : {};
-              } catch {
-                linearStatus = {};
-              }
-
-              const teamMembersResponse = await fetchWithAuthRetry(
-                `${serverUrl}/api/linear/team-members`,
-                { method: "GET" }
-              );
-
-              if (!teamMembersResponse.ok) {
-                const teamMembersRaw = await teamMembersResponse.text();
-                const statusNote =
-                  linearStatus.connected === true && linearStatus.teamId
-                    ? "Gateway sees Linear connected with a default team, but task-service rejected the request."
-                    : "Linear is not fully configured.";
-                taskError =
-                  `${statusNote} ` +
-                  `Team-members check failed (${teamMembersResponse.status}). ` +
-                  "Reconnect Linear in Settings > Connectors and try again.";
-                console.error(
-                  "[Chat] Linear diagnostics failed:",
-                  teamMembersResponse.status,
-                  teamMembersRaw
-                );
-              }
-            } catch (diagnosticError) {
-              console.error(
-                "[Chat] Failed to run Linear diagnostics for confirm-action:",
-                diagnosticError
-              );
-            }
-          }
+          const taskError = executionError;
 
           return {
             success: false,
@@ -4744,459 +4503,6 @@ export function registerIpcHandlers(
   );
 
   // ============================================
-  // Suggestions handlers (AI task suggestions)
-  // ============================================
-
-  const PLACEHOLDER_TEXT_VALUES = new Set(["<unknown>", "unknown", "n/a"]);
-
-  const normalizeDisplayText = (
-    value: string | null | undefined
-  ): string | undefined => {
-    if (typeof value !== "string") return undefined;
-    const trimmed = value.trim();
-    if (!trimmed) return undefined;
-    if (PLACEHOLDER_TEXT_VALUES.has(trimmed.toLowerCase())) return undefined;
-    return trimmed;
-  };
-
-  const normalizeSuggestion = (
-    suggestion: TaskSuggestionWire
-  ): TaskSuggestion => {
-    const {
-      confidence: _confidence,
-      confidenceFactors: _confidenceFactors,
-      ...suggestionWithoutConfidence
-    } = suggestion;
-    const inferredLabels =
-      suggestion.inferredLabels
-        ?.map((label) => {
-          const normalizedValue = normalizeDisplayText(label.value);
-          if (!normalizedValue) return null;
-          return { type: label.type, value: normalizedValue };
-        })
-        .filter((label): label is NonNullable<typeof label> =>
-          Boolean(label)
-        ) ?? undefined;
-
-    return {
-      ...suggestionWithoutConfidence,
-      suggestedAssigneeName: normalizeDisplayText(
-        suggestion.suggestedAssigneeName
-      ),
-      inferredLabels: inferredLabels?.length ? inferredLabels : undefined,
-    };
-  };
-
-  const normalizeSuggestions = (
-    suggestions: TaskSuggestionWire[]
-  ): TaskSuggestion[] => suggestions.map(normalizeSuggestion);
-
-  const unwrapSuggestionResponse = (
-    data: unknown
-  ): TaskSuggestionWire | null => {
-    if (!data || typeof data !== "object") {
-      return null;
-    }
-
-    if ("suggestion" in data) {
-      return (
-        (data as { suggestion?: TaskSuggestionWire | null }).suggestion ?? null
-      );
-    }
-
-    return data as TaskSuggestionWire;
-  };
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_LIST,
-    async (
-      _,
-      options?: { status?: SuggestionStatus; meetingId?: string }
-    ): Promise<TaskSuggestion[]> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_LIST");
-        return [];
-      }
-
-      try {
-        const params = new URLSearchParams();
-        if (options?.status) params.set("status", options.status);
-        if (options?.meetingId) params.set("meetingId", options.meetingId);
-
-        const response = await fetch(
-          `${serverUrl}/api/suggestions?${params.toString()}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          console.error("[Suggestions] Error response:", await response.text());
-          return [];
-        }
-
-        const data = (await response.json()) as SuggestionsListResponse;
-        return normalizeSuggestions(
-          (data.suggestions ?? []) as TaskSuggestionWire[]
-        );
-      } catch (error) {
-        console.error("[Suggestions] Error fetching list:", error);
-        return [];
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_PENDING_COUNT,
-    async (): Promise<number> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return 0;
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_PENDING_COUNT");
-        return 0;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/pending-count`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return 0;
-        }
-
-        const data = (await response.json()) as SuggestionsPendingCountResponse;
-        return data.count ?? 0;
-      } catch (error) {
-        console.error("[Suggestions] Error fetching pending count:", error);
-        return 0;
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_PENDING_COUNTS_BY_MEETING,
-    async (): Promise<PendingSuggestionCountsByMeeting> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_PENDING_COUNTS_BY_MEETING");
-        throw new Error("Offline");
-      }
-
-      return collectPendingSuggestionCountsByMeeting(
-        async ({ limit, offset }) => {
-          const params = new URLSearchParams({
-            status: "PENDING",
-            limit: limit.toString(),
-            offset: offset.toString(),
-          });
-          const response = await fetchWithAuthRetry(
-            `${serverUrl}/api/suggestions?${params.toString()}`
-          );
-
-          if (!response.ok) {
-            throw new Error(
-              `Pending meeting suggestion count fetch failed: ${response.status}`
-            );
-          }
-
-          const data = (await response.json()) as SuggestionsListResponse;
-          return data.suggestions ?? [];
-        }
-      );
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_APPROVE,
-    async (
-      _,
-      suggestionId: string,
-      modifications?: SuggestionModifications
-    ): Promise<SuggestionApproveResponse> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { result: { success: false, error: "Not authenticated" } };
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_APPROVE");
-        return { result: { success: false, error: "Offline" } };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}/approve`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify({ modifications }),
-          }
-        );
-
-        if (!response.ok) {
-          return {
-            result: {
-              success: false,
-              error: await parseApiError(response),
-            },
-          };
-        }
-
-        return (await response.json()) as SuggestionApproveResponse;
-      } catch (error) {
-        console.error("[Suggestions] Error approving:", error);
-        return {
-          result: {
-            success: false,
-            error: error instanceof Error ? error.message : "Unknown error",
-          },
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_MODIFY,
-    async (
-      _,
-      suggestionId: string,
-      request: SuggestionModifyRequest
-    ): Promise<SuggestionModifyResponse> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_MODIFY");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}/modify`,
-          {
-            method: "PATCH",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify(request),
-          }
-        );
-
-        if (!response.ok) {
-          return { success: false, error: await parseApiError(response) };
-        }
-
-        const payload = (await response.json()) as {
-          suggestion?: unknown;
-          clarification?: {
-            type: "assignee_not_in_linear";
-            requestedName: string;
-            message: string;
-          };
-        };
-        const suggestion = unwrapSuggestionResponse(payload);
-
-        // A clarification (e.g. assignee not in Linear) is a valid success
-        // outcome even when no updated suggestion is returned.
-        if (!suggestion && !payload.clarification) {
-          return { success: false, error: "No updated suggestion returned" };
-        }
-
-        return {
-          success: true,
-          suggestion: suggestion ? normalizeSuggestion(suggestion) : null,
-          clarification: payload.clarification,
-        };
-      } catch (error) {
-        console.error("[Suggestions] Error modifying:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_REJECT,
-    async (
-      _,
-      suggestionId: string,
-      reason?: string
-    ): Promise<{ success: boolean; error?: string }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_REJECT");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}/reject`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify(reason ? { reason } : {}),
-          }
-        );
-
-        if (!response.ok) {
-          return {
-            success: false,
-            error: await parseApiError(response),
-          };
-        }
-
-        return { success: true };
-      } catch (error) {
-        console.error("[Suggestions] Error rejecting:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_GET,
-    async (_, suggestionId: string): Promise<TaskSuggestion | null> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return null;
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_GET");
-        return null;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return null;
-        }
-
-        const suggestion = unwrapSuggestionResponse(await response.json());
-        if (!suggestion) {
-          return null;
-        }
-        return normalizeSuggestion(suggestion);
-      } catch (error) {
-        console.error("[Suggestions] Error fetching:", error);
-        return null;
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SUGGESTIONS_TRANSFORM,
-    async (
-      _,
-      suggestionId: string,
-      targetExternalTaskKey: string
-    ): Promise<TaskSuggestion | null> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return null;
-      }
-
-      if (isOffline()) {
-        warnOffline("SUGGESTIONS_TRANSFORM");
-        return null;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/suggestions/${suggestionId}/transform`,
-          {
-            method: "PATCH",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ targetExternalTaskKey }),
-          }
-        );
-
-        if (!response.ok) {
-          console.error(
-            "[Suggestions] Error transforming:",
-            await response.text()
-          );
-          return null;
-        }
-
-        const data = await response.json();
-        if (!data?.suggestion) {
-          return null;
-        }
-        return normalizeSuggestion(data.suggestion as TaskSuggestionWire);
-      } catch (error) {
-        console.error("[Suggestions] Error transforming:", error);
-        return null;
-      }
-    }
-  );
-
-  // ============================================
   // Smart action layer (meeting action map)
   // ============================================
   // Backend lives in meeting-service: a post-meeting Haiku pass populates
@@ -5384,346 +4690,6 @@ export function registerIpcHandlers(
         meetingId,
         share,
       });
-    }
-  );
-
-  // ============================================
-  // External Tasks handlers (Linear, Jira, etc.)
-  // ============================================
-
-  /** Parse external-task API errors and preserve optional machine-readable code. */
-  const parseExternalTasksError = (body: string): ExternalTasksApiError => {
-    try {
-      const parsed = JSON.parse(body) as {
-        code?: string;
-        message?: string | { code?: string; message?: string };
-        error?: { code?: string; message?: string };
-      };
-
-      if (typeof parsed.message === "string") {
-        return {
-          code: (parsed.code ??
-            parsed.error?.code) as ExternalTasksApiError["code"],
-          message: parsed.message,
-        };
-      }
-
-      if (parsed.message && typeof parsed.message === "object") {
-        return {
-          code: (parsed.message.code ??
-            parsed.code ??
-            parsed.error?.code) as ExternalTasksApiError["code"],
-          message: parsed.message.message ?? parsed.error?.message,
-        };
-      }
-
-      return {
-        code: (parsed.code ??
-          parsed.error?.code) as ExternalTasksApiError["code"],
-        message: parsed.error?.message,
-      };
-    } catch {
-      return {};
-    }
-  };
-
-  const formatExternalTasksErrorMessage = (
-    body: string,
-    fallback: string
-  ): string => {
-    const parsed = parseExternalTasksError(body);
-    const message = parsed.message ?? fallback;
-    return parsed.code ? `[${parsed.code}] ${message}` : message;
-  };
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.EXTERNAL_TASKS_LIST,
-    async (
-      _,
-      options?: {
-        status?: string;
-        providerType?: TaskProviderType;
-        excludeCompleted?: boolean;
-        limit?: number;
-        offset?: number;
-      }
-    ): Promise<ExternalTasksListResponse> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { tasks: [], total: 0 };
-      }
-
-      if (isOffline()) {
-        warnOffline("EXTERNAL_TASKS_LIST");
-        return { tasks: [], total: 0 };
-      }
-
-      const params = new URLSearchParams();
-      if (options?.status) params.set("status", options.status);
-      if (options?.providerType)
-        params.set("providerType", options.providerType);
-      if (options?.excludeCompleted) params.set("excludeCompleted", "true");
-      if (options?.limit !== undefined)
-        params.set("limit", String(options.limit));
-      if (options?.offset !== undefined)
-        params.set("offset", String(options.offset));
-
-      const url = `${serverUrl}/api/external-tasks?${params.toString()}`;
-
-      const response = await fetchWithAuthRetry(url);
-
-      if (!response.ok) {
-        const errorBody = await response.text().catch(() => "");
-        const message = formatExternalTasksErrorMessage(
-          errorBody,
-          `Failed to fetch tasks (${response.status})`
-        );
-        console.error("[ExternalTasks] Error response:", message);
-        throw new Error(message);
-      }
-
-      const data = (await response.json()) as ExternalTasksListResponse;
-      return {
-        tasks: data.tasks ?? [],
-        total: data.total ?? data.tasks?.length ?? 0,
-      };
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.EXTERNAL_TASKS_GET,
-    async (_, taskId: string): Promise<ExternalTask | null> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return null;
-      }
-
-      if (isOffline()) {
-        warnOffline("EXTERNAL_TASKS_GET");
-        return null;
-      }
-
-      const response = await fetchWithAuthRetry(
-        `${serverUrl}/api/external-tasks/${taskId}`
-      );
-
-      if (!response.ok) {
-        if (response.status === 404) return null;
-        const errorBody = await response.text().catch(() => "");
-        const message = formatExternalTasksErrorMessage(
-          errorBody,
-          `Failed to fetch task (${response.status})`
-        );
-        throw new Error(message);
-      }
-
-      const payload = (await response.json()) as
-        | ExternalTask
-        | { task?: ExternalTask | null };
-
-      // Backend responses can be either a raw task object or wrapped as { task }.
-      if (payload && typeof payload === "object" && "task" in payload) {
-        return payload.task ?? null;
-      }
-
-      return payload as ExternalTask;
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.EXTERNAL_TASKS_SYNC,
-    async (
-      _,
-      options?: { providerType?: string; fullSync?: boolean }
-    ): Promise<{ success: boolean }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("EXTERNAL_TASKS_SYNC");
-        throw new Error("Cannot sync while offline");
-      }
-
-      const response = await fetchWithAuthRetry(
-        `${serverUrl}/api/external-tasks/sync`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            fullSync: options?.fullSync ?? false,
-            ...(options?.providerType && {
-              providerType: options.providerType,
-            }),
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorBody = await response.text().catch(() => "");
-        const message = formatExternalTasksErrorMessage(
-          errorBody,
-          `Sync failed (${response.status})`
-        );
-        console.error("[ExternalTasks] Sync error:", message);
-        throw new Error(message);
-      }
-
-      const data = await response.json();
-
-      // Backend now returns { status: 'queued' } — treat as success
-      if (data?.status === "queued") {
-        return { success: true };
-      }
-
-      return { success: true };
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.EXTERNAL_TASKS_AUTO_ASSIGN,
-    async (_, taskId: string): Promise<AssigneeSuggestion[]> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("EXTERNAL_TASKS_AUTO_ASSIGN");
-        return [];
-      }
-
-      const response = await fetchWithAuthRetry(
-        `${serverUrl}/api/external-tasks/${taskId}/auto-assign`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }
-      );
-
-      if (!response.ok) {
-        const errorBody = await response.text().catch(() => "");
-        const message = formatExternalTasksErrorMessage(
-          errorBody,
-          `Auto-assign failed (${response.status})`
-        );
-        console.error("[ExternalTasks] Auto-assign error:", message);
-        throw new Error(message);
-      }
-
-      const data = (await response.json()) as {
-        suggestions?: AssigneeSuggestionWire[];
-      };
-      return (data.suggestions ?? []).map((suggestion): AssigneeSuggestion => {
-        const { confidence: _confidence, ...suggestionWithoutConfidence } =
-          suggestion;
-        return suggestionWithoutConfidence;
-      });
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.EXTERNAL_TASKS_UPDATE,
-    async (
-      _,
-      taskId: string,
-      updates: Record<string, unknown>
-    ): Promise<ExternalTask | null> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("EXTERNAL_TASKS_UPDATE");
-        throw new Error("Cannot update while offline");
-      }
-
-      const response = await fetchWithAuthRetry(
-        `${serverUrl}/api/external-tasks/${taskId}`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(updates),
-        }
-      );
-
-      if (!response.ok) {
-        const errorBody = await response.text().catch(() => "");
-        const message = formatExternalTasksErrorMessage(
-          errorBody,
-          `Failed to update task (${response.status})`
-        );
-        console.error("[ExternalTasks] Update error:", message);
-        throw new Error(message);
-      }
-
-      const data = (await response.json()) as { task: ExternalTask };
-      return data.task ?? null;
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.EXTERNAL_TASKS_SYNC_STATUS,
-    async (
-      _,
-      providerType?: TaskProviderType
-    ): Promise<ExternalTaskSyncStatus> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      const emptyStatus = (
-        type: TaskProviderType = "LINEAR"
-      ): ExternalTaskSyncStatus => ({
-        inProgress: false,
-        syncStartedAt: null,
-        lastSyncedAt: null,
-        lastSyncError: null,
-        syncEnabled: false,
-        providerType: type,
-      });
-
-      if (!tokens?.accessToken) {
-        return emptyStatus(providerType);
-      }
-
-      if (isOffline()) {
-        return emptyStatus(providerType);
-      }
-
-      try {
-        const params = new URLSearchParams();
-        if (providerType) params.set("providerType", providerType);
-        const query = params.toString();
-        const response = await fetchWithAuthRetry(
-          `${serverUrl}/api/external-tasks/sync-status${query ? `?${query}` : ""}`
-        );
-
-        if (!response.ok) {
-          return emptyStatus(providerType);
-        }
-
-        return (await response.json()) as ExternalTaskSyncStatus;
-      } catch {
-        return emptyStatus(providerType);
-      }
     }
   );
 
@@ -5991,31 +4957,11 @@ export function registerIpcHandlers(
         caldav: normalizeCaldavStatus(null),
         calendly: normalizeBookingProviderStatus(null),
         calcom: normalizeBookingProviderStatus(null),
-        linear: {
-          connected: false,
-          teamId: null as string | null,
-          teamName: null as string | null,
-          lastSyncedAt: null as string | null,
-        },
-        jira: {
-          connected: false,
-          cloudId: null as string | null,
-          siteUrl: null as string | null,
-          siteName: null as string | null,
-          projectId: null as string | null,
-          projectName: null as string | null,
-          lastSyncedAt: null as string | null,
-        } as JiraIntegrationStatus,
+        linear: DISCONNECTED_LINEAR_STATUS,
         slack: {
           connected: false,
           workspaceName: null as string | null,
           workspaceId: null as string | null,
-          installedAt: null as string | null,
-        },
-        teams: {
-          connected: false,
-          tenantName: null as string | null,
-          tenantId: null as string | null,
           installedAt: null as string | null,
         },
         imessage: disconnectedImessageAgentStatus(),
@@ -6082,10 +5028,8 @@ export function registerIpcHandlers(
         const [
           googleResult,
           outlookResult,
-          linearResult,
-          jiraResult,
+          mcpConnectorsResult,
           slackResult,
-          teamsResult,
           imessageResult,
           vercelResult,
           posthogResult,
@@ -6094,14 +5038,13 @@ export function registerIpcHandlers(
           caldavResult,
           calendlyResult,
           calcomResult,
-        // net.fetch shares one warm connection; 14 Node fetches each opened their own.
+        // net.fetch shares one warm connection; 12 Node fetches each opened their own.
         ] = await Promise.allSettled([
           net.fetch(`${serverUrl}/api/google-oauth/status`, { headers }),
           net.fetch(`${serverUrl}/api/microsoft-oauth/status`, { headers }),
-          net.fetch(`${serverUrl}/api/linear/status`, { headers }),
-          net.fetch(`${serverUrl}/api/jira/status`, { headers }),
+          // Linear is a per-user MCP connector; its entry says "connected".
+          net.fetch(`${serverUrl}/api/mcp-connectors`, { headers }),
           net.fetch(`${serverUrl}/api/slack/status`, { headers }),
-          net.fetch(`${serverUrl}/api/teams/status`, { headers }),
           net.fetch(`${serverUrl}/api/imessage/status`, { headers }),
           net.fetch(`${serverUrl}/api/vercel/status`, { headers }),
           net.fetch(`${serverUrl}/api/posthog/status`, { headers }),
@@ -6117,10 +5060,8 @@ export function registerIpcHandlers(
         let caldav = { ...disconnectedStatus.caldav };
         let calendly = { ...disconnectedStatus.calendly };
         let calcom = { ...disconnectedStatus.calcom };
-        const linear = { ...disconnectedStatus.linear };
-        const jira = { ...disconnectedStatus.jira };
+        let linear = disconnectedStatus.linear;
         const slack = { ...disconnectedStatus.slack };
-        const teams = { ...disconnectedStatus.teams };
         let imessage = { ...disconnectedStatus.imessage };
         const vercel = { ...disconnectedStatus.vercel };
         const github = { ...disconnectedStatus.github };
@@ -6158,43 +5099,16 @@ export function registerIpcHandlers(
           );
         }
 
-        if (linearResult.status === "fulfilled" && linearResult.value.ok) {
-          const linearData = (await linearResult.value.json()) as {
-            isConnected: boolean;
-            defaultTeamId?: string;
-            defaultTeamName?: string;
-            lastSyncedAt?: string | null;
-            lastSyncError?: string | null;
+        if (
+          mcpConnectorsResult.status === "fulfilled" &&
+          mcpConnectorsResult.value.ok
+        ) {
+          const mcpConnectorsData = (await mcpConnectorsResult.value.json()) as {
+            connectors?: unknown;
           };
-          linear.connected = linearData.isConnected;
-          linear.teamId = linearData.defaultTeamId ?? null;
-          linear.teamName = linearData.defaultTeamName ?? null;
-          linear.lastSyncedAt = linearData.isConnected
-            ? (linearData.lastSyncedAt ?? null)
-            : null;
+          linear = linearStatusFromMcpConnectors(mcpConnectorsData.connectors);
         }
 
-        if (jiraResult.status === "fulfilled" && jiraResult.value.ok) {
-          const jiraData = (await jiraResult.value.json()) as {
-            isConnected: boolean;
-            cloudId?: string;
-            siteUrl?: string;
-            siteName?: string;
-            defaultProjectId?: string;
-            defaultProjectName?: string;
-            lastSyncedAt?: string | null;
-            lastSyncError?: string | null;
-          };
-          jira.connected = jiraData.isConnected;
-          jira.cloudId = jiraData.cloudId ?? null;
-          jira.siteUrl = jiraData.siteUrl ?? null;
-          jira.siteName = jiraData.siteName ?? null;
-          jira.projectId = jiraData.defaultProjectId ?? null;
-          jira.projectName = jiraData.defaultProjectName ?? null;
-          jira.lastSyncedAt = jiraData.isConnected
-            ? (jiraData.lastSyncedAt ?? null)
-            : null;
-        }
 
         if (slackResult.status === "fulfilled" && slackResult.value.ok) {
           const slackData = (await slackResult.value.json()) as {
@@ -6209,18 +5123,6 @@ export function registerIpcHandlers(
           slack.installedAt = slackData.installedAt ?? null;
         }
 
-        if (teamsResult.status === "fulfilled" && teamsResult.value.ok) {
-          const teamsData = (await teamsResult.value.json()) as {
-            connected: boolean;
-            tenantName?: string | null;
-            tenantId?: string | null;
-            installedAt?: string | null;
-          };
-          teams.connected = teamsData.connected ?? false;
-          teams.tenantName = teamsData.tenantName ?? null;
-          teams.tenantId = teamsData.tenantId ?? null;
-          teams.installedAt = teamsData.installedAt ?? null;
-        }
 
         if (imessageResult.status === "fulfilled" && imessageResult.value.ok) {
           imessage = normalizeImessageAgentStatus(
@@ -6301,9 +5203,7 @@ export function registerIpcHandlers(
           calendly,
           calcom,
           linear,
-          jira,
           slack,
-          teams,
           imessage,
           vercel,
           github,
@@ -7609,341 +6509,6 @@ export function registerIpcHandlers(
     disconnectPosthogMcp()
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_STATUS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    // Truly logged out — safe to report disconnected (not a transient failure).
-    if (!tokens?.accessToken) {
-      return {
-        connected: false,
-        teamId: null,
-        teamName: null,
-        lastSyncedAt: null,
-      };
-    }
-
-    if (isOffline()) {
-      warnOffline("LINEAR_STATUS");
-      // Throw so React Query does not cache a false-negative as success.
-      throw new Error("Offline");
-    }
-
-    const response = await fetchWithAuthRetry(`${serverUrl}/api/linear/status`);
-
-    if (!response.ok) {
-      console.error("[Linear] Error fetching status:", response.status);
-      throw new Error(`Linear status fetch failed: ${response.status}`);
-    }
-
-    // Transform backend response (isConnected) to desktop format (connected)
-    const data = (await response.json()) as {
-      isConnected: boolean;
-      organizationName?: string;
-      defaultTeamId?: string;
-      defaultTeamName?: string;
-      lastSyncedAt?: string | null;
-    };
-
-    return {
-      connected: data.isConnected,
-      teamId: data.defaultTeamId ?? null,
-      teamName: data.defaultTeamName ?? null,
-      lastSyncedAt: data.lastSyncedAt ?? null,
-    };
-  });
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_CONNECT, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      throw new Error("Not authenticated");
-    }
-
-    if (isOffline()) {
-      warnOffline("LINEAR_CONNECT");
-      throw new Error("Offline");
-    }
-
-    try {
-      // Get OAuth URL from the API (returns JSON with url)
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30_000);
-      const response = await fetch(
-        `${serverUrl}/api/linear/oauth/url?returnTo=desktop`,
-        {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          signal: controller.signal,
-        }
-      );
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const message = await readIntegrationApiError(
-          response,
-          "Linear connection failed"
-        );
-        console.error("[Linear] OAuth error:", message);
-        throw new Error(message);
-      }
-
-      const data = (await response.json()) as { url: string };
-
-      if (!data.url) {
-        throw new Error("No OAuth URL received");
-      }
-
-      // Open browser for OAuth
-      if (!(await safeOpenExternal(data.url))) {
-        throw new Error("Blocked unsafe OAuth URL");
-      }
-
-      // Poll for connection status (user completing OAuth in browser)
-      const maxAttempts = 60; // 60 seconds timeout
-      const pollInterval = 1000; // 1 second
-
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, pollInterval));
-
-        try {
-          const pollController = new AbortController();
-          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
-          const statusResponse = await fetch(`${serverUrl}/api/linear/status`, {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            signal: pollController.signal,
-          });
-          clearTimeout(pollTimeoutId);
-
-          if (statusResponse.ok) {
-            const status = (await statusResponse.json()) as {
-              isConnected?: boolean;
-            };
-            if (status.isConnected) {
-              console.log("[Linear] OAuth completed successfully");
-              // Refresh session so org context is available for subsequent requests
-              await authService.refreshSession();
-              return { success: true };
-            }
-          }
-        } catch {
-          // Continue polling on error
-        }
-      }
-
-      // Timeout - user didn't complete OAuth in time
-      throw new Error("OAuth timeout - please try again");
-    } catch (error) {
-      console.error("[Linear] Error connecting:", error);
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error("Request timed out");
-      }
-      throw error instanceof Error ? error : new Error("Unknown error");
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.LINEAR_DISCONNECT,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false };
-      }
-
-      if (isOffline()) {
-        warnOffline("LINEAR_DISCONNECT");
-        return { success: false };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/linear/disconnect`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        return { success: response.ok };
-      } catch (error) {
-        console.error("[Linear] Error disconnecting:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.LINEAR_TEAMS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      return [];
-    }
-
-    if (isOffline()) {
-      warnOffline("LINEAR_TEAMS");
-      return [];
-    }
-
-    const maxRetries = 3;
-
-    for (let attempt = 0; attempt < maxRetries; attempt++) {
-      try {
-        // First sync teams from Linear
-        const syncResponse = await fetch(`${serverUrl}/api/linear/teams/sync`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        // Retry on 400 (org context may not be ready yet)
-        if (syncResponse.status === 400 && attempt < maxRetries - 1) {
-          console.warn(
-            `[Linear] Teams sync returned 400, retrying (${attempt + 1}/${maxRetries})...`
-          );
-          await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
-          continue;
-        }
-
-        if (!syncResponse.ok) {
-          const syncError = await parseApiError(syncResponse);
-          throw new Error(`[LINEAR_TEAMS_${syncResponse.status}] ${syncError}`);
-        }
-
-        // Then fetch the teams list
-        const response = await fetch(`${serverUrl}/api/linear/teams`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        if (response.ok) {
-          const teams = await response.json();
-          console.log("[Linear] Fetched teams:", teams);
-          return teams;
-        }
-
-        // Retry on 400 (org context may not be ready yet)
-        if (response.status === 400 && attempt < maxRetries - 1) {
-          console.warn(
-            `[Linear] Teams returned 400, retrying (${attempt + 1}/${maxRetries})...`
-          );
-          await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
-          continue;
-        }
-
-        const errorMessage = await parseApiError(response);
-        throw new Error(`[LINEAR_TEAMS_${response.status}] ${errorMessage}`);
-      } catch (error) {
-        if (attempt < maxRetries - 1) {
-          console.warn(
-            `[Linear] Teams fetch error, retrying (${attempt + 1}/${maxRetries})...`
-          );
-          await new Promise((r) => setTimeout(r, 2_000 + attempt * 1_000));
-          continue;
-        }
-        console.error("[Linear] Error fetching teams:", error);
-        throw error instanceof Error
-          ? error
-          : new Error("Failed to fetch teams");
-      }
-    }
-
-    throw new Error("Failed to fetch teams");
-  });
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.LINEAR_SET_DEFAULT_TEAM,
-    async (_, teamId: string): Promise<{ success: boolean }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-
-      if (isOffline()) {
-        warnOffline("LINEAR_SET_DEFAULT_TEAM");
-        throw new Error("Cannot set default team while offline");
-      }
-
-      const result = await requestSetLinearDefaultTeam({
-        serverUrl,
-        teamId,
-        fetchImpl: fetchWithAuthRetry,
-      });
-      console.log("[Linear] Default team set to:", teamId);
-      return result;
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.LINEAR_TEAM_MEMBERS,
-    async (): Promise<LinearTeamMember[]> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-      const requestId = `desktop_linear_team_members_${randomUUID()}`;
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("LINEAR_TEAM_MEMBERS");
-        return [];
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/linear/team-members`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-            "X-Request-ID": requestId,
-          },
-        });
-
-        if (!response.ok) {
-          const apiError = await parseApiErrorDetails(response);
-          const resolvedRequestId = apiError.requestId ?? requestId;
-          console.error("[Linear] Error fetching team members:", {
-            status: response.status,
-            code: apiError.code,
-            message: apiError.message,
-            requestId: resolvedRequestId,
-            details: apiError.details,
-          });
-          throw createTraceableError(apiError.message, {
-            code: apiError.code,
-            details: apiError.details,
-            requestId: resolvedRequestId,
-            status: response.status,
-          });
-        }
-
-        return (await response.json()) as LinearTeamMember[];
-      } catch (error) {
-        if (error instanceof Error) {
-          console.error("[Linear] Error fetching team members:", {
-            message: error.message,
-            requestId:
-              "requestId" in error && typeof error.requestId === "string"
-                ? error.requestId
-                : requestId,
-          });
-          throw error;
-        }
-
-        console.error("[Linear] Error fetching team members:", {
-          error,
-          requestId,
-        });
-        throw createTraceableError("Failed to fetch Linear team members.", {
-          requestId,
-        });
-      }
-    }
-  );
-
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.LINEAR_IMAGE_PROXY,
     async (_event: unknown, url: string): Promise<string | null> => {
@@ -7990,295 +6555,6 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[LinearImageProxy] Error:", error);
         return null;
-      }
-    }
-  );
-
-  // ============================================
-  // Jira Integration handlers
-  // ============================================
-
-  const JIRA_DISCONNECTED_STATUS = {
-    connected: false,
-    cloudId: null,
-    siteUrl: null,
-    siteName: null,
-    projectId: null,
-    projectName: null,
-    lastSyncedAt: null,
-  } as const;
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_STATUS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    // Truly logged out — safe to report disconnected (not a transient failure).
-    if (!tokens?.accessToken) {
-      return JIRA_DISCONNECTED_STATUS;
-    }
-
-    if (isOffline()) {
-      warnOffline("JIRA_STATUS");
-      // Throw so React Query does not cache a false-negative as success.
-      throw new Error("Offline");
-    }
-
-    const response = await fetchWithAuthRetry(`${serverUrl}/api/jira/status`);
-
-    if (!response.ok) {
-      console.error("[Jira] Error fetching status:", response.status);
-      throw new Error(`Jira status fetch failed: ${response.status}`);
-    }
-
-    const data = (await response.json()) as {
-      isConnected: boolean;
-      cloudId?: string;
-      siteUrl?: string;
-      siteName?: string;
-      defaultProjectId?: string;
-      defaultProjectName?: string;
-      lastSyncedAt?: string | null;
-    };
-
-    return {
-      connected: data.isConnected,
-      cloudId: data.cloudId ?? null,
-      siteUrl: data.siteUrl ?? null,
-      siteName: data.siteName ?? null,
-      projectId: data.defaultProjectId ?? null,
-      projectName: data.defaultProjectName ?? null,
-      lastSyncedAt: data.lastSyncedAt ?? null,
-    };
-  });
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_CONNECT, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      throw new Error("Not authenticated");
-    }
-
-    if (isOffline()) {
-      warnOffline("JIRA_CONNECT");
-      throw new Error("Offline");
-    }
-
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30_000);
-      const response = await fetch(`${serverUrl}/api/jira/oauth/url`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const text = await response.text();
-        console.error("[Jira] OAuth error:", text);
-        throw new Error(`Error: ${response.status}`);
-      }
-
-      const data = (await response.json()) as { url: string };
-
-      if (!data.url) {
-        throw new Error("No OAuth URL received");
-      }
-
-      if (!(await safeOpenExternal(data.url))) {
-        throw new Error("Blocked unsafe OAuth URL");
-      }
-
-      // Poll for connection status
-      const maxAttempts = 60;
-      const pollInterval = 1000;
-
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, pollInterval));
-
-        try {
-          const pollController = new AbortController();
-          const pollTimeoutId = setTimeout(() => pollController.abort(), 5_000);
-          const statusResponse = await fetch(`${serverUrl}/api/jira/status`, {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            signal: pollController.signal,
-          });
-          clearTimeout(pollTimeoutId);
-
-          if (statusResponse.ok) {
-            const status = (await statusResponse.json()) as {
-              isConnected?: boolean;
-            };
-            if (status.isConnected) {
-              console.log("[Jira] OAuth completed successfully");
-              await authService.refreshSession();
-              return { success: true };
-            }
-          }
-        } catch {
-          // Continue polling on error
-        }
-      }
-
-      throw new Error("OAuth timeout - please try again");
-    } catch (error) {
-      console.error("[Jira] Error connecting:", error);
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error("Request timed out");
-      }
-      throw error instanceof Error ? error : new Error("Unknown error");
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_DISCONNECT, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      return { success: false };
-    }
-
-    if (isOffline()) {
-      warnOffline("JIRA_DISCONNECT");
-      return { success: false };
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/jira/disconnect`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      return { success: response.ok };
-    } catch (error) {
-      console.error("[Jira] Error disconnecting:", error);
-      return { success: false };
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.JIRA_PROJECTS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      return [];
-    }
-
-    if (isOffline()) {
-      warnOffline("JIRA_PROJECTS");
-      return [];
-    }
-
-    try {
-      const syncResponse = await fetch(`${serverUrl}/api/jira/projects/sync`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!syncResponse.ok) {
-        const syncError = await parseApiError(syncResponse);
-        throw new Error(`[JIRA_PROJECTS_${syncResponse.status}] ${syncError}`);
-      }
-
-      const response = await fetch(`${serverUrl}/api/jira/projects`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (response.ok) {
-        const projects = await response.json();
-        return projects;
-      }
-
-      const errorMessage = await parseApiError(response);
-      throw new Error(`[JIRA_PROJECTS_${response.status}] ${errorMessage}`);
-    } catch (error) {
-      console.error("[Jira] Error fetching projects:", error);
-      throw error instanceof Error
-        ? error
-        : new Error("Failed to fetch projects");
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.JIRA_SET_DEFAULT_PROJECT,
-    async (_, projectId: string): Promise<{ success: boolean }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false };
-      }
-
-      if (isOffline()) {
-        warnOffline("JIRA_SET_DEFAULT_PROJECT");
-        return { success: false };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/jira/default-project`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify({ projectId }),
-        });
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error("[Jira] Error setting default project:", errorText);
-          return { success: false };
-        }
-
-        return { success: true };
-      } catch (error) {
-        console.error("[Jira] Error setting default project:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.JIRA_TEAM_MEMBERS,
-    async (): Promise<JiraTeamMember[]> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("JIRA_TEAM_MEMBERS");
-        return [];
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/jira/members`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        if (!response.ok) {
-          console.error("[Jira] Error fetching members:", response.status);
-          return [];
-        }
-
-        return (await response.json()) as JiraTeamMember[];
-      } catch (error) {
-        console.error("[Jira] Error fetching members:", error);
-        return [];
       }
     }
   );
@@ -8614,629 +6890,6 @@ export function registerIpcHandlers(
     }
   );
 
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.SLACK_CHANNELS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      return [];
-    }
-
-    if (isOffline()) {
-      warnOffline("SLACK_CHANNELS");
-      return [];
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/slack/channels`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        return [];
-      }
-
-      return await response.json();
-    } catch (error) {
-      console.error("[Slack] Error fetching channels:", error);
-      return [];
-    }
-  });
-
-  // ============================================
-  // Slack Channel Monitor handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_MONITORS_LIST,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_MONITORS_LIST");
-        return [];
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/channel-monitors`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) return [];
-        return await response.json();
-      } catch (error) {
-        console.error("[Slack] Error fetching monitors:", error);
-        return [];
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_MONITORS_CREATE,
-    async (
-      _,
-      input: {
-        channelId: string;
-        channelName?: string;
-        filterKeywords?: string[];
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_MONITORS_CREATE");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/channel-monitors`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(input),
-          }
-        );
-
-        if (!response.ok) {
-          return { success: false, error: `Error: ${response.status}` };
-        }
-
-        return { success: true, monitor: await response.json() };
-      } catch (error) {
-        console.error("[Slack] Error creating monitor:", error);
-        return { success: false, error: "Failed to create channel monitor" };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_MONITORS_UPDATE,
-    async (
-      _,
-      id: string,
-      input: {
-        isActive?: boolean;
-        filterKeywords?: string[];
-        monitorThreads?: boolean;
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_MONITORS_UPDATE");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/channel-monitors/${id}`,
-          {
-            method: "PATCH",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(input),
-          }
-        );
-
-        if (!response.ok) {
-          return { success: false, error: `Error: ${response.status}` };
-        }
-
-        return { success: true, monitor: await response.json() };
-      } catch (error) {
-        console.error("[Slack] Error updating monitor:", error);
-        return { success: false, error: "Failed to update channel monitor" };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_MONITORS_DELETE,
-    async (_, id: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_MONITORS_DELETE");
-        return { success: false };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/channel-monitors/${id}`,
-          {
-            method: "DELETE",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        return { success: response.ok };
-      } catch (error) {
-        console.error("[Slack] Error deleting monitor:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  // ============================================
-  // Slack Suggestions handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_SUGGESTIONS_LIST,
-    async (
-      _,
-      options?: {
-        status?: string;
-        contextType?: string;
-        contextId?: string;
-        limit?: number;
-        offset?: number;
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { suggestions: [], total: 0, limit: 20, offset: 0 };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_SUGGESTIONS_LIST");
-        return { suggestions: [], total: 0, limit: 20, offset: 0 };
-      }
-
-      try {
-        const params = new URLSearchParams();
-        if (options?.status) params.set("status", options.status);
-        if (options?.contextType)
-          params.set("contextType", options.contextType);
-        if (options?.contextId) params.set("contextId", options.contextId);
-        if (options?.limit) params.set("limit", options.limit.toString());
-        if (options?.offset) params.set("offset", options.offset.toString());
-
-        const response = await fetch(
-          `${serverUrl}/api/slack/suggestions?${params.toString()}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return { suggestions: [], total: 0, limit: 20, offset: 0 };
-        }
-
-        return await response.json();
-      } catch (error) {
-        console.error("[Slack] Error fetching suggestions:", error);
-        return { suggestions: [], total: 0, limit: 20, offset: 0 };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_SUGGESTIONS_GET,
-    async (_, suggestionId: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return null;
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_SUGGESTIONS_GET");
-        return null;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/suggestions/${suggestionId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return null;
-        }
-
-        return await response.json();
-      } catch (error) {
-        console.error("[Slack] Error fetching suggestion:", error);
-        return null;
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_SUGGESTIONS_SEND,
-    async (_, suggestionId: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_SUGGESTIONS_SEND");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/suggestions/${suggestionId}/send`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          const errorData = (await response.json().catch(() => ({}))) as {
-            message?: string;
-          };
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
-        }
-
-        return { success: true, suggestion: await response.json() };
-      } catch (error) {
-        console.error("[Slack] Error sending suggestion:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_SUGGESTIONS_SKIP,
-    async (_, suggestionId: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_SUGGESTIONS_SKIP");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/suggestions/${suggestionId}/skip`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          const errorData = (await response.json().catch(() => ({}))) as {
-            message?: string;
-          };
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
-        }
-
-        return { success: true, suggestion: await response.json() };
-      } catch (error) {
-        console.error("[Slack] Error skipping suggestion:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_SUGGESTIONS_EDIT,
-    async (
-      _,
-      suggestionId: string,
-      edits: {
-        message?: string;
-        recipientId?: string;
-        recipientName?: string;
-        recipientType?: "user" | "channel";
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_SUGGESTIONS_EDIT");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/suggestions/${suggestionId}/edit`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify(edits),
-          }
-        );
-
-        if (!response.ok) {
-          const errorData = (await response.json().catch(() => ({}))) as {
-            message?: string;
-          };
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
-        }
-
-        return { success: true, suggestion: await response.json() };
-      } catch (error) {
-        console.error("[Slack] Error editing suggestion:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_SUGGESTIONS_PENDING_COUNT,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return 0;
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_SUGGESTIONS_PENDING_COUNT");
-        return 0;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/suggestions?status=pending&limit=1`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return 0;
-        }
-
-        const data = (await response.json()) as { total?: number };
-        return data.total ?? 0;
-      } catch (error) {
-        console.error("[Slack] Error fetching pending count:", error);
-        return 0;
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_SUGGESTIONS_SNOOZE,
-    async (_, suggestionId: string, until: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_SUGGESTIONS_SNOOZE");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/slack/suggestions/${suggestionId}/snooze`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify({ until }),
-          }
-        );
-
-        if (!response.ok) {
-          const error = await parseApiError(response);
-          return { success: false, error };
-        }
-
-        return { success: true };
-      } catch (error) {
-        console.error("[Slack] Error snoozing suggestion:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_PROACTIVE_CONFIG_GET,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_PROACTIVE_CONFIG_GET");
-        throw new Error("Offline");
-      }
-
-      const response = await fetch(`${serverUrl}/api/slack/proactive/config`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error(await parseApiError(response));
-      }
-
-      return response.json();
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_PROACTIVE_CONFIG_UPDATE,
-    async (_, updates: Record<string, unknown>) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_PROACTIVE_CONFIG_UPDATE");
-        throw new Error("Offline");
-      }
-
-      const response = await fetch(`${serverUrl}/api/slack/proactive/config`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        body: JSON.stringify(updates),
-      });
-
-      if (!response.ok) {
-        throw new Error(await parseApiError(response));
-      }
-
-      return response.json();
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.SLACK_PROACTIVE_RUN,
-    async (_, input: Record<string, unknown>) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("SLACK_PROACTIVE_RUN");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/slack/proactive/run`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify(input),
-        });
-
-        if (!response.ok) {
-          const error = await parseApiError(response);
-          return { success: false, error };
-        }
-
-        return response.json();
-      } catch (error) {
-        console.error("[Slack] Error running proactive flow:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
   // ============================================
   // Slack Participant Matching handlers
   // ============================================
@@ -9317,806 +6970,6 @@ export function registerIpcHandlers(
         return { success: true, matches: data.matches };
       } catch (error) {
         console.error("[Slack] Error matching participants:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  // ============================================
-  // Microsoft Teams Integration handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAMS_STATUS, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    const disconnected = {
-      connected: false,
-      tenantName: null,
-      tenantId: null,
-      installedAt: null,
-    };
-
-    if (!tokens?.accessToken) {
-      return disconnected;
-    }
-
-    if (isOffline()) {
-      warnOffline("TEAMS_STATUS");
-      return disconnected;
-    }
-
-    try {
-      const response = await fetch(`${serverUrl}/api/teams/status`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        return disconnected;
-      }
-
-      const data = (await response.json()) as {
-        connected: boolean;
-        tenantName?: string | null;
-        tenantId?: string | null;
-        installedAt?: string | null;
-        botInstalled?: boolean;
-        warnings?: string[];
-      };
-
-      return {
-        connected: data.connected ?? false,
-        tenantName: data.tenantName ?? null,
-        tenantId: data.tenantId ?? null,
-        installedAt: data.installedAt ?? null,
-        botInstalled: data.botInstalled,
-        warnings: data.warnings,
-      };
-    } catch (error) {
-      console.error("[Teams] Error fetching status:", error);
-      return disconnected;
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.TEAMS_CONNECT, async () => {
-    const serverUrl = storageService.getResolvedApiUrl();
-    const tokens = authService.getTokens();
-
-    if (!tokens?.accessToken) {
-      throw new Error("Not authenticated");
-    }
-
-    if (isOffline()) {
-      warnOffline("TEAMS_CONNECT");
-      throw new Error("Offline");
-    }
-
-    try {
-      // Generate a state nonce and pass it to the gateway so it can round-trip
-      // back on the completion deep link (collabute://open?integration=teams)
-      // for CSRF validation in handleTeamsOAuthComplete.
-      const state = createOAuthState("teams");
-
-      // Get admin-consent install URL from gateway (routes to communication-service)
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30_000);
-      const installUrl = new URL(`${serverUrl}/api/teams/oauth/install-url`);
-      installUrl.searchParams.set("state", state);
-      const response = await fetch(installUrl.toString(), {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        const text = await response.text();
-        console.error("[Teams] Install URL error:", text);
-        throw new Error(`Error: ${response.status}`);
-      }
-
-      const data = (await response.json()) as { url: string };
-
-      if (!data.url) {
-        throw new Error("No install URL received");
-      }
-
-      // Open browser for admin consent
-      if (!(await safeOpenExternal(data.url))) {
-        throw new Error("Blocked unsafe install URL");
-      }
-
-      // Poll for connection status (admin completing consent in browser)
-      const teamsStatus = await pollIntegrationStatus({
-        maxAttempts: 120, // 2 minutes timeout
-        fetchStatus: createJsonStatusFetcher<{
-          connected?: boolean;
-          tenantName?: string | null;
-        }>(`${serverUrl}/api/teams/status`, tokens.accessToken),
-        isConnected: (s) => !!s.connected,
-      });
-
-      if (teamsStatus) {
-        console.log("[Teams] Admin consent completed successfully");
-
-        // Notify renderer
-        const mainWindow = BrowserWindow.getAllWindows()[0];
-        if (mainWindow) {
-          mainWindow.webContents.send(IPC_CHANNELS.TEAMS_CALLBACK, {
-            success: true,
-            tenantName: teamsStatus.tenantName ?? undefined,
-          });
-        }
-
-        return {
-          success: true,
-          tenantName: teamsStatus.tenantName ?? undefined,
-        };
-      }
-
-      throw new Error("Connection timed out");
-    } catch (error) {
-      console.error("[Teams] Error during connect:", error);
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error("Request timed out");
-      }
-      throw error instanceof Error ? error : new Error("Unknown error");
-    }
-  });
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_DISCONNECT,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false };
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_DISCONNECT");
-        return { success: false };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/teams/disconnect`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        return { success: response.ok };
-      } catch (error) {
-        console.error("[Teams] Error disconnecting:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_TEAMS_LIST,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_TEAMS_LIST");
-        return [];
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/teams/teams`, {
-          headers: {
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-        });
-
-        if (!response.ok) {
-          return [];
-        }
-
-        return await response.json();
-      } catch (error) {
-        console.error("[Teams] Error fetching teams:", error);
-        return [];
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_CHANNELS,
-    async (_, teamId?: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_CHANNELS");
-        return [];
-      }
-
-      try {
-        const params = new URLSearchParams();
-        if (teamId) params.set("teamId", teamId);
-        const query = params.toString();
-        const response = await fetch(
-          `${serverUrl}/api/teams/channels${query ? `?${query}` : ""}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return [];
-        }
-
-        return await response.json();
-      } catch (error) {
-        console.error("[Teams] Error fetching channels:", error);
-        return [];
-      }
-    }
-  );
-
-  // ============================================
-  // Teams Channel Monitor handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_MONITORS_LIST,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_MONITORS_LIST");
-        return [];
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/teams/channel-monitors`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) return [];
-        return await response.json();
-      } catch (error) {
-        console.error("[Teams] Error fetching monitors:", error);
-        return [];
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_MONITORS_CREATE,
-    async (
-      _,
-      input: {
-        teamId: string;
-        teamName?: string;
-        channelId: string;
-        channelName?: string;
-        filterKeywords?: string[];
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_MONITORS_CREATE");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/teams/channel-monitors`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(input),
-          }
-        );
-
-        if (!response.ok) {
-          return { success: false, error: `Error: ${response.status}` };
-        }
-
-        return { success: true, monitor: await response.json() };
-      } catch (error) {
-        console.error("[Teams] Error creating monitor:", error);
-        return { success: false, error: "Failed to create channel monitor" };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_MONITORS_UPDATE,
-    async (
-      _,
-      id: string,
-      input: {
-        isActive?: boolean;
-        filterKeywords?: string[];
-        monitorThreads?: boolean;
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_MONITORS_UPDATE");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/teams/channel-monitors/${id}`,
-          {
-            method: "PATCH",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(input),
-          }
-        );
-
-        if (!response.ok) {
-          return { success: false, error: `Error: ${response.status}` };
-        }
-
-        return { success: true, monitor: await response.json() };
-      } catch (error) {
-        console.error("[Teams] Error updating monitor:", error);
-        return { success: false, error: "Failed to update channel monitor" };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_MONITORS_DELETE,
-    async (_, id: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false };
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_MONITORS_DELETE");
-        return { success: false };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/teams/channel-monitors/${id}`,
-          {
-            method: "DELETE",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        return { success: response.ok };
-      } catch (error) {
-        console.error("[Teams] Error deleting monitor:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  // ============================================
-  // Teams Suggestions handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_SUGGESTIONS_LIST,
-    async (
-      _,
-      options?: {
-        status?: string;
-        limit?: number;
-      }
-    ) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return [];
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_SUGGESTIONS_LIST");
-        return [];
-      }
-
-      try {
-        const params = new URLSearchParams();
-        if (options?.status) params.set("status", options.status);
-        if (options?.limit) params.set("limit", options.limit.toString());
-        const query = params.toString();
-
-        const response = await fetch(
-          `${serverUrl}/api/teams/suggestions${query ? `?${query}` : ""}`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return [];
-        }
-
-        return await response.json();
-      } catch (error) {
-        console.error("[Teams] Error fetching suggestions:", error);
-        return [];
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_SUGGESTIONS_SEND,
-    async (_, suggestionId: string, messageOverride?: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_SUGGESTIONS_SEND");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/teams/suggestions/${suggestionId}/send`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify(messageOverride ? { messageOverride } : {}),
-          }
-        );
-
-        if (!response.ok) {
-          const errorData = (await response.json().catch(() => ({}))) as {
-            message?: string;
-          };
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
-        }
-
-        return (await response.json()) as {
-          success: boolean;
-          messageId?: string;
-          error?: string;
-        };
-      } catch (error) {
-        console.error("[Teams] Error sending suggestion:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_SUGGESTIONS_DISMISS,
-    async (_, suggestionId: string) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_SUGGESTIONS_DISMISS");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/teams/suggestions/${suggestionId}/dismiss`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          const errorData = (await response.json().catch(() => ({}))) as {
-            message?: string;
-          };
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
-        }
-
-        return (await response.json()) as { success: boolean };
-      } catch (error) {
-        console.error("[Teams] Error dismissing suggestion:", error);
-        return { success: false };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_SUGGESTIONS_PENDING_COUNT,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return 0;
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_SUGGESTIONS_PENDING_COUNT");
-        return 0;
-      }
-
-      try {
-        const response = await fetch(
-          `${serverUrl}/api/teams/suggestions?status=pending&limit=100`,
-          {
-            headers: {
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-          }
-        );
-
-        if (!response.ok) {
-          return 0;
-        }
-
-        const data = (await response.json()) as unknown[];
-        return Array.isArray(data) ? data.length : 0;
-      } catch (error) {
-        console.error("[Teams] Error fetching pending count:", error);
-        return 0;
-      }
-    }
-  );
-
-  // ============================================
-  // Teams Proactive handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_PROACTIVE_CONFIG_GET,
-    async () => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_PROACTIVE_CONFIG_GET");
-        throw new Error("Offline");
-      }
-
-      const response = await fetch(`${serverUrl}/api/teams/proactive/config`, {
-        headers: {
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error(await parseApiError(response));
-      }
-
-      return response.json();
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_PROACTIVE_CONFIG_UPDATE,
-    async (_, updates: Record<string, unknown>) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        throw new Error("Not authenticated");
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_PROACTIVE_CONFIG_UPDATE");
-        throw new Error("Offline");
-      }
-
-      const response = await fetch(`${serverUrl}/api/teams/proactive/config`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${tokens.accessToken}`,
-        },
-        body: JSON.stringify(updates),
-      });
-
-      if (!response.ok) {
-        throw new Error(await parseApiError(response));
-      }
-
-      return response.json();
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_PROACTIVE_RUN,
-    async (_, input: Record<string, unknown>) => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_PROACTIVE_RUN");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/teams/proactive/run`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify(input),
-        });
-
-        if (!response.ok) {
-          const error = await parseApiError(response);
-          return { success: false, error };
-        }
-
-        return response.json();
-      } catch (error) {
-        console.error("[Teams] Error running proactive flow:", error);
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : "Unknown error",
-        };
-      }
-    }
-  );
-
-  // ============================================
-  // Teams Participant Matching handlers
-  // ============================================
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.TEAMS_MATCH_PARTICIPANTS,
-    async (
-      _,
-      meetingId: string,
-      participantEmails: string[]
-    ): Promise<{
-      success: boolean;
-      matches?: Array<{
-        participantEmail: string;
-        participantName: string;
-        aadUserId: string | null;
-        teamsUserName: string | null;
-        teamsAvatarUrl: string | null;
-        matchConfidence: "high" | "medium" | "low" | "none";
-      }>;
-      error?: string;
-    }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return { success: false, error: "Not authenticated" };
-      }
-
-      if (isOffline()) {
-        warnOffline("TEAMS_MATCH_PARTICIPANTS");
-        return { success: false, error: "Offline" };
-      }
-
-      try {
-        console.info("[Teams] Matching participants for meeting", {
-          meetingId,
-          participantEmailCount: participantEmails.length,
-        });
-
-        const response = await fetch(
-          `${serverUrl}/api/teams/match-participants`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${tokens.accessToken}`,
-            },
-            body: JSON.stringify({ meetingId, participantEmails }),
-          }
-        );
-
-        if (!response.ok) {
-          const errorData = (await response.json()) as { message?: string };
-          console.error("[Teams] Match participants request failed", {
-            meetingId,
-            participantEmailCount: participantEmails.length,
-            status: response.status,
-            message: errorData.message ?? null,
-          });
-          return {
-            success: false,
-            error: errorData.message ?? `Error: ${response.status}`,
-          };
-        }
-
-        const data = (await response.json()) as {
-          matches: Array<{
-            participantEmail: string;
-            participantName: string;
-            aadUserId: string | null;
-            teamsUserName: string | null;
-            teamsAvatarUrl: string | null;
-            matchConfidence: "high" | "medium" | "low" | "none";
-          }>;
-        };
-
-        return { success: true, matches: data.matches };
-      } catch (error) {
-        console.error("[Teams] Error matching participants:", error);
         return {
           success: false,
           error: error instanceof Error ? error.message : "Unknown error",
@@ -11108,11 +7961,16 @@ export function registerIpcHandlers(
       },
     });
 
-  const billingFailureMessage = (
+  /**
+   * The error a failed billing request throws. Only known-safe gateway copy
+   * is shown; the gateway's `code` (and requiredTier/obvee) is forwarded so
+   * the renderer can route to the right paywall state.
+   */
+  const billingFailure = (
     payload: unknown,
     status: number,
     fallback: string
-  ): string => {
+  ): Error => {
     const record =
       payload && typeof payload === "object"
         ? (payload as Record<string, unknown>)
@@ -11128,14 +7986,14 @@ export function registerIpcHandlers(
           ? record.message
           : "";
     console.error("[Billing] request failed", status, payload);
-    if (
+    const message =
       /^(Only organization admins.*can manage billing\.|No billing customer found\. Subscribe first\.)$/.test(
         nestedMessage
       )
-    ) {
-      return nestedMessage;
-    }
-    return fallback;
+        ? nestedMessage
+        : fallback;
+    const info = readGatewayErrorInfo(payload, status);
+    return info ? new GatewayRequestError(message, info) : new Error(message);
   };
 
   ipcHandlerRegistry.registerHandler(
@@ -11227,7 +8085,13 @@ export function registerIpcHandlers(
     IPC_CHANNELS.BILLING_CREATE_CHECKOUT,
     async (
       _,
-      options?: { targetTier?: BillingTier; billingInterval?: BillingInterval }
+      options?: {
+        targetTier?: BillingTier | PersonalBillingTier;
+        billingInterval?: BillingInterval;
+        /** personal_v2: start the paid trial ($2 for 7 days). */
+        trial?: boolean;
+        returnUrl?: string;
+      }
     ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
@@ -11250,17 +8114,17 @@ export function registerIpcHandlers(
         body: JSON.stringify({
           targetTier: options?.targetTier,
           billingInterval: options?.billingInterval,
+          trial: options?.trial === true ? true : undefined,
+          returnUrl: options?.returnUrl,
         }),
       });
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(
-          billingFailureMessage(
-            err,
-            response.status,
-            "We couldn't open checkout. Try again."
-          )
+        throw billingFailure(
+          err,
+          response.status,
+          "We couldn't open checkout. Try again."
         );
       }
       return await response.json();
@@ -11273,7 +8137,7 @@ export function registerIpcHandlers(
       _,
       options?: {
         returnUrl?: string;
-        targetTier?: BillingTier;
+        targetTier?: BillingTier | PersonalBillingTier;
         billingInterval?: BillingInterval;
       }
     ) => {
@@ -11304,12 +8168,57 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(
-          billingFailureMessage(
-            err,
-            response.status,
-            "We couldn't open billing. Try again."
-          )
+        throw billingFailure(
+          err,
+          response.status,
+          "We couldn't open billing. Try again."
+        );
+      }
+      return await response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_CREATE_CREDITS_CHECKOUT,
+    async (_, options?: { packs?: number; returnUrl?: string }) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_CREATE_CREDITS_CHECKOUT");
+        throw new Error("Offline");
+      }
+
+      const packs = Math.floor(Number(options?.packs));
+      if (!Number.isFinite(packs) || packs < 1 || packs > OBVEE_CREDIT_PACKS_MAX) {
+        throw new Error("We couldn't open checkout. Try again.");
+      }
+
+      const response = await fetch(
+        `${serverUrl}/api/billing/credits/checkout`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({
+            packs,
+            returnUrl: options?.returnUrl,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw billingFailure(
+          err,
+          response.status,
+          "We couldn't open checkout. Try again."
         );
       }
       return await response.json();
@@ -11345,12 +8254,10 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(
-          billingFailureMessage(
-            err,
-            response.status,
-            "We couldn't send that request. Try again."
-          )
+        throw billingFailure(
+          err,
+          response.status,
+          "We couldn't send that request. Try again."
         );
       }
       return await response.json();
@@ -11449,94 +8356,6 @@ export function registerIpcHandlers(
         };
       } catch (error) {
         console.error("[MeetingShare] Error sharing to Slack:", error);
-        return {
-          success: false,
-          errorCode: "NETWORK_ERROR",
-          errorMessage:
-            error instanceof Error ? error.message : "Unknown network error",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_SHARE_TO_TEAMS,
-    async (
-      _,
-      input: {
-        meetingId: string;
-        recipientType: "user" | "channel";
-        recipientId: string;
-        teamId?: string;
-        messageOverride?: string;
-        source?: "manual" | "proactive";
-      }
-    ): Promise<{
-      success: boolean;
-      messageId?: string;
-      errorCode?: string;
-      errorMessage?: string;
-    }> => {
-      const serverUrl = storageService.getResolvedApiUrl();
-      const tokens = authService.getTokens();
-
-      if (!tokens?.accessToken) {
-        return {
-          success: false,
-          errorCode: "NOT_AUTHENTICATED",
-          errorMessage: "Not authenticated",
-        };
-      }
-
-      if (isOffline()) {
-        warnOffline("MEETING_SHARE_TO_TEAMS");
-        return {
-          success: false,
-          errorCode: "OFFLINE",
-          errorMessage: "Offline",
-        };
-      }
-
-      try {
-        const response = await fetch(`${serverUrl}/api/teams/share-meeting`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${tokens.accessToken}`,
-          },
-          body: JSON.stringify(input),
-        });
-
-        if (!response.ok) {
-          const parsed = (await response.json().catch(() => ({}))) as {
-            errorCode?: string;
-            message?: string;
-            error?: { message?: string };
-          };
-          return {
-            success: false,
-            errorCode: parsed.errorCode ?? `HTTP_${response.status}`,
-            errorMessage:
-              parsed.error?.message ??
-              parsed.message ??
-              "Failed to share meeting to Teams",
-          };
-        }
-
-        const data = (await response.json().catch(() => ({}))) as {
-          success?: boolean;
-          messageId?: string;
-          errorCode?: string;
-          errorMessage?: string;
-        };
-        return {
-          success: data.success !== false,
-          messageId: data.messageId,
-          errorCode: data.errorCode,
-          errorMessage: data.errorMessage,
-        };
-      } catch (error) {
-        console.error("[MeetingShare] Error sharing to Teams:", error);
         return {
           success: false,
           errorCode: "NETWORK_ERROR",

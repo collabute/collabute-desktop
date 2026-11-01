@@ -111,13 +111,9 @@ export function ConnectPromptCard({
       ? t("Your workspace admin needs to connect or enable this integration.")
       : action === "upgrade"
         ? t("Your current plan does not include this integration.")
-        : action === "select_default_team"
-          ? t("Choose a default Linear team before using this workflow.")
-          : action === "select_default_project" || action === "select_project"
-            ? normalizedProvider === "posthog"
-              ? t("Choose a PostHog project to continue.")
-              : t("Choose a default Jira project before using this workflow.")
-            : "";
+        : action === "select_default_project" || action === "select_project"
+          ? t("Choose a PostHog project to continue.")
+          : "";
   const busy = state === "connecting" || loadingProjects;
   const choices =
     action === "connect" || action === "reconnect" || action === "open_settings"
@@ -137,15 +133,11 @@ export function ConnectPromptCard({
   const chooserConnectLabel =
     chooserNoun === "a calendar"
       ? t("Connect a calendar")
-      : chooserNoun === "a task tracker"
-        ? t("Connect a task tracker")
-        : t("Connect an app");
+      : t("Connect an app");
   const chooserSkipLabel =
     chooserNoun === "a calendar"
       ? t("Skip connecting a calendar")
-      : chooserNoun === "a task tracker"
-        ? t("Skip connecting a task tracker")
-        : t("Skip connecting an app");
+      : t("Skip connecting an app");
   const primaryLabel =
     state === "connecting"
       ? needsPosthogProjectPicker

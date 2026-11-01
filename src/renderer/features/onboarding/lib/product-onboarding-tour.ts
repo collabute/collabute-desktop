@@ -1,16 +1,7 @@
-export const PRODUCT_ONBOARDING_TOUR_ID = "mvp-gap-onboarding-v1";
+/** After setup, Home asks for one spoken request to Flow. */
+export const PRODUCT_ONBOARDING_TOUR_ID = "voice-first-ask-v1";
 
-export const PRODUCT_ONBOARDING_TOUR_TARGETS = {
-  connectIntegration: "[data-tour='connect-first-integration']",
-  captureMeeting: "[data-tour='capture-first-meeting']",
-  askChat: "[data-tour='ask-collabute-chat']",
-} as const;
-
-export const PRODUCT_ONBOARDING_TOUR_STEPS = [
-  "connect_integration",
-  "capture_meeting",
-  "ask_chat",
-] as const;
+export const PRODUCT_ONBOARDING_TOUR_STEPS = ["first_ask"] as const;
 
 export type ProductOnboardingTourStep =
   (typeof PRODUCT_ONBOARDING_TOUR_STEPS)[number];

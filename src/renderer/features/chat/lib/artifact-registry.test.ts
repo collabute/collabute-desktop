@@ -6,6 +6,7 @@ import {
   INLINE_ARTIFACT_TYPES_WITH_TRACE,
   RENDERABLE_ARTIFACT_TYPES,
   getArtifactRole,
+  isAlwaysVisibleTool,
   isEvidenceArtifactType,
 } from "./artifact-registry";
 import {
@@ -13,7 +14,7 @@ import {
   getArtifactType,
 } from "@renderer/features/chat/components/artifacts/types";
 import type { ArtifactType } from "@renderer/features/chat/components/types";
-import { shouldCreateArtifactForTool } from "./artifact-filter";
+import { shouldCreateArtifactForTool, shouldHideArtifact } from "./artifact-filter";
 
 const sorted = (values: Iterable<string>) => [...values].sort();
 
@@ -113,6 +114,41 @@ describe("artifact-registry roles", () => {
     expect(RENDERABLE_ARTIFACT_TYPES.has("meetings")).toBe(false);
     expect(RENDERABLE_ARTIFACT_TYPES.has("calendar_events")).toBe(false);
     expect(RENDERABLE_ARTIFACT_TYPES.has("provider_result")).toBe(false);
+  });
+});
+
+describe("connector write tools", () => {
+  it("map prepare_<provider>_<tool> to the connector action preview", () => {
+    for (const tool of [
+      "prepare_linear_create_issue",
+      "prepare_linear_update_issue",
+      "prepare_slack_send_message",
+    ]) {
+      expect(getArtifactType(tool)).toBe("connector_action_preview");
+      expect(shouldCreateArtifactForTool(tool)).toBe(true);
+      expect(isAlwaysVisibleTool(tool)).toBe(true);
+    }
+  });
+
+  it("leave camelCase native tools and odd names alone", () => {
+    for (const tool of [
+      "prepareCreateTask",
+      "prepare_",
+      "prepare_linear",
+      "prepare_Linear_create_issue",
+      "linear.create_issue",
+    ]) {
+      expect(getArtifactType(tool)).not.toBe("connector_action_preview");
+    }
+  });
+
+  it("keeps a not-connected prompt from a connector write visible", () => {
+    expect(
+      shouldHideArtifact("prepare_linear_create_issue", {
+        type: "connect_prompt",
+        integrationType: "linear",
+      })
+    ).toBe(false);
   });
 });
 

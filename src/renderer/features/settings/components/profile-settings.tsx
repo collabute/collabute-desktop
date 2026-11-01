@@ -93,13 +93,6 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
     useState(false);
   const [isUpdatingAutoStartPreference, setIsUpdatingAutoStartPreference] =
     useState(false);
-  const [meetingBotAutoCaptureEnabled, setMeetingBotAutoCaptureEnabled] =
-    useState(false);
-  const [isUpdatingMeetingBotPreference, setIsUpdatingMeetingBotPreference] =
-    useState(false);
-  const [meetingBotAutomationError, setMeetingBotAutomationError] = useState<
-    string | null
-  >(null);
   const [recordingPillEnabled, setRecordingPillEnabled] = useState(true);
   const [isUpdatingPillPreference, setIsUpdatingPillPreference] =
     useState(false);
@@ -145,9 +138,6 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       .then((preferences) => {
         if (mounted) {
           setAutoStartRecordingEnabled(preferences.autoStartRecordingEnabled);
-          setMeetingBotAutoCaptureEnabled(
-            preferences.meetingBotAutoCaptureEnabled
-          );
           setRecordingPillEnabled(preferences.recordingPillEnabled);
         }
       })
@@ -158,50 +148,6 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
       mounted = false;
     };
   }, []);
-
-  const handleMeetingBotAutomationToggle = async (enabled: boolean) => {
-    if (isUpdatingMeetingBotPreference) return;
-
-    if (
-      enabled &&
-      !window.confirm(
-        t(
-          "Collabute will automatically send a notetaker to eligible Google Meet and Zoom events on your connected calendar. Local desktop recording will be turned off. Make sure meeting participants are informed as required. Continue?"
-        )
-      )
-    ) {
-      return;
-    }
-
-    setMeetingBotAutomationError(null);
-    setIsUpdatingMeetingBotPreference(true);
-    try {
-      const result = await window.collabute.meetingCapture.setAutomation({
-        enabled,
-        acceptDisclosure: enabled,
-      });
-      if (!result.success) {
-        setMeetingBotAutomationError(
-          result.error ??
-            (result.consentRequired
-              ? t("Please review and accept the meeting bot disclosure.")
-              : t("Meeting bot automation could not be updated."))
-        );
-        return;
-      }
-
-      setMeetingBotAutoCaptureEnabled(result.enabled ?? enabled);
-      if (enabled) {
-        setAutoStartRecordingEnabled(false);
-      }
-    } catch {
-      setMeetingBotAutomationError(
-        t("Meeting bot automation could not be updated. Please try again.")
-      );
-    } finally {
-      setIsUpdatingMeetingBotPreference(false);
-    }
-  };
 
   const handleRefreshPermissions = useCallback(async () => {
     setIsRefreshing(true);
@@ -366,39 +312,15 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
 
       <SettingsSection label={t("Recording")}>
         <SettingsRow
-          title={t("Automatically use meeting bots")}
-          description={t(
-            "Send Collabute’s notetaker to eligible Google Meet and Zoom events on your connected calendar. Desktop audio recording stays off while this is on."
-          )}
-          control={
-            <Switch
-              checked={meetingBotAutoCaptureEnabled}
-              onCheckedChange={handleMeetingBotAutomationToggle}
-              disabled={isUpdatingMeetingBotPreference}
-              aria-label={t("Automatically use meeting bots")}
-            />
-          }
-        >
-          {meetingBotAutomationError ? (
-            <p className="mt-2 text-small text-destructive">
-              {meetingBotAutomationError}
-            </p>
-          ) : null}
-        </SettingsRow>
-        <SettingsRow
           title={t("Auto-start recording")}
-          description={
-            meetingBotAutoCaptureEnabled
-              ? t("Off while meeting bots are on.")
-              : t("Start recording when a meeting begins, without asking.")
-          }
+          description={t(
+            "Start recording when a meeting begins, without asking."
+          )}
           control={
             <Switch
               checked={autoStartRecordingEnabled}
               onCheckedChange={handleAutoStartRecordingToggle}
-              disabled={
-                isUpdatingAutoStartPreference || meetingBotAutoCaptureEnabled
-              }
+              disabled={isUpdatingAutoStartPreference}
               aria-label={t("Auto-start recording")}
             />
           }

@@ -14,9 +14,7 @@ export const CANONICAL_INTEGRATION_PROVIDERS = [
   "calendly",
   "calcom",
   "linear",
-  "jira",
   "slack",
-  "microsoft_teams",
   "vercel",
   "github",
   "posthog",
@@ -33,9 +31,7 @@ const PROVIDER_LABELS: Record<CanonicalIntegrationProvider, string> = {
   calendly: "Calendly",
   calcom: "Cal.com",
   linear: "Linear",
-  jira: "Jira",
   slack: "Slack",
-  microsoft_teams: "Microsoft Teams",
   vercel: "Vercel",
   github: "GitHub",
   posthog: "PostHog",
@@ -68,13 +64,8 @@ export function normalizeIntegrationProvider(
     case "cal_com":
       return "calcom";
     case "linear":
-    case "jira":
-      return provider;
     case "slack":
-      return "slack";
-    case "microsoft_teams":
-    case "teams":
-      return "microsoft_teams";
+      return provider;
     case "vercel":
     case "github":
     case "posthog":
@@ -110,13 +101,6 @@ export function getConnectPromptActionLabel(
     return t("Continue conversation");
   }
 
-  const isGenericTaskProvider =
-    /linear\s+or\s+jira/i.test(data.integrationName) ||
-    /linear\s+or\s+jira/i.test(data.message ?? "");
-  if (isGenericTaskProvider) {
-    return t("Open task settings");
-  }
-
   const integrationName =
     data.integrationName || getIntegrationProviderLabel(data.integrationType);
   const normalizedProvider = normalizeIntegrationProvider(data.integrationType);
@@ -125,13 +109,7 @@ export function getConnectPromptActionLabel(
   switch (action) {
     case "reconnect":
       return t("Reconnect {name}", { name: integrationName });
-    case "select_default_team":
-      return t("Select Linear team");
     case "select_default_project":
-      return normalizedProvider === "posthog" ||
-        /posthog/i.test(integrationName)
-        ? t("Select PostHog project")
-        : t("Select Jira project");
     case "select_project":
       return normalizedProvider === "posthog" ||
         /posthog/i.test(integrationName)
@@ -161,17 +139,10 @@ export function inferRequiredAction(
     | "message"
   >
 ): IntegrationRequirementAction {
-  const isGenericTaskProvider =
-    /linear\s+or\s+jira/i.test(data.integrationName ?? "") ||
-    /linear\s+or\s+jira/i.test(data.message ?? "");
-  if (isGenericTaskProvider) {
-    return "open_settings";
-  }
-
   const normalizedProvider = normalizeIntegrationProvider(data.integrationType);
   if (
     data.requiredAction === "open_settings" &&
-    (normalizedProvider === "linear" || normalizedProvider === "jira")
+    normalizedProvider === "linear"
   ) {
     return "connect";
   }
@@ -184,8 +155,6 @@ export function inferRequiredAction(
     case "reconnect_required":
     case "scope_missing":
       return "reconnect";
-    case "default_team_required":
-      return "select_default_team";
     case "default_project_required":
       return normalizedProvider === "posthog"
         ? "select_project"
@@ -200,7 +169,7 @@ export function inferRequiredAction(
       if (normalizedProvider === "posthog") {
         return "select_project";
       }
-      if (normalizedProvider === "linear" || normalizedProvider === "jira") {
+      if (normalizedProvider === "linear") {
         return "connect";
       }
       return "open_settings";
@@ -212,14 +181,17 @@ export function inferRequiredAction(
 export function normalizeConnectPromptData(
   value: ConnectPromptArtifactData
 ): ConnectPromptArtifactData {
+  // Older agents ask for "Linear or Jira"; Linear is the only task tracker now.
   const isGenericTaskProvider =
     /linear\s+or\s+jira/i.test(value.integrationName) ||
     /linear\s+or\s+jira/i.test(value.message ?? "");
-  const canonical = normalizeIntegrationProvider(value.integrationType);
+  const canonical = isGenericTaskProvider
+    ? "linear"
+    : normalizeIntegrationProvider(value.integrationType);
   const integrationType = (canonical ??
     value.integrationType) as IntegrationType;
   const integrationName = isGenericTaskProvider
-    ? "Linear or Jira"
+    ? "Linear"
     : value.integrationName || getIntegrationProviderLabel(integrationType);
 
   return {

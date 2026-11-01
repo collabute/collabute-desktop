@@ -231,6 +231,8 @@ export function TeamSettings() {
   );
   const reservedTeamSize = members.length + pendingInvitationCount;
   const currentTier = entitlement?.currentTier ?? "starter";
+  // Per-user plans (personal_v2): inviting is free and nobody pays for seats.
+  const isPersonalBilling = Boolean(entitlement?.personal);
   const [pendingBillingAction, setPendingBillingAction] =
     useState<PendingBillingAction | null>(null);
 
@@ -244,6 +246,10 @@ export function TeamSettings() {
         return t("Billing update required.");
       }
 
+      if (isPersonalBilling) {
+        return t("Couldn't send the invitation. Try again.");
+      }
+
       if (billingError.requiredTier) {
         const teamSize = billingError.billingTeamSize ?? fallbackTeamSize;
         return getTierRequirementMessage(
@@ -255,7 +261,7 @@ export function TeamSettings() {
 
       return billingError.message;
     },
-    []
+    [isPersonalBilling]
   );
 
   const handleInviteResult = useCallback(
@@ -390,7 +396,7 @@ export function TeamSettings() {
           result.billingError.billingTeamSize ?? reservedTeamSize
         );
 
-        if (!requiredTier || !canManageBilling) {
+        if (!requiredTier || !canManageBilling || isPersonalBilling) {
           setTeamFeedback({ tone: "error", message: billingMessage });
           return;
         }
@@ -435,6 +441,7 @@ export function TeamSettings() {
       approveInvitation,
       canManageBilling,
       getBillingErrorMessage,
+      isPersonalBilling,
       launchBillingForRequiredTier,
       reservedTeamSize,
     ]
@@ -504,6 +511,7 @@ export function TeamSettings() {
 
     if (
       entitlement &&
+      !isPersonalBilling &&
       !isBillingTierSufficient(entitlement.currentTier, requiredTier)
     ) {
       await handleBillingUpgradeRequired(
@@ -532,15 +540,17 @@ export function TeamSettings() {
         <SettingsSection
           label={t("Invite a teammate")}
           description={
-            reservedTeamSize === 1
-              ? t(
-                  "{plan} plan · 1 reserved seat, counted from members and pending invites.",
-                  { plan: getPlanLabel(currentTier) }
-                )
-              : t(
-                  "{plan} plan · {count} reserved seats, counted from members and pending invites.",
-                  { plan: getPlanLabel(currentTier), count: reservedTeamSize }
-                )
+            isPersonalBilling
+              ? t("Inviting is free. Everyone who joins has their own plan.")
+              : reservedTeamSize === 1
+                ? t(
+                    "{plan} plan · 1 reserved seat, counted from members and pending invites.",
+                    { plan: getPlanLabel(currentTier) }
+                  )
+                : t(
+                    "{plan} plan · {count} reserved seats, counted from members and pending invites.",
+                    { plan: getPlanLabel(currentTier), count: reservedTeamSize }
+                  )
           }
         >
           <form onSubmit={handleInvite} className="flex gap-2 p-3">

@@ -1,11 +1,5 @@
 // Query key factories
-export {
-  meetingKeys,
-  calendarKeys,
-  feedbackKeys,
-  insightsKeys,
-  recommendationsKeys,
-} from "./query-keys";
+export { meetingKeys, calendarKeys } from "./query-keys";
 
 // Meeting queries
 export {
@@ -76,20 +70,6 @@ export {
   useInboxNewNotificationListener,
 } from "@renderer/features/inbox/hooks/use-inbox-queries";
 
-// Suggestion queries
-export {
-  suggestionKeys,
-  useSuggestions,
-  usePendingSuggestions,
-  useSuggestion,
-  usePendingSuggestionCount,
-  usePendingSuggestionCountsByMeeting,
-  useApproveSuggestion,
-  useModifySuggestion,
-  useRejectSuggestion,
-  useTransformSuggestion,
-} from "@renderer/features/tasks/hooks/use-suggestion-queries";
-
 // Smart action layer (meeting action map)
 export {
   meetingActionKeys,
@@ -103,24 +83,6 @@ export {
   useRecordMeetingShare,
   meetingTrailKeys,
 } from "@renderer/features/meetings/hooks/use-meeting-trail";
-
-// External task queries
-export {
-  externalTaskKeys,
-  linearKeys,
-  useExternalTasks,
-  useExternalTasksInfinite,
-  useExternalTask,
-  useSyncExternalTasks,
-  shouldAutoSyncExternalTasks,
-  useLinearStatus,
-  useConnectLinear,
-  useDisconnectLinear,
-  useLinearTeams,
-  useSetLinearDefaultTeam,
-  useLinearTeamMembers,
-  useExternalTasksSyncStatus,
-} from "@renderer/features/tasks/hooks/use-external-task-queries";
 
 // Team queries
 export {
@@ -137,11 +99,6 @@ export {
   useMeetingConnections,
 } from "@renderer/features/memory/hooks/use-org-memory";
 
-export {
-  proactiveDeckKeys,
-  useProactiveDeck,
-} from "@renderer/features/home/hooks/use-proactive-deck";
-export { useBlockerEscalation } from "@renderer/features/tasks/hooks/use-blocker-escalation";
 
 // Slack queries
 export {
@@ -149,18 +106,6 @@ export {
   useSlackStatus,
   useConnectSlack,
   useDisconnectSlack,
-  useSlackChannels,
-  useSlackSuggestions,
-  useSlackSuggestionsForContext,
-  useSlackSuggestion,
-  useSlackSuggestionsPendingCount,
-  useSendSlackSuggestion,
-  useSkipSlackSuggestion,
-  useEditSlackSuggestion,
-  useSnoozeSlackSuggestion,
-  useSlackProactiveConfig,
-  useUpdateSlackProactiveConfig,
-  useRunSlackProactive,
 } from "@renderer/features/integrations/hooks/use-slack-queries";
 
 // Unified integrations status
@@ -181,30 +126,6 @@ export {
 // Slack participant matching
 export { useSlackParticipantMatch } from "@renderer/features/integrations/hooks/use-slack-participant-match";
 
-// Microsoft Teams participant matching
-export { useTeamsParticipantMatch } from "@renderer/features/integrations/hooks/use-teams-participant-match";
-
-// Microsoft Teams queries
-export {
-  teamsKeys,
-  useTeamsStatus,
-  useConnectTeams,
-  useDisconnectTeams,
-  useTeamsTeams,
-  useTeamsChannels,
-  useTeamsMonitors,
-  useCreateTeamsMonitor,
-  useUpdateTeamsMonitor,
-  useDeleteTeamsMonitor,
-  useTeamsSuggestions,
-  useTeamsSuggestionsPendingCount,
-  useSendTeamsSuggestion,
-  useDismissTeamsSuggestion,
-  useTeamsProactiveConfig,
-  useUpdateTeamsProactiveConfig,
-  useRunTeamsProactive,
-} from "@renderer/features/integrations/hooks/use-teams-queries";
-
 // iMessage Agent queries
 export {
   imessageKeys,
@@ -213,31 +134,6 @@ export {
   useUpdateImessageSettings,
   useDisableImessage,
 } from "@renderer/features/integrations/hooks/use-imessage-queries";
-
-// Feedback queries
-export {
-  useUploadFeedback,
-  useFeedbackList,
-  useFeedbackItem,
-  useSearchFeedback,
-} from "@renderer/features/feedback/hooks/use-feedback-queries";
-
-// Insights queries
-export {
-  useInsightsDashboard,
-  usePainPoints,
-  useFeatureRequests,
-  useInsightDetail,
-  useTrends,
-} from "@renderer/features/insights/hooks/use-insights-queries";
-
-// Recommendations queries
-export {
-  useRecommendations,
-  useGenerateRecommendations,
-  useApproveRecommendation,
-  useRejectRecommendation,
-} from "@renderer/features/insights/hooks/use-recommendations-queries";
 
 // PostHog analytics
 export { usePostHogPageview } from "./use-posthog-pageview";

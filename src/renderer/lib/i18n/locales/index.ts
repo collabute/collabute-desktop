@@ -15,6 +15,10 @@ import homeWorkspace from "./home-workspace";
 import onboardingBrowserDocs from "./onboarding-browser-docs";
 import recordingMisc from "./recording-misc";
 import calendarProviders from "./calendar-providers";
+import voiceShell from "./voice-shell";
+import dictationPage from "./dictation-page";
+import settingsVoice from "./settings-voice";
+import onboardingVoice from "./onboarding-voice";
 
 /** Every area table. `common` comes first so area files can override it. */
 export const TRANSLATION_TABLES: readonly TranslationTable[] = [
@@ -34,4 +38,8 @@ export const TRANSLATION_TABLES: readonly TranslationTable[] = [
   onboardingBrowserDocs,
   recordingMisc,
   calendarProviders,
+  voiceShell,
+  dictationPage,
+  settingsVoice,
+  onboardingVoice,
 ];

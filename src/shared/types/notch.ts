@@ -26,6 +26,42 @@ export type NotchHudState =
       actions?: NotchAction[];
     };
 
+/** Flow's state as the main window shows it. */
+export interface FlowVoiceState {
+  kind: "idle" | "dictating" | "listening" | "working" | "speaking" | "notice";
+  /** The caption, transcript, status or card title, when there is one. */
+  text?: string;
+}
+
+/** Why Talk to Flow didn't start. */
+export interface FlowStartResult {
+  success: boolean;
+  reason?: "unavailable" | "busy" | "meeting";
+}
+
+/** The notch state reduced to what the main window draws. */
+export function toFlowVoiceState(state: NotchHudState): FlowVoiceState {
+  const withText = (
+    kind: FlowVoiceState["kind"],
+    text: string | undefined
+  ): FlowVoiceState => (text?.trim() ? { kind, text: text.trim() } : { kind });
+  switch (state.kind) {
+    case "idle":
+      return { kind: "idle" };
+    case "dictating":
+    case "finishing":
+      return withText("dictating", state.caption);
+    case "agentListening":
+      return withText("listening", state.transcript);
+    case "working":
+      return withText("working", state.status);
+    case "speaking":
+      return withText("speaking", state.title);
+    case "notice":
+      return withText("notice", state.title);
+  }
+}
+
 /** Live dictation state the overlay renderer reports to the main process. */
 export type DictationHudUpdate =
   | { type: "phase"; phase: "listening" | "finishing"; caption: string }

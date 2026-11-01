@@ -26,7 +26,6 @@ import {
   LINEAR_STATUS_OPTIONS,
   toDateInputValue,
   toDueDateTimestamp,
-  verifyLinearTaskWriteReady,
 } from "@renderer/features/tasks/lib/linear-task-review";
 import { parseTaskError } from "@renderer/features/tasks/lib/task-error-parse";
 import { getTaskActionProvider } from "@renderer/features/tasks/lib/task-provider-display";
@@ -601,14 +600,6 @@ export function BulkTaskPreviewCard({
         )
       );
       return;
-    }
-
-    if (data.action === "create" && taskProvider.isLinear) {
-      const preflightError = await verifyLinearTaskWriteReady();
-      if (preflightError) {
-        setLocalError(preflightError);
-        return;
-      }
     }
 
     const modifications = {

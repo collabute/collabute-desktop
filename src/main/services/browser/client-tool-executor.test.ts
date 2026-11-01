@@ -66,6 +66,10 @@ function setup(
     },
     markFilled: async () => undefined,
     signInProbe: async () => probe,
+    snapshot: async () => ({ url: currentUrl, title: "Form", elements: [...byRef.values()], unreadableFrames: [], omittedLinks: 0 }),
+    trackActivity: async () => undefined,
+    // The page is already quiet: a click settles at once.
+    quietFor: async () => 10_000,
   } as unknown as AgentPage;
 
   const state: BrowserState = {
@@ -94,6 +98,7 @@ function setup(
     },
     markAgentDriving: () => undefined,
     waitForSettle: async () => undefined,
+    isTabLoading: () => false,
     isWriteAllowed: () => options.allowed ?? false,
     approveOrigin: (_c: string, origin: string) => approved.push(origin),
     sendFillReview: (r: FillReviewRequest) => {
@@ -159,6 +164,22 @@ describe("ClientToolExecutor policy", () => {
     const link = await executor.execute(call("browserClick", { ref: "e11" }), { conversationId: "c1" });
     expect(link.ok).toBe(true);
     expect(clicks).toEqual(["e11"]);
+  });
+
+  it("returns the page with a click, without waiting out a navigation that never comes", async () => {
+    const { executor, clicks } = setup(
+      [
+        field("e8", { kind: "button", tag: "button", labels: { text: "Open chat" }, buttonType: "button" }),
+        field("e9", { kind: "editable", tag: "div", labels: { ariaLabel: "Message" } }),
+      ],
+      { allowed: true }
+    );
+    const started = Date.now();
+    const result = await executor.execute(call("browserClick", { ref: "e8" }), { conversationId: "c1" });
+    expect(Date.now() - started).toBeLessThan(800);
+    expect(clicks).toEqual(["e8"]);
+    expect(result).toMatchObject({ ok: true, result: { navigated: false, elementCount: 2 } });
+    expect(String((result as { result: { snapshot: string } }).result.snapshot)).toContain("Message");
   });
 
   it("reviews before filling, refuses sensitive fields, and reports edits", async () => {

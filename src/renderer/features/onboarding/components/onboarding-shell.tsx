@@ -1,17 +1,21 @@
 import type { ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import profileArt from "@renderer/assets/onboarding/profile.webp";
 import permissionsArt from "@renderer/assets/onboarding/permissions.webp";
 import planArt from "@renderer/assets/onboarding/plan.webp";
 import { cn } from "@renderer/lib/utils";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { isMacPlatform } from "@renderer/lib/platform";
+import { EASE_IN, EASE_OUT, ENTER, GLIDE, LEAVE } from "../lib/motion";
 
-export type OnboardingStep = "profile" | "permissions" | "plan";
+export type OnboardingStep = "voice" | "profile" | "permissions" | "plan";
 
-const STEPS: Array<{ id: OnboardingStep; label: string }> = [
-  { id: "profile", label: t("Profile") },
-  { id: "permissions", label: t("Permissions") },
-  { id: "plan", label: t("Plan") },
-];
+/** First-run setup. The first ask happens on Home, so it only shows as next. */
+const FIRST_RUN_STEPS = [
+  { id: "voice", label: t("Voice") },
+  { id: "profile", label: t("You") },
+  { id: "first-ask", label: t("First ask") },
+] as const;
 
 const STEP_NUMBER = new Intl.NumberFormat(getIntlLocale(), {
   minimumIntegerDigits: 2,
@@ -19,19 +23,24 @@ const STEP_NUMBER = new Intl.NumberFormat(getIntlLocale(), {
 
 /** Each step borrows a scene from collabute.ai (About, Flow, Pricing). */
 const STEP_ART: Record<OnboardingStep, { src: string; position: string }> = {
+  voice: { src: permissionsArt, position: "45% 50%" },
   profile: { src: profileArt, position: "50% 55%" },
   permissions: { src: permissionsArt, position: "45% 50%" },
   plan: { src: planArt, position: "55% 60%" },
 };
 
 function StepRail({ current }: { current: OnboardingStep }) {
-  // Plan isn't part of first-run setup; it only appears when billing asks.
-  const steps =
-    current === "plan" ? STEPS : STEPS.filter((step) => step.id !== "plan");
+  // Voice and the first ask need the Mac's dictation key; elsewhere setup is
+  // only the profile, which needs no rail. Plan and the recording permissions
+  // show up later, on their own.
+  const steps = isMacPlatform()
+    ? FIRST_RUN_STEPS
+    : FIRST_RUN_STEPS.filter((step) => step.id === "profile");
   const currentIndex = steps.findIndex((step) => step.id === current);
+  if (currentIndex === -1 || steps.length < 2) return null;
   return (
     <ol
-      className="flex items-center gap-5 font-mono text-xs"
+      className="mb-7 flex items-center gap-5 font-mono text-xs"
       aria-label={t("Setup steps")}
     >
       {steps.map((step, index) => {
@@ -46,7 +55,7 @@ function StepRail({ current }: { current: OnboardingStep }) {
             key={step.id}
             aria-current={state === "current" ? "step" : undefined}
             className={cn(
-              "flex items-center gap-1.5",
+              "relative flex items-center gap-1.5 pb-1.5 transition-colors duration-300",
               state === "current"
                 ? "text-foreground"
                 : state === "done"
@@ -56,6 +65,7 @@ function StepRail({ current }: { current: OnboardingStep }) {
           >
             <span
               className={cn(
+                "transition-colors duration-300",
                 state === "current" ? "text-lavender" : undefined,
                 state === "done" &&
                   "line-through decoration-muted-foreground/40"
@@ -64,6 +74,13 @@ function StepRail({ current }: { current: OnboardingStep }) {
               {STEP_NUMBER.format(index + 1)}
             </span>
             {step.label}
+            {state === "current" ? (
+              <motion.span
+                layoutId="onboarding-step-rail"
+                transition={GLIDE}
+                className="absolute inset-x-0 bottom-0 h-px rounded-full bg-lavender"
+              />
+            ) : null}
           </li>
         );
       })}
@@ -75,21 +92,34 @@ interface OnboardingShellProps {
   step: OnboardingStep;
   /** Floating content over the scene on the right. */
   aside?: ReactNode;
+  /** Plays the hand-off to Home: the whole screen settles back and fades. */
+  leaving?: boolean;
   children: ReactNode;
 }
 
 /**
  * Setup screens: the form on the left with a step rail, and a scene from the
  * website on the right. The right panel steps aside on narrow windows.
+ *
+ * Keep one shell mounted across steps: the rail's marker glides to the next
+ * step, the scene crossfades, and only the form changes. Content is anchored
+ * to the top, so a section appearing below never shifts the headline.
  */
 export function OnboardingShell({
   step,
   aside,
+  leaving = false,
   children,
 }: OnboardingShellProps) {
   const art = STEP_ART[step];
   return (
-    <div className="relative flex h-screen w-full bg-background">
+    <motion.div
+      className="relative flex h-screen w-full select-none bg-background"
+      animate={
+        leaving ? { opacity: 0, scale: 0.985 } : { opacity: 1, scale: 1 }
+      }
+      transition={{ duration: 0.32, ease: EASE_IN }}
+    >
       <div className="drag-region absolute inset-x-0 top-0 z-20 h-8" />
 
       <div className="flex min-h-0 w-full flex-col overflow-y-auto lg:w-[46%]">
@@ -98,33 +128,62 @@ export function OnboardingShell({
             <img src="/logo.png" alt="" className="size-[22px] rounded-full" />
             Collabute
           </span>
-          <div className="flex flex-1 flex-col justify-center py-10">
-            <div className="mb-7">
-              <StepRail current={step} />
-            </div>
-            {children}
+          <div className="flex flex-1 flex-col pb-10 pt-[9vh]">
+            <StepRail current={step} />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={step}
+                initial={ENTER.initial}
+                animate={ENTER.animate}
+                exit={LEAVE}
+                transition={ENTER.transition}
+              >
+                {children}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </div>
 
       <div className="hidden min-h-0 p-3 ps-0 lg:block lg:w-[54%]">
         <div className="relative h-full overflow-hidden rounded-[24px] bg-muted">
-          <img
-            src={art.src}
-            alt=""
-            draggable={false}
-            className="absolute inset-0 h-full w-full object-cover"
-            style={{ objectPosition: art.position }}
-          />
+          <AnimatePresence initial={false}>
+            <motion.img
+              key={art.src}
+              src={art.src}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 h-full w-full object-cover"
+              style={{ objectPosition: art.position }}
+              initial={{ opacity: 0, scale: 1.04 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.9, ease: EASE_OUT }}
+            />
+          </AnimatePresence>
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-b from-transparent to-black/35" />
-          {aside ? (
-            <div className="absolute inset-x-8 bottom-8 top-8 flex flex-col justify-between">
-              {aside}
-            </div>
-          ) : null}
+          {/* Transform only: opacity or blur on this wrapper would stop the
+              glass notes inside from blurring the scene. They fade themselves. */}
+          <AnimatePresence initial={false}>
+            {aside ? (
+              <motion.div
+                key={step}
+                className="absolute inset-x-8 bottom-8 top-8 flex flex-col justify-between"
+                initial={{ y: 16 }}
+                animate={{ y: 0 }}
+                exit={{
+                  opacity: 0,
+                  transition: { duration: 0.14, ease: EASE_IN },
+                }}
+                transition={{ duration: 0.6, delay: 0.12, ease: EASE_OUT }}
+              >
+                {aside}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -133,19 +192,33 @@ export function OnboardingHeadline({
   title,
   turn,
   lede,
+  arrive = true,
 }: {
   title: ReactNode;
   turn: ReactNode;
   lede?: ReactNode;
+  /** The site's slow headline entrance, for the first screen only. Later
+   *  steps arrive with the shell's quicker step transition instead. */
+  arrive?: boolean;
 }) {
   return (
     <div>
-      <h1 className="headline-arrive font-display text-[40px] leading-[1.03] tracking-[-0.03em] text-foreground">
+      <h1
+        className={cn(
+          "font-display text-[40px] leading-[1.03] tracking-[-0.03em] text-foreground",
+          arrive && "headline-arrive"
+        )}
+      >
         {title}
         <em className="block font-light italic">{turn}</em>
       </h1>
       {lede ? (
-        <p className="headline-arrive-sub mt-4 max-w-sm text-[14px] leading-6 text-muted-foreground">
+        <p
+          className={cn(
+            "mt-4 max-w-sm text-[14px] leading-6 text-muted-foreground",
+            arrive && "headline-arrive-sub"
+          )}
+        >
           {lede}
         </p>
       ) : null}
@@ -164,7 +237,10 @@ export function SceneNote({
   className?: string;
 }) {
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.5, delay: 0.2, ease: EASE_OUT }}
       className={cn(
         "rounded-[18px] border border-white/15 bg-[#141017]/55 p-5 text-white shadow-[0_24px_60px_-20px_rgb(0_0_0/0.55)] backdrop-blur-2xl backdrop-saturate-150",
         className
@@ -176,6 +252,6 @@ export function SceneNote({
         </p>
       ) : null}
       {children}
-    </div>
+    </motion.div>
   );
 }

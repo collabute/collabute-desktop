@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
 import { renderSlots } from "../lib/render-slots";
+import { GLIDE, REVEAL, STAGGER, ENTER } from "../lib/motion";
 
 const LABEL_CLASS =
   "text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground";
@@ -189,45 +191,66 @@ export function OnboardingForm({
         <div className="space-y-3">
           <label className={LABEL_CLASS}>{t("Your role")}</label>
           <div className="flex flex-wrap gap-2">
-            {ROLE_OPTIONS.map((role) => (
-              <button
+            {ROLE_OPTIONS.map((role, index) => (
+              <motion.button
                 key={role}
                 type="button"
                 onClick={() => handleRoleSelect(role)}
                 aria-pressed={selectedRole === role}
+                initial={ENTER.initial}
+                animate={ENTER.animate}
+                transition={{
+                  ...ENTER.transition,
+                  delay: 0.1 + index * STAGGER,
+                }}
                 className={cn(
-                  "h-8 rounded-full border px-3.5 text-[12.5px] font-medium transition-colors duration-[var(--motion-fast)]",
+                  "relative h-8 rounded-full border px-3.5 text-[12.5px] font-medium transition-[color,border-color,scale] duration-150 ease-out active:scale-[0.96]",
                   selectedRole === role
-                    ? "border-transparent bg-primary text-primary-foreground"
+                    ? "border-transparent text-primary-foreground"
                     : "border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                 )}
               >
-                {ROLE_LABELS[role]}
-              </button>
+                {/* One fill that slides to whichever role is picked, instead
+                    of one chip switching off and another on. */}
+                {selectedRole === role ? (
+                  <motion.span
+                    layoutId="onboarding-role-fill"
+                    transition={GLIDE}
+                    className="absolute inset-0 rounded-full bg-primary"
+                  />
+                ) : null}
+                <span className="relative">{ROLE_LABELS[role]}</span>
+              </motion.button>
             ))}
           </div>
 
-          {selectedRole === "Other" && (
-            <div>
-              <input
-                value={customRole}
-                onChange={(e) => handleCustomRoleChange(e.target.value)}
-                onBlur={() => setTouched((prev) => ({ ...prev, role: true }))}
-                placeholder={t("What you do")}
-                autoFocus
-                className={cn(
-                  FIELD_CLASS,
-                  "mt-2",
-                  roleError && "border-destructive"
+          <AnimatePresence initial={false}>
+            {selectedRole === "Other" && (
+              <motion.div
+                key="custom-role"
+                {...REVEAL}
+                className="overflow-hidden"
+              >
+                <input
+                  value={customRole}
+                  onChange={(e) => handleCustomRoleChange(e.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, role: true }))}
+                  placeholder={t("What you do")}
+                  autoFocus
+                  className={cn(
+                    FIELD_CLASS,
+                    "mt-2",
+                    roleError && "border-destructive"
+                  )}
+                />
+                {touched.role && customRole.length > 0 && (
+                  <span className="text-xs text-muted-foreground mt-1 block">
+                    {t("{count}/{max}", { count: customRole.length, max: 100 })}
+                  </span>
                 )}
-              />
-              {touched.role && customRole.length > 0 && (
-                <span className="text-xs text-muted-foreground mt-1 block">
-                  {t("{count}/{max}", { count: customRole.length, max: 100 })}
-                </span>
-              )}
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {roleError && (
             <p className="text-xs text-destructive">
@@ -298,7 +321,7 @@ export function OnboardingForm({
         <button
           type="submit"
           disabled={!isValid || isSubmitting}
-          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
         >
           {isSubmitting ? t("Setting up…") : t("Continue")}
         </button>

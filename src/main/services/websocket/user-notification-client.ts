@@ -7,10 +7,7 @@ import type {
   MeetingStatusChangedEvent,
   InboxNotification,
   InboxNotificationEvent,
-  SuggestionCreatedEvent,
   TaskUpdatedEvent,
-  SlackSuggestionReadyPayload,
-  TeamsSuggestionReadyPayload,
   MeetingShareReadyPayload,
   MeetingOverviewStartedEvent,
   MeetingOverviewDeltaEvent,
@@ -49,12 +46,7 @@ type UserNotificationEvents = {
   agentJobUpdated: [AgentJob];
   /** Flow asked this Mac to start, steer or stop an agent run, or answered its question. */
   localAgentCommand: [LocalAgentCommand];
-  suggestionCreated: [SuggestionCreatedEvent];
   taskUpdated: [TaskUpdatedEvent];
-  // Slack suggestion events
-  slackSuggestionReady: [SlackSuggestionReadyPayload];
-  // Teams suggestion events
-  teamsSuggestionReady: [TeamsSuggestionReadyPayload];
   // Post-meeting share events
   meetingShareReady: [MeetingShareReadyPayload];
   meetingOverviewStarted: [MeetingOverviewStartedEvent];
@@ -354,48 +346,10 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
       });
     }
 
-    // Handle suggestion created events
-    this.socket.on(
-      WS_EVENTS.SERVER.SUGGESTION_CREATED,
-      (event: SuggestionCreatedEvent) => {
-        console.log("[UserNotificationClient] Suggestions created:", {
-          meetingId: event.meetingId,
-          count: event.suggestionCount,
-        });
-        this.emit("suggestionCreated", event);
-      }
-    );
-
     // Handle task updated events
     this.socket.on(WS_EVENTS.SERVER.TASK_UPDATED, (event: TaskUpdatedEvent) => {
       this.emit("taskUpdated", event);
     });
-
-    // Handle Slack suggestion ready events (from communication-service via meeting-service)
-    this.socket.on(
-      WS_EVENTS.SERVER.SLACK_SUGGESTION_READY,
-      (event: SlackSuggestionReadyPayload) => {
-        console.log("[UserNotificationClient] Slack suggestion ready:", {
-          suggestionId: event.id,
-          contextType: event.contextType,
-          preview: event.preview,
-        });
-        this.emit("slackSuggestionReady", event);
-      }
-    );
-
-    // Handle Teams suggestion ready events (from communication-service via meeting-service)
-    this.socket.on(
-      WS_EVENTS.SERVER.TEAMS_SUGGESTION_READY,
-      (event: TeamsSuggestionReadyPayload) => {
-        console.log("[UserNotificationClient] Teams suggestion ready:", {
-          suggestionId: event.id,
-          contextType: event.contextType,
-          preview: event.preview,
-        });
-        this.emit("teamsSuggestionReady", event);
-      }
-    );
 
     // Handle post-meeting share ready events
     this.socket.on(

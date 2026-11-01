@@ -3,12 +3,21 @@ import { defineTranslations } from "@shared/i18n/translate";
 /** Chat artifact cards: task, email, calendar, Notion, routine, and connect prompts. */
 export default defineTranslations({
   // Tasks and issues
-  "That didn't go through. Try again.": { fa: "انجام نشد. دوباره امتحان کنید.", ar: "لم يتم ذلك. حاول مرة أخرى." },
+  "That didn't go through. Try again.": {
+    fa: "انجام نشد. دوباره امتحان کنید.",
+    ar: "لم يتم ذلك. حاول مرة أخرى.",
+  },
   "and {count} more": { fa: "و {count} مورد دیگر", ar: "و{count} أخرى" },
   "Not found: {keys}": { fa: "پیدا نشد: {keys}", ar: "غير موجود: {keys}" },
-  "Updated {updated}; {failed} didn't change.": { fa: "{updated} مورد به‌روز شد؛ {failed} مورد تغییر نکرد.", ar: "تم تحديث {updated}؛ لم يتغير {failed}." },
-  "Updated {updated} tasks.": { fa: "{updated} کار به‌روز شد.", ar: "تم تحديث {updated} مهمة." },
-  "Confirm": { fa: "تأیید", ar: "تأكيد" },
+  "Updated {updated}; {failed} didn't change.": {
+    fa: "{updated} مورد به‌روز شد؛ {failed} مورد تغییر نکرد.",
+    ar: "تم تحديث {updated}؛ لم يتغير {failed}.",
+  },
+  "Updated {updated} tasks.": {
+    fa: "{updated} کار به‌روز شد.",
+    ar: "تم تحديث {updated} مهمة.",
+  },
+  Confirm: { fa: "تأیید", ar: "تأكيد" },
   "Create issue": { fa: "ایجاد ایشو", ar: "إنشاء مشكلة" },
   "Create task": { fa: "ایجاد کار", ar: "إنشاء مهمة" },
   "Update issue": { fa: "به‌روزرسانی ایشو", ar: "تحديث المشكلة" },
@@ -485,17 +494,9 @@ export default defineTranslations({
     fa: "طرح فعلی شما این یکپارچه‌سازی را شامل نمی‌شود.",
     ar: "خطتك الحالية لا تتضمن هذا التكامل.",
   },
-  "Choose a default Linear team before using this workflow.": {
-    fa: "پیش از استفاده از این روند، یک تیم پیش‌فرض Linear انتخاب کنید.",
-    ar: "اختر فريق Linear الافتراضي قبل استخدام سير العمل هذا.",
-  },
   "Choose a PostHog project to continue.": {
     fa: "برای ادامه یک پروژه PostHog انتخاب کنید.",
     ar: "اختر مشروع PostHog للمتابعة.",
-  },
-  "Choose a default Jira project before using this workflow.": {
-    fa: "پیش از استفاده از این روند، یک پروژه پیش‌فرض Jira انتخاب کنید.",
-    ar: "اختر مشروع Jira الافتراضي قبل استخدام سير العمل هذا.",
   },
   "Connect a calendar": { fa: "اتصال تقویم", ar: "ربط تقويم" },
   "Connect a task tracker": {
@@ -506,10 +507,6 @@ export default defineTranslations({
   "Skip connecting a calendar": {
     fa: "فعلاً تقویم وصل نکن",
     ar: "تخطي ربط التقويم",
-  },
-  "Skip connecting a task tracker": {
-    fa: "فعلاً ابزار مدیریت کار وصل نکن",
-    ar: "تخطي ربط أداة تتبع المهام",
   },
   "Skip connecting an app": {
     fa: "فعلاً برنامه‌ای وصل نکن",
@@ -787,12 +784,53 @@ export default defineTranslations({
   "{count}m ago": { fa: "{count} دقیقه پیش", ar: "قبل {count} د" },
   "{count}h ago": { fa: "{count} ساعت پیش", ar: "قبل {count} س" },
   "{count}d ago": { fa: "{count} روز پیش", ar: "قبل {count} ي" },
+  // Connector actions (Linear writes through Flow's connector)
+  "Connected app": { fa: "برنامهٔ متصل", ar: "التطبيق المتصل" },
+  "Add comment": { fa: "افزودن نظر", ar: "إضافة تعليق" },
+  "Create project": { fa: "ایجاد پروژه", ar: "إنشاء مشروع" },
+  "Update project": { fa: "به‌روزرسانی پروژه", ar: "تحديث المشروع" },
+  "Create label": { fa: "ایجاد برچسب", ar: "إنشاء تصنيف" },
+  "Create document": { fa: "ایجاد سند", ar: "إنشاء مستند" },
+  "Update document": { fa: "به‌روزرسانی سند", ar: "تحديث المستند" },
+  "Run action": { fa: "اجرای اقدام", ar: "تنفيذ الإجراء" },
+  Comment: { fa: "نظر", ar: "تعليق" },
+  "Parent issue": { fa: "مسئلهٔ والد", ar: "المشكلة الأم" },
+  Issue: { fa: "مسئله", ar: "المشكلة" },
+  "Couldn't finish this in {provider}.": {
+    fa: "انجام این کار در {provider} تمام نشد.",
+    ar: "تعذّر إكمال هذا في {provider}.",
+  },
+  "Couldn't cancel. Try again.": {
+    fa: "لغو نشد. دوباره امتحان کنید.",
+    ar: "تعذّر الإلغاء. حاول مرة أخرى.",
+  },
+  "Working in {provider}…": {
+    fa: "در حال انجام در {provider}…",
+    ar: "جارٍ العمل في {provider}…",
+  },
+  "Done in {provider}.": {
+    fa: "در {provider} انجام شد.",
+    ar: "تم في {provider}.",
+  },
+  "Open in {provider}": { fa: "باز کردن در {provider}", ar: "فتح في {provider}" },
+  "Nothing was changed in {provider}.": {
+    fa: "چیزی در {provider} تغییر نکرد.",
+    ar: "لم يتغير شيء في {provider}.",
+  },
+  "Also marks the meeting action item “{title}” as filed.": {
+    fa: "مورد اقدام جلسه «{title}» هم ثبت‌شده علامت می‌خورد.",
+    ar: "يضع أيضًا علامة على بند الإجراء «{title}» من الاجتماع كمُسجَّل.",
+  },
+
   // Created files (createArtifact)
   Word: { fa: "ورد", ar: "وورد" },
   "Untitled file": { fa: "فایل بدون عنوان", ar: "ملف بلا عنوان" },
   "Writing…": { fa: "در حال نوشتن…", ar: "جارٍ الكتابة…" },
   "Generating image…": { fa: "در حال ساخت تصویر…", ar: "جارٍ إنشاء الصورة…" },
-  "Loading preview…": { fa: "در حال بارگذاری پیش‌نمایش…", ar: "جارٍ تحميل المعاينة…" },
+  "Loading preview…": {
+    fa: "در حال بارگذاری پیش‌نمایش…",
+    ar: "جارٍ تحميل المعاينة…",
+  },
   "Preview of {title}": { fa: "پیش‌نمایش {title}", ar: "معاينة {title}" },
   "This file couldn't be created.": {
     fa: "این فایل ساخته نشد.",
@@ -805,7 +843,10 @@ export default defineTranslations({
   Expand: { fa: "بزرگ‌نمایی", ar: "توسيع" },
   "Save…": { fa: "ذخیره…", ar: "حفظ…" },
   "Add to Documents": { fa: "افزودن به اسناد", ar: "إضافة إلى المستندات" },
-  "Added to Documents": { fa: "به اسناد اضافه شد", ar: "تمت الإضافة إلى المستندات" },
+  "Added to Documents": {
+    fa: "به اسناد اضافه شد",
+    ar: "تمت الإضافة إلى المستندات",
+  },
   Versions: { fa: "نسخه‌ها", ar: "الإصدارات" },
   "Version {number}": { fa: "نسخه {number}", ar: "الإصدار {number}" },
   "v{number}": { fa: "نسخه {number}", ar: "إصدار {number}" },

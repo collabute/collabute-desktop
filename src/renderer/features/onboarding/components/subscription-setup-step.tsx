@@ -18,7 +18,11 @@ import {
 } from "@renderer/features/settings/hooks/use-billing-queries";
 import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
 import { userFacingBillingError } from "@renderer/lib/ipc-error";
-import { type AuthUser, OrgPermission } from "@shared/types";
+import {
+  type AuthUser,
+  OrgPermission,
+  type PersonalBillingEntitlement,
+} from "@shared/types";
 import {
   getBillingIntervalLabel,
   isBillingEntitlementUnavailable,
@@ -30,6 +34,8 @@ import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/
 import { deepLinkUrl } from "@shared/deep-link";
 import { waitForBillingUpgradeClear } from "@renderer/features/settings/lib/billing-upgrade";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { PersonalPlanCards } from "@renderer/features/paywall/components/personal-plan-cards";
+import { usePersonalBillingActions } from "@renderer/features/paywall/hooks/use-personal-billing-actions";
 
 interface SubscriptionSetupStepProps {
   onComplete: () => void;
@@ -52,7 +58,89 @@ function getBillingActionErrorMessage(error: unknown): string {
   );
 }
 
+/**
+ * Not mounted in onboarding today. Per-user plans (personal_v2) get a plan
+ * picker with Free as the default; workspaces keep the per-seat trial step.
+ */
 export function SubscriptionSetupStep({
+  onComplete,
+}: SubscriptionSetupStepProps) {
+  const { data: entitlement } = useBillingEntitlement();
+  if (entitlement?.personal) {
+    return (
+      <PersonalPlanSetupStep
+        personal={entitlement.personal}
+        onComplete={onComplete}
+      />
+    );
+  }
+  return <WorkspaceSubscriptionSetupStep onComplete={onComplete} />;
+}
+
+function PersonalPlanSetupStep({
+  personal,
+  onComplete,
+}: SubscriptionSetupStepProps & { personal: PersonalBillingEntitlement }) {
+  const { checkout, openPortal, feedback, isBusy } =
+    usePersonalBillingActions();
+
+  useEffect(() => {
+    return window.collabute.billing.onSuccess(() => onComplete());
+  }, [onComplete]);
+
+  return (
+    <OnboardingShell
+      step="plan"
+      aside={
+        <SceneNote eyebrow={t("Pricing")} className="mt-auto max-w-[360px]">
+          <p className="font-display text-[24px] leading-tight tracking-[-0.02em]">
+            {t("Start free.")}
+            <em className="block font-light italic">
+              {t("Flow dictation is free forever.")}
+            </em>
+          </p>
+          <p className="mt-2 text-small leading-5 text-white/75">
+            {t(
+              "Your plan is just for you. Add meeting notes or Obvee whenever you want, and cancel any time."
+            )}
+          </p>
+        </SceneNote>
+      }
+    >
+      <div className="w-full space-y-6">
+        <OnboardingHeadline
+          title={t("Choose your plan.")}
+          turn={t("Change it any time.")}
+          lede={t(
+            "Free covers unlimited Flow dictation. Lite adds meeting notes, Pro adds Obvee, your voice assistant."
+          )}
+        />
+
+        {feedback ? (
+          <InlineNotice tone={feedback.tone}>{feedback.message}</InlineNotice>
+        ) : null}
+
+        <PersonalPlanCards
+          personal={personal}
+          featuredTier="pro"
+          isBusy={isBusy}
+          onCheckout={(tier, options) => void checkout(tier, options)}
+          onPortal={(tier) => void openPortal(tier)}
+        />
+
+        <button
+          type="button"
+          onClick={onComplete}
+          className="text-[12.5px] font-medium text-muted-foreground underline-offset-[3px] transition-colors hover:text-foreground hover:underline"
+        >
+          {personal.tier === "free" ? t("Continue with Free") : t("Continue")}
+        </button>
+      </div>
+    </OnboardingShell>
+  );
+}
+
+function WorkspaceSubscriptionSetupStep({
   onComplete,
 }: SubscriptionSetupStepProps) {
   const { data: status, isLoading, refetch, isRefetching } = useBillingStatus();

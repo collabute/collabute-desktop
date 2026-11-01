@@ -157,23 +157,6 @@ export default defineTranslations({
     fa: "اجازه دادن",
     ar: "السماح",
   },
-  "Collabute will automatically send a notetaker to eligible Google Meet and Zoom events on your connected calendar. Local desktop recording will be turned off. Make sure meeting participants are informed as required. Continue?":
-    {
-      fa: "Collabute به‌طور خودکار یک یادداشت‌بردار به رویدادهای واجد شرایط Google Meet و Zoom در تقویم متصل شما می‌فرستد. ضبط محلی دسکتاپ خاموش می‌شود. مطمئن شوید شرکت‌کنندگان جلسه طبق الزامات مطلع شده‌اند. ادامه می‌دهید؟",
-      ar: "سيرسل Collabute تلقائيًا مدوّن ملاحظات إلى أحداث Google Meet وZoom المؤهلة في تقويمك المتصل. سيتم إيقاف التسجيل المحلي على سطح المكتب. تأكد من إبلاغ المشاركين في الاجتماع حسب المطلوب. هل تريد المتابعة؟",
-    },
-  "Please review and accept the meeting bot disclosure.": {
-    fa: "لطفاً اطلاعیهٔ ربات جلسه را بخوانید و بپذیرید.",
-    ar: "يُرجى مراجعة إفصاح روبوت الاجتماعات وقبوله.",
-  },
-  "Meeting bot automation could not be updated.": {
-    fa: "تنظیم خودکار ربات جلسه به‌روزرسانی نشد.",
-    ar: "تعذّر تحديث أتمتة روبوت الاجتماعات.",
-  },
-  "Meeting bot automation could not be updated. Please try again.": {
-    fa: "تنظیم خودکار ربات جلسه به‌روزرسانی نشد. لطفاً دوباره تلاش کنید.",
-    ar: "تعذّر تحديث أتمتة روبوت الاجتماعات. يُرجى المحاولة مرة أخرى.",
-  },
   Night: {
     fa: "شب",
     ar: "ليلي",
@@ -227,22 +210,9 @@ export default defineTranslations({
     fa: "ضبط",
     ar: "التسجيل",
   },
-  "Automatically use meeting bots": {
-    fa: "استفادهٔ خودکار از ربات‌های جلسه",
-    ar: "استخدام روبوتات الاجتماعات تلقائيًا",
-  },
-  "Send Collabute’s notetaker to eligible Google Meet and Zoom events on your connected calendar. Desktop audio recording stays off while this is on.":
-    {
-      fa: "یادداشت‌بردار Collabute را به رویدادهای واجد شرایط Google Meet و Zoom در تقویم متصلتان بفرستید. تا وقتی این گزینه روشن است، ضبط صدای دسکتاپ خاموش می‌ماند.",
-      ar: "أرسل مدوّن ملاحظات Collabute إلى أحداث Google Meet وZoom المؤهلة في تقويمك المتصل. يبقى تسجيل صوت سطح المكتب متوقفًا ما دام هذا الخيار مفعّلًا.",
-    },
   "Auto-start recording": {
     fa: "شروع خودکار ضبط",
     ar: "بدء التسجيل تلقائيًا",
-  },
-  "Off while meeting bots are on.": {
-    fa: "تا وقتی ربات‌های جلسه روشن‌اند، خاموش است.",
-    ar: "متوقف ما دامت روبوتات الاجتماعات مفعّلة.",
   },
   "Start recording when a meeting begins, without asking.": {
     fa: "با شروع جلسه، بدون پرسیدن ضبط را شروع کن.",

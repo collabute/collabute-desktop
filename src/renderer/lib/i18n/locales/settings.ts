@@ -1,5 +1,6 @@
 import { defineTranslations } from "@shared/i18n/translate";
 import partBilling from "./settings-part-billing";
+import partPersonalBilling from "./settings-part-personal-billing";
 import partCore from "./settings-part-core";
 import partIntegrations from "./settings-part-integrations";
 import partTeam from "./settings-part-team";
@@ -10,5 +11,6 @@ export default defineTranslations({
   ...partIntegrations,
   ...partTeam,
   ...partBilling,
+  ...partPersonalBilling,
   ...partTools,
 });

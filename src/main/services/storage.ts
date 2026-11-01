@@ -2,6 +2,7 @@ import { safeStorage, app } from "electron";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
+import { decryptStored } from "./storage-crypto";
 import type { AuthTokens, AuthUser, StoredAccountSnapshot } from "../../shared/types";
 import {
   activateStoredAccount,
@@ -77,11 +78,7 @@ export class StorageService {
   }
 
   private decrypt(encrypted: string): string {
-    const buffer = Buffer.from(encrypted, "base64");
-    if (!safeStorage.isEncryptionAvailable()) {
-      return buffer.toString("utf-8");
-    }
-    return safeStorage.decryptString(buffer);
+    return decryptStored(encrypted, safeStorage);
   }
 
   setSecure(key: string, value: string): void {

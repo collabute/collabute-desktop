@@ -393,10 +393,6 @@ export default defineTranslations({
   },
 
   // Recording errors (App)
-  "Add a Google Meet or Zoom link to send the meeting notetaker.": {
-    fa: "برای فرستادن یادداشت‌بردار، یک پیوند Google Meet یا Zoom اضافه کنید.",
-    ar: "أضف رابط Google Meet أو Zoom لإرسال مدوّن الملاحظات.",
-  },
   "Recording is not supported on this platform in the current build.": {
     fa: "ضبط در این نسخه روی این سیستم‌عامل پشتیبانی نمی‌شود.",
     ar: "التسجيل غير مدعوم على هذا النظام في هذا الإصدار.",

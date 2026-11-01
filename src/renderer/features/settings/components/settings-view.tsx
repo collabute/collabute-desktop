@@ -3,6 +3,8 @@ import type { AuthUser, SettingsTabId } from "@shared/types";
 import { OrgPermission } from "@shared/types";
 import { ProfileSettings } from "./profile-settings";
 import { DictationSettings } from "./dictation-settings";
+import { VoiceSettings } from "./voice-settings";
+import { AgentsBrowserSettings, AgentsCodingSettings } from "./agents-settings";
 import { AiBehaviorSettings } from "./ai-behavior-settings";
 import { NotificationsSettings } from "./notifications-settings";
 import { IntegrationsSettings } from "./integrations-settings";
@@ -24,6 +26,7 @@ import { Tabs } from "@renderer/components/ui/tabs";
 import {
   getSettingsNavItem,
   getVisibleSettingsTabs,
+  settingsTabRequiresOrg,
   SETTINGS_ABOUT_HEADLINE,
 } from "@renderer/features/settings/lib/settings-nav";
 import { SettingsHeadline } from "./settings-ui";
@@ -44,12 +47,18 @@ export function SettingsView({
   const { data: permissions } = useMyPermissions();
   const canViewOrg =
     permissions?.permissions?.includes(OrgPermission.ORG_VIEW) ?? false;
+  const isOrgUser = Boolean(
+    user?.organizationId || permissions?.organizationId
+  );
+  // Stale deep links: Team and Organization are for organization members.
   const activeTab: TabId =
-    initialTab === "organization" && !canViewOrg
-      ? "team"
-      : initialTab === "communication-agent"
-        ? "ai-behavior"
-        : initialTab;
+    settingsTabRequiresOrg(initialTab) && !isOrgUser
+      ? "profile"
+      : initialTab === "organization" && !canViewOrg
+        ? "team"
+        : initialTab === "communication-agent"
+          ? "ai-behavior"
+          : initialTab;
   const navItem = getSettingsNavItem(activeTab);
   const subTabs = navItem
     ? getVisibleSettingsTabs(navItem, { canViewOrg })
@@ -114,7 +123,12 @@ export function SettingsView({
             )}
           </header>
           {activeTab === "profile" && <ProfileSettings user={user} />}
+          {activeTab === "voice" && <VoiceSettings onOpenTab={onTabChange} />}
           {activeTab === "dictation" && <DictationSettings />}
+          {activeTab === "agents" && (
+            <AgentsCodingSettings onOpenTab={onTabChange} />
+          )}
+          {activeTab === "browsers" && <AgentsBrowserSettings />}
           {activeTab === "ai-behavior" && <AiBehaviorSettings user={user} />}
           {activeTab === "notifications" && <NotificationsSettings />}
           {activeTab === "team" && <TeamSettings />}

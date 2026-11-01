@@ -3,11 +3,11 @@ import {
   ArrowRight01Icon,
   Notification02Icon,
   Video02Icon,
-  CheckmarkSquare02Icon,
   FullScreenIcon,
   GearsIcon,
 } from "@hugeicons/core-free-icons";
 import { useState, useEffect, useCallback } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Button } from "@renderer/components/ui/button";
 import { OnboardingHeadline } from "./onboarding-shell";
 import type {
@@ -18,6 +18,8 @@ import type {
 import { isMacPlatform, isWindowsPlatform } from "@renderer/lib/platform";
 import { t } from "@renderer/lib/i18n";
 import { renderSlots } from "../lib/render-slots";
+import { SWAP } from "../lib/motion";
+import { DrawnCheck } from "./drawn-check";
 
 interface PermissionsSetupStepProps {
   onComplete: () => void;
@@ -37,7 +39,7 @@ interface PermissionRowProps {
   opensSystemPrefs?: boolean;
 }
 
-function PermissionRow({
+export function PermissionRow({
   icon,
   label,
   description,
@@ -54,7 +56,7 @@ function PermissionRow({
     <div className="flex items-center justify-between gap-4 px-4 py-4">
       <div className="flex min-w-0 items-start gap-3.5">
         <div
-          className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] border ${isGranted ? "border-success/30 bg-success/10 text-success" : "border-border bg-muted/60 text-muted-foreground"}`}
+          className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] border transition-colors duration-500 ${isGranted ? "border-success/30 bg-success/10 text-success" : "border-border bg-muted/60 text-muted-foreground"}`}
         >
           {icon}
         </div>
@@ -75,29 +77,39 @@ function PermissionRow({
         </div>
       </div>
 
-      {isGranted ? (
-        <div className="flex shrink-0 items-center gap-1.5 text-success">
-          <HugeiconsIcon icon={CheckmarkSquare02Icon} className="h-4 w-4" />
-          <span className="text-xs font-medium">{t("Allowed")}</span>
-        </div>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          onClick={() => {
-            console.log("[PermissionRow] Button clicked for:", label);
-            onRequest();
-          }}
-          className="shrink-0 gap-1.5 rounded-full px-3.5"
-        >
-          {opensSystemPrefs && (
-            <HugeiconsIcon icon={GearsIcon} className="h-3.5 w-3.5" />
-          )}
-          {actionLabel ??
-            (opensSystemPrefs ? t("Open Preferences") : t("Enable"))}
-        </Button>
-      )}
+      {/* popLayout: the badge takes the button's place without the row
+          jumping while both are briefly on screen. */}
+      <AnimatePresence mode="popLayout" initial={false}>
+        {isGranted ? (
+          <motion.div
+            key="allowed"
+            {...SWAP}
+            className="flex shrink-0 items-center gap-1.5 text-success"
+          >
+            <DrawnCheck />
+            <span className="text-xs font-medium">{t("Allowed")}</span>
+          </motion.div>
+        ) : (
+          <motion.div key="request" {...SWAP} className="shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+              onClick={() => {
+                console.log("[PermissionRow] Button clicked for:", label);
+                onRequest();
+              }}
+              className="gap-1.5 rounded-full px-3.5 transition-transform duration-150 ease-out active:scale-[0.96]"
+            >
+              {opensSystemPrefs && (
+                <HugeiconsIcon icon={GearsIcon} className="h-3.5 w-3.5" />
+              )}
+              {actionLabel ??
+                (opensSystemPrefs ? t("Open Preferences") : t("Enable"))}
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

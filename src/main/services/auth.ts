@@ -12,7 +12,6 @@ import type { StorageService } from "./storage";
 import { shouldSyncDeviceTimezone } from "../lib/should-sync-device-timezone";
 import { timerRegistry } from "../utils/timer-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
-import { tMain } from "../i18n";
 
 const DEFAULT_PROTOCOL_SCHEME = "collabute";
 const DEFAULT_AUTH_CLIENT = "desktop";
@@ -90,15 +89,6 @@ export type CaptureAuthReadiness =
   | { status: "unknown" }
   | { status: "trusted" }
   | { status: "reauthentication-required"; reason: string };
-
-export type CaptureEligibility =
-  | { eligible: true }
-  | {
-      eligible: false;
-      code: "CAPTURE_REAUTH_REQUIRED" | "CAPTURE_AUTH_UNTRUSTED";
-      message: string;
-      reason?: string;
-    };
 
 export class AuthService extends EventEmitter<AuthEvents> {
   private config: AuthConfig;
@@ -797,47 +787,9 @@ export class AuthService extends EventEmitter<AuthEvents> {
     return { success: true };
   }
 
-  /**
-   * Capture callers can gate trusted-only actions without assuming a normal
-   * authenticated desktop session has already been provenance-attested.
-   */
+  /** Whether the gateway has attested this desktop session's provenance. */
   getCaptureAuthReadiness(): CaptureAuthReadiness {
     return this.captureAuthReadiness;
-  }
-
-  /**
-   * Standard desktop audio recording remains available while attestation is
-   * unavailable. Any path that would acquire trusted capture ownership (such
-   * as a meeting bot) must opt in here and fail closed unless provenance was
-   * established for this desktop session.
-   */
-  getCaptureEligibility(options: {
-    requiresTrustedCaptureOwnership: boolean;
-  }): CaptureEligibility {
-    if (!options.requiresTrustedCaptureOwnership) {
-      return { eligible: true };
-    }
-
-    if (this.captureAuthReadiness.status === "trusted") {
-      return { eligible: true };
-    }
-
-    if (this.captureAuthReadiness.status === "reauthentication-required") {
-      return {
-        eligible: false,
-        code: "CAPTURE_REAUTH_REQUIRED",
-        message: tMain("Sign in again to continue with meeting capture."),
-        reason: this.captureAuthReadiness.reason,
-      };
-    }
-
-    return {
-      eligible: false,
-      code: "CAPTURE_AUTH_UNTRUSTED",
-      message: tMain(
-        "Sign in again to verify this desktop for meeting capture."
-      ),
-    };
   }
 
   updateUser(user: AuthUser): void {

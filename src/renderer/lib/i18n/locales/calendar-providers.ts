@@ -131,7 +131,10 @@ export default defineTranslations({
     fa: "باز کردن امنیت حساب Yahoo",
     ar: "فتح أمان حساب Yahoo",
   },
-  "Open Zoho Accounts": { fa: "باز کردن Zoho Accounts", ar: "فتح Zoho Accounts" },
+  "Open Zoho Accounts": {
+    fa: "باز کردن Zoho Accounts",
+    ar: "فتح Zoho Accounts",
+  },
   "I already have one": { fa: "از قبل دارم", ar: "لديّ واحدة بالفعل" },
 
   // Credentials
@@ -160,8 +163,14 @@ export default defineTranslations({
   "Fastmail email": { fa: "ایمیل Fastmail", ar: "بريد Fastmail" },
   "Yahoo email": { fa: "ایمیل Yahoo", ar: "بريد Yahoo" },
   "Zoho email": { fa: "ایمیل Zoho", ar: "بريد Zoho" },
-  "Nextcloud username": { fa: "نام کاربری Nextcloud", ar: "اسم مستخدم Nextcloud" },
-  "Email or username": { fa: "ایمیل یا نام کاربری", ar: "البريد أو اسم المستخدم" },
+  "Nextcloud username": {
+    fa: "نام کاربری Nextcloud",
+    ar: "اسم مستخدم Nextcloud",
+  },
+  "Email or username": {
+    fa: "ایمیل یا نام کاربری",
+    ar: "البريد أو اسم المستخدم",
+  },
   "Server address": { fa: "نشانی سرور", ar: "عنوان الخادم" },
   "The address you use to open Nextcloud in a browser.": {
     fa: "نشانی‌ای که با آن Nextcloud را در مرورگر باز می‌کنید.",
@@ -303,10 +312,16 @@ export default defineTranslations({
     fa: "با {account} متصل شد.",
     ar: "تم الربط باسم {account}.",
   },
-  "Calendars to sync": { fa: "تقویم‌های همگام‌سازی", ar: "التقويمات المراد مزامنتها" },
+  "Calendars to sync": {
+    fa: "تقویم‌های همگام‌سازی",
+    ar: "التقويمات المراد مزامنتها",
+  },
   "Untitled calendar": { fa: "تقویم بدون عنوان", ar: "تقويم بلا عنوان" },
   "Read-only": { fa: "فقط خواندنی", ar: "للقراءة فقط" },
-  "New events go to": { fa: "رویدادهای جدید به", ar: "تُضاف الأحداث الجديدة إلى" },
+  "New events go to": {
+    fa: "رویدادهای جدید به",
+    ar: "تُضاف الأحداث الجديدة إلى",
+  },
   "Choose a calendar": { fa: "یک تقویم انتخاب کنید", ar: "اختر تقويمًا" },
   "None of the selected calendars accept new events. Turn on a calendar that isn't read-only to pick one.":
     {
@@ -356,7 +371,10 @@ export default defineTranslations({
     fa: "آخرین همگام‌سازی با مشکل روبه‌رو شد. دوباره امتحان می‌کنیم.",
     ar: "واجهت آخر مزامنة مشكلة. سنواصل المحاولة.",
   },
-  "Disconnect {name}?": { fa: "اتصال {name} قطع شود؟", ar: "قطع اتصال {name}؟" },
+  "Disconnect {name}?": {
+    fa: "اتصال {name} قطع شود؟",
+    ar: "قطع اتصال {name}؟",
+  },
   "Events from this account stop syncing to Collabute.": {
     fa: "رویدادهای این حساب دیگر با Collabute همگام نمی‌شوند.",
     ar: "ستتوقف مزامنة أحداث هذا الحساب مع Collabute.",
@@ -440,7 +458,10 @@ export default defineTranslations({
     fa: "تغییرات روی همهٔ رویدادهای این مجموعهٔ تکرارشونده اعمال می‌شود.",
     ar: "تنطبق التغييرات على كل أحداث هذه السلسلة المتكررة.",
   },
-  "Time zone: {zone}": { fa: "منطقهٔ زمانی: {zone}", ar: "المنطقة الزمنية: {zone}" },
+  "Time zone: {zone}": {
+    fa: "منطقهٔ زمانی: {zone}",
+    ar: "المنطقة الزمنية: {zone}",
+  },
   "Event deleted": { fa: "رویداد حذف شد", ar: "تم حذف الحدث" },
   "Event deletion cancelled": {
     fa: "حذف رویداد لغو شد",

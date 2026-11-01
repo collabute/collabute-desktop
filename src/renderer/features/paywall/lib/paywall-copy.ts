@@ -90,7 +90,7 @@ export function getPaywallHeadline(
         title: t("Premium connectors are a paid feature."),
         turn: t("Bring the meeting into the work."),
         description: t(
-          "Connect Slack, Microsoft Teams, Notion, Jira and more with the {plan} plan.",
+          "Connect Slack, Linear, Notion and more with the {plan} plan.",
           { plan: tierLabel }
         ),
       };
@@ -179,7 +179,7 @@ export const PAYWALL_PLANS: PaywallPlan[] = [
     features: [
       t("Unlimited meetings, AI actions & dictation"),
       t("Tasks and follow-ups drafted from every meeting"),
-      "Slack, Linear, Jira & Microsoft Teams",
+      "Slack & Linear",
       "Vercel",
     ],
   },

@@ -156,13 +156,6 @@ function isCalendarWrite(data: ConnectChoiceSource): boolean {
   return scopes.includes("calendar.write");
 }
 
-function isGenericTaskProvider(data: ConnectChoiceSource): boolean {
-  return (
-    /linear\s+or\s+jira/i.test(data.integrationName ?? "") ||
-    /linear\s+or\s+jira/i.test(data.message ?? "")
-  );
-}
-
 function choice(
   provider: IntegrationType,
   extra?: Partial<Omit<ConnectChoice, "provider">>
@@ -203,9 +196,6 @@ export function connectChoicesFor(data: ConnectChoiceSource): ConnectChoice[] {
           choice("caldav_calendar"),
         ];
   }
-  if (isGenericTaskProvider(data)) {
-    return [choice("linear"), choice("jira")];
-  }
   return [];
 }
 
@@ -217,9 +207,7 @@ const SNAPSHOT_KEY: Partial<Record<string, keyof IntegrationsStatusSnapshot>> =
     calendly: "calendly",
     calcom: "calcom",
     linear: "linear",
-    jira: "jira",
     slack: "slack",
-    microsoft_teams: "teams",
     vercel: "vercel",
     github: "github",
     posthog: "posthog",
@@ -239,13 +227,6 @@ export function connectedInSnapshot(
 export function connectChooserNoun(choices: ConnectChoice[]): string {
   if (choices.every((option) => isCalendarConnectProvider(option.provider))) {
     return "a calendar";
-  }
-  if (
-    choices.every(
-      (option) => option.provider === "linear" || option.provider === "jira"
-    )
-  ) {
-    return "a task tracker";
   }
   return "an app";
 }

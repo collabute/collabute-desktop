@@ -6,10 +6,10 @@ import type {
 import { getArtifactType } from "@renderer/features/chat/components/artifacts/types";
 import { shouldSuppressInlineChatActionArtifact } from "@renderer/features/chat/components/action-tray";
 import {
-  ALWAYS_VISIBLE_TOOLS,
   ARTIFACT_TYPE_REGISTRY,
   INLINE_ARTIFACT_TYPES_WITH_TRACE,
   getArtifactRole,
+  isAlwaysVisibleTool,
   isEvidenceArtifactType,
 } from "@renderer/features/chat/lib/artifact-registry";
 import {
@@ -62,7 +62,7 @@ export function shouldHideArtifact(
     if (isSkippedConnectResult(result) || skippedProviderInContext(result)) {
       return true;
     }
-    if (ALWAYS_VISIBLE_TOOLS.has(toolName)) return false;
+    if (isAlwaysVisibleTool(toolName)) return false;
     if (
       mentionedProviderForConnect(result) ||
       askedForCalendarInResume(result)

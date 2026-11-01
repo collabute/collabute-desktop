@@ -11,7 +11,6 @@ import {
 import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import {
   useMeetings,
-  usePendingSuggestionCountsByMeeting,
 } from "@renderer/hooks";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -29,7 +28,6 @@ import {
 } from "./meetings-list-controls";
 import {
   applyMeetingFiltersAndSort,
-  applyPendingSuggestionCounts,
   buildMeetingLabelOptions,
   buildMeetingParticipantOptions,
   type MeetingAdvancedFilters,
@@ -85,18 +83,9 @@ export function MeetingsViewMinimal({
     useState<MeetingListItem | null>(null);
 
   const { data, isLoading, isError, refetch } = useMeetings();
-  const { data: pendingSuggestionCounts } =
-    usePendingSuggestionCountsByMeeting();
   const { data: teamMembers = [] } = useTeamMembers();
   const { data: calendarEvents = [] } = useCalendarEvents(168);
   const allMeetings = data?.meetings ?? [];
-  const meetingsWithPendingSuggestionCounts = useMemo(
-    () =>
-      pendingSuggestionCounts
-        ? applyPendingSuggestionCounts(allMeetings, pendingSuggestionCounts)
-        : allMeetings,
-    [allMeetings, pendingSuggestionCounts]
-  );
 
   const prepByCalendarEventId = useMemo(() => {
     const prep = new Map<string, NonNullable<MeetingListItem["prep"]>>();
@@ -154,12 +143,12 @@ export function MeetingsViewMinimal({
   );
 
   const labelOptions = useMemo(
-    () => buildMeetingLabelOptions(meetingsWithPendingSuggestionCounts),
-    [meetingsWithPendingSuggestionCounts]
+    () => buildMeetingLabelOptions(allMeetings),
+    [allMeetings]
   );
   const participantOptions = useMemo(
-    () => buildMeetingParticipantOptions(meetingsWithPendingSuggestionCounts),
-    [meetingsWithPendingSuggestionCounts]
+    () => buildMeetingParticipantOptions(allMeetings),
+    [allMeetings]
   );
   const labelMap = useMemo(
     () => new Map(labelOptions.map((option) => [option.value, option.label])),
@@ -173,14 +162,14 @@ export function MeetingsViewMinimal({
 
   const listing = useMemo(
     () =>
-      applyMeetingFiltersAndSort(meetingsWithPendingSuggestionCounts, {
+      applyMeetingFiltersAndSort(allMeetings, {
         searchQuery: combinedSearchQuery,
         sort,
         filters,
         nowMs,
       }),
     [
-      meetingsWithPendingSuggestionCounts,
+      allMeetings,
       combinedSearchQuery,
       sort,
       filters,
@@ -275,7 +264,6 @@ export function MeetingsViewMinimal({
       <MeetingLibraryRow
         key={meeting.id}
         meeting={enrichMeeting(meeting)}
-        isTaskCountKnown={pendingSuggestionCounts !== undefined}
         highlighted={section === "upcoming" && meeting.id === nextUpcomingId}
         showDate={
           index === 0 ||

@@ -36,6 +36,7 @@ import { userFacingBillingError } from "@renderer/lib/ipc-error";
 import { cn } from "@renderer/lib/utils";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
+import { PersonalBillingSettings } from "./personal-billing-settings";
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString(getIntlLocale(), {
@@ -94,7 +95,29 @@ function getPendingChangeText(change: BillingTierChange): string {
   return `${move} ${billed}`;
 }
 
+function BillingSettingsSkeleton() {
+  return (
+    <div className="space-y-10">
+      <div className="h-44 animate-pulse rounded-[20px] bg-muted" />
+      <div className="h-28 animate-pulse rounded-[20px] bg-muted" />
+    </div>
+  );
+}
+
+/**
+ * Per-user plans (personal_v2) get their own page; workspaces keep the
+ * per-seat page below. Waits for the entitlement so neither flashes.
+ */
 export function BillingSettings() {
+  const { data: entitlement, isPending } = useBillingEntitlement();
+  if (!entitlement && isPending) return <BillingSettingsSkeleton />;
+  if (entitlement?.personal) {
+    return <PersonalBillingSettings personal={entitlement.personal} />;
+  }
+  return <WorkspaceBillingSettings />;
+}
+
+function WorkspaceBillingSettings() {
   const { data: status, isLoading, refetch, isRefetching } = useBillingStatus();
   const { data: entitlement } = useBillingEntitlement();
   const createCheckout = useCreateCheckout();
@@ -286,12 +309,7 @@ export function BillingSettings() {
       : handleManageSubscription;
 
   if (isLoading) {
-    return (
-      <div className="space-y-10">
-        <div className="h-44 animate-pulse rounded-[20px] bg-muted" />
-        <div className="h-28 animate-pulse rounded-[20px] bg-muted" />
-      </div>
-    );
+    return <BillingSettingsSkeleton />;
   }
 
   const pendingChangeText = status?.pendingTierChange

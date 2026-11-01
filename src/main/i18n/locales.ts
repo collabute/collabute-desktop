@@ -74,19 +74,7 @@ const main = defineTranslations({
     fa: "پیش از شروع جلسه دیگر، ضبط فعلی را متوقف کنید.",
     ar: "أوقف التسجيل الحالي قبل بدء اجتماع آخر.",
   },
-  "Sign in again required": {
-    fa: "ورود دوباره لازم است",
-    ar: "يلزم تسجيل الدخول مجددًا",
-  },
-  "Couldn't send notetaker": {
-    fa: "یادداشت‌بردار فرستاده نشد",
-    ar: "تعذّر إرسال مدوّن الملاحظات",
-  },
   "Couldn't start recording": { fa: "ضبط شروع نشد", ar: "تعذّر بدء التسجيل" },
-  "Open Collabute and try sending the notetaker again.": {
-    fa: "Collabute را باز کنید و دوباره یادداشت‌بردار را بفرستید.",
-    ar: "افتح Collabute وحاول إرسال مدوّن الملاحظات مرة أخرى.",
-  },
   "Open Collabute and start recording manually.": {
     fa: "Collabute را باز کنید و ضبط را دستی شروع کنید.",
     ar: "افتح Collabute وابدأ التسجيل يدويًا.",
@@ -170,9 +158,9 @@ const main = defineTranslations({
     ar: "الميكروفون مستخدم لتسجيل اجتماع.",
   },
   "Dictate into any app": { fa: "دیکته در هر برنامه", ar: "أملِ في أي تطبيق" },
-  "Double-tap ⌘ to turn speech into text.": {
-    fa: "برای تبدیل گفتار به متن، دو بار ⌘ را بزنید.",
-    ar: "انقر ⌘ مرتين لتحويل الكلام إلى نص.",
+  "Double-tap {key} to turn speech into text.": {
+    fa: "برای تبدیل گفتار به متن، دو بار {key} را بزنید.",
+    ar: "انقر {key} مرتين لتحويل الكلام إلى نص.",
   },
   "Press {key} to turn speech into text.": {
     fa: "برای تبدیل گفتار به متن، {key} را بزنید.",
@@ -247,7 +235,7 @@ const main = defineTranslations({
     fa: "انجامش می‌دهم",
     ar: "سأقوم بذلك",
   },
-  "Skipped": {
+  Skipped: {
     fa: "رد شد",
     ar: "تم التخطي",
   },
@@ -255,11 +243,11 @@ const main = defineTranslations({
     fa: "باشه، از آن می‌گذرم.",
     ar: "حسنًا، سأتخطى ذلك.",
   },
-  "Deny": {
+  Deny: {
     fa: "رد کردن",
     ar: "رفض",
   },
-  "Approve": {
+  Approve: {
     fa: "تأیید",
     ar: "موافقة",
   },
@@ -287,11 +275,11 @@ const main = defineTranslations({
     fa: "خب، تقریباً تمومه.",
     ar: "حسنًا، اقتربت.",
   },
-  "Open": {
+  Open: {
     fa: "باز کردن",
     ar: "فتح",
   },
-  "Stop": {
+  Stop: {
     fa: "توقف",
     ar: "إيقاف",
   },
@@ -374,10 +362,6 @@ const main = defineTranslations({
   Confirm: {
     fa: "تأیید",
     ar: "تأكيد",
-  },
-  "Release {key} to finish": {
-    fa: "برای پایان {key} را رها کنید",
-    ar: "اترك {key} للإنهاء",
   },
   "Press {key} to finish": {
     fa: "برای پایان {key} را بزنید",
@@ -465,18 +449,6 @@ const main = defineTranslations({
   "Restart Now": { fa: "راه‌اندازی دوباره", ar: "إعادة التشغيل الآن" },
   "Save document": { fa: "ذخیره سند", ar: "حفظ المستند" },
   "Save file": { fa: "ذخیره فایل", ar: "حفظ الملف" },
-  "Send meeting notetaker": {
-    fa: "ارسال یادداشت‌بردار جلسه",
-    ar: "إرسال مدوّن ملاحظات الاجتماع",
-  },
-  "Sign in again to continue with meeting capture.": {
-    fa: "برای ادامه ضبط جلسه دوباره وارد شوید.",
-    ar: "سجّل الدخول مجددًا لمتابعة التقاط الاجتماعات.",
-  },
-  "Sign in again to verify this desktop for meeting capture.": {
-    fa: "برای تأیید این رایانه برای ضبط جلسه دوباره وارد شوید.",
-    ar: "سجّل الدخول مجددًا للتحقق من هذا الجهاز لالتقاط الاجتماعات.",
-  },
   "Speech recognition model is missing. Please restart the app.": {
     fa: "مدل تشخیص گفتار پیدا نشد. برنامه را دوباره راه‌اندازی کنید.",
     ar: "نموذج التعرّف على الكلام مفقود. يُرجى إعادة تشغيل التطبيق.",
@@ -530,6 +502,25 @@ const main = defineTranslations({
     },
   "Your brief is ready": { fa: "گزارش شما آماده است", ar: "موجزك جاهز" },
   "Meeting detected": { fa: "جلسه شناسایی شد", ar: "تم اكتشاف اجتماع" },
+  // Obvee billing gates (personal_v2)
+  "Out of Obvee minutes": {
+    fa: "دقیقه‌های Obvee تمام شد",
+    ar: "نفدت دقائق Obvee",
+  },
+  "Obvee is on Pro": { fa: "Obvee در طرح Pro است", ar: "Obvee متاح في Pro" },
+  "You're out of Obvee minutes this month. I've opened your plan.": {
+    fa: "دقیقه‌های Obvee این ماه شما تمام شده است. طرح شما را باز کردم.",
+    ar: "نفدت دقائق Obvee لهذا الشهر. فتحتُ لك خطتك.",
+  },
+  "Payment needed": { fa: "پرداخت لازم است", ar: "يلزم الدفع" },
+  "Your last payment didn't go through. I've opened billing.": {
+    fa: "آخرین پرداخت شما انجام نشد. صفحهٔ صورتحساب را باز کردم.",
+    ar: "لم تكتمل آخر دفعة. فتحتُ لك صفحة الفوترة.",
+  },
+  "Obvee is on the Pro plan.": {
+    fa: "Obvee در طرح Pro است.",
+    ar: "Obvee متاح في خطة Pro.",
+  },
 });
 
 export const MAIN_TRANSLATION_TABLES: readonly TranslationTable[] = [

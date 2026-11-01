@@ -59,28 +59,34 @@ describe("dictation shortcut", () => {
   });
 
   it("describes how to finish", () => {
-    expect(dictationShortcutParts(DEFAULT_DICTATION_SHORTCUT)).toEqual(["fn"]);
+    expect(dictationShortcutParts(DEFAULT_DICTATION_SHORTCUT)).toEqual(["⌃"]);
     expect(dictationFinishHint(DEFAULT_DICTATION_SHORTCUT)).toBe(
-      "Release fn to finish"
+      "Tap ⌃ once to finish"
     );
-    expect(
-      dictationFinishHint({ kind: "modifier", modifier: "command" })
-    ).toBe("Tap ⌘ once to finish");
+    expect(dictationFinishHint({ kind: "modifier", modifier: "command" })).toBe(
+      "Tap ⌘ once to finish"
+    );
     expect(
       dictationFinishHint({ kind: "combo", accelerator: "Control+Space" })
     ).toBe("Press ⌃ Space to finish");
   });
 
   it("drops an unknown saved shortcut", () => {
-    expect(normalizeDictationShortcut({ kind: "combo", accelerator: "Command+Q" })).toEqual(
-      DEFAULT_DICTATION_SHORTCUT
-    );
+    expect(
+      normalizeDictationShortcut({ kind: "combo", accelerator: "Command+Q" })
+    ).toEqual(DEFAULT_DICTATION_SHORTCUT);
     expect(
       normalizeDictationShortcut({ kind: "modifier", modifier: "control" })
     ).toEqual({ kind: "modifier", modifier: "control" });
   });
 
-  it("moves a stored ⌘ shortcut to fn once, for the voice agent", () => {
+  it("moves a stored fn shortcut to the default", () => {
+    expect(
+      normalizeDictationShortcut({ kind: "modifier", modifier: "fn" })
+    ).toEqual(DEFAULT_DICTATION_SHORTCUT);
+  });
+
+  it("moves a stored ⌘ shortcut to the default once, for the voice agent", () => {
     expect(
       migrateDictationShortcutForAgent(
         { kind: "modifier", modifier: "command" },

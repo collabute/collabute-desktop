@@ -156,3 +156,46 @@ export function fixSpokenNames(transcript: string): string {
     transcript
   );
 }
+
+/** Billing gates a voice turn can hit (personal_v2), and dictation's PAST_DUE. */
+export type VoicePaywallReason =
+  | "PAST_DUE"
+  | "OBVEE_MINUTES_EXHAUSTED"
+  | "PLAN_REQUIRED_PRO";
+
+/**
+ * The billing gate a failed voice turn hit, from the gateway's error code:
+ * 402 OBVEE_MINUTES_EXHAUSTED, 402 PAST_DUE or 403 PLAN_REQUIRED_PRO.
+ */
+export function getVoiceTurnGate(
+  code: string | undefined
+): VoicePaywallReason | null {
+  return code === "OBVEE_MINUTES_EXHAUSTED" ||
+    code === "PLAN_REQUIRED_PRO" ||
+    code === "PAST_DUE"
+    ? code
+    : null;
+}
+
+/**
+ * Length of the user's spoken audio for a turn, in whole milliseconds:
+ * first to last sound that read as speech, else the whole listen. Clamped
+ * to [0, maxMs].
+ */
+export function spokenAudioDurationMs(input: {
+  listenStartedAt: number;
+  firstSpeechAt: number;
+  lastSpeechAt: number;
+  endedAt: number;
+  maxMs: number;
+}): number {
+  const { listenStartedAt, firstSpeechAt, lastSpeechAt, endedAt, maxMs } =
+    input;
+  const span =
+    firstSpeechAt > 0 && lastSpeechAt >= firstSpeechAt
+      ? lastSpeechAt - firstSpeechAt
+      : listenStartedAt > 0
+        ? endedAt - listenStartedAt
+        : 0;
+  return Math.min(Math.max(0, Math.round(span)), Math.max(0, maxMs));
+}

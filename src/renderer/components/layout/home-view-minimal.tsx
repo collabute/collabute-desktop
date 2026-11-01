@@ -1,21 +1,14 @@
 import { ChatPendingBar } from "@renderer/features/chat/components/chat-pending-bar";
-import { useState, useEffect, useCallback, useMemo, memo } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useState, useCallback, useMemo, memo } from "react";
 import { HomeChatThread } from "@renderer/features/chat/components/home-chat-thread";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
-import {
-  proactiveDeckKeys,
-  useCalendarEvents,
-  useProactiveDeck,
-} from "@renderer/hooks";
+import { useCalendarEvents } from "@renderer/hooks";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import {
   type AuthUser,
   type RecordingState,
   type RecordingStartOptions,
   type CalendarEvent,
-  type ProactiveCard,
-  type ProactiveCardTarget,
   type LinearTeamMember,
 } from "@shared/types";
 import type {
@@ -26,14 +19,7 @@ import {
   getLatestPendingChatAction,
   getPendingChatActions,
 } from "@renderer/features/chat/components/action-tray";
-import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
-import { ProactiveDeck } from "@renderer/features/home/components/morning-briefing-card";
-import {
-  getBriefingMeetingProvider,
-  resolveBriefingMeetingStatus,
-  type BriefingMeetingItem,
-} from "@renderer/features/home/lib/briefing-meeting";
-import { useMeeting } from "@renderer/features/meetings/hooks/use-meeting-queries";
+import { FlowHome } from "@renderer/features/home/components/flow-home";
 import { EnhancedChatInput } from "@renderer/features/chat/components/enhanced-input/enhanced-chat-input";
 import { FollowUpChips } from "@renderer/features/chat/components/follow-up-chips";
 import { selectVisibleFollowUpSuggestions } from "@renderer/features/chat/lib/follow-up-suggestions";
@@ -56,7 +42,7 @@ import {
   FillThisPageChip,
   useFillThisPageAvailable,
 } from "@renderer/features/browser";
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { t } from "@renderer/lib/i18n";
 interface HomeViewMinimalProps {
   user: AuthUser | null;
   recording: RecordingState | null;
@@ -90,156 +76,23 @@ interface HomeViewMinimalProps {
       | "calendarEventId"
       | "meetingUrl"
       | "calendarAttendees"
-      | "captureMode"
     >
   ) => Promise<boolean>; // Simplified - uses system default microphone
   onStopRecording: () => void;
-  lastCompletedMeeting?: RecentMeetingData | null;
   onViewMeeting?: (meetingId: string) => void;
   onViewSchedule?: (scheduleId: string) => void;
-  onViewTask?: (taskId: string) => void;
-  onViewProjectTasks?: (projectId: string) => void;
   onViewUpcomingMeeting?: (context: UpcomingMeetingContext) => void;
+  /** Flow home's job and inbox links. */
+  onOpenActivity?: () => void;
   teamMembers?: LinearTeamMember[];
   onOpenSettings?: () => void;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
-  /** Opens settings to MCP tab (e.g. proactive deck MCP setup card) */
-  onOpenMcpSettings?: () => void;
   prefillMessage?: string;
   prefillNonce?: number;
   onPrefillApplied?: () => void;
   /** Active home session, or "new" before the first message is stored. */
   draftKey?: string;
-}
-
-interface MeetingPrepPrompt {
-  message: string;
-  assistantHint: string;
-}
-
-function normalizeBriefingText(
-  value: string | null | undefined
-): string | null {
-  const normalized = value?.replace(/\s+/g, " ").trim();
-  return normalized ? normalized : null;
-}
-
-function getMeetingPrepTime(
-  card: ProactiveCard,
-  event?: CalendarEvent
-): string | null {
-  const calendar = card.richContent?.calendar;
-  const dateLabel = normalizeBriefingText(calendar?.dateLabel);
-  const timeLabel = normalizeBriefingText(calendar?.timeLabel);
-
-  if (dateLabel && timeLabel) return `${dateLabel} at ${timeLabel}`;
-  if (timeLabel) return timeLabel;
-
-  if (!event?.startTime) return null;
-
-  return new Date(event.startTime).toLocaleString(getIntlLocale(), {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function getMeetingPrepAttendees(
-  card: ProactiveCard,
-  event?: CalendarEvent
-): string | null {
-  const calendarAttendees = card.richContent?.calendar?.attendees ?? [];
-  const attendees =
-    calendarAttendees.length > 0
-      ? calendarAttendees.map(
-          (attendee) =>
-            normalizeBriefingText(attendee.displayName) ?? attendee.email
-        )
-      : (event?.attendeeProfiles?.map(
-          (attendee) =>
-            normalizeBriefingText(attendee.displayName) ?? attendee.email
-        ) ?? event?.attendees);
-
-  if (!attendees || attendees.length === 0) return null;
-
-  const visible = attendees.slice(0, 6).join(", ");
-  const remaining = attendees.length - 6;
-  return remaining > 0 ? `${visible}, +${remaining} more` : visible;
-}
-
-function isMeetingPrepTarget(
-  card: ProactiveCard,
-  target: ProactiveCardTarget,
-  isCtaClick: boolean
-): boolean {
-  if (!isCtaClick) return false;
-
-  const isMeetingCard =
-    card.sourceTypes.includes("calendar") ||
-    card.sourceTypes.includes("meeting") ||
-    Boolean(card.richContent?.calendar) ||
-    target.targetType === "calendar" ||
-    target.targetType === "meeting";
-
-  if (!isMeetingCard) return false;
-
-  // Only the card kind or an EXPLICIT backend-provided CTA label routes to
-  // prep — UI fallback labels must not change navigation behavior.
-  const ctaLabel = normalizeBriefingText(card.cta?.label);
-  return (
-    card.kind === "meeting_prep" ||
-    /\bprep(?:are|aring)?\b/i.test(ctaLabel ?? "")
-  );
-}
-
-function buildMeetingPrepPrompt(
-  card: ProactiveCard,
-  event?: CalendarEvent
-): MeetingPrepPrompt {
-  const calendar = card.richContent?.calendar;
-  const title =
-    normalizeBriefingText(calendar?.title) ??
-    normalizeBriefingText(event?.title) ??
-    normalizeBriefingText(card.title) ??
-    "this meeting";
-  const time = getMeetingPrepTime(card, event);
-  const attendees = getMeetingPrepAttendees(card, event);
-  const body = normalizeBriefingText(card.body);
-  const sourceIds = [
-    calendar?.eventId ? `Calendar event ID: ${calendar.eventId}` : null,
-    event?.id && event.id !== calendar?.eventId
-      ? `Calendar event ID: ${event.id}`
-      : null,
-    card.clickTarget.targetId
-      ? `Target ID: ${card.clickTarget.targetId}`
-      : null,
-  ].filter((sourceId): sourceId is string => Boolean(sourceId));
-
-  const message = time
-    ? `Prep me for "${title}" (${time}).`
-    : `Prep me for "${title}".`;
-
-  const assistantHint = [
-    "Meeting prep mode:",
-    "This calendar event is the only subject. Stay on its title, time, and attendees.",
-    `Meeting title: ${title}`,
-    time ? `Meeting time: ${time}` : null,
-    attendees ? `Attendees: ${attendees}` : null,
-    body ? `Briefing card context for this event only: ${body}` : null,
-    sourceIds.length > 0 ? sourceIds.join("\n") : null,
-    "Call getMeetingSummary only for a recorded meeting whose title or external attendees match this event. A previous meeting with the same company counts. A different meeting does not.",
-    "If no matching notes exist, say there are no prior notes for this meeting. Do not summarize or quote a different meeting.",
-    "Mention a task only when it names the same company or people.",
-    "Return a concise prep brief for this event: context, likely agenda, open questions, and talking points.",
-    "Do not open meeting details, create notes, or modify external tools unless the user asks.",
-  ]
-    .filter((line): line is string => Boolean(line))
-    .join("\n");
-
-  return { message, assistantHint };
 }
 
 export const HomeViewMinimal = memo(
@@ -255,121 +108,23 @@ export const HomeViewMinimal = memo(
     onStartRecording,
     onStopRecording,
     onSubmitSelection,
-    lastCompletedMeeting,
     onViewMeeting,
     onViewSchedule,
-    onViewTask,
-    onViewProjectTasks,
     onViewUpcomingMeeting,
+    onOpenActivity,
     teamMembers,
     onOpenSettings,
     onConnectIntegration,
-    onOpenMcpSettings,
     prefillMessage,
     prefillNonce,
     onPrefillApplied,
     draftKey = "new",
   }: HomeViewMinimalProps) {
     const [navigationError, setNavigationError] = useState<string | null>(null);
-    const queryClient = useQueryClient();
 
     // Use cached calendar events with stale-while-revalidate
     const { data: upcomingEvents = [] } = useCalendarEvents(24);
     const { data: members = [] } = useTeamMembers();
-    const briefingProfile = user?.briefingProfile ?? null;
-    const canLoadProactiveDeck = Boolean(user?.organizationId);
-    const { data: proactiveDeck, isLoading: proactiveDeckLoading } =
-      useProactiveDeck({
-        enabled: canLoadProactiveDeck,
-        userId: user?.id,
-        profile: briefingProfile,
-      });
-    const { data: refreshedLastCompletedMeeting } = useMeeting(
-      lastCompletedMeeting?.id ?? null
-    );
-    const briefingMeetings = useMemo<BriefingMeetingItem[]>(() => {
-      const meetings: BriefingMeetingItem[] = upcomingEvents.map((event) => ({
-        id: event.id,
-        title: event.title?.trim() || t("Untitled meeting"),
-        kind: "upcoming",
-        provider: getBriefingMeetingProvider(event.meetingUrl),
-        startTime: event.startTime,
-        endTime: event.endTime,
-        prep: event.prep ?? null,
-        calendarProvider: event.provider,
-        booking: event.booking
-          ? {
-              provider: event.booking.provider,
-              eventTypeName: event.booking.eventTypeName,
-            }
-          : null,
-      }));
-
-      if (lastCompletedMeeting) {
-        const refreshedMeeting =
-          refreshedLastCompletedMeeting?.id === lastCompletedMeeting.id
-            ? refreshedLastCompletedMeeting
-            : null;
-        meetings.push({
-          id: lastCompletedMeeting.id,
-          title:
-            refreshedMeeting?.title?.trim() ||
-            lastCompletedMeeting.title?.trim() ||
-            t("Untitled meeting"),
-          kind: "completed",
-          provider: "calendar",
-          startTime:
-            refreshedMeeting?.actualStart ?? lastCompletedMeeting.actualStart,
-          status: resolveBriefingMeetingStatus(
-            lastCompletedMeeting,
-            refreshedMeeting
-          ),
-        });
-      }
-
-      return meetings;
-    }, [lastCompletedMeeting, refreshedLastCompletedMeeting, upcomingEvents]);
-    const calendarQuickCheckKey = useMemo(
-      () =>
-        upcomingEvents
-          .map((event) => `${event.id}:${event.startTime}:${event.endTime}`)
-          .join("|"),
-      [upcomingEvents]
-    );
-
-    useEffect(() => {
-      if (!canLoadProactiveDeck || !user?.id || upcomingEvents.length === 0)
-        return;
-      let cancelled = false;
-
-      void window.collabute.proactiveDeck
-        .get({ refreshReason: "calendar_check" })
-        .then((deck) => {
-          if (cancelled || !deck) return;
-          queryClient.setQueryData(
-            proactiveDeckKeys.current(user.id, briefingProfile),
-            deck
-          );
-        })
-        .catch((error) => {
-          console.warn(
-            "[HomeViewMinimal] Proactive deck quick-check failed:",
-            error
-          );
-        });
-
-      return () => {
-        cancelled = true;
-      };
-    }, [
-      briefingProfile,
-      calendarQuickCheckKey,
-      canLoadProactiveDeck,
-      queryClient,
-      upcomingEvents.length,
-      user?.id,
-    ]);
-
     const currentUserProfile = useMemo(() => {
       if (!user) {
         return { displayName: t("User"), avatarUrl: null as string | null };
@@ -479,7 +234,6 @@ export const HomeViewMinimal = memo(
           | "calendarEventId"
           | "meetingUrl"
           | "calendarAttendees"
-          | "captureMode"
         >
       ) => {
         // Simplified - no mic selection, uses system default.
@@ -545,159 +299,6 @@ export const HomeViewMinimal = memo(
       [members, onViewMeeting, onViewUpcomingMeeting]
     );
 
-    const handleBriefingMeetingOpen = useCallback(
-      (meeting: BriefingMeetingItem) => {
-        if (meeting.kind === "completed") {
-          onViewMeeting?.(meeting.id);
-          return;
-        }
-
-        const event = upcomingEvents.find((item) => item.id === meeting.id);
-        if (event) void openUpcomingMeeting(event);
-      },
-      [onViewMeeting, openUpcomingMeeting, upcomingEvents]
-    );
-
-    const handleProactiveDeckTarget = useCallback(
-      async (card: ProactiveCard, target?: ProactiveCardTarget) => {
-        const resolvedTarget = target ?? card.clickTarget;
-        const isCtaClick = Boolean(target);
-        void window.collabute.behavior.recordEvents([
-          {
-            eventType: target ? "cta_clicked" : "card_opened",
-            category: "feature_usage",
-            surface: "homepage_proactive_deck",
-            targetType: resolvedTarget.targetType,
-            targetId: resolvedTarget.targetId ?? card.id,
-            metadata: {
-              cardId: card.id,
-              cardKind: card.kind,
-              priority: card.priority,
-              sourceTypes: card.sourceTypes,
-            },
-          },
-        ]);
-
-        if (isMeetingPrepTarget(card, resolvedTarget, isCtaClick)) {
-          const event =
-            resolvedTarget.targetType === "calendar" && resolvedTarget.targetId
-              ? upcomingEvents.find(
-                  (item) => item.id === resolvedTarget.targetId
-                )
-              : undefined;
-          const prepPrompt = buildMeetingPrepPrompt(card, event);
-          onSendMessage(prepPrompt.message, undefined, {
-            assistantHint: prepPrompt.assistantHint,
-          });
-          return;
-        }
-
-        if (
-          resolvedTarget.targetType === "meeting" &&
-          resolvedTarget.targetId
-        ) {
-          onViewMeeting?.(resolvedTarget.targetId);
-          return;
-        }
-
-        if (card.kind === "project_task" && resolvedTarget.targetId) {
-          onViewProjectTasks?.(resolvedTarget.targetId);
-          return;
-        }
-
-        if (resolvedTarget.targetType === "task" && resolvedTarget.targetId) {
-          onViewTask?.(resolvedTarget.targetId);
-          return;
-        }
-
-        if (
-          resolvedTarget.targetType === "calendar" &&
-          resolvedTarget.targetId
-        ) {
-          const event = upcomingEvents.find(
-            (item) => item.id === resolvedTarget.targetId
-          );
-          if (event) {
-            await openUpcomingMeeting(event);
-            return;
-          }
-        }
-
-        if (resolvedTarget.targetType === "integration_settings") {
-          onConnectIntegration?.();
-          return;
-        }
-
-        if (resolvedTarget.targetType === "url" && resolvedTarget.url) {
-          void window.collabute.shell.openExternal(resolvedTarget.url);
-          return;
-        }
-
-        if (resolvedTarget.targetType === "mcp_setup") {
-          onOpenMcpSettings?.();
-          return;
-        }
-
-        if (resolvedTarget.targetType === "chat") {
-          onSendMessage(
-            resolvedTarget.prompt ||
-              `Help me understand this update: ${card.title}`
-          );
-          return;
-        }
-
-        onSendMessage(`Help me understand this update: ${card.title}`);
-      },
-      [
-        onConnectIntegration,
-        onOpenMcpSettings,
-        onSendMessage,
-        openUpcomingMeeting,
-        onViewMeeting,
-        onViewTask,
-        onViewProjectTasks,
-        upcomingEvents,
-      ]
-    );
-
-    const handleEscalateBlocker = useCallback(
-      (card: ProactiveCard) => {
-        const project = card.richContent?.projectTask;
-        const blocker = project?.topBlocker;
-        if (!project || !blocker) return;
-
-        const providerLabel = project.provider === "jira" ? "Jira" : "Linear";
-        const sourceMeeting = blocker.sourceMeeting;
-        const prompt = [
-          `Create a ${providerLabel} task to resolve this blocker.`,
-          "",
-          `Project: ${project.projectName}`,
-          `Project ID: ${project.projectId}`,
-          `Blocker ID: ${blocker.id}`,
-          `Blocker: ${blocker.title}`,
-          blocker.description ? `Details: ${blocker.description}` : "",
-          sourceMeeting
-            ? `Meeting context: ${sourceMeeting.title}${
-                sourceMeeting.dateLabel ? ` · ${sourceMeeting.dateLabel}` : ""
-              }`
-            : "",
-          "",
-          "Use the normal task preview flow so I can edit fields before approval. Do not create the task until I approve it.",
-        ]
-          .filter(Boolean)
-          .join("\n");
-
-        onSendMessage(prompt, undefined, {
-          providerContext: {
-            mentionedIntegrations: [project.provider],
-          },
-          assistantHint:
-            "Generate a task preview artifact for this blocker escalation. The user must be able to modify title, description, priority, assignee, and due date before confirming.",
-        });
-      },
-      [onSendMessage]
-    );
-
     // Idle state — chat-focused when a thread is active.
     // Recording start navigates to the live transcript as soon as meetingId
     // arrives; keep home interactive (no full-screen starting spinner).
@@ -743,17 +344,19 @@ export const HomeViewMinimal = memo(
             />
           ) : (
             <div className="flex-1 overflow-y-auto overscroll-contain">
-              <ProactiveDeck
-                deck={canLoadProactiveDeck ? proactiveDeck : null}
-                deckLoading={canLoadProactiveDeck && proactiveDeckLoading}
-                onCardOpen={handleProactiveDeckTarget}
-                onEscalateBlocker={handleEscalateBlocker}
-                onSuggestionClick={onSendMessage}
+              <FlowHome
                 userName={currentUserProfile.displayName}
-                meetings={briefingMeetings}
-                onMeetingOpen={handleBriefingMeetingOpen}
+                recording={recording}
                 events={upcomingEvents}
-                onEventOpen={(event) => void openUpcomingMeeting(event)}
+                onOpenEvent={(event) => void openUpcomingMeeting(event)}
+                onRecordEvent={(event: CalendarEvent) =>
+                  void handleStartRecording({
+                    title: event.title,
+                    calendarEventId: event.id,
+                    meetingUrl: event.meetingUrl ?? undefined,
+                  })
+                }
+                onOpenActivity={onOpenActivity}
                 notice={
                   navigationError ? (
                     <InlineNotice tone="error">{navigationError}</InlineNotice>
@@ -820,14 +423,7 @@ export const HomeViewMinimal = memo(
       prevProps.messages === nextProps.messages &&
       prevProps.isLoading === nextProps.isLoading &&
       prevProps.messageQueue === nextProps.messageQueue &&
-      prevProps.lastCompletedMeeting?.id ===
-        nextProps.lastCompletedMeeting?.id &&
-      prevProps.lastCompletedMeeting?.status ===
-        nextProps.lastCompletedMeeting?.status &&
-      prevProps.lastCompletedMeeting?.title ===
-        nextProps.lastCompletedMeeting?.title &&
-      prevProps.onViewTask === nextProps.onViewTask &&
-      prevProps.onViewProjectTasks === nextProps.onViewProjectTasks &&
+      prevProps.onOpenActivity === nextProps.onOpenActivity &&
       prevProps.prefillNonce === nextProps.prefillNonce &&
       prevProps.prefillMessage === nextProps.prefillMessage &&
       prevProps.draftKey === nextProps.draftKey

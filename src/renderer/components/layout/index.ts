@@ -1,8 +1,6 @@
-export { Sidebar } from "./sidebar";
 export { SidebarMinimal } from "./sidebar-minimal";
 export { ProfileDropdown } from "./profile-dropdown";
-export { AccountSwitcher } from "./account-switcher";
-export { HomeView } from "./home-view";
+export { AccountMenu } from "./account-menu";
 export { HomeViewMinimal } from "./home-view-minimal";
 export { MainContentHeader } from "./main-content-header";
 export { InboxDropdown } from "./inbox-dropdown";

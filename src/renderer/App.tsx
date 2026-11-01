@@ -7,14 +7,11 @@ import {
 import { useMediaQuery } from "@renderer/hooks/use-media-query";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { DocumentCitationPreview } from "@renderer/features/documents/components/document-citation-preview";
-import { DocumentsView } from "@renderer/features/documents/components/documents-view";
-import { selectDocuments } from "@renderer/features/documents/lib/document-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
-  File01Icon,
-  Home01Icon,
-  InboxIcon,
-  TaskDaily02Icon,
+  Activity01Icon,
+  AiVoiceIcon,
+  Mic02Icon,
   Video02Icon,
   RotateClockwiseIcon,
 } from "@hugeicons/core-free-icons";
@@ -36,7 +33,6 @@ import type {
   RecordingStartResponse,
   RecordingStartOptions,
   AuthUser,
-  StoredAccountSnapshot,
   Folder,
   MeetingShareReadyPayload,
   BillingEntitlement,
@@ -45,11 +41,13 @@ import type {
   TrayAnalyticsEvent,
   SettingsTabId,
   TrayNavigationEvent,
-  TaskSuggestion,
   ChatHistoryItem,
 } from "@shared/types";
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
+import type { ActivityTab } from "@renderer/features/activity/lib/activity-tabs";
 import { resolveJobChatSession } from "@renderer/features/jobs/lib/job-deep-link";
+import { resolveAgentMessageAction } from "@shared/agent-message";
+import { resolveAgentMessageRoute } from "@renderer/features/inbox/lib/agent-message-route";
 import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
 import type { ChatSendOptions } from "@renderer/features/chat/components/integration-mentions";
 import {
@@ -61,9 +59,7 @@ import type {
   RedirectHomeChatContext,
 } from "@renderer/features/chat/lib/redirect-home-chat";
 import {
-  Sidebar,
   SidebarMinimal,
-  HomeView,
   HomeViewMinimal,
   MainContentHeader,
   ConnectionStatusBanner,
@@ -82,7 +78,7 @@ import {
   PermissionsSetupStep,
   SceneNote,
 } from "@renderer/features/onboarding/components";
-import { ProductOnboardingTour } from "@renderer/features/onboarding/components/product-onboarding-tour";
+import { FirstAskCard } from "@renderer/features/onboarding/components/first-ask-card";
 import {
   useChat,
   useInvalidateHomeChatSessions,
@@ -95,16 +91,10 @@ import {
   meetingKeys,
   calendarKeys,
   inboxKeys,
-  slackKeys,
-  teamsKeys,
-  externalTaskKeys,
-  linearKeys,
   integrationsStatusKeys,
   fetchIntegrationsStatus,
-  useIntegrationsStatus,
 } from "@renderer/hooks";
-import { jiraKeys } from "@renderer/features/integrations/hooks/use-jira-queries";
-import { ExternalTaskSyncManager } from "@renderer/features/tasks/components/external-task-sync-manager";
+import { mcpConnectorKeys } from "@renderer/features/integrations/hooks/use-mcp-connector-queries";
 import { identifyUser, resetUser } from "@renderer/lib/posthog";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import {
@@ -134,11 +124,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { performanceMetrics } from "@renderer/lib/performance/metrics";
 import { ORG_QUERY_KEYS } from "@renderer/features/settings/hooks/use-org-settings";
-import { useActiveTaskProvider } from "@renderer/features/tasks/hooks/use-active-task-provider";
-import {
-  buildTranscriptFocusFromSuggestion,
-  type TranscriptFocus,
-} from "@renderer/features/meetings/lib/transcript-focus";
+import type { TranscriptFocus } from "@renderer/features/meetings/lib/transcript-focus";
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
@@ -155,17 +141,23 @@ import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upc
 import {
   getDefaultPaidTier,
   isBillingEntitlementUnavailable,
+  PERSONAL_GATE_CODES,
 } from "@shared/lib/billing";
 import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 import { openPaywall, PaywallHost } from "@renderer/features/paywall";
 import { FeatureIntroHost } from "@renderer/features/feature-intro";
+import {
+  hasMcpConnectorCallbackView,
+  holdMcpConnectorFailure,
+  isRepeatOfConnectedClaim,
+} from "@renderer/features/integrations/lib/mcp-connector-callback";
 import {
   applyOrganizationOnboardingResult,
   applyPersonalOnboardingResult,
   type OnboardingCompletionResult,
 } from "@shared/lib/onboarding";
 import {
-  PRODUCT_ONBOARDING_TOUR_STEPS,
+  PRODUCT_ONBOARDING_TOUR_ID,
   activateProductOnboardingTour,
   canRunProductOnboardingTour,
   completeProductOnboardingTourStep,
@@ -181,11 +173,6 @@ const SettingsView = lazy(() =>
     default: module.SettingsView,
   }))
 );
-const MeetingsView = lazy(() =>
-  import("@renderer/features/meetings/components").then((module) => ({
-    default: module.MeetingsView,
-  }))
-);
 const MeetingsViewMinimal = lazy(() =>
   import("@renderer/features/meetings/components").then((module) => ({
     default: module.MeetingsViewMinimal,
@@ -194,16 +181,6 @@ const MeetingsViewMinimal = lazy(() =>
 const MeetingDetail = lazy(() =>
   import("@renderer/features/meetings/components").then((module) => ({
     default: module.MeetingDetail,
-  }))
-);
-const TasksView = lazy(() =>
-  import("@renderer/features/tasks/components").then((module) => ({
-    default: module.TasksView,
-  }))
-);
-const TaskDetail = lazy(() =>
-  import("@renderer/features/tasks/components").then((module) => ({
-    default: module.TaskDetail,
   }))
 );
 const InboxView = lazy(() =>
@@ -226,31 +203,22 @@ const ScheduleCreateView = lazy(() =>
     default: module.ScheduleCreateView,
   }))
 );
-const InviteModal = lazy(() =>
-  import("@renderer/features/settings/components/invite-modal").then(
+const ActivityView = lazy(() =>
+  import("@renderer/features/activity/components/activity-view").then(
     (module) => ({
-      default: module.InviteModal,
+      default: module.ActivityView,
     })
   )
 );
-// const InsightsContainerView = lazy(() =>
-//   import("@renderer/features/insights/components/insights-container-view").then((module) => ({
-//     default: module.InsightsContainerView,
-//   })),
-// );
+const DictationView = lazy(() =>
+  import("@renderer/features/dictation/components/dictation-view").then(
+    (module) => ({
+      default: module.DictationView,
+    })
+  )
+);
 
-// Feature flag for new minimal UI
-const USE_MINIMAL_UI = true;
-
-type ActiveView =
-  | "documents"
-  | "home"
-  | "meetings"
-  | "tasks"
-  | "schedules"
-  | "inbox"
-  | "insights"
-  | "settings";
+type ActiveView = "home" | "activity" | "meetings" | "dictation" | "settings";
 
 // The auth methods the bootstrap flow relies on. If the preload `collabute`
 // bridge is exposed only partially (e.g. a renderer/preload version skew where
@@ -282,8 +250,6 @@ function getMissingAuthBridgeMethods(): string[] {
 
 export function App() {
   const queryClient = useQueryClient();
-  const { providerType: activeProviderType } = useActiveTaskProvider();
-  const { data: integrationsStatus } = useIntegrationsStatus();
 
   // Fill reviews can arrive before the browser pane mounts.
   useEffect(startFillReviewSync, []);
@@ -299,7 +265,6 @@ export function App() {
   const [recording, setRecording] = useState<RecordingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [accounts, setAccounts] = useState<StoredAccountSnapshot[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [needsPermissions, setNeedsPermissions] = useState(false);
@@ -319,7 +284,6 @@ export function App() {
   );
   const [upcomingMeetingContext, setUpcomingMeetingContext] =
     useState<UpcomingMeetingContext | null>(null);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(
     null
   );
@@ -327,25 +291,18 @@ export function App() {
     string | null
   >(null);
   const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
-  const [tasksProjectFilterId, setTasksProjectFilterId] = useState<
-    string | null
-  >(null);
+  const [activityTab, setActivityTab] = useState<ActivityTab>("jobs");
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
-  const [showOnboardingChecklist, setShowOnboardingChecklist] = useState(false);
   const [productOnboardingTourState, setProductOnboardingTourState] =
     useState<ProductOnboardingTourState | null>(null);
-  const [productOnboardingTourStepIndex, setProductOnboardingTourStepIndex] =
-    useState(0);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
   // Kept after the dialogs close so their exit animations still show the folder.
   const [folderToEdit, setFolderToEdit] = useState<Folder | null>(null);
   const [isEditFolderOpen, setIsEditFolderOpen] = useState(false);
   const [folderToDelete, setFolderToDelete] = useState<Folder | null>(null);
   const [isDeleteFolderOpen, setIsDeleteFolderOpen] = useState(false);
-  const [lastCompletedMeeting, setLastCompletedMeeting] =
-    useState<RecentMeetingData | null>(null);
+  const [, setLastCompletedMeeting] = useState<RecentMeetingData | null>(null);
   const [chatMeetingId, setChatMeetingId] = useState<string | null>(null);
   const [chatScheduleId, setChatScheduleId] = useState<string | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState("");
@@ -364,8 +321,6 @@ export function App() {
   >(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [isRestartingRecording, setIsRestartingRecording] = useState(false);
-  const [homeInputPrefill, setHomeInputPrefill] = useState<string | null>(null);
-  const [homeInputPrefillNonce, setHomeInputPrefillNonce] = useState(0);
   const [pendingHomeChatSend, setPendingHomeChatSend] =
     useState<PendingHomeChatSend | null>(null);
   const [pendingMeetingChatOpen, setPendingMeetingChatOpen] = useState(false);
@@ -379,11 +334,7 @@ export function App() {
   const userRef = useRef<AuthUser | null>(null);
   const currentContextTargetRef = useRef<"meeting" | "task" | null>(null);
   const previousMeetingSelectionRef = useRef<string | null>(null);
-  const previousTaskSelectionRef = useRef<string | null>(null);
   const hasRecordedHeuristicSessionRef = useRef(false);
-  const slackSuggestionEventTimestampsRef = useRef<Map<string, number>>(
-    new Map()
-  );
 
   const checkSubscriptionRequired = useCallback(async (): Promise<boolean> => {
     try {
@@ -412,58 +363,6 @@ export function App() {
     []
   );
 
-  const getOnboardingChecklistStorageKey = useCallback(
-    (userId: string) => `collabute:onboarding-checklist:${userId}`,
-    []
-  );
-
-  const markOnboardingChecklistEligible = useCallback(
-    (userId: string) => {
-      localStorage.setItem(getOnboardingChecklistStorageKey(userId), "active");
-    },
-    [getOnboardingChecklistStorageKey]
-  );
-
-  const isOnboardingChecklistEligible = useCallback(
-    (userId: string) =>
-      localStorage.getItem(getOnboardingChecklistStorageKey(userId)) ===
-      "active",
-    [getOnboardingChecklistStorageKey]
-  );
-
-  const markOnboardingChecklistComplete = useCallback(
-    (userId: string) => {
-      localStorage.setItem(getOnboardingChecklistStorageKey(userId), "done");
-    },
-    [getOnboardingChecklistStorageKey]
-  );
-
-  const getFirstIncompleteProductTourStepIndex = useCallback(
-    (state: ProductOnboardingTourState | null) => {
-      if (!state || state.status !== "active") return 0;
-      const nextIndex = PRODUCT_ONBOARDING_TOUR_STEPS.findIndex(
-        (step) => !state.completedSteps.includes(step)
-      );
-      return nextIndex === -1
-        ? PRODUCT_ONBOARDING_TOUR_STEPS.length - 1
-        : nextIndex;
-    },
-    []
-  );
-
-  const navigateToProductTourStep = useCallback((_stepIndex: number) => {
-    setActiveView("home");
-    setSelectedMeetingId(null);
-    setUpcomingMeetingContext(null);
-    setSelectedTaskId(null);
-    setSelectedScheduleId(null);
-    setHighlightScheduleRunId(null);
-    setIsCreatingSchedule(false);
-    setSelectedFolder(null);
-    setChatMeetingId(null);
-    setChatScheduleId(null);
-  }, []);
-
   const persistProductTourState = useCallback(
     (state: ProductOnboardingTourState | null) => {
       const userId = userRef.current?.id;
@@ -483,14 +382,14 @@ export function App() {
 
         persistProductTourState(next);
         trackEvent(ONBOARDING_EVENTS.COMPLETED_STEP, {
-          flowId: "mvp-gap-onboarding-v1",
+          flowId: PRODUCT_ONBOARDING_TOUR_ID,
           stepId: step,
           completedSteps: next.completedSteps,
         });
 
         if (next.status === "done") {
           trackEvent(ONBOARDING_EVENTS.COMPLETED_FLOW, {
-            flowId: "mvp-gap-onboarding-v1",
+            flowId: PRODUCT_ONBOARDING_TOUR_ID,
             completedSteps: next.completedSteps,
           });
         }
@@ -572,7 +471,8 @@ export function App() {
         setSelectedScheduleId(scheduleId);
         setHighlightScheduleRunId(options?.runId ?? null);
         if (options?.activateSchedules !== false) {
-          setActiveView("schedules");
+          setActiveView("activity");
+          setActivityTab("scheduled");
         }
       });
     },
@@ -687,7 +587,9 @@ export function App() {
   } = useChat({
     meetingId: meetingIdForChat,
     scheduleId: chatScheduleId,
-    providerType: activeProviderType ?? null,
+    // Chat task tools write native Collabute tasks only. Linear writes go
+    // through Flow's Linear connector tools (prepare_linear_*), not here.
+    providerType: "COLLABUTE",
   });
   const resetSessionStateRef = useRef(resetSessionState);
   useEffect(() => {
@@ -719,7 +621,6 @@ export function App() {
       setActiveView("home");
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
-      setSelectedTaskId(null);
       setSelectedScheduleId(null);
       setHighlightScheduleRunId(null);
       setIsCreatingSchedule(false);
@@ -729,7 +630,6 @@ export function App() {
       setLastCompletedMeeting(null);
       setSharePayload(null);
       setGlobalSearchQuery("");
-      setHomeInputPrefill(null);
       setRecordingConflict(null);
       setRecordingConflictNotice(null);
       setRecordingError(null);
@@ -738,9 +638,7 @@ export function App() {
         setUser(null);
         setIsAuthenticated(false);
         setEntitlement(null);
-        setShowOnboardingChecklist(false);
         setProductOnboardingTourState(null);
-        setProductOnboardingTourStepIndex(0);
         setNeedsOnboarding(false);
         setNeedsPersonalOnboarding(false);
         setNeedsPermissions(false);
@@ -749,47 +647,25 @@ export function App() {
     [queryClient]
   );
 
-  const refreshAccounts = useCallback(async () => {
-    try {
-      const next = await window.collabute.auth.listAccounts();
-      setAccounts(next);
-    } catch (error) {
-      console.warn("[App] Failed to list saved accounts:", error);
-    }
-  }, []);
-
   const applyAuthenticatedUser = useCallback(
     async (authUser: AuthUser) => {
       setUser(authUser);
       setIsAuthenticated(true);
       setNeedsOnboarding(authUser?.needsOnboarding ?? false);
       setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
-      if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
-        markOnboardingChecklistEligible(authUser.id);
-      }
-      setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
       const persistedProductTourState = readProductOnboardingTourState(
         localStorage,
         authUser.id
       );
       setProductOnboardingTourState(persistedProductTourState);
-      setProductOnboardingTourStepIndex(
-        getFirstIncompleteProductTourStepIndex(persistedProductTourState)
-      );
       setAuthError(null);
 
       if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
         setNeedsPermissions(false);
         await checkSubscriptionRequired();
       }
-
-      await refreshAccounts();
     },
-    [
-      checkSubscriptionRequired,
-      markOnboardingChecklistEligible,
-      refreshAccounts,
-    ]
+    [checkSubscriptionRequired]
   );
 
   // Keep meeting cache in sync with recording/transcript events
@@ -808,13 +684,13 @@ export function App() {
     if (activeView === "meetings" && selectedMeetingId) {
       return `meeting_detail`;
     }
-    if (activeView === "tasks" && selectedTaskId) {
-      return `task_detail`;
-    }
-    if (activeView === "schedules") {
-      if (isCreatingSchedule) return `schedule_create`;
-      if (selectedScheduleId) return `schedule_detail`;
-      return `schedules`;
+    if (activeView === "activity") {
+      if (activityTab === "scheduled") {
+        if (isCreatingSchedule) return `schedule_create`;
+        if (selectedScheduleId) return `schedule_detail`;
+        return `schedules`;
+      }
+      return `activity_${activityTab}`;
     }
     if (activeView === "settings") {
       return `settings_${settingsTab}`;
@@ -903,7 +779,6 @@ export function App() {
           // instead of surfacing a fatal error.
           setIsAuthenticated(false);
           setUser(null);
-          setShowOnboardingChecklist(false);
           return;
         }
 
@@ -930,23 +805,11 @@ export function App() {
             setNeedsPersonalOnboarding(
               freshUser?.needsPersonalOnboarding ?? false
             );
-            if (
-              freshUser?.needsOnboarding ||
-              freshUser?.needsPersonalOnboarding
-            ) {
-              markOnboardingChecklistEligible(freshUser.id);
-            }
-            setShowOnboardingChecklist(
-              isOnboardingChecklistEligible(freshUser.id)
-            );
             const persistedProductTourState = readProductOnboardingTourState(
               localStorage,
               freshUser.id
             );
             setProductOnboardingTourState(persistedProductTourState);
-            setProductOnboardingTourStepIndex(
-              getFirstIncompleteProductTourStepIndex(persistedProductTourState)
-            );
 
             // Permissions are requested contextually (recording/onboarding checklist click),
             // not as an app-entry blocker.
@@ -982,49 +845,13 @@ export function App() {
                   queryFn: fetchIntegrationsStatus,
                   staleTime: 3 * 60 * 1000,
                 }),
+                // Linear's "connected" comes from this list.
+                queryClient.prefetchQuery({
+                  queryKey: mcpConnectorKeys.list(),
+                  queryFn: () => window.collabute.mcpConnectors.list(),
+                  staleTime: 60 * 1000,
+                }),
               ]);
-
-              const integrations = await fetchIntegrationsStatus();
-              // Seed dedicated Linear/Jira status caches so Tasks/sidebar
-              // don't race a cold status fetch against a stale disconnected value.
-              queryClient.setQueryData(
-                linearKeys.status(),
-                integrations.linear
-              );
-              queryClient.setQueryData(jiraKeys.status(), integrations.jira);
-
-              const providerType = integrations.linear.connected
-                ? ("LINEAR" as const)
-                : integrations.jira.connected
-                  ? ("JIRA" as const)
-                  : undefined;
-
-              if (providerType) {
-                await Promise.allSettled([
-                  queryClient.prefetchQuery({
-                    queryKey: externalTaskKeys.list({
-                      providerType,
-                      excludeCompleted: true,
-                      limit: 100,
-                    }),
-                    queryFn: () =>
-                      window.collabute.externalTasks.list({
-                        providerType,
-                        excludeCompleted: true,
-                        limit: 100,
-                      }),
-                    staleTime: 2 * 60 * 1000,
-                  }),
-                  queryClient.prefetchQuery({
-                    queryKey: externalTaskKeys.syncStatus(providerType),
-                    queryFn: () =>
-                      window.collabute.externalTasks.getSyncStatus(
-                        providerType
-                      ),
-                    staleTime: 30 * 1000,
-                  }),
-                ]);
-              }
             };
 
             const onboardingRequired =
@@ -1042,12 +869,10 @@ export function App() {
               organizationId: freshUser.organizationId ?? undefined,
               timestamp: Date.now(),
             });
-            void refreshAccounts();
           } else {
             // Session validated but no user data - clear auth state
             setIsAuthenticated(false);
             setUser(null);
-            setShowOnboardingChecklist(false);
           }
         } else {
           const [storedUser, storedTokens] = await Promise.all([
@@ -1065,24 +890,16 @@ export function App() {
             setNeedsPersonalOnboarding(
               storedUser?.needsPersonalOnboarding ?? false
             );
-            setShowOnboardingChecklist(
-              isOnboardingChecklistEligible(storedUser.id)
-            );
             const persistedProductTourState = readProductOnboardingTourState(
               localStorage,
               storedUser.id
             );
             setProductOnboardingTourState(persistedProductTourState);
-            setProductOnboardingTourStepIndex(
-              getFirstIncompleteProductTourStepIndex(persistedProductTourState)
-            );
             setNeedsPermissions(false);
-            void refreshAccounts();
           } else {
             // No stored session remains - clear auth state
             setIsAuthenticated(false);
             setUser(null);
-            setShowOnboardingChecklist(false);
           }
         }
       } catch (error) {
@@ -1102,22 +919,15 @@ export function App() {
           setNeedsPersonalOnboarding(
             storedUser?.needsPersonalOnboarding ?? false
           );
-          setShowOnboardingChecklist(
-            isOnboardingChecklistEligible(storedUser.id)
-          );
           const persistedProductTourState = readProductOnboardingTourState(
             localStorage,
             storedUser.id
           );
           setProductOnboardingTourState(persistedProductTourState);
-          setProductOnboardingTourStepIndex(
-            getFirstIncompleteProductTourStepIndex(persistedProductTourState)
-          );
           setNeedsPermissions(false);
         } else {
           setIsAuthenticated(false);
           setUser(null);
-          setShowOnboardingChecklist(false);
         }
       } finally {
         setLoading(false);
@@ -1358,48 +1168,6 @@ export function App() {
         queryClient.invalidateQueries({ queryKey: calendarKeys.all });
       });
 
-    const unsubSlackSuggestionReady =
-      window.collabute.slack.suggestions.onSuggestionReady((payload) => {
-        const now = Date.now();
-        const seenAt = slackSuggestionEventTimestampsRef.current.get(
-          payload.id
-        );
-        if (seenAt && now - seenAt < 3000) {
-          return;
-        }
-
-        slackSuggestionEventTimestampsRef.current.set(payload.id, now);
-        for (const [
-          suggestionId,
-          timestamp,
-        ] of slackSuggestionEventTimestampsRef.current) {
-          if (now - timestamp > 15000) {
-            slackSuggestionEventTimestampsRef.current.delete(suggestionId);
-          }
-        }
-
-        queryClient.invalidateQueries({
-          queryKey: slackKeys.suggestions.all(),
-        });
-        queryClient.invalidateQueries({
-          queryKey: slackKeys.suggestions.pendingCount(),
-        });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
-      });
-
-    const unsubTeamsSuggestionReady =
-      window.collabute.teams.suggestions.onSuggestionReady(() => {
-        queryClient.invalidateQueries({
-          queryKey: teamsKeys.suggestions.all(),
-        });
-        queryClient.invalidateQueries({
-          queryKey: teamsKeys.suggestions.pendingCount(),
-        });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.all });
-        queryClient.invalidateQueries({ queryKey: inboxKeys.unreadCount() });
-      });
-
     // Listen for notification clicks to navigate
     const unsubNotificationClick = window.collabute.notifications.onClicked(
       (data) => {
@@ -1527,10 +1295,6 @@ export function App() {
         setIsAuthenticated(true);
         setNeedsOnboarding(authUser?.needsOnboarding ?? false);
         setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
-        if (authUser?.needsOnboarding || authUser?.needsPersonalOnboarding) {
-          markOnboardingChecklistEligible(authUser.id);
-        }
-        setShowOnboardingChecklist(isOnboardingChecklistEligible(authUser.id));
       }
     );
 
@@ -1538,7 +1302,6 @@ export function App() {
       // Use ref to get current user ID (avoids stale closure and dependency issues)
       const userId = userRef.current?.id;
       void resetRendererSessionState();
-      setAccounts([]);
       // Track logout event
       trackEvent(AUTH_EVENTS.LOGGED_OUT, {
         userId,
@@ -1576,8 +1339,6 @@ export function App() {
       unsubTranscriptComplete();
       unsubShareReady();
       unsubCalendarWatchSyncCompleted();
-      unsubSlackSuggestionReady();
-      unsubTeamsSuggestionReady();
       unsubNotificationClick();
       unsubNotificationEvent();
       unsubTrayEvent();
@@ -1592,13 +1353,9 @@ export function App() {
   }, [
     checkSubscriptionRequired,
     hydrateRecordingState,
-    getFirstIncompleteProductTourStepIndex,
-    isOnboardingChecklistEligible,
-    markOnboardingChecklistEligible,
     queryClient,
     resetRendererSessionState,
     applyAuthenticatedUser,
-    refreshAccounts,
   ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
@@ -1646,54 +1403,9 @@ export function App() {
     activeView,
   });
 
-  useEffect(() => {
-    if (!shouldRunProductOnboardingTour) return;
-
-    const firstIncompleteIndex = getFirstIncompleteProductTourStepIndex(
-      productOnboardingTourState
-    );
-    setProductOnboardingTourStepIndex(firstIncompleteIndex);
-    navigateToProductTourStep(firstIncompleteIndex);
-  }, [
-    getFirstIncompleteProductTourStepIndex,
-    navigateToProductTourStep,
-    productOnboardingTourState,
-    shouldRunProductOnboardingTour,
-  ]);
-
-  useEffect(() => {
-    if (!shouldRunProductOnboardingTour) return;
-    if (
-      integrationsStatus?.linear?.connected ||
-      integrationsStatus?.slack?.connected
-    ) {
-      completeProductTourStep("connect_integration");
-    }
-  }, [
-    completeProductTourStep,
-    integrationsStatus?.linear?.connected,
-    integrationsStatus?.slack?.connected,
-    shouldRunProductOnboardingTour,
-  ]);
-
-  useEffect(() => {
-    if (!shouldRunProductOnboardingTour) return;
-    if (recording?.status === "recording" || lastCompletedMeeting) {
-      completeProductTourStep("capture_meeting");
-    }
-  }, [
-    completeProductTourStep,
-    lastCompletedMeeting,
-    recording?.status,
-    shouldRunProductOnboardingTour,
-  ]);
-
-  useEffect(() => {
-    if (!shouldRunProductOnboardingTour) return;
-    if (messages.some((message) => message.role === "user")) {
-      completeProductTourStep("ask_chat");
-    }
-  }, [completeProductTourStep, messages, shouldRunProductOnboardingTour]);
+  const completeFirstAsk = useCallback(() => {
+    completeProductTourStep("first_ask");
+  }, [completeProductTourStep]);
 
   useEffect(() => {
     const handleWindowFocus = () => {
@@ -1716,7 +1428,6 @@ export function App() {
         | "calendarAttendeeDetails"
         | "calendarCounterpartEmail"
         | "twoAttendeeSpeakerAttribution"
-        | "captureMode"
       >
     ) => {
       setRecordingError(null);
@@ -1736,24 +1447,11 @@ export function App() {
         return false;
       }
 
-      // Meeting bots do not use the device's microphone or screen recording
-      // permission. Resolve this before the local capture permission gate so an
-      // eligible calendar event can send a notetaker from its Capture action.
-      const botAutomation =
-        recordingOptions?.meetingUrl && recordingOptions.captureMode !== "BOT"
-          ? await window.collabute.meetingCapture.getAutomation()
-          : null;
-      const useMeetingBot =
-        recordingOptions?.captureMode === "BOT" ||
-        botAutomation?.enabled === true;
-
-      // Use cached permissions (updated every 2s by monitoring service) only
-      // for local system-audio capture.
+      // Use cached permissions (updated every 2s by monitoring service).
       const requiresScreenPermission = isMacPlatform();
       const missingRequired =
-        !useMeetingBot &&
-        (permissions?.microphone !== "granted" ||
-          (requiresScreenPermission && permissions?.screen !== "granted"));
+        permissions?.microphone !== "granted" ||
+        (requiresScreenPermission && permissions?.screen !== "granted");
 
       if (missingRequired) {
         setPermissionsContext("recording");
@@ -1768,14 +1466,11 @@ export function App() {
       const startTime = Date.now();
       const result = await window.collabute.recording.start({
         ...recordingOptions,
-        captureMode: useMeetingBot ? "BOT" : undefined,
         enableStreaming: true,
-        captureConfig: useMeetingBot
-          ? undefined
-          : {
-              captureSystemAudio: true,
-              captureMicrophone: true,
-            },
+        captureConfig: {
+          captureSystemAudio: true,
+          captureMicrophone: true,
+        },
       });
 
       if (result.success) {
@@ -1801,23 +1496,12 @@ export function App() {
         });
         return true;
       } else {
-        // Expected preconditions (e.g. no supported meeting link, or local
-        // capture disabled because auto-notetaker is on) are surfaced to the
-        // user as validation. They are not application faults, so we must not
-        // log them via console.error — console-error autocapture would turn
-        // them into misleading error-tracking exceptions.
-        const EXPECTED_PRECONDITION_CODES = [
-          "LOCAL_CAPTURE_DISABLED",
-          "BOT_MEETING_URL_REQUIRED",
-        ];
-        if (result.code && EXPECTED_PRECONDITION_CODES.includes(result.code)) {
-          setRecordingError(
-            result.error ||
-              t("Add a Google Meet or Zoom link to send the meeting notetaker.")
-          );
+        if (result.code && PERSONAL_GATE_CODES.has(result.code)) {
+          // A plan limit, not a fault: show the paywall for it.
+          showSubscriptionGate(result.code);
           trackRecordingAction("STOPPED_ERROR", {
-            errorType: "precondition_not_met",
-            errorMessage: result.error,
+            errorType: "plan_gate",
+            errorMessage: result.code,
           });
           return false;
         }
@@ -1956,6 +1640,23 @@ export function App() {
     };
   }, [startRecordingIntent, stopRecordingIntent]);
 
+  // A connector sign-in that failed while no connector screen was open (cold
+  // start, or the user left Settings): open Settings › Connectors so the error
+  // is shown there instead of being lost.
+  useEffect(
+    () =>
+      window.collabute.mcpConnectors.onCallback((result) => {
+        if (result.success || hasMcpConnectorCallbackView()) return;
+        void isRepeatOfConnectedClaim(result).then((repeat) => {
+          if (repeat || hasMcpConnectorCallbackView()) return;
+          holdMcpConnectorFailure(result);
+          setSettingsTab("integrations");
+          setActiveView("settings");
+        });
+      }),
+    []
+  );
+
   useEffect(() => {
     const unsubNavigate = window.collabute.tray.onNavigate(
       (event: TrayNavigationEvent) => {
@@ -2007,31 +1708,8 @@ export function App() {
   }, [selectedMeetingId]);
 
   useEffect(() => {
-    if (!selectedTaskId) {
-      previousTaskSelectionRef.current = null;
-      return;
-    }
-
-    if (previousTaskSelectionRef.current === selectedTaskId) {
-      return;
-    }
-
-    previousTaskSelectionRef.current = selectedTaskId;
-    recordAnalyticsHeuristicSignal({
-      type: "action",
-      kind: "ticket",
-      feature: "ticket",
-      timestamp: Date.now(),
-    });
-  }, [selectedTaskId]);
-
-  useEffect(() => {
     const nextContextTarget =
-      selectedTaskId || activeView === "tasks"
-        ? "task"
-        : selectedMeetingId || activeView === "meetings"
-          ? "meeting"
-          : null;
+      selectedMeetingId || activeView === "meetings" ? "meeting" : null;
 
     if (currentContextTargetRef.current === nextContextTarget) {
       return;
@@ -2048,7 +1726,7 @@ export function App() {
       contextTarget: nextContextTarget,
       timestamp: Date.now(),
     });
-  }, [activeView, selectedMeetingId, selectedTaskId]);
+  }, [activeView, selectedMeetingId]);
 
   const handleContinueCurrentRecording = useCallback(() => {
     if (recordingConflict?.meetingId) {
@@ -2087,7 +1765,6 @@ export function App() {
     setSelectedFolder(null);
     setSelectedMeetingId(null);
     setUpcomingMeetingContext(null);
-    setSelectedTaskId(null);
     setSelectedScheduleId(null);
     setChatMeetingId(null);
     setChatScheduleId(null);
@@ -2095,20 +1772,6 @@ export function App() {
     invalidateHomeChatSessions();
     setPendingHomeChatSend(null);
   }, [clearMessages, finalizeHomeChatSession, invalidateHomeChatSessions]);
-
-  const handleSwitchAccount = useCallback(async (userId: string) => {
-    const result = await window.collabute.auth.switchAccount(userId);
-    if (!result.success && result.error === "recording_active") {
-      setRecordingError(t("Finish recording before switching accounts."));
-    }
-  }, []);
-
-  const handleAddAccount = useCallback(async () => {
-    const result = await window.collabute.auth.addAccount();
-    if (!result.success && result.error === "recording_active") {
-      setRecordingError(t("Finish recording before adding another account."));
-    }
-  }, []);
 
   const handleSignOutAccount = useCallback(async () => {
     await window.collabute.auth.logout();
@@ -2132,11 +1795,9 @@ export function App() {
       setSelectedFolder(null);
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
-      setSelectedTaskId(null);
       setSelectedScheduleId(null);
       setChatMeetingId(context?.meetingId ?? null);
       setChatScheduleId(context?.scheduleId ?? null);
-      setHomeInputPrefill(null);
       invalidateHomeChatSessions();
       setPendingHomeChatSend({ message, attachments, options });
     },
@@ -2150,7 +1811,6 @@ export function App() {
       setSelectedFolder(null);
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
-      setSelectedTaskId(null);
       setSelectedScheduleId(null);
       setChatMeetingId(null);
       setChatScheduleId(null);
@@ -2184,7 +1844,6 @@ export function App() {
         await finalizeHomeChatSession();
       }
       setSelectedFolder(null);
-      setSelectedTaskId(null);
       setSelectedScheduleId(null);
       setPendingMeetingChatOpen(true);
       selectMeeting(meetingId, { activateMeetings: true, urgent: true });
@@ -2224,13 +1883,9 @@ export function App() {
       setSelectedFolder(null);
       setSelectedMeetingId(null);
       setUpcomingMeetingContext(null);
-      setSelectedTaskId(null);
       setSelectedScheduleId(null);
       setHighlightScheduleRunId(null);
       setIsCreatingSchedule(false);
-      if (view !== "home") {
-        setHomeInputPrefill(null);
-      }
       trackEvent(DASHBOARD_EVENTS.VIEWED, {
         view,
         contextType: "dashboard",
@@ -2278,11 +1933,6 @@ export function App() {
     try {
       const freshUser = await window.collabute.auth.getUser();
       setUser(freshUser);
-      if (freshUser) {
-        setShowOnboardingChecklist(isOnboardingChecklistEligible(freshUser.id));
-      } else {
-        setShowOnboardingChecklist(false);
-      }
 
       void window.collabute.auth.validateSession().catch((error) => {
         console.error(
@@ -2294,7 +1944,7 @@ export function App() {
     } catch (error) {
       console.error("[App] Failed to refresh post-onboarding state:", error);
     }
-  }, [checkSubscriptionRequired, isOnboardingChecklistEligible]);
+  }, [checkSubscriptionRequired]);
 
   const handleCompleteOnboarding = useCallback(
     (
@@ -2327,20 +1977,12 @@ export function App() {
           setUser(nextUser);
         }
 
-        if (onboardingUserId) {
-          markOnboardingChecklistEligible(onboardingUserId);
-        }
         if (nextProductTourState?.status === "active") {
           setProductOnboardingTourState(nextProductTourState);
-          setProductOnboardingTourStepIndex(0);
         }
-        setShowOnboardingChecklist(true);
-        setNeedsPermissions(true);
-        setPermissionsContext("initial");
         setActiveView("home");
         setSelectedMeetingId(null);
         setUpcomingMeetingContext(null);
-        setSelectedTaskId(null);
         setSelectedScheduleId(null);
         setSelectedFolder(null);
         setChatMeetingId(null);
@@ -2349,42 +1991,8 @@ export function App() {
 
       void refreshPostOnboardingState();
     },
-    [markOnboardingChecklistEligible, refreshPostOnboardingState]
+    [refreshPostOnboardingState]
   );
-
-  const handleOpenPermissionsSetup = useCallback(() => {
-    setPermissionsContext("initial");
-    setNeedsPermissions(true);
-  }, []);
-
-  const handleStartFirstTaskOnboarding = useCallback(() => {
-    setActiveView("home");
-    setSelectedFolder(null);
-    setSelectedMeetingId(null);
-    setUpcomingMeetingContext(null);
-    setSelectedTaskId(null);
-    setSelectedScheduleId(null);
-    setChatMeetingId(null);
-    setChatScheduleId(null);
-    setHomeInputPrefill(
-      t(
-        "Create my first task in Linear from my most recent meeting and assign it to me."
-      )
-    );
-    setHomeInputPrefillNonce((current) => current + 1);
-  }, []);
-
-  const handleHomeInputPrefillApplied = useCallback(() => {
-    setHomeInputPrefill(null);
-  }, []);
-
-  const handleOnboardingChecklistComplete = useCallback(() => {
-    const currentUserId = userRef.current?.id;
-    if (currentUserId) {
-      markOnboardingChecklistComplete(currentUserId);
-    }
-    setShowOnboardingChecklist(false);
-  }, [markOnboardingChecklistComplete]);
 
   const handleSelectFolder = useCallback((folder: Folder) => {
     setSelectedFolder(folder);
@@ -2410,46 +2018,8 @@ export function App() {
     [selectMeeting]
   );
 
-  const handleOpenTaskSuggestionSource = useCallback(
-    (suggestion: TaskSuggestion) => {
-      if (!suggestion.sourceMeetingId) return;
-
-      selectMeeting(suggestion.sourceMeetingId, {
-        activateMeetings: true,
-        transcriptFocus: buildTranscriptFocusFromSuggestion({
-          suggestionId: suggestion.id,
-          sourceSegmentId: suggestion.sourceSegmentId,
-          sourceStartTime: suggestion.sourceStartTime,
-          sourceEndTime: suggestion.sourceEndTime,
-          sourceContext: suggestion.sourceContext,
-        }),
-      });
-    },
-    [selectMeeting]
-  );
-
   const handleTranscriptFocusConsumed = useCallback(() => {
     setPendingTranscriptFocus(null);
-  }, []);
-
-  const handleViewTask = useCallback((taskId: string) => {
-    setTasksProjectFilterId(null);
-    setSelectedTaskId(taskId);
-    setSelectedMeetingId(null);
-    setSelectedScheduleId(null);
-    setUpcomingMeetingContext(null);
-    setSelectedFolder(null);
-    setActiveView("tasks");
-  }, []);
-
-  const handleViewProjectTasks = useCallback((projectId: string) => {
-    setTasksProjectFilterId(projectId);
-    setSelectedTaskId(null);
-    setSelectedMeetingId(null);
-    setSelectedScheduleId(null);
-    setUpcomingMeetingContext(null);
-    setSelectedFolder(null);
-    setActiveView("tasks");
   }, []);
 
   const handleViewUpcomingMeeting = useCallback(
@@ -2463,9 +2033,7 @@ export function App() {
   );
 
   const handleGlobalBack = useCallback(() => {
-    if (selectedTaskId) {
-      setSelectedTaskId(null);
-    } else if (isCreatingSchedule) {
+    if (isCreatingSchedule) {
       setIsCreatingSchedule(false);
     } else if (selectedScheduleId) {
       setSelectedScheduleId(null);
@@ -2479,7 +2047,6 @@ export function App() {
       setActiveView("home");
     }
   }, [
-    selectedTaskId,
     isCreatingSchedule,
     selectedScheduleId,
     selectedMeetingId,
@@ -2490,27 +2057,23 @@ export function App() {
   const handleHeaderBack = useCallback(() => {
     trackMouseInteraction("CLICKED", {
       feature:
-        selectedTaskId !== null
-          ? "ticket"
-          : selectedScheduleId !== null || isCreatingSchedule
-            ? "schedule"
-            : selectedMeetingId !== null
-              ? "meeting"
-              : undefined,
+        selectedScheduleId !== null || isCreatingSchedule
+          ? "schedule"
+          : selectedMeetingId !== null
+            ? "meeting"
+            : undefined,
       target: "header-back-button",
     });
     handleGlobalBack();
   }, [
     handleGlobalBack,
     selectedMeetingId,
-    selectedTaskId,
     selectedScheduleId,
     isCreatingSchedule,
   ]);
 
   // Determine if we can go back
   const canGoBack =
-    selectedTaskId !== null ||
     selectedScheduleId !== null ||
     isCreatingSchedule ||
     selectedMeetingId !== null ||
@@ -2520,19 +2083,6 @@ export function App() {
   // Page header: title + icon in topbar (computed from view state)
   const pageHeader = useMemo(() => {
     const iconSize = 16;
-    if (selectedTaskId) {
-      return {
-        title: t("Task"),
-        icon: (
-          <HugeiconsIcon
-            icon={TaskDaily02Icon}
-            size={iconSize}
-            weight="regular"
-          />
-        ),
-        onBack: handleHeaderBack,
-      };
-    }
     if (isCreatingSchedule) {
       return {
         title: t("New routine"),
@@ -2584,17 +2134,25 @@ export function App() {
     switch (activeView) {
       case "home":
         return {
-          title: t("Home"),
+          title: t("Flow"),
           icon: (
-            <HugeiconsIcon icon={Home01Icon} size={iconSize} weight="regular" />
+            <HugeiconsIcon
+              icon={AiVoiceIcon}
+              size={iconSize}
+              weight="regular"
+            />
           ),
           onBack: undefined,
         };
-      case "documents":
+      case "activity":
         return {
-          title: t("Documents"),
+          title: t("Activity"),
           icon: (
-            <HugeiconsIcon icon={File01Icon} size={iconSize} weight="regular" />
+            <HugeiconsIcon
+              icon={Activity01Icon}
+              size={iconSize}
+              weight="regular"
+            />
           ),
           onBack: undefined,
         };
@@ -2610,35 +2168,11 @@ export function App() {
           ),
           onBack: undefined,
         };
-      case "tasks":
+      case "dictation":
         return {
-          title: t("Tasks"),
+          title: t("Dictation"),
           icon: (
-            <HugeiconsIcon
-              icon={TaskDaily02Icon}
-              size={iconSize}
-              weight="regular"
-            />
-          ),
-          onBack: undefined,
-        };
-      case "schedules":
-        return {
-          title: t("Routines"),
-          icon: (
-            <HugeiconsIcon
-              icon={RotateClockwiseIcon}
-              size={iconSize}
-              weight="regular"
-            />
-          ),
-          onBack: undefined,
-        };
-      case "inbox":
-        return {
-          title: t("Inbox"),
-          icon: (
-            <HugeiconsIcon icon={InboxIcon} size={iconSize} weight="regular" />
+            <HugeiconsIcon icon={Mic02Icon} size={iconSize} weight="regular" />
           ),
           onBack: undefined,
         };
@@ -2649,19 +2183,10 @@ export function App() {
           icon: undefined,
           onBack: handleHeaderBack,
         };
-      default:
-        return {
-          title: t("Home"),
-          icon: (
-            <HugeiconsIcon icon={Home01Icon} size={iconSize} weight="regular" />
-          ),
-          onBack: undefined,
-        };
     }
   }, [
     activeView,
     selectedFolder,
-    selectedTaskId,
     selectedScheduleId,
     isCreatingSchedule,
     selectedMeetingId,
@@ -2689,12 +2214,7 @@ export function App() {
       if (e.button === 3 && canGoBack && !hasOpenShortcutOverlay()) {
         e.preventDefault();
         trackMouseInteraction("CLICKED", {
-          feature:
-            selectedTaskId !== null
-              ? "ticket"
-              : selectedMeetingId !== null
-                ? "meeting"
-                : undefined,
+          feature: selectedMeetingId !== null ? "meeting" : undefined,
           target: "mouse-back-button",
         });
         handleGlobalBack();
@@ -2706,7 +2226,7 @@ export function App() {
     return () => {
       window.removeEventListener("mouseup", handleMouseBack);
     };
-  }, [canGoBack, handleGlobalBack, selectedMeetingId, selectedTaskId]);
+  }, [canGoBack, handleGlobalBack, selectedMeetingId]);
 
   // Loading fallback component for Suspense
   const LoadingFallback = ({
@@ -2783,10 +2303,6 @@ export function App() {
     setActiveView("settings");
   }, []);
 
-  const handleInviteClick = useCallback(() => {
-    setIsInviteModalOpen(true);
-  }, []);
-
   const handleCreateFolderClick = useCallback(() => {
     setIsCreateFolderOpen(true);
   }, []);
@@ -2816,6 +2332,92 @@ export function App() {
   const handleSidebarSearchChange = useCallback((query: string) => {
     setGlobalSearchQuery(query);
   }, []);
+
+  const handleOpenActivity = useCallback(() => {
+    void handleViewChange("activity");
+  }, [handleViewChange]);
+
+  const handleActivityTabChange = useCallback((tab: ActivityTab) => {
+    setActivityTab(tab);
+    setSelectedScheduleId(null);
+    setHighlightScheduleRunId(null);
+    setIsCreatingSchedule(false);
+  }, []);
+
+  // An agent's inbox message opens its link only when it is an app path we
+  // know, a collabute:// link main accepts, or an https:// page. With no link,
+  // or one we refuse, it opens Activity › Inbox.
+  const handleOpenAgentMessageAction = useCallback(
+    (actionUrl: string | null | undefined) => {
+      const openInbox = () => {
+        void handleViewChange("activity").then(() =>
+          handleActivityTabChange("inbox")
+        );
+      };
+      const action = resolveAgentMessageAction(actionUrl);
+      if (!action) {
+        openInbox();
+        return;
+      }
+      if (action.kind === "external") {
+        void window.collabute.shell.openExternal(action.url);
+        return;
+      }
+      if (action.kind === "deep-link") {
+        void window.collabute.inbox
+          .openDeepLink(action.url)
+          .then((result) => {
+            if (!result?.success) openInbox();
+          })
+          .catch(openInbox);
+        return;
+      }
+      const route = resolveAgentMessageRoute(action.path);
+      if (!route) {
+        openInbox();
+        return;
+      }
+      switch (route.kind) {
+        case "view":
+          void handleViewChange(route.view);
+          return;
+        case "activity":
+          void handleViewChange("activity").then(() =>
+            handleActivityTabChange(route.tab)
+          );
+          return;
+        case "chat":
+          void handleOpenHomeChatSession(route.sessionId);
+          return;
+        case "meeting":
+          selectMeeting(route.meetingId, { activateMeetings: true });
+          return;
+        case "schedule":
+          selectSchedule(route.scheduleId, { activateSchedules: true });
+          return;
+      }
+    },
+    [
+      handleActivityTabChange,
+      handleOpenHomeChatSession,
+      handleViewChange,
+      selectMeeting,
+      selectSchedule,
+    ]
+  );
+
+  // Clicking an agent message's macOS notification lands here for app paths,
+  // and with no path when its link is missing or was refused.
+  useEffect(() => {
+    return window.collabute.notifications.onClicked((data) => {
+      if (
+        data.type === "inbox-notification" &&
+        data.inboxType === "AGENT_MESSAGE"
+      ) {
+        handleOpenAgentMessageAction(data.actionUrl);
+      }
+    });
+  }, [handleOpenAgentMessageAction]);
 
   const handleViewAllMeetings = useCallback(() => {
     setActiveView("meetings");
@@ -2929,11 +2531,6 @@ export function App() {
     );
   }
 
-  // Choose components based on feature flag
-  const SidebarComponent = USE_MINIMAL_UI ? SidebarMinimal : Sidebar;
-  const HomeComponent = USE_MINIMAL_UI ? HomeViewMinimal : HomeView;
-  const MeetingsComponent = USE_MINIMAL_UI ? MeetingsViewMinimal : MeetingsView;
-
   return (
     <div className="flex flex-col h-screen min-h-0 bg-sidebar text-foreground">
       <ConnectionStatusBanner isOnline={isConnected} />
@@ -2946,14 +2543,6 @@ export function App() {
         userId={user?.id}
         enabled={!shouldRunProductOnboardingTour}
       />
-      <ExternalTaskSyncManager
-        enabled={integrationsStatus?.linear?.connected ?? false}
-        providerType="LINEAR"
-      />
-      <ExternalTaskSyncManager
-        enabled={integrationsStatus?.jira?.connected ?? false}
-        providerType="JIRA"
-      />
       <div
         className={cn(
           "flex flex-col min-h-0 flex-1",
@@ -2963,18 +2552,14 @@ export function App() {
       >
         {/* Main content area with sidebar */}
         <div className="flex flex-1 overflow-hidden">
-          <SidebarComponent
+          <SidebarMinimal
             isCompact={compactSidebar}
             user={user}
-            accounts={accounts}
-            onSwitchAccount={handleSwitchAccount}
-            onAddAccount={handleAddAccount}
             onLogout={handleSignOutAccount}
             activeView={activeView}
             activeSettingsTab={settingsTab}
             onViewChange={handleViewChange}
             onSettingsClick={handleSidebarSettingsClick}
-            onInviteClick={handleInviteClick}
             activeHomeSessionId={activeHomeSessionId}
             onNewChat={handleNewChat}
             onOpenHomeChatSession={handleOpenHomeChatSession}
@@ -2999,11 +2584,6 @@ export function App() {
             onPauseRecording={pauseRecordingIntent}
             onResumeRecording={resumeRecordingIntent}
             onOpenCurrentMeeting={handleOpenCurrentMeetingClick}
-            permissions={permissions}
-            onOpenPermissionsSetup={handleOpenPermissionsSetup}
-            onCreateFirstTaskWithAI={handleStartFirstTaskOnboarding}
-            showOnboardingChecklist={showOnboardingChecklist}
-            onOnboardingChecklistComplete={handleOnboardingChecklistComplete}
           />
 
           <div className="flex min-w-0 flex-1 min-h-0 flex-col overflow-hidden">
@@ -3095,7 +2675,6 @@ export function App() {
                           ? sharePayload
                           : null
                       }
-                      onViewTask={handleViewTask}
                     />
                   </Suspense>
                 ) : (
@@ -3107,17 +2686,8 @@ export function App() {
               ) : (
                 <>
                   <DocumentCitationPreview />
-                  {activeView === "documents" && user && (
-                    <DocumentsView
-                      userId={user.id}
-                      onAsk={async (documents) => {
-                        await handleNewChat();
-                        selectDocuments(documents);
-                      }}
-                    />
-                  )}
                   {activeView === "home" && (
-                    <HomeComponent
+                    <HomeViewMinimal
                       user={user}
                       recording={recording}
                       messages={messages}
@@ -3129,28 +2699,19 @@ export function App() {
                       onSubmitSelection={submitSelection}
                       onStartRecording={startRecordingIntent}
                       onStopRecording={stopRecordingIntent}
-                      lastCompletedMeeting={lastCompletedMeeting}
                       onViewMeeting={handleViewMeeting}
                       onViewSchedule={(scheduleId) =>
                         selectSchedule(scheduleId, {
                           activateSchedules: true,
                         })
                       }
-                      onViewTask={handleViewTask}
-                      onViewProjectTasks={handleViewProjectTasks}
                       onViewUpcomingMeeting={handleViewUpcomingMeeting}
                       onOpenSettings={() => setActiveView("settings")}
                       onConnectIntegration={() => {
                         setSettingsTab("integrations");
                         setActiveView("settings");
                       }}
-                      onOpenMcpSettings={() => {
-                        setSettingsTab("mcp");
-                        setActiveView("settings");
-                      }}
-                      prefillMessage={homeInputPrefill ?? undefined}
-                      prefillNonce={homeInputPrefillNonce}
-                      onPrefillApplied={handleHomeInputPrefillApplied}
+                      onOpenActivity={handleOpenActivity}
                       draftKey={activeHomeSessionId ?? "new"}
                     />
                   )}
@@ -3202,7 +2763,6 @@ export function App() {
                               ? sharePayload
                               : null
                           }
-                          onViewTask={handleViewTask}
                         />
                       </Suspense>
                     ) : (
@@ -3213,159 +2773,130 @@ export function App() {
                           />
                         }
                       >
-                        <MeetingsComponent
+                        <MeetingsViewMinimal
                           onSelectMeeting={handleSelectMeeting}
                           searchQuery={deferredSearchQuery}
                         />
                       </Suspense>
                     ))}
-                  {activeView === "tasks" && (
+                  {activeView === "activity" && (
                     <Suspense
                       fallback={
-                        <LoadingFallback message={t("Loading your tasks…")} />
+                        <LoadingFallback message={t("Loading activity…")} />
                       }
                     >
-                      {selectedTaskId ? (
-                        <TaskDetail
-                          taskId={selectedTaskId}
-                          onOpenSettings={() => {
-                            setSettingsTab("integrations");
-                            setActiveView("settings");
-                          }}
-                          onBackToTasks={() => setSelectedTaskId(null)}
-                          onViewProjectTasks={handleViewProjectTasks}
-                          onRedirectToHomeChat={handleRedirectToHomeChat}
-                          recording={recording}
-                          onStartRecording={startRecordingIntent}
-                          onStopRecording={stopRecordingIntent}
-                        />
-                      ) : (
-                        <TasksView
-                          onSettingsClick={(tab) => {
-                            if (tab) setSettingsTab(tab);
-                            setActiveView("settings");
-                          }}
-                          onSelectTask={(taskId) => setSelectedTaskId(taskId)}
-                          onOpenMeetingSource={handleOpenTaskSuggestionSource}
-                          projectFilterId={tasksProjectFilterId}
-                          onClearProjectFilter={() =>
-                            setTasksProjectFilterId(null)
-                          }
-                          onRedirectToHomeChat={handleRedirectToHomeChat}
-                          recording={recording}
-                          onStartRecording={startRecordingIntent}
-                          onStopRecording={stopRecordingIntent}
-                        />
-                      )}
-                    </Suspense>
-                  )}
-                  {activeView === "schedules" && (
-                    <Suspense
-                      fallback={
-                        <LoadingFallback
-                          message={t("Loading your routines…")}
-                        />
-                      }
-                    >
-                      {isCreatingSchedule ? (
-                        <ScheduleCreateView
-                          onCreated={(scheduleId) => {
-                            setIsCreatingSchedule(false);
-                            selectSchedule(scheduleId, {
-                              activateSchedules: true,
-                            });
-                          }}
-                          onCancel={() => setIsCreatingSchedule(false)}
-                        />
-                      ) : selectedScheduleId ? (
-                        <ScheduleDetail
-                          scheduleId={selectedScheduleId}
-                          highlightRunId={highlightScheduleRunId}
-                          onBack={() => {
-                            setSelectedScheduleId(null);
-                            setHighlightScheduleRunId(null);
-                          }}
-                          onDeleted={() => {
-                            setSelectedScheduleId(null);
-                            setHighlightScheduleRunId(null);
-                          }}
-                          onOpenMeeting={(meetingId) =>
-                            selectMeeting(meetingId, {
-                              activateMeetings: true,
-                            })
-                          }
-                          onOpenInbox={() => setActiveView("inbox")}
-                          onRedirectToHomeChat={handleRedirectToHomeChat}
-                          recording={recording}
-                          onStartRecording={startRecordingIntent}
-                          onStopRecording={stopRecordingIntent}
-                        />
-                      ) : (
-                        <SchedulesView
-                          onSelectSchedule={(scheduleId) =>
-                            selectSchedule(scheduleId)
-                          }
-                          onCreateSchedule={() => {
-                            setSelectedScheduleId(null);
-                            setHighlightScheduleRunId(null);
-                            setIsCreatingSchedule(true);
-                          }}
-                          onAskInChat={(prompt) => {
-                            void handleRedirectToHomeChat(prompt);
-                          }}
-                          onRedirectToHomeChat={handleRedirectToHomeChat}
-                          recording={recording}
-                          onStartRecording={startRecordingIntent}
-                          onStopRecording={stopRecordingIntent}
-                          searchQuery={deferredSearchQuery}
-                        />
-                      )}
-                    </Suspense>
-                  )}
-                  {activeView === "inbox" && (
-                    <Suspense
-                      fallback={
-                        <LoadingFallback message={t("Loading inbox…")} />
-                      }
-                    >
-                      <InboxView
-                        onNotificationAction={(notification) => {
-                          const jobChat = resolveJobChatSession(notification);
-                          if (jobChat) {
-                            void handleOpenHomeChatSession(jobChat);
-                            return;
-                          }
-                          const scheduleLink =
-                            resolveScheduleDeepLink(notification);
-                          if (scheduleLink) {
-                            selectSchedule(scheduleLink.scheduleId, {
-                              runId: scheduleLink.runId,
-                              activateSchedules: true,
-                            });
-                            return;
-                          }
+                      <ActivityView
+                        tab={activityTab}
+                        onTabChange={handleActivityTabChange}
+                        inbox={
+                          <InboxView
+                            onNotificationAction={(notification) => {
+                              if (notification.type === "AGENT_MESSAGE") {
+                                handleOpenAgentMessageAction(
+                                  notification.actionUrl
+                                );
+                                return;
+                              }
+                              const jobChat =
+                                resolveJobChatSession(notification);
+                              if (jobChat) {
+                                void handleOpenHomeChatSession(jobChat);
+                                return;
+                              }
+                              const scheduleLink =
+                                resolveScheduleDeepLink(notification);
+                              if (scheduleLink) {
+                                selectSchedule(scheduleLink.scheduleId, {
+                                  runId: scheduleLink.runId,
+                                  activateSchedules: true,
+                                });
+                                return;
+                              }
 
-                          if (
-                            notification.sourceType === "MEETING" &&
-                            notification.sourceId
-                          ) {
-                            selectMeeting(notification.sourceId, {
-                              activateMeetings: true,
-                            });
-                          }
-                        }}
+                              if (
+                                notification.sourceType === "MEETING" &&
+                                notification.sourceId
+                              ) {
+                                selectMeeting(notification.sourceId, {
+                                  activateMeetings: true,
+                                });
+                              }
+                            }}
+                          />
+                        }
+                        scheduled={
+                          <>
+                            {isCreatingSchedule ? (
+                              <ScheduleCreateView
+                                onCreated={(scheduleId) => {
+                                  setIsCreatingSchedule(false);
+                                  selectSchedule(scheduleId, {
+                                    activateSchedules: true,
+                                  });
+                                }}
+                                onCancel={() => setIsCreatingSchedule(false)}
+                              />
+                            ) : selectedScheduleId ? (
+                              <ScheduleDetail
+                                scheduleId={selectedScheduleId}
+                                highlightRunId={highlightScheduleRunId}
+                                onBack={() => {
+                                  setSelectedScheduleId(null);
+                                  setHighlightScheduleRunId(null);
+                                }}
+                                onDeleted={() => {
+                                  setSelectedScheduleId(null);
+                                  setHighlightScheduleRunId(null);
+                                }}
+                                onOpenMeeting={(meetingId) =>
+                                  selectMeeting(meetingId, {
+                                    activateMeetings: true,
+                                  })
+                                }
+                                onOpenInbox={() =>
+                                  handleActivityTabChange("inbox")
+                                }
+                                onRedirectToHomeChat={handleRedirectToHomeChat}
+                                recording={recording}
+                                onStartRecording={startRecordingIntent}
+                                onStopRecording={stopRecordingIntent}
+                              />
+                            ) : (
+                              <SchedulesView
+                                onSelectSchedule={(scheduleId) =>
+                                  selectSchedule(scheduleId)
+                                }
+                                onCreateSchedule={() => {
+                                  setSelectedScheduleId(null);
+                                  setHighlightScheduleRunId(null);
+                                  setIsCreatingSchedule(true);
+                                }}
+                                onAskInChat={(prompt) => {
+                                  void handleRedirectToHomeChat(prompt);
+                                }}
+                                onRedirectToHomeChat={handleRedirectToHomeChat}
+                                recording={recording}
+                                onStartRecording={startRecordingIntent}
+                                onStopRecording={stopRecordingIntent}
+                                searchQuery={deferredSearchQuery}
+                              />
+                            )}
+                          </>
+                        }
                       />
                     </Suspense>
                   )}
-                  {/* TODO: Re-enable after fixing backend issues
-                {activeView === "insights" && (
-                  <Suspense
-                    fallback={<LoadingFallback message={t("Loading insights…")} />}
-                  >
-                    <InsightsContainerView />
-                  </Suspense>
-                )}
-                */}
+                  {activeView === "dictation" && (
+                    <Suspense
+                      fallback={
+                        <LoadingFallback message={t("Opening dictation…")} />
+                      }
+                    >
+                      <DictationView
+                        onOpenSettings={handleSidebarSettingsClick}
+                      />
+                    </Suspense>
+                  )}
                 </>
               )}
             </main>
@@ -3389,14 +2920,6 @@ export function App() {
         onOpenChange={setIsDeleteFolderOpen}
         onDeleted={handleFolderDeleted}
       />
-      {isInviteModalOpen && (
-        <Suspense fallback={null}>
-          <InviteModal
-            isOpen={isInviteModalOpen}
-            onClose={() => setIsInviteModalOpen(false)}
-          />
-        </Suspense>
-      )}
       <RecordingConflictDialog
         open={recordingConflict !== null}
         meetingName={recordingConflict?.meetingName}
@@ -3411,13 +2934,11 @@ export function App() {
           }
         }}
       />
-      <ProductOnboardingTour
+      <FirstAskCard
         run={shouldRunProductOnboardingTour}
-        stepIndex={productOnboardingTourStepIndex}
-        completedSteps={productOnboardingTourState?.completedSteps ?? []}
-        onStepIndexChange={setProductOnboardingTourStepIndex}
-        onNavigateToStep={navigateToProductTourStep}
-        onDismiss={dismissProductTour}
+        role={user?.jobTitle}
+        onAsked={completeFirstAsk}
+        onSkip={() => dismissProductTour("skipped")}
       />
       <OfflineOverlay
         isVisible={!isMachineOnline}

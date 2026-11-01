@@ -60,7 +60,7 @@ describe("getMissingOverviewRefetchInterval", () => {
 });
 
 describe("getMissingTranscriptRefetchInterval", () => {
-  it("polls while a bot meeting is processing and the transcript is absent", () => {
+  it("polls while a meeting is processing and the transcript is absent", () => {
     expect(
       getMissingTranscriptRefetchInterval(null, {
         status: "PROCESSING",

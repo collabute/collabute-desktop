@@ -8,7 +8,6 @@ export default defineTranslations({
     fa: "در حال بارگذاری جزئیات کار…",
     ar: "جارٍ تحميل تفاصيل المهمة…",
   },
-  "Action items": { fa: "اقدام‌ها", ar: "الإجراءات" },
   "{count}+": { fa: "+{count}", ar: "+{count}" },
   Project: { fa: "پروژه", ar: "المشروع" },
   "Project: {name}": { fa: "پروژه: {name}", ar: "المشروع: {name}" },
@@ -55,15 +54,6 @@ export default defineTranslations({
     fa: "دسترسی Jira منقضی شده است. Jira را در یکپارچه‌سازی‌ها دوباره وصل کنید.",
     ar: "انتهت صلاحية الوصول إلى Jira. أعد ربط Jira من التكاملات.",
   },
-  "Linear is not connected. Reconnect Linear in Settings > Connectors.": {
-    fa: "Linear وصل نیست. آن را در تنظیمات > اتصال‌ها دوباره وصل کنید.",
-    ar: "Linear غير مرتبط. أعد ربطه من الإعدادات > الموصلات.",
-  },
-  "No default Linear team is selected. Choose a default team in Settings > Connectors, then try again.":
-    {
-      fa: "هیچ تیم پیش‌فرض Linear انتخاب نشده است. در تنظیمات > اتصال‌ها یک تیم پیش‌فرض انتخاب کنید و دوباره امتحان کنید.",
-      ar: "لم يتم اختيار فريق Linear افتراضي. اختر فريقًا افتراضيًا من الإعدادات > الموصلات، ثم حاول مرة أخرى.",
-    },
 
   // Tasks page
   "Tasks.": { fa: "کارها.", ar: "المهام." },
@@ -77,7 +67,6 @@ export default defineTranslations({
       fa: "سازمان شما برای کارها {provider} را ترجیح می‌دهد. آن را در تنظیمات وصل کنید تا اقدام‌های تأییدشده به‌جای Collabute به آنجا بروند.",
       ar: "تفضّل مؤسستك {provider} للمهام. اربطه من الإعدادات لإرسال الإجراءات المعتمدة إليه بدلًا من Collabute.",
     },
-  "Syncing…": { fa: "در حال همگام‌سازی…", ar: "جارٍ المزامنة…" },
   Sync: { fa: "همگام‌سازی", ar: "مزامنة" },
   "Open connectors": { fa: "باز کردن اتصال‌ها", ar: "فتح الموصلات" },
   "Loading your tasks…": {
@@ -146,23 +135,6 @@ export default defineTranslations({
     fa: "بارگذاری اعضای تیم Linear انجام نشد.",
     ar: "فشل تحميل أعضاء فريق Linear.",
   },
-  "Last synced just now": { fa: "همین الان همگام شد", ar: "آخر مزامنة الآن" },
-  "Last synced {count}m ago": {
-    fa: "آخرین همگام‌سازی {count} دقیقه پیش",
-    ar: "آخر مزامنة قبل {count} د",
-  },
-  "Last synced {count}h ago": {
-    fa: "آخرین همگام‌سازی {count} ساعت پیش",
-    ar: "آخر مزامنة قبل {count} س",
-  },
-  "Last synced {count}d ago": {
-    fa: "آخرین همگام‌سازی {count} روز پیش",
-    ar: "آخر مزامنة قبل {count} ي",
-  },
-  "Queueing…": {
-    fa: "در حال قرار گرفتن در صف…",
-    ar: "جارٍ الإضافة إلى قائمة الانتظار…",
-  },
 
   // Checklist
   Checklist: { fa: "چک‌لیست", ar: "قائمة التحقق" },
@@ -225,7 +197,6 @@ export default defineTranslations({
     fa: "در حال یافتن فرد مناسب…",
     ar: "جارٍ البحث عن شخص…",
   },
-  "Auto assign": { fa: "واگذاری خودکار", ar: "إسناد تلقائي" },
 
   // External task actions
   "Opening…": { fa: "در حال باز کردن…", ar: "جارٍ الفتح…" },
@@ -303,10 +274,6 @@ export default defineTranslations({
   },
 
   // Suggestions and action items
-  "Possible duplicate of": { fa: "احتمالاً تکراری است با", ar: "تكرار محتمل لـ" },
-  "({percent}% match)": { fa: "(٪{percent} شباهت)", ar: "(تطابق {percent}٪)" },
-  "Update existing": { fa: "به‌روزرسانی مورد موجود", ar: "تحديث الموجود" },
-  "Create anyway": { fa: "در هر حال ایجاد کن", ar: "إنشاء على أي حال" },
   "Dismiss connector reminder": {
     fa: "بستن یادآور اتصال",
     ar: "إغلاق تذكير الموصل",
@@ -341,21 +308,6 @@ export default defineTranslations({
     },
   "To review": { fa: "برای بازبینی", ar: "للمراجعة" },
   "Drafted by Collabute": { fa: "پیش‌نویس از Collabute", ar: "صاغه Collabute" },
-  "Edit suggestion": { fa: "ویرایش پیشنهاد", ar: "تعديل الاقتراح" },
-  "Adjust the draft before creating the task.": {
-    fa: "پیش از ایجاد کار، پیش‌نویس را تنظیم کنید.",
-    ar: "عدّل المسودة قبل إنشاء المهمة.",
-  },
-  "AI edit": { fa: "ویرایش با هوش مصنوعی", ar: "تعديل بالذكاء الاصطناعي" },
-  "Tell AI what to change": {
-    fa: "به هوش مصنوعی بگویید چه تغییر کند",
-    ar: "أخبر الذكاء الاصطناعي بما يجب تغييره",
-  },
-  "The suggestion stays pending. You can review it again before approving.": {
-    fa: "پیشنهاد در انتظار می‌ماند. پیش از تأیید می‌توانید دوباره بازبینی‌اش کنید.",
-    ar: "يبقى الاقتراح معلّقًا. يمكنك مراجعته مجددًا قبل الموافقة.",
-  },
-  "Save & approve": { fa: "ذخیره و تأیید", ar: "حفظ والموافقة" },
   "No assignees match your search.": {
     fa: "مسئولی با جستجوی شما جور نیست.",
     ar: "لا يوجد مسؤولون يطابقون بحثك.",
@@ -365,14 +317,6 @@ export default defineTranslations({
     ar: "لم يتم العثور على مسؤولين.",
   },
   "Search assignees...": { fa: "جستجوی مسئولان...", ar: "البحث عن مسؤولين..." },
-  "Applying your prompt": {
-    fa: "در حال اعمال درخواست شما",
-    ar: "جارٍ تطبيق طلبك",
-  },
-  "Context from meeting": { fa: "زمینه از جلسه", ar: "سياق من الاجتماع" },
-  "View in transcript": { fa: "مشاهده در رونوشت", ar: "عرض في النص" },
-  "Proposed changes": { fa: "تغییرات پیشنهادی", ar: "التغييرات المقترحة" },
-  "Related items": { fa: "موارد مرتبط", ar: "عناصر ذات صلة" },
   "Finding best match": {
     fa: "در حال یافتن بهترین گزینه",
     ar: "جارٍ إيجاد أفضل تطابق",

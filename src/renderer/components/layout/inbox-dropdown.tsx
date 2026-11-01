@@ -6,6 +6,7 @@ import {
   CheckmarkCircle01Icon,
   File01Icon,
   NineCircleIcon,
+  RoboticIcon,
   RotateClockwiseIcon,
   Video02Icon,
 } from "@hugeicons/core-free-icons";
@@ -20,6 +21,11 @@ import {
 } from "@renderer/hooks";
 import type { InboxNotification } from "@shared/types";
 import { isScheduleNotification } from "@renderer/features/schedules/lib/schedule-deep-link";
+import {
+  isAgentMessage,
+  isHighPriorityAgentMessage,
+} from "@shared/agent-message";
+import { AgentSenderLabel } from "@renderer/features/inbox/components/agent-sender-label";
 
 interface InboxDropdownProps {
   isOpen: boolean;
@@ -173,8 +179,12 @@ function NotificationItem({
   notification: InboxNotification;
   onClick: () => void;
 }) {
+  const fromAgent = isAgentMessage(notification);
+  const highPriority = isHighPriorityAgentMessage(notification);
+
   const getIcon = () => {
-    if (isScheduleNotification(notification)) {
+    // An agent message may link to /schedules/…; it still gets the agent icon.
+    if (!fromAgent && isScheduleNotification(notification)) {
       const kind =
         notification.metadata &&
         typeof notification.metadata === "object" &&
@@ -244,6 +254,19 @@ function NotificationItem({
             className="text-[var(--tone-peach)]"
           />
         );
+      case "AGENT_MESSAGE":
+        return (
+          <HugeiconsIcon
+            icon={RoboticIcon}
+            size={16}
+            weight="fill"
+            className={
+              highPriority
+                ? "text-[var(--tone-peach)]"
+                : "text-[var(--tone-lilac)]"
+            }
+          />
+        );
       default:
         return (
           <HugeiconsIcon
@@ -283,6 +306,7 @@ function NotificationItem({
       <div className="shrink-0 mt-0.5">{getIcon()}</div>
       <div className="flex-1 min-w-0">
         <p
+          dir={fromAgent ? "auto" : undefined}
           className={cn(
             "text-sm",
             notification.read
@@ -293,11 +317,28 @@ function NotificationItem({
           {notification.title}
         </p>
         {notification.description && (
-          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+          <p
+            dir={fromAgent ? "auto" : undefined}
+            className={cn(
+              "text-xs text-muted-foreground mt-0.5 line-clamp-2",
+              fromAgent && "whitespace-pre-line break-words"
+            )}
+          >
             {notification.description}
           </p>
         )}
         <p className="text-caption text-muted-foreground mt-1">
+          {fromAgent && (
+            <>
+              {highPriority && (
+                <span className="font-medium text-[var(--tone-peach)]">
+                  {t("High priority")} ·{" "}
+                </span>
+              )}
+              <AgentSenderLabel notification={notification} />{" "}
+              ·{" "}
+            </>
+          )}
           {formatTime(notification.createdAt)}
         </p>
       </div>

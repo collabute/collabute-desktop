@@ -52,7 +52,6 @@ import { MeetingNotesColumn } from "./meeting-notes-column";
 import { MeetingPrepSlot } from "./meeting-prep-slot";
 import { MeetingBookingSlot } from "./calendar-booking-details";
 import { MeetingPrepGoalRecap } from "./meeting-prep-goal-recap";
-import { MeetingTaskSuggestions } from "./meeting-task-suggestions";
 import { MeetingSmartActions } from "./meeting-smart-actions";
 import { MeetingTrail } from "./meeting-trail";
 import { hasTrail } from "../lib/meeting-trail-presenter";
@@ -78,18 +77,10 @@ import {
   useRevokeMeetingInternalShare,
   useMeetingConnections,
   useSlackParticipantMatch,
-  useTeamsParticipantMatch,
-  useTeamsStatus,
-  useLinearTeamMembers,
-  useLinearStatus,
   useTeamMembers,
   useMeetingTrail,
   useRecordMeetingShare,
 } from "@renderer/hooks";
-import {
-  useJiraStatus,
-  useJiraTeamMembers,
-} from "@renderer/features/integrations/hooks/use-jira-queries";
 import { useCreateShareLink } from "@renderer/features/meetings/hooks/use-share-link";
 import type {
   AuthUser,
@@ -103,13 +94,11 @@ import type {
   SuggestionApproveResponse,
   SuggestionModifyResponse,
   SuggestionModifications,
-  TaskSuggestion,
   DetectedAction,
   MeetingTrailOrigin,
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
   SlackShareToRecipientInput,
-  TeamsShareToRecipientInput,
 } from "@shared/types";
 import { createDefaultMeetingViewerAccess } from "@shared/types";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
@@ -325,25 +314,6 @@ export const MeetingDetail = memo(
     }
     const { data: internalShares = [] } = useMeetingInternalShares(meetingId);
     const { data: meetingConnections } = useMeetingConnections(meetingId);
-    const { data: linearStatus } = useLinearStatus();
-    const { data: jiraStatus } = useJiraStatus();
-    const isLinearConnected = linearStatus?.connected ?? false;
-    const isJiraConnected = jiraStatus?.connected ?? false;
-    const { data: linearMembersRaw = [] } =
-      useLinearTeamMembers(isLinearConnected);
-    const { data: jiraMembersRaw = [] } = useJiraTeamMembers(isJiraConnected);
-    const linearTeamMembers = [
-      ...linearMembersRaw,
-      ...jiraMembersRaw.map((m) => ({
-        id: m.accountId,
-        name: m.displayName,
-        email: m.emailAddress ?? "",
-        displayName: m.displayName,
-        avatarUrl: m.avatarUrls?.["48x48"],
-        active: m.active,
-        externalId: m.accountId,
-      })),
-    ];
     const { data: orgMembers = [] } = useTeamMembers();
     const createInternalShares = useCreateMeetingInternalShares(meetingId);
     const revokeInternalShare = useRevokeMeetingInternalShare(meetingId);
@@ -397,17 +367,6 @@ export const MeetingDetail = memo(
       return buildFallbackSlackRecipients(slackShareParticipantCandidates);
     }, [slackMatches, slackShareParticipantCandidates]);
 
-    // Fetch Microsoft Teams matches for participants (only when connected)
-    const { data: teamsStatus } = useTeamsStatus();
-    const teamsConnected = teamsStatus?.connected ?? false;
-    const { data: teamsMatches = [], error: teamsParticipantMatchError } =
-      useTeamsParticipantMatch(
-        meetingId,
-        participantEmails,
-        teamsConnected &&
-          meetingForSlackShare?.status === "COMPLETED" &&
-          participantEmails.length > 0
-      );
     const participantPreview = useMemo<MeetingParticipantPreview[]>(() => {
       const merged = new Map<string, MeetingParticipantPreview>();
 
@@ -829,22 +788,6 @@ export const MeetingDetail = memo(
         onViewMeeting?.(targetMeetingId, focus ?? null);
       },
       [meetingId, onViewMeeting]
-    );
-
-    const handleViewSuggestionInTranscript = useCallback(
-      (suggestion: TaskSuggestion) => {
-        const focus = buildTranscriptFocusFromSuggestion({
-          suggestionId: suggestion.id,
-          sourceSegmentId: suggestion.sourceSegmentId,
-          sourceStartTime: suggestion.sourceStartTime,
-          sourceEndTime: suggestion.sourceEndTime,
-          sourceContext: suggestion.sourceContext,
-        });
-        if (!focus) return;
-        setActiveTranscriptFocus(focus);
-        setActiveTab("transcript");
-      },
-      []
     );
 
     const handleViewActionInTranscript = useCallback(
@@ -1715,41 +1658,6 @@ export const MeetingDetail = memo(
       [meetingId, meeting?.title]
     );
 
-    // Share to Microsoft Teams with recipient
-    const handleShareToTeams = useCallback(
-      async (input: {
-        recipientType: TeamsShareToRecipientInput["recipientType"];
-        recipientId: string;
-        messageOverride?: string;
-      }) => {
-        try {
-          const result = await window.collabute.meetingShare.shareToTeams({
-            meetingId,
-            recipientType: input.recipientType,
-            recipientId: input.recipientId,
-            messageOverride: input.messageOverride,
-            source: "manual",
-          });
-          if (!result.success) {
-            throw new Error(
-              result.errorMessage ?? t("Failed to share meeting to Teams")
-            );
-          }
-          trackEvent("Meeting_Shared", {
-            meetingId,
-            meetingName: meeting?.title,
-            recipientId: input.recipientId,
-            recipientType: input.recipientType,
-            method: "share_card_teams",
-          });
-        } catch (error) {
-          console.error("[MeetingDetail] Error sharing to Teams:", error);
-          throw error;
-        }
-      },
-      [meetingId, meeting?.title]
-    );
-
     // Generate follow-up email using Gmail
     const handleGenerateEmail = useCallback(
       (recipientEmail: string, actionItems: string[]) => {
@@ -2223,13 +2131,6 @@ export const MeetingDetail = memo(
                               : t("No participants found")
                           }
                           onShareToSlack={handleShare}
-                          teamsRecipients={teamsMatches}
-                          teamsRecipientError={
-                            teamsParticipantMatchError?.message ?? null
-                          }
-                          onShareToTeams={
-                            teamsConnected ? handleShareToTeams : undefined
-                          }
                           onShareToEmail={handleGenerateEmail}
                           organizationMembers={eligibleOrgMembers}
                           internalShares={internalShares}
@@ -2616,14 +2517,6 @@ export const MeetingDetail = memo(
                             </div>
 
                             <div className={MEETING_DETAIL_CONTENT_CLASS}>
-                              <MeetingTaskSuggestions
-                                meetingId={meetingId}
-                                meetingStatus={meeting.status}
-                                teamMembers={linearTeamMembers}
-                                onViewTranscriptFocus={
-                                  handleViewSuggestionInTranscript
-                                }
-                              />
                               <MeetingSmartActions
                                 meetingId={meetingId}
                                 onViewTranscriptFocus={
@@ -2682,7 +2575,6 @@ export const MeetingDetail = memo(
                                 <ChatMessagesList
                                   messages={chatMessages}
                                   currentUserName={currentUserName}
-                                  teamMembers={linearTeamMembers}
                                   onSuggestionApprove={onSuggestionApprove}
                                   onSuggestionModify={onSuggestionModify}
                                   onSuggestionReject={onSuggestionReject}

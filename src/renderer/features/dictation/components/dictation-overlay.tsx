@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
 import type { DictationOverlayCommand } from "@shared/types";
 import { captionTail } from "@shared/types/notch";
+import { spokenAudioDurationMs } from "@shared/voice-agent";
 import { SpeechPlayer } from "../lib/speech-player";
 import {
   isSpeechLevel,
@@ -79,6 +80,8 @@ export function DictationOverlay() {
   const startedAtRef = useRef(0);
   const transcriptChangedAtRef = useRef(0);
   const lastSpeechAtRef = useRef(0);
+  /** First mic sound that read as the user's speech this turn (Obvee metering). */
+  const firstSpeechAtRef = useRef(0);
   // Listening while Sarah talks: her words, and whether any leaked in.
   const speakingRef = useRef(false);
   const spokenTextRef = useRef("");
@@ -194,9 +197,16 @@ export function DictationOverlay() {
     }
     if (modeRef.current === "agent") {
       // The agent takes it from here; main drives the notch while it works.
+      const audioDurationMs = spokenAudioDurationMs({
+        listenStartedAt: startedAtRef.current,
+        firstSpeechAt: firstSpeechAtRef.current,
+        lastSpeechAt: lastSpeechAtRef.current,
+        endedAt: Date.now(),
+        maxMs: AGENT_MAX_MS,
+      });
       sessionRef.current += 1;
       finishingRef.current = false;
-      await window.collabute.dictation.submitAgent(text);
+      await window.collabute.dictation.submitAgent(text, { audioDurationMs });
       return;
     }
     setRouting(true);
@@ -285,6 +295,7 @@ export function DictationOverlay() {
         startedAtRef.current = Date.now();
         transcriptChangedAtRef.current = 0;
         lastSpeechAtRef.current = 0;
+        firstSpeechAtRef.current = 0;
         if (command.mode === "agent") holdMic();
         speakingRef.current = command.overSpeech === true;
         spokenTextRef.current = command.spokenText ?? "";
@@ -398,7 +409,12 @@ export function DictationOverlay() {
     const latest = voice.levels[voice.levels.length - 1];
     if (latest != null) {
       const now = Date.now();
-      if (isSpeechLevel(latest)) lastSpeechAtRef.current = now;
+      if (isSpeechLevel(latest)) {
+        lastSpeechAtRef.current = now;
+        if (!speakingRef.current && firstSpeechAtRef.current === 0) {
+          firstSpeechAtRef.current = now;
+        }
+      }
       // While Sarah talks, the notch shows her voice, not the mic.
       if (!speakingRef.current) {
         window.collabute.dictation.hud({ type: "level", value: latest });

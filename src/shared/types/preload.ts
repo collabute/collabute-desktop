@@ -7,8 +7,15 @@ import type {
   LocalAgentsSettings,
   LocalAgentsState,
 } from "../local-agents";
-import type { FnKeyUsage } from "../dictation-fn-key";
-import type { DictationHudUpdate } from "./notch";
+import type { SystemDictationKey } from "../system-dictation-key";
+import type { DictationStats } from "../dictation-stats";
+import type { DictationReplacement } from "../dictation-dictionary";
+import type {
+  DictationHudUpdate,
+  FlowStartResult,
+  FlowVoiceState,
+} from "./notch";
+import type { AgentJob, AgentJobAction } from "../agent-jobs";
 import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
 import type { FlowChromeConnectResult, FlowChromeStatus } from "../flow-chrome";
 import type {
@@ -93,10 +100,6 @@ import type {
   SchedulesListResponse,
   ScheduleRunsListResponse,
   ScheduleRunNowResponse,
-  SuggestionCreatedEvent,
-  SuggestionStatus,
-  PendingSuggestionCountsByMeeting,
-  TaskSuggestion,
   MeetingActionsResponse,
   MeetingTrailResponse,
   DetectedAction,
@@ -104,13 +107,6 @@ import type {
   DetectedActionDispatchResponse,
   LiveCueViewState,
   DetectedActionStatus,
-  SuggestionApproveResponse,
-  SuggestionModifyResponse,
-  SuggestionModifications,
-  ExternalTask,
-  ExternalTasksListResponse,
-  ExternalTaskSyncStatus,
-  TaskProviderType,
   TaskAIInsightResponse,
   TaskChatMessage,
   TaskChatRequest,
@@ -118,15 +114,10 @@ import type {
   TaskListChatMessage,
   TaskListChatRequest,
   TaskListChatStreamEvent,
-  AssigneeSuggestion,
   IntegrationsStatusSnapshot,
-  LinearTeamMember,
-  LinearIntegrationStatus,
-  LinearTeam,
-  JiraIntegrationStatus,
-  JiraProject,
-  JiraTeamMember,
   VercelIntegrationStatus,
+  McpConnectorStatus,
+  McpConnectorCallbackResult,
   McpProviderIntegrationStatus,
   CodingAgentProvider,
   CodingAgentConnectInput,
@@ -153,30 +144,12 @@ import type {
   NotionConnectResult,
   SlackIntegrationStatus,
   SlackConnectResult,
-  SlackChannel,
-  ChannelMonitor,
-  SlackSuggestion,
-  SlackSuggestionsListResponse,
-  SlackSuggestionReadyPayload,
-  SlackProactiveConfig,
-  SlackProactiveRunInput,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
   ImessageAgentStatus,
   ImessageAgentSettings,
   ImessageAgentSetupResult,
   UpdateImessageAgentSettingsInput,
-  TeamsIntegrationStatus,
-  TeamsConnectResult,
-  TeamsTeamInfo,
-  TeamsChannelInfo,
-  TeamsChannelMonitor,
-  TeamsSuggestion,
-  TeamsSuggestionReadyPayload,
-  TeamsProactiveConfig,
-  TeamsProactiveRunInput,
-  TeamsShareToRecipientInput,
-  TeamsShareToRecipientResult,
   MeetingShareReadyPayload,
   ShareLinkInfo,
   MeetingInternalShareEntry,
@@ -207,6 +180,7 @@ import type {
   CreditTransactionsResponse,
   BillingInterval,
   BillingTier,
+  PersonalBillingTier,
   BillingStatus,
   BillingEntitlement,
   UpgradeRequestResult,
@@ -291,39 +265,6 @@ export interface CollabuteAPI {
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn;
   };
 
-  meetingCapture: {
-    getAutomation: () => Promise<{
-      enabled: boolean;
-      available: boolean;
-      consentRequired: boolean;
-      error?: string;
-    }>;
-    setAutomation: (input: {
-      enabled: boolean;
-      acceptDisclosure?: boolean;
-    }) => Promise<{
-      success: boolean;
-      enabled?: boolean;
-      consentRequired?: boolean;
-      error?: string;
-    }>;
-    getUpcoming: () => Promise<
-      Array<{
-        id: string;
-        meetingId: string | null;
-        calendarEventId: string | null;
-        status: string;
-        platform: "GOOGLE_MEET" | "ZOOM";
-      }>
-    >;
-    retry: (captureId: string) => Promise<{
-      commandId: string;
-      captureId: string | null;
-      status: string;
-      replayed: boolean;
-    }>;
-  };
-
   speechInput: {
     start: () => Promise<SpeechInputStartResponse>;
     stop: () => Promise<RecordingControlResponse>;
@@ -339,11 +280,17 @@ export interface CollabuteAPI {
 
   dictation: {
     ready: () => Promise<void>;
-    commit: (text: string) => Promise<{ success: boolean; action: "paste" | "memory" }>;
+    commit: (
+      text: string
+    ) => Promise<{ success: boolean; action: "paste" | "memory" }>;
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
-    submitAgent: (text: string) => Promise<{ success: boolean }>;
+    /** audioDurationMs: how long the user spoke, sent with the voice turn. */
+    submitAgent: (
+      text: string,
+      options?: { audioDurationMs?: number }
+    ) => Promise<{ success: boolean }>;
     agentSpoken: () => void;
     connectResult: (result: VoiceConnectResult) => void;
     bargeIn: () => void;
@@ -364,7 +311,16 @@ export interface CollabuteAPI {
     onHistory: (
       callback: (entries: DictationHistoryEntry[]) => void
     ) => UnsubscribeFn;
-    getFnKeyUsage: () => Promise<FnKeyUsage>;
+    /** Empties the history; word counts and time saved are kept. */
+    clearHistory: () => Promise<{ success: boolean }>;
+    getStats: () => Promise<DictationStats>;
+    onStats: (callback: (stats: DictationStats) => void) => UnsubscribeFn;
+    getDictionary: () => Promise<DictationReplacement[]>;
+    /** Replaces the whole list; `entries` is what is stored after cleanup. */
+    setDictionary: (
+      entries: DictationReplacement[]
+    ) => Promise<{ success: boolean; entries: DictationReplacement[] }>;
+    getSystemDictationKey: () => Promise<SystemDictationKey>;
     openKeyboardSettings: () => Promise<{ success: boolean }>;
     onPaywall: (callback: (reason: string) => void) => UnsubscribeFn;
     onCommand: (
@@ -657,7 +613,6 @@ export interface CollabuteAPI {
       detectionId?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
-      captureMode?: RecordingStartOptions["captureMode"];
       captureIdempotencyKey?: string;
     }) => Promise<{
       success: boolean;
@@ -667,7 +622,7 @@ export interface CollabuteAPI {
     }>;
     dismiss: () => Promise<{ success: boolean }>;
     showActions: () => Promise<{
-      action: "start-recording" | "send-bot" | "dismiss" | "none";
+      action: "start-recording" | "dismiss" | "none";
     }>;
     onShow: (
       callback: (payload: MeetingDetectedPromptPayload) => void
@@ -707,14 +662,34 @@ export interface CollabuteAPI {
   localAgents: {
     getState: (refresh?: boolean) => Promise<LocalAgentsState>;
     update: (
-      patch: Partial<Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">>
+      patch: Partial<
+        Pick<LocalAgentsSettings, "disabled" | "preferred" | "autonomy">
+      >
     ) => Promise<LocalAgentsState>;
-    signIn: (id: LocalAgentKind) => Promise<{ success: boolean; error?: string }>;
+    signIn: (
+      id: LocalAgentKind
+    ) => Promise<{ success: boolean; error?: string }>;
     install: (id: LocalAgentKind) => Promise<void>;
     addProject: () => Promise<LocalAgentsState>;
     removeProject: (path: string) => Promise<LocalAgentsState>;
     findProjects: () => Promise<LocalAgentsState>;
     onChange: (callback: (state: LocalAgentsState) => void) => UnsubscribeFn;
+  };
+  /** Flow's background jobs: Activity and Flow home. */
+  agentJobs: {
+    list: () => Promise<AgentJob[]>;
+    act: (
+      action: AgentJobAction,
+      jobId: string
+    ) => Promise<{ success: boolean }>;
+    onChange: (callback: (jobs: AgentJob[]) => void) => UnsubscribeFn;
+  };
+  /** Flow's live state (the notch's, for the main window) and Talk to Flow. */
+  voice: {
+    getState: () => Promise<FlowVoiceState>;
+    onState: (callback: (state: FlowVoiceState) => void) => UnsubscribeFn;
+    startFlow: () => Promise<FlowStartResult>;
+    stopFlow: () => Promise<{ success: boolean }>;
   };
   cloudBrowser: {
     getStatus: () => Promise<CloudBrowserStatus>;
@@ -830,6 +805,8 @@ export interface CollabuteAPI {
         eventId?: string;
         meetingUrl?: string;
         meetingId?: string;
+        inboxType?: string;
+        actionUrl?: string | null;
       }) => void
     ) => UnsubscribeFn;
     onEvent: (
@@ -891,6 +868,8 @@ export interface CollabuteAPI {
     markRead: (notificationIds: string[]) => Promise<{ updated: number }>;
     markAllRead: () => Promise<{ updated: number }>;
     delete: (notificationId: string) => Promise<{ success: boolean }>;
+    /** Opens an agent message's collabute:// link; main checks the route. */
+    openDeepLink: (url: string) => Promise<{ success: boolean }>;
     onNewNotification: (
       callback: (notification: InboxNotification) => void
     ) => UnsubscribeFn;
@@ -900,41 +879,15 @@ export interface CollabuteAPI {
     list: () => Promise<SchedulesListResponse>;
     get: (scheduleId: string) => Promise<Schedule>;
     create: (input: CreateScheduleInput) => Promise<Schedule>;
-    update: (scheduleId: string, input: UpdateScheduleInput) => Promise<Schedule>;
+    update: (
+      scheduleId: string,
+      input: UpdateScheduleInput
+    ) => Promise<Schedule>;
     delete: (scheduleId: string) => Promise<void>;
     listRuns: (scheduleId: string) => Promise<ScheduleRunsListResponse>;
     runNow: (scheduleId: string) => Promise<ScheduleRunNowResponse>;
     /** Removes a run that is still pending/running; finished runs are refused by the gateway. */
     cancelRun: (scheduleId: string, runId: string) => Promise<void>;
-  };
-
-  suggestions: {
-    list: (options?: {
-      status?: SuggestionStatus;
-      meetingId?: string;
-    }) => Promise<TaskSuggestion[]>;
-    get: (suggestionId: string) => Promise<TaskSuggestion | null>;
-    getPendingCount: () => Promise<number>;
-    getPendingCountsByMeeting: () => Promise<PendingSuggestionCountsByMeeting>;
-    approve: (
-      suggestionId: string,
-      modifications?: SuggestionModifications
-    ) => Promise<SuggestionApproveResponse>;
-    modify: (
-      suggestionId: string,
-      prompt: string
-    ) => Promise<SuggestionModifyResponse>;
-    reject: (
-      suggestionId: string,
-      reason?: string
-    ) => Promise<{ success: boolean; error?: string }>;
-    transformToUpdate: (
-      suggestionId: string,
-      targetExternalTaskKey: string
-    ) => Promise<TaskSuggestion | null>;
-    onCreated: (
-      callback: (payload: SuggestionCreatedEvent) => void
-    ) => UnsubscribeFn;
   };
 
   meetingActions: {
@@ -974,49 +927,19 @@ export interface CollabuteAPI {
     ) => Promise<boolean>;
   };
 
-  externalTasks: {
-    list: (options?: {
-      status?: string;
-      providerType?: TaskProviderType;
-      excludeCompleted?: boolean;
-      limit?: number;
-      offset?: number;
-    }) => Promise<ExternalTasksListResponse>;
-    get: (taskId: string) => Promise<ExternalTask | null>;
-    sync: (options?: {
-      providerType?: TaskProviderType;
-      fullSync?: boolean;
-    }) => Promise<{ success: boolean }>;
-    autoAssign: (taskId: string) => Promise<AssigneeSuggestion[]>;
-    update: (
-      taskId: string,
-      updates: Record<string, unknown>
-    ) => Promise<ExternalTask | null>;
-    getSyncStatus: (
-      providerType?: TaskProviderType
-    ) => Promise<ExternalTaskSyncStatus>;
-  };
-
   linear: {
-    getStatus: () => Promise<LinearIntegrationStatus>;
-    connect: () => Promise<{ success: boolean; error?: string }>;
-    onCallback: (
-      callback: (result: { success: boolean; error?: string }) => void
-    ) => UnsubscribeFn;
-    disconnect: () => Promise<{ success: boolean }>;
-    getTeams: () => Promise<LinearTeam[]>;
-    setDefaultTeam: (teamId: string) => Promise<{ success: boolean }>;
-    getTeamMembers: () => Promise<LinearTeamMember[]>;
     proxyImage: (url: string) => Promise<string | null>;
   };
 
-  jira: {
-    getStatus: () => Promise<JiraIntegrationStatus>;
-    connect: () => Promise<{ success: boolean; error?: string }>;
-    disconnect: () => Promise<{ success: boolean }>;
-    getProjects: () => Promise<JiraProject[]>;
-    setDefaultProject: (projectId: string) => Promise<{ success: boolean }>;
-    getTeamMembers: () => Promise<JiraTeamMember[]>;
+  /** Per-user remote MCP connectors on the gateway (Linear, later Slack). */
+  mcpConnectors: {
+    list: () => Promise<McpConnectorStatus[]>;
+    /** Opens the provider's OAuth page; completion arrives via onCallback. */
+    connect: (provider: string) => Promise<{ success: true }>;
+    disconnect: (provider: string) => Promise<{ success: true }>;
+    onCallback: (
+      callback: (result: McpConnectorCallbackResult) => void
+    ) => UnsubscribeFn;
   };
 
   vercel: {
@@ -1042,7 +965,9 @@ export interface CollabuteAPI {
 
   implementations: {
     list: (taskId: string) => Promise<ImplementationListResult>;
-    create: (input: CreateImplementationInput) => Promise<ImplementationProposal>;
+    create: (
+      input: CreateImplementationInput
+    ) => Promise<ImplementationProposal>;
     approve: (proposalId: string) => Promise<{ id: string; status: string }>;
     rejectProposal: (
       proposalId: string
@@ -1063,12 +988,16 @@ export interface CollabuteAPI {
   };
 
   codingAgents: {
-    getStatus: (provider: CodingAgentProvider) => Promise<CodingAgentConnectionStatus>;
+    getStatus: (
+      provider: CodingAgentProvider
+    ) => Promise<CodingAgentConnectionStatus>;
     connect: (
       provider: CodingAgentProvider,
       input: CodingAgentConnectInput
     ) => Promise<CodingAgentConnectionStatus>;
-    disconnect: (provider: CodingAgentProvider) => Promise<{ success: boolean }>;
+    disconnect: (
+      provider: CodingAgentProvider
+    ) => Promise<{ success: boolean }>;
   };
 
   granola: {
@@ -1148,13 +1077,21 @@ export interface CollabuteAPI {
     getStatus: () => Promise<BillingStatus>;
     getEntitlement: () => Promise<BillingEntitlement>;
     createCheckout: (options?: {
-      targetTier?: BillingTier;
+      targetTier?: BillingTier | PersonalBillingTier;
       billingInterval?: BillingInterval;
+      /** personal_v2: start the paid trial ($2 for 7 days). */
+      trial?: boolean;
+      returnUrl?: string;
     }) => Promise<{ url: string }>;
     createPortal: (options?: {
       returnUrl?: string;
-      targetTier?: BillingTier;
+      targetTier?: BillingTier | PersonalBillingTier;
       billingInterval?: BillingInterval;
+    }) => Promise<{ url: string }>;
+    /** personal_v2: buy Obvee credit packs (1 to 20; 10 minutes each). */
+    createCreditsCheckout: (options: {
+      packs: number;
+      returnUrl?: string;
     }) => Promise<{ url: string }>;
     requestUpgrade: (options: {
       targetTier: BillingTier;
@@ -1215,9 +1152,6 @@ export interface CollabuteAPI {
     shareToSlack: (
       input: string | SlackShareToRecipientInput
     ) => Promise<SlackShareToRecipientResult>;
-    shareToTeams: (
-      input: string | TeamsShareToRecipientInput
-    ) => Promise<TeamsShareToRecipientResult>;
     dismiss: (meetingId: string) => Promise<void>;
     getShareLink: (meetingId: string) => Promise<ShareLinkInfo | null>;
     createShareLink: (
@@ -1318,85 +1252,9 @@ export interface CollabuteAPI {
     getStatus: () => Promise<SlackIntegrationStatus>;
     connect: () => Promise<SlackConnectResult>;
     disconnect: () => Promise<{ success: boolean }>;
-    getChannels: () => Promise<SlackChannel[]>;
     onCallback: (
       callback: (result: SlackConnectResult) => void
     ) => UnsubscribeFn;
-    monitors: {
-      list: () => Promise<ChannelMonitor[]>;
-      create: (input: {
-        channelId: string;
-        channelName?: string;
-        filterKeywords?: string[];
-      }) => Promise<{
-        success: boolean;
-        monitor?: ChannelMonitor;
-        error?: string;
-      }>;
-      update: (
-        id: string,
-        input: {
-          isActive?: boolean;
-          filterKeywords?: string[];
-          monitorThreads?: boolean;
-        }
-      ) => Promise<{
-        success: boolean;
-        monitor?: ChannelMonitor;
-        error?: string;
-      }>;
-      delete: (id: string) => Promise<{ success: boolean }>;
-    };
-    suggestions: {
-      list: (options?: {
-        status?: string;
-        contextType?: string;
-        contextId?: string;
-        limit?: number;
-        offset?: number;
-      }) => Promise<SlackSuggestionsListResponse>;
-      get: (suggestionId: string) => Promise<SlackSuggestion | null>;
-      send: (suggestionId: string) => Promise<{
-        success: boolean;
-        suggestion?: SlackSuggestion;
-        error?: string;
-      }>;
-      skip: (suggestionId: string) => Promise<{
-        success: boolean;
-        suggestion?: SlackSuggestion;
-        error?: string;
-      }>;
-      edit: (
-        suggestionId: string,
-        edits: {
-          message?: string;
-          recipientId?: string;
-          recipientName?: string;
-          recipientType?: "user" | "channel";
-        }
-      ) => Promise<{
-        success: boolean;
-        suggestion?: SlackSuggestion;
-        error?: string;
-      }>;
-      snooze: (
-        suggestionId: string,
-        until: string
-      ) => Promise<{ success: boolean; error?: string }>;
-      getPendingCount: () => Promise<number>;
-      onSuggestionReady: (
-        callback: (payload: SlackSuggestionReadyPayload) => void
-      ) => UnsubscribeFn;
-    };
-    proactive: {
-      getConfig: () => Promise<SlackProactiveConfig>;
-      updateConfig: (
-        updates: Partial<SlackProactiveConfig>
-      ) => Promise<SlackProactiveConfig>;
-      run: (
-        input: SlackProactiveRunInput
-      ) => Promise<{ success: boolean; createdSuggestionIds?: string[] }>;
-    };
     matchParticipants: (
       meetingId: string,
       participantEmails: string[]
@@ -1408,91 +1266,6 @@ export interface CollabuteAPI {
         slackUserId: string | null;
         slackUserName: string | null;
         slackAvatarUrl: string | null;
-        matchConfidence: "high" | "medium" | "low" | "none";
-      }>;
-      error?: string;
-    }>;
-  };
-
-  teams: {
-    getStatus: () => Promise<TeamsIntegrationStatus>;
-    connect: () => Promise<TeamsConnectResult>;
-    disconnect: () => Promise<{ success: boolean }>;
-    getTeams: () => Promise<TeamsTeamInfo[]>;
-    getChannels: (teamId?: string) => Promise<TeamsChannelInfo[]>;
-    onCallback: (
-      callback: (result: {
-        success: boolean;
-        tenantName?: string;
-        error?: string;
-      }) => void
-    ) => UnsubscribeFn;
-    monitors: {
-      list: () => Promise<TeamsChannelMonitor[]>;
-      create: (input: {
-        teamId: string;
-        teamName?: string;
-        channelId: string;
-        channelName?: string;
-        filterKeywords?: string[];
-      }) => Promise<{
-        success: boolean;
-        monitor?: TeamsChannelMonitor;
-        error?: string;
-      }>;
-      update: (
-        id: string,
-        input: {
-          isActive?: boolean;
-          filterKeywords?: string[];
-          monitorThreads?: boolean;
-        }
-      ) => Promise<{
-        success: boolean;
-        monitor?: TeamsChannelMonitor;
-        error?: string;
-      }>;
-      delete: (id: string) => Promise<{ success: boolean }>;
-    };
-    suggestions: {
-      list: (options?: {
-        status?: string;
-        limit?: number;
-      }) => Promise<TeamsSuggestion[]>;
-      send: (
-        suggestionId: string,
-        messageOverride?: string
-      ) => Promise<{
-        success: boolean;
-        messageId?: string;
-        error?: string;
-      }>;
-      dismiss: (suggestionId: string) => Promise<{ success: boolean }>;
-      getPendingCount: () => Promise<number>;
-      onSuggestionReady: (
-        callback: (payload: TeamsSuggestionReadyPayload) => void
-      ) => UnsubscribeFn;
-    };
-    proactive: {
-      getConfig: () => Promise<TeamsProactiveConfig>;
-      updateConfig: (
-        updates: Partial<TeamsProactiveConfig>
-      ) => Promise<TeamsProactiveConfig>;
-      run: (
-        input: TeamsProactiveRunInput
-      ) => Promise<{ success: boolean; createdSuggestionIds?: string[] }>;
-    };
-    matchParticipants: (
-      meetingId: string,
-      participantEmails: string[]
-    ) => Promise<{
-      success: boolean;
-      matches?: Array<{
-        participantEmail: string;
-        participantName: string;
-        aadUserId: string | null;
-        teamsUserName: string | null;
-        teamsAvatarUrl: string | null;
         matchConfidence: "high" | "medium" | "low" | "none";
       }>;
       error?: string;

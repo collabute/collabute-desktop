@@ -88,3 +88,14 @@ export function parseAgentJob(value: unknown): AgentJob | null {
     finishedAt: text("finishedAt"),
   };
 }
+
+/** What the main window can do to a job (the notch tray's buttons). */
+export type AgentJobAction = "approve" | "deny" | "cancel" | "open" | "watch";
+
+/** A job list from IPC; malformed rows are dropped. */
+export function parseAgentJobList(value: unknown): AgentJob[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map(parseAgentJob)
+    .filter((job): job is AgentJob => job !== null);
+}
