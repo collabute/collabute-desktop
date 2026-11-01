@@ -37,7 +37,7 @@ export function PersonalPlanCards({
   return (
     <div
       className={cn(
-        "grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-4",
+        "grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2",
         className
       )}
     >
@@ -103,7 +103,7 @@ export function PersonalPlanCards({
             key={tier}
             aria-label={t("{plan} plan", { plan: name })}
             className={cn(
-              "relative flex flex-col rounded-[20px] border px-5 pb-4 pt-5",
+              "relative flex h-full flex-col rounded-[20px] border px-5 pb-4 pt-5",
               isFeatured
                 ? "border-accent/35 bg-[radial-gradient(120%_60%_at_50%_0%,color-mix(in_srgb,var(--accent)_16%,transparent),transparent_70%),var(--card)] shadow-[0_24px_48px_-28px_color-mix(in_srgb,var(--accent)_45%,transparent)]"
                 : "border-border bg-card"
@@ -135,7 +135,7 @@ export function PersonalPlanCards({
                 onClick={primary.onClick}
                 disabled={primary.disabled}
                 className={cn(
-                  "mt-4 inline-flex h-10 w-full items-center justify-center rounded-full px-3 text-[13.5px] font-medium transition-[opacity,background-color,border-color] duration-[var(--motion-fast)] disabled:cursor-not-allowed",
+                  "mt-4 inline-flex h-10 w-full items-center justify-center whitespace-nowrap rounded-full px-3 text-[13.5px] font-medium transition-[opacity,background-color,border-color] duration-[var(--motion-fast)] disabled:cursor-not-allowed",
                   isFeatured || action.kind === "trial"
                     ? "bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50"
                     : "border border-border text-foreground hover:border-foreground/25 disabled:text-muted-foreground disabled:hover:border-border"

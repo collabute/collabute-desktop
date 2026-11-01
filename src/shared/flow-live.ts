@@ -1,13 +1,21 @@
+import { readGatewayErrorInfo } from "./lib/gateway-error";
+import { getVoiceTurnGate, type VoicePaywallReason } from "./voice-agent";
+
 /**
- * Flow Live (experiment): a speech-to-speech model holds the conversation
- * (listening, talking, being interrupted) and hands real work to Flow's own
- * agent through one tool. The model only speaks; Flow still does the work.
+ * Flow Live: a speech-to-speech model holds Obvee's conversation (listening,
+ * talking, being interrupted) and hands real work to Flow's own agent through
+ * one tool. The model only speaks; Flow still does the work.
+ *
+ * The session token comes from the gateway (POST /api/ai/realtime-voice-token),
+ * which picks the model and voice and only hands out Zero Data Retention
+ * providers. Usage is metered back to it while the session is open.
  */
 
 /**
- * Realtime model behind AI Gateway; any gateway realtime id works. Our
- * gateway team requires Zero Data Retention: Grok Voice qualifies, while
- * Gemini 3.8 Live (no ZDR provider) and GPT-Live-1 (retains data) are refused.
+ * Dev-only fallback model, for the local AI Gateway key path. Production
+ * uses whatever model the gateway's token names. Our gateway team requires
+ * Zero Data Retention: Grok Voice qualifies, while Gemini 3.8 Live (no ZDR
+ * provider) and GPT-Live-1 (retains data) are refused.
  */
 export const FLOW_LIVE_DEFAULT_MODEL = "spacexai/grok-voice-3.0";
 /** Mic audio sent to the model: PCM16 mono. */
@@ -15,14 +23,226 @@ export const FLOW_LIVE_INPUT_RATE = 16_000;
 /** Model audio played back: PCM16 mono. */
 export const FLOW_LIVE_OUTPUT_RATE = 24_000;
 
+/** An open realtime session is metered every this often. */
+export const FLOW_LIVE_METER_INTERVAL_MS = 30_000;
+/** The most seconds one usage report may carry. */
+export const FLOW_LIVE_METER_MAX_SECONDS = 60;
+
 export interface FlowLiveToken {
   token: string;
+  /** The realtime WebSocket to open with the token. */
   url: string;
   model: string;
+  /** The voice to speak in; "" for the model's own default. */
+  voice: string;
+  /** Names this session in usage reports. */
+  sessionId: string;
+  expiresAt?: string;
+}
+
+export type FlowLiveTokenSource = "gateway" | "local-key";
+
+export interface FlowLiveConfig {
+  enabled: boolean;
+  tokenSource: FlowLiveTokenSource;
+}
+
+const OFF_VALUES = new Set(["0", "false", "off", "no"]);
+
+/**
+ * Whether double-tap ⌘ talks through Flow Live, and where its token comes
+ * from. On by default in packaged builds; dev builds opt in with
+ * COLLABUTE_FLOW_LIVE=1 (`bun run dev:develop` sets it). COLLABUTE_FLOW_LIVE=0
+ * turns it off anywhere. A dev build may mint tokens with a local AI Gateway
+ * key (COLLABUTE_FLOW_LIVE_TOKEN=local plus AI_GATEWAY_API_KEY); a packaged
+ * build only ever asks the gateway.
+ */
+export function flowLiveConfig(input: {
+  isPackaged: boolean;
+  env: Record<string, string | undefined>;
+}): FlowLiveConfig {
+  const flag = input.env.COLLABUTE_FLOW_LIVE?.trim().toLowerCase();
+  const off = flag !== undefined && OFF_VALUES.has(flag);
+  if (input.isPackaged) {
+    return { enabled: !off, tokenSource: "gateway" };
+  }
+  const localKey =
+    input.env.COLLABUTE_FLOW_LIVE_TOKEN === "local" &&
+    Boolean(input.env.AI_GATEWAY_API_KEY);
+  return {
+    enabled: flag === "1" || flag === "true" || flag === "on",
+    tokenSource: localKey ? "local-key" : "gateway",
+  };
+}
+
+export type FlowLiveTokenResult =
+  | { ok: true; token: FlowLiveToken }
+  | {
+      ok: false;
+      /** A billing gate: the paywall opens and Obvee says why. */
+      gate: VoicePaywallReason | null;
+      reason: string;
+    };
+
+/** Realtime hosts the app's CSP lets the voice window open a socket to. */
+const REALTIME_HOSTS = [
+  /^ai-gateway\.vercel\.sh$/,
+  /(^|\.)collabute\.ai$/,
+  /(^|\.)collabute\.com$/,
+];
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/** A realtime URL the voice window may connect to (wss, or ws on localhost). */
+export function isAllowedRealtimeUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (LOCAL_HOSTS.has(url.hostname)) {
+    return url.protocol === "wss:" || url.protocol === "ws:";
+  }
+  return (
+    url.protocol === "wss:" &&
+    REALTIME_HOSTS.some((host) => host.test(url.hostname))
+  );
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function readString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/**
+ * Reads POST /api/ai/realtime-voice-token: `{ token, url, model, voice,
+ * expiresAt, sessionId? }`, or an error whose code may be a billing gate
+ * (402 OBVEE_MINUTES_EXHAUSTED / PAST_DUE, 403 PLAN_REQUIRED_PRO).
+ */
+export function readRealtimeVoiceToken(input: {
+  ok: boolean;
+  status: number;
+  body: unknown;
+  /** Used when the gateway doesn't name the session. */
+  fallbackSessionId: string;
+}): FlowLiveTokenResult {
+  if (!input.ok) {
+    const info = readGatewayErrorInfo(input.body, input.status);
+    return {
+      ok: false,
+      gate: getVoiceTurnGate(info?.code),
+      reason: `Realtime voice token failed (${input.status}${info ? ` ${info.code}` : ""})`,
+    };
+  }
+  const body = asRecord(input.body);
+  const token = readString(body.token);
+  const url = readString(body.url);
+  if (!token || !url) {
+    return { ok: false, gate: null, reason: "Realtime voice token missing" };
+  }
+  if (!isAllowedRealtimeUrl(url)) {
+    return { ok: false, gate: null, reason: "Realtime voice URL not allowed" };
+  }
+  const expiresAt = readString(body.expiresAt);
+  return {
+    ok: true,
+    token: {
+      token,
+      url,
+      model: readString(body.model),
+      voice: readString(body.voice),
+      sessionId: readString(body.sessionId) || input.fallbackSessionId,
+      ...(expiresAt ? { expiresAt } : {}),
+    },
+  };
+}
+
+/**
+ * What a double-tap does with the token answer: talk live, or fall back to
+ * the text-reply path. A billing gate falls back to the paywall plus Obvee's
+ * spoken line; any other failure (network, 5xx, a gateway without the
+ * endpoint) to the text-reply conversation. Never silent.
+ */
+export type FlowLiveStart =
+  | { kind: "live"; token: FlowLiveToken }
+  | { kind: "paywall"; gate: VoicePaywallReason }
+  | { kind: "text-replies"; reason: string };
+
+export function flowLiveStart(result: FlowLiveTokenResult): FlowLiveStart {
+  if (result.ok) return { kind: "live", token: result.token };
+  if (result.gate) return { kind: "paywall", gate: result.gate };
+  return { kind: "text-replies", reason: result.reason };
+}
+
+export type RealtimeVoiceUsageResult =
+  /** Counted; `exhausted` when no Obvee seconds are left. */
+  | {
+      ok: true;
+      exhausted: boolean;
+      gate: VoicePaywallReason | null;
+      remainingSeconds?: number;
+    }
+  /** Not counted (network or server error); try again next time. */
+  | { ok: false };
+
+function readNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
+/**
+ * Reads POST /api/ai/realtime-voice-usage. No seconds left is any of:
+ * `remainingSeconds <= 0`, `exhausted: true`, `allowed: false`, an `obvee`
+ * balance at zero, or a billing-gate error (402/403).
+ */
+export function readRealtimeVoiceUsage(input: {
+  ok: boolean;
+  status: number;
+  body: unknown;
+}): RealtimeVoiceUsageResult {
+  if (!input.ok) {
+    const gate = getVoiceTurnGate(
+      readGatewayErrorInfo(input.body, input.status)?.code
+    );
+    return gate ? { ok: true, exhausted: true, gate } : { ok: false };
+  }
+  const body = asRecord(input.body);
+  const obvee = asRecord(body.obvee);
+  const obveeLeft =
+    readNumber(obvee.includedLeftSeconds) !== undefined ||
+    readNumber(obvee.creditSeconds) !== undefined
+      ? (readNumber(obvee.includedLeftSeconds) ?? 0) +
+        (readNumber(obvee.creditSeconds) ?? 0)
+      : undefined;
+  const remainingSeconds =
+    readNumber(body.remainingSeconds) ??
+    readNumber(body.secondsRemaining) ??
+    obveeLeft;
+  const exhausted =
+    body.exhausted === true ||
+    body.allowed === false ||
+    (remainingSeconds !== undefined && remainingSeconds <= 0);
+  const gate = getVoiceTurnGate(readString(body.code) || undefined);
+  return {
+    ok: true,
+    exhausted,
+    gate: exhausted ? (gate ?? "OBVEE_MINUTES_EXHAUSTED") : null,
+    ...(remainingSeconds !== undefined
+      ? { remainingSeconds: Math.max(0, remainingSeconds) }
+      : {}),
+  };
 }
 
 /** What a live session reports back to main, for the notch. */
 export type FlowLiveEvent =
+  /** The realtime socket is open: the session is live (and metered). */
+  | { type: "connected" }
   /** The user is talking (or it's their turn); what's been heard so far. */
   | { type: "listening"; transcript: string }
   /** Flow is talking; what it has said so far in this reply. */

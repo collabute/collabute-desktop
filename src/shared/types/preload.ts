@@ -294,7 +294,7 @@ export interface CollabuteAPI {
     agentSpoken: () => void;
     connectResult: (result: VoiceConnectResult) => void;
     bargeIn: () => void;
-    /** Flow Live: a short-lived token for the realtime model. */
+    /** Flow Live: the open session's short-lived token, model and voice. */
     liveToken: () => Promise<FlowLiveToken>;
     /** Flow Live: runs a tool the model called; resolves the output it reads. */
     liveTool: (name: string, args: unknown) => Promise<string>;
