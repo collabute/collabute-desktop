@@ -1,46 +1,30 @@
-import { useEffect, useState } from "react";
-import { Button } from "@renderer/components/ui/button";
 import { t } from "@renderer/lib/i18n";
-import type { FlowChromeStatus } from "@shared/flow-chrome";
+import {
+  FlowChromeConnectButton,
+  FlowChromeConnectError,
+  useFlowChromeConnect,
+  useFlowChromeStatus,
+  useTrackFlowChromePromptShown,
+} from "@renderer/features/flow-chrome";
 import { SettingsRow } from "./settings-ui";
 
 /**
  * Flow in Chrome: Flow works in the user's own Chrome, where they're already
- * signed in. Connect installs (from the Chrome Web Store) and pairs it.
+ * signed in. Connect installs (from the Chrome Web Store) and pairs it. When
+ * the status can't be read the row still shows, offering Connect.
  */
 export function FlowChromeSetting() {
-  const [status, setStatus] = useState<FlowChromeStatus | null>(null);
-  const [connecting, setConnecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { state, loaded } = useFlowChromeStatus();
+  const connection = useFlowChromeConnect("settings", state);
+  useTrackFlowChromePromptShown("settings", loaded && state !== "connected");
 
-  useEffect(() => {
-    void window.collabute.flowChrome
-      .getStatus()
-      .then(setStatus)
-      .catch(() => {
-        // Offline or signed out: the row stays hidden.
-      });
-    return window.collabute.flowChrome.onStatus(setStatus);
-  }, []);
-
-  if (!status) return null;
-
-  const connect = async () => {
-    setError(null);
-    setConnecting(true);
-    try {
-      const result = await window.collabute.flowChrome.connect();
-      if (result.status === "failed") setError(result.error);
-    } finally {
-      setConnecting(false);
-    }
-  };
-
-  const description = connecting
+  const description = connection.connecting
     ? t("Add Flow to Chrome, then press Let Flow work on websites.")
-    : status.online
-      ? t("Flow works on websites in your Chrome, where you're already signed in.")
-      : status.connected
+    : state === "connected"
+      ? t(
+          "Flow works on websites in your Chrome, where you're already signed in."
+        )
+      : state === "chrome-closed"
         ? t("Connected. Flow works here while Chrome is open.")
         : t("Let Flow do things on the websites you use, in your own Chrome.");
 
@@ -49,27 +33,10 @@ export function FlowChromeSetting() {
       title={t("Flow in Chrome")}
       description={description}
       control={
-        status.online ? (
-          <span className="text-small text-muted-foreground">{t("On")}</span>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            disabled={connecting}
-            onClick={() => void connect()}
-          >
-            {connecting
-              ? t("Connecting…")
-              : status.connected
-                ? t("Open Chrome")
-                : t("Connect Chrome")}
-          </Button>
-        )
+        <FlowChromeConnectButton state={state} connection={connection} />
       }
     >
-      {error ? <p className="mt-2 text-small text-destructive">{error}</p> : null}
+      <FlowChromeConnectError error={connection.error} className="mt-2" />
     </SettingsRow>
   );
 }

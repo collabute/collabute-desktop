@@ -76,6 +76,7 @@ import {
   OnboardingShell,
   OnboardingView,
   PermissionsSetupStep,
+  ChromeSetupStep,
   SceneNote,
 } from "@renderer/features/onboarding/components";
 import { FirstAskCard } from "@renderer/features/onboarding/components/first-ask-card";
@@ -268,6 +269,8 @@ export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [needsPermissions, setNeedsPermissions] = useState(false);
+  // Connect Chrome: shown once, right after the profile step finishes.
+  const [needsChromeSetup, setNeedsChromeSetup] = useState(false);
   const [entitlement, setEntitlement] = useState<BillingEntitlement | null>(
     null
   );
@@ -642,6 +645,7 @@ export function App() {
         setNeedsOnboarding(false);
         setNeedsPersonalOnboarding(false);
         setNeedsPermissions(false);
+        setNeedsChromeSetup(false);
       }
     },
     [queryClient]
@@ -1397,7 +1401,7 @@ export function App() {
     isLoading: loading,
     needsOnboarding,
     needsPersonalOnboarding,
-    needsPermissions,
+    needsPermissions: needsPermissions || needsChromeSetup,
     isConnected,
     tourStatus: productOnboardingTourState?.status,
     activeView,
@@ -1972,6 +1976,7 @@ export function App() {
         } else {
           setNeedsPersonalOnboarding(false);
         }
+        setNeedsChromeSetup(true);
 
         if (nextUser) {
           setUser(nextUser);
@@ -2527,6 +2532,31 @@ export function App() {
             await checkSubscriptionRequired();
           }}
         />
+      </OnboardingShell>
+    );
+  }
+
+  if (needsChromeSetup) {
+    return withOfflineOverlay(
+      <OnboardingShell
+        step="chrome"
+        aside={
+          <SceneNote
+            eyebrow={t("How it works")}
+            className="mt-auto max-w-[360px]"
+          >
+            <p className="font-display text-[22px] font-light italic leading-snug tracking-[-0.01em]">
+              {t("“Your Chrome, your sign-ins.”")}
+            </p>
+            <p className="mt-2 text-small leading-5 text-white/75">
+              {t(
+                "No new logins: it uses the sites you're already signed in to. Remove it from Chrome any time."
+              )}
+            </p>
+          </SceneNote>
+        }
+      >
+        <ChromeSetupStep onContinue={() => setNeedsChromeSetup(false)} />
       </OnboardingShell>
     );
   }

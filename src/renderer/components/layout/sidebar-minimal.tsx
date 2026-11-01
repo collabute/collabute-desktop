@@ -75,6 +75,7 @@ import {
 } from "@shared/lib/release-environment";
 import { useHomeChatSessions } from "@renderer/features/chat/hooks/use-home-chat-sessions";
 import { SidebarFolderList } from "@renderer/features/folders/components/sidebar-folder-list";
+import { FlowChromeSidebarPrompt } from "@renderer/features/flow-chrome";
 
 type ActiveView = "home" | "activity" | "meetings" | "dictation" | "settings";
 
@@ -732,6 +733,15 @@ export const SidebarMinimal = memo(function SidebarMinimal({
             </button>
           </div>
         )}
+
+        {/* Never stacked on the upgrade card, the recording card, or a compact
+            sidebar: the Chrome prompt is the one that waits its turn. */}
+        {!isSettingsView &&
+          !isCompact &&
+          !isRecordingActive &&
+          !(showUpgradeCard && entitlement) && (
+            <FlowChromeSidebarPrompt userId={user?.id} />
+          )}
 
         {!isSettingsView && !isCompact && isRecordingActive && (
           <div className="shrink-0 border-t border-border/80 px-3 py-3">

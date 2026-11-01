@@ -607,6 +607,17 @@ export const FEATURE_INTRO_EVENTS = {
   COMPLETED: "FeatureIntro_Completed",
 } as const;
 
+// Flow in Chrome: the Connect Chrome prompts in onboarding, the sidebar and
+// Settings. Every event carries `surface` ("onboarding" | "sidebar" | "settings").
+export const FLOW_CHROME_EVENTS = {
+  PROMPT_SHOWN: "FlowChrome_Prompt_Shown",
+  CONNECT_CLICKED: "FlowChrome_Connect_Clicked",
+  CONNECTED: "FlowChrome_Connected",
+  CONNECT_FAILED: "FlowChrome_Connect_Failed",
+  SKIPPED: "FlowChrome_Prompt_Skipped",
+  DISMISSED: "FlowChrome_Prompt_Dismissed",
+} as const;
+
 // Referral
 export const REFERRAL_EVENTS = {
   TAB_VIEWED: "Referral_Tab_Viewed",
@@ -696,6 +707,7 @@ export type AnalyticsEventName =
   | (typeof SETTINGS_EVENTS)[keyof typeof SETTINGS_EVENTS]
   | (typeof PAYWALL_EVENTS)[keyof typeof PAYWALL_EVENTS]
   | (typeof FEATURE_INTRO_EVENTS)[keyof typeof FEATURE_INTRO_EVENTS]
+  | (typeof FLOW_CHROME_EVENTS)[keyof typeof FLOW_CHROME_EVENTS]
   | (typeof REFERRAL_EVENTS)[keyof typeof REFERRAL_EVENTS]
   | (typeof ERROR_EVENTS)[keyof typeof ERROR_EVENTS]
   | (typeof CONNECTIVITY_EVENTS)[keyof typeof CONNECTIVITY_EVENTS]
