@@ -8,12 +8,18 @@ import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { EASE_IN, EASE_OUT, ENTER, GLIDE, LEAVE } from "../lib/motion";
 
-export type OnboardingStep = "voice" | "profile" | "permissions" | "plan";
+export type OnboardingStep =
+  | "voice"
+  | "profile"
+  | "chrome"
+  | "permissions"
+  | "plan";
 
 /** First-run setup. The first ask happens on Home, so it only shows as next. */
 const FIRST_RUN_STEPS = [
   { id: "voice", label: t("Voice") },
   { id: "profile", label: t("You") },
+  { id: "chrome", label: t("Chrome") },
   { id: "first-ask", label: t("First ask") },
 ] as const;
 
@@ -25,13 +31,14 @@ const STEP_NUMBER = new Intl.NumberFormat(getIntlLocale(), {
 const STEP_ART: Record<OnboardingStep, { src: string; position: string }> = {
   voice: { src: permissionsArt, position: "45% 50%" },
   profile: { src: profileArt, position: "50% 55%" },
+  chrome: { src: planArt, position: "40% 50%" },
   permissions: { src: permissionsArt, position: "45% 50%" },
   plan: { src: planArt, position: "55% 60%" },
 };
 
 function StepRail({ current }: { current: OnboardingStep }) {
   // Voice and the first ask need the Mac's dictation key; elsewhere setup is
-  // only the profile, which needs no rail. Plan and the recording permissions
+  // the profile and Chrome, which need no rail. Plan and the recording permissions
   // show up later, on their own.
   const steps = isMacPlatform()
     ? FIRST_RUN_STEPS

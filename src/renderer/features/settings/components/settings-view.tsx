@@ -137,6 +137,7 @@ export function SettingsView({
           {activeTab === "integrations" && (
             <IntegrationsSettings
               onOpenBilling={() => onTabChange?.("billing")}
+              onOpenTab={onTabChange}
             />
           )}
           {activeTab === "mcp" && <McpSettings />}
