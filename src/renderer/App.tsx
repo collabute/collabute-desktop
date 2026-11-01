@@ -116,6 +116,7 @@ import {
   MENU_BAR_EVENTS,
   NOTIFICATION_EVENTS,
   ONBOARDING_EVENTS,
+  DICTATION_EVENTS,
 } from "@renderer/lib/analytics/events";
 import {
   recordAnalyticsHeuristicSignal,
@@ -1328,6 +1329,13 @@ export function App() {
       setAuthError(error.message);
     });
 
+    // Flow dictation pasted: timing and clean-up counts only, never text.
+    const unsubDictationCommitted = window.collabute.dictation.onCommitted(
+      (metrics) => {
+        trackEvent(DICTATION_EVENTS.COMMITTED, { ...metrics });
+      }
+    );
+
     // Keep permissions state current via monitoring
     window.collabute.permissions.startMonitoring();
     const unsubPermissions = window.collabute.permissions.onChanged((state) => {
@@ -1346,6 +1354,7 @@ export function App() {
       unsubNotificationClick();
       unsubNotificationEvent();
       unsubTrayEvent();
+      unsubDictationCommitted();
       unsubLogin();
       unsubUserUpdated();
       unsubLogout();

@@ -24,6 +24,11 @@ export interface TranscriptAccumulator {
   /** Applies one part and returns the full transcript so far. */
   push(part: TranscriptPart): string;
   text(): string;
+  /**
+   * Only the words the model has locked in (deltas and finals), without the
+   * still-changing partial tail. Dictation cleans these while the user talks.
+   */
+  settledText(): string;
 }
 
 const NO_ID = "";
@@ -50,6 +55,15 @@ export function createTranscriptAccumulator(): TranscriptAccumulator {
     return parts.join(" ").replace(/\s+/g, " ");
   };
 
+  const settledText = (): string => {
+    const parts: string[] = [];
+    for (const { committed, final } of segments.values()) {
+      const value = (final ?? committed).trim();
+      if (value) parts.push(value);
+    }
+    return parts.join(" ").replace(/\s+/g, " ");
+  };
+
   return {
     push(part) {
       const current = segment(part.id);
@@ -67,6 +81,7 @@ export function createTranscriptAccumulator(): TranscriptAccumulator {
       return text();
     },
     text,
+    settledText,
   };
 }
 

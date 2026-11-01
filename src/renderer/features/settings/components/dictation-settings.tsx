@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
+import { Switch } from "@renderer/components/ui/switch";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
 import {
@@ -60,7 +61,40 @@ export function DictationSettings() {
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [systemKey, setSystemKey] = useState<SystemDictationKey>("unknown");
+  const [cleanLive, setCleanLive] = useState(true);
+  const [cleanSaving, setCleanSaving] = useState(false);
+  const [cleanError, setCleanError] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isMac) return;
+    let active = true;
+    void window.collabute.ui
+      .getPreferences()
+      .then((preferences) => {
+        if (active) setCleanLive(preferences.dictationCleanLive !== false);
+      })
+      .catch(() => {
+        // Keeps the default until preferences load.
+      });
+    return () => {
+      active = false;
+    };
+  }, [isMac]);
+
+  const changeCleanLive = useCallback(async (next: boolean) => {
+    setCleanLive(next);
+    setCleanSaving(true);
+    setCleanError(null);
+    try {
+      await window.collabute.ui.setPreferences({ dictationCleanLive: next });
+    } catch {
+      setCleanLive(!next);
+      setCleanError(t("Couldn’t save that. Try again."));
+    } finally {
+      setCleanSaving(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isMac) return;
@@ -288,6 +322,29 @@ export function DictationSettings() {
             }
           />
         ) : null}
+      </SettingsSection>
+
+      <SettingsSection label={t("Clean-up")}>
+        <SettingsRow
+          title={t("Clean up as I talk")}
+          description={t(
+            "AI removes filler words and fixes punctuation while you speak, so pasting stays instant. Off: only quick fixes on this Mac."
+          )}
+          control={
+            <Switch
+              checked={cleanLive}
+              onCheckedChange={(checked) => void changeCleanLive(checked)}
+              disabled={cleanSaving}
+              aria-label={t("Clean up as I talk")}
+            />
+          }
+        >
+          {cleanError ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {cleanError}
+            </p>
+          ) : null}
+        </SettingsRow>
       </SettingsSection>
 
       <SettingsSection label={t("Recent")}>

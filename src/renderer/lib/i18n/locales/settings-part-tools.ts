@@ -435,6 +435,16 @@ export default defineTranslations({
     ar: "تحدّث في أي حقل يوجد فيه المؤشر.",
   },
   "Start and finish": { fa: "شروع و پایان", ar: "البدء والإنهاء" },
+  "Clean-up": { fa: "مرتب‌سازی", ar: "التنقيح" },
+  "Clean up as I talk": {
+    fa: "مرتب‌سازی هم‌زمان با صحبت",
+    ar: "التنقيح أثناء الكلام",
+  },
+  "AI removes filler words and fixes punctuation while you speak, so pasting stays instant. Off: only quick fixes on this Mac.":
+    {
+      fa: "هوش مصنوعی هم‌زمان با صحبت شما کلمه‌های اضافه را حذف و نشانه‌گذاری را درست می‌کند تا چسباندن فوری بماند. خاموش: فقط اصلاح‌های سریع روی همین مک.",
+      ar: "يحذف الذكاء الاصطناعي كلمات الحشو ويصحّح علامات الترقيم أثناء كلامك، فيبقى اللصق فوريًا. عند الإيقاف: تصحيحات سريعة على هذا الماك فقط.",
+    },
   "Current shortcut {keys}": {
     fa: "میان‌بر فعلی {keys}",
     ar: "الاختصار الحالي {keys}",

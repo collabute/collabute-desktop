@@ -83,6 +83,7 @@ import { openStreamWindow } from "./services/cloud-browser/stream-window";
 import { playSoftChime } from "./services/voice/chime";
 import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
+import { cleanDictationSegments } from "./services/dictation/dictation-clean-client";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
 import { MeetingApiClient } from "./services/api/meeting-api-client";
@@ -236,6 +237,7 @@ class CollabuteApp {
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
     voiceLanguage: "app",
+    dictationCleanLive: true,
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -422,12 +424,31 @@ class CollabuteApp {
       saveDictionary: (entries) => dictationStore.saveDictionary(entries),
       readAllowance: () => this.fetchDictationAllowance(),
       requestPaywall: (reason) => this.openDictationPaywall(reason),
-      routeTranscript: (transcript) =>
+      routeTranscript: (transcript, cleaned) =>
         routeFinishedDictation({
           apiUrl: this.storageService.getResolvedApiUrl(),
           accessToken: this.authService.getTokens()?.accessToken ?? "",
           transcript,
+          cleaned,
         }),
+      cleanSegments: (request) =>
+        cleanDictationSegments(
+          {
+            apiUrl: this.storageService.getResolvedApiUrl(),
+            accessToken: this.authService.getTokens()?.accessToken ?? "",
+            // Chromium's stack keeps the connection warm between segments.
+            fetch: (url, init) => net.fetch(url, init),
+          },
+          request
+        ),
+      cleanLive: () => this.uiPreferences.dictationCleanLive,
+      onCommitted: (metrics) => {
+        if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.DICTATION_COMMITTED,
+          metrics
+        );
+      },
       voiceAgent: {
         getApiUrl: () => this.storageService.getResolvedApiUrl(),
         getAccessToken: () => this.authService.getFreshAccessToken(),
@@ -2381,6 +2402,7 @@ class CollabuteApp {
         language: normalizeAppLanguage(parsed.language),
         voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
         voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
+        dictationCleanLive: parsed.dictationCleanLive !== false,
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;

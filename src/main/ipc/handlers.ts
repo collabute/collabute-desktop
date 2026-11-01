@@ -303,6 +303,7 @@ export function registerIpcHandlers(
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
     voiceLanguage: "app",
+    dictationCleanLive: true,
   };
   const getResponseErrorMessage = async (
     response: Response,
@@ -373,6 +374,7 @@ export function registerIpcHandlers(
         language: normalizeAppLanguage(parsed.language),
         voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
         voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
+        dictationCleanLive: parsed.dictationCleanLive !== false,
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -908,6 +910,10 @@ export function registerIpcHandlers(
           updates.voiceLanguage === undefined
             ? current.voiceLanguage
             : normalizeVoiceLanguage(updates.voiceLanguage),
+        dictationCleanLive:
+          updates.dictationCleanLive === undefined
+            ? current.dictationCleanLive
+            : updates.dictationCleanLive !== false,
       };
       storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
       options?.onUiPreferencesChanged?.(next);
