@@ -1573,6 +1573,10 @@ export const IPC_CHANNELS = {
   DICTATION_SET_DICTIONARY: "dictation:set-dictionary",
   DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
   DICTATION_HUD: "dictation:hud",
+  /** Overlay → main: the settled transcript so far, for live clean-up. */
+  DICTATION_PROGRESS: "dictation:progress",
+  /** Main → main window: how a dictation commit went, for analytics (no text). */
+  DICTATION_COMMITTED: "dictation:committed",
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
   VOICE_AGENT_SPOKEN: "voice-agent:spoken",
   VOICE_AGENT_CONNECT_RESULT: "voice-agent:connect-result",
@@ -2350,6 +2354,8 @@ export interface UiPreferences {
   voiceReplies: VoiceRepliesMode;
   /** The language the user speaks to Flow and dictates in. */
   voiceLanguage: VoiceLanguage;
+  /** Flow dictation: clean the transcript with AI while the user talks. */
+  dictationCleanLive: boolean;
 }
 
 // Folder/Collection Types

@@ -92,4 +92,22 @@ describe("transcript accumulator", () => {
     ]);
     expect(shown[1]).toBe("hello world");
   });
+  it("keeps the changing partial out of the settled text", () => {
+    const accumulator = createTranscriptAccumulator();
+    accumulator.push({
+      type: "transcript-final",
+      id: "a",
+      text: "First thought.",
+    });
+    accumulator.push({ type: "transcript-delta", id: "b", delta: "Second" });
+    accumulator.push({ type: "transcript-partial", id: "b", text: " thou" });
+    expect(accumulator.text()).toBe("First thought. Second thou");
+    expect(accumulator.settledText()).toBe("First thought. Second");
+    accumulator.push({
+      type: "transcript-final",
+      id: "b",
+      text: "Second thought.",
+    });
+    expect(accumulator.settledText()).toBe("First thought. Second thought.");
+  });
 });
