@@ -67,16 +67,20 @@ import {
 } from "../voice/voice-agent-client";
 import { captureVoiceContext } from "../voice/context-snapshot";
 import {
-  flowLiveEnabled,
-  flowLiveVoice,
-  mintFlowLiveToken,
+  currentFlowLiveConfig,
+  fetchFlowLiveToken,
+  reportFlowLiveUsage,
 } from "../voice/flow-live";
 import {
   flowLiveInstructions,
+  flowLiveStart,
   flowLiveToolOutput,
   spokenTail,
   type FlowLiveEvent,
+  type FlowLiveToken,
+  type FlowLiveTokenResult,
 } from "../../../shared/flow-live";
+import { FlowLiveMeter } from "../../../shared/flow-live-meter";
 import {
   APP_LANGUAGE_INFO,
   type AppLanguage,
@@ -113,6 +117,11 @@ declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
 const WINDOW_WIDTH = 460;
 const WINDOW_HEIGHT = 200;
 const TRUST_POLL_MS = 2_000;
+/**
+ * Flow Live couldn't start (no token, socket never opened): double-tap ⌘
+ * uses the text-reply path this long before trying live again.
+ */
+const LIVE_RETRY_AFTER_MS = 5 * 60_000;
 
 interface SystemDictationOptions {
   isMeetingRecordingActive: () => boolean;
@@ -233,8 +242,19 @@ export class SystemDictationController {
   private dictationSession = 0;
   private languageStale = false;
   private prewarmTimer: NodeJS.Timeout | null = null;
-  /** Flow Live (experiment): a realtime conversation is open. */
+  /** Flow Live: a realtime conversation is open. */
   private live = false;
+  /** Counts live sessions, so a late answer for an old one is ignored. */
+  private liveGeneration = 0;
+  /** The current session's token, asked for as the session opens. */
+  private liveToken: Promise<FlowLiveTokenResult> | null = null;
+  private liveSessionId: string | null = null;
+  /** The realtime socket opened for the current session. */
+  private liveConnected = false;
+  /** Meters the open session against Obvee minutes. */
+  private liveMeter: FlowLiveMeter | null = null;
+  /** Live failed to start; the text-reply path is used until then. */
+  private liveRetryAt = 0;
   /** Flow is working on an ask_flow call; the notch shows its progress. */
   private liveWorking = false;
   /** Tool calls run one at a time; a request split in two waits its turn. */
@@ -282,6 +302,7 @@ export class SystemDictationController {
     if (this.disposed) return;
     this.disposed = true;
     if (this.prewarmTimer) clearTimeout(this.prewarmTimer);
+    void this.stopLiveMeter();
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT);
@@ -330,7 +351,7 @@ export class SystemDictationController {
     );
 
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.VOICE_LIVE_TOKEN, () =>
-      mintFlowLiveToken()
+      this.liveTokenForWindow()
     );
 
     ipcHandlerRegistry.registerHandler(
@@ -864,7 +885,7 @@ export class SystemDictationController {
 
   private beginAgent(followUp: boolean): void {
     if (this.disposed || this.session === "open") return;
-    if (flowLiveEnabled()) {
+    if (this.liveAvailable()) {
       this.beginLive();
       return;
     }
@@ -1211,7 +1232,20 @@ export class SystemDictationController {
     });
   }
 
-  // ---- Flow Live (experiment) ---------------------------------------------
+  // ---- Flow Live ----------------------------------------------------------
+
+  /**
+   * Obvee talks through the realtime model: Flow Live is on for this build,
+   * the user is signed in, wants spoken replies, and live hasn't just failed.
+   */
+  private liveAvailable(): boolean {
+    return (
+      Boolean(this.options.voiceAgent) &&
+      currentFlowLiveConfig().enabled &&
+      this.speaksReplies() &&
+      Date.now() >= this.liveRetryAt
+    );
+  }
 
   /**
    * Opens a realtime conversation: the model listens and talks, Flow's agent
@@ -1233,6 +1267,17 @@ export class SystemDictationController {
     this.session = "open";
     this.live = true;
     this.liveWorking = false;
+    this.liveConnected = false;
+    this.liveSessionId = null;
+    const generation = ++this.liveGeneration;
+    const auth = this.options.voiceAgent;
+    const tokenRequest: Promise<FlowLiveTokenResult> = auth
+      ? fetchFlowLiveToken(auth)
+      : Promise.resolve({ ok: false, gate: null, reason: "Not signed in" });
+    this.liveToken = tokenRequest;
+    void tokenRequest.then((result) =>
+      this.onLiveToken(generation, result)
+    );
     this.reveal();
     if (this.notchMode) {
       notchService.setState(this.decisionCard() ?? { kind: "agentListening" });
@@ -1255,9 +1300,99 @@ export class SystemDictationController {
             .englishName,
         now,
       }),
-      voice: flowLiveVoice(),
       headphones: this.options.headphonesConnected?.() === true,
     });
+  }
+
+  /** The voice window asks for the token of the session main opened. */
+  private async liveTokenForWindow(): Promise<FlowLiveToken> {
+    const request = this.liveToken;
+    if (!request || !this.live) throw new Error("No live session");
+    const result = await request;
+    if (!result.ok) throw new Error(result.reason);
+    return result.token;
+  }
+
+  private onLiveToken(generation: number, result: FlowLiveTokenResult): void {
+    if (this.disposed || !this.live || generation !== this.liveGeneration) {
+      return;
+    }
+    const start = flowLiveStart(result);
+    if (start.kind === "live") {
+      this.liveSessionId = start.token.sessionId;
+      return;
+    }
+    // Out of minutes, needs Pro, payment due: say so and open the plan.
+    if (start.kind === "paywall") {
+      this.closeLiveQuietly({ hide: true });
+      this.stopForObveeGate(start.gate);
+      return;
+    }
+    console.warn("[FlowLive] no session:", start.reason);
+    this.fallBackFromLive();
+  }
+
+  /**
+   * Live couldn't start: the same double-tap carries on with the text-reply
+   * path, and keeps using it for a while.
+   */
+  private fallBackFromLive(): void {
+    this.liveRetryAt = Date.now() + LIVE_RETRY_AFTER_MS;
+    this.closeLiveQuietly();
+    this.beginAgent(false);
+  }
+
+  /**
+   * Ends the live session without a notice: something else takes over the
+   * notch (the text-reply path, or a billing line in Sarah's voice).
+   */
+  private closeLiveQuietly(options: { hide?: boolean } = {}): void {
+    if (!this.live) return;
+    this.publish({ type: "live-stop" });
+    this.live = false;
+    this.liveWorking = false;
+    this.liveToken = null;
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+    this.session = "idle";
+    void this.stopLiveMeter();
+    if (options.hide) this.hide({ keepNotch: true });
+  }
+
+  /** The socket opened: the session is live, and metered from now. */
+  private onLiveConnected(): void {
+    this.liveConnected = true;
+    const auth = this.options.voiceAgent;
+    const sessionId = this.liveSessionId;
+    // A dev session on a local key isn't the gateway's to meter.
+    if (
+      !auth ||
+      !sessionId ||
+      currentFlowLiveConfig().tokenSource !== "gateway"
+    ) {
+      return;
+    }
+    void this.stopLiveMeter();
+    const generation = this.liveGeneration;
+    const meter = new FlowLiveMeter({
+      report: (seconds) => reportFlowLiveUsage(auth, sessionId, seconds),
+      onExhausted: (gate) => {
+        if (this.disposed || !this.live || generation !== this.liveGeneration)
+          return;
+        // No Obvee seconds left: hang up, say why, open the plan.
+        this.closeLiveQuietly({ hide: true });
+        this.stopForObveeGate(gate);
+      },
+    });
+    this.liveMeter = meter;
+    meter.start();
+  }
+
+  /** Reports the session's last seconds. */
+  private async stopLiveMeter(): Promise<void> {
+    const meter = this.liveMeter;
+    this.liveMeter = null;
+    await meter?.stop();
   }
 
   /** Hangs up: the conversation and anything Flow is doing for it end. */
@@ -1270,6 +1405,8 @@ export class SystemDictationController {
   private endLive(): void {
     this.live = false;
     this.liveWorking = false;
+    this.liveToken = null;
+    void this.stopLiveMeter();
     this.agentTurn?.abort();
     this.agentTurn = null;
     this.session = "idle";
@@ -1280,7 +1417,16 @@ export class SystemDictationController {
 
   private onLiveEvent(event: FlowLiveEvent): void {
     if (this.disposed || !this.live) return;
+    if (event.type === "connected") {
+      this.onLiveConnected();
+      return;
+    }
     if (event.type === "ended") {
+      // Never got going (socket refused, no mic): the text-reply path instead.
+      if (event.reason === "error" && !this.liveConnected) {
+        this.fallBackFromLive();
+        return;
+      }
       this.endLive();
       if (event.reason === "error") {
         this.showNotchNotice(
@@ -1377,7 +1523,7 @@ export class SystemDictationController {
     try {
       for await (const event of runVoiceTurn(
         auth,
-        // Flow Live (dev-only) streams its own audio; nothing to meter here.
+        // Flow Live's audio is metered per session (realtime-voice-usage).
         {
           transcript: request,
           conversationId: recent,
@@ -1606,7 +1752,7 @@ export class SystemDictationController {
     if (this.capturing || this.session === "open") {
       return { success: false, reason: "busy" };
     }
-    if (!flowLiveEnabled() && this.options.isMeetingRecordingActive()) {
+    if (this.options.isMeetingRecordingActive()) {
       this.showNotice(tMain("The agent pauses while a meeting is recording."));
       return { success: false, reason: "meeting" };
     }

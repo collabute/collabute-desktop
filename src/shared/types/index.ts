@@ -432,11 +432,11 @@ export type DictationOverlayCommand =
   // The voice agent asks the voice window to run an integration sign-in,
   // the same flow as a chat connect card. It answers with connectResult.
   | { type: "connect"; requestId: string; provider: string; name: string }
-  // Flow Live (experiment): a speech-to-speech session holds the conversation.
+  // Flow Live: a speech-to-speech session holds the conversation. The voice
+  // window asks main for the session's token (with its model and voice).
   | {
       type: "live-start";
       instructions: string;
-      voice: string;
       /** Headphones are the output: the mic never hears Flow. */
       headphones: boolean;
     }

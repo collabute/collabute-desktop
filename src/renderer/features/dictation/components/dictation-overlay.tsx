@@ -92,7 +92,7 @@ export function DictationOverlay() {
   const headphonesRef = useRef(false);
   const micHoldRef = useRef<Promise<MediaStream> | null>(null);
   const micReleaseTimerRef = useRef(0);
-  /** Flow Live (experiment): the realtime conversation, while one is open. */
+  /** Flow Live: the realtime conversation, while one is open. */
   const liveRef = useRef<FlowLiveSession | null>(null);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
@@ -255,7 +255,6 @@ export function DictationOverlay() {
         releaseMic();
         const live = new FlowLiveSession({
           instructions: command.instructions,
-          voice: command.voice,
           headphones: command.headphones,
           onEvent: (event) => {
             if (event.type === "ended" && liveRef.current === live) {
