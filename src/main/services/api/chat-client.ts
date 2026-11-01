@@ -1,3 +1,4 @@
+import { deviceTimeZone, TIME_ZONE_HEADER } from "../../../shared/lib/device-time-zone";
 import type {
   ChatStreamEvent,
   ChatRequest,
@@ -70,10 +71,12 @@ export class ChatClient {
   ): Promise<void> {
     const url = `${this.config.baseUrl}/api/chat/stream`;
 
+    const zone = deviceTimeZone();
     const response = await fetch(url, {
       method: "POST",
-      headers: this.headers,
-      body: JSON.stringify(request),
+      headers: zone ? { ...this.headers, [TIME_ZONE_HEADER]: zone } : this.headers,
+      // The Mac's time zone, so times the user says are read as local.
+      body: JSON.stringify(zone ? { timezone: zone, ...request } : request),
       signal,
     });
 

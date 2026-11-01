@@ -804,6 +804,16 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
   }
 
+  /**
+   * Saves the Mac's current time zone on the account when it changed (travel,
+   * or macOS updating it from location). Safe to call often: it only sends a
+   * request when the zone differs from the one saved.
+   */
+  async refreshDeviceTimezone(): Promise<void> {
+    const token = await this.getFreshAccessToken().catch(() => null);
+    if (token) await this.syncUserTimezone(token);
+  }
+
   private async syncUserTimezone(accessToken: string): Promise<void> {
     const timezone = this.getDeviceTimezone();
     const existingUser = this.storageService.getUser();
