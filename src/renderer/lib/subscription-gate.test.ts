@@ -118,3 +118,50 @@ describe("getSubscriptionGateFromCode", () => {
     expect(getSubscriptionGateFromCode(undefined)).toBeNull();
   });
 });
+
+describe("personal_v2 gate codes", () => {
+  it("routes forwarded codes before matching any message", () => {
+    const error = new Error(
+      `Error invoking remote method 'billing:create-checkout': Error: Something else entirely [[collabute-error:${JSON.stringify(
+        {
+          code: "OBVEE_MINUTES_EXHAUSTED",
+          status: 402,
+          obvee: { includedLeftSeconds: 0, creditSeconds: 0 },
+        }
+      )}]]`
+    );
+
+    expect(getSubscriptionGateFromError(error)).toEqual({
+      reason: "OBVEE_MINUTES_EXHAUSTED",
+      requiredTier: "teams",
+      variant: "upgrade",
+      obvee: { includedLeftSeconds: 0, creditSeconds: 0 },
+    });
+  });
+
+  it("keeps the personal plan the gateway named", () => {
+    expect(getSubscriptionGateFromCode("PLAN_REQUIRED_PRO", "pro")).toEqual({
+      reason: "PLAN_REQUIRED_PRO",
+      requiredTier: "teams",
+      variant: "upgrade",
+      requiredPersonalTier: "pro",
+    });
+    expect(
+      getSubscriptionGateFromCode("PLAN_REQUIRED_LITE")?.requiredPersonalTier
+    ).toBe("lite");
+    expect(getSubscriptionGateFromCode("MEETING_LIMIT_REACHED")?.variant).toBe(
+      "upgrade"
+    );
+  });
+
+  it("falls back to the message when the code is unknown", () => {
+    const error = new Error(
+      `Upgrade to Pro to continue. [[collabute-error:${JSON.stringify({
+        code: "SOMETHING_NEW",
+      })}]]`
+    );
+    expect(getSubscriptionGateFromError(error)?.reason).toBe(
+      "TEAMS_PLAN_REQUIRED"
+    );
+  });
+});

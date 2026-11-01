@@ -1,12 +1,22 @@
-import type { BillingTier } from "@shared/types";
-import { cleanIpcErrorMessage } from "./ipc-error";
+import { isPersonalBillingTier } from "@shared/lib/billing";
+import type {
+  BillingTier,
+  ObveeBalance,
+  PersonalBillingTier,
+} from "@shared/types";
+import { cleanIpcErrorMessage, getIpcErrorInfo } from "./ipc-error";
 
 export type SubscriptionGateVariant = "upgrade" | "past_due";
 
 export interface SubscriptionGate {
   reason: string;
+  /** Legacy tier; personal_v2 gates keep a compatibility value here. */
   requiredTier: BillingTier;
   variant: SubscriptionGateVariant;
+  /** personal_v2: the plan the gateway named (`requiredTier: "lite" | "pro"`). */
+  requiredPersonalTier?: PersonalBillingTier;
+  /** personal_v2: Obvee balance sent with OBVEE_MINUTES_EXHAUSTED. */
+  obvee?: ObveeBalance;
 }
 
 // Canonical gate reason codes emitted by the gateway's EntitlementService.
@@ -43,27 +53,53 @@ const GATE_CODES: Record<string, Omit<SubscriptionGate, "reason"> & { reason?: s
   TEAM_SIZE_REQUIRES_SUBSCRIPTION: { requiredTier: "teams", variant: "upgrade" },
   FREE_QUOTA_EXCEEDED: { requiredTier: "teams", variant: "upgrade" },
   PAST_DUE: { requiredTier: "teams", variant: "past_due" },
+  // personal_v2 (per-user plans). requiredTier is only a compatibility value;
+  // the paywall reads the plan from the entitlement's `personal` block.
+  PLAN_REQUIRED_LITE: {
+    requiredTier: "teams",
+    variant: "upgrade",
+    requiredPersonalTier: "lite",
+  },
+  PLAN_REQUIRED_PRO: {
+    requiredTier: "teams",
+    variant: "upgrade",
+    requiredPersonalTier: "pro",
+  },
+  MEETING_LIMIT_REACHED: { requiredTier: "teams", variant: "upgrade" },
+  OBVEE_MINUTES_EXHAUSTED: { requiredTier: "teams", variant: "upgrade" },
 };
+
+const LEGACY_TIERS = new Set<string>(["starter", "teams", "businesses"]);
 
 export function getSubscriptionGateFromCode(
   code: string | undefined,
-  requiredTier?: BillingTier
+  requiredTier?: BillingTier | PersonalBillingTier | string,
+  obvee?: ObveeBalance
 ): SubscriptionGate | null {
   if (!code) return null;
   const entry = GATE_CODES[code];
   if (!entry) return null;
 
+  const legacyTier =
+    requiredTier && requiredTier !== "starter" && LEGACY_TIERS.has(requiredTier)
+      ? (requiredTier as BillingTier)
+      : null;
+  const personalTier = isPersonalBillingTier(requiredTier)
+    ? requiredTier
+    : entry.requiredPersonalTier;
+
   return {
     reason: entry.reason ?? code,
-    requiredTier:
-      requiredTier && requiredTier !== "starter" ? requiredTier : entry.requiredTier,
+    requiredTier: legacyTier ?? entry.requiredTier,
     variant: entry.variant,
+    ...(personalTier ? { requiredPersonalTier: personalTier } : {}),
+    ...(obvee ? { obvee } : {}),
   };
 }
 
-// Message contract with gateway.controller.ts (collabute-gateway). Gate errors
-// cross the IPC boundary as plain message strings, so detection matches the
-// gateway's fixed gate copy. Update both sides together when copy changes.
+// Fallback for errors that reach the renderer without a forwarded code: match
+// the gateway's fixed gate copy (gateway.controller.ts in collabute-gateway).
+// Update both sides together when copy changes.
 const MESSAGE_RULES: Array<{ pattern: RegExp; reason: string }> = [
   {
     pattern: /billing is past due|billing payment is updated/i,
@@ -87,6 +123,14 @@ const MESSAGE_RULES: Array<{ pattern: RegExp; reason: string }> = [
     pattern: /upgrades? from free/i,
     reason: "FREE_QUOTA_EXCEEDED",
   },
+  {
+    pattern: /out of obvee minutes|obvee minutes (are )?(used up|exhausted)/i,
+    reason: "OBVEE_MINUTES_EXHAUSTED",
+  },
+  {
+    pattern: /meeting limit (reached|for this month)/i,
+    reason: "MEETING_LIMIT_REACHED",
+  },
 ];
 
 export function detectSubscriptionGateFromMessage(
@@ -103,9 +147,22 @@ export function detectSubscriptionGateFromMessage(
   return null;
 }
 
+/**
+ * The paywall gate for a failed request: from the gateway's error code when
+ * the main process forwarded one, otherwise from its message (older paths).
+ */
 export function getSubscriptionGateFromError(
   error: unknown
 ): SubscriptionGate | null {
+  const info = getIpcErrorInfo(error);
+  if (info) {
+    const gate = getSubscriptionGateFromCode(
+      info.code,
+      info.requiredTier,
+      info.obvee
+    );
+    if (gate) return gate;
+  }
   if (!(error instanceof Error)) return null;
   return detectSubscriptionGateFromMessage(cleanIpcErrorMessage(error));
 }

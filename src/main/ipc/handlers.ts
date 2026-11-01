@@ -132,6 +132,7 @@ import type {
   BlockerEscalationSlackDraftResponse,
   BillingInterval,
   BillingTier,
+  PersonalBillingTier,
   BehaviorAdaptationProfile,
   AiBehaviorPreferences,
   UpdateAiBehaviorPreferencesInput,
@@ -162,7 +163,12 @@ import {
   normalizeBillingEntitlement,
   normalizeBillingStatus,
   normalizeTeamBillingError,
+  OBVEE_CREDIT_PACKS_MAX,
 } from "../../shared/lib/billing";
+import {
+  GatewayRequestError,
+  readGatewayErrorInfo,
+} from "../../shared/lib/gateway-error";
 import {
   assertCreateImplementationInput,
   assertImplementationPreflightInput,
@@ -8144,11 +8150,16 @@ export function registerIpcHandlers(
       },
     });
 
-  const billingFailureMessage = (
+  /**
+   * The error a failed billing request throws. Only known-safe gateway copy
+   * is shown; the gateway's `code` (and requiredTier/obvee) is forwarded so
+   * the renderer can route to the right paywall state.
+   */
+  const billingFailure = (
     payload: unknown,
     status: number,
     fallback: string
-  ): string => {
+  ): Error => {
     const record =
       payload && typeof payload === "object"
         ? (payload as Record<string, unknown>)
@@ -8164,14 +8175,14 @@ export function registerIpcHandlers(
           ? record.message
           : "";
     console.error("[Billing] request failed", status, payload);
-    if (
+    const message =
       /^(Only organization admins.*can manage billing\.|No billing customer found\. Subscribe first\.)$/.test(
         nestedMessage
       )
-    ) {
-      return nestedMessage;
-    }
-    return fallback;
+        ? nestedMessage
+        : fallback;
+    const info = readGatewayErrorInfo(payload, status);
+    return info ? new GatewayRequestError(message, info) : new Error(message);
   };
 
   ipcHandlerRegistry.registerHandler(
@@ -8263,7 +8274,13 @@ export function registerIpcHandlers(
     IPC_CHANNELS.BILLING_CREATE_CHECKOUT,
     async (
       _,
-      options?: { targetTier?: BillingTier; billingInterval?: BillingInterval }
+      options?: {
+        targetTier?: BillingTier | PersonalBillingTier;
+        billingInterval?: BillingInterval;
+        /** personal_v2: start the paid trial ($2 for 7 days). */
+        trial?: boolean;
+        returnUrl?: string;
+      }
     ) => {
       const serverUrl = storageService.getResolvedApiUrl();
       const tokens = authService.getTokens();
@@ -8286,17 +8303,17 @@ export function registerIpcHandlers(
         body: JSON.stringify({
           targetTier: options?.targetTier,
           billingInterval: options?.billingInterval,
+          trial: options?.trial === true ? true : undefined,
+          returnUrl: options?.returnUrl,
         }),
       });
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(
-          billingFailureMessage(
-            err,
-            response.status,
-            "We couldn't open checkout. Try again."
-          )
+        throw billingFailure(
+          err,
+          response.status,
+          "We couldn't open checkout. Try again."
         );
       }
       return await response.json();
@@ -8309,7 +8326,7 @@ export function registerIpcHandlers(
       _,
       options?: {
         returnUrl?: string;
-        targetTier?: BillingTier;
+        targetTier?: BillingTier | PersonalBillingTier;
         billingInterval?: BillingInterval;
       }
     ) => {
@@ -8340,12 +8357,57 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(
-          billingFailureMessage(
-            err,
-            response.status,
-            "We couldn't open billing. Try again."
-          )
+        throw billingFailure(
+          err,
+          response.status,
+          "We couldn't open billing. Try again."
+        );
+      }
+      return await response.json();
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.BILLING_CREATE_CREDITS_CHECKOUT,
+    async (_, options?: { packs?: number; returnUrl?: string }) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+
+      if (!tokens?.accessToken) {
+        throw new Error("Not authenticated");
+      }
+
+      if (isOffline()) {
+        warnOffline("BILLING_CREATE_CREDITS_CHECKOUT");
+        throw new Error("Offline");
+      }
+
+      const packs = Math.floor(Number(options?.packs));
+      if (!Number.isFinite(packs) || packs < 1 || packs > OBVEE_CREDIT_PACKS_MAX) {
+        throw new Error("We couldn't open checkout. Try again.");
+      }
+
+      const response = await fetch(
+        `${serverUrl}/api/billing/credits/checkout`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tokens.accessToken}`,
+          },
+          body: JSON.stringify({
+            packs,
+            returnUrl: options?.returnUrl,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw billingFailure(
+          err,
+          response.status,
+          "We couldn't open checkout. Try again."
         );
       }
       return await response.json();
@@ -8381,12 +8443,10 @@ export function registerIpcHandlers(
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error(
-          billingFailureMessage(
-            err,
-            response.status,
-            "We couldn't send that request. Try again."
-          )
+        throw billingFailure(
+          err,
+          response.status,
+          "We couldn't send that request. Try again."
         );
       }
       return await response.json();

@@ -204,6 +204,7 @@ import type {
   CreditTransactionsResponse,
   BillingInterval,
   BillingTier,
+  PersonalBillingTier,
   BillingStatus,
   BillingEntitlement,
   UpgradeRequestResult,
@@ -455,8 +456,11 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
 
     /** Agent mode: hand the finished transcript to the voice agent. */
-    submitAgent: (text: string): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.VOICE_AGENT_SUBMIT, text),
+    submitAgent: (
+      text: string,
+      options?: { audioDurationMs?: number }
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_AGENT_SUBMIT, text, options),
 
     /** Agent mode: the spoken reply finished playing (or was stopped). */
     agentSpoken: (): void => {
@@ -2356,17 +2360,25 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_GET_ENTITLEMENT),
 
     createCheckout: (options?: {
-      targetTier?: BillingTier;
+      targetTier?: BillingTier | PersonalBillingTier;
       billingInterval?: BillingInterval;
+      trial?: boolean;
+      returnUrl?: string;
     }): Promise<{ url: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_CHECKOUT, options),
 
     createPortal: (options?: {
       returnUrl?: string;
-      targetTier?: BillingTier;
+      targetTier?: BillingTier | PersonalBillingTier;
       billingInterval?: BillingInterval;
     }): Promise<{ url: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_PORTAL, options),
+
+    createCreditsCheckout: (options: {
+      packs: number;
+      returnUrl?: string;
+    }): Promise<{ url: string }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.BILLING_CREATE_CREDITS_CHECKOUT, options),
 
     requestUpgrade: (options: {
       targetTier: BillingTier;

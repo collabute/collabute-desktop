@@ -141,6 +141,7 @@ import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upc
 import {
   getDefaultPaidTier,
   isBillingEntitlementUnavailable,
+  PERSONAL_GATE_CODES,
 } from "@shared/lib/billing";
 import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 import { openPaywall, PaywallHost } from "@renderer/features/paywall";
@@ -1529,6 +1530,15 @@ export function App() {
           trackRecordingAction("STOPPED_ERROR", {
             errorType: "precondition_not_met",
             errorMessage: result.error,
+          });
+          return false;
+        }
+        if (result.code && PERSONAL_GATE_CODES.has(result.code)) {
+          // A plan limit, not a fault: show the paywall for it.
+          showSubscriptionGate(result.code);
+          trackRecordingAction("STOPPED_ERROR", {
+            errorType: "plan_gate",
+            errorMessage: result.code,
           });
           return false;
         }

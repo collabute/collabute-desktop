@@ -5,6 +5,7 @@ import {
   type PaywallRequest,
 } from "../lib/paywall-bus";
 import { PricingPaywallModal } from "./pricing-paywall-modal";
+import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 
 /**
  * Mount once at the app root. Listens for openPaywall() calls anywhere in the
@@ -17,13 +18,19 @@ export function PaywallHost() {
   useEffect(() => subscribeToPaywall(setRequest), []);
 
   useEffect(() => {
+    // Dictation reports PAST_DUE; Obvee (double-tap ⌘) reports
+    // OBVEE_MINUTES_EXHAUSTED and PLAN_REQUIRED_PRO.
     return window.collabute.dictation.onPaywall((reason) => {
-      if (reason !== "PAST_DUE") return;
+      const gate =
+        reason === "PAST_DUE" ||
+        reason === "OBVEE_MINUTES_EXHAUSTED" ||
+        reason === "PLAN_REQUIRED_PRO"
+          ? getSubscriptionGateFromCode(reason)
+          : null;
+      if (!gate) return;
       openPaywall({
-        reason: "PAST_DUE",
-        requiredTier: "teams",
-        variant: "past_due",
-        source: "dictation",
+        ...gate,
+        source: reason === "PAST_DUE" ? "dictation" : "obvee",
       });
     });
   }, []);

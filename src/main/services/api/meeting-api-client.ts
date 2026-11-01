@@ -1,3 +1,7 @@
+import {
+  readGatewayErrorInfo,
+  type GatewayErrorInfo,
+} from "../../../shared/lib/gateway-error";
 import type {
   Meeting,
   MeetingSource,
@@ -138,7 +142,8 @@ export class MeetingApiClient {
         detailMessage
           ? `${errorData.message} (${detailMessage})`
           : errorData.message,
-        errorData.retryAfter
+        errorData.retryAfter,
+        readGatewayErrorInfo(errorData, response.status) ?? undefined
       );
     }
 
@@ -389,7 +394,9 @@ export class MeetingApiError extends Error {
     public readonly status: number,
     public readonly error: string,
     message: string,
-    public readonly retryAfter?: number
+    public readonly retryAfter?: number,
+    /** The gateway's `{ code, requiredTier?, obvee? }`, forwarded over IPC. */
+    public readonly gateway?: GatewayErrorInfo
   ) {
     super(message);
     this.name = "MeetingApiError";

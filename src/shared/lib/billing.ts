@@ -3,6 +3,8 @@ import type {
   BillingInterval,
   BillingStatus,
   BillingTier,
+  PersonalBillingEntitlement,
+  PersonalBillingTier,
   TeamBillingError,
 } from "../types";
 
@@ -269,12 +271,17 @@ export function createDefaultBillingEntitlement(
       overrides.requiresSubscription ??
       overrides.requiresPlanUpgrade ??
       !isBillingTierSufficient(currentTier, requiredTier),
+    ...(overrides.personal ? { personal: overrides.personal } : {}),
   };
 }
 
 export function normalizeBillingEntitlement(
   raw: Partial<BillingEntitlement> & Record<string, unknown>
 ): BillingEntitlement {
+  if (raw.billingModel === PERSONAL_BILLING_MODEL) {
+    return toCompatibleBillingEntitlement(normalizePersonalEntitlement(raw));
+  }
+
   const memberCount = clampCount(raw.memberCount);
   const acceptedMemberCount = clampCount(
     raw.acceptedMemberCount ?? memberCount
@@ -394,3 +401,317 @@ export function normalizeTeamBillingError(
     ),
   };
 }
+
+// ============================================
+// Per-user plans (gateway billingModel "personal_v2")
+// ============================================
+
+export const PERSONAL_BILLING_MODEL = "personal_v2";
+
+export interface PersonalPlan {
+  tier: PersonalBillingTier;
+  /** Product name. "Free" is translated at render time; the rest stay as is. */
+  name: string;
+  /** Flat price in USD per month. */
+  monthlyPriceUsd: number;
+  /** Meetings transcribed a month: null is unlimited, 0 is none. */
+  meetingsPerMonth: number | null;
+  /** Obvee (voice assistant, double-tap ⌘) minutes included a month. */
+  obveeMinutesPerMonth: number;
+  /** Can top up Obvee minutes with credit packs. */
+  canBuyCredits: boolean;
+  /** Offers the paid trial (TRIAL below) when the gateway says it's available. */
+  hasTrial: boolean;
+}
+
+/**
+ * The per-user plans. Keep in sync with the gateway's Stripe products and
+ * collabute.ai/pricing. Flow dictation is unlimited on every plan.
+ */
+export const PLANS: Record<PersonalBillingTier, PersonalPlan> = {
+  free: {
+    tier: "free",
+    name: "Free",
+    monthlyPriceUsd: 0,
+    meetingsPerMonth: 0,
+    obveeMinutesPerMonth: 0,
+    canBuyCredits: false,
+    hasTrial: false,
+  },
+  lite: {
+    tier: "lite",
+    name: "Lite",
+    monthlyPriceUsd: 9,
+    meetingsPerMonth: 10,
+    obveeMinutesPerMonth: 0,
+    canBuyCredits: false,
+    hasTrial: true,
+  },
+  pro: {
+    tier: "pro",
+    name: "Pro",
+    monthlyPriceUsd: 29,
+    meetingsPerMonth: 100,
+    obveeMinutesPerMonth: 100,
+    canBuyCredits: true,
+    hasTrial: true,
+  },
+  ultra: {
+    tier: "ultra",
+    name: "Ultra",
+    monthlyPriceUsd: 99,
+    meetingsPerMonth: null,
+    obveeMinutesPerMonth: 200,
+    canBuyCredits: true,
+    hasTrial: false,
+  },
+};
+
+export const PERSONAL_TIERS: readonly PersonalBillingTier[] = [
+  "free",
+  "lite",
+  "pro",
+  "ultra",
+];
+
+/** The paid trial: $2 for 7 days on Lite and Pro. */
+export const PERSONAL_TRIAL = { priceCents: 200, days: 7 } as const;
+
+/** One Obvee credit pack: $5 for 10 minutes, used after included minutes, never expires. */
+export const OBVEE_CREDIT_PACK = { priceUsd: 5, minutes: 10 } as const;
+/** Pack counts offered in the app (10, 30 and 60 minutes). */
+export const OBVEE_CREDIT_PACK_CHOICES = [1, 3, 6] as const;
+/** The gateway accepts 1 to 20 packs per checkout. */
+export const OBVEE_CREDIT_PACKS_MAX = 20;
+
+export function isPersonalBillingTier(
+  value: unknown
+): value is PersonalBillingTier {
+  return (
+    value === "free" || value === "lite" || value === "pro" || value === "ultra"
+  );
+}
+
+export function comparePersonalTiers(
+  left: PersonalBillingTier,
+  right: PersonalBillingTier
+): number {
+  return PERSONAL_TIERS.indexOf(left) - PERSONAL_TIERS.indexOf(right);
+}
+
+/** The next plan up, or null on Ultra. */
+export function getNextPersonalTier(
+  tier: PersonalBillingTier
+): PersonalBillingTier | null {
+  return PERSONAL_TIERS[PERSONAL_TIERS.indexOf(tier) + 1] ?? null;
+}
+
+/**
+ * The plan a gate reason points at, given the current plan. null when no
+ * higher plan helps (e.g. Ultra out of Obvee minutes: credits only).
+ */
+export function getPersonalTierForGate(
+  reason: string | undefined,
+  current: PersonalBillingTier,
+  requiredTier?: string
+): PersonalBillingTier | null {
+  const above = (tier: PersonalBillingTier | null) =>
+    tier && comparePersonalTiers(tier, current) > 0 ? tier : null;
+  if (isPersonalBillingTier(requiredTier)) return above(requiredTier);
+  switch (reason) {
+    case "PLAN_REQUIRED_LITE":
+      return above("lite");
+    case "PLAN_REQUIRED_PRO":
+      return above("pro");
+    case "OBVEE_MINUTES_EXHAUSTED":
+      return current === "ultra" ? null : (above("pro") ?? "ultra");
+    case "MEETING_LIMIT_REACHED":
+    case "FREE_QUOTA_EXCEEDED":
+      return getNextPersonalTier(current);
+    default:
+      return null;
+  }
+}
+
+export function canStartPersonalTrial(
+  personal: PersonalBillingEntitlement,
+  tier: PersonalBillingTier
+): boolean {
+  return (
+    personal.trial.available &&
+    PLANS[tier].hasTrial &&
+    personal.trial.eligibleTiers.includes(tier)
+  );
+}
+
+/** Obvee seconds still available: included left this period plus credits. */
+export function getObveeSecondsLeft(
+  personal: PersonalBillingEntitlement
+): number {
+  const includedLeft = Math.max(
+    0,
+    personal.obvee.includedSeconds - personal.obvee.usedSeconds
+  );
+  return includedLeft + personal.obvee.creditSeconds;
+}
+
+function readString(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
+function readRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/** `included: null` is unlimited; a missing value falls back to the plan's. */
+function readIncluded(value: unknown, fallback: number | null): number | null {
+  if (value === null) return null;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return clampCount(value);
+  }
+  return fallback;
+}
+
+export function normalizePersonalEntitlement(
+  raw: Record<string, unknown>
+): PersonalBillingEntitlement {
+  const tier = isPersonalBillingTier(raw.tier) ? raw.tier : "free";
+  const plan = PLANS[tier];
+  const trial = readRecord(raw.trial);
+  const usagePeriod = readRecord(raw.usagePeriod);
+  const fallbackPeriod = getUtcMonthBoundaries();
+  const meetings = readRecord(raw.meetings);
+  const obvee = readRecord(raw.obvee);
+  const aiActions = readRecord(raw.aiActions);
+  const gates = readRecord(raw.gates);
+  const readGate = (key: string, fallback: boolean) =>
+    typeof gates[key] === "boolean" ? (gates[key] as boolean) : fallback;
+  const eligibleTiers = Array.isArray(trial.eligibleTiers)
+    ? trial.eligibleTiers.filter(isPersonalBillingTier)
+    : (["lite", "pro"] as PersonalBillingTier[]);
+
+  return {
+    billingModel: PERSONAL_BILLING_MODEL,
+    tier,
+    status: readString(raw.status),
+    currentPeriodEnd: readString(raw.currentPeriodEnd),
+    cancelAtPeriodEnd: raw.cancelAtPeriodEnd === true,
+    compUntil: readString(raw.compUntil),
+    trial: {
+      available: trial.available === true,
+      active: trial.active === true,
+      endsAt: readString(trial.endsAt),
+      priceCents:
+        typeof trial.priceCents === "number"
+          ? clampCount(trial.priceCents)
+          : PERSONAL_TRIAL.priceCents,
+      days:
+        typeof trial.days === "number"
+          ? clampCount(trial.days)
+          : PERSONAL_TRIAL.days,
+      eligibleTiers,
+    },
+    usagePeriod: {
+      start: readString(usagePeriod.start) ?? fallbackPeriod.periodStart,
+      end: readString(usagePeriod.end) ?? fallbackPeriod.periodEnd,
+    },
+    meetings: {
+      included: readIncluded(meetings.included, plan.meetingsPerMonth),
+      used: clampCount(meetings.used),
+    },
+    obvee: {
+      includedSeconds:
+        typeof obvee.includedSeconds === "number"
+          ? clampCount(obvee.includedSeconds)
+          : plan.obveeMinutesPerMonth * 60,
+      usedSeconds: clampCount(obvee.usedSeconds),
+      creditSeconds: clampCount(obvee.creditSeconds),
+    },
+    aiActions: {
+      included: readIncluded(aiActions.included, null),
+      used: clampCount(aiActions.used),
+    },
+    gates: {
+      // Flow dictation is never blocked on any plan.
+      canDictate: readGate("canDictate", true),
+      canTranscribeMeetings: readGate(
+        "canTranscribeMeetings",
+        plan.meetingsPerMonth !== 0
+      ),
+      canUseObvee: readGate("canUseObvee", plan.obveeMinutesPerMonth > 0),
+      canUseAI: readGate("canUseAI", true),
+      canUsePremiumIntegrations: readGate("canUsePremiumIntegrations", false),
+      reason: readString(gates.reason) ?? undefined,
+    },
+  };
+}
+
+const COMPAT_TIER: Record<PersonalBillingTier, BillingTier> = {
+  free: "starter",
+  lite: "teams",
+  pro: "teams",
+  ultra: "businesses",
+};
+
+/**
+ * Today's entitlement shape for a personal_v2 payload, so existing readers
+ * (record and AI gates, integrations, team settings) keep working. There are
+ * no seats: every account is one person on its own plan.
+ */
+export function toCompatibleBillingEntitlement(
+  personal: PersonalBillingEntitlement
+): BillingEntitlement {
+  const currentTier = COMPAT_TIER[personal.tier];
+  const reason = personal.gates.reason;
+  const requiredTier =
+    reason === "PLAN_REQUIRED_LITE" || reason === "PLAN_REQUIRED_PRO"
+      ? compareBillingTiers(currentTier, "teams") >= 0
+        ? currentTier
+        : "teams"
+      : currentTier;
+
+  return createDefaultBillingEntitlement({
+    subscribed: personal.tier !== "free",
+    currentTier,
+    requiredTier,
+    memberCount: 1,
+    billingTeamSize: 1,
+    acceptedMemberCount: 1,
+    pendingInviteCount: 0,
+    usagePeriod: {
+      periodStart: personal.usagePeriod.start,
+      periodEnd: personal.usagePeriod.end,
+    },
+    freeQuota: {
+      meetingsLimit: personal.meetings.included ?? 0,
+      aiActionsLimit: personal.aiActions.included ?? 0,
+    },
+    usage: {
+      meetingsUsed: personal.meetings.used,
+      aiActionsUsed: personal.aiActions.used,
+    },
+    gates: {
+      canRecord: personal.gates.canTranscribeMeetings,
+      canUseAI: personal.gates.canUseAI,
+      canUsePremiumIntegrations: personal.gates.canUsePremiumIntegrations,
+      reason,
+    },
+    requiresPlanUpgrade: false,
+    requiresSubscription: false,
+    personal,
+  });
+}
+
+/**
+ * Gate codes only the personal_v2 gateway sends. Main-process paths that
+ * used to show the gateway's text forward these as codes instead, so legacy
+ * workspaces see exactly what they did before.
+ */
+export const PERSONAL_GATE_CODES: ReadonlySet<string> = new Set([
+  "PLAN_REQUIRED_LITE",
+  "PLAN_REQUIRED_PRO",
+  "MEETING_LIMIT_REACHED",
+  "OBVEE_MINUTES_EXHAUSTED",
+]);

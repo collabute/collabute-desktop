@@ -24,6 +24,7 @@ import { AUDIO_END_VETO_MS } from "./meeting-end-detection";
 import { timerRegistry } from "../utils/timer-registry";
 import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 import { analyzePcmFloat32, scaledRmsLevel } from "../../shared/lib/pcm-level";
+import { PERSONAL_GATE_CODES } from "../../shared/lib/billing";
 
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
 
@@ -895,6 +896,16 @@ export class RecordingService {
 
   private normalizeStartError(error: unknown): RecordingStartResponse {
     if (error instanceof MeetingApiError) {
+      // personal_v2 plan gates (MEETING_LIMIT_REACHED, PLAN_REQUIRED_LITE, …)
+      // keep the gateway's code so the renderer opens the right paywall.
+      const gateCode = error.gateway?.code;
+      if (gateCode && PERSONAL_GATE_CODES.has(gateCode)) {
+        return {
+          success: false,
+          error: error.message,
+          code: gateCode,
+        };
+      }
       if (error.status === 409) {
         return {
           success: false,

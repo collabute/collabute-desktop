@@ -180,6 +180,7 @@ import type {
   CreditTransactionsResponse,
   BillingInterval,
   BillingTier,
+  PersonalBillingTier,
   BillingStatus,
   BillingEntitlement,
   UpgradeRequestResult,
@@ -318,7 +319,11 @@ export interface CollabuteAPI {
     discard: () => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
-    submitAgent: (text: string) => Promise<{ success: boolean }>;
+    /** audioDurationMs: how long the user spoke, sent with the voice turn. */
+    submitAgent: (
+      text: string,
+      options?: { audioDurationMs?: number }
+    ) => Promise<{ success: boolean }>;
     agentSpoken: () => void;
     connectResult: (result: VoiceConnectResult) => void;
     bargeIn: () => void;
@@ -1106,13 +1111,21 @@ export interface CollabuteAPI {
     getStatus: () => Promise<BillingStatus>;
     getEntitlement: () => Promise<BillingEntitlement>;
     createCheckout: (options?: {
-      targetTier?: BillingTier;
+      targetTier?: BillingTier | PersonalBillingTier;
       billingInterval?: BillingInterval;
+      /** personal_v2: start the paid trial ($2 for 7 days). */
+      trial?: boolean;
+      returnUrl?: string;
     }) => Promise<{ url: string }>;
     createPortal: (options?: {
       returnUrl?: string;
-      targetTier?: BillingTier;
+      targetTier?: BillingTier | PersonalBillingTier;
       billingInterval?: BillingInterval;
+    }) => Promise<{ url: string }>;
+    /** personal_v2: buy Obvee credit packs (1 to 20; 10 minutes each). */
+    createCreditsCheckout: (options: {
+      packs: number;
+      returnUrl?: string;
     }) => Promise<{ url: string }>;
     requestUpgrade: (options: {
       targetTier: BillingTier;

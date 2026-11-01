@@ -60,7 +60,15 @@ import {
   type RecordingState,
   type SettingsTabId,
 } from "@shared/types";
-import { getBillingTierLabel, getDefaultPaidTier } from "@shared/lib/billing";
+import {
+  canStartPersonalTrial,
+  getBillingTierLabel,
+  getDefaultPaidTier,
+} from "@shared/lib/billing";
+import {
+  formatTrialOffer,
+  getPersonalPlanName,
+} from "@renderer/features/paywall/lib/personal-plans";
 import {
   shouldShowAppEnvironmentBadge,
   type AppEnvironmentInfo,
@@ -161,12 +169,33 @@ export const SidebarMinimal = memo(function SidebarMinimal({
       ? getDefaultPaidTier(entitlement.requiredTier)
       : entitlement.requiredTier
     : "teams";
-  const showUpgradeCard =
-    showBillingCard &&
-    Boolean(
-      entitlement &&
-      (entitlement.currentTier === "starter" || entitlement.requiresPlanUpgrade)
-    );
+  // Per-user plans (personal_v2): everyone owns their plan, so the card is
+  // for anyone on Free, and it offers the paid trial, never a free one.
+  const personalBilling = entitlement?.personal ?? null;
+  const personalUpgradeTier = personalBilling
+    ? ((["lite", "pro"] as const).find((tier) =>
+        canStartPersonalTrial(personalBilling, tier)
+      ) ?? "lite")
+    : null;
+  const personalUpgradeLabel =
+    personalBilling && personalUpgradeTier
+      ? canStartPersonalTrial(personalBilling, personalUpgradeTier)
+        ? t("Try {plan} for {offer}", {
+            plan: getPersonalPlanName(personalUpgradeTier),
+            offer: formatTrialOffer(personalBilling.trial),
+          })
+        : t("Upgrade to {plan}", {
+            plan: getPersonalPlanName(personalUpgradeTier),
+          })
+      : null;
+  const showUpgradeCard = personalBilling
+    ? personalBilling.tier === "free"
+    : showBillingCard &&
+      Boolean(
+        entitlement &&
+        (entitlement.currentTier === "starter" ||
+          entitlement.requiresPlanUpgrade)
+      );
   const reduceMotion = useReducedMotion();
   // Only for the profile picture when the account has none of its own.
   const { data: teamMembers = [] } = useTeamMembers({
@@ -310,8 +339,19 @@ export const SidebarMinimal = memo(function SidebarMinimal({
     teamMembers.find((member) => member.userId === user?.id)?.image ??
     null;
   const planLabel = t("{plan} Plan", {
-    plan: getBillingTierLabel(entitlement?.currentTier ?? "starter"),
+    plan: personalBilling
+      ? getPersonalPlanName(personalBilling.tier)
+      : getBillingTierLabel(entitlement?.currentTier ?? "starter"),
   });
+  const upgradeCardTitle =
+    personalUpgradeLabel ??
+    (entitlement?.currentTier === "starter"
+      ? t("Start {plan} trial", {
+          plan: getBillingTierLabel(targetBillingTier),
+        })
+      : t("Upgrade to {plan}", {
+          plan: getBillingTierLabel(targetBillingTier),
+        }));
 
   const sidebarItemTextClass = (isActive: boolean) =>
     isActive ? "text-foreground" : sidebarHoverTextClass;
@@ -662,15 +702,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   ? "px-1.5 py-1.5 flex items-center justify-center text-caption font-medium text-foreground"
                   : "px-4 py-3 flex items-center justify-between"
               )}
-              title={
-                entitlement.currentTier === "starter"
-                  ? t("Start {plan} trial", {
-                      plan: getBillingTierLabel(targetBillingTier),
-                    })
-                  : t("Upgrade to {plan}", {
-                      plan: getBillingTierLabel(targetBillingTier),
-                    })
-              }
+              title={upgradeCardTitle}
             >
               {isCompact ? (
                 <span>{t("Upgrade")}</span>
@@ -678,16 +710,10 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                 <>
                   <div className="flex flex-col text-start leading-tight">
                     <span className="text-small font-medium text-foreground">
-                      {entitlement.currentTier === "starter"
-                        ? t("Start {plan} trial", {
-                            plan: getBillingTierLabel(targetBillingTier),
-                          })
-                        : t("Upgrade to {plan}", {
-                            plan: getBillingTierLabel(targetBillingTier),
-                          })}
+                      {upgradeCardTitle}
                     </span>
                     <span className="text-caption text-muted-foreground">
-                      {entitlement.currentTier === "starter"
+                      {personalBilling || entitlement.currentTier === "starter"
                         ? t("Free plan")
                         : t("{plan} required for current team size", {
                             plan: getBillingTierLabel(targetBillingTier),

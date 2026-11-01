@@ -4,6 +4,7 @@ import type {
   BillingEntitlement,
   BillingInterval,
   BillingTier,
+  PersonalBillingTier,
 } from "@shared/types";
 
 const FIVE_MINUTES = 5 * 60 * 1000;
@@ -39,8 +40,10 @@ export function useCreateCheckout() {
 
   return useMutation({
     mutationFn: (options?: {
-      targetTier?: BillingTier;
+      targetTier?: BillingTier | PersonalBillingTier;
       billingInterval?: BillingInterval;
+      trial?: boolean;
+      returnUrl?: string;
     }) =>
       window.collabute.billing.createCheckout(options),
     onSuccess: () => {
@@ -56,12 +59,25 @@ export function useCreatePortal() {
   return useMutation({
     mutationFn: (options?: {
       returnUrl?: string;
-      targetTier?: BillingTier;
+      targetTier?: BillingTier | PersonalBillingTier;
       billingInterval?: BillingInterval;
     }) =>
       window.collabute.billing.createPortal(options),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: billingKeys.status() });
+      queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
+    },
+  });
+}
+
+/** personal_v2: Obvee credit packs ($5 per 10 minutes). */
+export function useCreateCreditsCheckout() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (options: { packs: number; returnUrl?: string }) =>
+      window.collabute.billing.createCreditsCheckout(options),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: billingKeys.entitlement() });
     },
   });
