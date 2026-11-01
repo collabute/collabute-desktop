@@ -69,7 +69,6 @@ type ServerEvent = { type: string; [key: string]: unknown };
 
 export interface FlowLiveSessionOptions {
   instructions: string;
-  voice: string;
   headphones: boolean;
   onEvent: (event: FlowLiveEvent) => void;
   /** Loudness for the notch orb: the user while they talk, Flow while it does. */
@@ -142,7 +141,8 @@ export class FlowLiveSession {
     await this.startCapture(this.stream);
     this.idleTimer = window.setInterval(() => this.checkIdle(), 250);
 
-    const { token, url } = await tokenRequest;
+    // Main asks the gateway; the token names the model (in the URL) and voice.
+    const { token, url, voice } = await tokenRequest;
     if (this.closed) return;
     const socket = new WebSocket(url, [
       "ai-gateway-realtime.v1",
@@ -154,7 +154,7 @@ export class FlowLiveSession {
         type: "session-update",
         config: {
           instructions: this.options.instructions,
-          ...(this.options.voice ? { voice: this.options.voice } : {}),
+          ...(voice ? { voice } : {}),
           outputModalities: ["audio"],
           inputAudioFormat: { type: "audio/pcm", rate: FLOW_LIVE_INPUT_RATE },
           outputAudioFormat: { type: "audio/pcm", rate: FLOW_LIVE_OUTPUT_RATE },
@@ -167,6 +167,8 @@ export class FlowLiveSession {
       this.socketReady = true;
       for (const frame of this.queued) this.sendAudio(frame);
       this.queued = [];
+      // Main meters the session from here.
+      this.options.onEvent({ type: "connected" });
     };
     socket.onmessage = (message) => {
       try {

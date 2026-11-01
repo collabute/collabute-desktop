@@ -1,55 +1,55 @@
 import { app, net } from "electron";
+import { randomUUID } from "node:crypto";
 import {
-  FLOW_LIVE_DEFAULT_MODEL,
-  type FlowLiveToken,
+  flowLiveConfig,
+  type FlowLiveConfig,
+  type FlowLiveTokenResult,
+  type RealtimeVoiceUsageResult,
 } from "../../../shared/flow-live";
-
-const GATEWAY = "https://ai-gateway.vercel.sh";
+import {
+  fetchFlowLiveToken as fetchToken,
+  reportRealtimeVoiceUsage,
+} from "./realtime-voice-client";
+import type { VoiceAgentAuth } from "./voice-agent-client";
 
 /**
- * Flow Live is a local experiment: on only in a dev build started with
- * COLLABUTE_FLOW_LIVE=1 and an AI Gateway key in the environment
- * (scripts/dev-develop.sh sets both by default). The key stays in main; the
- * voice window gets a short-lived token per session.
+ * Flow Live is on in packaged builds unless COLLABUTE_FLOW_LIVE=0; dev builds
+ * opt in with COLLABUTE_FLOW_LIVE=1. See flowLiveConfig.
  */
-export function flowLiveEnabled(): boolean {
-  return (
-    !app.isPackaged &&
-    process.env.COLLABUTE_FLOW_LIVE === "1" &&
-    Boolean(process.env.AI_GATEWAY_API_KEY)
-  );
+export function currentFlowLiveConfig(): FlowLiveConfig {
+  return flowLiveConfig({ isPackaged: app.isPackaged, env: process.env });
 }
 
-export function flowLiveModel(): string {
-  return process.env.COLLABUTE_FLOW_LIVE_MODEL || FLOW_LIVE_DEFAULT_MODEL;
-}
+// Chromium's stack keeps the connection to the API warm between calls.
+const fetchWithNet = (url: string, init: RequestInit) => net.fetch(url, init);
 
-/** The model's own default voice unless one is named. */
-export function flowLiveVoice(): string {
-  return process.env.COLLABUTE_FLOW_LIVE_VOICE ?? "";
-}
-
-/** A single-use client secret for one realtime WebSocket. */
-export async function mintFlowLiveToken(): Promise<FlowLiveToken> {
-  const apiKey = process.env.AI_GATEWAY_API_KEY;
-  if (!apiKey) throw new Error("Flow Live has no AI Gateway key");
-  const model = flowLiveModel();
-  const response = await net.fetch(`${GATEWAY}/v1/realtime/client-secrets`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "ai-gateway-protocol-version": "0.0.1",
-      "ai-gateway-auth-method": "api-key",
-    },
-    body: JSON.stringify({ model, expiresIn: 120 }),
+/**
+ * A single-use token for one realtime session. Comes from the gateway, which
+ * meters it against the user's Obvee minutes; only a dev build started with
+ * COLLABUTE_FLOW_LIVE_TOKEN=local mints it with a local AI Gateway key.
+ */
+export function fetchFlowLiveToken(
+  auth: VoiceAgentAuth
+): Promise<FlowLiveTokenResult> {
+  return fetchToken({
+    config: currentFlowLiveConfig(),
+    auth,
+    fetch: fetchWithNet,
+    env: process.env,
+    sessionId: randomUUID(),
   });
-  if (!response.ok) {
-    throw new Error(`Flow Live token failed (${response.status})`);
-  }
-  const body = (await response.json()) as { token?: unknown };
-  if (typeof body.token !== "string") throw new Error("Flow Live token missing");
-  const url = new URL("wss://ai-gateway.vercel.sh/v4/ai/realtime-model");
-  url.searchParams.set("ai-model-id", model);
-  return { token: body.token, url: url.toString(), model };
+}
+
+/** Seconds of the open session, against the user's Obvee minutes. */
+export function reportFlowLiveUsage(
+  auth: VoiceAgentAuth,
+  sessionId: string,
+  seconds: number
+): Promise<RealtimeVoiceUsageResult> {
+  return reportRealtimeVoiceUsage({
+    auth,
+    fetch: fetchWithNet,
+    sessionId,
+    seconds,
+  });
 }
