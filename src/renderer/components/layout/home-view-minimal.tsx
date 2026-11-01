@@ -76,7 +76,6 @@ interface HomeViewMinimalProps {
       | "calendarEventId"
       | "meetingUrl"
       | "calendarAttendees"
-      | "captureMode"
     >
   ) => Promise<boolean>; // Simplified - uses system default microphone
   onStopRecording: () => void;
@@ -235,7 +234,6 @@ export const HomeViewMinimal = memo(
           | "calendarEventId"
           | "meetingUrl"
           | "calendarAttendees"
-          | "captureMode"
         >
       ) => {
         // Simplified - no mic selection, uses system default.

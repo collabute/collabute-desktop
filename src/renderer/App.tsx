@@ -1428,7 +1428,6 @@ export function App() {
         | "calendarAttendeeDetails"
         | "calendarCounterpartEmail"
         | "twoAttendeeSpeakerAttribution"
-        | "captureMode"
       >
     ) => {
       setRecordingError(null);
@@ -1448,24 +1447,11 @@ export function App() {
         return false;
       }
 
-      // Meeting bots do not use the device's microphone or screen recording
-      // permission. Resolve this before the local capture permission gate so an
-      // eligible calendar event can send a notetaker from its Capture action.
-      const botAutomation =
-        recordingOptions?.meetingUrl && recordingOptions.captureMode !== "BOT"
-          ? await window.collabute.meetingCapture.getAutomation()
-          : null;
-      const useMeetingBot =
-        recordingOptions?.captureMode === "BOT" ||
-        botAutomation?.enabled === true;
-
-      // Use cached permissions (updated every 2s by monitoring service) only
-      // for local system-audio capture.
+      // Use cached permissions (updated every 2s by monitoring service).
       const requiresScreenPermission = isMacPlatform();
       const missingRequired =
-        !useMeetingBot &&
-        (permissions?.microphone !== "granted" ||
-          (requiresScreenPermission && permissions?.screen !== "granted"));
+        permissions?.microphone !== "granted" ||
+        (requiresScreenPermission && permissions?.screen !== "granted");
 
       if (missingRequired) {
         setPermissionsContext("recording");
@@ -1480,14 +1466,11 @@ export function App() {
       const startTime = Date.now();
       const result = await window.collabute.recording.start({
         ...recordingOptions,
-        captureMode: useMeetingBot ? "BOT" : undefined,
         enableStreaming: true,
-        captureConfig: useMeetingBot
-          ? undefined
-          : {
-              captureSystemAudio: true,
-              captureMicrophone: true,
-            },
+        captureConfig: {
+          captureSystemAudio: true,
+          captureMicrophone: true,
+        },
       });
 
       if (result.success) {
@@ -1513,26 +1496,6 @@ export function App() {
         });
         return true;
       } else {
-        // Expected preconditions (e.g. no supported meeting link, or local
-        // capture disabled because auto-notetaker is on) are surfaced to the
-        // user as validation. They are not application faults, so we must not
-        // log them via console.error — console-error autocapture would turn
-        // them into misleading error-tracking exceptions.
-        const EXPECTED_PRECONDITION_CODES = [
-          "LOCAL_CAPTURE_DISABLED",
-          "BOT_MEETING_URL_REQUIRED",
-        ];
-        if (result.code && EXPECTED_PRECONDITION_CODES.includes(result.code)) {
-          setRecordingError(
-            result.error ||
-              t("Add a Google Meet or Zoom link to send the meeting notetaker.")
-          );
-          trackRecordingAction("STOPPED_ERROR", {
-            errorType: "precondition_not_met",
-            errorMessage: result.error,
-          });
-          return false;
-        }
         if (result.code && PERSONAL_GATE_CODES.has(result.code)) {
           // A plan limit, not a fault: show the paywall for it.
           showSubscriptionGate(result.code);

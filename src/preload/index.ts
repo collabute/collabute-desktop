@@ -1313,17 +1313,6 @@ const collabuteAPI = {
     },
   },
 
-  meetingCapture: {
-    getAutomation: () =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_GET),
-    setAutomation: (input: { enabled: boolean; acceptDisclosure?: boolean }) =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_SET, input),
-    getUpcoming: () =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_UPCOMING_GET),
-    retry: (captureId: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_CAPTURE_RETRY, captureId),
-  },
-
   meetingPrompt: {
     startRecording: (input?: {
       eventId?: string;
@@ -1333,7 +1322,6 @@ const collabuteAPI = {
       calendarAttendees?: string[];
       sourceApp?: string;
       detectionId?: string;
-      captureMode?: RecordingStartOptions["captureMode"];
       captureIdempotencyKey?: string;
     }): Promise<{
       success: boolean;
@@ -1347,7 +1335,7 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS),
 
     showActions: (): Promise<{
-      action: "start-recording" | "send-bot" | "dismiss" | "none";
+      action: "start-recording" | "dismiss" | "none";
     }> => ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_SHOW_ACTIONS),
 
     onShow: (
