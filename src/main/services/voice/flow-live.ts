@@ -40,16 +40,31 @@ export function fetchFlowLiveToken(
   });
 }
 
+/**
+ * Next report number per session. It only advances after the gateway accepts a
+ * report, so a retry reuses the same seq and can never be billed twice.
+ */
+const usageSeq = new Map<string, number>();
+
 /** Seconds of the open session, against the user's Obvee minutes. */
-export function reportFlowLiveUsage(
+export async function reportFlowLiveUsage(
   auth: VoiceAgentAuth,
   sessionId: string,
   seconds: number
 ): Promise<RealtimeVoiceUsageResult> {
-  return reportRealtimeVoiceUsage({
+  const seq = usageSeq.get(sessionId) ?? 0;
+  const result = await reportRealtimeVoiceUsage({
     auth,
     fetch: fetchWithNet,
     sessionId,
+    seq,
     seconds,
   });
+  if (result.ok) usageSeq.set(sessionId, seq + 1);
+  return result;
+}
+
+/** Forget a finished session's report counter. */
+export function forgetFlowLiveUsage(sessionId: string): void {
+  usageSeq.delete(sessionId);
 }

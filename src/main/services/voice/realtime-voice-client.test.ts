@@ -155,7 +155,7 @@ describe("fetchFlowLiveToken", () => {
 
 describe("reportRealtimeVoiceUsage", () => {
   const report = (seconds: number) =>
-    reportRealtimeVoiceUsage({ auth, fetch, sessionId: "rv_1", seconds });
+    reportRealtimeVoiceUsage({ auth, fetch, sessionId: "rv_1", seq: 0, seconds });
 
   it("posts the session and its seconds, clamped to 0..60", async () => {
     respond = async () => Response.json({ remainingSeconds: 300 });
@@ -166,9 +166,9 @@ describe("reportRealtimeVoiceUsage", () => {
       new Set(["https://api.collabute.ai/api/ai/realtime-voice-usage"])
     );
     expect(calls.map((call) => JSON.parse(String(call.init.body)))).toEqual([
-      { sessionId: "rv_1", seconds: 30 },
-      { sessionId: "rv_1", seconds: 60 },
-      { sessionId: "rv_1", seconds: 0 },
+      { sessionId: "rv_1", seq: 0, seconds: 30 },
+      { sessionId: "rv_1", seq: 0, seconds: 60 },
+      { sessionId: "rv_1", seq: 0, seconds: 0 },
     ]);
   });
 

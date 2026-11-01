@@ -100,6 +100,8 @@ export async function reportRealtimeVoiceUsage(input: {
   auth: VoiceAgentAuth;
   fetch: RealtimeFetch;
   sessionId: string;
+  /** Report number in this session; the gateway bills each (sessionId, seq) once. */
+  seq: number;
   seconds: number;
 }): Promise<RealtimeVoiceUsageResult> {
   try {
@@ -109,6 +111,7 @@ export async function reportRealtimeVoiceUsage(input: {
       "/api/ai/realtime-voice-usage",
       {
         sessionId: input.sessionId,
+        seq: Math.max(0, Math.floor(input.seq)),
         seconds: Math.min(60, Math.max(0, Math.round(input.seconds))),
       },
       8_000
