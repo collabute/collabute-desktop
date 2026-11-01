@@ -526,6 +526,25 @@ const main = defineTranslations({
     },
   "Your brief is ready": { fa: "گزارش شما آماده است", ar: "موجزك جاهز" },
   "Meeting detected": { fa: "جلسه شناسایی شد", ar: "تم اكتشاف اجتماع" },
+  // Obvee billing gates (personal_v2)
+  "Out of Obvee minutes": {
+    fa: "دقیقه‌های Obvee تمام شد",
+    ar: "نفدت دقائق Obvee",
+  },
+  "Obvee is on Pro": { fa: "Obvee در طرح Pro است", ar: "Obvee متاح في Pro" },
+  "You're out of Obvee minutes this month. I've opened your plan.": {
+    fa: "دقیقه‌های Obvee این ماه شما تمام شده است. طرح شما را باز کردم.",
+    ar: "نفدت دقائق Obvee لهذا الشهر. فتحتُ لك خطتك.",
+  },
+  "Payment needed": { fa: "پرداخت لازم است", ar: "يلزم الدفع" },
+  "Your last payment didn't go through. I've opened billing.": {
+    fa: "آخرین پرداخت شما انجام نشد. صفحهٔ صورتحساب را باز کردم.",
+    ar: "لم تكتمل آخر دفعة. فتحتُ لك صفحة الفوترة.",
+  },
+  "Obvee is on the Pro plan.": {
+    fa: "Obvee در طرح Pro است.",
+    ar: "Obvee متاح في خطة Pro.",
+  },
 });
 
 export const MAIN_TRANSLATION_TABLES: readonly TranslationTable[] = [

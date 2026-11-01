@@ -2,6 +2,7 @@ import { ipcMain } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
 import { performance } from "perf_hooks";
 import { mainProcessMonitor } from "./performance-monitor";
+import { toIpcError } from "./ipc-error";
 
 /**
  * Registry to track IPC handlers and ensure proper cleanup
@@ -39,7 +40,8 @@ export class IpcHandlerRegistry {
       } catch (error) {
         const duration = performance.now() - startTime;
         mainProcessMonitor.recordHandlerTime(channel, duration);
-        throw error;
+        // Gateway error codes ride along in the message (see ipc-error.ts).
+        throw toIpcError(error);
       }
     };
 

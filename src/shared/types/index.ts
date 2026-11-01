@@ -1960,6 +1960,7 @@ export const IPC_CHANNELS = {
   BILLING_GET_ENTITLEMENT: "billing:get-entitlement",
   BILLING_CREATE_CHECKOUT: "billing:create-checkout",
   BILLING_CREATE_PORTAL: "billing:create-portal",
+  BILLING_CREATE_CREDITS_CHECKOUT: "billing:create-credits-checkout",
   BILLING_REQUEST_UPGRADE: "billing:request-upgrade",
   BILLING_SUCCESS: "billing:success",
   BILLING_CANCEL: "billing:cancel",
@@ -3565,6 +3566,62 @@ export interface BillingEntitlement {
   };
   requiresPlanUpgrade: boolean;
   requiresSubscription?: boolean;
+  /**
+   * Per-user flat plans (gateway `billingModel: "personal_v2"`). When set,
+   * the fields above hold compatibility values and new UI reads this block.
+   */
+  personal?: PersonalBillingEntitlement;
+}
+
+/** Per-user plans. Prices and limits live in PLANS (shared/lib/billing.ts). */
+export type PersonalBillingTier = "free" | "lite" | "pro" | "ultra";
+
+export type PersonalBillingGateReason =
+  | "PLAN_REQUIRED_LITE"
+  | "PLAN_REQUIRED_PRO"
+  | "MEETING_LIMIT_REACHED"
+  | "OBVEE_MINUTES_EXHAUSTED"
+  | "FREE_QUOTA_EXCEEDED"
+  | "PAST_DUE";
+
+export interface PersonalBillingEntitlement {
+  billingModel: "personal_v2";
+  tier: PersonalBillingTier;
+  status: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  compUntil: string | null;
+  trial: {
+    available: boolean;
+    active: boolean;
+    endsAt: string | null;
+    priceCents: number;
+    days: number;
+    eligibleTiers: PersonalBillingTier[];
+  };
+  usagePeriod: { start: string; end: string };
+  /** `included: null` means unlimited. */
+  meetings: { included: number | null; used: number };
+  obvee: {
+    includedSeconds: number;
+    usedSeconds: number;
+    creditSeconds: number;
+  };
+  aiActions: { included: number | null; used: number };
+  gates: {
+    canDictate: boolean;
+    canTranscribeMeetings: boolean;
+    canUseObvee: boolean;
+    canUseAI: boolean;
+    canUsePremiumIntegrations: boolean;
+    reason?: PersonalBillingGateReason | string;
+  };
+}
+
+/** Obvee balance the gateway attaches to OBVEE_MINUTES_EXHAUSTED errors. */
+export interface ObveeBalance {
+  includedLeftSeconds: number;
+  creditSeconds: number;
 }
 
 export interface UpgradeRequestResult {

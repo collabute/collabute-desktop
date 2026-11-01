@@ -4,6 +4,11 @@ import {
   type VoiceTurnContext,
   type VoiceTurnEvent,
 } from "../../../shared/voice-agent";
+import {
+  GatewayRequestError,
+  readGatewayErrorInfo,
+  readGatewayErrorMessage,
+} from "../../../shared/lib/gateway-error";
 
 export interface VoiceAgentAuth {
   getApiUrl: () => string;
@@ -51,6 +56,24 @@ export function warmVoiceConnection(auth: VoiceAgentAuth): void {
     });
 }
 
+/**
+ * The error a failed voice turn throws. Billing gates (402
+ * OBVEE_MINUTES_EXHAUSTED, 403 PLAN_REQUIRED_PRO) keep the gateway's code.
+ */
+async function voiceTurnFailure(response: Response): Promise<Error> {
+  const fallback = `Voice turn failed (${response.status})`;
+  if (response.status !== 402 && response.status !== 403) {
+    return new Error(fallback);
+  }
+  const body: unknown = await response.json().catch(() => null);
+  const info = readGatewayErrorInfo(body, response.status);
+  if (!info) return new Error(fallback);
+  return new GatewayRequestError(
+    readGatewayErrorMessage(body) ?? fallback,
+    info
+  );
+}
+
 /** One spoken turn with the agent: POST /api/chat/voice-turn, read as SSE. */
 export async function* runVoiceTurn(
   auth: VoiceAgentAuth,
@@ -58,18 +81,26 @@ export async function* runVoiceTurn(
     transcript: string;
     conversationId?: string;
     context?: VoiceTurnContext;
+    /**
+     * Length of the user's spoken audio for this turn; Obvee minutes are
+     * metered from it. 0 for turns with no new audio (retries, Flow Live).
+     */
+    audioDurationMs: number;
   },
   signal?: AbortSignal
 ): AsyncGenerator<VoiceTurnEvent> {
   const response = await authorizedFetch(
     auth,
     "/api/chat/voice-turn",
-    input,
+    {
+      ...input,
+      audioDurationMs: Math.max(0, Math.round(input.audioDurationMs)),
+    },
     signal,
     "text/event-stream"
   );
   if (!response.ok || !response.body) {
-    throw new Error(`Voice turn failed (${response.status})`);
+    throw await voiceTurnFailure(response);
   }
 
   const decoder = new TextDecoder();

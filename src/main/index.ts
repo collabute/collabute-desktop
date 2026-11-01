@@ -56,6 +56,7 @@ import {
   parseJobAction,
 } from "./services/voice/agent-jobs-service";
 import { toFlowVoiceState } from "../shared/types/notch";
+import type { VoicePaywallReason } from "../shared/voice-agent";
 import { LocalAgentsService } from "./services/local-agents/local-agents-service";
 import { runL0Check } from "./services/local-agents/l0-check";
 import { createFlowBrowser } from "./services/local-agents/flow-browser";
@@ -2558,7 +2559,7 @@ class CollabuteApp {
     return readDictationAllowance(this.dictationAuth());
   }
 
-  private openDictationPaywall(reason: "PAST_DUE"): void {
+  private openDictationPaywall(reason: VoicePaywallReason): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     if (!this.mainWindow.isVisible()) this.mainWindow.show();
     this.mainWindow.webContents.send(IPC_CHANNELS.DICTATION_PAYWALL, reason);
@@ -4454,7 +4455,12 @@ class CollabuteApp {
               await new Promise((resolve) => setTimeout(resolve, 1_500));
             },
             voiceTurn: (transcript, conversationId) =>
-              runVoiceTurn(voiceAuth, { transcript, conversationId }),
+              runVoiceTurn(voiceAuth, {
+                transcript,
+                conversationId,
+                // Typed by the check, not spoken.
+                audioDurationMs: 0,
+              }),
             classify: (question, transcript) =>
               classifyVoiceDecision(voiceAuth, question, transcript),
             commands: () => [...this.localAgentCommands],
@@ -4519,7 +4525,12 @@ class CollabuteApp {
         const report = await runL6Check(
           {
             voiceTurn: (transcript, conversationId) =>
-              runVoiceTurn(voiceAuth, { transcript, conversationId }),
+              runVoiceTurn(voiceAuth, {
+                transcript,
+                conversationId,
+                // Typed by the check, not spoken.
+                audioDurationMs: 0,
+              }),
             classify: (question, transcript) =>
               classifyVoiceDecision(voiceAuth, question, transcript),
             onJob: (listener) => {

@@ -49,11 +49,14 @@ import {
   canConnectFromNotch,
   classifyConfirmation,
   fixSpokenNames,
+  getVoiceTurnGate,
   isStrayTurn,
   type VoiceConnectPrompt,
+  type VoicePaywallReason,
   type VoiceTurnContext,
   type VoiceTurnEvent,
 } from "../../../shared/voice-agent";
+import { getAttachedGatewayErrorInfo } from "../../../shared/lib/gateway-error";
 import {
   classifyVoiceDecision,
   confirmPendingAction,
@@ -125,7 +128,8 @@ interface SystemDictationOptions {
   loadDictionary: () => DictationReplacement[];
   saveDictionary: (entries: DictationReplacement[]) => void;
   readAllowance: () => Promise<DictationAllowance | null>;
-  requestPaywall: (reason: "PAST_DUE") => void;
+  /** Opens the paywall in the main window (dictation past due, Obvee gates). */
+  requestPaywall: (reason: VoicePaywallReason) => void;
   routeTranscript: (transcript: string) => Promise<DictationRouteAction>;
   /** Enables the voice agent (double-tap ⌘). */
   voiceAgent?: VoiceAgentAuth;
@@ -345,13 +349,18 @@ export class SystemDictationController {
 
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.VOICE_AGENT_SUBMIT,
-      (_event, text: unknown) => {
+      (_event, text: unknown, options: unknown) => {
         if (this.disposed) return { success: false };
         this.session = "idle";
         // The notch moves straight on to "Thinking…", so only the window hides.
         this.hide({ keepNotch: true });
         const transcript = typeof text === "string" ? text.trim() : "";
-        if (transcript) void this.handleAgentTranscript(transcript);
+        if (transcript) {
+          void this.handleAgentTranscript(
+            transcript,
+            readAudioDurationMs(options)
+          );
+        }
         return { success: true };
       }
     );
@@ -691,6 +700,30 @@ export class SystemDictationController {
     return allowance;
   }
 
+  /**
+   * Obvee is out of minutes (402) or needs Pro (403): say so, then open the
+   * plan in the main window. Flow dictation is never stopped by this.
+   */
+  private stopForObveeGate(gate: VoicePaywallReason): void {
+    const line = obveeGateLine(gate);
+    this.pendingConnect = null;
+    this.pendingConfirmation = null;
+    this.decisionQuestion = null;
+    this.card = null;
+    this.setAgentState({
+      kind: "notice",
+      tone: "error",
+      title:
+        gate === "OBVEE_MINUTES_EXHAUSTED"
+          ? tMain("Out of Obvee minutes")
+          : gate === "PAST_DUE"
+            ? tMain("Payment needed")
+            : tMain("Obvee is on Pro"),
+    });
+    this.say(line, "idle");
+    this.options.requestPaywall(gate);
+  }
+
   private blockDictation(): void {
     this.options.requestPaywall("PAST_DUE");
     this.showNotice(tMain("Dictation is paused until billing is updated."));
@@ -864,7 +897,10 @@ export class SystemDictationController {
     });
   }
 
-  private async handleAgentTranscript(heard: string): Promise<void> {
+  private async handleAgentTranscript(
+    heard: string,
+    audioDurationMs = 0
+  ): Promise<void> {
     const transcript = fixSpokenNames(heard);
     // A stray word or a lone "okay" isn't a request: keep listening quietly.
     if (isStrayTurn(transcript) && !this.awaitingAnswer()) {
@@ -905,7 +941,7 @@ export class SystemDictationController {
     this.pendingJobDecision = null;
     this.decisionQuestion = null;
     this.card = null;
-    await this.runAgentTurn(transcript);
+    await this.runAgentTurn(transcript, { audioDurationMs });
   }
 
   /** The yes/no Flow asked that's still open, if any. */
@@ -926,7 +962,7 @@ export class SystemDictationController {
 
   private async runAgentTurn(
     transcript: string,
-    options: { acknowledge?: boolean } = {}
+    options: { acknowledge?: boolean; audioDurationMs?: number } = {}
   ): Promise<void> {
     const auth = this.options.voiceAgent;
     if (!auth) return;
@@ -952,7 +988,12 @@ export class SystemDictationController {
     try {
       for await (const event of runVoiceTurn(
         auth,
-        { transcript, conversationId: recent, context },
+        {
+          transcript,
+          conversationId: recent,
+          context,
+          audioDurationMs: options.audioDurationMs ?? 0,
+        },
         abort.signal
       )) {
         if (abort.signal.aborted) return;
@@ -998,6 +1039,13 @@ export class SystemDictationController {
       }
     } catch (error) {
       if (abort.signal.aborted) return;
+      const gate = getVoiceTurnGate(getAttachedGatewayErrorInfo(error)?.code);
+      if (gate) {
+        replied = true;
+        this.clearAckTimer();
+        this.stopForObveeGate(gate);
+        return;
+      }
       console.warn("[VoiceAgent] turn failed", error);
       this.showNotchNotice(
         tMain("Couldn't reach Collabute. Try again."),
@@ -1086,7 +1134,11 @@ export class SystemDictationController {
       this.agentConversation = { id: pending.conversationId, at: Date.now() };
       await new Promise((resolve) => setTimeout(resolve, CONNECTED_HOLD_MS));
       if (this.disposed || this.session === "open") return;
-      await this.runAgentTurn(pending.transcript, { acknowledge: false });
+      // Same request again; its audio was counted on the first turn.
+      await this.runAgentTurn(pending.transcript, {
+        acknowledge: false,
+        audioDurationMs: 0,
+      });
       return;
     }
     if (result.status === "needs-settings") {
@@ -1325,7 +1377,13 @@ export class SystemDictationController {
     try {
       for await (const event of runVoiceTurn(
         auth,
-        { transcript: request, conversationId: recent, context },
+        // Flow Live (dev-only) streams its own audio; nothing to meter here.
+        {
+          transcript: request,
+          conversationId: recent,
+          context,
+          audioDurationMs: 0,
+        },
         abort.signal
       )) {
         if (abort.signal.aborted) return { error: "Cancelled." };
@@ -1365,6 +1423,11 @@ export class SystemDictationController {
       return { error: "Flow didn't answer." };
     } catch (error) {
       if (abort.signal.aborted) return { error: "Cancelled." };
+      const gate = getVoiceTurnGate(getAttachedGatewayErrorInfo(error)?.code);
+      if (gate) {
+        this.options.requestPaywall(gate);
+        return { error: obveeGateLine(gate) };
+      }
       console.warn("[FlowLive] turn failed", error);
       return { error: "Couldn't reach Collabute." };
     } finally {
@@ -2314,6 +2377,28 @@ function jobCard(input: {
 }
 
 type SayThen = "listen" | "idle" | "hold" | "none";
+
+/** What Obvee says when a turn hits a billing gate. */
+function obveeGateLine(gate: VoicePaywallReason): string {
+  if (gate === "OBVEE_MINUTES_EXHAUSTED") {
+    return tMain("You're out of Obvee minutes this month. I've opened your plan.");
+  }
+  if (gate === "PAST_DUE") {
+    return tMain("Your last payment didn't go through. I've opened billing.");
+  }
+  return tMain("Obvee is on the Pro plan.");
+}
+
+/** audioDurationMs from the voice window's submit, clamped to a minute. */
+function readAudioDurationMs(options: unknown): number {
+  const value =
+    options && typeof options === "object"
+      ? (options as { audioDurationMs?: unknown }).audioDurationMs
+      : undefined;
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(Math.max(0, Math.round(value)), 60_000)
+    : 0;
+}
 
 /** A finished job's result stays on the notch this long, to read or open. */
 const RESULT_HOLD_MS = 15_000;

@@ -37,16 +37,37 @@ import {
   getPlanPriceParts,
   PAYWALL_PLANS,
 } from "../lib/paywall-copy";
+import { PersonalPaywallModal } from "./personal-paywall-modal";
 
 interface PricingPaywallModalProps {
   request: PaywallRequest;
   onClose: () => void;
 }
 
+/**
+ * Per-user plans (personal_v2) get their own paywall; everything else keeps
+ * the workspace paywall below. On a cold load nothing renders until the
+ * entitlement answers, so per-seat copy never flashes for personal plans.
+ */
 export function PricingPaywallModal({
   request,
   onClose,
 }: PricingPaywallModalProps) {
+  const { data: entitlement, isPending } = useBillingEntitlement();
+  if (!entitlement && isPending) return null;
+  if (entitlement?.personal) {
+    return (
+      <PersonalPaywallModal
+        request={request}
+        personal={entitlement.personal}
+        onClose={onClose}
+      />
+    );
+  }
+  return <WorkspacePaywallModal request={request} onClose={onClose} />;
+}
+
+function WorkspacePaywallModal({ request, onClose }: PricingPaywallModalProps) {
   const { data: entitlement, refetch: refetchEntitlement } =
     useBillingEntitlement();
   const { data: status } = useBillingStatus();
