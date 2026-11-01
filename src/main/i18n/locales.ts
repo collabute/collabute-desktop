@@ -536,6 +536,11 @@ const main = defineTranslations({
     fa: "دقیقه‌های Obvee این ماه شما تمام شده است. طرح شما را باز کردم.",
     ar: "نفدت دقائق Obvee لهذا الشهر. فتحتُ لك خطتك.",
   },
+  "Payment needed": { fa: "پرداخت لازم است", ar: "يلزم الدفع" },
+  "Your last payment didn't go through. I've opened billing.": {
+    fa: "آخرین پرداخت شما انجام نشد. صفحهٔ صورتحساب را باز کردم.",
+    ar: "لم تكتمل آخر دفعة. فتحتُ لك صفحة الفوترة.",
+  },
   "Obvee is on the Pro plan.": {
     fa: "Obvee در طرح Pro است.",
     ar: "Obvee متاح في خطة Pro.",

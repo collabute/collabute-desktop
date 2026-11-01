@@ -12,7 +12,7 @@ import {
 export function toIpcError(error: unknown): unknown {
   const info = getAttachedGatewayErrorInfo(error);
   if (!info || !(error instanceof Error)) return error;
-  const wrapped = new Error(encodeGatewayErrorMessage(error.message, info));
-  wrapped.name = error.name;
-  return wrapped;
+  // Electron sends a rejected handler's error as `${error}`, so keep the name
+  // "Error": the renderer only strips an "Error:" prefix.
+  return new Error(encodeGatewayErrorMessage(error.message, info));
 }

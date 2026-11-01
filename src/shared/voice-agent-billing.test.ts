@@ -2,11 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { getVoiceTurnGate, spokenAudioDurationMs } from "./voice-agent";
 
 describe("getVoiceTurnGate", () => {
-  it("recognizes the Obvee gates only", () => {
+  it("recognizes the Obvee and payment gates only", () => {
     expect(getVoiceTurnGate("OBVEE_MINUTES_EXHAUSTED")).toBe(
       "OBVEE_MINUTES_EXHAUSTED"
     );
     expect(getVoiceTurnGate("PLAN_REQUIRED_PRO")).toBe("PLAN_REQUIRED_PRO");
+    expect(getVoiceTurnGate("PAST_DUE")).toBe("PAST_DUE");
     expect(getVoiceTurnGate("FREE_QUOTA_EXCEEDED")).toBeNull();
     expect(getVoiceTurnGate(undefined)).toBeNull();
   });

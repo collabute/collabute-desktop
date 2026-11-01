@@ -704,9 +704,7 @@ export class SystemDictationController {
    * Obvee is out of minutes (402) or needs Pro (403): say so, then open the
    * plan in the main window. Flow dictation is never stopped by this.
    */
-  private stopForObveeGate(
-    gate: "OBVEE_MINUTES_EXHAUSTED" | "PLAN_REQUIRED_PRO"
-  ): void {
+  private stopForObveeGate(gate: VoicePaywallReason): void {
     const line = obveeGateLine(gate);
     this.pendingConnect = null;
     this.pendingConfirmation = null;
@@ -718,7 +716,9 @@ export class SystemDictationController {
       title:
         gate === "OBVEE_MINUTES_EXHAUSTED"
           ? tMain("Out of Obvee minutes")
-          : tMain("Obvee is on Pro"),
+          : gate === "PAST_DUE"
+            ? tMain("Payment needed")
+            : tMain("Obvee is on Pro"),
     });
     this.say(line, "idle");
     this.options.requestPaywall(gate);
@@ -2379,12 +2379,14 @@ function jobCard(input: {
 type SayThen = "listen" | "idle" | "hold" | "none";
 
 /** What Obvee says when a turn hits a billing gate. */
-function obveeGateLine(
-  gate: "OBVEE_MINUTES_EXHAUSTED" | "PLAN_REQUIRED_PRO"
-): string {
-  return gate === "OBVEE_MINUTES_EXHAUSTED"
-    ? tMain("You're out of Obvee minutes this month. I've opened your plan.")
-    : tMain("Obvee is on the Pro plan.");
+function obveeGateLine(gate: VoicePaywallReason): string {
+  if (gate === "OBVEE_MINUTES_EXHAUSTED") {
+    return tMain("You're out of Obvee minutes this month. I've opened your plan.");
+  }
+  if (gate === "PAST_DUE") {
+    return tMain("Your last payment didn't go through. I've opened billing.");
+  }
+  return tMain("Obvee is on the Pro plan.");
 }
 
 /** audioDurationMs from the voice window's submit, clamped to a minute. */

@@ -9,9 +9,7 @@ import {
 // Electron prefixes rejected ipcMain.handle errors like this in the renderer.
 function overIpc(error: unknown): Error {
   return new Error(
-    `Error invoking remote method 'billing:create-checkout': Error: ${
-      (error as Error).message
-    }`
+    `Error invoking remote method 'billing:create-checkout': ${String(error)}`
   );
 }
 

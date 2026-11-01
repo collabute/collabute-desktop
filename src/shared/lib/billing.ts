@@ -297,8 +297,10 @@ export function normalizeBillingEntitlement(
     normalizeBillingTier(raw.requiredTier) ??
     getBillingTierForTeamSize(billingTeamSize);
 
+  // A legacy payload never switches the UI to personal plans.
+  const { personal: _ignoredPersonal, ...legacy } = raw;
   return createDefaultBillingEntitlement({
-    ...raw,
+    ...legacy,
     subscribed: raw.subscribed === true,
     currentTier,
     requiredTier,

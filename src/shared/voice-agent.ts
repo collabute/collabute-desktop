@@ -164,13 +164,15 @@ export type VoicePaywallReason =
   | "PLAN_REQUIRED_PRO";
 
 /**
- * The Obvee gate a failed voice turn hit, from the gateway's error code:
- * 402 OBVEE_MINUTES_EXHAUSTED or 403 PLAN_REQUIRED_PRO.
+ * The billing gate a failed voice turn hit, from the gateway's error code:
+ * 402 OBVEE_MINUTES_EXHAUSTED, 402 PAST_DUE or 403 PLAN_REQUIRED_PRO.
  */
 export function getVoiceTurnGate(
   code: string | undefined
-): "OBVEE_MINUTES_EXHAUSTED" | "PLAN_REQUIRED_PRO" | null {
-  return code === "OBVEE_MINUTES_EXHAUSTED" || code === "PLAN_REQUIRED_PRO"
+): VoicePaywallReason | null {
+  return code === "OBVEE_MINUTES_EXHAUSTED" ||
+    code === "PLAN_REQUIRED_PRO" ||
+    code === "PAST_DUE"
     ? code
     : null;
 }

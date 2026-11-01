@@ -8,7 +8,7 @@ import {
 export type { GatewayErrorInfo } from "@shared/lib/gateway-error";
 
 const REMOTE_METHOD_PREFIX =
-  /^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/;
+  /^Error invoking remote method '[^']*':\s*(?:\w*Error:\s*)?/;
 
 const SAFE_BILLING_MESSAGE =
   /^(Only organization admins.*can manage billing\.|No billing customer found\. Subscribe first\.)$/;
