@@ -3573,8 +3573,14 @@ class CollabuteApp {
     });
     powerMonitor.on("resume", () => {
       this.meetingDetector.notifySystemAwake();
-      void this.authService.handleSystemResume();
+      void this.authService
+        .handleSystemResume()
+        .then(() => this.authService.refreshDeviceTimezone());
     });
+    // Keep the account's time zone matching the Mac's (it follows travel).
+    setInterval(() => {
+      void this.authService.refreshDeviceTimezone();
+    }, 30 * 60 * 1000).unref?.();
     powerMonitor.on("lock-screen", () => {
       this.screenLocked = true;
     });

@@ -1,4 +1,5 @@
 import { net } from "electron";
+import { deviceTimeZone, TIME_ZONE_HEADER } from "../../../shared/lib/device-time-zone";
 import {
   parseSseEvents,
   type VoiceTurnContext,
@@ -33,10 +34,23 @@ async function authorizedFetch(
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       Accept: accept,
+      ...timeZoneHeader(),
     },
-    body: JSON.stringify(body),
+    // The Mac's time zone, so "9 pm" means 9 pm where the user is.
+    body: JSON.stringify(withTimeZone(body)),
     signal,
   });
+}
+
+function timeZoneHeader(): Record<string, string> {
+  const zone = deviceTimeZone();
+  return zone ? { [TIME_ZONE_HEADER]: zone } : {};
+}
+
+function withTimeZone(body: unknown): unknown {
+  const zone = deviceTimeZone();
+  if (!zone || !body || typeof body !== "object" || Array.isArray(body)) return body;
+  return { timezone: zone, ...(body as Record<string, unknown>) };
 }
 
 function apiBase(auth: VoiceAgentAuth): string {
