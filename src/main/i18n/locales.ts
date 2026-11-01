@@ -74,19 +74,7 @@ const main = defineTranslations({
     fa: "پیش از شروع جلسه دیگر، ضبط فعلی را متوقف کنید.",
     ar: "أوقف التسجيل الحالي قبل بدء اجتماع آخر.",
   },
-  "Sign in again required": {
-    fa: "ورود دوباره لازم است",
-    ar: "يلزم تسجيل الدخول مجددًا",
-  },
-  "Couldn't send notetaker": {
-    fa: "یادداشت‌بردار فرستاده نشد",
-    ar: "تعذّر إرسال مدوّن الملاحظات",
-  },
   "Couldn't start recording": { fa: "ضبط شروع نشد", ar: "تعذّر بدء التسجيل" },
-  "Open Collabute and try sending the notetaker again.": {
-    fa: "Collabute را باز کنید و دوباره یادداشت‌بردار را بفرستید.",
-    ar: "افتح Collabute وحاول إرسال مدوّن الملاحظات مرة أخرى.",
-  },
   "Open Collabute and start recording manually.": {
     fa: "Collabute را باز کنید و ضبط را دستی شروع کنید.",
     ar: "افتح Collabute وابدأ التسجيل يدويًا.",
@@ -461,18 +449,6 @@ const main = defineTranslations({
   "Restart Now": { fa: "راه‌اندازی دوباره", ar: "إعادة التشغيل الآن" },
   "Save document": { fa: "ذخیره سند", ar: "حفظ المستند" },
   "Save file": { fa: "ذخیره فایل", ar: "حفظ الملف" },
-  "Send meeting notetaker": {
-    fa: "ارسال یادداشت‌بردار جلسه",
-    ar: "إرسال مدوّن ملاحظات الاجتماع",
-  },
-  "Sign in again to continue with meeting capture.": {
-    fa: "برای ادامه ضبط جلسه دوباره وارد شوید.",
-    ar: "سجّل الدخول مجددًا لمتابعة التقاط الاجتماعات.",
-  },
-  "Sign in again to verify this desktop for meeting capture.": {
-    fa: "برای تأیید این رایانه برای ضبط جلسه دوباره وارد شوید.",
-    ar: "سجّل الدخول مجددًا للتحقق من هذا الجهاز لالتقاط الاجتماعات.",
-  },
   "Speech recognition model is missing. Please restart the app.": {
     fa: "مدل تشخیص گفتار پیدا نشد. برنامه را دوباره راه‌اندازی کنید.",
     ar: "نموذج التعرّف على الكلام مفقود. يُرجى إعادة تشغيل التطبيق.",

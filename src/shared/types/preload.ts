@@ -265,39 +265,6 @@ export interface CollabuteAPI {
     onAudioLevel: (callback: (level: number) => void) => UnsubscribeFn;
   };
 
-  meetingCapture: {
-    getAutomation: () => Promise<{
-      enabled: boolean;
-      available: boolean;
-      consentRequired: boolean;
-      error?: string;
-    }>;
-    setAutomation: (input: {
-      enabled: boolean;
-      acceptDisclosure?: boolean;
-    }) => Promise<{
-      success: boolean;
-      enabled?: boolean;
-      consentRequired?: boolean;
-      error?: string;
-    }>;
-    getUpcoming: () => Promise<
-      Array<{
-        id: string;
-        meetingId: string | null;
-        calendarEventId: string | null;
-        status: string;
-        platform: "GOOGLE_MEET" | "ZOOM";
-      }>
-    >;
-    retry: (captureId: string) => Promise<{
-      commandId: string;
-      captureId: string | null;
-      status: string;
-      replayed: boolean;
-    }>;
-  };
-
   speechInput: {
     start: () => Promise<SpeechInputStartResponse>;
     stop: () => Promise<RecordingControlResponse>;
@@ -646,7 +613,6 @@ export interface CollabuteAPI {
       detectionId?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
-      captureMode?: RecordingStartOptions["captureMode"];
       captureIdempotencyKey?: string;
     }) => Promise<{
       success: boolean;
@@ -656,7 +622,7 @@ export interface CollabuteAPI {
     }>;
     dismiss: () => Promise<{ success: boolean }>;
     showActions: () => Promise<{
-      action: "start-recording" | "send-bot" | "dismiss" | "none";
+      action: "start-recording" | "dismiss" | "none";
     }>;
     onShow: (
       callback: (payload: MeetingDetectedPromptPayload) => void

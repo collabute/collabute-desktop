@@ -279,32 +279,6 @@ describe("AuthService fresh access tokens", () => {
       status: "reauthentication-required",
       reason: "CURRENT_SESSION_REQUIRED",
     });
-    expect(
-      auth.getCaptureEligibility({ requiresTrustedCaptureOwnership: true })
-    ).toEqual({
-      eligible: false,
-      code: "CAPTURE_REAUTH_REQUIRED",
-      message: "Sign in again to continue with meeting capture.",
-      reason: "CURRENT_SESSION_REQUIRED",
-    });
-    expect(
-      auth.getCaptureEligibility({ requiresTrustedCaptureOwnership: false })
-    ).toEqual({ eligible: true });
-  });
-
-  it("fails closed for trusted capture while attestation readiness is unknown", () => {
-    const storage = new FakeStorageService(null);
-    const auth = new AuthService(
-      storage as unknown as ConstructorParameters<typeof AuthService>[0]
-    );
-
-    expect(
-      auth.getCaptureEligibility({ requiresTrustedCaptureOwnership: true })
-    ).toEqual({
-      eligible: false,
-      code: "CAPTURE_AUTH_UNTRUSTED",
-      message: "Sign in again to verify this desktop for meeting capture.",
-    });
   });
 
   it("logs out locally without opening WorkOS when gateway logout succeeds", async () => {

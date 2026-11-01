@@ -58,35 +58,7 @@ export function MeetingDetectedOverlay() {
         );
       }
     } catch {
-      setFeedback(t("Could not start the notetaker. Please try again."));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSendBot = async () => {
-    if (!prompt || isSubmitting) return;
-
-    setIsSubmitting(true);
-    try {
-      const result = await window.collabute.meetingPrompt.startRecording({
-        eventId: prompt.eventId,
-        title: prompt.title,
-        meetingUrl: prompt.meetingUrl,
-        sourceApp: prompt.sourceApp,
-        detectionId: prompt.detectionId,
-        calendarAttendees: prompt.calendarAttendees,
-        captureMode: "BOT",
-        captureIdempotencyKey: `desktop:bot:${prompt.eventId}`,
-      });
-      if (result.success) {
-        await window.collabute.meetingPrompt.dismiss();
-        setPrompt(null);
-      } else {
-        setFeedback(result.error ?? t("Couldn't send the meeting notetaker."));
-      }
-    } catch {
-      setFeedback(t("Could not start the notetaker. Please try again."));
+      setFeedback(t("Couldn't start note taking for this meeting."));
     } finally {
       setIsSubmitting(false);
     }
@@ -105,10 +77,6 @@ export function MeetingDetectedOverlay() {
     const result = await window.collabute.meetingPrompt.showActions();
     if (result.action === "start-recording") {
       await handleTakeNotes();
-      return;
-    }
-    if (result.action === "send-bot") {
-      await handleSendBot();
       return;
     }
     if (result.action === "dismiss") {

@@ -334,20 +334,12 @@ export interface CaptureConfig {
   microphoneDeviceId?: string;
 }
 
-export type DesktopCaptureMode = "LOCAL_SYSTEM_AUDIO" | "BOT";
-
 export type DesktopCaptureOrigin = "MANUAL" | "TRAY" | "PROMPT" | "AUTO";
 
 /** Main-process decision state; renderer presentation is intentionally deferred. */
 export interface DesktopCaptureOrchestrationState {
   origin: DesktopCaptureOrigin;
-  requestedMode: DesktopCaptureMode;
-  selectedTransport: "LOCAL_SYSTEM_AUDIO" | "BOT" | null;
-  botReservationReadiness:
-    | "NOT_REQUESTED"
-    | "UNAVAILABLE"
-    | "REAUTHENTICATION_REQUIRED"
-    | "RESERVED";
+  selectedTransport: "LOCAL_SYSTEM_AUDIO";
 }
 
 export interface RecordingStartOptions {
@@ -365,12 +357,7 @@ export interface RecordingStartOptions {
   calendarAttendeeDetails?: CalendarAttendeeDetail[];
   calendarCounterpartEmail?: string | null;
   twoAttendeeSpeakerAttribution?: boolean;
-  /**
-   * Local audio is the current desktop default. BOT is intentionally rejected
-   * until the desktop bot flow is wired, and is always provenance-gated.
-   */
-  captureMode?: DesktopCaptureMode;
-  /** Preserved by the orchestrator for a future server-side BOT reservation. */
+  /** Idempotency key for the local capture's quick-start request. */
   captureIdempotencyKey?: string;
 }
 
@@ -1710,10 +1697,6 @@ export const IPC_CHANNELS = {
   APP_QUIT: "app:quit",
   UI_PREFERENCES_GET: "ui:preferences:get",
   UI_PREFERENCES_SET: "ui:preferences:set",
-  MEETING_CAPTURE_AUTOMATION_GET: "meeting-capture:automation:get",
-  MEETING_CAPTURE_AUTOMATION_SET: "meeting-capture:automation:set",
-  MEETING_CAPTURE_UPCOMING_GET: "meeting-capture:upcoming:get",
-  MEETING_CAPTURE_RETRY: "meeting-capture:retry",
   UI_THEME_SET: "ui:theme:set",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
   RECORDING_PILL_SET_BOUNDS: "recording-pill:set-bounds",
@@ -2353,7 +2336,6 @@ export function resolveVoiceLanguage(
 export interface UiPreferences {
   recordingPillEnabled: boolean;
   autoStartRecordingEnabled: boolean;
-  meetingBotAutoCaptureEnabled: boolean;
   recordingPillEdge: RecordingPillEdge;
   meetingDetailSplitNotesTranscript: boolean;
   hideToTrayOnClose: boolean;

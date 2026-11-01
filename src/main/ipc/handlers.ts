@@ -17,7 +17,6 @@ import { ChatToolBridge } from "../services/browser/chat-tool-bridge";
 import { readPrepReportResponse } from "./prep-report-fetch";
 import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
 import { app, BrowserWindow, clipboard, Menu, net } from "electron";
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   DEFAULT_DICTATION_SHORTCUT,
@@ -200,7 +199,6 @@ import {
   type PersonalOnboardingCompleteResult,
 } from "../../shared/lib/onboarding";
 import { QAClient } from "../services/api/qa-client";
-import { MeetingApiClient } from "../services/api/meeting-api-client";
 import { ChatClient } from "../services/api/chat-client";
 import { ChatRequestRegistry } from "../services/api/chat-request-registry";
 import { TaskChatClient } from "../services/api/task-chat-client";
@@ -269,7 +267,6 @@ export function registerIpcHandlers(
       detectionId?: string;
       calendarEventId?: string;
       calendarAttendees?: string[];
-      captureMode?: RecordingStartOptions["captureMode"];
       captureIdempotencyKey?: string;
     }) =>
       | Promise<{
@@ -298,7 +295,6 @@ export function registerIpcHandlers(
   const DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
-    meetingBotAutoCaptureEnabled: false,
     recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -354,9 +350,6 @@ export function registerIpcHandlers(
         autoStartRecordingEnabled:
           parsed.autoStartRecordingEnabled ??
           DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
-        meetingBotAutoCaptureEnabled:
-          parsed.meetingBotAutoCaptureEnabled ??
-          DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
         recordingPillEdge:
           parsed.recordingPillEdge === "top" ||
           parsed.recordingPillEdge === "left" ||
@@ -405,18 +398,6 @@ export function registerIpcHandlers(
     browserService,
     browserToolExecutor
   );
-
-  const createMeetingCaptureClient = async (): Promise<MeetingApiClient> => {
-    const token = await authService.getFreshAccessToken();
-    if (!token) {
-      throw new Error("Please sign in to manage automatic meeting bots.");
-    }
-
-    return new MeetingApiClient({
-      baseUrl: storageService.getResolvedApiUrl(),
-      token,
-    });
-  };
 
   const isOffline = () => !networkMonitor.isOnline();
   const warnOffline = (label: string) => {
@@ -934,130 +915,6 @@ export function registerIpcHandlers(
     }
   );
 
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_GET,
-    async () => {
-      const preferences = parseUiPreferences(
-        storageService.getSecure(UI_PREFERENCES_KEY)
-      );
-
-      try {
-        const client = await createMeetingCaptureClient();
-        const readiness = await client.getMeetingCaptureReadiness();
-        const available =
-          readiness.rolloutEnabled &&
-          readiness.permissionGranted &&
-          readiness.entitlement === "ALLOWED";
-
-        return {
-          enabled: preferences.meetingBotAutoCaptureEnabled,
-          available,
-          consentRequired: readiness.consentRequired,
-        };
-      } catch (error) {
-        return {
-          enabled: preferences.meetingBotAutoCaptureEnabled,
-          available: false,
-          consentRequired: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Meeting bot automation is unavailable.",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_CAPTURE_AUTOMATION_SET,
-    async (_, input: { enabled?: unknown; acceptDisclosure?: unknown }) => {
-      if (typeof input?.enabled !== "boolean") {
-        return {
-          success: false,
-          error: "A valid automation preference is required.",
-        };
-      }
-
-      try {
-        const client = await createMeetingCaptureClient();
-
-        if (input.enabled) {
-          const readiness = await client.getMeetingCaptureReadiness();
-          if (
-            !readiness.rolloutEnabled ||
-            !readiness.permissionGranted ||
-            readiness.entitlement !== "ALLOWED"
-          ) {
-            return {
-              success: false,
-              error:
-                "Meeting bot automation is not available for this account.",
-            };
-          }
-
-          if (readiness.consentRequired) {
-            if (input.acceptDisclosure !== true) {
-              return { success: false, consentRequired: true };
-            }
-            await client.acceptMeetingCaptureDisclosure(
-              `desktop:meeting-bot-consent:${randomUUID()}`
-            );
-          }
-        }
-
-        const policy = await client.getMeetingCapturePolicy();
-        await client.updateMeetingCapturePolicy(
-          policy.effective,
-          input.enabled ? "ALL_ELIGIBLE" : "DISABLED"
-        );
-
-        const current = parseUiPreferences(
-          storageService.getSecure(UI_PREFERENCES_KEY)
-        );
-        const next: UiPreferences = {
-          ...current,
-          meetingBotAutoCaptureEnabled: input.enabled,
-          // A user must deliberately choose one capture path. Turning bots on
-          // disables local automatic recording before the preference is stored.
-          autoStartRecordingEnabled: input.enabled
-            ? false
-            : current.autoStartRecordingEnabled,
-        };
-        storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
-        options?.onUiPreferencesChanged?.(next);
-        return { success: true, enabled: next.meetingBotAutoCaptureEnabled };
-      } catch (error) {
-        return {
-          success: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Unable to update meeting bot automation.",
-        };
-      }
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_CAPTURE_UPCOMING_GET,
-    async () => {
-      const client = await createMeetingCaptureClient();
-      return client.listUpcomingMeetingBotCaptures();
-    }
-  );
-
-  ipcHandlerRegistry.registerHandler(
-    IPC_CHANNELS.MEETING_CAPTURE_RETRY,
-    async (_, captureId: string) => {
-      if (!captureId?.trim()) throw new Error("A capture id is required.");
-      const client = await createMeetingCaptureClient();
-      return client.retryMeetingBot(
-        captureId,
-        `desktop:bot-retry:${captureId}:${randomUUID()}`
-      );
-    }
-  );
-
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.UI_THEME_SET, (_, mode) => {
     if (mode !== "system" && mode !== "light" && mode !== "dark") {
       throw new Error("Invalid theme mode");
@@ -1168,7 +1025,6 @@ export function registerIpcHandlers(
         detectionId?: string;
         calendarEventId?: string;
         calendarAttendees?: string[];
-        captureMode?: RecordingStartOptions["captureMode"];
         captureIdempotencyKey?: string;
       }
     ) => {
@@ -1200,11 +1056,11 @@ export function registerIpcHandlers(
     async (event) => {
       const window = BrowserWindow.fromWebContents(event.sender);
       return await new Promise<{
-        action: "start-recording" | "send-bot" | "dismiss" | "none";
+        action: "start-recording" | "dismiss" | "none";
       }>((resolve) => {
         let settled = false;
         const finish = (
-          action: "start-recording" | "send-bot" | "dismiss" | "none"
+          action: "start-recording" | "dismiss" | "none"
         ) => {
           if (settled) return;
           settled = true;
@@ -1215,10 +1071,6 @@ export function registerIpcHandlers(
           {
             label: tMain("Take Notes"),
             click: () => finish("start-recording"),
-          },
-          {
-            label: tMain("Send meeting notetaker"),
-            click: () => finish("send-bot"),
           },
           {
             label: tMain("Dismiss"),
@@ -1265,49 +1117,8 @@ export function registerIpcHandlers(
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.RECORDING_START,
     async (_, recordingOptions?: RecordingStartOptions) => {
-      const preferences = parseUiPreferences(
-        storageService.getSecure(UI_PREFERENCES_KEY)
-      );
-      const shouldUseMeetingBot =
-        recordingOptions?.captureMode === "BOT" ||
-        (preferences.meetingBotAutoCaptureEnabled &&
-          Boolean(recordingOptions?.meetingUrl));
-
-      if (shouldUseMeetingBot) {
-        if (!options?.onMeetingPromptStartRecording) {
-          return {
-            success: false,
-            code: "BOT_RESERVATION_UNAVAILABLE",
-            error:
-              "Meeting bot capture is not available in this version of Collabute.",
-          };
-        }
-        return options.onMeetingPromptStartRecording({
-          title: recordingOptions?.title,
-          meetingUrl: recordingOptions?.meetingUrl,
-          calendarEventId: recordingOptions?.calendarEventId,
-          calendarAttendees: recordingOptions?.calendarAttendees,
-          captureMode: "BOT",
-          captureIdempotencyKey:
-            recordingOptions?.captureIdempotencyKey ??
-            (recordingOptions?.calendarEventId
-              ? `desktop:bot:${recordingOptions.calendarEventId}`
-              : undefined),
-        });
-      }
-
-      if (preferences.meetingBotAutoCaptureEnabled) {
-        return {
-          success: false,
-          code: "LOCAL_CAPTURE_DISABLED",
-          error:
-            "Add a Google Meet or Zoom link to send the meeting notetaker.",
-        };
-      }
-
       return desktopCaptureOrchestrator.start({
         origin: "MANUAL",
-        requestedMode: recordingOptions?.captureMode,
         idempotencyKey: recordingOptions?.captureIdempotencyKey,
         startLocal: async (transport) => {
           const serverUrl =

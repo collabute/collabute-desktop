@@ -19,7 +19,6 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { randomUUID } from "node:crypto";
 import { registerIpcHandlers } from "./ipc/handlers";
 import {
   ARTIFACT_SCHEME_PRIVILEGES,
@@ -86,10 +85,7 @@ import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
-import {
-  MeetingApiClient,
-  MeetingApiError,
-} from "./services/api/meeting-api-client";
+import { MeetingApiClient } from "./services/api/meeting-api-client";
 import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { NetworkMonitor } from "./services/network-monitor";
@@ -104,7 +100,6 @@ import {
   type BookingProvider,
   type CalendarEvent,
   type CalendarEventReminder,
-  type DesktopCaptureMode,
   type DesktopCaptureOrigin,
   type MeetingDetectedPromptPayload,
   type MeetingEndedPromptPayload,
@@ -233,7 +228,6 @@ class CollabuteApp {
   private static readonly DEFAULT_UI_PREFERENCES: UiPreferences = {
     recordingPillEnabled: true,
     autoStartRecordingEnabled: false,
-    meetingBotAutoCaptureEnabled: false,
     recordingPillEdge: "bottom",
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
@@ -372,9 +366,7 @@ class CollabuteApp {
       this.liveCueEngine.ingestTranscript(segment);
     });
     this.authService = new AuthService(this.storageService);
-    this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator(
-      this.authService
-    );
+    this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator();
     this.notificationService = new NotificationService(this.storageService);
     this.userNotificationClient = new UserNotificationClient();
     this.meetingDetector = new MeetingDetectorService({
@@ -1077,7 +1069,6 @@ class CollabuteApp {
       onOpenSettings: () => this.openSettingsFromTray(),
       onStartRecording: () => {
         void this.startRecordingFromMeetingPrompt({
-          captureMode: "LOCAL_SYSTEM_AUDIO",
           captureOrigin: "TRAY",
         });
       },
@@ -1660,12 +1651,6 @@ class CollabuteApp {
       return;
     }
 
-    // Calendar automation owns capture while this preference is enabled. Do
-    // not surface or silently start an overlapping system-audio recording.
-    if (this.uiPreferences.meetingBotAutoCaptureEnabled) {
-      return;
-    }
-
     this.trayManager.setState({
       state: "meeting-soon",
       tooltip: tMain("Meeting soon • {title}", { title: meetingTitle }),
@@ -1845,10 +1830,6 @@ class CollabuteApp {
       return;
     }
 
-    if (this.uiPreferences.meetingBotAutoCaptureEnabled) {
-      return;
-    }
-
     if (this.uiPreferences.autoStartRecordingEnabled) {
       void this.startRecordingFromMeetingPrompt({
         ...payload,
@@ -1925,7 +1906,6 @@ class CollabuteApp {
     calendarAttendees?: string[];
     sourceApp?: string;
     detectionId?: string;
-    captureMode?: DesktopCaptureMode;
     captureOrigin?: DesktopCaptureOrigin;
     captureIdempotencyKey?: string;
   }): Promise<RecordingStartResponse> {
@@ -1940,7 +1920,6 @@ class CollabuteApp {
       );
       return this.desktopCaptureOrchestrator.alreadyRecording({
         origin,
-        requestedMode: input?.captureMode,
         active: {
           meetingId: currentRecording.meetingId,
           meetingName: currentRecording.meetingName,
@@ -1950,88 +1929,7 @@ class CollabuteApp {
 
     const result = await this.desktopCaptureOrchestrator.start({
       origin: input?.captureOrigin ?? "PROMPT",
-      requestedMode: input?.captureMode,
       idempotencyKey: input?.captureIdempotencyKey,
-      startBot: async (transport) => {
-        const token = await this.authService.getFreshAccessToken();
-        if (!token) {
-          return {
-            success: false,
-            error: "Please sign in to send the meeting notetaker.",
-            code: "AUTH_REQUIRED",
-          };
-        }
-        const meetingUrl = input?.meetingUrl?.trim();
-        if (!meetingUrl) {
-          return {
-            success: false,
-            error:
-              "A direct Google Meet or Zoom link is required to send the notetaker.",
-            code: "BOT_MEETING_URL_REQUIRED",
-          };
-        }
-        try {
-          const client = new MeetingApiClient({
-            baseUrl: this.storageService.getResolvedApiUrl(),
-            token,
-          });
-          await client.renewAutomaticCaptureConsent(
-            `desktop:meeting-bot-consent:${randomUUID()}`
-          );
-          const reservation = await client.reserveMeetingBot(
-            meetingUrl,
-            transport.idempotencyKey ?? `desktop:bot:${randomUUID()}`,
-            input?.calendarEventId
-          );
-          if (!reservation.captureId) {
-            return {
-              success: false,
-              error: "The meeting notetaker could not be reserved.",
-              code: "BOT_RESERVATION_FAILED",
-            };
-          }
-          const capture = await client.getMeetingBotCapture(
-            reservation.captureId
-          );
-          if (["FAILED", "PARTIAL"].includes(capture.status)) {
-            return {
-              success: false,
-              error:
-                "The previous notetaker attempt failed. Use Retry notetaker to try again safely.",
-              code: "BOT_RETRY_REQUIRED",
-              ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
-            };
-          }
-          if (["CANCELLED", "CANCEL_REQUESTED"].includes(capture.status)) {
-            return {
-              success: false,
-              error:
-                "This notetaker request is being cancelled. Wait a moment before sending it again.",
-              code: "BOT_CANCELLING",
-              ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
-            };
-          }
-          this.showMainWindow();
-          return {
-            success: true,
-            ...(capture.meetingId ? { meetingId: capture.meetingId } : {}),
-            code: "BOT_RESERVED",
-          };
-        } catch (error) {
-          console.error("[Main] Failed to reserve meeting bot:", error);
-          return {
-            success: false,
-            error:
-              error instanceof MeetingApiError
-                ? error.message
-                : "Couldn't send the meeting notetaker. Please try again.",
-            code:
-              error instanceof MeetingApiError && error.status === 428
-                ? "CAPTURE_CONSENT_REQUIRED"
-                : "BOT_RESERVATION_FAILED",
-          };
-        }
-      },
       startLocal: async (transport) => {
         const token = await this.authService.getFreshAccessToken();
         if (!token) {
@@ -2146,33 +2044,21 @@ class CollabuteApp {
 
     if (!result.success) {
       this.notificationService.showNotification(
-        result.code === "CAPTURE_REAUTH_REQUIRED" ||
-          result.code === "CAPTURE_AUTH_UNTRUSTED"
-          ? tMain("Sign in again required")
-          : input?.captureMode === "BOT"
-            ? tMain("Couldn't send notetaker")
-            : tMain("Couldn't start recording"),
-        result.error ??
-          (input?.captureMode === "BOT"
-            ? tMain("Open Collabute and try sending the notetaker again.")
-            : tMain("Open Collabute and start recording manually.")),
+        tMain("Couldn't start recording"),
+        result.error ?? tMain("Open Collabute and start recording manually."),
         { silent: true }
       );
       return result;
     }
 
-    const isBotCapture =
-      input?.captureMode === "BOT" || result.code === "BOT_RESERVED";
-    if (!isBotCapture) {
-      this.beginWatchingDetectedMeeting({
-        detectionId: input?.detectionId,
-        title: input?.title,
-        meetingUrl: input?.meetingUrl ?? null,
-        sourceApp: input?.sourceApp,
-        eventId: input?.eventId,
-        scheduledEnd: this.recordingService.getScheduledEnd(),
-      });
-    }
+    this.beginWatchingDetectedMeeting({
+      detectionId: input?.detectionId,
+      title: input?.title,
+      meetingUrl: input?.meetingUrl ?? null,
+      sourceApp: input?.sourceApp,
+      eventId: input?.eventId,
+      scheduledEnd: this.recordingService.getScheduledEnd(),
+    });
 
     return result;
   }
@@ -2476,9 +2362,6 @@ class CollabuteApp {
         autoStartRecordingEnabled:
           parsed.autoStartRecordingEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.autoStartRecordingEnabled,
-        meetingBotAutoCaptureEnabled:
-          parsed.meetingBotAutoCaptureEnabled ??
-          CollabuteApp.DEFAULT_UI_PREFERENCES.meetingBotAutoCaptureEnabled,
         recordingPillEdge:
           parsed.recordingPillEdge === "top" ||
           parsed.recordingPillEdge === "left" ||

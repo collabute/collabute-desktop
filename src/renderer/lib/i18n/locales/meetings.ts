@@ -217,23 +217,7 @@ export default defineTranslations({
   "Posted to {target}": { fa: "در {target} منتشر شد", ar: "نُشر في {target}" },
   "Sent to {target}": { fa: "به {target} ارسال شد", ar: "أُرسل إلى {target}" },
 
-  // Notetaker
-  "Notetaker scheduled": {
-    fa: "یادداشت‌بردار زمان‌بندی شد",
-    ar: "تمت جدولة مدوّن الملاحظات",
-  },
-  "In meeting": { fa: "در جلسه", ar: "في الاجتماع" },
-  "Processing notes": {
-    fa: "در حال پردازش یادداشت‌ها",
-    ar: "جارٍ معالجة الملاحظات",
-  },
-  "Notes ready": { fa: "یادداشت‌ها آماده است", ar: "الملاحظات جاهزة" },
   "Removing…": { fa: "در حال حذف…", ar: "جارٍ الإزالة…" },
-  "Retry notetaker": {
-    fa: "تلاش دوباره یادداشت‌بردار",
-    ar: "إعادة محاولة مدوّن الملاحظات",
-  },
-  "Send notetaker": { fa: "ارسال یادداشت‌بردار", ar: "إرسال مدوّن الملاحظات" },
 
   // Highlight kinds and actions
   Commitment: { fa: "تعهد", ar: "التزام" },
