@@ -176,8 +176,10 @@ export function createWinKeyState(
   const held = new Map<number, number>();
 
   // True only if `vk` has been silent for longer than any auto-repeat delay
-  // and the OS says it's up. Never asked about the key in the current event:
-  // that one hasn't reached the async key state yet.
+  // and the OS says it's up. In a low-level hook the async key state hasn't
+  // taken in the current event yet, so for the current key it still reports
+  // the state from before this event: up means the previous press was
+  // released unseen, down means this is an auto-repeat.
   const releasedUnseen = (vk: number, lastSeen: number, now: number) => {
     if (!isKeyDown) return false;
     // Signed 32-bit difference: survives the tick counter wrapping, and an

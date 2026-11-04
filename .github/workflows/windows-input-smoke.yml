@@ -13,6 +13,7 @@ on:
       - "src/main/services/voice/context-snapshot*.ts"
       - "src/shared/dictation-shortcut.ts"
       - "scripts/windows-input-smoke.ts"
+      - "scripts/windows-koffi-probe.ts"
       - ".github/workflows/windows-input-smoke.yml"
       - "electron-builder.config.cjs"
       - "package.json"
@@ -82,4 +83,4 @@ jobs:
             --format=cjs --external:koffi --external:electron \
             --outfile=app-build/build/index.js
           bun x electron-builder --config electron-builder.config.cjs --publish never --win dir
-          node out/windows-input-smoke/smoke.cjs --packaged out/release/win-unpacked
+          node out/windows-input-smoke/smoke.cjs --packaged out/release/win-unpacked --require-interactive
