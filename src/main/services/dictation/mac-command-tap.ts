@@ -25,7 +25,7 @@ export class DictationTapUnavailable extends Error {
   }
 }
 
-interface CommandTapHandlers {
+export interface CommandTapHandlers {
   onReady?: () => void;
   onCommandFlag: (down: boolean) => void;
   onOtherKeyDown: () => void;
