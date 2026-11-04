@@ -256,20 +256,40 @@ async function runPackaged(): Promise<never> {
           bytes.includes(HUD_PROBE_MARKER),
           "app.asar's entry isn't the HUD probe"
         );
-        for (const name of [
-          '"hud.html"',
-          '"hud-preload.js"',
-          '"main_window"',
-        ]) {
-          check(bytes.includes(name), `app.asar has no ${name}`);
-        }
+        // The asar header: a pickled JSON tree of every file, after 16 bytes.
+        type AsarDir = { files?: Record<string, AsarDir> };
+        const header = JSON.parse(
+          bytes.subarray(16, 16 + bytes.readUInt32LE(12)).toString("utf8")
+        ) as AsarDir;
+        const dir = (...parts: string[]): AsarDir | undefined =>
+          parts.reduce<AsarDir | undefined>(
+            (node, part) => node?.files?.[part],
+            header
+          );
+        const build = dir("app-build", "build");
+        const page = dir("app-build", "renderer", "main_window");
+        const assetsDir = dir("app-build", "renderer", "main_window", "assets");
         check(
-          /"hud-[\w-]+\.js"/.test(
-            bytes.subarray(0, 4 << 20).toString("latin1")
-          ),
-          "app.asar has no built HUD script"
+          build?.files?.["index.js"],
+          "app.asar has no app-build/build/index.js"
         );
-        return `${exe}; app.asar has the probe entry, hud.html, its assets and hud-preload.js`;
+        check(
+          build?.files?.[HUD_PRELOAD_FILE],
+          `app.asar has no app-build/build/${HUD_PRELOAD_FILE}`
+        );
+        check(
+          page?.files?.[HUD_PAGE_FILE],
+          `app.asar has no app-build/renderer/main_window/${HUD_PAGE_FILE}`
+        );
+        const hudAssets = Object.keys(assetsDir?.files ?? {}).filter((name) =>
+          /^hud-[\w-]+\.(?:js|css)$/.test(name)
+        );
+        check(
+          hudAssets.some((name) => name.endsWith(".js")) &&
+            hudAssets.some((name) => name.endsWith(".css")),
+          `app.asar's HUD assets: ${hudAssets.join(", ") || "none"}`
+        );
+        return `${exe}; app.asar has the probe entry, app-build/build/${HUD_PRELOAD_FILE}, app-build/renderer/main_window/${HUD_PAGE_FILE} and ${hudAssets.join(", ")}`;
       }
     );
 
