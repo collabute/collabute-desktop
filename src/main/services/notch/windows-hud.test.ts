@@ -660,6 +660,18 @@ describe("WindowsHud job tray", () => {
     expect(t.hud.isTrayOpen()).toBe(true);
   });
 
+  test("job updates don't hold off the auto-close", async () => {
+    const t = track(setup({}, { trayAutoCloseMs: 60 }));
+    t.hud.setJobs(message);
+    t.hud.toggleJobs();
+    t.ready();
+    for (let i = 0; i < 6; i += 1) {
+      await tick(20);
+      t.hud.setJobs({ ...message, progress: 0.3 + i / 100 });
+    }
+    expect(t.hud.isTrayOpen()).toBe(false);
+  });
+
   test("the auto-close waits while the pointer is on a row", async () => {
     const t = track(setup({}, { trayAutoCloseMs: 40 }));
     t.hud.setJobs(message);

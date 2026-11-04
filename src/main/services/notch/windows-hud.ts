@@ -249,7 +249,8 @@ export class WindowsHud {
 
     if (this.tray.open) {
       this.startPointerPoll();
-      this.armTrayTimer();
+      // Armed once when it opens; job updates don't keep it open.
+      if (!this.trayTimer) this.armTrayTimer();
     } else {
       this.stopPointerPoll();
       this.clearTrayTimer();
