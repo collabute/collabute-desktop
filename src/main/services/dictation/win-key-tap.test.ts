@@ -49,6 +49,13 @@ interface ScriptedEvent {
   decodeThrows?: boolean;
   /** Happens on the secure desktop: the OS key state changes, no hook call. */
   unseen?: boolean;
+  /**
+   * Swallowed by a hook that runs after ours: we see it, the OS key state
+   * never changes.
+   */
+  swallowed?: boolean;
+  /** KBDLLHOOKSTRUCT.time; 1000 when unset. */
+  time?: number;
 }
 
 interface Scenario {
@@ -94,6 +101,7 @@ const nap = new Int32Array(new SharedArrayBuffer(4));
 // The async key state, which Windows updates after the hook returns.
 const osDown = new Set();
 const applyToOs = (event) => {
+  if (event.swallowed) return;
   if (event.message === 0x100 || event.message === 0x104) osDown.add(event.vkCode);
   else osDown.delete(event.vkCode);
 };
@@ -170,7 +178,7 @@ module.exports = {
   decode(pointer) {
     const event = pointers.get(pointer);
     if (event.decodeThrows) throw new Error("bad pointer");
-    return { vkCode: event.vkCode, scanCode: event.scanCode ?? 0, flags: event.flags ?? 0, time: 1000, dwExtraInfo: 0 };
+    return { vkCode: event.vkCode, scanCode: event.scanCode ?? 0, flags: event.flags ?? 0, time: event.time ?? 1000, dwExtraInfo: 0 };
   },
 };
 `;
@@ -281,11 +289,12 @@ describe("startWinKeyTap", () => {
           // Both go up on the lock screen, where the hook can't see them.
           { message: WM_KEYUP, vkCode: VK_L, unseen: true },
           { message: WM_KEYUP, vkCode: VK.LWIN, unseen: true },
-          { message: WM_KEYDOWN, vkCode: VK_A },
-          { message: WM_KEYUP, vkCode: VK_A },
-          { message: WM_KEYDOWN, vkCode: VK_A },
-          { message: WM_KEYDOWN, vkCode: VK.LWIN },
-          { message: WM_KEYUP, vkCode: VK.LWIN },
+          // Back from the lock screen, well past the missed-release gap.
+          { message: WM_KEYDOWN, vkCode: VK_A, time: 20_000 },
+          { message: WM_KEYUP, vkCode: VK_A, time: 20_100 },
+          { message: WM_KEYDOWN, vkCode: VK_A, time: 20_200 },
+          { message: WM_KEYDOWN, vkCode: VK.LWIN, time: 21_000 },
+          { message: WM_KEYUP, vkCode: VK.LWIN, time: 21_080 },
         ],
       },
       { modifier: "command" }
@@ -294,13 +303,16 @@ describe("startWinKeyTap", () => {
       "ready",
       "command:true",
       "other",
-      // The first key after unlock reports the release we missed.
+      // The first key after unlock reports the release we missed, as a
+      // chord so it can't count as a tap.
+      "other",
       "command:false",
       "command:true",
       "command:false",
     ]);
-    // GetAsyncKeyState ran only for the two keys typed while Win looked held.
-    expect(log.asyncQueries).toEqual([VK.LWIN, VK.LWIN]);
+    // GetAsyncKeyState ran once: for the first key after the gap, while Win
+    // looked held. L came straight after Win, so no query.
+    expect(log.asyncQueries).toEqual([VK.LWIN]);
   });
 
   it("reports the missed release before a fresh press of the same key", async () => {
@@ -309,9 +321,9 @@ describe("startWinKeyTap", () => {
         events: [
           { message: WM_KEYDOWN, vkCode: VK.LWIN },
           { message: WM_KEYUP, vkCode: VK.LWIN, unseen: true },
-          { message: WM_KEYDOWN, vkCode: VK.LWIN },
-          { message: WM_KEYDOWN, vkCode: VK.LWIN },
-          { message: WM_KEYUP, vkCode: VK.LWIN },
+          { message: WM_KEYDOWN, vkCode: VK.LWIN, time: 20_000 },
+          { message: WM_KEYDOWN, vkCode: VK.LWIN, time: 20_500 },
+          { message: WM_KEYUP, vkCode: VK.LWIN, time: 20_600 },
         ],
       },
       { modifier: "command" }
@@ -320,10 +332,34 @@ describe("startWinKeyTap", () => {
     expect(events).toEqual([
       "ready",
       "command:true",
+      "other",
       "command:false",
       "command:true",
       "command:false",
     ]);
+  });
+
+  it("ignores the repeats of a key another hook swallows", async () => {
+    // The OS key state never goes down, so every repeat looks like a press
+    // after a missed release unless the time since the last one counts.
+    const repeats: ScriptedEvent[] = [];
+    for (let at = 500; at <= 2000; at += 33) {
+      repeats.push({
+        message: WM_KEYDOWN,
+        vkCode: VK.LCONTROL,
+        swallowed: true,
+        time: at,
+      });
+    }
+    const { events, log } = await runTap({
+      events: [
+        { message: WM_KEYDOWN, vkCode: VK.LCONTROL, swallowed: true, time: 0 },
+        ...repeats,
+        { message: WM_KEYUP, vkCode: VK.LCONTROL, swallowed: true, time: 2010 },
+      ],
+    }, { settleMs: 800 });
+    expect(events).toEqual(["ready", "command:true", "command:false"]);
+    expect(log.asyncQueries).toEqual([]);
   });
 
   it("doesn't ask the OS for key state on plain taps and typing", async () => {

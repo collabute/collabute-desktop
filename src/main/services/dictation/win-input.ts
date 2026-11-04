@@ -80,7 +80,20 @@ export interface WinKeyEvent {
   vkCode: number;
   scanCode: number;
   flags: number;
+  /**
+   * KBDLLHOOKSTRUCT.time: the event's own timestamp in ms, from the same
+   * 32-bit tick counter as GetTickCount, so it wraps every ~49.7 days.
+   */
+  time: number;
 }
+
+/**
+ * How long a held key must have been silent before a key-down for it may
+ * count as a press after a release the hook never saw. Held keys auto-repeat,
+ * and the slowest Windows repeat delay is 1 s, so a shorter gap is a repeat.
+ * Coming back from the secure desktop always takes longer than this.
+ */
+export const WIN_MISSED_RELEASE_GAP_MS = 1500;
 
 export interface WinKeyStateConfig {
   /** Keys of the chosen shortcut modifier. */
@@ -91,6 +104,11 @@ export interface WinKeyStateConfig {
   includeInjected: boolean;
   /** Test-only: report filtered injected events (modifier codes only). */
   reportInjected: boolean;
+  /**
+   * WIN_MISSED_RELEASE_GAP_MS in the app. A held key is only ever dropped as
+   * "released where the hook couldn't see it" after this much silence.
+   */
+  missedReleaseGapMs: number;
 }
 
 export type WinTapSignal =
@@ -98,9 +116,10 @@ export type WinTapSignal =
       type: "command";
       down: boolean;
       /**
-       * Set on a press that follows a release the hook never saw (the key
-       * went up on the secure desktop). The listener reports the missed
-       * release first, so the double-tap detector starts a fresh press.
+       * The shortcut's release happened where the hook couldn't see it (the
+       * secure desktop), and this signal reports it late. That release is
+       * made up, so it must never count as a tap: see forwardWinTapSignal.
+       * With `down: true` the event that found it is a fresh press.
        */
       missedUp?: true;
     }
@@ -126,7 +145,14 @@ export type WinIsKeyDown = (vk: number) => boolean;
  * UAC), so a held key can be left behind. With `isKeyDown`, the state drops
  * such keys on the two paths where a stale key would change the answer: before
  * reporting another key, and when a shortcut key goes down while the shortcut
- * already looks held. Every other event costs no native call.
+ * already looks held.
+ *
+ * "The OS says it's up" alone isn't proof of a missed release: a keyboard hook
+ * that runs after ours (PowerToys, AutoHotkey, an RDP or VM client) can
+ * swallow a key, so we see it go down and repeat while the OS key state never
+ * does. So a held key is only checked once it has been silent for
+ * `missedReleaseGapMs`, longer than any auto-repeat delay; until then a
+ * key-down for it is a repeat. Most events cost no native call.
  *
  * This function runs inside the hook worker through its source text, so it
  * must stay self-contained: no imports, no module constants, no helpers.
@@ -145,22 +171,34 @@ export function createWinKeyState(
 
   const target = new Set(config.targetVks);
   const modifiers = new Set(config.modifierVks);
-  const held = new Set<number>();
+  const gapMs = config.missedReleaseGapMs;
+  // Held shortcut keys, each with the time of its last event we saw.
+  const held = new Map<number, number>();
 
-  // Drops held keys the OS says are up. Never asks about `except`: the key in
-  // the current event hasn't reached the async key state yet.
-  const dropReleased = (except: number) => {
-    if (!isKeyDown) return;
-    // Deleting the current entry while iterating a Set is safe.
-    for (const vk of held) {
-      if (vk === except) continue;
-      let down = true;
-      try {
-        down = isKeyDown(vk);
-      } catch {
-        down = true;
-      }
-      if (!down) held.delete(vk);
+  // True only if `vk` has been silent for longer than any auto-repeat delay
+  // and the OS says it's up. In a low-level hook the async key state hasn't
+  // taken in the current event yet, so for the current key it still reports
+  // the state from before this event: up means the previous press was
+  // released unseen, down means this is an auto-repeat.
+  const releasedUnseen = (vk: number, lastSeen: number, now: number) => {
+    if (!isKeyDown) return false;
+    // Signed 32-bit difference: survives the tick counter wrapping, and an
+    // out-of-order timestamp reads as no gap.
+    const gap = (now - lastSeen) | 0;
+    if (gap <= gapMs) return false;
+    try {
+      return !isKeyDown(vk);
+    } catch {
+      return false;
+    }
+  };
+
+  // Drops held keys whose release the hook never saw, except `current`.
+  const dropReleased = (current: number, now: number) => {
+    // Deleting the current entry while iterating a Map is safe.
+    for (const [vk, lastSeen] of held) {
+      if (vk === current) continue;
+      if (releasedUnseen(vk, lastSeen, now)) held.delete(vk);
     }
   };
 
@@ -182,43 +220,74 @@ export function createWinKeyState(
         return null;
       }
 
+      const now = event.time;
+
       if (target.has(vk)) {
-        let missedUp = false;
-        if (down && held.size > 0 && isKeyDown) {
-          if (held.has(vk)) {
-            // Auto-repeat: the OS already had this key down before this event.
-            let repeat = true;
-            try {
-              repeat = isKeyDown(vk);
-            } catch {
-              repeat = true;
-            }
-            if (repeat) return null;
-            // It was up: its release happened where the hook couldn't see it.
-            held.delete(vk);
-          }
-          dropReleased(vk);
-          missedUp = held.size === 0;
-        }
         const wasHeld = held.size > 0;
-        if (down) held.add(vk);
-        else held.delete(vk);
-        const isHeld = held.size > 0;
-        // Auto-repeat and the second side of a left+right press change nothing.
-        if (isHeld === wasHeld) return null;
+        if (up) {
+          held.delete(vk);
+          return wasHeld && held.size === 0
+            ? { type: "command", down: false }
+            : null;
+        }
+
+        const lastSeen = held.get(vk);
+        if (lastSeen !== undefined && !releasedUnseen(vk, lastSeen, now)) {
+          // Auto-repeat (or a key held where the OS can't see it).
+          held.set(vk, now);
+          return null;
+        }
+        // Either a new key, or this one went up where the hook couldn't see.
+        held.delete(vk);
+        dropReleased(vk, now);
+        const missedUp = wasHeld && held.size === 0;
+        held.set(vk, now);
+        // The second side of a left+right press changes nothing.
+        if (wasHeld && !missedUp) return null;
         return missedUp
-          ? { type: "command", down: isHeld, missedUp: true }
-          : { type: "command", down: isHeld };
+          ? { type: "command", down: true, missedUp: true }
+          : { type: "command", down: true };
       }
 
       if (modifiers.has(vk)) return null;
       if (!down || held.size === 0) return null;
-      dropReleased(vk);
+      dropReleased(vk, now);
       // Every held key was let go out of our sight: report that release now.
-      if (held.size === 0) return { type: "command", down: false };
+      if (held.size === 0) {
+        return { type: "command", down: false, missedUp: true };
+      }
       return { type: "other" };
     },
   };
+}
+
+export interface WinTapHandlers {
+  onCommandFlag: (down: boolean) => void;
+  onOtherKeyDown: () => void;
+}
+
+/**
+ * Hands one signal to the tap handlers. A release the hook never saw is
+ * reported as another key first, so the double-tap detector reads the
+ * made-up press as a chord: it never counts as a tap, and it clears any
+ * pending first tap. A fresh press after it is reported as a normal press.
+ */
+export function forwardWinTapSignal(
+  signal: WinTapSignal,
+  handlers: WinTapHandlers
+): void {
+  if (signal.type === "other") {
+    handlers.onOtherKeyDown();
+    return;
+  }
+  if (signal.type !== "command") return;
+  if (signal.missedUp === true) {
+    handlers.onOtherKeyDown();
+    handlers.onCommandFlag(false);
+    if (signal.down) handlers.onCommandFlag(true);
+    return;
+  }
+  handlers.onCommandFlag(signal.down);
 }
 
 export interface WinKeyStroke {

@@ -8,7 +8,9 @@ import {
 } from "./mac-command-tap";
 import {
   createWinKeyState,
+  forwardWinTapSignal,
   WIN_ALL_MODIFIER_VKS,
+  WIN_MISSED_RELEASE_GAP_MS,
   WIN_MODIFIER_VKS,
   type WinKeyStateConfig,
 } from "./win-input";
@@ -85,6 +87,7 @@ export function startWinKeyTap(
     modifierVks: WIN_ALL_MODIFIER_VKS,
     includeInjected: testing?.includeInjected === true,
     reportInjected: typeof testing?.onInjectedKey === "function",
+    missedReleaseGapMs: WIN_MISSED_RELEASE_GAP_MS,
   };
 
   const control = new Int32Array(new SharedArrayBuffer(4));
@@ -121,14 +124,18 @@ export function startWinKeyTap(
       return;
     }
     if (message.type === "command" && typeof message.down === "boolean") {
-      // The key went up where the hook couldn't see it (the secure desktop):
-      // report that release first, so this press starts a fresh tap.
-      if (message.missedUp === true) handlers.onCommandFlag(false);
-      handlers.onCommandFlag(message.down);
+      // A release the hook never saw (the secure desktop) arrives as a
+      // chord, so it can't count as a tap; see forwardWinTapSignal.
+      forwardWinTapSignal(
+        message.missedUp === true
+          ? { type: "command", down: message.down, missedUp: true }
+          : { type: "command", down: message.down },
+        handlers
+      );
       return;
     }
     if (message.type === "other") {
-      handlers.onOtherKeyDown();
+      forwardWinTapSignal({ type: "other" }, handlers);
       return;
     }
     if (
@@ -247,8 +254,8 @@ try {
   return;
 }
 
-// Called only when a stale held key would change the answer (see
-// createWinKeyState), never on every event.
+// Called only when a held key has been silent past the missed-release gap and
+// would change the answer (see createWinKeyState), never on every event.
 const state = createWinKeyState(
   workerData.stateConfig,
   (vk) => (Number(GetAsyncKeyState(vk)) & 0x8000) !== 0
@@ -291,6 +298,7 @@ const callback = koffi.register((nCode, wParam, lParam) => {
         vkCode: info.vkCode,
         scanCode: info.scanCode,
         flags: info.flags,
+        time: info.time,
       });
       if (signal) post(signal);
     } catch {

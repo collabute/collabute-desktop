@@ -13,6 +13,7 @@ on:
       - "src/main/services/voice/context-snapshot*.ts"
       - "src/shared/dictation-shortcut.ts"
       - "scripts/windows-input-smoke.ts"
+      - "scripts/windows-koffi-probe.ts"
       - ".github/workflows/windows-input-smoke.yml"
       - "electron-builder.config.cjs"
       - "package.json"
@@ -73,8 +74,13 @@ jobs:
       - name: Package the app (win dir) and check Koffi
         if: ${{ !cancelled() }}
         run: |
-          # Packaging only needs an entry file; the app itself isn't built.
-          mkdir -p app-build/build
-          echo "" > app-build/build/index.js
+          # The app itself isn't built: its main entry is the Koffi probe, which
+          # the smoke test starts as the packaged exe to load Koffi the way the
+          # app does, from inside app.asar. esbuild, like the app's Vite build,
+          # leaves __filename to runtime (bun build would inline the source
+          # path), so the probe resolves koffi from where it really runs.
+          bun x esbuild scripts/windows-koffi-probe.ts --bundle --platform=node \
+            --format=cjs --external:koffi --external:electron \
+            --outfile=app-build/build/index.js
           bun x electron-builder --config electron-builder.config.cjs --publish never --win dir
-          node out/windows-input-smoke/smoke.cjs --packaged out/release/win-unpacked
+          node out/windows-input-smoke/smoke.cjs --packaged out/release/win-unpacked --require-interactive

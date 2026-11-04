@@ -5,6 +5,7 @@ import {
   controlVStrokes,
   createWinKeyState,
   encodeKeyboardInputs,
+  forwardWinTapSignal,
   inputLayoutForArch,
   KEYEVENTF_KEYUP,
   LLKHF_INJECTED,
@@ -13,6 +14,7 @@ import {
   VK,
   waitForModifiersReleased,
   WIN_ALL_MODIFIER_VKS,
+  WIN_MISSED_RELEASE_GAP_MS,
   WIN_MODIFIER_VKS,
   WM_KEYDOWN,
   WM_KEYUP,
@@ -27,11 +29,16 @@ import type { DictationModifier } from "../../../shared/dictation-shortcut";
 const VK_A = 0x41;
 
 function down(vkCode: number, flags = 0, scanCode = 0): WinKeyEvent {
-  return { message: WM_KEYDOWN, vkCode, scanCode, flags };
+  return { message: WM_KEYDOWN, vkCode, scanCode, flags, time: 0 };
 }
 
 function up(vkCode: number, flags = 0, scanCode = 0): WinKeyEvent {
-  return { message: WM_KEYUP, vkCode, scanCode, flags };
+  return { message: WM_KEYUP, vkCode, scanCode, flags, time: 0 };
+}
+
+/** The same event with its hook timestamp set. */
+function at(time: number, event: WinKeyEvent): WinKeyEvent {
+  return { ...event, time };
 }
 
 function stateFor(
@@ -45,6 +52,7 @@ function stateFor(
       modifierVks: WIN_ALL_MODIFIER_VKS,
       includeInjected: false,
       reportInjected: false,
+      missedReleaseGapMs: WIN_MISSED_RELEASE_GAP_MS,
       ...extra,
     },
     isKeyDown
@@ -55,7 +63,11 @@ function stateFor(
  * The OS side of a low-level hook: the async key state updates only after the
  * hook returns, and events on the secure desktop never reach the hook at all.
  */
-function fakeKeyboard(modifier: DictationModifier) {
+function fakeKeyboard(
+  modifier: DictationModifier,
+  /** Keys a hook after ours swallows: the OS key state never sees them. */
+  swallowed: readonly number[] = []
+) {
   const osDown = new Set<number>();
   const queried: number[] = [];
   const state = stateFor(modifier, {}, (vk) => {
@@ -63,6 +75,7 @@ function fakeKeyboard(modifier: DictationModifier) {
     return osDown.has(vk);
   });
   const apply = (event: WinKeyEvent) => {
+    if (swallowed.includes(event.vkCode)) return;
     if (event.message === WM_KEYDOWN || event.message === WM_SYSKEYDOWN) {
       osDown.add(event.vkCode);
     } else {
@@ -84,20 +97,45 @@ function fakeKeyboard(modifier: DictationModifier) {
   };
 }
 
-/** What startWinKeyTap hands the double-tap detector for one signal. */
+/**
+ * What startWinKeyTap hands the double-tap detector for one signal: the same
+ * forwardWinTapSignal, and the same samples system-dictation.ts builds.
+ */
 function samplesFor(
   signal: WinTapSignal | null,
-  at: number
+  time: number
 ): { at: number; commandDown: boolean; otherKey: boolean }[] {
-  if (!signal || signal.type === "injected") return [];
-  if (signal.type === "other") {
-    return [{ at, commandDown: true, otherKey: true }];
-  }
-  const samples = [{ at, commandDown: signal.down, otherKey: false }];
-  if (signal.missedUp) {
-    samples.unshift({ at, commandDown: false, otherKey: false });
-  }
+  const samples: { at: number; commandDown: boolean; otherKey: boolean }[] =
+    [];
+  if (!signal) return samples;
+  forwardWinTapSignal(signal, {
+    onCommandFlag: (commandDown) =>
+      samples.push({ at: time, commandDown, otherKey: false }),
+    onOtherKeyDown: () =>
+      samples.push({ at: time, commandDown: true, otherKey: true }),
+  });
   return samples;
+}
+
+/**
+ * Feeds timed hook events through the key state and the double-tap detector,
+ * as the app does, and returns every action the detector gave.
+ */
+function tapRig(
+  keys: { seen: (event: WinKeyEvent) => WinTapSignal | null },
+  listening = false
+) {
+  const detector = createDictationTapDetector();
+  const actions: ("start" | "stop")[] = [];
+  return {
+    actions,
+    feed(event: WinKeyEvent) {
+      for (const sample of samplesFor(keys.seen(event), event.time)) {
+        const action = detector.push(sample, listening);
+        if (action) actions.push(action);
+      }
+    },
+  };
 }
 
 function run(
@@ -334,14 +372,24 @@ describe("createWinKeyState", () => {
       keys.unseen(up(VK.LWIN));
 
       // After unlock: the first key reports the missed release, then nothing.
-      expect(keys.seen(down(VK_A))).toEqual({ type: "command", down: false });
-      expect(keys.seen(up(VK_A))).toBeNull();
-      expect(keys.seen(down(VK_A))).toBeNull();
-      expect(keys.seen(up(VK_A))).toBeNull();
+      expect(keys.seen(at(10_000, down(VK_A)))).toEqual({
+        type: "command",
+        down: false,
+        missedUp: true,
+      });
+      expect(keys.seen(at(10_050, up(VK_A)))).toBeNull();
+      expect(keys.seen(at(10_100, down(VK_A)))).toBeNull();
+      expect(keys.seen(at(10_150, up(VK_A)))).toBeNull();
 
       // The next Win press is a normal press again.
-      expect(keys.seen(down(VK.LWIN))).toEqual({ type: "command", down: true });
-      expect(keys.seen(up(VK.LWIN))).toEqual({ type: "command", down: false });
+      expect(keys.seen(at(10_200, down(VK.LWIN)))).toEqual({
+        type: "command",
+        down: true,
+      });
+      expect(keys.seen(at(10_250, up(VK.LWIN)))).toEqual({
+        type: "command",
+        down: false,
+      });
     });
 
     it("treats a new press of the stale key as a fresh press", () => {
@@ -353,27 +401,69 @@ describe("createWinKeyState", () => {
 
       // The first key after unlock is Win itself: the OS had it up, so this is
       // no auto-repeat.
-      expect(keys.seen(down(VK.LWIN))).toEqual({
+      expect(keys.seen(at(10_000, down(VK.LWIN)))).toEqual({
         type: "command",
         down: true,
         missedUp: true,
       });
-      expect(keys.seen(up(VK.LWIN))).toEqual({ type: "command", down: false });
+      expect(keys.seen(at(10_080, up(VK.LWIN)))).toEqual({
+        type: "command",
+        down: false,
+      });
     });
 
     it("drops a stale key when the other side goes down", () => {
       const keys = fakeKeyboard("control");
       keys.seen(down(VK.LCONTROL));
       keys.unseen(up(VK.LCONTROL));
-      expect(keys.seen(down(VK.RCONTROL))).toEqual({
+      expect(keys.seen(at(5000, down(VK.RCONTROL)))).toEqual({
         type: "command",
         down: true,
         missedUp: true,
       });
-      expect(keys.seen(up(VK.RCONTROL))).toEqual({
+      expect(keys.seen(at(5080, up(VK.RCONTROL)))).toEqual({
         type: "command",
         down: false,
       });
+    });
+
+    it("waits out the gap before calling a release missed", () => {
+      const keys = fakeKeyboard("control");
+      keys.seen(at(0, down(VK.LCONTROL)));
+      keys.unseen(up(VK.LCONTROL));
+      // At the gap or under: still read as held, and the OS isn't asked.
+      expect(keys.seen(at(WIN_MISSED_RELEASE_GAP_MS, down(VK_A)))).toEqual({
+        type: "other",
+      });
+      expect(keys.queried).toEqual([]);
+      // Just past it, measured from the key's own last event.
+      expect(
+        keys.seen(at(WIN_MISSED_RELEASE_GAP_MS + 1, down(VK.LCONTROL)))
+      ).toEqual({ type: "command", down: true, missedUp: true });
+      expect(keys.queried).toEqual([VK.LCONTROL]);
+    });
+
+    it("measures the gap across the tick counter wrapping", () => {
+      const keys = fakeKeyboard("control");
+      const nearWrap = 0xffff_ff00;
+      keys.seen(at(nearWrap, down(VK.LCONTROL)));
+      keys.unseen(up(VK.LCONTROL));
+      // 0x100 + 100 ms later, after GetTickCount wrapped to 0: a repeat,
+      // though the OS says the key is up.
+      expect(keys.seen(at(100, down(VK.LCONTROL)))).toBeNull();
+      expect(keys.queried).toEqual([]);
+      keys.unseen(up(VK.LCONTROL));
+      // 5 s after that: a fresh press after a missed release.
+      expect(keys.seen(at(5100, down(VK.LCONTROL)))).toEqual({
+        type: "command",
+        down: true,
+        missedUp: true,
+      });
+    });
+
+    it("needs a gap longer than any Windows repeat delay", () => {
+      // The slowest repeat delay Windows offers is 1 s.
+      expect(WIN_MISSED_RELEASE_GAP_MS).toBeGreaterThan(1000);
     });
 
     it("keeps a key that is really still held", () => {
@@ -392,9 +482,12 @@ describe("createWinKeyState", () => {
     it("still ignores real auto-repeat", () => {
       const keys = fakeKeyboard("shift");
       expect(
-        [down(VK.LSHIFT), down(VK.LSHIFT), down(VK.LSHIFT), up(VK.LSHIFT)].map(
-          (event) => keys.seen(event)
-        )
+        [
+          at(0, down(VK.LSHIFT)),
+          at(1000, down(VK.LSHIFT)),
+          at(4000, down(VK.LSHIFT)),
+          at(4100, up(VK.LSHIFT)),
+        ].map((event) => keys.seen(event))
       ).toEqual([
         { type: "command", down: true },
         null,
@@ -414,12 +507,18 @@ describe("createWinKeyState", () => {
       keys.seen(up(VK.LSHIFT));
       expect(keys.queried).toEqual([]);
 
-      // A chord asks once about the held key; never about the current one.
-      keys.seen(down(VK.LCONTROL));
-      keys.seen(down(VK_A));
+      // A chord or auto-repeat inside the gap asks nothing either.
+      keys.seen(at(1000, down(VK.LCONTROL)));
+      keys.seen(at(1100, down(VK_A)));
+      keys.seen(at(1600, down(VK.LCONTROL)));
+      expect(keys.queried).toEqual([]);
+
+      // After a long silence, a chord asks once about the held key, never
+      // about the current one.
+      keys.seen(at(5000, down(VK_A)));
       expect(keys.queried).toEqual([VK.LCONTROL]);
-      // Auto-repeat of the held key asks about that key only.
-      keys.seen(down(VK.LCONTROL));
+      // A held key that went silent and goes down again asks about that key.
+      keys.seen(at(9000, down(VK.LCONTROL)));
       expect(keys.queried).toEqual([VK.LCONTROL, VK.LCONTROL]);
     });
 
@@ -428,30 +527,188 @@ describe("createWinKeyState", () => {
         throw new Error("koffi");
       });
       expect(
-        run(state, [down(VK.LCONTROL), down(VK_A), down(VK.LCONTROL)])
+        run(state, [
+          at(0, down(VK.LCONTROL)),
+          at(5000, down(VK_A)),
+          at(10_000, down(VK.LCONTROL)),
+        ])
       ).toEqual([{ type: "command", down: true }, { type: "other" }, null]);
     });
 
     it("lets the double-tap detector start after an unlock", () => {
-      const detector = createDictationTapDetector();
       const keys = fakeKeyboard("command");
-      const actions: (string | null)[] = [];
-      const feed = (at: number, event: WinKeyEvent) => {
-        for (const sample of samplesFor(keys.seen(event), at)) {
-          actions.push(detector.push(sample, false));
-        }
-      };
-      feed(0, down(VK.LWIN));
-      feed(50, down(0x4c));
+      const rig = tapRig(keys);
+      rig.feed(at(0, down(VK.LWIN)));
+      rig.feed(at(50, down(0x4c)));
       keys.unseen(up(0x4c));
       keys.unseen(up(VK.LWIN));
       // Back from the lock screen, the user double-taps Win straight away.
-      feed(10_000, down(VK.LWIN));
-      feed(10_080, up(VK.LWIN));
-      feed(10_200, down(VK.LWIN));
-      feed(10_260, up(VK.LWIN));
-      expect(actions.at(-1)).toBe("start");
+      rig.feed(at(10_000, down(VK.LWIN)));
+      rig.feed(at(10_080, up(VK.LWIN)));
+      rig.feed(at(10_200, down(VK.LWIN)));
+      rig.feed(at(10_260, up(VK.LWIN)));
+      expect(rig.actions).toEqual(["start"]);
     });
+
+    it("recovers after a gap just over the threshold (Ctrl+Alt+Del)", () => {
+      const keys = fakeKeyboard("control");
+      const rig = tapRig(keys);
+      // Ctrl+Alt+Del: everything goes up on the secure desktop.
+      rig.feed(at(0, down(VK.LCONTROL)));
+      rig.feed(at(40, down(VK.LMENU)));
+      rig.feed(at(80, down(0x2e)));
+      keys.unseen(up(0x2e));
+      keys.unseen(up(VK.LMENU));
+      keys.unseen(up(VK.LCONTROL));
+      // Cancel, then a double-tap of Ctrl once the gap has passed.
+      const back = 80 + WIN_MISSED_RELEASE_GAP_MS + 20;
+      rig.feed(at(back, down(VK.LCONTROL)));
+      rig.feed(at(back + 70, up(VK.LCONTROL)));
+      rig.feed(at(back + 200, down(VK.LCONTROL)));
+      rig.feed(at(back + 260, up(VK.LCONTROL)));
+      expect(rig.actions).toEqual(["start"]);
+    });
+
+    it("never counts the made-up release as a tap", () => {
+      // A quick Win+L, and the first key after unlock is A: the release we
+      // report then comes with a press that took no time at all.
+      const keys = fakeKeyboard("command");
+      const detector = createDictationTapDetector();
+      const actions: (string | null)[] = [];
+      const feed = (event: WinKeyEvent, time: number) => {
+        for (const sample of samplesFor(keys.seen(event), time)) {
+          actions.push(detector.push(sample, true));
+        }
+      };
+      // The detector's own clock: the Win press reached it just now.
+      feed(at(0, down(VK.LWIN)), 0);
+      keys.unseen(up(VK.LWIN));
+      feed(at(10_000, down(VK_A)), 100);
+      // While listening, a tap would have been "stop".
+      expect(actions).toEqual([null, null, null]);
+    });
+  });
+
+  describe("a key another hook swallows (PowerToys, AutoHotkey, RDP)", () => {
+    // Our hook sees the key go down and repeat, but the OS key state never
+    // goes down, because a hook later in the chain doesn't pass it on.
+
+    /** Holds `vk` from `from` for `holdMs`, repeating like Windows does. */
+    function hold(
+      rig: ReturnType<typeof tapRig>,
+      vk: number,
+      from: number,
+      holdMs: number,
+      repeatDelayMs: number,
+      repeatEveryMs = 33
+    ): void {
+      rig.feed(at(from, down(vk)));
+      for (let t = repeatDelayMs; t < holdMs; t += repeatEveryMs) {
+        rig.feed(at(from + t, down(vk)));
+      }
+      rig.feed(at(from + holdMs, up(vk)));
+    }
+
+    it.each([
+      [1000, 250],
+      [1000, 500],
+      [2000, 250],
+      [2000, 500],
+      [2000, 1000],
+    ])(
+      "doesn't start when Ctrl is held for %i ms (repeat delay %i ms)",
+      (holdMs, repeatDelayMs) => {
+        const keys = fakeKeyboard("control", WIN_MODIFIER_VKS.control);
+        const rig = tapRig(keys);
+        hold(rig, VK.LCONTROL, 0, holdMs, repeatDelayMs);
+        expect(rig.actions).toEqual([]);
+        expect(keys.queried).toEqual([]);
+      }
+    );
+
+    it("doesn't stop a session while Ctrl is held for 2 s", () => {
+      const keys = fakeKeyboard("control", WIN_MODIFIER_VKS.control);
+      const rig = tapRig(keys, true);
+      hold(rig, VK.LCONTROL, 0, 2000, 500);
+      expect(rig.actions).toEqual([]);
+    });
+
+    it("doesn't start on hold, A, release, then one tap", () => {
+      const keys = fakeKeyboard("control", WIN_MODIFIER_VKS.control);
+      const rig = tapRig(keys);
+      rig.feed(at(0, down(VK.LCONTROL)));
+      rig.feed(at(150, down(VK_A)));
+      rig.feed(at(200, up(VK_A)));
+      rig.feed(at(250, up(VK.LCONTROL)));
+      // One quick tap.
+      rig.feed(at(400, down(VK.LCONTROL)));
+      rig.feed(at(460, up(VK.LCONTROL)));
+      expect(rig.actions).toEqual([]);
+    });
+
+    it("reads A while Ctrl is held as a chord", () => {
+      const keys = fakeKeyboard("control", WIN_MODIFIER_VKS.control);
+      expect(keys.seen(at(0, down(VK.LCONTROL)))).toEqual({
+        type: "command",
+        down: true,
+      });
+      expect(keys.seen(at(150, down(VK_A)))).toEqual({ type: "other" });
+      // Still a chord after a long hold, as long as Ctrl keeps repeating.
+      for (let t = 500; t <= 3000; t += 33) {
+        expect(keys.seen(at(t, down(VK.LCONTROL)))).toBeNull();
+      }
+      expect(keys.seen(at(3010, down(VK_A)))).toEqual({ type: "other" });
+      expect(keys.queried).toEqual([]);
+    });
+
+    it("keeps left and right apart while one of them repeats", () => {
+      const keys = fakeKeyboard("control", WIN_MODIFIER_VKS.control);
+      expect(keys.seen(at(0, down(VK.LCONTROL)))).toEqual({
+        type: "command",
+        down: true,
+      });
+      expect(keys.seen(at(100, down(VK.RCONTROL)))).toBeNull();
+      // Only the last key pressed repeats.
+      for (let t = 600; t <= 3000; t += 33) {
+        expect(keys.seen(at(t, down(VK.RCONTROL)))).toBeNull();
+      }
+      expect(keys.seen(at(3010, up(VK.RCONTROL)))).toBeNull();
+      expect(keys.seen(at(3020, up(VK.LCONTROL)))).toEqual({
+        type: "command",
+        down: false,
+      });
+    });
+
+    it("still starts on a real double-tap", () => {
+      const keys = fakeKeyboard("control", WIN_MODIFIER_VKS.control);
+      const rig = tapRig(keys);
+      rig.feed(at(0, down(VK.LCONTROL)));
+      rig.feed(at(80, up(VK.LCONTROL)));
+      rig.feed(at(200, down(VK.RCONTROL)));
+      rig.feed(at(260, up(VK.RCONTROL)));
+      expect(rig.actions).toEqual(["start"]);
+    });
+  });
+
+  it("starts on a real double-tap when the OS sees the key", () => {
+    const keys = fakeKeyboard("control");
+    const rig = tapRig(keys);
+    rig.feed(at(0, down(VK.LCONTROL)));
+    rig.feed(at(80, up(VK.LCONTROL)));
+    rig.feed(at(200, down(VK.LCONTROL)));
+    rig.feed(at(260, up(VK.LCONTROL)));
+    expect(rig.actions).toEqual(["start"]);
+  });
+
+  it("reads a long hold with real auto-repeat as no tap", () => {
+    const keys = fakeKeyboard("control");
+    const rig = tapRig(keys);
+    rig.feed(at(0, down(VK.LCONTROL)));
+    for (let t = 500; t < 2000; t += 33) rig.feed(at(t, down(VK.LCONTROL)));
+    rig.feed(at(2000, up(VK.LCONTROL)));
+    rig.feed(at(2100, down(VK.LCONTROL)));
+    rig.feed(at(2160, up(VK.LCONTROL)));
+    expect(rig.actions).toEqual([]);
   });
 
   it("feeds the double-tap detector like the macOS tap", () => {
@@ -485,6 +742,7 @@ describe("createWinKeyState", () => {
       modifierVks: WIN_ALL_MODIFIER_VKS,
       includeInjected: false,
       reportInjected: false,
+      missedReleaseGapMs: WIN_MISSED_RELEASE_GAP_MS,
     });
     expect(run(state, [down(VK.LWIN), down(VK_A), up(VK.LWIN)])).toEqual([
       { type: "command", down: true },
@@ -500,17 +758,21 @@ describe("createWinKeyState", () => {
         modifierVks: WIN_ALL_MODIFIER_VKS,
         includeInjected: false,
         reportInjected: false,
+        missedReleaseGapMs: WIN_MISSED_RELEASE_GAP_MS,
       },
       (vk) => osDown.has(vk)
     );
-    expect(withQuery.push(down(VK.LWIN))).toEqual({
+    expect(withQuery.push(at(0, down(VK.LWIN)))).toEqual({
       type: "command",
       down: true,
     });
     osDown.delete(VK.LWIN);
-    expect(withQuery.push(down(VK_A))).toEqual({
+    // A repeat inside the gap, even though the OS says it's up.
+    expect(withQuery.push(at(500, down(VK.LWIN)))).toBeNull();
+    expect(withQuery.push(at(5000, down(VK_A)))).toEqual({
       type: "command",
       down: false,
+      missedUp: true,
     });
   });
 });
