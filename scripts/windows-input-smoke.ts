@@ -447,9 +447,57 @@ async function runLive() {
       hookSize === (layout.pointerSize === 8 ? 24 : 20),
       `sizeof(KBDLLHOOKSTRUCT) ${hookSize}`
     );
-    // SendInput rejects a wrong cbSize, so 0 inputs + our size must be OK.
-    const accepted = loadWinUser32()?.sendInput(Buffer.alloc(0), 0, size);
-    return `${process.arch}: sizeof(INPUT)=${size}, ki@${ki}, sizeof(KBDLLHOOKSTRUCT)=${hookSize}, SendInput(0)=${accepted}`;
+    return `${process.arch}: sizeof(INPUT)=${size}, ki@${ki}, sizeof(KBDLLHOOKSTRUCT)=${hookSize}`;
+  });
+
+  // Needs no input desktop: the hook installs, pumps and unhooks in any session.
+  await step("hook installs, pumps and stops", async () => {
+    // The app runs the dictation and agent taps at once; so does this.
+    const dictation = startRecordingTap("control");
+    const agent = startRecordingTap("command");
+    await waitReady(dictation, "control");
+    await waitReady(agent, "command");
+    await sleep(300);
+    const stoppedAt = Date.now();
+    dictation.stop();
+    agent.stop();
+    const exited = await waitFor(
+      () => dictation.exitCode !== null && agent.exitCode !== null,
+      2000
+    );
+    check(exited, "a hook worker did not exit within 2 s of stop()");
+    check(
+      dictation.exitCode === 0 && agent.exitCode === 0,
+      `worker exit codes ${dictation.exitCode}, ${agent.exitCode}`
+    );
+    const elapsed = Date.now() - stoppedAt;
+    // A fresh tap must install fine after the old hooks are gone.
+    const again = startRecordingTap("control");
+    try {
+      await waitReady(again, "second control");
+    } finally {
+      again.stop();
+    }
+    return `two hooks installed at once; both workers unhooked and exited 0 within ${elapsed} ms; a new tap installs`;
+  });
+
+  await step("front app lookup runs", () => {
+    const front = loadWinUser32()?.foregroundProcess() ?? null;
+    const context = captureWindowsVoiceContext();
+    check(
+      typeof context === "object" &&
+        (Object.keys(context).length === 0 ||
+          typeof context.appName === "string"),
+      `unexpected context ${JSON.stringify(context)}`
+    );
+    if (!front) {
+      check(
+        Object.keys(context).length === 0,
+        `no foreground window, but got ${JSON.stringify(context)}`
+      );
+      return "no foreground window here; real GetForegroundWindow path returns {}";
+    }
+    return `front ${front.imagePath} (pid ${front.pid}) → ${JSON.stringify(context)}`;
   });
 
   await step("interactive desktop", () => {
@@ -585,25 +633,6 @@ async function runLive() {
     } finally {
       recorder.stop();
     }
-  });
-
-  await step("hook stops cleanly", async () => {
-    needDesktop();
-    const recorder = startRecordingTap("control", { reportInjected: true });
-    await waitReady(recorder, "control");
-    const stoppedAt = Date.now();
-    recorder.stop();
-    const exited = await waitFor(() => recorder.exitCode !== null, 2000);
-    check(exited, "the hook worker did not exit within 2 s");
-    check(recorder.exitCode === 0, `worker exit code ${recorder.exitCode}`);
-    // A fresh tap must install fine after the old hook is gone.
-    const again = startRecordingTap("control");
-    try {
-      await waitReady(again, "second control");
-    } finally {
-      again.stop();
-    }
-    return `worker exited 0 after ${Date.now() - stoppedAt} ms; a new tap installs`;
   });
 
   let hwnd = 0n;
