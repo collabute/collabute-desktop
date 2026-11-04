@@ -15,9 +15,18 @@
  * passes without having checked. Exits 1 if any step failed, and with
  * --require-interactive (as CI runs it) also if any step was skipped.
  */
-import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync } from "node:fs";
-import { createRequire } from "node:module";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import {
+  appendFileSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createDictationTapDetector } from "../src/main/services/dictation/command-double-tap";
@@ -135,7 +144,9 @@ function finish(): never {
 
 async function checkPackagedApp(appDir: string) {
   const resources = path.resolve(appDir, "resources");
-  const nativeDir = koffiNativeDir("win32", process.arch);
+  // win32_<arch> in CI. Using the host platform lets the checks below run
+  // against a hand-made resources folder on another OS too.
+  const nativeDir = koffiNativeDir(process.platform, process.arch);
 
   await step("packaged Koffi files", () => {
     const binary = path.join(resources, "koffi", nativeDir, "koffi.node");
@@ -145,20 +156,165 @@ async function checkPackagedApp(appDir: string) {
     return `found ${path.relative(appDir, binary)}`;
   });
 
-  await step("packaged Koffi loads its own binary", () => {
-    // Koffi checks process.resourcesPath, as it does inside Electron.
-    Object.assign(process, { resourcesPath: resources });
-    const modulePath = path.join(resources, "koffi");
-    const runtimeRequire = createRequire(path.join(process.cwd(), "smoke.js"));
-    const koffi = runtimeRequire(modulePath) as {
-      version: string;
-      load: unknown;
-    };
-    check(typeof koffi.load === "function", "koffi.load is missing");
-    return `koffi ${koffi.version} from ${path.relative(appDir, modulePath)}`;
+  // Copied out of the repo first: win-unpacked sits inside it, and Koffi
+  // tries require("@koromix/koffi-win32-<arch>") before resourcesPath, which
+  // would find the repo's own node_modules and prove nothing.
+  const tempRoot = process.env.RUNNER_TEMP ?? tmpdir();
+
+  await step("packaged Koffi loads its own binary", () =>
+    withResourcesCopy(resources, tempRoot, (copy, work) =>
+      verifyPackagedKoffi(copy, work)
+    )
+  );
+
+  // The check above must be able to fail. Each case breaks the copy and
+  // expects verifyPackagedKoffi to reject it.
+  await step("packaged Koffi check rejects a missing binary", () => {
+    // Inside the repo, so Koffi can fall back to the repo's node_modules: the
+    // exact case the check exists to catch.
+    const inRepo = path.join(process.cwd(), "out");
+    mkdirSync(inRepo, { recursive: true });
+    return withResourcesCopy(resources, inRepo, (copy, work) => {
+      rmSync(path.join(copy, "koffi", nativeDir, "koffi.node"));
+      return expectRejected(() => verifyPackagedKoffi(copy, work));
+    });
   });
 
+  await step("packaged Koffi check rejects a corrupt binary", () =>
+    withResourcesCopy(resources, tempRoot, (copy, work) => {
+      writeFileSync(
+        path.join(copy, "koffi", nativeDir, "koffi.node"),
+        "not a DLL"
+      );
+      return expectRejected(() => verifyPackagedKoffi(copy, work));
+    })
+  );
+
   finish();
+}
+
+/** Copies resources/ into a fresh folder under `parent`, runs, cleans up. */
+function withResourcesCopy(
+  resources: string,
+  parent: string,
+  run: (copy: string, work: string) => string
+): string {
+  const work = mkdtempSync(path.join(parent, "koffi-packaged-"));
+  try {
+    const copy = path.join(work, "resources");
+    cpSync(resources, copy, { recursive: true });
+    return run(copy, work);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** Runs in a child Node started outside the repo; prints what it loaded. */
+const PACKAGED_KOFFI_CHILD = `
+const path = require("node:path");
+const resources = process.argv[2];
+Object.assign(process, { resourcesPath: resources });
+let result;
+try {
+  const koffi = require(path.join(resources, "koffi"));
+  if (typeof koffi.load !== "function") throw new Error("koffi.load is missing");
+  // Use the binary, not just load it.
+  if (koffi.sizeof("uint32") !== 4) throw new Error("koffi.sizeof is wrong");
+  let pid = null;
+  if (process.platform === "win32") {
+    const getPid = koffi.load("kernel32.dll").func("uint32 __stdcall GetCurrentProcessId()");
+    pid = Number(getPid());
+  }
+  result = { ok: true, version: koffi.version, pid, ownPid: process.pid, loaded: Object.keys(require.cache) };
+} catch (error) {
+  result = { ok: false, error: String(error && error.message || error), loaded: Object.keys(require.cache) };
+}
+console.log(JSON.stringify(result));
+`;
+
+/**
+ * Loads Koffi from a copy of the packaged resources in a fresh Node process
+ * whose working directory is `work`, then checks which koffi.node it loaded.
+ * Throws unless that is resources/koffi/<platform>_<arch>/koffi.node and every
+ * module it loaded came from that copy.
+ */
+function verifyPackagedKoffi(
+  resources: string,
+  work: string,
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch
+): string {
+  const script = path.join(work, "check-packaged-koffi.cjs");
+  writeFileSync(script, PACKAGED_KOFFI_CHILD);
+  const env = { ...process.env };
+  delete env.NODE_PATH;
+  const child = spawnSync(process.execPath, [script, resources], {
+    cwd: work,
+    env,
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  const last = (child.stdout ?? "").trim().split(/\r?\n/).pop() ?? "";
+  let report: {
+    ok: boolean;
+    error?: string;
+    version?: string;
+    pid?: number | null;
+    ownPid?: number;
+    loaded: string[];
+  };
+  try {
+    report = JSON.parse(last) as typeof report;
+  } catch {
+    throw new Error(
+      `the child Node printed no report (exit ${child.status}): ${(child.stderr ?? "").trim().slice(-400)}`
+    );
+  }
+  const same = (a: string, b: string) =>
+    platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+  const root = realpathSync(resources);
+  const expected = path.join(
+    root,
+    "koffi",
+    koffiNativeDir(platform, arch),
+    "koffi.node"
+  );
+  const natives = report.loaded.filter((file) => file.endsWith(".node"));
+  if (!report.ok) {
+    throw new Error(
+      `Koffi failed to load: ${report.error}; native modules loaded: ${JSON.stringify(natives)}`
+    );
+  }
+  check(
+    natives.length === 1 && same(natives[0]!, expected),
+    `loaded ${JSON.stringify(natives)}, expected only ${expected}`
+  );
+  const outside = report.loaded.filter(
+    (file) =>
+      !same(file, realpathSync(script)) &&
+      !same(file.slice(0, root.length + 1), root + path.sep)
+  );
+  check(
+    outside.length === 0,
+    `loaded modules from outside the packaged resources: ${JSON.stringify(outside)}`
+  );
+  if (platform === "win32") {
+    check(
+      report.pid === report.ownPid,
+      `GetCurrentProcessId gave ${report.pid}, expected ${report.ownPid}`
+    );
+  }
+  return `koffi ${report.version} loaded ${path.relative(root, natives[0]!)} from a copy at ${root}, and nothing outside it`;
+}
+
+function expectRejected(run: () => string): string {
+  let passed: string;
+  try {
+    passed = run();
+  } catch (error) {
+    return `rejected as expected: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  throw new Error(`the check passed when it should have failed: ${passed}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1005,6 +1161,11 @@ async function runLive() {
       `the low-integrity child gave no result (exit ${child.code}): ${child.output.slice(-400)}`
     );
     const { sent } = child.result as { sent: number };
+    // The point of this step: SendInput claims all four went in.
+    check(
+      sent === 4,
+      `SendInput returned ${sent} of 4, so it didn't report success`
+    );
     await sleep(500);
     const text = win.windowText(hwnd);
     check(

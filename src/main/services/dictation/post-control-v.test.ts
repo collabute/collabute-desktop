@@ -145,8 +145,6 @@ describe("postControlV", () => {
 });
 
 describe("foregroundIsAboveUs", () => {
-  const SYSTEM = 0x4000;
-  const LOW = 0x1000;
   const above = (
     foreground: number | "unknown" | null,
     own: number | null
@@ -157,33 +155,47 @@ describe("foregroundIsAboveUs", () => {
 
   it("compares integrity levels the way UIPI does", () => {
     expect(above(INTEGRITY.HIGH, INTEGRITY.MEDIUM)).toBe(true);
-    expect(above(SYSTEM, INTEGRITY.HIGH)).toBe(true);
+    expect(above(INTEGRITY.SYSTEM, INTEGRITY.HIGH)).toBe(true);
     expect(above(INTEGRITY.MEDIUM, INTEGRITY.MEDIUM)).toBe(false);
-    expect(above(LOW, INTEGRITY.MEDIUM)).toBe(false);
+    expect(above(INTEGRITY.LOW, INTEGRITY.MEDIUM)).toBe(false);
     expect(above(INTEGRITY.HIGH, INTEGRITY.HIGH)).toBe(false);
   });
 
-  it("treats an unreadable front app as elevated unless we are", () => {
+  it("treats an unreadable front app as above us unless we run at System", () => {
+    expect(above("unknown", INTEGRITY.LOW)).toBe(true);
     expect(above("unknown", INTEGRITY.MEDIUM)).toBe(true);
-    expect(above("unknown", INTEGRITY.HIGH)).toBe(false);
+    // Even elevated, an unreadable front app may be a System process.
+    expect(above("unknown", INTEGRITY.HIGH)).toBe(true);
+    expect(above("unknown", INTEGRITY.SYSTEM)).toBe(false);
+    expect(above("unknown", 0x5000)).toBe(false);
   });
 
-  it("assumes we are medium when our own token can't be read", () => {
+  it("assumes we are low when our own token can't be read", () => {
     expect(above(INTEGRITY.HIGH, null)).toBe(true);
-    expect(above(INTEGRITY.MEDIUM, null)).toBe(false);
+    expect(above(INTEGRITY.MEDIUM, null)).toBe(true);
+    expect(above(INTEGRITY.LOW, null)).toBe(false);
+    expect(above(0, null)).toBe(false);
     expect(above("unknown", null)).toBe(true);
   });
 
   it("has nothing to protect when no window is in front", () => {
     expect(above(null, INTEGRITY.MEDIUM)).toBe(false);
+    expect(above(null, null)).toBe(false);
   });
 
-  it("assumes elevated if the lookup throws", () => {
+  it("assumes blocked if a lookup throws", () => {
     const { native } = fakeUser32({
       foreground: () => {
         throw new Error("koffi");
       },
     });
     expect(foregroundIsAboveUs(native)).toBe(true);
+    const own = fakeUser32({
+      foreground: () => INTEGRITY.MEDIUM,
+      own: () => {
+        throw new Error("koffi");
+      },
+    });
+    expect(foregroundIsAboveUs(own.native)).toBe(true);
   });
 });

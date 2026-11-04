@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-var-requires -- a CommonJS config loads modules with require() */
 const path = require("node:path");
 
 function normalizeBaseUrl(value) {

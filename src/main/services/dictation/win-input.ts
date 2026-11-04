@@ -94,7 +94,16 @@ export interface WinKeyStateConfig {
 }
 
 export type WinTapSignal =
-  | { type: "command"; down: boolean }
+  | {
+      type: "command";
+      down: boolean;
+      /**
+       * Set on a press that follows a release the hook never saw (the key
+       * went up on the secure desktop). The listener reports the missed
+       * release first, so the double-tap detector starts a fresh press.
+       */
+      missedUp?: true;
+    }
   | { type: "other" }
   | { type: "injected"; vkCode: number; down: boolean };
 
@@ -103,13 +112,29 @@ export interface WinKeyState {
 }
 
 /**
+ * Whether the OS says a key is down right now (GetAsyncKeyState in the hook).
+ * Inside a low-level hook it reflects every key except the one in the current
+ * event, which updates only after the hook returns.
+ */
+export type WinIsKeyDown = (vk: number) => boolean;
+
+/**
  * Turns low-level keyboard hook events into the same samples the macOS tap
  * sends: the shortcut went down/up, or another key went down while it was held.
+ *
+ * The hook never sees key-ups on the secure desktop (Win+L, Ctrl+Alt+Del,
+ * UAC), so a held key can be left behind. With `isKeyDown`, the state drops
+ * such keys on the two paths where a stale key would change the answer: before
+ * reporting another key, and when a shortcut key goes down while the shortcut
+ * already looks held. Every other event costs no native call.
  *
  * This function runs inside the hook worker through its source text, so it
  * must stay self-contained: no imports, no module constants, no helpers.
  */
-export function createWinKeyState(config: WinKeyStateConfig): WinKeyState {
+export function createWinKeyState(
+  config: WinKeyStateConfig,
+  isKeyDown?: WinIsKeyDown | null
+): WinKeyState {
   const keyDown = 0x0100;
   const keyUp = 0x0101;
   const sysKeyDown = 0x0104;
@@ -121,6 +146,23 @@ export function createWinKeyState(config: WinKeyStateConfig): WinKeyState {
   const target = new Set(config.targetVks);
   const modifiers = new Set(config.modifierVks);
   const held = new Set<number>();
+
+  // Drops held keys the OS says are up. Never asks about `except`: the key in
+  // the current event hasn't reached the async key state yet.
+  const dropReleased = (except: number) => {
+    if (!isKeyDown) return;
+    // Deleting the current entry while iterating a Set is safe.
+    for (const vk of held) {
+      if (vk === except) continue;
+      let down = true;
+      try {
+        down = isKeyDown(vk);
+      } catch {
+        down = true;
+      }
+      if (!down) held.delete(vk);
+    }
+  };
 
   return {
     push(event) {
@@ -141,17 +183,40 @@ export function createWinKeyState(config: WinKeyStateConfig): WinKeyState {
       }
 
       if (target.has(vk)) {
+        let missedUp = false;
+        if (down && held.size > 0 && isKeyDown) {
+          if (held.has(vk)) {
+            // Auto-repeat: the OS already had this key down before this event.
+            let repeat = true;
+            try {
+              repeat = isKeyDown(vk);
+            } catch {
+              repeat = true;
+            }
+            if (repeat) return null;
+            // It was up: its release happened where the hook couldn't see it.
+            held.delete(vk);
+          }
+          dropReleased(vk);
+          missedUp = held.size === 0;
+        }
         const wasHeld = held.size > 0;
         if (down) held.add(vk);
         else held.delete(vk);
         const isHeld = held.size > 0;
         // Auto-repeat and the second side of a left+right press change nothing.
-        return isHeld === wasHeld ? null : { type: "command", down: isHeld };
+        if (isHeld === wasHeld) return null;
+        return missedUp
+          ? { type: "command", down: isHeld, missedUp: true }
+          : { type: "command", down: isHeld };
       }
 
       if (modifiers.has(vk)) return null;
-      if (down && held.size > 0) return { type: "other" };
-      return null;
+      if (!down || held.size === 0) return null;
+      dropReleased(vk);
+      // Every held key was let go out of our sight: report that release now.
+      if (held.size === 0) return { type: "command", down: false };
+      return { type: "other" };
     },
   };
 }

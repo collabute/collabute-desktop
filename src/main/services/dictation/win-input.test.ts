@@ -36,15 +36,68 @@ function up(vkCode: number, flags = 0, scanCode = 0): WinKeyEvent {
 
 function stateFor(
   modifier: DictationModifier,
-  extra: Partial<WinKeyStateConfig> = {}
+  extra: Partial<WinKeyStateConfig> = {},
+  isKeyDown?: (vk: number) => boolean
 ) {
-  return createWinKeyState({
-    targetVks: WIN_MODIFIER_VKS[modifier],
-    modifierVks: WIN_ALL_MODIFIER_VKS,
-    includeInjected: false,
-    reportInjected: false,
-    ...extra,
+  return createWinKeyState(
+    {
+      targetVks: WIN_MODIFIER_VKS[modifier],
+      modifierVks: WIN_ALL_MODIFIER_VKS,
+      includeInjected: false,
+      reportInjected: false,
+      ...extra,
+    },
+    isKeyDown
+  );
+}
+
+/**
+ * The OS side of a low-level hook: the async key state updates only after the
+ * hook returns, and events on the secure desktop never reach the hook at all.
+ */
+function fakeKeyboard(modifier: DictationModifier) {
+  const osDown = new Set<number>();
+  const queried: number[] = [];
+  const state = stateFor(modifier, {}, (vk) => {
+    queried.push(vk);
+    return osDown.has(vk);
   });
+  const apply = (event: WinKeyEvent) => {
+    if (event.message === WM_KEYDOWN || event.message === WM_SYSKEYDOWN) {
+      osDown.add(event.vkCode);
+    } else {
+      osDown.delete(event.vkCode);
+    }
+  };
+  return {
+    queried,
+    /** The hook sees the event, then the OS updates its key state. */
+    seen(event: WinKeyEvent): WinTapSignal | null {
+      const signal = state.push(event);
+      apply(event);
+      return signal;
+    },
+    /** Happens on the secure desktop: only the OS sees it. */
+    unseen(event: WinKeyEvent): void {
+      apply(event);
+    },
+  };
+}
+
+/** What startWinKeyTap hands the double-tap detector for one signal. */
+function samplesFor(
+  signal: WinTapSignal | null,
+  at: number
+): { at: number; commandDown: boolean; otherKey: boolean }[] {
+  if (!signal || signal.type === "injected") return [];
+  if (signal.type === "other") {
+    return [{ at, commandDown: true, otherKey: true }];
+  }
+  const samples = [{ at, commandDown: signal.down, otherKey: false }];
+  if (signal.missedUp) {
+    samples.unshift({ at, commandDown: false, otherKey: false });
+  }
+  return samples;
 }
 
 function run(
@@ -271,6 +324,136 @@ describe("createWinKeyState", () => {
     });
   });
 
+  describe("a key-up the hook never saw (secure desktop)", () => {
+    it("drops the stale key before reporting another key", () => {
+      // Win+L: Win down, L down, then both go up on the lock screen.
+      const keys = fakeKeyboard("command");
+      expect(keys.seen(down(VK.LWIN))).toEqual({ type: "command", down: true });
+      expect(keys.seen(down(0x4c))).toEqual({ type: "other" });
+      keys.unseen(up(0x4c));
+      keys.unseen(up(VK.LWIN));
+
+      // After unlock: the first key reports the missed release, then nothing.
+      expect(keys.seen(down(VK_A))).toEqual({ type: "command", down: false });
+      expect(keys.seen(up(VK_A))).toBeNull();
+      expect(keys.seen(down(VK_A))).toBeNull();
+      expect(keys.seen(up(VK_A))).toBeNull();
+
+      // The next Win press is a normal press again.
+      expect(keys.seen(down(VK.LWIN))).toEqual({ type: "command", down: true });
+      expect(keys.seen(up(VK.LWIN))).toEqual({ type: "command", down: false });
+    });
+
+    it("treats a new press of the stale key as a fresh press", () => {
+      const keys = fakeKeyboard("command");
+      keys.seen(down(VK.LWIN));
+      keys.seen(down(0x4c));
+      keys.unseen(up(0x4c));
+      keys.unseen(up(VK.LWIN));
+
+      // The first key after unlock is Win itself: the OS had it up, so this is
+      // no auto-repeat.
+      expect(keys.seen(down(VK.LWIN))).toEqual({
+        type: "command",
+        down: true,
+        missedUp: true,
+      });
+      expect(keys.seen(up(VK.LWIN))).toEqual({ type: "command", down: false });
+    });
+
+    it("drops a stale key when the other side goes down", () => {
+      const keys = fakeKeyboard("control");
+      keys.seen(down(VK.LCONTROL));
+      keys.unseen(up(VK.LCONTROL));
+      expect(keys.seen(down(VK.RCONTROL))).toEqual({
+        type: "command",
+        down: true,
+        missedUp: true,
+      });
+      expect(keys.seen(up(VK.RCONTROL))).toEqual({
+        type: "command",
+        down: false,
+      });
+    });
+
+    it("keeps a key that is really still held", () => {
+      const keys = fakeKeyboard("control");
+      keys.seen(down(VK.LCONTROL));
+      // Left+right together: the left one is still down.
+      expect(keys.seen(down(VK.RCONTROL))).toBeNull();
+      expect(keys.seen(up(VK.RCONTROL))).toBeNull();
+      expect(keys.seen(down(VK_A))).toEqual({ type: "other" });
+      expect(keys.seen(up(VK.LCONTROL))).toEqual({
+        type: "command",
+        down: false,
+      });
+    });
+
+    it("still ignores real auto-repeat", () => {
+      const keys = fakeKeyboard("shift");
+      expect(
+        [down(VK.LSHIFT), down(VK.LSHIFT), down(VK.LSHIFT), up(VK.LSHIFT)].map(
+          (event) => keys.seen(event)
+        )
+      ).toEqual([
+        { type: "command", down: true },
+        null,
+        null,
+        { type: "command", down: false },
+      ]);
+    });
+
+    it("asks the OS only on the paths a stale key could change", () => {
+      const keys = fakeKeyboard("control");
+      // A tap, and typing without the shortcut: no native calls at all.
+      keys.seen(down(VK.LCONTROL));
+      keys.seen(up(VK.LCONTROL));
+      keys.seen(down(VK_A));
+      keys.seen(up(VK_A));
+      keys.seen(down(VK.LSHIFT));
+      keys.seen(up(VK.LSHIFT));
+      expect(keys.queried).toEqual([]);
+
+      // A chord asks once about the held key; never about the current one.
+      keys.seen(down(VK.LCONTROL));
+      keys.seen(down(VK_A));
+      expect(keys.queried).toEqual([VK.LCONTROL]);
+      // Auto-repeat of the held key asks about that key only.
+      keys.seen(down(VK.LCONTROL));
+      expect(keys.queried).toEqual([VK.LCONTROL, VK.LCONTROL]);
+    });
+
+    it("keeps the key held if the OS query throws", () => {
+      const state = stateFor("control", {}, () => {
+        throw new Error("koffi");
+      });
+      expect(
+        run(state, [down(VK.LCONTROL), down(VK_A), down(VK.LCONTROL)])
+      ).toEqual([{ type: "command", down: true }, { type: "other" }, null]);
+    });
+
+    it("lets the double-tap detector start after an unlock", () => {
+      const detector = createDictationTapDetector();
+      const keys = fakeKeyboard("command");
+      const actions: (string | null)[] = [];
+      const feed = (at: number, event: WinKeyEvent) => {
+        for (const sample of samplesFor(keys.seen(event), at)) {
+          actions.push(detector.push(sample, false));
+        }
+      };
+      feed(0, down(VK.LWIN));
+      feed(50, down(0x4c));
+      keys.unseen(up(0x4c));
+      keys.unseen(up(VK.LWIN));
+      // Back from the lock screen, the user double-taps Win straight away.
+      feed(10_000, down(VK.LWIN));
+      feed(10_080, up(VK.LWIN));
+      feed(10_200, down(VK.LWIN));
+      feed(10_260, up(VK.LWIN));
+      expect(actions.at(-1)).toBe("start");
+    });
+  });
+
   it("feeds the double-tap detector like the macOS tap", () => {
     const state = stateFor("control");
     const detector = createDictationTapDetector();
@@ -308,6 +491,27 @@ describe("createWinKeyState", () => {
       { type: "other" },
       { type: "command", down: false },
     ]);
+
+    // With the OS query injected, as the worker passes GetAsyncKeyState.
+    const osDown = new Set<number>([VK.LWIN]);
+    const withQuery = rebuilt(
+      {
+        targetVks: WIN_MODIFIER_VKS.command,
+        modifierVks: WIN_ALL_MODIFIER_VKS,
+        includeInjected: false,
+        reportInjected: false,
+      },
+      (vk) => osDown.has(vk)
+    );
+    expect(withQuery.push(down(VK.LWIN))).toEqual({
+      type: "command",
+      down: true,
+    });
+    osDown.delete(VK.LWIN);
+    expect(withQuery.push(down(VK_A))).toEqual({
+      type: "command",
+      down: false,
+    });
   });
 });
 

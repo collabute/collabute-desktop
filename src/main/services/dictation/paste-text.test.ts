@@ -1,48 +1,51 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
-import type { WinUser32 } from "./win-user32";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
+import {
+  type DictationPasteDeps,
+  PASTE_SETTLE_MS,
+  runDictationPaste,
+  WIN_CLIPBOARD_ATTEMPTS,
+  WIN_PASTE_SETTLE_MS,
+} from "./paste-flow";
+import { postControlV } from "./post-control-v";
+import { INTEGRITY, type WinUser32 } from "./win-user32";
 
-let clipboardText = "";
-const isTrustedAccessibilityClient = mock(() => true);
-const notifications: string[] = [];
-const postCommandV = mock(() => true);
-let user32: WinUser32 | null = null;
+/**
+ * The paste steps run against injected fakes, not module mocks: Bun shares
+ * module mocks across test files, so a mocked "electron" here would depend on
+ * which other file mocked it first. On Windows the real postControlV runs
+ * against a fake user32, so the elevated-app check is the real one.
+ */
+
+interface FakeClipboard {
+  text: string;
+  writes: string[];
+  reads: number;
+  /** Return false to drop a write, as a held clipboard does. */
+  accept: (attempt: number) => boolean;
+}
+
+let board: FakeClipboard;
+let notifications: number;
+let timers: { ms: number; run: () => void }[];
+let sleeps: number[];
 const integrity: {
   foreground: number | "unknown" | null;
   own: number | null;
-} = { foreground: 0x2000, own: 0x2000 };
+} = { foreground: INTEGRITY.MEDIUM, own: INTEGRITY.MEDIUM };
 
-// Bun shares module mocks across test files in one run, so this lists the
-// exports the other electron mocks provide too.
-mock.module("electron", () => ({
-  app: { isPackaged: false },
-  BrowserWindow: class {},
-  WebContentsView: class {},
-  session: {},
-  shell: { openExternal: mock(async () => undefined) },
-  clipboard: {
-    readText: () => clipboardText,
-    writeText: (text: string) => {
-      clipboardText = text;
-    },
-  },
-  Notification: class {
-    constructor(private readonly options: { title: string }) {}
-    show() {
-      notifications.push(this.options.title);
-    }
-  },
-  systemPreferences: { isTrustedAccessibilityClient },
-}));
-mock.module("./post-command-v", () => ({ postCommandV }));
-mock.module("./win-user32", () => ({ loadWinUser32: () => user32 }));
-
-const { pasteDictationText } = await import("./paste-text");
-
-const realPlatform = process.platform;
-
-function setPlatform(platform: NodeJS.Platform): void {
-  Object.defineProperty(process, "platform", { value: platform });
-}
+beforeEach(() => {
+  board = {
+    text: "what was there",
+    writes: [],
+    reads: 0,
+    accept: () => true,
+  };
+  notifications = 0;
+  timers = [];
+  sleeps = [];
+  integrity.foreground = INTEGRITY.MEDIUM;
+  integrity.own = INTEGRITY.MEDIUM;
+});
 
 function fakeUser32(sendInput: WinUser32["sendInput"]): WinUser32 {
   return {
@@ -55,100 +58,285 @@ function fakeUser32(sendInput: WinUser32["sendInput"]): WinUser32 {
   };
 }
 
-beforeEach(() => {
-  clipboardText = "what was there";
-  notifications.length = 0;
-  isTrustedAccessibilityClient.mockClear();
-  isTrustedAccessibilityClient.mockImplementation(() => true);
-  postCommandV.mockClear();
-  user32 = null;
-  integrity.foreground = 0x2000;
-  integrity.own = 0x2000;
-});
+function deps(
+  platform: NodeJS.Platform,
+  overrides: Partial<DictationPasteDeps> = {}
+): DictationPasteDeps {
+  return {
+    platform,
+    clipboard: {
+      readText: () => {
+        board.reads += 1;
+        return board.text;
+      },
+      writeText: (text) => {
+        board.writes.push(text);
+        if (board.accept(board.writes.length)) board.text = text;
+      },
+    },
+    isAccessibilityTrusted: () => true,
+    sendPasteKeystroke: () => true,
+    notifyCopied: () => {
+      notifications += 1;
+    },
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
+    setTimer: (run, ms) => {
+      timers.push({ ms, run });
+    },
+    ...overrides,
+  };
+}
 
-afterEach(() => {
-  setPlatform(realPlatform);
-});
+/** Windows deps whose keystroke is the real postControlV on a fake user32. */
+function windowsDeps(
+  native: WinUser32 | null,
+  overrides: Partial<DictationPasteDeps> = {}
+): DictationPasteDeps {
+  return deps("win32", {
+    isAccessibilityTrusted: () => {
+      throw new Error("Accessibility is macOS only");
+    },
+    sendPasteKeystroke: () => postControlV({ native, arch: "x64" }),
+    ...overrides,
+  });
+}
+
+const accepted = () => mock((_inputs: Buffer, count: number) => count);
 
 describe("pasteDictationText on Windows", () => {
-  beforeEach(() => setPlatform("win32"));
-
   it("sends Ctrl+V without asking for macOS Accessibility", async () => {
-    const sendInput = mock((_inputs: Buffer, count: number) => count);
-    user32 = fakeUser32(sendInput);
-
-    expect(await pasteDictationText("hello there")).toBe("pasted");
-    expect(isTrustedAccessibilityClient).not.toHaveBeenCalled();
-    expect(postCommandV).not.toHaveBeenCalled();
+    const sendInput = accepted();
+    const result = await runDictationPaste(
+      "hello there",
+      windowsDeps(fakeUser32(sendInput))
+    );
+    expect(result).toBe("pasted");
     expect(sendInput).toHaveBeenCalledTimes(1);
-    expect(clipboardText).toBe("hello there");
+    expect(board.text).toBe("hello there");
 
     // The previous clipboard comes back once the paste has landed.
-    await Bun.sleep(250);
-    expect(clipboardText).toBe("what was there");
+    expect(timers.map((timer) => timer.ms)).toEqual([WIN_PASTE_SETTLE_MS]);
+    timers[0]!.run();
+    expect(board.text).toBe("what was there");
+  });
+
+  it("waits 500 ms before restoring the clipboard, so a busy app pastes ours", async () => {
+    expect(WIN_PASTE_SETTLE_MS).toBe(500);
+    await runDictationPaste(
+      "hello there",
+      windowsDeps(fakeUser32(accepted()), {
+        setTimer: undefined,
+        sleep: undefined,
+      })
+    );
+    // With real timers: still ours after macOS's 180 ms, restored after 500.
+    await Bun.sleep(PASTE_SETTLE_MS + 120);
+    expect(board.text).toBe("hello there");
+    await Bun.sleep(WIN_PASTE_SETTLE_MS - PASTE_SETTLE_MS);
+    expect(board.text).toBe("what was there");
+  });
+
+  it("doesn't restore over something the user copied meanwhile", async () => {
+    await runDictationPaste("hello there", windowsDeps(fakeUser32(accepted())));
+    board.text = "copied later";
+    timers[0]!.run();
+    expect(board.text).toBe("copied later");
   });
 
   it("falls back to copied when SendInput can't paste", async () => {
-    user32 = fakeUser32(() => 0);
-    expect(await pasteDictationText("hello there")).toBe("copied");
-    expect(clipboardText).toBe("hello there");
-    expect(notifications).toEqual(["Dictation copied"]);
+    const result = await runDictationPaste(
+      "hello there",
+      windowsDeps(fakeUser32(() => 0))
+    );
+    expect(result).toBe("copied");
+    expect(board.text).toBe("hello there");
+    expect(notifications).toBe(1);
+    expect(timers).toHaveLength(0);
   });
 
   it("copies instead of pasting into an elevated app, and keeps the text", async () => {
     // UIPI would drop the keystroke while SendInput still reports success.
-    const sendInput = mock((_inputs: Buffer, count: number) => count);
-    user32 = fakeUser32(sendInput);
-    integrity.foreground = 0x3000;
+    const sendInput = accepted();
+    integrity.foreground = INTEGRITY.HIGH;
 
-    expect(await pasteDictationText("hello there")).toBe("copied");
+    const result = await runDictationPaste(
+      "hello there",
+      windowsDeps(fakeUser32(sendInput))
+    );
+    expect(result).toBe("copied");
     expect(sendInput).not.toHaveBeenCalled();
-    expect(notifications).toEqual(["Dictation copied"]);
-
+    expect(notifications).toBe(1);
     // No restore: the dictated text stays on the clipboard to paste by hand.
-    await Bun.sleep(250);
-    expect(clipboardText).toBe("hello there");
+    expect(timers).toHaveLength(0);
+    expect(board.text).toBe("hello there");
   });
 
-  it("copies when the front app's token can't be read", async () => {
-    const sendInput = mock((_inputs: Buffer, count: number) => count);
-    user32 = fakeUser32(sendInput);
-    integrity.foreground = "unknown";
+  it("copies when the front app's token can't be read, even when we're elevated", async () => {
+    for (const own of [INTEGRITY.MEDIUM, INTEGRITY.HIGH, null]) {
+      const sendInput = accepted();
+      integrity.foreground = "unknown";
+      integrity.own = own;
+      const result = await runDictationPaste(
+        "hello there",
+        windowsDeps(fakeUser32(sendInput))
+      );
+      expect(result).toBe("copied");
+      expect(sendInput).not.toHaveBeenCalled();
+    }
+    expect(timers).toHaveLength(0);
+    expect(board.text).toBe("hello there");
+  });
 
-    expect(await pasteDictationText("hello there")).toBe("copied");
+  it("copies when our own token can't be read and the front app is medium", async () => {
+    const sendInput = accepted();
+    integrity.own = null;
+    const result = await runDictationPaste(
+      "hello there",
+      windowsDeps(fakeUser32(sendInput))
+    );
+    expect(result).toBe("copied");
     expect(sendInput).not.toHaveBeenCalled();
-    await Bun.sleep(250);
-    expect(clipboardText).toBe("hello there");
   });
 
   it("pastes into an elevated app when Collabute is elevated too", async () => {
-    const sendInput = mock((_inputs: Buffer, count: number) => count);
-    user32 = fakeUser32(sendInput);
-    integrity.foreground = 0x3000;
-    integrity.own = 0x3000;
+    const sendInput = accepted();
+    integrity.foreground = INTEGRITY.HIGH;
+    integrity.own = INTEGRITY.HIGH;
 
-    expect(await pasteDictationText("hello there")).toBe("pasted");
+    const result = await runDictationPaste(
+      "hello there",
+      windowsDeps(fakeUser32(sendInput))
+    );
+    expect(result).toBe("pasted");
     expect(sendInput).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to copied without user32", async () => {
-    expect(await pasteDictationText("hello there")).toBe("copied");
-    expect(isTrustedAccessibilityClient).not.toHaveBeenCalled();
+    expect(await runDictationPaste("hello there", windowsDeps(null))).toBe(
+      "copied"
+    );
+  });
+
+  describe("when the clipboard doesn't take the text", () => {
+    it("retries the write and pastes once the text is there", async () => {
+      board.accept = (attempt) => attempt >= 3;
+      const sendInput = accepted();
+      const result = await runDictationPaste(
+        "hello there",
+        windowsDeps(fakeUser32(sendInput))
+      );
+      expect(result).toBe("pasted");
+      expect(board.writes).toEqual([
+        "hello there",
+        "hello there",
+        "hello there",
+      ]);
+      expect(sendInput).toHaveBeenCalledTimes(1);
+      // Two short waits between the three writes, then the 40 ms settle.
+      expect(sleeps).toEqual([30, 30, 40]);
+    });
+
+    it("sends no keystroke and doesn't claim it copied", async () => {
+      // A clipboard manager or remote-desktop client holds the clipboard.
+      board.accept = () => false;
+      const sendInput = accepted();
+      const result = await runDictationPaste(
+        "hello there",
+        windowsDeps(fakeUser32(sendInput))
+      );
+      expect(result).toBe("failed");
+      expect(board.writes).toHaveLength(WIN_CLIPBOARD_ATTEMPTS);
+      // Ctrl+V would paste the old contents, so it isn't sent.
+      expect(sendInput).not.toHaveBeenCalled();
+      // "Dictation copied" would be untrue.
+      expect(notifications).toBe(0);
+      expect(timers).toHaveLength(0);
+      expect(board.text).toBe("what was there");
+    });
+
+    it("treats a throwing clipboard as one that didn't take the text", async () => {
+      const sendInput = accepted();
+      const result = await runDictationPaste(
+        "hello there",
+        windowsDeps(fakeUser32(sendInput), {
+          clipboard: {
+            readText: () => "what was there",
+            writeText: () => {
+              throw new Error("OpenClipboard failed");
+            },
+          },
+        })
+      );
+      expect(result).toBe("failed");
+      expect(sendInput).not.toHaveBeenCalled();
+      expect(notifications).toBe(0);
+    });
   });
 });
 
 describe("pasteDictationText on macOS", () => {
-  beforeEach(() => setPlatform("darwin"));
+  it("still checks Accessibility, sends ⌘V and restores after 180 ms", async () => {
+    const isAccessibilityTrusted = mock(() => true);
+    const sendPasteKeystroke = mock(() => true);
+    const result = await runDictationPaste(
+      "hello there",
+      deps("darwin", { isAccessibilityTrusted, sendPasteKeystroke })
+    );
+    expect(result).toBe("pasted");
+    expect(isAccessibilityTrusted).toHaveBeenCalledTimes(1);
+    expect(sendPasteKeystroke).toHaveBeenCalledTimes(1);
+    // One read for the old clipboard and one write: no Windows read-back.
+    expect(board.reads).toBe(1);
+    expect(board.writes).toEqual(["hello there"]);
+    expect(sleeps).toEqual([40]);
+    expect(timers.map((timer) => timer.ms)).toEqual([180]);
+    timers[0]!.run();
+    expect(board.text).toBe("what was there");
+  });
 
-  it("still checks Accessibility and sends ⌘V", async () => {
-    expect(await pasteDictationText("hello there")).toBe("pasted");
-    expect(isTrustedAccessibilityClient).toHaveBeenCalledWith(false);
-    expect(postCommandV).toHaveBeenCalledTimes(1);
+  it("restores after exactly 180 ms with real timers", async () => {
+    expect(PASTE_SETTLE_MS).toBe(180);
+    await runDictationPaste(
+      "hello there",
+      deps("darwin", { setTimer: undefined, sleep: undefined })
+    );
+    await Bun.sleep(100);
+    expect(board.text).toBe("hello there");
+    await Bun.sleep(150);
+    expect(board.text).toBe("what was there");
   });
 
   it("still copies when Accessibility isn't granted", async () => {
-    isTrustedAccessibilityClient.mockImplementation(() => false);
-    expect(await pasteDictationText("hello there")).toBe("copied");
-    expect(postCommandV).not.toHaveBeenCalled();
+    const sendPasteKeystroke = mock(() => true);
+    const result = await runDictationPaste(
+      "hello there",
+      deps("darwin", {
+        isAccessibilityTrusted: () => false,
+        sendPasteKeystroke,
+      })
+    );
+    expect(result).toBe("copied");
+    expect(sendPasteKeystroke).not.toHaveBeenCalled();
+    expect(notifications).toBe(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it("doesn't verify the clipboard write, as before", async () => {
+    board.accept = () => false;
+    const result = await runDictationPaste("hello there", deps("darwin"));
+    expect(result).toBe("pasted");
+    expect(board.writes).toEqual(["hello there"]);
+  });
+});
+
+describe("pasteDictationText with nothing to paste", () => {
+  it("returns empty and leaves the clipboard alone", async () => {
+    for (const platform of ["darwin", "win32"] as const) {
+      expect(await runDictationPaste("   ", deps(platform))).toBe("empty");
+    }
+    expect(board.writes).toEqual([]);
+    expect(board.reads).toBe(0);
   });
 });

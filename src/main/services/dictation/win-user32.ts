@@ -26,8 +26,10 @@ export interface WinUser32 {
 
 /** Integrity level RIDs (winnt.h SECURITY_MANDATORY_*_RID). */
 export const INTEGRITY = {
+  LOW: 0x1000,
   MEDIUM: 0x2000,
   HIGH: 0x3000,
+  SYSTEM: 0x4000,
 } as const;
 
 const MAPVK_VK_TO_VSC = 0;

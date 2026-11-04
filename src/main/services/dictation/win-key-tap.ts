@@ -55,6 +55,7 @@ export interface WinHookTimings {
 interface TapWorkerMessage {
   type: "ready" | "other" | "error" | "command" | "injected" | "timings";
   down?: boolean;
+  missedUp?: boolean;
   vkCode?: number;
   code?: "permission" | "unavailable";
   timings?: WinHookTimings;
@@ -120,6 +121,9 @@ export function startWinKeyTap(
       return;
     }
     if (message.type === "command" && typeof message.down === "boolean") {
+      // The key went up where the hook couldn't see it (the secure desktop):
+      // report that release first, so this press starts a fresh tap.
+      if (message.missedUp === true) handlers.onCommandFlag(false);
       handlers.onCommandFlag(message.down);
       return;
     }
@@ -197,6 +201,7 @@ let UnhookWindowsHookEx;
 let MsgWaitForMultipleObjectsEx;
 let PeekMessageW;
 let GetModuleHandleW;
+let GetAsyncKeyState;
 try {
   const user32 = koffi.load("user32.dll");
   const kernel32 = koffi.load("kernel32.dll");
@@ -227,6 +232,7 @@ try {
     "intptr __stdcall CallNextHookEx(void *hhk, int nCode, uintptr wParam, void *lParam)"
   );
   UnhookWindowsHookEx = user32.func("int __stdcall UnhookWindowsHookEx(void *hhk)");
+  GetAsyncKeyState = user32.func("int16 __stdcall GetAsyncKeyState(int vKey)");
   MsgWaitForMultipleObjectsEx = user32.func(
     "uint32 __stdcall MsgWaitForMultipleObjectsEx(uint32 nCount, void *pHandles, uint32 dwMilliseconds, uint32 dwWakeMask, uint32 dwFlags)"
   );
@@ -241,7 +247,12 @@ try {
   return;
 }
 
-const state = createWinKeyState(workerData.stateConfig);
+// Called only when a stale held key would change the answer (see
+// createWinKeyState), never on every event.
+const state = createWinKeyState(
+  workerData.stateConfig,
+  (vk) => (Number(GetAsyncKeyState(vk)) & 0x8000) !== 0
+);
 let hook = null;
 
 // Smoke test only: time each call into fixed buffers, so measuring adds no

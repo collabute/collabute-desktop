@@ -1,57 +1,26 @@
 import { clipboard, Notification, systemPreferences } from "electron";
-import { normalizeDictationText } from "./dictation-text";
+import { type DictationPasteResult, runDictationPaste } from "./paste-flow";
 import { postCommandV } from "./post-command-v";
 import { postControlV } from "./post-control-v";
 import { tMain } from "../../i18n";
 
-const PASTE_SETTLE_MS = 180;
-
-export type DictationPasteResult = "pasted" | "copied" | "empty";
+export type { DictationPasteResult } from "./paste-flow";
 
 /**
  * Writes the transcript to the clipboard and sends Command-V to the focused app.
  * The dictation window stays unfocused, so the paste lands in Chrome, WhatsApp,
- * or whichever field the user was typing in.
+ * or whichever field the user was typing in. The steps live in paste-flow.ts;
+ * this file only wires in Electron and the native keystroke senders.
  */
-export async function pasteDictationText(
-  raw: string
-): Promise<DictationPasteResult> {
-  const text = normalizeDictationText(raw);
-  if (!text) return "empty";
-
-  const previous = clipboard.readText();
-  clipboard.writeText(text);
-
-  // CGEventPost drops events silently without Accessibility, so check first.
-  // The check is macOS-only; Windows needs no grant for SendInput.
-  if (
-    process.platform === "darwin" &&
-    !systemPreferences.isTrustedAccessibilityClient(false)
-  ) {
-    console.warn("[Dictation] paste skipped: Accessibility is not granted");
-    notifyCopied();
-    return "copied";
-  }
-
-  await delay(40);
-
-  try {
-    if (!(await sendPasteKeystroke())) {
-      throw new Error("The paste keystroke is unavailable");
-    }
-  } catch (error) {
-    console.warn("[Dictation] paste keystroke failed", error);
-    notifyCopied();
-    return "copied";
-  }
-
-  setTimeout(() => {
-    if (clipboard.readText() === text) {
-      clipboard.writeText(previous);
-    }
-  }, PASTE_SETTLE_MS);
-
-  return "pasted";
+export function pasteDictationText(raw: string): Promise<DictationPasteResult> {
+  return runDictationPaste(raw, {
+    platform: process.platform,
+    clipboard,
+    isAccessibilityTrusted: () =>
+      systemPreferences.isTrustedAccessibilityClient(false),
+    sendPasteKeystroke,
+    notifyCopied,
+  });
 }
 
 /** ⌘V through CoreGraphics on macOS, Ctrl+V through SendInput on Windows. */
@@ -71,10 +40,4 @@ function notifyCopied(): void {
   } catch (error) {
     console.warn("[Dictation] could not show paste notification", error);
   }
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }
