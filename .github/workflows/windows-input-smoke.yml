@@ -58,12 +58,16 @@ jobs:
       - name: Dictation and voice unit tests
         run: bun test src/main/services/dictation src/main/services/voice
 
+      # The smoke steps run even if a unit test failed, so a run always has
+      # evidence from the real desktop; the job still fails.
       - name: Bundle the smoke test
+        if: ${{ !cancelled() }}
         run: >
           bun build scripts/windows-input-smoke.ts --target=node --format=cjs
           --external koffi --outfile out/windows-input-smoke/smoke.cjs
 
       - name: Run the input layer on Windows
+        if: ${{ !cancelled() }}
         run: node out/windows-input-smoke/smoke.cjs --require-interactive
 
       - name: Package the app (win dir) and check Koffi

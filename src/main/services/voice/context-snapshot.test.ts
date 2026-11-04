@@ -45,6 +45,8 @@ describe("captureWindowsVoiceContext", () => {
       isKeyDown: () => false,
       scanCodeFor: () => 0,
       foregroundProcess,
+      foregroundIntegrity: () => null,
+      ownIntegrity: () => null,
     };
   }
 

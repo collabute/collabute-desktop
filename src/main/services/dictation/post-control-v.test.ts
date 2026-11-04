@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { postControlV } from "./post-control-v";
+import { foregroundIsAboveUs, postControlV } from "./post-control-v";
 import { inputLayoutForArch, KEYEVENTF_KEYUP, VK } from "./win-input";
-import type { WinUser32 } from "./win-user32";
+import { INTEGRITY, type WinUser32 } from "./win-user32";
 
 interface SentBatch {
   strokes: { vk: number; up: boolean }[];
@@ -14,6 +14,8 @@ function fakeUser32(
     held?: (vk: number, now: number) => boolean;
     accept?: (count: number) => number;
     clock?: { now: () => number };
+    foreground?: () => number | "unknown" | null;
+    own?: () => number | null;
   } = {}
 ) {
   const sent: SentBatch[] = [];
@@ -36,6 +38,8 @@ function fakeUser32(
     isKeyDown: (vk) => options.held?.(vk, options.clock?.now() ?? 0) ?? false,
     scanCodeFor: (vk) => (vk === VK.CONTROL ? 0x1d : 0x2f),
     foregroundProcess: () => null,
+    foregroundIntegrity: options.foreground ?? (() => INTEGRITY.MEDIUM),
+    ownIntegrity: options.own ?? (() => INTEGRITY.MEDIUM),
   };
   return { native, sent };
 }
@@ -119,5 +123,67 @@ describe("postControlV", () => {
     const { native, sent } = fakeUser32();
     expect(await postControlV({ native, arch: "mips" })).toBe(false);
     expect(sent).toHaveLength(0);
+  });
+
+  it("sends nothing when the front app is elevated and we aren't", async () => {
+    const { native, sent } = fakeUser32({ foreground: () => INTEGRITY.HIGH });
+    expect(await postControlV({ native, arch: "x64" })).toBe(false);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("checks the front app after the modifiers are released", async () => {
+    // The user may switch windows while holding a key; check the final one.
+    const clock = fakeClock();
+    const { native, sent } = fakeUser32({
+      clock,
+      held: (vk, now) => vk === VK.LSHIFT && now < 200,
+      foreground: () => (clock.now() < 200 ? INTEGRITY.MEDIUM : INTEGRITY.HIGH),
+    });
+    expect(await postControlV({ native, arch: "x64", ...clock })).toBe(false);
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe("foregroundIsAboveUs", () => {
+  const SYSTEM = 0x4000;
+  const LOW = 0x1000;
+  const above = (
+    foreground: number | "unknown" | null,
+    own: number | null
+  ): boolean =>
+    foregroundIsAboveUs(
+      fakeUser32({ foreground: () => foreground, own: () => own }).native
+    );
+
+  it("compares integrity levels the way UIPI does", () => {
+    expect(above(INTEGRITY.HIGH, INTEGRITY.MEDIUM)).toBe(true);
+    expect(above(SYSTEM, INTEGRITY.HIGH)).toBe(true);
+    expect(above(INTEGRITY.MEDIUM, INTEGRITY.MEDIUM)).toBe(false);
+    expect(above(LOW, INTEGRITY.MEDIUM)).toBe(false);
+    expect(above(INTEGRITY.HIGH, INTEGRITY.HIGH)).toBe(false);
+  });
+
+  it("treats an unreadable front app as elevated unless we are", () => {
+    expect(above("unknown", INTEGRITY.MEDIUM)).toBe(true);
+    expect(above("unknown", INTEGRITY.HIGH)).toBe(false);
+  });
+
+  it("assumes we are medium when our own token can't be read", () => {
+    expect(above(INTEGRITY.HIGH, null)).toBe(true);
+    expect(above(INTEGRITY.MEDIUM, null)).toBe(false);
+    expect(above("unknown", null)).toBe(true);
+  });
+
+  it("has nothing to protect when no window is in front", () => {
+    expect(above(null, INTEGRITY.MEDIUM)).toBe(false);
+  });
+
+  it("assumes elevated if the lookup throws", () => {
+    const { native } = fakeUser32({
+      foreground: () => {
+        throw new Error("koffi");
+      },
+    });
+    expect(foregroundIsAboveUs(native)).toBe(true);
   });
 });

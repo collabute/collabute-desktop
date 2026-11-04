@@ -16,8 +16,9 @@
  * --require-interactive (as CI runs it) also if any step was skipped.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { createDictationTapDetector } from "../src/main/services/dictation/command-double-tap";
 import {
@@ -25,7 +26,10 @@ import {
   loadKoffi,
   resolveKoffiModulePath,
 } from "../src/main/services/dictation/load-koffi";
-import { postControlV } from "../src/main/services/dictation/post-control-v";
+import {
+  foregroundIsAboveUs,
+  postControlV,
+} from "../src/main/services/dictation/post-control-v";
 import {
   encodeKeyboardInputs,
   inputLayoutForArch,
@@ -34,6 +38,7 @@ import {
 } from "../src/main/services/dictation/win-input";
 import {
   startWinKeyTap,
+  type WinHookTimings,
   type WinKeyTapTesting,
 } from "../src/main/services/dictation/win-key-tap";
 import { loadWinUser32 } from "../src/main/services/dictation/win-user32";
@@ -345,13 +350,18 @@ interface TapRecorder {
   ready: boolean;
   failed: string | null;
   exitCode: number | null;
+  timings: WinHookTimings | null;
   stop: () => void;
 }
 
 function startRecordingTap(
   modifier: DictationModifier,
-  testing: Omit<WinKeyTapTesting, "onInjectedKey" | "onExit"> & {
+  testing: Omit<
+    WinKeyTapTesting,
+    "onInjectedKey" | "onExit" | "onHookTimings"
+  > & {
     reportInjected?: boolean;
+    measure?: boolean;
   } = {}
 ): TapRecorder {
   const recorder: TapRecorder = {
@@ -360,6 +370,7 @@ function startRecordingTap(
     ready: false,
     failed: null,
     exitCode: null,
+    timings: null,
     stop: () => {},
   };
   recorder.stop = startWinKeyTap(
@@ -382,6 +393,11 @@ function startRecordingTap(
       onExit: (code) => {
         recorder.exitCode = code;
       },
+      onHookTimings: testing.measure
+        ? (timings) => {
+            recorder.timings = timings;
+          }
+        : undefined,
     }
   );
   return recorder;
@@ -394,8 +410,68 @@ async function waitReady(recorder: TapRecorder, label: string) {
 }
 
 function median(values: number[]): number {
+  return percentile(values, 50);
+}
+
+/** Nearest-rank percentile. */
+function percentile(values: number[], p: number): number {
+  if (values.length === 0) return Number.NaN;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
+  const rank = Math.ceil((p / 100) * sorted.length);
+  return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1]!;
+}
+
+const ms = (value: number) => `${value.toFixed(3)} ms`;
+
+const integrityName = (level: number | "unknown" | null) =>
+  level === null
+    ? "none"
+    : level === "unknown"
+      ? "unknown"
+      : ({
+          0x0000: "untrusted",
+          0x1000: "low",
+          0x2000: "medium",
+          0x2100: "medium+",
+          0x3000: "high",
+          0x4000: "system",
+        }[level] ?? "0x" + level.toString(16)) + ` (0x${level.toString(16)})`;
+
+/** Output of a child smoke process, one JSON object on its last stdout line. */
+async function runChild(
+  exe: string,
+  args: string[],
+  timeoutMs = 20_000
+): Promise<{
+  code: number | null;
+  result: Record<string, unknown> | null;
+  output: string;
+}> {
+  return new Promise((resolve) => {
+    const child = spawn(exe, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += String(chunk);
+    });
+    child.stderr.on("data", (chunk) => {
+      output += String(chunk);
+    });
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      const last = output.trim().split(/\r?\n/).pop() ?? "";
+      let result: Record<string, unknown> | null = null;
+      try {
+        result = JSON.parse(last) as Record<string, unknown>;
+      } catch {
+        result = null;
+      }
+      resolve({ code, result, output });
+    });
+  });
 }
 
 async function runLive() {
@@ -519,10 +595,14 @@ async function runLive() {
     native = loadSmokeNative();
     const session = native.sessionId();
     const desktop = native.inputDesktopName();
-    if (session === 0) skip("running in session 0 (a service); no input");
+    const user = process.env.USERNAME ?? "unknown";
+    const own = integrityName(loadWinUser32()?.ownIntegrity() ?? null);
+    if (session === 0) {
+      skip(`running in session 0 (a service) as ${user}, ${own}; no input`);
+    }
     if (desktop === null) skip("OpenInputDesktop failed; no input desktop");
     interactive = true;
-    return `session ${session}, input desktop "${desktop}"`;
+    return `session ${session}, input desktop "${desktop}", user ${user}, integrity ${own}`;
   });
 
   const needDesktop = () => {
@@ -650,6 +730,90 @@ async function runLive() {
     }
   });
 
+  await step("hook cost: 1,000 keys through the real hook", async () => {
+    needDesktop();
+    // Both taps, as the app runs them, each timing every call it gets.
+    const dictation = startRecordingTap("control", {
+      includeInjected: true,
+      measure: true,
+    });
+    const agent = startRecordingTap("command", {
+      includeInjected: true,
+      measure: true,
+    });
+    const KEYS = 1000;
+    const KEYS_PER_BATCH = 5;
+    const batches: { sentAt: number; events: number }[] = [];
+    try {
+      await waitReady(dictation, "control");
+      await waitReady(agent, "command");
+      for (let first = 0; first < KEYS; first += KEYS_PER_BATCH) {
+        const strokes: WinKeyStroke[] = [];
+        for (let index = first; index < first + KEYS_PER_BATCH; index += 1) {
+          // Every tenth key is a Ctrl tap, so the state machine posts too.
+          strokes.push(...(index % 10 === 9 ? tap(VK.LCONTROL) : tap(VK.F24)));
+        }
+        const sentAt = performance.timeOrigin + performance.now();
+        const sent = sendKeys(strokes);
+        check(sent === strokes.length, `SendInput returned ${sent}`);
+        batches.push({ sentAt, events: sent });
+        await sleep(2);
+      }
+      await sleep(500);
+    } finally {
+      dictation.stop();
+      agent.stop();
+    }
+    await waitFor(
+      () => dictation.timings !== null && agent.timings !== null,
+      3000
+    );
+    const sentEvents = batches.reduce((sum, batch) => sum + batch.events, 0);
+    const report: string[] = [`${KEYS} keys = ${sentEvents} hook events`];
+    let worstP99 = 0;
+    for (const [label, recorder] of [
+      ["control tap", dictation],
+      ["command tap", agent],
+    ] as const) {
+      const timings = recorder.timings;
+      check(timings, `the ${label} never reported its timings`);
+      check(timings.dropped === 0, `${label} dropped ${timings.dropped}`);
+      check(
+        timings.callbackMs.length === sentEvents,
+        `the ${label} timed ${timings.callbackMs.length} calls for ${sentEvents} events`
+      );
+      const callback = timings.callbackMs;
+      const p99 = percentile(callback, 99);
+      worstP99 = Math.max(worstP99, p99);
+
+      // SendInput → our callback starting, per event, on one clock.
+      const delivery: number[] = [];
+      let index = 0;
+      for (const batch of batches) {
+        for (let n = 0; n < batch.events; n += 1, index += 1) {
+          delivery.push(timings.startedAtMs[index]! - batch.sentAt);
+        }
+      }
+      let longestGap = 0;
+      for (let n = 1; n < timings.startedAtMs.length; n += 1) {
+        longestGap = Math.max(
+          longestGap,
+          timings.startedAtMs[n]! - timings.startedAtMs[n - 1]!
+        );
+      }
+      report.push(
+        `${label}: callback p50 ${ms(percentile(callback, 50))}, p99 ${ms(p99)}, max ${ms(Math.max(...callback))}; ` +
+          `SendInput→callback p50 ${ms(percentile(delivery, 50))}, p99 ${ms(percentile(delivery, 99))}, max ${ms(Math.max(...delivery))}; ` +
+          `longest gap between calls ${ms(longestGap)} (sender pauses ~2 ms per ${KEYS_PER_BATCH * 2} events)`
+      );
+    }
+    check(
+      worstP99 < 20,
+      `callback p99 ${ms(worstP99)} is over 20 ms: ${report.join("; ")}`
+    );
+    return report.join("; ");
+  });
+
   let hwnd = 0n;
   let pump: NodeJS.Timeout | null = null;
   let focused = false;
@@ -760,6 +924,96 @@ async function runLive() {
     return `${front.imagePath} (pid ${front.pid}); captureVoiceContext → {}`;
   });
 
+  let ownLevel: number | null = null;
+  await step("integrity levels read from real tokens", () => {
+    const win = needFocus();
+    win.focus(hwnd);
+    const user32 = loadWinUser32();
+    check(user32, "user32 did not load");
+    ownLevel = user32.ownIntegrity();
+    check(ownLevel !== null, "ownIntegrity() could not read our token");
+    check(
+      ownLevel >= 0x1000 && ownLevel <= 0x4000,
+      `implausible own level 0x${ownLevel.toString(16)}`
+    );
+    const front = user32.foregroundIntegrity();
+    check(
+      front === ownLevel,
+      `our own window reads ${integrityName(front)}, we are ${integrityName(ownLevel)}`
+    );
+    check(!foregroundIsAboveUs(user32), "our own window counts as above us");
+    return `we run at ${integrityName(ownLevel)}; our window in front reads the same; not above us`;
+  });
+
+  // A copy of node.exe labelled low integrity starts at low integrity, so our
+  // window (medium or high) is "elevated" relative to it, like an admin app is
+  // to a normal Collabute. It runs the app's own postControlV.
+  let lowNode: string | null = null;
+  const lowChild = async (mode: string) => {
+    if (!lowNode) {
+      const dir = mkdtempSync(path.join(tmpdir(), "collabute-smoke-low-"));
+      lowNode = path.join(dir, "node-low.exe");
+      copyFileSync(process.execPath, lowNode);
+      execFileSync("icacls.exe", [lowNode, "/setintegritylevel", "low"], {
+        stdio: "ignore",
+      });
+    }
+    return runChild(lowNode, [process.argv[1]!, mode]);
+  };
+
+  await step("elevated front app: Ctrl+V is not sent", async () => {
+    const win = needFocus();
+    win.setWindowText(hwnd, "");
+    setClipboard(pasteText);
+    check(win.focus(hwnd), "lost focus before the check");
+    const child = await lowChild("--child-paste-check");
+    check(
+      child.result,
+      `the low-integrity child gave no result (exit ${child.code}): ${child.output.slice(-400)}`
+    );
+    const { own, front, above, pasted } = child.result as {
+      own: number | null;
+      front: number | "unknown" | null;
+      above: boolean;
+      pasted: boolean;
+    };
+    check(
+      own !== null && ownLevel !== null && own < ownLevel,
+      `the child runs at ${integrityName(own)}, not below us (${integrityName(ownLevel)})`
+    );
+    check(
+      above,
+      `the child sees ${integrityName(front)} in front and doesn't count it as above ${integrityName(own)}`
+    );
+    check(!pasted, "postControlV() returned true into a higher window");
+    await sleep(300);
+    const text = win.windowText(hwnd);
+    check(text === "", `text arrived anyway: ${JSON.stringify(text)}`);
+    return `child at ${integrityName(own)} sees ${integrityName(front)} in front → above us; postControlV() returned false and sent nothing`;
+  });
+
+  await step("UIPI drops a raw Ctrl+V and still reports success", async () => {
+    // The reason for the check above: without it, SendInput says 4 of 4 and
+    // the text never arrives, so the app would report "pasted".
+    const win = needFocus();
+    win.setWindowText(hwnd, "");
+    setClipboard(pasteText);
+    check(win.focus(hwnd), "lost focus before the raw send");
+    const child = await lowChild("--child-raw-control-v");
+    check(
+      child.result,
+      `the low-integrity child gave no result (exit ${child.code}): ${child.output.slice(-400)}`
+    );
+    const { sent } = child.result as { sent: number };
+    await sleep(500);
+    const text = win.windowText(hwnd);
+    check(
+      !text.includes(pasteText),
+      `UIPI didn't block it: SendInput returned ${sent} and the text arrived`
+    );
+    return `SendInput returned ${sent} of 4, and nothing arrived (window text ${JSON.stringify(text)})`;
+  });
+
   if (pump) clearInterval(pump);
   if (hwnd && native) (native as SmokeNative).destroyWindow(hwnd);
 
@@ -802,8 +1056,37 @@ if (process.platform !== "win32") {
   process.exit(1);
 }
 
+// Child modes, run by the elevated-front-app steps from a low-integrity copy
+// of node.exe. Each prints one JSON line.
+async function runChildMode(mode: string) {
+  const user32 = loadWinUser32();
+  if (!user32) {
+    console.log(JSON.stringify({ error: "user32 did not load" }));
+    process.exit(1);
+  }
+  if (mode === "--child-paste-check") {
+    const own = user32.ownIntegrity();
+    const front = user32.foregroundIntegrity();
+    const above = foregroundIsAboveUs(user32);
+    const pasted = await postControlV({ native: user32 });
+    console.log(JSON.stringify({ own, front, above, pasted }));
+  } else {
+    const strokes = [
+      key(VK.CONTROL, false),
+      key(VK.V, false),
+      key(VK.V, true),
+      key(VK.CONTROL, true),
+    ];
+    console.log(JSON.stringify({ sent: sendKeys(strokes) }));
+  }
+  process.exit(0);
+}
+
+const childMode = process.argv.find((arg) => arg.startsWith("--child-"));
 const packagedIndex = process.argv.indexOf("--packaged");
-if (packagedIndex !== -1) {
+if (childMode) {
+  void runChildMode(childMode);
+} else if (packagedIndex !== -1) {
   const appDir = process.argv[packagedIndex + 1];
   if (!appDir) {
     console.error("Usage: smoke.cjs --packaged <win-unpacked dir>");

@@ -17,7 +17,11 @@ import {
   WM_SYSKEYDOWN,
   WM_SYSKEYUP,
 } from "./win-input";
-import { startWinKeyTap, type WinKeyTapTesting } from "./win-key-tap";
+import {
+  startWinKeyTap,
+  type WinHookTimings,
+  type WinKeyTapTesting,
+} from "./win-key-tap";
 import type { DictationModifier } from "../../../shared/dictation-shortcut";
 
 /**
@@ -116,6 +120,9 @@ const impl = {
   GetModuleHandleW() {
     return 0x400000n;
   },
+  GetTickCount() {
+    return 1005;
+  },
 };
 
 module.exports = {
@@ -144,7 +151,7 @@ module.exports = {
   decode(pointer) {
     const event = pointers.get(pointer);
     if (event.decodeThrows) throw new Error("bad pointer");
-    return { vkCode: event.vkCode, scanCode: event.scanCode ?? 0, flags: event.flags ?? 0, time: 0, dwExtraInfo: 0 };
+    return { vkCode: event.vkCode, scanCode: event.scanCode ?? 0, flags: event.flags ?? 0, time: 1000, dwExtraInfo: 0 };
   },
 };
 `;
@@ -198,6 +205,15 @@ async function runTap(
     }
   );
 
+  // A cold Worker can take a few hundred ms to start (seen on Windows CI), so
+  // wait until the hook is in or has failed before timing the delivery.
+  const deadline = Date.now() + 5000;
+  while (
+    Date.now() < deadline &&
+    !events.some((event) => event === "ready" || event.startsWith("failed:"))
+  ) {
+    await Bun.sleep(5);
+  }
   // Every scripted event is delivered within a few pump turns.
   await Bun.sleep(options.settleMs ?? 150);
   stop();
@@ -305,6 +321,40 @@ describe("startWinKeyTap", () => {
       { modifier: "command", testing: { includeInjected: true } }
     );
     expect(events).toEqual(["ready", "command:true", "command:false"]);
+  });
+
+  it("times each hook call for the smoke test, without changing its result", async () => {
+    let timings: WinHookTimings | null = null;
+    const scripted: ScriptedEvent[] = [
+      ...realTap,
+      { message: WM_KEYDOWN, vkCode: VK.LCONTROL, nCode: -1 },
+      { message: WM_KEYDOWN, vkCode: VK_A },
+    ];
+    const { events, log } = await runTap(
+      { events: scripted },
+      {
+        testing: {
+          onHookTimings: (value) => {
+            timings = value;
+          },
+        },
+      }
+    );
+    expect(events).toEqual(["ready", "command:true", "command:false"]);
+    expect(log.returns).toEqual(scripted.map(() => NEXT_HOOK_RESULT));
+    const recorded = timings as WinHookTimings | null;
+    expect(recorded).not.toBeNull();
+    // The nCode < 0 call is passed on but not timed.
+    expect(recorded!.callbackMs).toHaveLength(3);
+    expect(recorded!.callbackMs.every((ms) => ms >= 0 && ms < 1000)).toBe(true);
+    expect(recorded!.deliveryMs).toEqual([5, 5, 5]);
+    expect(recorded!.startedAtMs).toHaveLength(3);
+    expect(recorded!.dropped).toBe(0);
+  });
+
+  it("doesn't time or load GetTickCount in the app", async () => {
+    const { log } = await runTap({ events: realTap });
+    expect(log.loaded).toEqual(["user32.dll", "kernel32.dll"]);
   });
 
   it("unhooks, ends the pump and unregisters the callback on stop", async () => {

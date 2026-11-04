@@ -27,13 +27,37 @@ export interface WinKeyTapTesting {
   onExit?: (code: number) => void;
   /** Load this Koffi module instead of the real one (unit tests). */
   koffiPath?: string;
+  /**
+   * Time every hook call and report them once the hook is gone (smoke test).
+   * Windows silently removes a low-level hook that is too slow to return.
+   */
+  onHookTimings?: (timings: WinHookTimings) => void;
+}
+
+/** Per hook call, in call order. Only calls with nCode >= 0 are counted. */
+export interface WinHookTimings {
+  /** From entering our callback to returning CallNextHookEx's result. */
+  callbackMs: number[];
+  /**
+   * When each call started, as performance.timeOrigin + performance.now(),
+   * so it compares with the same sum taken on another thread.
+   */
+  startedAtMs: number[];
+  /**
+   * GetTickCount() at entry minus the event's own timestamp: how long the
+   * key waited before our callback ran (1 ms resolution at best).
+   */
+  deliveryMs: number[];
+  /** Calls past the buffer that weren't recorded. */
+  dropped: number;
 }
 
 interface TapWorkerMessage {
-  type: "ready" | "other" | "error" | "command" | "injected";
+  type: "ready" | "other" | "error" | "command" | "injected" | "timings";
   down?: boolean;
   vkCode?: number;
   code?: "permission" | "unavailable";
+  timings?: WinHookTimings;
 }
 
 /**
@@ -69,6 +93,7 @@ export function startWinKeyTap(
       koffiPath,
       controlSab: control.buffer,
       stateConfig,
+      measure: typeof testing?.onHookTimings === "function",
     },
   });
 
@@ -84,6 +109,11 @@ export function startWinKeyTap(
   };
 
   worker.on("message", (message: TapWorkerMessage) => {
+    // Sent as the worker exits, so it arrives after stop().
+    if (message.type === "timings" && message.timings) {
+      testing?.onHookTimings?.(message.timings);
+      return;
+    }
     if (stopped) return;
     if (message.type === "ready") {
       handlers.onReady?.();
@@ -214,12 +244,37 @@ try {
 const state = createWinKeyState(workerData.stateConfig);
 let hook = null;
 
+// Smoke test only: time each call into fixed buffers, so measuring adds no
+// allocation to the callback it measures.
+const MAX_TIMINGS = 50000;
+const measure = workerData.measure === true;
+let GetTickCount = null;
+let timings = null;
+if (measure) {
+  try {
+    GetTickCount = koffi.load("kernel32.dll").func("uint32 __stdcall GetTickCount()");
+  } catch {
+    GetTickCount = null;
+  }
+  timings = {
+    callback: new Float64Array(MAX_TIMINGS),
+    started: new Float64Array(MAX_TIMINGS),
+    delivery: new Float64Array(MAX_TIMINGS),
+    count: 0,
+    dropped: 0,
+  };
+}
+
 // Windows drops a hook that is slow to return, so do as little as possible:
 // read the struct, update the state, post at most one message, pass it on.
 const callback = koffi.register((nCode, wParam, lParam) => {
+  const startedAt = measure ? performance.now() : 0;
+  const tickAtStart = measure && GetTickCount ? GetTickCount() : 0;
+  let eventTime = -1;
   if (nCode >= 0) {
     try {
       const info = koffi.decode(lParam, KBDLLHOOKSTRUCT);
+      if (measure) eventTime = info.time;
       const signal = state.push({
         message: Number(wParam),
         vkCode: info.vkCode,
@@ -231,7 +286,19 @@ const callback = koffi.register((nCode, wParam, lParam) => {
       // Keep the hook alive. One bad event should not stop global listening.
     }
   }
-  return CallNextHookEx(hook, nCode, wParam, lParam);
+  const result = CallNextHookEx(hook, nCode, wParam, lParam);
+  if (measure && nCode >= 0) {
+    if (timings.count < MAX_TIMINGS) {
+      const index = timings.count++;
+      timings.started[index] = performance.timeOrigin + startedAt;
+      timings.callback[index] = performance.now() - startedAt;
+      timings.delivery[index] =
+        eventTime >= 0 && GetTickCount ? (tickAtStart - eventTime) >>> 0 : -1;
+    } else {
+      timings.dropped += 1;
+    }
+  }
+  return result;
 }, koffi.pointer(LowLevelKeyboardProc));
 
 try {
@@ -268,5 +335,18 @@ try {
   // The process is already shutting the listener down.
 }
 koffi.unregister(callback);
+
+if (measure) {
+  const count = timings.count;
+  post({
+    type: "timings",
+    timings: {
+      callbackMs: Array.from(timings.callback.subarray(0, count)),
+      startedAtMs: Array.from(timings.started.subarray(0, count)),
+      deliveryMs: Array.from(timings.delivery.subarray(0, count)),
+      dropped: timings.dropped,
+    },
+  });
+}
 }
 `;

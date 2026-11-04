@@ -6,6 +6,10 @@ const isTrustedAccessibilityClient = mock(() => true);
 const notifications: string[] = [];
 const postCommandV = mock(() => true);
 let user32: WinUser32 | null = null;
+const integrity: {
+  foreground: number | "unknown" | null;
+  own: number | null;
+} = { foreground: 0x2000, own: 0x2000 };
 
 // Bun shares module mocks across test files in one run, so this lists the
 // exports the other electron mocks provide too.
@@ -46,6 +50,8 @@ function fakeUser32(sendInput: WinUser32["sendInput"]): WinUser32 {
     isKeyDown: () => false,
     scanCodeFor: () => 0,
     foregroundProcess: () => null,
+    foregroundIntegrity: () => integrity.foreground,
+    ownIntegrity: () => integrity.own,
   };
 }
 
@@ -56,6 +62,8 @@ beforeEach(() => {
   isTrustedAccessibilityClient.mockImplementation(() => true);
   postCommandV.mockClear();
   user32 = null;
+  integrity.foreground = 0x2000;
+  integrity.own = 0x2000;
 });
 
 afterEach(() => {
@@ -85,6 +93,42 @@ describe("pasteDictationText on Windows", () => {
     expect(await pasteDictationText("hello there")).toBe("copied");
     expect(clipboardText).toBe("hello there");
     expect(notifications).toEqual(["Dictation copied"]);
+  });
+
+  it("copies instead of pasting into an elevated app, and keeps the text", async () => {
+    // UIPI would drop the keystroke while SendInput still reports success.
+    const sendInput = mock((_inputs: Buffer, count: number) => count);
+    user32 = fakeUser32(sendInput);
+    integrity.foreground = 0x3000;
+
+    expect(await pasteDictationText("hello there")).toBe("copied");
+    expect(sendInput).not.toHaveBeenCalled();
+    expect(notifications).toEqual(["Dictation copied"]);
+
+    // No restore: the dictated text stays on the clipboard to paste by hand.
+    await Bun.sleep(250);
+    expect(clipboardText).toBe("hello there");
+  });
+
+  it("copies when the front app's token can't be read", async () => {
+    const sendInput = mock((_inputs: Buffer, count: number) => count);
+    user32 = fakeUser32(sendInput);
+    integrity.foreground = "unknown";
+
+    expect(await pasteDictationText("hello there")).toBe("copied");
+    expect(sendInput).not.toHaveBeenCalled();
+    await Bun.sleep(250);
+    expect(clipboardText).toBe("hello there");
+  });
+
+  it("pastes into an elevated app when Collabute is elevated too", async () => {
+    const sendInput = mock((_inputs: Buffer, count: number) => count);
+    user32 = fakeUser32(sendInput);
+    integrity.foreground = 0x3000;
+    integrity.own = 0x3000;
+
+    expect(await pasteDictationText("hello there")).toBe("pasted");
+    expect(sendInput).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to copied without user32", async () => {
