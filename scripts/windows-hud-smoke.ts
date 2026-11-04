@@ -184,6 +184,9 @@ interface Win {
   buttonDown(): void;
   buttonUp(): void;
   pidOf(hwnd: bigint): number;
+  /** HUD-DIAG: the root window under a screen point, and a window's ex style. */
+  rootAt(x: number, y: number): bigint;
+  exStyle(hwnd: bigint): number;
 }
 
 function loadWin(): Win {
@@ -214,6 +217,16 @@ function loadWin(): Win {
   );
   const GetWindowThreadProcessId = user32.func(
     "uint32 __stdcall GetWindowThreadProcessId(intptr hWnd, _Out_ uint32 *lpdwProcessId)"
+  );
+  // HUD-DIAG
+  const WindowFromPoint = user32.func(
+    "intptr __stdcall WindowFromPoint(int64 point)"
+  );
+  const GetAncestor = user32.func(
+    "intptr __stdcall GetAncestor(intptr hwnd, uint32 flags)"
+  );
+  const GetWindowLongPtrW = user32.func(
+    "intptr __stdcall GetWindowLongPtrW(intptr hwnd, int index)"
   );
   const VK_F24 = 0x87;
   const KEYUP = 0x2;
@@ -256,6 +269,16 @@ function loadWin(): Win {
       const pid = [0];
       GetWindowThreadProcessId(hwnd, pid);
       return Number(pid[0]);
+    },
+    // HUD-DIAG
+    rootAt(x, y) {
+      const point =
+        (BigInt.asUintN(32, BigInt(y)) << 32n) | BigInt.asUintN(32, BigInt(x));
+      const child = BigInt(WindowFromPoint(point) as number | bigint);
+      return BigInt(GetAncestor(child, 2) as number | bigint);
+    },
+    exStyle(hwnd) {
+      return Number(BigInt(GetWindowLongPtrW(hwnd, -20) as number | bigint) & 0xffffffffn);
     },
   };
 }
@@ -1145,9 +1168,26 @@ async function runInteractionSteps(
         `the HUD didn't see the pointer over ${id} (hovered: ${String(hud.hoveredAction())})`
       );
       const before = h.actions.length;
+      // HUD-DIAG
+      const hudHandle = hudBrowserWindow()?.getNativeWindowHandle();
+      const hudHwnd = hudHandle
+        ? hudHandle.length >= 8
+          ? hudHandle.readBigUInt64LE(0)
+          : BigInt(hudHandle.readUInt32LE(0))
+        : 0n;
+      const diag = (what: string) => {
+        const under = win.rootAt(point.x, point.y);
+        console.log(
+          `[hud-diag] ${Date.now()} harness ${what} ${id} at ${point.x},${point.y}: root under cursor ${under} (hud ${hudHwnd}, target ${front.hwnd}), hud exstyle 0x${win.exStyle(hudHwnd).toString(16)}, hovered ${String(hud.hoveredAction())}`
+        );
+      };
+      diag("before down");
       win.buttonDown();
+      diag("after down");
       await sleep(120);
+      diag("before up");
       win.buttonUp();
+      diag("after up");
       const arrived = await waitFor(() => h.actions.length > before, 2_000);
       check(arrived, `no action came through for ${id}`);
       check(

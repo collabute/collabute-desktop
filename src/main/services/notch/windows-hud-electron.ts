@@ -139,6 +139,28 @@ function createHudWindow(
   ipcMain.on(HUD_CHANNELS.hover, onHover);
   ipcMain.on(HUD_CHANNELS.action, onAction);
 
+  // HUD-DIAG: the raw mouse messages the HUD's top-level window gets.
+  if (process.platform === "win32") {
+    const names: Record<number, string> = {
+      0x21: "WM_MOUSEACTIVATE",
+      0x201: "WM_LBUTTONDOWN",
+      0x202: "WM_LBUTTONUP",
+      0x2a3: "WM_MOUSELEAVE",
+      0x215: "WM_CAPTURECHANGED",
+      0x246: "WM_POINTERDOWN",
+      0x247: "WM_POINTERUP",
+      0xa1: "WM_NCLBUTTONDOWN",
+      0x6: "WM_ACTIVATE",
+    };
+    for (const [message, name] of Object.entries(names)) {
+      window.hookWindowMessage(Number(message), (wParam: Buffer, lParam: Buffer) => {
+        const read = (b: Buffer) =>
+          b.length >= 8 ? b.readBigUInt64LE(0).toString(16) : b.readUInt32LE(0).toString(16);
+        console.log(`[hud-diag] ${Date.now()} hwnd ${name} wParam 0x${read(wParam)} lParam 0x${read(lParam)}`);
+      });
+    }
+  }
+
   let crashed = false;
   contents.on("render-process-gone", (_event, details) => {
     console.warn("[WindowsHud] renderer gone", details.reason);

@@ -277,12 +277,14 @@ export class WindowsHud {
   private onWindowHover(window: HudWindow, raw: unknown): void {
     if (window !== this.window) return;
     const id = raw === null ? null : parseHudActionId(raw);
+    console.log(`[hud-diag] ${Date.now()} main hover IPC ${String(raw)} -> ${String(id && this.allowed.has(id) ? id : null)}`); // HUD-DIAG
     this.setHovered(id && this.allowed.has(id) ? id : null);
   }
 
   private onWindowAction(window: HudWindow, raw: unknown): void {
     if (window !== this.window) return;
     const id = parseHudActionId(raw);
+    console.log(`[hud-diag] ${Date.now()} main action IPC ${String(raw)}`); // HUD-DIAG
     if (!id || !this.allowed.has(id)) {
       this.log("ignored an action the HUD doesn't offer", raw);
       return;
@@ -323,6 +325,7 @@ export class WindowsHud {
     this.hovered = id;
     const window = this.liveWindow();
     if (!window) return;
+    console.log(`[hud-diag] ${Date.now()} main setIgnoreMouseEvents(${id === null}) for hover ${String(id)}`); // HUD-DIAG
     if (id === null) window.setIgnoreMouseEvents(true, { forward: true });
     else window.setIgnoreMouseEvents(false);
   }
