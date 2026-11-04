@@ -194,11 +194,7 @@ module.exports = {
           signtoolOptions: {
             publisherName: azureArtifactSigning.publisherName,
             signingHashAlgorithms: ["sha256"],
-            sign: path.join(
-              __dirname,
-              "scripts",
-              "windows-azure-trusted-sign.cjs"
-            ),
+            sign: path.join(__dirname, "scripts", "windows-azure-trusted-sign.cjs"),
           },
         }
       : {}),

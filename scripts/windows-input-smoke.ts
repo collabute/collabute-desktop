@@ -12,7 +12,8 @@
  *
  * Each step prints PASS, FAIL or SKIPPED with the reason. A step that needs
  * an interactive desktop reports SKIPPED when the runner has none; it never
- * passes without having checked. Exits 1 if any step failed.
+ * passes without having checked. Exits 1 if any step failed, and with
+ * --require-interactive (as CI runs it) also if any step was skipped.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
@@ -91,6 +92,13 @@ async function waitFor(
   return predicate();
 }
 
+/**
+ * CI passes --require-interactive: there a step that skips because the runner
+ * has no desktop is a failure, so the job can't go green without evidence.
+ * Local runs without the flag still report SKIPPED and exit 0.
+ */
+const requireInteractive = process.argv.includes("--require-interactive");
+
 function finish(): never {
   const lines = [
     "| Step | Result | Detail |",
@@ -106,6 +114,13 @@ function finish(): never {
       process.env.GITHUB_STEP_SUMMARY,
       `### Windows input smoke (${process.arch})\n\n${lines.join("\n")}\n\n`
     );
+  }
+  const skipped = results.filter((result) => result.status === "SKIPPED");
+  if (requireInteractive && skipped.length > 0) {
+    console.error(
+      `\n--require-interactive: ${skipped.length} step(s) were SKIPPED, which fails this run: ${skipped.map((result) => result.name).join("; ")}`
+    );
+    process.exit(1);
   }
   process.exit(results.some((result) => result.status === "FAIL") ? 1 : 0);
 }
