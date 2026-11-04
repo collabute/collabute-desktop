@@ -10,6 +10,10 @@
  *   node out/windows-input-smoke/smoke.cjs
  *   node out/windows-input-smoke/smoke.cjs --packaged out/release/win-unpacked
  *
+ * For --packaged, package the app with scripts/windows-koffi-probe.ts bundled
+ * as its main entry first (see that file and windows-input-smoke.yml); the
+ * app.asar steps start the packaged exe, which then runs only that probe.
+ *
  * Each step prints PASS, FAIL or SKIPPED with the reason. A step that needs
  * an interactive desktop reports SKIPPED when the runner has none; it never
  * passes without having checked. Exits 1 if any step failed, and with
@@ -18,17 +22,23 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
+  closeSync,
   copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { createDictationTapDetector } from "../src/main/services/dictation/command-double-tap";
 import {
   koffiNativeDir,
@@ -144,11 +154,34 @@ function finish(): never {
 
 async function checkPackagedApp(appDir: string) {
   const resources = path.resolve(appDir, "resources");
-  // win32_<arch> in CI. Using the host platform lets the checks below run
-  // against a hand-made resources folder on another OS too.
+  // win32_<arch>: this script only runs on Windows (see the platform check
+  // near the end), and the package is built for the runner's arch.
   const nativeDir = koffiNativeDir(process.platform, process.arch);
+  const tempRoot = process.env.RUNNER_TEMP ?? tmpdir();
 
-  await step("packaged Koffi files", () => {
+  await step("packaged app.asar layout for Koffi", () =>
+    describeAsarLayout(resources, nativeDir)
+  );
+
+  // What the shipped app really does first: loadKoffi resolves koffi from
+  // inside app.asar, whose loader takes the binary from app.asar.unpacked.
+  await step("packaged app loads Koffi through app.asar, as it does at launch", () =>
+    withAppCopy(appDir, tempRoot, (copy, work) => verifyAppKoffi(copy, work))
+  );
+
+  // The check above must be able to fail: without the unpacked binary, Koffi
+  // falls back to resources/koffi, and the check must notice.
+  await step("app.asar Koffi check rejects a missing unpacked binary", () =>
+    withAppCopy(appDir, tempRoot, (copy, work) => {
+      rmSync(unpackedKoffiBinary(path.join(copy, "resources"), nativeDir));
+      return expectRejected(() => verifyAppKoffi(copy, work));
+    })
+  );
+
+  // The rest checks the fallback: resources/koffi, which Koffi uses when the
+  // app.asar copy can't load. A plain Node process stands in for the app,
+  // so these steps prove that fallback and nothing about app.asar.
+  await step("packaged Koffi fallback files (resources/koffi)", () => {
     const binary = path.join(resources, "koffi", nativeDir, "koffi.node");
     const entry = path.join(resources, "koffi", "index.cjs");
     check(existsSync(entry), `missing ${entry}`);
@@ -159,9 +192,7 @@ async function checkPackagedApp(appDir: string) {
   // Copied out of the repo first: win-unpacked sits inside it, and Koffi
   // tries require("@koromix/koffi-win32-<arch>") before resourcesPath, which
   // would find the repo's own node_modules and prove nothing.
-  const tempRoot = process.env.RUNNER_TEMP ?? tmpdir();
-
-  await step("packaged Koffi loads its own binary", () =>
+  await step("packaged Koffi fallback (resources/koffi) loads its own binary", () =>
     withResourcesCopy(resources, tempRoot, (copy, work) =>
       verifyPackagedKoffi(copy, work)
     )
@@ -169,7 +200,7 @@ async function checkPackagedApp(appDir: string) {
 
   // The check above must be able to fail. Each case breaks the copy and
   // expects verifyPackagedKoffi to reject it.
-  await step("packaged Koffi check rejects a missing binary", () => {
+  await step("packaged Koffi fallback check rejects a missing binary", () => {
     // Inside the repo, so Koffi can fall back to the repo's node_modules: the
     // exact case the check exists to catch.
     const inRepo = path.join(process.cwd(), "out");
@@ -180,7 +211,7 @@ async function checkPackagedApp(appDir: string) {
     });
   });
 
-  await step("packaged Koffi check rejects a corrupt binary", () =>
+  await step("packaged Koffi fallback check rejects a corrupt binary", () =>
     withResourcesCopy(resources, tempRoot, (copy, work) => {
       writeFileSync(
         path.join(copy, "koffi", nativeDir, "koffi.node"),
@@ -305,6 +336,279 @@ function verifyPackagedKoffi(
     );
   }
   return `koffi ${report.version} loaded ${path.relative(root, natives[0]!)} from a copy at ${root}, and nothing outside it`;
+}
+
+/** Must match KOFFI_PROBE_MARKER in scripts/windows-koffi-probe.ts. */
+const KOFFI_PROBE_MARKER = "collabute-koffi-probe-v1";
+
+interface AsarEntry {
+  files?: Record<string, AsarEntry>;
+  size?: number;
+  offset?: string;
+  unpacked?: boolean;
+  link?: string;
+}
+
+/**
+ * Reads an asar archive's header: an 8-byte pickle holding the header size,
+ * then a pickle holding one JSON string. File data starts after the header.
+ */
+function readAsarHeader(archive: string): {
+  root: AsarEntry;
+  dataStart: number;
+} {
+  const fd = openSync(archive, "r");
+  try {
+    const sizes = Buffer.alloc(8);
+    readSync(fd, sizes, 0, 8, 0);
+    const headerSize = sizes.readUInt32LE(4);
+    const header = Buffer.alloc(headerSize);
+    readSync(fd, header, 0, headerSize, 8);
+    const jsonLength = header.readUInt32LE(4);
+    const root = JSON.parse(
+      header.toString("utf8", 8, 8 + jsonLength)
+    ) as AsarEntry;
+    return { root, dataStart: 8 + headerSize };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Every file in the archive as a /-separated path. */
+function listAsar(root: AsarEntry, prefix = ""): { file: string; entry: AsarEntry }[] {
+  return Object.entries(root.files ?? {}).flatMap(([name, entry]) => {
+    const file = prefix ? `${prefix}/${name}` : name;
+    return entry.files ? listAsar(entry, file) : [{ file, entry }];
+  });
+}
+
+function findAsarEntry(root: AsarEntry, file: string): AsarEntry | null {
+  let entry: AsarEntry | undefined = root;
+  for (const part of file.split("/").filter(Boolean)) {
+    entry = entry?.files?.[part];
+    if (!entry) return null;
+  }
+  return entry ?? null;
+}
+
+/** A file's bytes, from the archive or from app.asar.unpacked. */
+function readAsarFile(archive: string, file: string): Buffer {
+  const { root, dataStart } = readAsarHeader(archive);
+  const entry = findAsarEntry(root, file);
+  if (!entry || entry.files || entry.size === undefined) {
+    throw new Error(`${file} isn't a file in ${archive}`);
+  }
+  if (entry.unpacked) {
+    return readFileSync(path.join(`${archive}.unpacked`, ...file.split("/")));
+  }
+  const data = Buffer.alloc(entry.size);
+  const fd = openSync(archive, "r");
+  try {
+    readSync(fd, data, 0, entry.size, dataStart + Number(entry.offset));
+  } finally {
+    closeSync(fd);
+  }
+  return data;
+}
+
+/** app.asar.unpacked/node_modules/@koromix/koffi-<platform>-<arch>/<dir>/koffi.node */
+function unpackedKoffiBinary(resources: string, nativeDir: string): string {
+  return path.join(
+    resources,
+    "app.asar.unpacked",
+    "node_modules",
+    "@koromix",
+    `koffi-${process.platform}-${process.arch}`,
+    nativeDir,
+    "koffi.node"
+  );
+}
+
+/** Lists what the package holds for Koffi, inside app.asar and beside it. */
+function describeAsarLayout(resources: string, nativeDir: string): string {
+  const archive = path.join(resources, "app.asar");
+  check(existsSync(archive), `missing ${archive}`);
+  const slash = (file: string) => file.split(path.sep).join("/");
+  const { root } = readAsarHeader(archive);
+  const listed = listAsar(root);
+  const packed = listed
+    .filter(({ file }) => /koffi/i.test(file))
+    .map(({ file, entry }) => (entry.unpacked ? `${file} (unpacked)` : file));
+  const unpackedRoot = path.join(resources, "app.asar.unpacked");
+  const unpacked = existsSync(unpackedRoot)
+    ? (readdirSync(unpackedRoot, { recursive: true }) as string[])
+        .map(slash)
+        .filter((file) => /koffi/i.test(file))
+    : [];
+  console.log(
+    `app.asar entries about koffi (${packed.length}):\n  ${packed.join("\n  ")}`
+  );
+  console.log(
+    `app.asar.unpacked entries about koffi (${unpacked.length}):\n  ${unpacked.join("\n  ")}`
+  );
+
+  const pkg = `node_modules/@koromix/koffi-${process.platform}-${process.arch}`;
+  const binary = `${pkg}/${nativeDir}/koffi.node`;
+  const has = (file: string) => findAsarEntry(root, file) !== null;
+  check(
+    has("node_modules/koffi/package.json"),
+    "app.asar has no node_modules/koffi"
+  );
+  check(has(`${pkg}/package.json`), `app.asar has no ${pkg}`);
+  const entry = findAsarEntry(root, binary);
+  check(entry !== null, `app.asar lists no ${binary}`);
+  check(
+    entry.unpacked === true,
+    `app.asar packs ${binary} instead of unpacking it`
+  );
+  check(
+    existsSync(unpackedKoffiBinary(resources, nativeDir)),
+    `app.asar marks ${binary} unpacked, but app.asar.unpacked has no such file`
+  );
+  const nodeFiles = unpacked.filter((file) => file.endsWith(".node"));
+  return `app.asar holds node_modules/koffi and ${pkg}; ${binary} is marked unpacked; app.asar.unpacked holds ${nodeFiles.length} koffi .node file(s): ${nodeFiles.join(", ")}`;
+}
+
+/**
+ * Starting the packaged exe runs whatever app.asar's main entry is. Only do
+ * it when that entry is the Koffi probe, never the real app.
+ */
+function requireProbeEntry(resources: string): void {
+  const archive = path.join(resources, "app.asar");
+  check(existsSync(archive), `missing ${archive}`);
+  const pkg = JSON.parse(
+    readAsarFile(archive, "package.json").toString("utf8")
+  ) as { main?: string };
+  const main = (pkg.main ?? "index.js").replace(/^\.\//, "");
+  const source = readAsarFile(archive, main).toString("utf8");
+  if (!source.includes(KOFFI_PROBE_MARKER)) {
+    skip(
+      `app.asar's main entry ${main} isn't scripts/windows-koffi-probe.ts, so the exe would start the real app; bundle the probe there before packaging`
+    );
+  }
+}
+
+/** Copies the whole app folder out of the repo, runs, cleans up. */
+function withAppCopy(
+  appDir: string,
+  parent: string,
+  run: (copy: string, work: string) => string
+): string {
+  requireProbeEntry(path.resolve(appDir, "resources"));
+  const work = mkdtempSync(path.join(parent, "koffi-app-"));
+  try {
+    const copy = path.join(work, "app");
+    cpSync(appDir, copy, { recursive: true });
+    return run(copy, work);
+  } finally {
+    try {
+      rmSync(work, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 200,
+      });
+    } catch (error) {
+      console.warn(`could not remove ${work}: ${String(error)}`);
+    }
+  }
+}
+
+interface KoffiProbeReport {
+  marker: string;
+  ok: boolean;
+  error?: string;
+  electron?: string;
+  execPath: string;
+  resourcesPath?: string;
+  entry: string;
+  resolved: string | null;
+  version?: string;
+  cached: string[];
+  nativeModules: string[];
+  pid?: number;
+  ownPid: number;
+}
+
+/**
+ * Starts the packaged exe from a copy outside the repo, as real Electron with
+ * the probe as its main entry, and checks what the probe reports: loadKoffi
+ * resolved koffi inside app.asar, and the one koffi.node Windows mapped into
+ * the process is app.asar.unpacked's.
+ */
+function verifyAppKoffi(copy: string, work: string): string {
+  const exes = readdirSync(copy).filter(
+    (file) =>
+      file.toLowerCase().endsWith(".exe") &&
+      !/^(elevate|uninstall)/i.test(file)
+  );
+  check(exes.length === 1, `expected one app exe in ${copy}, found ${JSON.stringify(exes)}`);
+  const exe = path.join(copy, exes[0]!);
+  const resources = path.join(copy, "resources");
+  const nativeDir = koffiNativeDir(process.platform, process.arch);
+  const outFile = path.join(work, "koffi-probe.json");
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    COLLABUTE_KOFFI_PROBE_OUT: outFile,
+  };
+  // Real Electron, as the app starts: not Node mode, no injected modules.
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.NODE_OPTIONS;
+  delete env.NODE_PATH;
+  const child = spawnSync(exe, [], {
+    cwd: work,
+    env,
+    encoding: "utf8",
+    timeout: 60_000,
+    windowsHide: true,
+  });
+  if (!existsSync(outFile)) {
+    throw new Error(
+      `${exes[0]} wrote no report (exit ${child.status}, signal ${child.signal}${child.error ? `, ${child.error.message}` : ""}): ${`${child.stdout ?? ""}${child.stderr ?? ""}`.trim().slice(-400)}`
+    );
+  }
+  const report = JSON.parse(readFileSync(outFile, "utf8")) as KoffiProbeReport;
+  console.log(`Koffi probe report: ${JSON.stringify(report)}`);
+
+  const norm = (file: string) =>
+    path.resolve(file.replace(/^\\\\\?\\/, "")).toLowerCase();
+  const inside = (file: string, dir: string) =>
+    norm(file).startsWith(norm(dir) + path.sep);
+  const rel = (file: string) => path.relative(copy, file);
+  check(report.marker === KOFFI_PROBE_MARKER, "the report isn't the probe's");
+  if (!report.ok) {
+    throw new Error(
+      `Koffi failed to load in the packaged app: ${report.error}; resolved ${report.resolved}`
+    );
+  }
+  check(
+    typeof report.electron === "string",
+    "the probe ran without Electron, not as the app runs"
+  );
+  check(
+    report.resourcesPath !== undefined &&
+      norm(report.resourcesPath) === norm(resources),
+    `process.resourcesPath was ${report.resourcesPath}, expected ${resources}`
+  );
+  check(
+    report.resolved !== null &&
+      inside(report.resolved, path.join(resources, "app.asar", "node_modules", "koffi")),
+    `loadKoffi resolved ${report.resolved}, not koffi inside app.asar`
+  );
+  const koffiNatives = report.nativeModules.filter(
+    (file) => path.basename(file).toLowerCase() === "koffi.node"
+  );
+  const expected = unpackedKoffiBinary(resources, nativeDir);
+  check(
+    koffiNatives.length === 1 && norm(koffiNatives[0]!) === norm(expected),
+    `Windows mapped ${JSON.stringify(koffiNatives)}, expected only ${expected}`
+  );
+  check(
+    report.pid === report.ownPid,
+    `GetCurrentProcessId gave ${report.pid}, expected ${report.ownPid}`
+  );
+  const cachedNative = report.cached.filter((file) => file.endsWith(".node"));
+  return `Electron ${report.electron}, koffi ${report.version}: loadKoffi resolved ${rel(report.resolved!)}; Windows mapped ${rel(koffiNatives[0]!)}; Node cached it as ${cachedNative.map(rel).join(", ") || "nothing"}`;
 }
 
 function expectRejected(run: () => string): string {
@@ -557,6 +861,100 @@ function startRecordingTap(
     }
   );
   return recorder;
+}
+
+/**
+ * A second WH_KEYBOARD_LL hook that swallows some keys (returns 1 without
+ * CallNextHookEx), as PowerToys Keyboard Manager or an AutoHotkey remap do.
+ * Windows calls the newest hook first, so installing this before our tap
+ * makes it run after ours: we see the key, the rest of the system doesn't.
+ */
+const SWALLOW_HOOK_SOURCE = `
+const { parentPort, workerData } = require("node:worker_threads");
+const koffi = require(workerData.koffiPath);
+const control = new Int32Array(workerData.controlSab);
+const user32 = koffi.load("user32.dll");
+const kernel32 = koffi.load("kernel32.dll");
+const INFO = koffi.struct({ vkCode: "uint32", scanCode: "uint32", flags: "uint32", time: "uint32", dwExtraInfo: "uintptr" });
+const Proto = koffi.proto("intptr __stdcall SmokeSwallowProc(int nCode, uintptr wParam, void *lParam)");
+const SetWindowsHookExW = user32.func("void * __stdcall SetWindowsHookExW(int idHook, SmokeSwallowProc *lpfn, void *hmod, uint32 dwThreadId)");
+const CallNextHookEx = user32.func("intptr __stdcall CallNextHookEx(void *hhk, int nCode, uintptr wParam, void *lParam)");
+const UnhookWindowsHookEx = user32.func("int __stdcall UnhookWindowsHookEx(void *hhk)");
+const MsgWaitForMultipleObjectsEx = user32.func("uint32 __stdcall MsgWaitForMultipleObjectsEx(uint32 nCount, void *pHandles, uint32 dwMilliseconds, uint32 dwWakeMask, uint32 dwFlags)");
+// MSG is 48 bytes on 64-bit Windows; the pump never reads it.
+const PeekMessageW = user32.func("int __stdcall PeekMessageW(void *lpMsg, void *hWnd, uint32 wMsgFilterMin, uint32 wMsgFilterMax, uint32 wRemoveMsg)");
+const GetModuleHandleW = kernel32.func("void * __stdcall GetModuleHandleW(const char16_t *lpModuleName)");
+const swallow = new Set(workerData.vks);
+let swallowed = 0;
+let hook = null;
+const callback = koffi.register((nCode, wParam, lParam) => {
+  if (nCode >= 0) {
+    try {
+      if (swallow.has(koffi.decode(lParam, INFO).vkCode)) {
+        swallowed += 1;
+        return 1;
+      }
+    } catch {}
+  }
+  return CallNextHookEx(hook, nCode, wParam, lParam);
+}, koffi.pointer(Proto));
+hook = SetWindowsHookExW(13, callback, GetModuleHandleW(null), 0);
+if (hook == null || hook === 0 || hook === 0n) {
+  koffi.unregister(callback);
+  parentPort.postMessage({ type: "error" });
+} else {
+  parentPort.postMessage({ type: "ready" });
+  const msg = Buffer.alloc(64);
+  while (Atomics.load(control, 0) === 0) {
+    MsgWaitForMultipleObjectsEx(0, null, 100, 0x04ff, 0x0004);
+    while (Atomics.load(control, 0) === 0 && PeekMessageW(msg, null, 0, 0, 1)) {}
+  }
+  UnhookWindowsHookEx(hook);
+  koffi.unregister(callback);
+  parentPort.postMessage({ type: "done", swallowed });
+}
+`;
+
+interface SwallowHook {
+  /** Unhooks, and resolves with how many key events it swallowed. */
+  stop: () => Promise<number>;
+}
+
+async function startSwallowHook(vks: readonly number[]): Promise<SwallowHook> {
+  const koffiPath = resolveKoffiModulePath();
+  check(koffiPath, "Koffi didn't resolve for the swallowing hook");
+  const control = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(SWALLOW_HOOK_SOURCE, {
+    eval: true,
+    workerData: { koffiPath, controlSab: control.buffer, vks: [...vks] },
+  });
+  // Set from worker events, so kept in an object TypeScript won't narrow.
+  const status: {
+    state: "starting" | "ready" | "error";
+    swallowed: number | null;
+  } = { state: "starting", swallowed: null };
+  worker.on("message", (message: { type: string; swallowed?: number }) => {
+    if (message.type === "ready") status.state = "ready";
+    if (message.type === "error") status.state = "error";
+    if (message.type === "done") status.swallowed = message.swallowed ?? 0;
+  });
+  worker.on("error", () => {
+    status.state = "error";
+  });
+  const stop = async () => {
+    Atomics.store(control, 0, 1);
+    await waitFor(() => status.swallowed !== null, 3000);
+    await worker.terminate();
+    const swallowed = status.swallowed;
+    check(swallowed !== null, "the swallowing hook never reported back");
+    return swallowed;
+  };
+  await waitFor(() => status.state !== "starting", 5000);
+  if (status.state !== "ready") {
+    await worker.terminate();
+    throw new Error("the swallowing hook didn't install");
+  }
+  return { stop };
 }
 
 async function waitReady(recorder: TapRecorder, label: string) {
@@ -883,6 +1281,103 @@ async function runLive() {
       return `events ${recorder.events.join(",")}; detector: ${actions.join(",")}`;
     } finally {
       recorder.stop();
+    }
+  });
+
+  await step("a key another hook swallows: held repeats are no taps", async () => {
+    needDesktop();
+    const user32 = loadWinUser32();
+    check(user32, "user32 did not load");
+    // Installed first, so it runs after our tap: we see Ctrl, nothing else does.
+    const swallower = await startSwallowHook([VK.LCONTROL]);
+    let swallowed = -1;
+    const recorder = startRecordingTap("control", { includeInjected: true });
+    try {
+      await waitReady(recorder, "control");
+      const detector = createDictationTapDetector();
+      const actions: string[] = [];
+      let fed = 0;
+      const feed = () => {
+        for (; fed < recorder.events.length; fed += 1) {
+          const event = recorder.events[fed]!;
+          const action = detector.push(
+            event === "other"
+              ? { at: Date.now(), commandDown: true, otherKey: true }
+              : {
+                  at: Date.now(),
+                  commandDown: event === "command:true",
+                  otherKey: false,
+                },
+            false
+          );
+          if (action) actions.push(action);
+        }
+      };
+      const send = async (stroke: WinKeyStroke, thenMs: number) => {
+        check(sendKeys([stroke]) === 1, "SendInput failed");
+        await sleep(thenMs);
+        feed();
+      };
+      let ctrlSent = 0;
+      const ctrl = async (up: boolean, thenMs: number) => {
+        ctrlSent += 1;
+        await send(key(VK.LCONTROL, up), thenMs);
+      };
+
+      // 1. Hold Ctrl for ~1.5 s, repeating like Windows: 250 ms, then ~33 ms.
+      await ctrl(false, 250);
+      const osDuringHold = user32.isKeyDown(VK.LCONTROL);
+      const holdUntil = Date.now() + 1250;
+      while (Date.now() < holdUntil) await ctrl(false, 33);
+      await ctrl(true, 80);
+      const hold = recorder.events.slice(0, fed).join(",");
+      check(
+        hold === "command:true,command:false",
+        `holding a swallowed Ctrl gave ${hold}`
+      );
+      check(actions.length === 0, `holding Ctrl gave [${actions.join(",")}]`);
+
+      // 2. Hold, F24, release, then one quick tap.
+      await sleep(500);
+      const chordStart = fed;
+      await ctrl(false, 60);
+      await send(key(VK.F24, false), 30);
+      await send(key(VK.F24, true), 30);
+      await ctrl(true, 120);
+      await ctrl(false, 60);
+      await ctrl(true, 80);
+      const chord = recorder.events.slice(chordStart, fed).join(",");
+      check(
+        chord ===
+          "command:true,other,command:false,command:true,command:false",
+        `hold, F24, release, tap gave ${chord}`
+      );
+      check(
+        actions.length === 0,
+        `hold, F24, release, tap gave [${actions.join(",")}]`
+      );
+
+      // 3. A real double-tap of the swallowed key still starts.
+      await sleep(600);
+      await ctrl(false, 50);
+      await ctrl(true, 120);
+      await ctrl(false, 50);
+      await ctrl(true, 80);
+      check(
+        actions.join(",") === "start",
+        `a double-tap of the swallowed Ctrl gave [${actions.join(",")}]`
+      );
+
+      recorder.stop();
+      swallowed = await swallower.stop();
+      check(
+        swallowed === ctrlSent,
+        `the other hook swallowed ${swallowed} of ${ctrlSent} Ctrl events`
+      );
+      return `the other hook swallowed all ${swallowed} Ctrl events; GetAsyncKeyState read Ctrl as ${osDuringHold ? "DOWN" : "UP"} during the hold; hold → ${hold}; hold, F24, release, tap → ${chord}; detector: ${actions.join(",")}`;
+    } finally {
+      recorder.stop();
+      if (swallowed < 0) await swallower.stop().catch(() => 0);
     }
   });
 
