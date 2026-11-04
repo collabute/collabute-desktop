@@ -46,6 +46,32 @@ function resolveAzureArtifactSigningConfig() {
 
 const azureArtifactSigning = resolveAzureArtifactSigningConfig();
 
+/**
+ * Koffi 3 ships its native module in per-platform packages. Windows copies the
+ * one for the build's arch to Resources/koffi/win32_<arch>, where Koffi looks.
+ * electron-builder only warns about a missing extraResources source, so fail
+ * the Windows build instead of shipping an app whose dictation can't load.
+ */
+function assertWindowsKoffiBinary(context) {
+  if (context.electronPlatformName !== "win32") return;
+  const { existsSync } = require("node:fs");
+  const { Arch } = require("electron-builder");
+  const arch = Arch[context.arch];
+  const binary = path.join(
+    __dirname,
+    "node_modules",
+    "@koromix",
+    `koffi-win32-${arch}`,
+    `win32_${arch}`,
+    "koffi.node"
+  );
+  if (!existsSync(binary)) {
+    throw new Error(
+      `Koffi's Windows ${arch} binary is missing (${binary}). Run bun install on a Windows ${arch} machine.`
+    );
+  }
+}
+
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
@@ -53,6 +79,7 @@ module.exports = {
   asar: true,
   npmRebuild: false,
   asarUnpack: ["node_modules/@ban-dal/**"],
+  beforePack: assertWindowsKoffiBinary,
   directories: {
     output: "out/release",
   },
@@ -151,12 +178,27 @@ module.exports = {
     icon: "assets/icons/app-icon.ico",
     artifactName: "Collabute-windows-${arch}-${version}.${ext}",
     target: ["nsis"],
+    extraResources: [
+      {
+        from: "node_modules/koffi",
+        to: "koffi",
+      },
+      {
+        // ${arch} is the build's arch (x64 or arm64), not the host's.
+        from: "node_modules/@koromix/koffi-win32-${arch}/win32_${arch}",
+        to: "koffi/win32_${arch}",
+      },
+    ],
     ...(azureArtifactSigning
       ? {
           signtoolOptions: {
             publisherName: azureArtifactSigning.publisherName,
             signingHashAlgorithms: ["sha256"],
-            sign: path.join(__dirname, "scripts", "windows-azure-trusted-sign.cjs"),
+            sign: path.join(
+              __dirname,
+              "scripts",
+              "windows-azure-trusted-sign.cjs"
+            ),
           },
         }
       : {}),

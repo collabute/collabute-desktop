@@ -1,0 +1,342 @@
+import { afterAll, describe, expect, it } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { DictationTapUnavailable } from "./mac-command-tap";
+import {
+  LLKHF_INJECTED,
+  VK,
+  WM_KEYDOWN,
+  WM_KEYUP,
+  WM_SYSKEYDOWN,
+  WM_SYSKEYUP,
+} from "./win-input";
+import { startWinKeyTap, type WinKeyTapTesting } from "./win-key-tap";
+import type { DictationModifier } from "../../../shared/dictation-shortcut";
+
+/**
+ * These tests run the real hook worker against a scripted stand-in for Koffi
+ * and user32: PeekMessageW delivers one hook call per pump, like Windows does
+ * for a WH_KEYBOARD_LL hook, and every native call is logged to a file.
+ */
+
+const VK_A = 0x41;
+const NEXT_HOOK_RESULT = 7;
+const tempDir = mkdtempSync(path.join(tmpdir(), "win-key-tap-test-"));
+let scenarioCount = 0;
+
+afterAll(() => {
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+interface ScriptedEvent {
+  message: number;
+  vkCode: number;
+  flags?: number;
+  scanCode?: number;
+  nCode?: number;
+  decodeThrows?: boolean;
+}
+
+interface Scenario {
+  events: ScriptedEvent[];
+  hookFails?: boolean;
+  loadThrows?: boolean;
+}
+
+interface NativeLog {
+  loaded: string[];
+  hookArgs: { id: number; sameCallback: boolean; threadId: number } | null;
+  callNext: { sameHook: boolean; nCode: number; wParam: number }[];
+  returns: unknown[];
+  unhooked: boolean | null;
+  unregistered: unknown[];
+}
+
+function writeFakeKoffi(scenario: Scenario): {
+  koffiPath: string;
+  logPath: string;
+} {
+  scenarioCount += 1;
+  // A fresh folder each time: Bun caches what a folder held when it resolved.
+  const dir = path.join(tempDir, `scenario-${scenarioCount}`);
+  mkdirSync(dir);
+  const koffiPath = path.join(dir, "fake-koffi.cjs");
+  const logPath = path.join(dir, "log.json");
+  const source = `
+const fs = require("node:fs");
+const scenario = ${JSON.stringify(scenario)};
+const logPath = ${JSON.stringify(logPath)};
+const CALLBACK_ID = 77;
+const HOOK = 0xabcn;
+const log = { loaded: [], hookArgs: null, callNext: [], returns: [], unhooked: null, unregistered: [] };
+const flush = () => fs.writeFileSync(logPath, JSON.stringify(log));
+flush();
+const queue = scenario.events.slice();
+const pointers = new Map();
+let nextPointer = 0x1000n;
+let callback = null;
+const nap = new Int32Array(new SharedArrayBuffer(4));
+
+const impl = {
+  SetWindowsHookExW(id, cb, _module, threadId) {
+    log.hookArgs = { id, sameCallback: cb === CALLBACK_ID, threadId };
+    flush();
+    return scenario.hookFails ? null : HOOK;
+  },
+  CallNextHookEx(hook, nCode, wParam) {
+    log.callNext.push({ sameHook: hook === HOOK, nCode, wParam });
+    return ${NEXT_HOOK_RESULT};
+  },
+  UnhookWindowsHookEx(hook) {
+    log.unhooked = hook === HOOK;
+    flush();
+    return 1;
+  },
+  MsgWaitForMultipleObjectsEx() {
+    Atomics.wait(nap, 0, 0, 2);
+    return 0;
+  },
+  PeekMessageW() {
+    const event = queue.shift();
+    if (event) {
+      const pointer = nextPointer++;
+      pointers.set(pointer, event);
+      log.returns.push(callback(event.nCode ?? 0, event.message, pointer));
+      flush();
+    }
+    return 0;
+  },
+  GetModuleHandleW() {
+    return 0x400000n;
+  },
+};
+
+module.exports = {
+  load(name) {
+    if (scenario.loadThrows) throw new Error("cannot load " + name);
+    log.loaded.push(name);
+    return {
+      func(signature) {
+        const name = signature.match(/(\\w+)\\s*\\(/)[1];
+        if (!impl[name]) throw new Error("unexpected function " + name);
+        return impl[name];
+      },
+    };
+  },
+  struct: (name) => ({ name }),
+  proto: (signature) => ({ signature }),
+  pointer: (type) => type,
+  register(fn) {
+    callback = fn;
+    return CALLBACK_ID;
+  },
+  unregister(id) {
+    log.unregistered.push(id);
+    flush();
+  },
+  decode(pointer) {
+    const event = pointers.get(pointer);
+    if (event.decodeThrows) throw new Error("bad pointer");
+    return { vkCode: event.vkCode, scanCode: event.scanCode ?? 0, flags: event.flags ?? 0, time: 0, dwExtraInfo: 0 };
+  },
+};
+`;
+  writeFileSync(koffiPath, source);
+  return { koffiPath, logPath };
+}
+
+type Recorded =
+  | "ready"
+  | "other"
+  | `command:${boolean}`
+  | `injected:${number}:${boolean}`
+  | `failed:${string}`;
+
+async function runTap(
+  scenario: Scenario,
+  options: {
+    modifier?: DictationModifier;
+    testing?: Omit<WinKeyTapTesting, "koffiPath" | "onExit">;
+    settleMs?: number;
+  } = {}
+): Promise<{ events: Recorded[]; log: NativeLog; exitCode: number }> {
+  const { koffiPath, logPath } = writeFakeKoffi(scenario);
+  const events: Recorded[] = [];
+  let exitCode = -1;
+  let exited: () => void = () => {};
+  const exit = new Promise<void>((resolve) => {
+    exited = resolve;
+  });
+
+  const stop = startWinKeyTap(
+    {
+      onReady: () => events.push("ready"),
+      onCommandFlag: (down) => events.push(`command:${down}`),
+      onOtherKeyDown: () => events.push("other"),
+      onFailed: (error) => events.push(`failed:${error.name}`),
+    },
+    options.modifier ?? "control",
+    {
+      ...options.testing,
+      onInjectedKey: options.testing?.onInjectedKey
+        ? (key) => {
+            events.push(`injected:${key.vkCode}:${key.down}`);
+          }
+        : undefined,
+      koffiPath,
+      onExit: (code) => {
+        exitCode = code;
+        exited();
+      },
+    }
+  );
+
+  // Every scripted event is delivered within a few pump turns.
+  await Bun.sleep(options.settleMs ?? 150);
+  stop();
+  await Promise.race([exit, Bun.sleep(2000)]);
+  const log = JSON.parse(readFileSync(logPath, "utf8")) as NativeLog;
+  return { events, log, exitCode };
+}
+
+const realTap: ScriptedEvent[] = [
+  { message: WM_KEYDOWN, vkCode: VK.LCONTROL },
+  { message: WM_KEYUP, vkCode: VK.LCONTROL },
+];
+
+describe("startWinKeyTap", () => {
+  it("installs a low-level keyboard hook and reports the shortcut", async () => {
+    const { events, log, exitCode } = await runTap({
+      events: [
+        ...realTap,
+        { message: WM_KEYDOWN, vkCode: VK.RCONTROL, flags: 1 },
+        { message: WM_KEYDOWN, vkCode: VK_A },
+        { message: WM_KEYUP, vkCode: VK_A },
+        { message: WM_KEYUP, vkCode: VK.RCONTROL, flags: 0x81 },
+      ],
+    });
+
+    expect(events).toEqual([
+      "ready",
+      "command:true",
+      "command:false",
+      "command:true",
+      "other",
+      "command:false",
+    ]);
+    expect(log.loaded).toEqual(["user32.dll", "kernel32.dll"]);
+    // WH_KEYBOARD_LL, our registered callback, all threads.
+    expect(log.hookArgs).toEqual({ id: 13, sameCallback: true, threadId: 0 });
+    expect(exitCode).toBe(0);
+  });
+
+  it("passes every event on and never swallows a key", async () => {
+    const scripted: ScriptedEvent[] = [
+      ...realTap,
+      { message: WM_KEYDOWN, vkCode: VK_A, flags: LLKHF_INJECTED },
+      // nCode < 0 must go straight to CallNextHookEx.
+      { message: WM_KEYDOWN, vkCode: VK.LCONTROL, nCode: -1 },
+      // A bad event must not break the hook or the chain.
+      { message: WM_KEYDOWN, vkCode: VK_A, decodeThrows: true },
+      { message: WM_SYSKEYDOWN, vkCode: VK.LMENU },
+      { message: WM_SYSKEYUP, vkCode: VK.LMENU },
+    ];
+    const { events, log } = await runTap({ events: scripted });
+
+    expect(log.callNext).toHaveLength(scripted.length);
+    expect(log.callNext.every((call) => call.sameHook)).toBe(true);
+    expect(log.callNext.map((call) => call.nCode)).toEqual(
+      scripted.map((event) => event.nCode ?? 0)
+    );
+    expect(log.callNext.map((call) => call.wParam)).toEqual(
+      scripted.map((event) => event.message)
+    );
+    expect(log.returns).toEqual(scripted.map(() => NEXT_HOOK_RESULT));
+    // The nCode < 0 Ctrl press was not read.
+    expect(events).toEqual(["ready", "command:true", "command:false"]);
+  });
+
+  it("ignores injected events, so our own paste is not a tap", async () => {
+    const { events } = await runTap({
+      events: [
+        { message: WM_KEYDOWN, vkCode: VK.CONTROL, flags: LLKHF_INJECTED },
+        { message: WM_KEYDOWN, vkCode: VK.V, flags: LLKHF_INJECTED },
+        { message: WM_KEYUP, vkCode: VK.V, flags: LLKHF_INJECTED },
+        { message: WM_KEYUP, vkCode: VK.CONTROL, flags: LLKHF_INJECTED },
+      ],
+    });
+    expect(events).toEqual(["ready"]);
+  });
+
+  it("can report the injected events it ignored", async () => {
+    const { events } = await runTap(
+      {
+        events: [
+          { message: WM_KEYDOWN, vkCode: VK.LCONTROL, flags: LLKHF_INJECTED },
+          { message: WM_KEYDOWN, vkCode: VK_A, flags: LLKHF_INJECTED },
+          { message: WM_KEYUP, vkCode: VK.LCONTROL, flags: LLKHF_INJECTED },
+        ],
+      },
+      { testing: { onInjectedKey: () => {} } }
+    );
+    expect(events).toEqual([
+      "ready",
+      `injected:${VK.LCONTROL}:true`,
+      "injected:0:true",
+      `injected:${VK.LCONTROL}:false`,
+    ]);
+  });
+
+  it("can treat injected events as real for the smoke test", async () => {
+    const { events } = await runTap(
+      {
+        events: [
+          { message: WM_KEYDOWN, vkCode: VK.LWIN, flags: LLKHF_INJECTED },
+          { message: WM_KEYUP, vkCode: VK.LWIN, flags: LLKHF_INJECTED },
+        ],
+      },
+      { modifier: "command", testing: { includeInjected: true } }
+    );
+    expect(events).toEqual(["ready", "command:true", "command:false"]);
+  });
+
+  it("unhooks, ends the pump and unregisters the callback on stop", async () => {
+    const { log, exitCode } = await runTap({ events: realTap });
+    expect(log.unhooked).toBe(true);
+    expect(log.unregistered).toEqual([77]);
+    expect(exitCode).toBe(0);
+  });
+
+  it("fails as unavailable when the hook can't be installed", async () => {
+    const { events, log } = await runTap({ events: [], hookFails: true });
+    expect(events).toEqual(["failed:DictationTapUnavailable"]);
+    expect(log.unregistered).toEqual([77]);
+    expect(log.unhooked).toBeNull();
+  });
+
+  it("fails as unavailable when user32 can't be loaded", async () => {
+    const { events } = await runTap({ events: [], loadThrows: true });
+    expect(events).toEqual(["failed:DictationTapUnavailable"]);
+  });
+
+  it("is unavailable off Windows", async () => {
+    if (process.platform === "win32") return;
+    const failures: unknown[] = [];
+    const stop = startWinKeyTap({
+      onCommandFlag: () => {},
+      onOtherKeyDown: () => {},
+      onFailed: (error) => failures.push(error),
+    });
+    await Bun.sleep(0);
+    stop();
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toBeInstanceOf(DictationTapUnavailable);
+  });
+});

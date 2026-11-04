@@ -1,6 +1,7 @@
 import { clipboard, Notification, systemPreferences } from "electron";
 import { normalizeDictationText } from "./dictation-text";
 import { postCommandV } from "./post-command-v";
+import { postControlV } from "./post-control-v";
 import { tMain } from "../../i18n";
 
 const PASTE_SETTLE_MS = 180;
@@ -22,7 +23,11 @@ export async function pasteDictationText(
   clipboard.writeText(text);
 
   // CGEventPost drops events silently without Accessibility, so check first.
-  if (!systemPreferences.isTrustedAccessibilityClient(false)) {
+  // The check is macOS-only; Windows needs no grant for SendInput.
+  if (
+    process.platform === "darwin" &&
+    !systemPreferences.isTrustedAccessibilityClient(false)
+  ) {
     console.warn("[Dictation] paste skipped: Accessibility is not granted");
     notifyCopied();
     return "copied";
@@ -31,7 +36,9 @@ export async function pasteDictationText(
   await delay(40);
 
   try {
-    if (!postCommandV()) throw new Error("CoreGraphics is unavailable");
+    if (!(await sendPasteKeystroke())) {
+      throw new Error("The paste keystroke is unavailable");
+    }
   } catch (error) {
     console.warn("[Dictation] paste keystroke failed", error);
     notifyCopied();
@@ -45,6 +52,12 @@ export async function pasteDictationText(
   }, PASTE_SETTLE_MS);
 
   return "pasted";
+}
+
+/** ⌘V through CoreGraphics on macOS, Ctrl+V through SendInput on Windows. */
+async function sendPasteKeystroke(): Promise<boolean> {
+  if (process.platform === "win32") return postControlV();
+  return postCommandV();
 }
 
 function notifyCopied(): void {
