@@ -1,0 +1,153 @@
+import { describe, expect, test } from "bun:test";
+import { NotchService } from "./notch-service";
+import { WindowsHud, type HudWindow, type WindowsHudDeps } from "./windows-hud";
+
+/** A WindowsHud over fakes that records the windows it makes. */
+function fakeHud() {
+  const created: HudWindow[] = [];
+  let events: Parameters<WindowsHudDeps["createWindow"]>[0] | null = null;
+  const deps: WindowsHudDeps = {
+    assetsAvailable: () => true,
+    createWindow: (next) => {
+      events = next;
+      const window: HudWindow = {
+        isDestroyed: () => false,
+        isVisible: () => false,
+        showInactive: () => {},
+        hide: () => {},
+        destroy: () => {},
+        getBounds: () => ({ x: 0, y: 0, width: 468, height: 416 }),
+        setBounds: () => {},
+        setIgnoreMouseEvents: () => {},
+        send: () => {},
+      };
+      created.push(window);
+      return window;
+    },
+    displays: () => [
+      {
+        id: 1,
+        bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+        workArea: { x: 0, y: 0, width: 1920, height: 1040 },
+        scaleFactor: 1,
+      },
+    ],
+    cursor: () => ({ x: 10, y: 10 }),
+    onDisplaysChanged: () => () => {},
+    pointerDown: () => false,
+    translate: (source) => source,
+    direction: () => "ltr",
+    log: () => {},
+  };
+  return { hud: new WindowsHud(deps), created, events: () => events };
+}
+
+describe("NotchService on Windows", () => {
+  test("with the switch off: unavailable, no HUD made, no window", async () => {
+    let made = 0;
+    const service = new NotchService({
+      platform: "win32",
+      env: {},
+      createWindowsHud: () => {
+        made += 1;
+        return fakeHud().hud;
+      },
+    });
+    expect(service.isAvailable()).toBe(false);
+    service.setState({ kind: "dictating", caption: "hello" });
+    service.setJobs({
+      running: 1,
+      progress: 0.5,
+      items: [{ id: "a", title: "A", status: "running" }],
+    });
+    service.setLevel(0.5);
+    expect(service.toggleJobs()).toBe(false);
+    expect(service.windowsHudForTesting()).toBeNull();
+    expect(made).toBe(0);
+    // As today: the state is still kept for the main window's mirror.
+    expect(service.getState()).toEqual({ kind: "dictating", caption: "hello" });
+    expect(await service.ax("tree")).toMatchObject({
+      ok: false,
+      code: "HELPER_UNAVAILABLE",
+    });
+    service.stop();
+  });
+
+  test("any value but 1 keeps it off", () => {
+    for (const value of ["0", "", "true", "yes"]) {
+      let made = 0;
+      const service = new NotchService({
+        platform: "win32",
+        env: { COLLABUTE_WINDOWS_HUD: value },
+        createWindowsHud: () => {
+          made += 1;
+          return fakeHud().hud;
+        },
+      });
+      expect(service.isAvailable()).toBe(false);
+      service.setState({ kind: "agentListening" });
+      expect(made).toBe(0);
+    }
+  });
+
+  test("never on the Mac or Linux, whatever the switch says", () => {
+    for (const platform of ["darwin", "linux"]) {
+      let made = 0;
+      const service = new NotchService({
+        platform,
+        env: { COLLABUTE_WINDOWS_HUD: "1" },
+        createWindowsHud: () => {
+          made += 1;
+          return fakeHud().hud;
+        },
+      });
+      service.setState({ kind: "dictating" });
+      service.toggleJobs();
+      expect(made).toBe(0);
+      expect(service.windowsHudForTesting()).toBeNull();
+    }
+  });
+
+  test("with the switch on: drives the HUD and passes its actions on", async () => {
+    const fake = fakeHud();
+    const service = new NotchService({
+      platform: "win32",
+      env: { COLLABUTE_WINDOWS_HUD: "1" },
+      createWindowsHud: () => fake.hud,
+    });
+    const actions: string[] = [];
+    service.onAction((id) => actions.push(id));
+    const states: string[] = [];
+    service.onState((state) => states.push(state.kind));
+
+    expect(service.isAvailable()).toBe(true);
+    service.setState({
+      kind: "speaking",
+      title: "Send?",
+      actions: [{ id: "confirm", label: "Send", style: "primary" }],
+    });
+    expect(fake.created).toHaveLength(1);
+    expect(states).toEqual(["speaking"]);
+    fake.events()?.onAction("confirm");
+    fake.events()?.onAction("not-offered");
+    expect(actions).toEqual(["confirm"]);
+
+    // Mac app control stays unavailable on Windows.
+    expect(await service.ax("tree")).toMatchObject({
+      ok: false,
+      code: "HELPER_UNAVAILABLE",
+    });
+
+    service.setState({ kind: "idle" });
+    service.setJobs({
+      running: 1,
+      progress: 0.5,
+      items: [{ id: "a", title: "A", status: "running" }],
+    });
+    expect(service.toggleJobs()).toBe(true);
+
+    service.stop();
+    expect(service.isAvailable()).toBe(false);
+    expect(service.toggleJobs()).toBe(false);
+  });
+});

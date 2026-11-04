@@ -1,4 +1,4 @@
-import { app } from "electron";
+import * as electron from "electron";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -8,6 +8,9 @@ import {
   type NotchHudState,
 } from "../../../shared/types/notch";
 import type { NotchJobsMessage } from "../voice/agent-jobs-service";
+import { WindowsHud } from "./windows-hud";
+import { createElectronHudDeps } from "./windows-hud-electron";
+import { isWindowsHudEnabled } from "./windows-hud-model";
 
 const BINARY = "collabute-notch";
 const MAX_RESTARTS = 3;
@@ -19,7 +22,18 @@ const LEVEL_INTERVAL_MS = 1000 / 30;
  * JSON lines on stdin. The helper only draws; this side owns the state.
  * If the helper is missing or keeps crashing, isAvailable() turns false and
  * callers fall back to their Electron overlays.
+ *
+ * On Windows, with COLLABUTE_WINDOWS_HUD=1, the same calls drive an Electron
+ * window instead (windows-hud.ts). With the switch off nothing changes there:
+ * isAvailable() is false and no window is made.
  */
+export interface NotchServiceOptions {
+  platform?: string;
+  env?: Readonly<Record<string, string | undefined>>;
+  /** Makes the Windows HUD; only called once the switch is on and it's used. */
+  createWindowsHud?: () => WindowsHud;
+}
+
 export class NotchService {
   private child: ChildProcessWithoutNullStreams | null = null;
   private state: NotchHudState = { kind: "idle" };
@@ -37,8 +51,38 @@ export class NotchService {
     { resolve: (body: Record<string, unknown>) => void; timer: NodeJS.Timeout }
   >();
   private axCounter = 0;
+  /** undefined until first asked; null when the Windows HUD is off. */
+  private windowsHudBackend: WindowsHud | null | undefined;
+
+  constructor(private readonly options: NotchServiceOptions = {}) {}
+
+  /** The Windows HUD, when this is Windows and the switch is on. */
+  private windowsHud(): WindowsHud | null {
+    if (this.windowsHudBackend !== undefined) return this.windowsHudBackend;
+    const enabled = isWindowsHudEnabled(
+      this.options.platform ?? process.platform,
+      this.options.env ?? process.env
+    );
+    if (!enabled) {
+      this.windowsHudBackend = null;
+      return null;
+    }
+    const hud = (this.options.createWindowsHud ?? createDefaultWindowsHud)();
+    hud.onAction((id) => {
+      for (const listener of this.actionListeners) listener(id);
+    });
+    this.windowsHudBackend = hud;
+    return hud;
+  }
 
   isAvailable(): boolean {
+    const hud = this.windowsHud();
+    if (hud) return !this.stopped && hud.isAvailable();
+    return this.helperAvailable();
+  }
+
+  /** The Mac helper is there to run. */
+  private helperAvailable(): boolean {
     return (
       process.platform === "darwin" &&
       !this.failed &&
@@ -50,6 +94,11 @@ export class NotchService {
   setState(state: NotchHudState): void {
     this.state = state;
     for (const listener of this.stateListeners) listener(state);
+    const hud = this.windowsHud();
+    if (hud) {
+      if (!this.stopped) hud.setState(state);
+      return;
+    }
     if (!this.ensureRunning()) return;
     this.write({ type: "state", state });
   }
@@ -57,6 +106,11 @@ export class NotchService {
   /** Background jobs for the idle notch and its tray. */
   setJobs(jobs: NotchJobsMessage): void {
     this.jobs = jobs;
+    const hud = this.windowsHud();
+    if (hud) {
+      if (!this.stopped) hud.setJobs(jobs);
+      return;
+    }
     if (!this.ensureRunning()) return;
     this.write({ type: "jobs", ...jobs });
   }
@@ -66,6 +120,11 @@ export class NotchService {
     const now = Date.now();
     if (now - this.lastLevelAt < LEVEL_INTERVAL_MS) return;
     this.lastLevelAt = now;
+    const hud = this.windowsHud();
+    if (hud) {
+      if (!this.stopped) hud.setLevel(value);
+      return;
+    }
     if (!this.child) return;
     this.write({ type: "level", value: Math.max(0, Math.min(1, value)) });
   }
@@ -111,6 +170,21 @@ export class NotchService {
     pending.resolve(body);
   }
 
+  /**
+   * Opens or closes the job tray. The Mac opens it on hover, so this only
+   * does something on the Windows HUD. Returns whether the tray is open.
+   */
+  toggleJobs(): boolean {
+    const hud = this.windowsHud();
+    if (!hud || this.stopped) return false;
+    return hud.toggleJobs();
+  }
+
+  /** The Windows HUD when it's on, for the smoke harness. */
+  windowsHudForTesting(): WindowsHud | null {
+    return this.windowsHud();
+  }
+
   /** A card button was clicked. Returns an unsubscribe function. */
   /** The last state set, whether or not the helper is drawing it. */
   getState(): NotchHudState {
@@ -136,6 +210,7 @@ export class NotchService {
 
   stop(): void {
     this.stopped = true;
+    if (this.windowsHudBackend) this.windowsHudBackend.stop();
     const child = this.child;
     this.child = null;
     // Closing stdin makes the helper exit on its own.
@@ -145,7 +220,7 @@ export class NotchService {
 
   private ensureRunning(): boolean {
     if (this.child) return true;
-    if (!this.isAvailable()) return false;
+    if (!this.helperAvailable()) return false;
 
     const binaryPath = this.binaryPath();
     const child = spawn(binaryPath, [], { stdio: ["pipe", "pipe", "pipe"] });
@@ -217,9 +292,9 @@ export class NotchService {
   }
 
   private binaryPath(): string {
-    if (!app.isPackaged) {
+    if (!electron.app.isPackaged) {
       return path.join(
-        app.getAppPath(),
+        electron.app.getAppPath(),
         "native",
         "CollabuteNotch",
         ".build",
@@ -236,6 +311,11 @@ export class NotchService {
       candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]
     );
   }
+}
+
+/** Only called on Windows with the switch on, the first time the HUD is used. */
+function createDefaultWindowsHud(): WindowsHud {
+  return new WindowsHud(createElectronHudDeps());
 }
 
 export const notchService = new NotchService();

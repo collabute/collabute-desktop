@@ -1,8 +1,9 @@
-import { defineConfig, type Plugin } from "vite";
+import { build, defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
 
 const bundleDir = process.env.MAIN_WINDOW_VITE_BUNDLE_DIR ?? ".vite";
+const outDir = path.resolve(__dirname, bundleDir, "renderer", "main_window");
 const protocolScheme =
   process.env.COLLABUTE_PROTOCOL_SCHEME ?? "collabute";
 
@@ -22,6 +23,36 @@ function removeCrossOrigin(): Plugin {
   };
 }
 
+/**
+ * The Windows voice HUD page (hud.html, src/renderer/hud): a few KB, no
+ * React. Built on its own beside index.html, so the main window's bundle
+ * stays exactly as it was. The dev server serves hud.html as it is.
+ */
+function hudPage(): Plugin {
+  return {
+    name: "collabute-hud-page",
+    apply: "build",
+    async closeBundle() {
+      await build({
+        configFile: false,
+        root: __dirname,
+        base: "./",
+        logLevel: "warn",
+        plugins: [removeCrossOrigin()],
+        build: {
+          outDir,
+          emptyOutDir: false,
+          copyPublicDir: false,
+          modulePreload: { polyfill: false },
+          rollupOptions: {
+            input: { hud: path.resolve(__dirname, "hud.html") },
+          },
+        },
+      });
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     "import.meta.env.VITE_COLLABUTE_PROTOCOL_SCHEME": JSON.stringify(
@@ -35,7 +66,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
   },
-  plugins: [react(), removeCrossOrigin()],
+  plugins: [react(), removeCrossOrigin(), hudPage()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
@@ -44,7 +75,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: path.resolve(__dirname, bundleDir, "renderer", "main_window"),
+    outDir,
     emptyOutDir: false,
     rollupOptions: {
       input: {

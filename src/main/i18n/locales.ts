@@ -521,6 +521,30 @@ const main = defineTranslations({
     fa: "Obvee در طرح Pro است.",
     ar: "Obvee متاح في خطة Pro.",
   },
+  // Windows voice HUD (services/notch/windows-hud-model.ts)
+  Dictating: { fa: "در حال دیکته", ar: "جارٍ الإملاء" },
+  "Finishing dictation": {
+    fa: "در حال پایان دیکته",
+    ar: "جارٍ إنهاء الإملاء",
+  },
+  "Flow is listening": { fa: "Flow گوش می‌دهد", ar: "Flow يستمع" },
+  "Listening…": { fa: "در حال گوش دادن…", ar: "جارٍ الاستماع…" },
+  Listening: { fa: "در حال گوش دادن", ar: "جارٍ الاستماع" },
+  "Say what you need": {
+    fa: "بگویید چه لازم دارید",
+    ar: "قل ما تحتاج إليه",
+  },
+  end: { fa: "پایان", ar: "إنهاء" },
+  "Working…": { fa: "در حال انجام…", ar: "جارٍ العمل…" },
+  Jobs: { fa: "کارها", ar: "المهام" },
+  "{count} running": { fa: "{count} در حال اجرا", ar: "{count} قيد التشغيل" },
+  "{count} more in Collabute": {
+    fa: "{count} مورد دیگر در Collabute",
+    ar: "{count} أخرى في Collabute",
+  },
+  Watch: { fa: "تماشا", ar: "مشاهدة" },
+  "Watch {title}": { fa: "تماشای {title}", ar: "مشاهدة {title}" },
+  "Stop {title}": { fa: "توقف {title}", ar: "إيقاف {title}" },
 });
 
 export const MAIN_TRANSLATION_TABLES: readonly TranslationTable[] = [

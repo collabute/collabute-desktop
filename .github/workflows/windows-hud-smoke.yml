@@ -1,0 +1,93 @@
+name: Windows voice HUD smoke
+
+# Runs the Windows voice HUD (src/main/services/notch/windows-hud.ts) on a
+# real Windows desktop: the built HUD page and preload in a real Electron
+# window, every state captured from the screen, focus and click-through
+# checked against a real app in front, the off switch, and 60 s of levels.
+# Each step reports PASS, FAIL or SKIPPED; see scripts/windows-hud-smoke.ts.
+# --require-interactive makes any SKIPPED step fail the job.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/main/services/notch/**"
+      - "src/shared/windows-hud.ts"
+      - "src/shared/types/notch.ts"
+      - "src/shared/i18n/**"
+      - "src/main/i18n/**"
+      - "src/main/services/voice/agent-jobs-service.ts"
+      - "src/main/services/dictation/win-user32.ts"
+      - "src/main/services/dictation/load-koffi.ts"
+      - "src/preload/hud.ts"
+      - "src/renderer/hud/**"
+      - "hud.html"
+      - "vite.preload.config.ts"
+      - "vite.renderer.config.ts"
+      - "scripts/windows-hud-smoke.ts"
+      - ".github/workflows/windows-hud-smoke.yml"
+      - "package.json"
+      - "bun.lock"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-hud-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Windows voice HUD (interactive desktop)
+    # GitHub-hosted, not Blacksmith: the HUD needs an input desktop to draw
+    # on, take clicks and be screen-captured; a session 0 runner has none.
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # The launcher runs under Node; it starts Electron for the checks.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 20
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: HUD unit tests
+        run: bun test src/main/services/notch src/shared/windows-hud.test.ts src/renderer/hud
+
+      # The smoke steps run even if a unit test failed, so a run always has
+      # evidence from the real desktop; the job still fails.
+      - name: Build the app (main, preloads, renderer)
+        if: ${{ !cancelled() }}
+        run: bun run build:release
+
+      - name: Bundle the smoke test
+        if: ${{ !cancelled() }}
+        run: >
+          bun x esbuild scripts/windows-hud-smoke.ts --bundle --platform=node
+          --format=cjs --external:electron --external:koffi
+          --outfile=out/windows-hud-smoke/smoke.js
+
+      - name: Run the HUD on Windows
+        if: ${{ !cancelled() }}
+        run: node out/windows-hud-smoke/smoke.js --require-interactive --out out/windows-hud-smoke/artifacts
+
+      - name: Upload screenshots and results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-hud-smoke
+          path: out/windows-hud-smoke/artifacts
+          if-no-files-found: error
+          retention-days: 14
