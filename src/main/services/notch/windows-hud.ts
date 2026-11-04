@@ -49,9 +49,18 @@ export interface HudWindow {
 export interface HudWindowEvents {
   onReady(): void;
   onHover(id: unknown): void;
+  /** The button was released over an action id. */
   onAction(id: unknown): void;
+  /**
+   * The primary button went down on the window. It comes from the window's
+   * WM_MOUSEACTIVATE, not the page: a window that can't be activated never
+   * gets the button-down itself (see onWindowPress).
+   */
+  onPress(): void;
   /** The window or its renderer is gone. */
   onClosed(crashed: boolean): void;
+  /** The page or its preload didn't load; it will never be ready. */
+  onFailed(reason: string): void;
 }
 
 export interface WindowsHudDeps {
@@ -62,8 +71,12 @@ export interface WindowsHudDeps {
   cursor(): { x: number; y: number };
   /** Calls back when displays are added, removed or change. Returns an unsubscribe. */
   onDisplaysChanged(listener: () => void): () => void;
-  /** Any mouse button down right now; null when it can't be read. */
-  pointerDown(): boolean | null;
+  /**
+   * The mouse buttons: whether any is down now, and whether one went down
+   * since the last read (so a press shorter than a poll isn't missed).
+   * Null when they can't be read.
+   */
+  pointerButtons(): { down: boolean; pressedSinceLastRead: boolean } | null;
   translate: HudTranslate;
   direction(): "ltr" | "rtl";
   now?: () => number;
@@ -73,12 +86,23 @@ export interface WindowsHudDeps {
 export interface WindowsHudOptions {
   /** The key that ends a Flow turn, shown under the transcript (stage 3). */
   endKey?: string;
+  /** How long a new page has to say it's ready before the HUD gives up. */
+  readyTimeoutMs?: number;
+  /** The tray closes itself after this long with the pointer off its rows. */
+  trayAutoCloseMs?: number;
 }
 
 /** How long the card has to animate out before the window hides. */
 const HIDE_DELAY_MS = 160;
 /** How often the open tray checks for a click elsewhere. */
 const POINTER_POLL_MS = 30;
+/** A page that hasn't said it's ready by now never will. */
+const READY_TIMEOUT_MS = 10_000;
+/**
+ * The job tray closes itself after this long with the pointer off its rows,
+ * in case a click elsewhere was missed or the mouse can't be read at all.
+ */
+const TRAY_AUTO_CLOSE_MS = 30_000;
 const MAX_CRASHES = 3;
 const CRASH_WINDOW_MS = 60_000;
 
@@ -91,12 +115,16 @@ export class WindowsHud {
   private view: HudView = HIDDEN_HUD_VIEW;
   private allowed = new Set<string>();
   private hovered: string | null = null;
+  /** The action id a press landed on, until its release. */
+  private pressed: string | null = null;
   private window: HudWindow | null = null;
   private ready = false;
   private displayId: number | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private pointerPoll: ReturnType<typeof setInterval> | null = null;
   private pointerWasDown = false;
+  private readyTimer: ReturnType<typeof setTimeout> | null = null;
+  private trayTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribeDisplays: (() => void) | null = null;
   private crashes: number[] = [];
   private failed = false;
@@ -161,6 +189,8 @@ export class WindowsHud {
     this.stopped = true;
     this.stopPointerPoll();
     this.clearHideTimer();
+    this.clearReadyTimer();
+    this.clearTrayTimer();
     this.unsubscribeDisplays?.();
     this.unsubscribeDisplays = null;
     const window = this.window;
@@ -217,13 +247,18 @@ export class WindowsHud {
     this.allowed = hudActionIds(view);
     if (this.hovered && !this.allowed.has(this.hovered)) this.setHovered(null);
 
-    if (this.tray.open) this.startPointerPoll();
-    else this.stopPointerPoll();
+    if (this.tray.open) {
+      this.startPointerPoll();
+      this.armTrayTimer();
+    } else {
+      this.stopPointerPoll();
+      this.clearTrayTimer();
+    }
 
     if (view.shape === "hidden") {
       // Nothing on screen; a window that was never made stays unmade.
       const window = this.liveWindow();
-      if (window && this.ready) window.send(HUD_CHANNELS.view, view);
+      if (window && this.ready) this.sendView(window);
       this.scheduleHide();
       return;
     }
@@ -234,8 +269,25 @@ export class WindowsHud {
     if (!window) return;
     if (wasHidden || !window.isVisible()) this.place(window, true);
     if (!this.ready) return; // onReady sends the latest view.
-    window.send(HUD_CHANNELS.view, view);
+    this.sendView(window);
     if (!window.isVisible()) window.showInactive();
+  }
+
+  /**
+   * Sends the view with where the pointer really is, window-relative (null
+   * when it's off the window). The page hit-tests a new view against that,
+   * not a position it saw before the window hid or the pointer moved away
+   * unseen, so a stale position can't make the window catch a click.
+   */
+  private sendView(window: HudWindow): void {
+    const bounds = window.getBounds();
+    const cursor = this.deps.cursor();
+    const pointer =
+      this.view.shape !== "hidden" && rectContains(bounds, cursor)
+        ? { x: cursor.x - bounds.x, y: cursor.y - bounds.y }
+        : null;
+    window.send(HUD_CHANNELS.pointer, pointer);
+    window.send(HUD_CHANNELS.view, this.view);
   }
 
   private ensureWindow(): HudWindow | null {
@@ -243,13 +295,16 @@ export class WindowsHud {
     if (existing) return existing;
     this.ready = false;
     this.hovered = null;
+    this.pressed = null;
     let window: HudWindow;
     try {
       window = this.deps.createWindow({
         onReady: () => this.onWindowReady(window),
         onHover: (id) => this.onWindowHover(window, id),
         onAction: (id) => this.onWindowAction(window, id),
+        onPress: () => this.onWindowPress(window),
         onClosed: (crashed) => this.onWindowClosed(window, crashed),
+        onFailed: (reason) => this.onWindowFailed(window, reason),
       });
     } catch (error) {
       this.log("could not create the window", error);
@@ -259,6 +314,14 @@ export class WindowsHud {
     this.window = window;
     // Clicks fall through until the pointer is over a button.
     window.setIgnoreMouseEvents(true, { forward: true });
+    this.clearReadyTimer();
+    this.readyTimer = setTimeout(() => {
+      this.readyTimer = null;
+      if (window === this.window && !this.ready) {
+        this.onWindowFailed(window, "the page never said it was ready");
+      }
+    }, this.options.readyTimeoutMs ?? READY_TIMEOUT_MS);
+    this.readyTimer.unref?.();
     this.unsubscribeDisplays ??= this.deps.onDisplaysChanged(() =>
       this.onDisplaysChanged()
     );
@@ -266,27 +329,65 @@ export class WindowsHud {
   }
 
   private onWindowReady(window: HudWindow): void {
-    if (window !== this.window || this.stopped) return;
+    if (window !== this.window || this.stopped || this.ready) return;
     this.ready = true;
-    window.send(HUD_CHANNELS.view, this.view);
-    if (this.view.shape === "hidden") return;
+    this.clearReadyTimer();
+    if (this.view.shape === "hidden") {
+      this.sendView(window);
+      return;
+    }
     this.place(window, !window.isVisible());
+    this.sendView(window);
     if (!window.isVisible()) window.showInactive();
   }
 
   private onWindowHover(window: HudWindow, raw: unknown): void {
     if (window !== this.window) return;
-    const id = raw === null ? null : parseHudActionId(raw);
-    console.log(`[hud-diag] ${Date.now()} main hover IPC ${String(raw)} -> ${String(id && this.allowed.has(id) ? id : null)}`); // HUD-DIAG
-    this.setHovered(id && this.allowed.has(id) ? id : null);
+    const parsed = raw === null ? null : parseHudActionId(raw);
+    // The page's hit test used a pointer it saw; trust it only while the
+    // real pointer is on the window.
+    const onWindow = this.pointerOnWindow(window);
+    if (parsed && !onWindow) {
+      // The page hit-tested a position the pointer has left. Tell it, so
+      // its next real move is reported again.
+      window.send(HUD_CHANNELS.pointer, null);
+    }
+    const id = parsed && onWindow && this.allowed.has(parsed) ? parsed : null;
+    this.setHovered(id);
+  }
+
+  /**
+   * A press on the window. The window is created unfocusable so it never
+   * takes focus, and for such a window Chromium answers WM_MOUSEACTIVATE
+   * with MA_NOACTIVATEANDEAT: Windows drops the button-down, and the page
+   * only ever sees the release. So the press is taken here, from the
+   * WM_MOUSEACTIVATE Windows does deliver, and lands on the target main
+   * already catches the mouse for. Nothing is activated either way.
+   */
+  private onWindowPress(window: HudWindow): void {
+    if (window !== this.window) return;
+    const id =
+      this.hovered !== null && this.pointerOnWindow(window)
+        ? this.hovered
+        : null;
+    this.pressed = id;
+    if (id) window.send(HUD_CHANNELS.pressed, id);
   }
 
   private onWindowAction(window: HudWindow, raw: unknown): void {
     if (window !== this.window) return;
     const id = parseHudActionId(raw);
-    console.log(`[hud-diag] ${Date.now()} main action IPC ${String(raw)}`); // HUD-DIAG
     if (!id || !this.allowed.has(id)) {
       this.log("ignored an action the HUD doesn't offer", raw);
+      return;
+    }
+    // A click is a press and a release on the same target.
+    const pressed = this.pressed;
+    this.pressed = null;
+    if (pressed !== id) {
+      this.log(
+        `ignored a release on ${id}; the press was on ${String(pressed)}`
+      );
       return;
     }
     // Opening a job brings Collabute forward; the tray has done its job.
@@ -297,11 +398,29 @@ export class WindowsHud {
     for (const listener of this.actionListeners) listener(id);
   }
 
+  /** The page can't load: drop the window and stay off, so callers fall back. */
+  private onWindowFailed(window: HudWindow, reason: string): void {
+    if (window !== this.window || this.stopped || this.failed) return;
+    this.log(`the page failed to load (${reason}); turning the HUD off`);
+    this.failed = true;
+    this.window = null;
+    this.ready = false;
+    this.hovered = null;
+    this.pressed = null;
+    this.clearReadyTimer();
+    this.clearHideTimer();
+    this.stopPointerPoll();
+    this.clearTrayTimer();
+    if (!window.isDestroyed()) window.destroy();
+  }
+
   private onWindowClosed(window: HudWindow, crashed: boolean): void {
     if (window !== this.window) return;
     this.window = null;
     this.ready = false;
     this.hovered = null;
+    this.pressed = null;
+    this.clearReadyTimer();
     if (this.stopped) return;
     if (crashed) this.recordCrash();
     // Bring it back if something should be on screen.
@@ -320,12 +439,21 @@ export class WindowsHud {
     }
   }
 
+  private pointerOnWindow(window: HudWindow): boolean {
+    return (
+      window.isVisible() && rectContains(window.getBounds(), this.deps.cursor())
+    );
+  }
+
   private setHovered(id: string | null): void {
     if (id === this.hovered) return;
     this.hovered = id;
+    // Moving off the pressed target cancels the click.
+    if (id !== this.pressed) this.pressed = null;
+    // The pointer is on a tray row: the tray isn't idle.
+    if (id !== null && this.tray.open) this.armTrayTimer();
     const window = this.liveWindow();
     if (!window) return;
-    console.log(`[hud-diag] ${Date.now()} main setIgnoreMouseEvents(${id === null}) for hover ${String(id)}`); // HUD-DIAG
     if (id === null) window.setIgnoreMouseEvents(true, { forward: true });
     else window.setIgnoreMouseEvents(false);
   }
@@ -374,10 +502,40 @@ export class WindowsHud {
     this.hideTimer = null;
   }
 
+  private clearReadyTimer(): void {
+    if (!this.readyTimer) return;
+    clearTimeout(this.readyTimer);
+    this.readyTimer = null;
+  }
+
+  /** (Re)starts the open tray's auto-close. */
+  private armTrayTimer(): void {
+    this.clearTrayTimer();
+    this.trayTimer = setTimeout(() => {
+      this.trayTimer = null;
+      if (!this.tray.open) return;
+      const window = this.liveWindow();
+      if (this.hovered !== null && window && this.pointerOnWindow(window)) {
+        this.armTrayTimer();
+        return;
+      }
+      this.tray.close();
+      this.render();
+    }, this.options.trayAutoCloseMs ?? TRAY_AUTO_CLOSE_MS);
+    this.trayTimer.unref?.();
+  }
+
+  private clearTrayTimer(): void {
+    if (!this.trayTimer) return;
+    clearTimeout(this.trayTimer);
+    this.trayTimer = null;
+  }
+
   private startPointerPoll(): void {
     if (this.pointerPoll) return;
-    // A button already down (the click that opened the tray) isn't a new press.
-    this.pointerWasDown = this.deps.pointerDown() === true;
+    // A button already down (the click that opened the tray) isn't a new
+    // press, and neither is one from before the tray opened.
+    this.pointerWasDown = this.deps.pointerButtons()?.down === true;
     this.pointerPoll = setInterval(() => this.pollPointer(), POINTER_POLL_MS);
     this.pointerPoll.unref?.();
   }
@@ -390,9 +548,11 @@ export class WindowsHud {
 
   /** One tick of the open tray's outside-click check. Public for tests. */
   pollPointer(): void {
-    const down = this.deps.pointerDown();
-    if (down === null) return;
-    const pressed = down && !this.pointerWasDown;
+    const buttons = this.deps.pointerButtons();
+    if (buttons === null) return;
+    const { down } = buttons;
+    const pressed =
+      (down && !this.pointerWasDown) || buttons.pressedSinceLastRead;
     this.pointerWasDown = down;
     if (!pressed) return;
     // Over one of our targets only if the pointer really is on the window:

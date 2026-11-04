@@ -11,6 +11,7 @@ import {
   type HudWindow,
   type HudWindowEvents,
   type WindowsHudDeps,
+  type WindowsHudOptions,
 } from "./windows-hud";
 import type { HudDisplay } from "./windows-hud-model";
 
@@ -65,7 +66,23 @@ class FakeWindow implements HudWindow {
     const views = this.sent.filter((m) => m.channel === HUD_CHANNELS.view);
     return views.at(-1)?.payload as HudView | undefined;
   }
+
+  /** What the page was last told about the pointer. */
+  lastPointer(): unknown {
+    return this.sent.filter((m) => m.channel === HUD_CHANNELS.pointer).at(-1)
+      ?.payload;
+  }
+
+  /** A full click as Windows delivers it: hover, the press main sees, the page's release. */
+  click(id: string) {
+    this.events.onHover(id);
+    this.events.onPress();
+    this.events.onAction(id);
+  }
 }
+
+/** A point on the HUD window on the primary display (726–1194 × 0–416). */
+const ON_WINDOW = { x: 900, y: 60 };
 
 const primary: HudDisplay = {
   id: 1,
@@ -80,11 +97,15 @@ const second: HudDisplay = {
   scaleFactor: 1.5,
 };
 
-function setup(overrides: Partial<WindowsHudDeps> = {}) {
+function setup(
+  overrides: Partial<WindowsHudDeps> = {},
+  options: WindowsHudOptions = {}
+) {
   const windows: FakeWindow[] = [];
   let displays = [primary, second];
   let cursor = { x: 100, y: 100 };
   let pointerDown: boolean | null = false;
+  let pressedSince = false;
   let now = 0;
   const displayListeners = new Set<() => void>();
   const deps: WindowsHudDeps = {
@@ -100,14 +121,19 @@ function setup(overrides: Partial<WindowsHudDeps> = {}) {
       displayListeners.add(listener);
       return () => displayListeners.delete(listener);
     },
-    pointerDown: () => pointerDown,
+    pointerButtons: () => {
+      if (pointerDown === null) return null;
+      const pressedSinceLastRead = pressedSince;
+      pressedSince = false;
+      return { down: pointerDown, pressedSinceLastRead };
+    },
     translate: (source) => source,
     direction: () => "ltr",
     now: () => now,
     log: () => {},
     ...overrides,
   };
-  const hud = new WindowsHud(deps);
+  const hud = new WindowsHud(deps, options);
   const actions: string[] = [];
   hud.onAction((id) => actions.push(id));
   return {
@@ -122,6 +148,8 @@ function setup(overrides: Partial<WindowsHudDeps> = {}) {
       for (const listener of displayListeners) listener();
     },
     setPointerDown: (down: boolean | null) => (pointerDown = down),
+    /** A press and release that both fell between two polls. */
+    quickPress: () => (pressedSince = true),
     advance: (ms: number) => (now += ms),
     displayListeners,
   };
@@ -285,6 +313,7 @@ describe("WindowsHud input", () => {
 
   test("catches clicks only while the pointer is over an offered target", () => {
     const t = track(setup());
+    t.setCursor(ON_WINDOW);
     t.hud.setState(speaking);
     t.ready();
     const window = t.window();
@@ -304,12 +333,14 @@ describe("WindowsHud input", () => {
 
   test("passes on offered action ids and drops everything else", () => {
     const t = track(setup());
+    t.setCursor(ON_WINDOW);
     t.hud.setState(speaking);
     t.ready();
     const { events } = t.window();
-    events.onAction("confirm");
-    events.onAction("stop");
-    events.onAction("delete-everything");
+    t.window().click("confirm");
+    t.window().click("stop");
+    t.window().click("delete-everything");
+    events.onPress();
     events.onAction(42);
     events.onAction({ id: "confirm" });
     events.onAction("");
@@ -318,8 +349,11 @@ describe("WindowsHud input", () => {
 
   test("ids from an earlier state are refused", () => {
     const t = track(setup());
+    t.setCursor(ON_WINDOW);
     t.hud.setState(speaking);
     t.ready();
+    t.window().events.onHover("confirm");
+    t.window().events.onPress();
     t.hud.setState({ kind: "notice", title: "Sent" });
     t.window().events.onAction("confirm");
     expect(t.actions).toEqual([]);
@@ -327,6 +361,7 @@ describe("WindowsHud input", () => {
 
   test("a hovered button that goes away makes the window click-through again", () => {
     const t = track(setup());
+    t.setCursor(ON_WINDOW);
     t.hud.setState(speaking);
     t.ready();
     t.window().events.onHover("confirm");
@@ -337,13 +372,97 @@ describe("WindowsHud input", () => {
 
   test("events from a window that was replaced are ignored", () => {
     const t = track(setup());
+    t.setCursor(ON_WINDOW);
     t.hud.setState(speaking);
     t.ready();
     const old = t.window();
     old.destroy();
     expect(t.windows).toHaveLength(2);
-    old.events.onAction("confirm");
+    old.click("confirm");
     expect(t.actions).toEqual([]);
+  });
+
+  test("a click is a press and a release on the same target; the press comes from main", () => {
+    const t = track(setup());
+    t.setCursor(ON_WINDOW);
+    t.hud.setState(speaking);
+    t.ready();
+    const window = t.window();
+    // Windows drops the button-down, so the page only ever reports the
+    // release. A release with no press isn't a click.
+    window.events.onHover("confirm");
+    window.events.onAction("confirm");
+    expect(t.actions).toEqual([]);
+    // The press main sees lands on the hovered target, and the page is told.
+    window.events.onPress();
+    expect(
+      window.sent.filter((m) => m.channel === HUD_CHANNELS.pressed).at(-1)
+        ?.payload
+    ).toBe("confirm");
+    window.events.onAction("confirm");
+    expect(t.actions).toEqual(["confirm"]);
+    // One press, one click.
+    window.events.onAction("confirm");
+    expect(t.actions).toEqual(["confirm"]);
+    // Pressed on one button, released on another: nothing.
+    window.events.onPress();
+    window.events.onHover("stop");
+    window.events.onAction("stop");
+    expect(t.actions).toEqual(["confirm"]);
+    // A press while nothing is hovered (it fell through) doesn't arm a click.
+    window.events.onHover(null);
+    window.events.onPress();
+    window.events.onHover("stop");
+    window.events.onAction("stop");
+    expect(t.actions).toEqual(["confirm"]);
+  });
+
+  test("a hover from a position the pointer has left is refused, and the page is told", () => {
+    const t = track(setup());
+    t.setCursor(ON_WINDOW);
+    t.hud.setState(speaking);
+    t.ready();
+    const window = t.window();
+    // The page hit-tested an old position; the real pointer is off the window.
+    t.setCursor({ x: 100, y: 900 });
+    window.events.onHover("confirm");
+    expect(t.hud.hoveredAction()).toBeNull();
+    expect(window.ignoring.at(-1)).toEqual({ ignore: true, forward: true });
+    expect(window.lastPointer()).toBeNull();
+    // And a press there can't turn into a click.
+    window.events.onPress();
+    window.events.onAction("confirm");
+    expect(t.actions).toEqual([]);
+  });
+
+  test("every view carries where the pointer really is, so a hidden-then-shown HUD never hit-tests a stale spot", async () => {
+    const t = track(setup());
+    t.setCursor(ON_WINDOW);
+    t.hud.setState(speaking);
+    t.ready();
+    const window = t.window();
+    const bounds = window.getBounds();
+    expect(window.lastPointer()).toEqual({
+      x: ON_WINDOW.x - bounds.x,
+      y: ON_WINDOW.y - bounds.y,
+    });
+    // The pointer channel goes out right before the view it belongs to.
+    const channels = window.sent.map((m) => m.channel);
+    expect(channels.lastIndexOf(HUD_CHANNELS.pointer)).toBe(
+      channels.lastIndexOf(HUD_CHANNELS.view) - 1
+    );
+    // Click Stop; the HUD hides; the pointer moves off while it's hidden.
+    window.events.onHover("stop");
+    t.hud.setState({ kind: "idle" });
+    await tick(220);
+    expect(window.lastPointer()).toBeNull();
+    t.setCursor({ x: 100, y: 900 });
+    t.hud.setState(speaking);
+    expect(window.lastPointer()).toBeNull();
+    // Back on the window's transparent margin: the page gets that spot.
+    t.setCursor({ x: bounds.x + 4, y: 300 });
+    t.hud.setState({ ...speaking, title: "Send it now?" });
+    expect(window.lastPointer()).toEqual({ x: 4, y: 300 });
   });
 
   test("turns itself off when the page keeps crashing", () => {
@@ -354,6 +473,44 @@ describe("WindowsHud input", () => {
       t.window().events.onClosed(true);
     }
     expect(t.hud.isAvailable()).toBe(false);
+  });
+});
+
+describe("WindowsHud page that doesn't load", () => {
+  test("a load or preload failure destroys the window and turns the HUD off", () => {
+    const t = track(setup());
+    t.hud.setState({ kind: "dictating" });
+    const window = t.window();
+    expect(t.hud.isAvailable()).toBe(true);
+    window.events.onFailed("ERR_FILE_NOT_FOUND (-6)");
+    expect(t.hud.isAvailable()).toBe(false);
+    expect(window.destroyed).toBe(true);
+    // No new window, so callers fall back to their own overlay.
+    t.hud.setState({ kind: "notice", title: "Hi" });
+    expect(t.windows).toHaveLength(1);
+    expect(t.hud.isAvailable()).toBe(false);
+  });
+
+  test("a page that never says it's ready times out the same way", async () => {
+    const t = track(setup({}, { readyTimeoutMs: 30 }));
+    t.hud.setState({ kind: "dictating" });
+    expect(t.hud.isAvailable()).toBe(true);
+    await tick(60);
+    expect(t.hud.isAvailable()).toBe(false);
+    expect(t.window().destroyed).toBe(true);
+  });
+
+  test("a page that is ready in time stays on", async () => {
+    const t = track(setup({}, { readyTimeoutMs: 30 }));
+    t.hud.setState({ kind: "dictating" });
+    t.ready();
+    await tick(60);
+    expect(t.hud.isAvailable()).toBe(true);
+    expect(t.window().destroyed).toBe(false);
+    // A failure after that (a reload that fails) still turns it off.
+    t.window().events.onFailed("ERR_FAILED (-2)");
+    expect(t.hud.isAvailable()).toBe(false);
+    expect(t.window().destroyed).toBe(true);
   });
 });
 
@@ -402,17 +559,17 @@ describe("WindowsHud job tray", () => {
     t.hud.setJobs(message);
     t.hud.toggleJobs();
     t.ready();
-    // On the window (726–1194 × 0–416 on the primary display), over a row button.
-    t.setCursor({ x: 900, y: 60 });
+    // On the window, over a row button.
+    t.setCursor(ON_WINDOW);
     t.window().events.onHover("approve:a");
+    t.window().events.onPress();
     t.setPointerDown(true);
     t.hud.pollPointer();
     expect(t.hud.isTrayOpen()).toBe(true);
     t.window().events.onAction("approve:a");
     expect(t.actions).toEqual(["approve:a"]);
     // Opening a job closes the tray.
-    t.window().events.onHover("open:b");
-    t.window().events.onAction("open:b");
+    t.window().click("open:b");
     expect(t.hud.isTrayOpen()).toBe(false);
     expect(t.actions).toEqual(["approve:a", "open:b"]);
   });
@@ -422,7 +579,7 @@ describe("WindowsHud job tray", () => {
     t.hud.setJobs(message);
     t.hud.toggleJobs();
     t.ready();
-    t.setCursor({ x: 900, y: 60 });
+    t.setCursor(ON_WINDOW);
     t.window().events.onHover("approve:a");
     t.setCursor({ x: 100, y: 900 });
     t.setPointerDown(true);
@@ -470,12 +627,50 @@ describe("WindowsHud job tray", () => {
     expect(t.hud.isTrayOpen()).toBe(false);
   });
 
-  test("an unreadable mouse leaves the tray alone", () => {
-    const t = track(setup());
+  test("an unreadable mouse leaves the tray to its auto-close", async () => {
+    const t = track(setup({}, { trayAutoCloseMs: 40 }));
     t.hud.setJobs(message);
     t.hud.toggleJobs();
+    t.ready();
     t.setPointerDown(null);
     t.hud.pollPointer();
     expect(t.hud.isTrayOpen()).toBe(true);
+    await tick(80);
+    expect(t.hud.isTrayOpen()).toBe(false);
+    expect(t.window().lastView()?.shape).toBe("hidden");
+  });
+
+  test("a press shorter than a poll still closes it", () => {
+    const t = track(setup());
+    t.hud.setJobs(message);
+    t.hud.toggleJobs();
+    t.ready();
+    // Down and up again between two polls: only the "pressed since" bit saw it.
+    t.quickPress();
+    t.hud.pollPointer();
+    expect(t.hud.isTrayOpen()).toBe(false);
+  });
+
+  test("a press from before the tray opened isn't a click elsewhere", () => {
+    const t = track(setup());
+    t.hud.setJobs(message);
+    t.quickPress(); // the click that opened it
+    t.hud.toggleJobs();
+    t.hud.pollPointer();
+    expect(t.hud.isTrayOpen()).toBe(true);
+  });
+
+  test("the auto-close waits while the pointer is on a row", async () => {
+    const t = track(setup({}, { trayAutoCloseMs: 40 }));
+    t.hud.setJobs(message);
+    t.hud.toggleJobs();
+    t.ready();
+    t.setCursor(ON_WINDOW);
+    t.window().events.onHover("approve:a");
+    await tick(70);
+    expect(t.hud.isTrayOpen()).toBe(true);
+    t.window().events.onHover(null);
+    await tick(70);
+    expect(t.hud.isTrayOpen()).toBe(false);
   });
 });

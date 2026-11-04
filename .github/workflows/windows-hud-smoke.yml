@@ -3,7 +3,10 @@ name: Windows voice HUD smoke
 # Runs the Windows voice HUD (src/main/services/notch/windows-hud.ts) on a
 # real Windows desktop: the built HUD page and preload in a real Electron
 # window, every state captured from the screen, focus and click-through
-# checked against a real app in front, the off switch, and 60 s of levels.
+# checked against a real app in front, the off switch, the HUD session's
+# lockdown, a page that won't load, and 60 s of levels. Then the app is
+# packaged (electron-builder --win dir) and the real Collabute.exe loads the
+# HUD from app.asar.
 # Each step reports PASS, FAIL or SKIPPED; see scripts/windows-hud-smoke.ts.
 # --require-interactive makes any SKIPPED step fail the job.
 
@@ -25,6 +28,8 @@ on:
       - "vite.preload.config.ts"
       - "vite.renderer.config.ts"
       - "scripts/windows-hud-smoke.ts"
+      - "scripts/windows-hud-packaged-probe.ts"
+      - "electron-builder.config.cjs"
       - ".github/workflows/windows-hud-smoke.yml"
       - "package.json"
       - "bun.lock"
@@ -42,10 +47,12 @@ jobs:
     # GitHub-hosted, not Blacksmith: the HUD needs an input desktop to draw
     # on, take clicks and be screen-captured; a session 0 runner has none.
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -82,6 +89,27 @@ jobs:
       - name: Run the HUD on Windows
         if: ${{ !cancelled() }}
         run: node out/windows-hud-smoke/smoke.js --require-interactive --out out/windows-hud-smoke/artifacts
+
+      - name: Package the app (win dir) and load the HUD from it
+        if: ${{ !cancelled() }}
+        run: |
+          # The real app build, laid out as a Windows release lays it out
+          # (build-with-env.sh): the HUD page, its assets and hud-preload.js
+          # land in app-build. The main entry is then replaced by a stand-in
+          # (scripts/windows-hud-packaged-probe.ts) that drives the app's own
+          # notchService with its default assets: the app's real entry needs
+          # a signed-in user and a gateway before anything shows the HUD.
+          MAIN_WINDOW_VITE_BUNDLE_DIR=app-build MAIN_WINDOW_VITE_NAME=main_window \
+            MAIN_WINDOW_VITE_DEV_SERVER_URL= bun run build:release
+          bun x esbuild scripts/windows-hud-packaged-probe.ts --bundle \
+            --platform=node --format=cjs --external:electron --external:koffi \
+            --define:MAIN_WINDOW_VITE_BUNDLE_DIR='"app-build"' \
+            --define:MAIN_WINDOW_VITE_NAME='"main_window"' \
+            --define:MAIN_WINDOW_VITE_DEV_SERVER_URL='""' \
+            --outfile=app-build/build/index.js
+          bun x electron-builder --config electron-builder.config.cjs --publish never --win dir
+          node out/windows-hud-smoke/smoke.js --packaged out/release/win-unpacked \
+            --require-interactive --out out/windows-hud-smoke/artifacts/packaged
 
       - name: Upload screenshots and results
         if: ${{ !cancelled() }}

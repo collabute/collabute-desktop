@@ -2,7 +2,8 @@
  * The Windows voice HUD page (hud.html). Draws the views main sends and
  * reports which action id is under the pointer, so main can make the window
  * catch clicks there and let every other click fall through to the app
- * beneath. A click is a press and release on the same target.
+ * beneath. A click is a press and release on the same target; main sees the
+ * press and checks the release this page reports.
  */
 import "./hud.css";
 import { hudHitTest, type HudView } from "../../shared/windows-hud";
@@ -11,6 +12,8 @@ import { HudPainter } from "./hud-dom";
 interface HudBridge {
   onView(listener: (view: HudView) => void): void;
   onLevel(listener: (level: number) => void): void;
+  onPressed(listener: (id: string) => void): void;
+  onPointer(listener: (point: { x: number; y: number } | null) => void): void;
   ready(): void;
   hover(id: string | null): void;
   action(id: string): void;
@@ -44,40 +47,33 @@ if (bridge && root) {
       })
     );
 
-  // HUD-DIAG
-  const diag = (what: string, event?: MouseEvent) =>
-    console.warn(
-      `[hud-diag] ${Date.now()} page ${what}${event ? ` at ${event.clientX},${event.clientY} button ${event.button} buttons ${event.buttons}` : ""} hovered=${String(hovered)} pressed=${String(pressed)}`
-    );
-  for (const type of ["mouseenter", "pointerdown", "pointerup", "click"] as const) {
-    document.addEventListener(type, (event) => diag(type, event as MouseEvent), true);
-  }
-  window.addEventListener("blur", () => diag("window blur"));
-  window.addEventListener("focus", () => diag("window focus"));
-
   const updateHover = () => {
     const id = pointer ? hudHitTest(pointer, targets()) : null;
     if (id === hovered) return;
-    diag(`hover -> ${String(id)} from pointer ${JSON.stringify(pointer)}`); // HUD-DIAG
     hovered = id;
     painter.setHovered(id);
     bridge.hover(id);
   };
 
   document.addEventListener("mousemove", (event) => {
-    diag("mousemove", event); // HUD-DIAG
     pointer = { x: event.clientX, y: event.clientY };
     updateHover();
   });
-  document.addEventListener("mouseleave", (event) => {
-    diag("mouseleave", event); // HUD-DIAG
+  document.addEventListener("mouseleave", () => {
     pointer = null;
     pressed = null;
     painter.setPressed(null);
     updateHover();
   });
+  // On Windows the press never reaches the page (the window can't be
+  // activated, so Windows drops the button-down); main sees it and says
+  // which target it landed on. Main also decides whether a release is a
+  // click, so the page just reports where the button came up.
+  bridge.onPressed((id) => {
+    pressed = id;
+    painter.setPressed(id);
+  });
   document.addEventListener("mousedown", (event) => {
-    diag("mousedown", event); // HUD-DIAG
     if (event.button !== 0) return;
     pointer = { x: event.clientX, y: event.clientY };
     updateHover();
@@ -85,17 +81,22 @@ if (bridge && root) {
     painter.setPressed(pressed);
   });
   document.addEventListener("mouseup", (event) => {
-    diag("mouseup", event); // HUD-DIAG
     if (event.button !== 0) return;
     pointer = { x: event.clientX, y: event.clientY };
     updateHover();
-    const id = hovered && hovered === pressed ? hovered : null;
+    const id = hovered;
     pressed = null;
     painter.setPressed(null);
-    diag(`mouseup resolves action ${String(id)}`); // HUD-DIAG
     if (id) bridge.action(id);
   });
 
+  // Main sends the real pointer before each view; hit-test the new view
+  // against that, not a position from before the window hid.
+  bridge.onPointer((point) => {
+    pointer = point;
+    // Off the window: drop the hover main has already refused.
+    if (point === null) updateHover();
+  });
   bridge.onView((view) => {
     stats.views += 1;
     painter.render(view);

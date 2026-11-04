@@ -7,6 +7,7 @@
 import * as electron from "electron";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { APP_LANGUAGE_INFO } from "../../../shared/i18n/languages";
 import {
   HUD_CHANNELS,
@@ -14,17 +15,23 @@ import {
   HUD_WINDOW_WIDTH,
 } from "../../../shared/windows-hud";
 import { getMainLanguage, tMain } from "../../i18n";
-import { loadWinUser32 } from "../dictation/win-user32";
+import { loadKoffi } from "../dictation/load-koffi";
 import type { HudWindow, HudWindowEvents, WindowsHudDeps } from "./windows-hud";
 import type { HudDisplay } from "./windows-hud-model";
 
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_BUNDLE_DIR: string;
+declare const MAIN_WINDOW_VITE_NAME: string;
 
 /** Where the HUD page and its preload live. The smoke harness passes its own. */
 export interface HudAssets {
   pageUrl: string;
   preloadPath: string;
+  /**
+   * The built renderer folder the HUD session serves hud.html and its
+   * assets from. Absent with a dev server, which serves the page itself.
+   */
+  rendererDir?: string;
 }
 
 /** Built by vite.preload.config.ts beside preload.js. */
@@ -32,28 +39,169 @@ export const HUD_PRELOAD_FILE = "hud-preload.js";
 /** Built by vite.renderer.config.ts beside index.html. */
 export const HUD_PAGE_FILE = "hud.html";
 
+/** The HUD's own in-memory session: none of the main app's policy or permissions. */
+export const HUD_PARTITION = "collabute-hud";
+/** The origin the HUD session serves its page on. */
+export const HUD_ORIGIN = "collabute-app://collabute.ai";
+
+/**
+ * The HUD page's policy: its own scripts and styles, nothing else, and no
+ * network. Inline styles set through the CSSOM (custom properties, an
+ * animation delay) aren't affected by style-src.
+ */
+export const HUD_CONTENT_SECURITY_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self'",
+  "font-src 'self'",
+  "connect-src 'none'",
+  "media-src 'none'",
+  "object-src 'none'",
+  "frame-src 'none'",
+  "worker-src 'none'",
+  "manifest-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
 export function defaultHudAssets(): HudAssets {
   const devServer =
     typeof MAIN_WINDOW_VITE_DEV_SERVER_URL === "string"
       ? MAIN_WINDOW_VITE_DEV_SERVER_URL
       : undefined;
-  const preloadPath = devServer
-    ? path.join(__dirname, HUD_PRELOAD_FILE)
-    : path.join(
-        electron.app.getAppPath(),
-        typeof MAIN_WINDOW_VITE_BUNDLE_DIR === "string"
-          ? MAIN_WINDOW_VITE_BUNDLE_DIR
-          : ".vite",
-        "build",
-        HUD_PRELOAD_FILE
-      );
-  const pageUrl = devServer
-    ? new URL(
+  const bundleDir = path.join(
+    electron.app.getAppPath(),
+    typeof MAIN_WINDOW_VITE_BUNDLE_DIR === "string"
+      ? MAIN_WINDOW_VITE_BUNDLE_DIR
+      : ".vite"
+  );
+  if (devServer) {
+    return {
+      pageUrl: new URL(
         HUD_PAGE_FILE,
         devServer.endsWith("/") ? devServer : `${devServer}/`
-      ).toString()
-    : `collabute-app://collabute.ai/${HUD_PAGE_FILE}`;
-  return { pageUrl, preloadPath };
+      ).toString(),
+      preloadPath: path.join(__dirname, HUD_PRELOAD_FILE),
+    };
+  }
+  return {
+    pageUrl: `${HUD_ORIGIN}/${HUD_PAGE_FILE}`,
+    preloadPath: path.join(bundleDir, "build", HUD_PRELOAD_FILE),
+    rendererDir: path.join(
+      bundleDir,
+      "renderer",
+      typeof MAIN_WINDOW_VITE_NAME === "string" && MAIN_WINDOW_VITE_NAME
+        ? MAIN_WINDOW_VITE_NAME
+        : "main_window"
+    ),
+  };
+}
+
+/** The only files the HUD session serves: its page and its own built assets. */
+export function hudFileFor(pathname: string): string | null {
+  const name = pathname.replace(/^\/+/, "");
+  if (name === HUD_PAGE_FILE) return name;
+  return /^assets\/hud-[\w-]+\.(?:js|css)$/.test(name) ? name : null;
+}
+
+/** Whether the HUD session lets a request through: its own origin, or the dev server. */
+export function hudRequestAllowed(url: string, assets: HudAssets): boolean {
+  if (url.startsWith(`${HUD_ORIGIN}/`)) return !!assets.rendererDir;
+  if (assets.rendererDir) return false;
+  try {
+    const target = new URL(url);
+    const dev = new URL(assets.pageUrl);
+    return target.hostname === dev.hostname && target.port === dev.port;
+  } catch {
+    return false;
+  }
+}
+
+const preparedSessions = new WeakMap<Electron.Session, string>();
+
+/**
+ * The HUD's session: in memory, every permission denied, no network, and
+ * the page served with the policy above. Nothing here touches the default
+ * session the main window uses.
+ */
+function hudSession(assets: HudAssets): Electron.Session {
+  const session = electron.session.fromPartition(HUD_PARTITION, {
+    cache: false,
+  });
+  const key = `${assets.pageUrl}\n${assets.rendererDir ?? ""}`;
+  const prepared = preparedSessions.get(session);
+  if (prepared === key) return session;
+  if (prepared === undefined) {
+    session.setPermissionRequestHandler((_contents, _permission, callback) =>
+      callback(false)
+    );
+    session.setPermissionCheckHandler(() => false);
+    session.setDevicePermissionHandler(() => false);
+    session.setDisplayMediaRequestHandler((_request, callback) => callback({}));
+    session.on("will-download", (event) => event.preventDefault());
+  }
+  session.webRequest.onBeforeRequest((details, callback) =>
+    callback({ cancel: !hudRequestAllowed(details.url, assets) })
+  );
+  if (session.protocol.isProtocolHandled("collabute-app")) {
+    session.protocol.unhandle("collabute-app");
+  }
+  const base = assets.rendererDir ? path.resolve(assets.rendererDir) : null;
+  if (base) {
+    session.protocol.handle("collabute-app", async (request) => {
+      const url = new URL(request.url);
+      const file = hudFileFor(decodeURIComponent(url.pathname));
+      // Node reports origin "null" for a custom scheme; compare its parts.
+      const ownOrigin = `${url.protocol}//${url.host}` === HUD_ORIGIN;
+      if (!ownOrigin || !file) {
+        return new Response("Not found", { status: 404 });
+      }
+      const response = await electron.net.fetch(
+        pathToFileURL(path.join(base, file)).toString()
+      );
+      const headers = new Headers(response.headers);
+      headers.set("Content-Security-Policy", HUD_CONTENT_SECURITY_POLICY);
+      headers.set("X-Content-Type-Options", "nosniff");
+      return new Response(response.body, {
+        status: response.status,
+        headers,
+      });
+    });
+  }
+  preparedSessions.set(session, key);
+  return session;
+}
+
+type AsyncKeyState = (vk: number) => number;
+let asyncKeyStateFn: AsyncKeyState | null | undefined;
+
+/** user32's GetAsyncKeyState through the app's Koffi; null when it can't load. */
+function asyncKeyState(): AsyncKeyState | null {
+  if (asyncKeyStateFn !== undefined) return asyncKeyStateFn;
+  asyncKeyStateFn = null;
+  if (process.platform !== "win32") return null;
+  try {
+    const koffi = loadKoffi();
+    if (!koffi) return null;
+    const fn = koffi
+      .load("user32.dll")
+      .func("int16 __stdcall GetAsyncKeyState(int vKey)");
+    asyncKeyStateFn = (vk) => Number(fn(vk));
+  } catch (error) {
+    console.warn("[WindowsHud] GetAsyncKeyState is unavailable", error);
+  }
+  return asyncKeyStateFn;
+}
+
+const WM_MOUSEACTIVATE = 0x0021;
+const WM_LBUTTONDOWN = 0x0201;
+
+/** The low 32 bits of a WPARAM/LPARAM as hookWindowMessage hands it over. */
+function messageParam(buffer: Buffer): number {
+  return buffer.length >= 8
+    ? Number(buffer.readBigUInt64LE(0) & 0xffffffffn)
+    : buffer.readUInt32LE(0);
 }
 
 const VK_LBUTTON = 0x01;
@@ -97,6 +245,7 @@ function createHudWindow(
     type: "toolbar",
     title: "Collabute",
     webPreferences: {
+      session: hudSession(assets),
       preload: assets.preloadPath,
       sandbox: true,
       contextIsolation: true,
@@ -135,31 +284,21 @@ function createHudWindow(
   const onAction = (event: Electron.IpcMainEvent, id: unknown) => {
     if (fromHud(event)) events.onAction(id);
   };
+  // The press. The window can't be activated, so Chromium answers
+  // WM_MOUSEACTIVATE with MA_NOACTIVATEANDEAT and Windows drops the
+  // WM_LBUTTONDOWN that follows; the page sees only the release. The
+  // activate message itself still arrives, with the button in its high word.
+  // WM_LBUTTONDOWN is watched too, in case it ever does get through.
+  if (process.platform === "win32") {
+    window.hookWindowMessage(WM_MOUSEACTIVATE, (_wParam, lParam) => {
+      if (messageParam(lParam) >>> 16 === WM_LBUTTONDOWN) events.onPress();
+    });
+    window.hookWindowMessage(WM_LBUTTONDOWN, () => events.onPress());
+  }
+
   ipcMain.on(HUD_CHANNELS.ready, onReady);
   ipcMain.on(HUD_CHANNELS.hover, onHover);
   ipcMain.on(HUD_CHANNELS.action, onAction);
-
-  // HUD-DIAG: the raw mouse messages the HUD's top-level window gets.
-  if (process.platform === "win32") {
-    const names: Record<number, string> = {
-      0x21: "WM_MOUSEACTIVATE",
-      0x201: "WM_LBUTTONDOWN",
-      0x202: "WM_LBUTTONUP",
-      0x2a3: "WM_MOUSELEAVE",
-      0x215: "WM_CAPTURECHANGED",
-      0x246: "WM_POINTERDOWN",
-      0x247: "WM_POINTERUP",
-      0xa1: "WM_NCLBUTTONDOWN",
-      0x6: "WM_ACTIVATE",
-    };
-    for (const [message, name] of Object.entries(names)) {
-      window.hookWindowMessage(Number(message), (wParam: Buffer, lParam: Buffer) => {
-        const read = (b: Buffer) =>
-          b.length >= 8 ? b.readBigUInt64LE(0).toString(16) : b.readUInt32LE(0).toString(16);
-        console.log(`[hud-diag] ${Date.now()} hwnd ${name} wParam 0x${read(wParam)} lParam 0x${read(lParam)}`);
-      });
-    }
-  }
 
   let crashed = false;
   contents.on("render-process-gone", (_event, details) => {
@@ -174,8 +313,29 @@ function createHudWindow(
     events.onClosed(crashed);
   });
 
+  // A page or preload that doesn't load never says it's ready; tell the HUD
+  // so it turns off and callers fall back to their own overlay.
+  let failed = false;
+  const fail = (reason: string) => {
+    if (failed || window.isDestroyed()) return;
+    failed = true;
+    events.onFailed(reason);
+  };
+  contents.on(
+    "did-fail-load",
+    (_event, code, description, url, isMainFrame) => {
+      // -3 is ERR_ABORTED: a load replaced by another, not a failure.
+      if (isMainFrame && code !== -3) {
+        fail(`${description} (${code}) loading ${url}`);
+      }
+    }
+  );
+  contents.on("preload-error", (_event, preloadPath, error) => {
+    fail(`preload ${preloadPath} threw: ${error.message}`);
+  });
   void window.loadURL(assets.pageUrl).catch((error: unknown) => {
-    console.warn("[WindowsHud] page failed to load", error);
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/ERR_ABORTED/.test(message)) fail(`loadURL rejected: ${message}`);
   });
 
   return {
@@ -217,14 +377,20 @@ export function createElectronHudDeps(
         screen.removeListener("display-metrics-changed", listener);
       };
     },
-    pointerDown: () => {
-      const user32 = loadWinUser32();
-      if (!user32) return null;
-      return (
-        user32.isKeyDown(VK_LBUTTON) ||
-        user32.isKeyDown(VK_RBUTTON) ||
-        user32.isKeyDown(VK_MBUTTON)
-      );
+    pointerButtons: () => {
+      const read = asyncKeyState();
+      if (!read) return null;
+      let down = false;
+      let pressedSinceLastRead = false;
+      for (const vk of [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]) {
+        // High bit: down now. Low bit: pressed since the last call. Other
+        // callers can take the low bit first, so it only adds presses the
+        // down-now check missed between polls; it never stands in for it.
+        const state = read(vk);
+        down ||= (state & 0x8000) !== 0;
+        pressedSinceLastRead ||= (state & 0x1) !== 0;
+      }
+      return { down, pressedSinceLastRead };
     },
     translate: (source, values) => tMain(source, values),
     direction: () => APP_LANGUAGE_INFO[getMainLanguage()].dir,

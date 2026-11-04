@@ -12,7 +12,7 @@ function fakeHud() {
       events = next;
       const window: HudWindow = {
         isDestroyed: () => false,
-        isVisible: () => false,
+        isVisible: () => true,
         showInactive: () => {},
         hide: () => {},
         destroy: () => {},
@@ -34,7 +34,7 @@ function fakeHud() {
     ],
     cursor: () => ({ x: 10, y: 10 }),
     onDisplaysChanged: () => () => {},
-    pointerDown: () => false,
+    pointerButtons: () => ({ down: false, pressedSinceLastRead: false }),
     translate: (source) => source,
     direction: () => "ltr",
     log: () => {},
@@ -128,6 +128,9 @@ describe("NotchService on Windows", () => {
     });
     expect(fake.created).toHaveLength(1);
     expect(states).toEqual(["speaking"]);
+    // A click as Windows delivers it: hover, the press main sees, the release.
+    fake.events()?.onHover("confirm");
+    fake.events()?.onPress();
     fake.events()?.onAction("confirm");
     fake.events()?.onAction("not-offered");
     expect(actions).toEqual(["confirm"]);

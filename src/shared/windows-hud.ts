@@ -11,13 +11,23 @@
 export const HUD_CHANNELS = {
   /** main → HUD: a HudView. */
   view: "windows-hud:view",
+  /**
+   * main → HUD, just before each view: where the pointer really is, in page
+   * coordinates, or null when it's off the window.
+   */
+  pointer: "windows-hud:pointer",
+  /**
+   * main → HUD: a press landed on this action id. On Windows the page never
+   * sees the press (see WindowsHud), so main tells it, for the pressed look.
+   */
+  pressed: "windows-hud:pressed",
   /** main → HUD: mic or speaker level, 0–1. */
   level: "windows-hud:level",
   /** HUD → main: the page is ready for views. */
   ready: "windows-hud:ready",
   /** HUD → main: the action id under the pointer, or null. */
   hover: "windows-hud:hover",
-  /** HUD → main: a click on an action id. */
+  /** HUD → main: the button was released over an action id. */
   action: "windows-hud:action",
 } as const;
 

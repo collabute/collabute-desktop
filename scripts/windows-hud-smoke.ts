@@ -23,6 +23,8 @@
  * shows the harness can see the failure it checks for.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import {
   appendFileSync,
   existsSync,
@@ -32,10 +34,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import * as electron from "electron";
 import type { NotchHudState } from "../src/shared/types/notch";
-import { HUD_TOP_GAP, HUD_WINDOW_WIDTH } from "../src/shared/windows-hud";
+import {
+  HUD_CARD_WIDTH,
+  HUD_TOP_GAP,
+  HUD_WINDOW_WIDTH,
+} from "../src/shared/windows-hud";
 import { setMainLanguage } from "../src/main/i18n";
 import { loadKoffi } from "../src/main/services/dictation/load-koffi";
 import {
@@ -45,7 +50,9 @@ import {
 import { WindowsHud } from "../src/main/services/notch/windows-hud";
 import {
   createElectronHudDeps,
+  HUD_ORIGIN,
   HUD_PAGE_FILE,
+  HUD_PARTITION,
   HUD_PRELOAD_FILE,
   type HudAssets,
 } from "../src/main/services/notch/windows-hud-electron";
@@ -175,6 +182,172 @@ async function runLauncher(): Promise<never> {
 }
 
 // ---------------------------------------------------------------------------
+// Packaged app (plain Node): the real Collabute.exe from electron-builder
+
+/** Must match scripts/windows-hud-packaged-probe.ts. */
+const HUD_PROBE_MARKER = "collabute-hud-packaged-probe-v1";
+
+interface PackagedReport {
+  marker: string;
+  ok: boolean;
+  error?: string;
+  isPackaged: boolean;
+  appPath: string;
+  assets?: HudAssets;
+  preloadExists?: boolean;
+  available: boolean;
+  windows: number;
+  hudUrl?: string;
+  ownSession?: boolean;
+  card?: { width: number; height: number; shape: string; text: string } | null;
+  views?: number;
+  darkPixels?: number;
+  brightPixels?: number;
+}
+
+async function runPackagedExe(
+  exe: string,
+  hudSwitch: string | undefined
+): Promise<PackagedReport> {
+  const out = path.join(
+    OUT_DIR,
+    `packaged-${hudSwitch ?? "unset"}-${Date.now()}.json`
+  );
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && key !== "ELECTRON_RUN_AS_NODE") env[key] = value;
+  }
+  delete env.COLLABUTE_WINDOWS_HUD;
+  if (hudSwitch !== undefined) env.COLLABUTE_WINDOWS_HUD = hudSwitch;
+  env.COLLABUTE_HUD_PROBE_OUT = out;
+  env.ELECTRON_ENABLE_LOGGING = "1";
+  const child = spawn(exe, [], { env, stdio: "inherit" });
+  const timer = setTimeout(() => child.kill(), 90_000);
+  const code = await new Promise<number | null>((resolve) =>
+    child.on("exit", resolve)
+  );
+  clearTimeout(timer);
+  check(existsSync(out), `the packaged app exited ${code} without a report`);
+  const report = JSON.parse(readFileSync(out, "utf8")) as PackagedReport;
+  check(report.marker === HUD_PROBE_MARKER, "the report isn't the HUD probe's");
+  check(report.ok, `the probe failed: ${report.error}`);
+  return report;
+}
+
+async function runPackaged(): Promise<never> {
+  rmSync(OUT_DIR, { recursive: true, force: true });
+  mkdirSync(OUT_DIR, { recursive: true });
+  const dir = path.resolve(argValue("--packaged", "out/release/win-unpacked"));
+  const exe = path.join(dir, "Collabute.exe");
+  const asar = path.join(dir, "resources", "app.asar");
+
+  if (process.platform !== "win32") {
+    await step("packaged app", () =>
+      skip(`needs Windows, this is ${process.platform}`)
+    );
+  } else {
+    await step(
+      "packaged: the HUD probe and the real HUD build are in app.asar",
+      () => {
+        check(existsSync(exe), `missing ${exe}`);
+        check(existsSync(asar), `missing ${asar}`);
+        const bytes = readFileSync(asar);
+        check(
+          bytes.includes(HUD_PROBE_MARKER),
+          "app.asar's entry isn't the HUD probe"
+        );
+        for (const name of [
+          '"hud.html"',
+          '"hud-preload.js"',
+          '"main_window"',
+        ]) {
+          check(bytes.includes(name), `app.asar has no ${name}`);
+        }
+        check(
+          /"hud-[\w-]+\.js"/.test(
+            bytes.subarray(0, 4 << 20).toString("latin1")
+          ),
+          "app.asar has no built HUD script"
+        );
+        return `${exe}; app.asar has the probe entry, hud.html, its assets and hud-preload.js`;
+      }
+    );
+
+    await step(
+      "packaged: with COLLABUTE_WINDOWS_HUD=1 the HUD loads from app.asar and renders",
+      async () => {
+        const report = await runPackagedExe(exe, "1");
+        const assets = report.assets;
+        check(report.isPackaged, "app.isPackaged is false");
+        check(
+          /app\.asar$/.test(report.appPath),
+          `app.getAppPath() is ${report.appPath}`
+        );
+        check(assets, "no default assets reported");
+        check(
+          assets.pageUrl === `${HUD_ORIGIN}/${HUD_PAGE_FILE}`,
+          `the default page is ${assets.pageUrl}`
+        );
+        for (const [label, file] of [
+          ["preload", assets.preloadPath],
+          ["renderer", assets.rendererDir ?? ""],
+        ] as const) {
+          check(
+            file.includes(`app.asar${path.sep}app-build${path.sep}`),
+            `the default ${label} path isn't in app.asar/app-build: ${file}`
+          );
+        }
+        check(report.preloadExists, `${assets.preloadPath} isn't there`);
+        check(report.available, "isAvailable() is false");
+        check(
+          report.hudUrl === `${HUD_ORIGIN}/${HUD_PAGE_FILE}`,
+          `the HUD window shows ${String(report.hudUrl)}`
+        );
+        check(report.ownSession, "the HUD page isn't in its own session");
+        check(
+          report.card?.shape === "card" &&
+            Math.abs(report.card.width - HUD_CARD_WIDTH) < 2,
+          `the card is ${JSON.stringify(report.card)}`
+        );
+        check((report.views ?? 0) > 0, "the page drew no view");
+        check(
+          (report.darkPixels ?? 0) > 20_000 && (report.brightPixels ?? 0) > 200,
+          `the captured HUD has ${String(report.darkPixels)} card and ${String(report.brightPixels)} bright pixels`
+        );
+        return `isAvailable() true; ${report.hudUrl} in the HUD session; preload ${assets.preloadPath}; card ${report.card?.shape} ${Math.round(report.card?.width ?? 0)}×${Math.round(report.card?.height ?? 0)} "${report.card?.text.replace(/\s+/g, " ").slice(0, 40)}"; capture ${String(report.darkPixels)} card / ${String(report.brightPixels)} bright pixels`;
+      }
+    );
+
+    await step(
+      "packaged: with the switch unset the HUD stays off (the negative)",
+      async () => {
+        const report = await runPackagedExe(exe, undefined);
+        check(!report.available, "isAvailable() is true with the switch unset");
+        check(report.windows === 0, `${report.windows} window(s) were made`);
+        return "isAvailable() false, 0 windows";
+      }
+    );
+  }
+
+  const lines = table(results);
+  console.log(`\n${lines}`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      `### Windows voice HUD, packaged app (${process.arch})\n\n${lines}\n\n`
+    );
+  }
+  const skipped = results.filter((r) => r.status === "SKIPPED");
+  if (requireInteractive && skipped.length) {
+    console.error(
+      `\n--require-interactive: ${skipped.length} step(s) were SKIPPED, which fails this run`
+    );
+    process.exit(1);
+  }
+  process.exit(results.some((r) => r.status === "FAIL") ? 1 : 0);
+}
+
+// ---------------------------------------------------------------------------
 // Win32 through Koffi (the same Koffi the app loads)
 
 interface Win {
@@ -184,9 +357,6 @@ interface Win {
   buttonDown(): void;
   buttonUp(): void;
   pidOf(hwnd: bigint): number;
-  /** HUD-DIAG: the root window under a screen point, and a window's ex style. */
-  rootAt(x: number, y: number): bigint;
-  exStyle(hwnd: bigint): number;
 }
 
 function loadWin(): Win {
@@ -217,16 +387,6 @@ function loadWin(): Win {
   );
   const GetWindowThreadProcessId = user32.func(
     "uint32 __stdcall GetWindowThreadProcessId(intptr hWnd, _Out_ uint32 *lpdwProcessId)"
-  );
-  // HUD-DIAG
-  const WindowFromPoint = user32.func(
-    "intptr __stdcall WindowFromPoint(int64 point)"
-  );
-  const GetAncestor = user32.func(
-    "intptr __stdcall GetAncestor(intptr hwnd, uint32 flags)"
-  );
-  const GetWindowLongPtrW = user32.func(
-    "intptr __stdcall GetWindowLongPtrW(intptr hwnd, int index)"
   );
   const VK_F24 = 0x87;
   const KEYUP = 0x2;
@@ -269,16 +429,6 @@ function loadWin(): Win {
       const pid = [0];
       GetWindowThreadProcessId(hwnd, pid);
       return Number(pid[0]);
-    },
-    // HUD-DIAG
-    rootAt(x, y) {
-      const point =
-        (BigInt.asUintN(32, BigInt(y)) << 32n) | BigInt.asUintN(32, BigInt(x));
-      const child = BigInt(WindowFromPoint(point) as number | bigint);
-      return BigInt(GetAncestor(child, 2) as number | bigint);
-    },
-    exStyle(hwnd) {
-      return Number(BigInt(GetWindowLongPtrW(hwnd, -20) as number | bigint) & 0xffffffffn);
     },
   };
 }
@@ -495,33 +645,15 @@ function writeResults(): void {
   );
 }
 
-function hudAssets(): HudAssets {
-  return {
-    pageUrl: `collabute-app://collabute.ai/${HUD_PAGE_FILE}`,
-    preloadPath: path.join(BUILD_DIR, "build", HUD_PRELOAD_FILE),
-  };
-}
-
 const RENDERER_DIR = () => path.join(BUILD_DIR, "renderer", "main_window");
 
-/** Serves the built renderer the way the app's collabute-app:// handler does, with a strict CSP. */
-function serveRenderer(): void {
-  const base = path.resolve(RENDERER_DIR());
-  electron.protocol.handle("collabute-app", async (request) => {
-    const pathname =
-      decodeURIComponent(new URL(request.url).pathname).replace(/^\/+/, "") ||
-      "index.html";
-    const file = path.resolve(base, pathname);
-    if (!file.startsWith(base + path.sep))
-      return new Response("Not found", { status: 404 });
-    const response = await electron.net.fetch(pathToFileURL(file).toString());
-    const headers = new Headers(response.headers);
-    headers.set(
-      "Content-Security-Policy",
-      "default-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'"
-    );
-    return new Response(response.body, { status: response.status, headers });
-  });
+/** The built page and preload, served by the HUD's own session handler. */
+function hudAssets(): HudAssets {
+  return {
+    pageUrl: `${HUD_ORIGIN}/${HUD_PAGE_FILE}`,
+    preloadPath: path.join(BUILD_DIR, "build", HUD_PRELOAD_FILE),
+    rendererDir: RENDERER_DIR(),
+  };
 }
 
 function hudBrowserWindow(): Electron.BrowserWindow | null {
@@ -959,6 +1091,52 @@ async function runHarness(): Promise<void> {
     }
   );
 
+  await step(
+    "a page that doesn't load turns the HUD off (isAvailable() false, no window)",
+    async () => {
+      const lines: string[] = [];
+      for (const which of Object.keys(BROKEN_CASES) as BrokenCase[]) {
+        const result = await runChild("--child-broken", {
+          COLLABUTE_WINDOWS_HUD: "1",
+          HUD_BROKEN_CASE: which,
+        });
+        const why = (result.logs ?? []).join(" / ") || "nothing logged";
+        if (which === "working") {
+          // The control: the harness can tell a working page from a broken one.
+          check(
+            result.available === true && (result.windows ?? 0) > 0,
+            `the working page turned the HUD off: ${why}`
+          );
+          lines.push(
+            `working page: still on, ${String(result.windows)} window`
+          );
+          continue;
+        }
+        check(
+          result.available === false,
+          `${which}: isAvailable() is still ${String(result.available)} (${why})`
+        );
+        check(
+          result.windows === 0,
+          `${which}: ${String(result.windows)} window(s) left behind`
+        );
+        const expected = {
+          "preload throws": /preload .* threw/,
+          "page can't load": /collabute-hud-missing:/,
+          "page never ready": /never said it was ready/,
+        }[which];
+        check(
+          expected.test(why),
+          `${which}: off, but for another reason: ${why}`
+        );
+        lines.push(
+          `${which}: off after ${String(result.offAfterMs)} ms (${why})`
+        );
+      }
+      return lines.join("; ");
+    }
+  );
+
   let win: Win;
   try {
     win = loadWin();
@@ -969,7 +1147,6 @@ async function runHarness(): Promise<void> {
     return;
   }
 
-  serveRenderer();
   const actions: string[] = [];
   const service = new NotchService({
     createWindowsHud: () => new WindowsHud(createElectronHudDeps(hudAssets())),
@@ -1042,6 +1219,7 @@ async function runHarness(): Promise<void> {
     await sleep(500);
   }
 
+  await runSessionStep();
   await runPerfStep(h);
   service.stop();
 }
@@ -1134,6 +1312,31 @@ async function runInteractionSteps(
     }
   );
 
+  /** The centre of an action id's button: physical for the cursor, plus its DIP y. */
+  const buttonPoint = async (
+    id: string
+  ): Promise<{ x: number; y: number; dipY: number }> => {
+    const rect = await inHud<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    } | null>(`(() => {
+      const node = document.querySelector('[data-action="${id}"]');
+      if (!node) return null;
+      const r = node.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    })()`);
+    check(rect, `no ${id} button on the card`);
+    const bounds = hudBrowserWindow()?.getBounds();
+    check(bounds, "no HUD window");
+    const dip = {
+      x: bounds.x + rect.x + rect.width / 2,
+      y: bounds.y + rect.y + rect.height / 2,
+    };
+    return { ...toPhysical(dip), dipY: dip.y };
+  };
+
   /** Moves onto an action id's button and clicks it; returns the foreground changes. */
   const clickAction = async (id: string): Promise<string[]> => {
     const rect = await inHud<{
@@ -1168,26 +1371,9 @@ async function runInteractionSteps(
         `the HUD didn't see the pointer over ${id} (hovered: ${String(hud.hoveredAction())})`
       );
       const before = h.actions.length;
-      // HUD-DIAG
-      const hudHandle = hudBrowserWindow()?.getNativeWindowHandle();
-      const hudHwnd = hudHandle
-        ? hudHandle.length >= 8
-          ? hudHandle.readBigUInt64LE(0)
-          : BigInt(hudHandle.readUInt32LE(0))
-        : 0n;
-      const diag = (what: string) => {
-        const under = win.rootAt(point.x, point.y);
-        console.log(
-          `[hud-diag] ${Date.now()} harness ${what} ${id} at ${point.x},${point.y}: root under cursor ${under} (hud ${hudHwnd}, target ${front.hwnd}), hud exstyle 0x${win.exStyle(hudHwnd).toString(16)}, hovered ${String(hud.hoveredAction())}`
-        );
-      };
-      diag("before down");
       win.buttonDown();
-      diag("after down");
       await sleep(120);
-      diag("before up");
       win.buttonUp();
-      diag("after up");
       const arrived = await waitFor(() => h.actions.length > before, 2_000);
       check(arrived, `no action came through for ${id}`);
       check(
@@ -1277,6 +1463,62 @@ async function runInteractionSteps(
   );
 
   await step(
+    "a HUD shown again under a moved pointer doesn't catch a click at the old spot",
+    async () => {
+      check(await win.focus(front.hwnd), "couldn't put the target in front");
+      const speaking = SCENARIOS.find((s) => s.name === "speaking") as Scenario;
+      const info = SCENARIOS.find((s) => s.name === "notice-info") as Scenario;
+      // Where Send sits on the speaking card.
+      await show(h, speaking);
+      const send = await buttonPoint("confirm");
+      // A card with no buttons; the pointer rests where Send will appear.
+      await show(h, info);
+      win.cursorTo(send.x - 6, send.y);
+      await sleep(60);
+      win.cursorTo(send.x, send.y);
+      await sleep(300);
+      check(
+        hud.hoveredAction() === null,
+        `the HUD caught the pointer over a card with no buttons (${String(hud.hoveredAction())})`
+      );
+      // Hide; while hidden the pointer moves onto the window's transparent
+      // margin. The page sees none of that.
+      service.setState({ kind: "idle" });
+      check(
+        await waitFor(() => hudBrowserWindow()?.isVisible() !== true, 3_000),
+        "the HUD didn't hide"
+      );
+      const bounds = hudBrowserWindow()?.getBounds();
+      check(bounds, "no HUD window");
+      const margin = toPhysical({ x: bounds.x + 6, y: send.dipY });
+      win.cursorTo(margin.x, margin.y);
+      await sleep(200);
+      // Send appears where the page last saw the pointer.
+      await show(h, speaking);
+      await sleep(300);
+      check(
+        hud.hoveredAction() === null,
+        `the HUD reported ${String(hud.hoveredAction())} under a pointer that is on its margin`
+      );
+      const before = front.clicks.length;
+      const actionsBefore = h.actions.length;
+      win.buttonDown();
+      await sleep(80);
+      win.buttonUp();
+      check(
+        await waitFor(() => front.clicks.length > before, 1_500),
+        "the HUD swallowed a click on its margin"
+      );
+      check(
+        h.actions.length === actionsBefore,
+        `an action came through: ${String(h.actions.at(-1))}`
+      );
+      check(win.foreground() === front.hwnd, "the target isn't in front");
+      return "after hide → pointer moved → show, no hover; the margin click reached the target";
+    }
+  );
+
+  await step(
     "job tray: toggleJobs opens it, rows act, a click elsewhere closes it",
     async () => {
       check(await win.focus(front.hwnd), "couldn't put the target in front");
@@ -1292,25 +1534,56 @@ async function runInteractionSteps(
         x: centre.x,
         y: primaryDisplay().workArea.y + primaryDisplay().workArea.height * 0.6,
       });
-      win.cursorTo(elsewhere.x, elsewhere.y);
-      await sleep(150);
-      win.buttonDown();
-      await sleep(120);
-      win.buttonUp();
-      const closed = await waitFor(() => !hud.isTrayOpen(), 1_500);
-      check(closed, "a click elsewhere didn't close the tray");
+      const clickElsewhere = async (): Promise<number> => {
+        win.cursorTo(elsewhere.x, elsewhere.y);
+        await sleep(150);
+        const before = front.clicks.length;
+        win.buttonDown();
+        const pressedAt = Date.now();
+        await sleep(120);
+        win.buttonUp();
+        const closed = await waitFor(() => !hud.isTrayOpen(), 1_500);
+        check(closed, "a click elsewhere didn't close the tray");
+        check(
+          await waitFor(() => front.clicks.length > before, 1_500),
+          "the click elsewhere didn't reach the target"
+        );
+        return pressedAt;
+      };
+      // The press that closes the tray is often on the control that toggles
+      // it (the system tray, in stage 3), so a toggle within the grace period
+      // after it must not reopen the tray.
+      const firstPress = await clickElsewhere();
+      const inGrace = Date.now() - firstPress;
+      check(
+        inGrace < 450,
+        `the close was seen ${inGrace} ms after the press, too late to check the 500 ms grace`
+      );
+      check(
+        service.toggleJobs() === false,
+        `a toggle ${inGrace} ms after the closing press reopened the tray`
+      );
       const hidden = await waitFor(
         () => hudBrowserWindow()?.isVisible() !== true,
         2_000
       );
       check(hidden, "the HUD stayed up after the tray closed");
+      // That swallowed toggle used up the grace; the next one opens it.
+      check(service.toggleJobs() === true, "the next toggle didn't open it");
+      await settle(h);
+      // Closed by a press again, then left past the grace: a toggle opens it.
+      const secondPress = await clickElsewhere();
+      const left = 650 - (Date.now() - secondPress);
+      if (left > 0) await sleep(left);
+      const afterGrace = Date.now() - secondPress;
       check(
         service.toggleJobs() === true,
-        "the next toggle didn't open it again"
+        `a toggle ${afterGrace} ms after the closing press didn't open it`
       );
+      await settle(h);
       check(service.toggleJobs() === false, "toggling again didn't close it");
       check(win.foreground() === front.hwnd, "the target isn't in front");
-      return "opened, approve:j1 came through with the tray open, closed by a click elsewhere, toggles again";
+      return `opened, approve:j1 came through with the tray open, closed by a click elsewhere; a toggle ${inGrace} ms after that press stayed shut, one ${afterGrace} ms after the next press opened it`;
     }
   );
 
@@ -1348,6 +1621,109 @@ async function runInteractionSteps(
       await win.focus(front.hwnd);
     }
   });
+}
+
+/** What a page could get: permissions and network. */
+const PROBE_PAGE = (url: string) => `(async () => {
+  const out = { violations: [] };
+  document.addEventListener("securitypolicyviolation", (e) => out.violations.push(e.effectiveDirective));
+  try { await navigator.mediaDevices.getUserMedia({ audio: true }); out.media = "granted"; }
+  catch (e) { out.media = e.name; }
+  try { out.microphone = (await navigator.permissions.query({ name: "microphone" })).state; }
+  catch (e) { out.microphone = "error " + e.name; }
+  try { out.notifications = await Notification.requestPermission(); }
+  catch (e) { out.notifications = "error " + e.name; }
+  try { await fetch(${JSON.stringify(url)} + "/fetch", { mode: "no-cors" }); out.fetch = "ok"; }
+  catch (e) { out.fetch = e.name; }
+  await new Promise((done) => { const img = new Image(); img.onload = img.onerror = done; img.src = ${JSON.stringify(url)} + "/img"; });
+  await new Promise((done) => setTimeout(done, 300));
+  return out;
+})()`;
+
+interface ProbeOut {
+  violations: string[];
+  media: string;
+  microphone: string;
+  notifications: string;
+  fetch: string;
+}
+
+async function runSessionStep(): Promise<void> {
+  await step(
+    "the HUD's own session refuses permission requests and network",
+    async () => {
+      const hits: string[] = [];
+      const server = createServer((request, response) => {
+        hits.push(request.url ?? "");
+        response.setHeader("Content-Type", "text/html");
+        response.end("<p>probe</p>");
+      });
+      await new Promise<void>((resolve) =>
+        server.listen(0, "127.0.0.1", resolve)
+      );
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const twin = new electron.BrowserWindow({ show: false });
+      try {
+        const window = hudBrowserWindow();
+        check(window, "no HUD window");
+        check(
+          window.webContents.session ===
+            electron.session.fromPartition(HUD_PARTITION),
+          "the HUD page isn't in its own session"
+        );
+        check(
+          window.webContents.session !== electron.session.defaultSession,
+          "the HUD shares the default session"
+        );
+        const hud = await inHud<ProbeOut>(PROBE_PAGE(url));
+        const hudHits = hits.length;
+        // With no audio input on the machine Chromium answers NotFoundError
+        // before it asks; either way the HUD must never get a stream.
+        check(
+          hud.media === "NotAllowedError" || hud.media === "NotFoundError",
+          `getUserMedia from the HUD gave ${hud.media}`
+        );
+        check(
+          hud.microphone === "denied",
+          `the HUD's microphone permission is ${hud.microphone}`
+        );
+        check(
+          hud.notifications === "denied",
+          `the HUD's notification permission is ${hud.notifications}`
+        );
+        check(
+          hud.fetch === "TypeError",
+          `fetch from the HUD gave ${hud.fetch}`
+        );
+        check(hudHits === 0, `the HUD reached the network: ${hits.join(", ")}`);
+        check(
+          hud.violations.includes("connect-src") &&
+            hud.violations.includes("img-src"),
+          `the policy reported ${JSON.stringify(hud.violations)}`
+        );
+
+        // The twin: the same probe from a page in the default session, which
+        // the harness leaves open, gets through. So the checks above can fail.
+        await twin.loadURL(`${url}/twin`);
+        const open = (await twin.webContents.executeJavaScript(
+          PROBE_PAGE(url),
+          true
+        )) as ProbeOut;
+        check(
+          hits.some((hit) => hit === "/fetch"),
+          `the twin's fetch never reached the server (${open.fetch})`
+        );
+        check(
+          open.microphone !== "denied" && open.notifications === "granted",
+          `the twin got microphone ${open.microphone}, notifications ${open.notifications}, so the HUD checks can't tell`
+        );
+        return `HUD: getUserMedia ${hud.media}, microphone ${hud.microphone}, notifications ${hud.notifications}, fetch ${hud.fetch}, 0 requests, policy blocked ${[...new Set(hud.violations)].join(", ")}; default-session twin: microphone ${open.microphone}, getUserMedia ${open.media}, fetch ${open.fetch}, server saw ${hits.length - hudHits} request(s)`;
+      } finally {
+        twin.destroy();
+        server.close();
+      }
+    }
+  );
 }
 
 async function runPerfStep(h: Harness): Promise<void> {
@@ -1465,6 +1841,9 @@ interface ChildResult {
   hud?: boolean;
   ax?: string;
   error?: string;
+  /** --child-broken: what the HUD logged, and how long it took to turn off. */
+  logs?: string[];
+  offAfterMs?: number | null;
 }
 
 async function runChild(
@@ -1506,6 +1885,70 @@ async function runChild(
   return result;
 }
 
+/** A page or preload that can't work, one per --child-broken run. */
+const BROKEN_CASES = {
+  /** The control: the real page and preload. It must stay on. */
+  working: () => hudAssets(),
+  /** A preload that throws: preload-error. */
+  "preload throws": () => {
+    const preloadPath = path.join(OUT_DIR, "broken-hud-preload.js");
+    writeFileSync(preloadPath, 'throw new Error("broken HUD preload");\n');
+    return { ...hudAssets(), preloadPath };
+  },
+  /** A page nobody can load: did-fail-load. */
+  "page can't load": () => ({
+    ...hudAssets(),
+    pageUrl: "collabute-hud-missing://nowhere/hud.html",
+  }),
+  /** A page that loads but never says it's ready: the ready timeout. */
+  "page never ready": () => {
+    const preloadPath = path.join(OUT_DIR, "silent-hud-preload.js");
+    writeFileSync(
+      preloadPath,
+      "// exposes nothing, so the page never says it's ready\n"
+    );
+    return { ...hudAssets(), preloadPath };
+  },
+} satisfies Record<string, () => HudAssets>;
+
+type BrokenCase = keyof typeof BROKEN_CASES;
+
+async function runBrokenChild(): Promise<void> {
+  const out = argValue("--result", path.join(OUT_DIR, "child.json"));
+  const which = process.env.HUD_BROKEN_CASE as BrokenCase;
+  const result: ChildResult = { logs: [] };
+  try {
+    const make = BROKEN_CASES[which];
+    if (!make) throw new Error(`no case ${which}`);
+    const hud = new WindowsHud(
+      {
+        ...createElectronHudDeps(make()),
+        log: (message, ...rest) =>
+          result.logs?.push([message, ...rest.map(String)].join(" ")),
+      },
+      { readyTimeoutMs: 4_000 }
+    );
+    const started = Date.now();
+    hud.setState({
+      kind: "speaking",
+      title: "Send it?",
+      actions: [{ id: "confirm", label: "Send", style: "primary" }],
+    });
+    const off = await waitFor(() => !hud.isAvailable(), 8_000, 50);
+    result.offAfterMs = off ? Date.now() - started : null;
+    await sleep(300);
+    result.available = hud.isAvailable();
+    result.windows = electron.BrowserWindow.getAllWindows().filter(
+      (window) => !window.isDestroyed()
+    ).length;
+    hud.stop();
+  } catch (error) {
+    result.error =
+      error instanceof Error ? (error.stack ?? error.message) : String(error);
+  }
+  writeFileSync(out, JSON.stringify(result));
+}
+
 async function runSwitchChild(): Promise<void> {
   const out = argValue("--result", path.join(OUT_DIR, "child.json"));
   const result: ChildResult = {};
@@ -1519,7 +1962,6 @@ async function runSwitchChild(): Promise<void> {
               new WindowsHud(createElectronHudDeps(hudAssets())),
           })
         : notchService;
-    if (process.env.COLLABUTE_WINDOWS_HUD === "1") serveRenderer();
     service.setState({ kind: "dictating" });
     service.setLevel(0.5);
     service.setState({
@@ -1545,7 +1987,8 @@ async function runSwitchChild(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 if (!process.versions.electron) {
-  void runLauncher();
+  if (process.argv.includes("--packaged")) void runPackaged();
+  else void runLauncher();
 } else {
   electron.protocol.registerSchemesAsPrivileged([
     {
@@ -1565,6 +2008,8 @@ if (!process.versions.electron) {
     try {
       if (process.argv.includes("--child-switch")) {
         await runSwitchChild();
+      } else if (process.argv.includes("--child-broken")) {
+        await runBrokenChild();
       } else {
         await runHarness();
       }
@@ -1577,7 +2022,9 @@ if (!process.versions.electron) {
             ? (error.stack ?? error.message)
             : String(error),
       });
-      if (!process.argv.includes("--child-switch")) writeResults();
+      if (!process.argv.some((arg) => arg.startsWith("--child-"))) {
+        writeResults();
+      }
     }
     electron.app.exit(0);
   });
