@@ -110,9 +110,21 @@ const HT_NAMES: Record<number, string> = Object.fromEntries(
 const WM_NCHITTEST = 0x0084;
 
 const VK_ESCAPE = 0x1b;
+const DWMWA_CAPTION_BUTTON_BOUNDS = 5;
+
+/** Where Windows draws the title-bar buttons, in screen pixels. */
+interface CaptionButtons {
+  minimise: Point;
+  maximise: Point;
+  close: Point;
+  /** The whole button area, for failure messages. */
+  text: string;
+}
 
 interface Win32 {
   hitTest: (hwnd: bigint, point: Point) => number;
+  /** origin: the window's top-left, in screen pixels. */
+  captionButtons: (hwnd: bigint, origin: Point) => CaptionButtons;
   screen: { width: number; height: number };
   sendMouse: (events: MouseEvent[]) => void;
   sendKeys: (strokes: { vk: number; up: boolean }[]) => void;
@@ -131,11 +143,21 @@ function loadWin32(): Win32 {
   // DWM draws the caption buttons, and takes the clicks on them, before the
   // window's own hit test (whose DefWindowProc fallback has the narrow
   // legacy buttons, in the wrong places). Ask it first, as real input does.
-  const DwmDefWindowProc = koffi
-    .load("dwmapi.dll")
-    .func(
-      "int __stdcall DwmDefWindowProc(intptr hWnd, uint32 msg, uintptr wParam, intptr lParam, _Out_ intptr *plResult)"
-    );
+  const dwmapi = koffi.load("dwmapi.dll");
+  const DwmDefWindowProc = dwmapi.func(
+    "int __stdcall DwmDefWindowProc(intptr hWnd, uint32 msg, uintptr wParam, intptr lParam, _Out_ intptr *plResult)"
+  );
+  // The hit test says a button exists; it doesn't say where to click one.
+  // The middle of its minimise area landed on the real maximise button.
+  koffi.struct("SMOKE_RECT", {
+    left: "int32",
+    top: "int32",
+    right: "int32",
+    bottom: "int32",
+  });
+  const DwmGetWindowAttribute = dwmapi.func(
+    "int __stdcall DwmGetWindowAttribute(intptr hWnd, uint32 attr, _Out_ SMOKE_RECT *value, uint32 size)"
+  );
   const input = loadWinUser32();
   const layout = inputLayoutForArch(process.arch);
   check(input && layout, "SendInput or the INPUT layout didn't load");
@@ -152,6 +174,27 @@ function loadWin32(): Win32 {
         return Number(dwm[0]);
       }
       return Number(SendMessageW(hwnd, WM_NCHITTEST, 0, lParam));
+    },
+    captionButtons: (hwnd, origin) => {
+      const rect = { left: 0, top: 0, right: 0, bottom: 0 };
+      const result = Number(
+        DwmGetWindowAttribute(hwnd, DWMWA_CAPTION_BUTTON_BOUNDS, rect, 16)
+      );
+      check(result === 0, `DwmGetWindowAttribute failed (${result})`);
+      check(rect.right > rect.left, "Windows reported no caption buttons");
+      // Relative to the window; three equal buttons, minimise on the left.
+      const third = (rect.right - rect.left) / 3;
+      const y = origin.y + Math.round((rect.top + rect.bottom) / 2);
+      const at = (index: number): Point => ({
+        x: origin.x + Math.round(rect.left + third * (index + 0.5)),
+        y,
+      });
+      return {
+        minimise: at(0),
+        maximise: at(1),
+        close: at(2),
+        text: `${rect.right - rect.left}×${rect.bottom - rect.top} at (${origin.x + rect.left}, ${origin.y + rect.top})`,
+      };
     },
     sendMouse: (events) => {
       const sent = input.sendInput(
@@ -228,6 +271,14 @@ function scanFrame(
     }
   }
   return found;
+}
+
+function captionButtonsOf(
+  win32: Win32,
+  window: Electron.BrowserWindow
+): CaptionButtons {
+  const rect = physical(window, window.getBounds());
+  return win32.captionButtons(hwndOf(window), { x: rect.x, y: rect.y });
 }
 
 /** The point of a hit-test area nearest its middle. */
@@ -697,15 +748,14 @@ export async function runMainWindowSteps(
       await focus(hwndOf(w));
       const before = w.getBounds();
 
-      const minimise = scanFrame(win32, w).get(HT.MINBUTTON) ?? [];
-      check(minimise.length, "no minimise button");
-      const minAt = centreOf(minimise);
+      const buttons = captionButtonsOf(win32, w);
+      const minAt = buttons.minimise;
       await playGesture(win32, clickGesture(minAt));
       check(
         await waitFor(() => w.isMinimized(), 3_000),
-        `clicking minimise at (${minAt.x}, ${minAt.y}) didn't minimise the window (${boundsText(w.getBounds())}, maximised: ${w.isMaximized()}; minimise area ${minimise.length} points)`
+        `clicking minimise at (${minAt.x}, ${minAt.y}) didn't minimise the window (${boundsText(w.getBounds())}, maximised: ${w.isMaximized()}; buttons ${buttons.text})`
       );
-      lines.push("minimise button → minimised");
+      lines.push(`buttons ${buttons.text}`, "minimise button → minimised");
       w.restore();
       check(
         await waitFor(() => !w.isMinimized() && w.isVisible(), 3_000),
@@ -715,9 +765,10 @@ export async function runMainWindowSteps(
       await sleep(300);
       lines.push("restored");
 
-      const maximise = scanFrame(win32, w).get(HT.MAXBUTTON) ?? [];
-      check(maximise.length, "no maximise button after restoring");
-      await playGesture(win32, clickGesture(centreOf(maximise)));
+      await playGesture(
+        win32,
+        clickGesture(captionButtonsOf(win32, w).maximise)
+      );
       check(
         await waitFor(() => w.isMaximized(), 3_000),
         "clicking maximise didn't maximise the window"
@@ -731,9 +782,10 @@ export async function runMainWindowSteps(
       );
 
       // Maximised, the same button restores; it has moved with the window.
-      const restore = scanFrame(win32, w).get(HT.MAXBUTTON) ?? [];
-      check(restore.length, "no restore button while maximised");
-      await playGesture(win32, clickGesture(centreOf(restore)));
+      await playGesture(
+        win32,
+        clickGesture(captionButtonsOf(win32, w).maximise)
+      );
       check(
         await waitFor(() => !w.isMaximized(), 3_000),
         "clicking restore didn't un-maximise the window"
