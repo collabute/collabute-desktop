@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// `collabute-notch --snapshot <dir>` renders every state to PNGs over a
-/// fake menu bar, for design review without driving the app.
+/// fake menu bar, for design review without driving the app: once under a
+/// notch, and once in `<dir>/no-notch` for a screen without one.
 @MainActor
 enum Snapshot {
     static let samples: [(String, String)] = [
@@ -38,11 +39,16 @@ enum Snapshot {
 
     static func run(into directory: String) {
         let url = URL(fileURLWithPath: directory, isDirectory: true)
+        render(into: url, geometry: NotchGeometry(width: 185, height: 32, isHardware: true))
+        render(into: url.appendingPathComponent("no-notch", isDirectory: true), geometry: .fallback)
+    }
+
+    private static func render(into url: URL, geometry: NotchGeometry) {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         for (name, json) in samples {
             let model = NotchModel()
             model.animates = false
-            model.geometry = NotchGeometry(width: 185, height: 32, isHardware: true)
+            model.geometry = geometry
             // A sample can be a run of states, applied in order ("a|b|c").
             for state in json.components(separatedBy: "}|{").enumerated().map({ index, part in
                 let parts = json.components(separatedBy: "}|{").count
@@ -66,8 +72,9 @@ enum Snapshot {
                     startPoint: .top, endPoint: .bottom
                 )
                 Rectangle().fill(Color.white.opacity(0.18)).frame(height: 32)
-                Rectangle().fill(Color.black).frame(width: 185, height: 32)
+                Rectangle().fill(Color.black).frame(width: geometry.width, height: 32)
                 NotchRootView(model: model)
+                    .padding(.top, geometry.isHardware ? 0 : 32)
             }
             .frame(width: NotchController.canvas.width, height: NotchController.canvas.height)
             let renderer = ImageRenderer(content: view)

@@ -16,10 +16,92 @@ final class NotchLayoutTests: XCTestCase {
         XCTAssertFalse(l.visible)
     }
 
-    func testRunningJobsWidenIdleEvenWithoutANotch() {
-        let l = NotchLayout.make(for: .idle, geometry: .fallback, runningJobs: 2)
+    func testRunningJobsWidenIdleOnAHardwareNotch() {
+        let l = NotchLayout.make(for: .idle, geometry: hardware, runningJobs: 2)
         XCTAssertTrue(l.visible)
-        XCTAssertGreaterThan(l.width, NotchGeometry.fallback.width)
+        XCTAssertGreaterThan(l.width, hardware.width)
+    }
+
+    func testRunningJobsDrawNothingWithoutANotch() {
+        let l = NotchLayout.make(for: .idle, geometry: .fallback, runningJobs: 2)
+        XCTAssertFalse(l.visible)
+    }
+
+    func testCardsFloatWithoutANotch() {
+        let states = [
+            NotchState(kind: .dictating),
+            NotchState(kind: .dictating, caption: "hello there"),
+            NotchState(kind: .agentListening),
+            NotchState(kind: .working),
+            NotchState(kind: .speaking),
+            NotchState(kind: .notice),
+        ]
+        for state in states {
+            let l = NotchLayout.make(for: state, geometry: .fallback, runningJobs: 0)
+            XCTAssertTrue(l.visible)
+            XCTAssertFalse(l.attached)
+            XCTAssertEqual(l.flare, 0)
+            XCTAssertTrue(NotchLayout.make(for: state, geometry: hardware, runningJobs: 0).attached)
+        }
+    }
+
+    func testBareDictationIsACapsuleWithoutANotch() {
+        let l = NotchLayout.make(for: NotchState(kind: .dictating), geometry: .fallback, runningJobs: 0)
+        XCTAssertEqual(l.bottomRadius, NotchGeometry.fallback.height / 2)
+    }
+
+    func testTrayFloatsWithoutANotch() {
+        let l = NotchLayout.make(for: .idle, geometry: .fallback, runningJobs: 1, tray: true)
+        XCTAssertTrue(l.visible)
+        XCTAssertTrue(l.hasBody)
+        XCTAssertFalse(l.attached)
+    }
+
+    func testIndicatorNeedsAScreenWithoutANotchAndAnActiveJob() {
+        let running = JobItem(id: "a", title: "Book a room", status: .running)
+        let done = JobItem(id: "b", title: "Digest", status: .done)
+        XCTAssertNil(JobsIndicator.make(jobs: [running], runningJobs: 1, hasScreenWithoutNotch: false))
+        XCTAssertNil(JobsIndicator.make(jobs: [done], runningJobs: 0, hasScreenWithoutNotch: true))
+        XCTAssertEqual(
+            JobsIndicator.make(jobs: [running, done], runningJobs: 1, hasScreenWithoutNotch: true),
+            JobsIndicator(active: 1, needsYou: false)
+        )
+    }
+
+    func testIndicatorFlagsAJobThatNeedsYou() {
+        let waiting = JobItem(id: "a", title: "Book a room", status: .needsYou)
+        let indicator = JobsIndicator.make(jobs: [waiting], runningJobs: 0, hasScreenWithoutNotch: true)
+        XCTAssertEqual(indicator, JobsIndicator(active: 1, needsYou: true))
+    }
+
+    @MainActor
+    func testTrayFromTheMenuBarStaysUntilClosed() {
+        let model = NotchModel()
+        model.animates = false
+        model.toggleTray()
+        XCTAssertFalse(model.trayOpen, "nothing to show without jobs")
+
+        let jobs = #"{"type":"jobs","running":1,"items":[{"id":"a","title":"Book a room","status":"running"}]}"#
+        model.apply(decodeInbound(jobs)!)
+        model.toggleTray()
+        XCTAssertTrue(model.showsTray)
+        XCTAssertTrue(model.trayPinned)
+
+        model.toggleTray()
+        XCTAssertFalse(model.trayOpen)
+        XCTAssertFalse(model.trayPinned)
+    }
+
+    @MainActor
+    func testTrayFromTheMenuBarClosesWhenFlowWakes() {
+        let model = NotchModel()
+        model.animates = false
+        let jobs = #"{"type":"jobs","running":1,"items":[{"id":"a","title":"Book a room","status":"running"}]}"#
+        model.apply(decodeInbound(jobs)!)
+        model.toggleTray()
+        model.apply(decodeInbound(#"{"type":"state","state":{"kind":"agentListening"}}"#)!)
+        XCTAssertFalse(model.trayOpen)
+        XCTAssertFalse(model.trayPinned)
     }
 
     func testDictatingGrowsSidewaysThenDownForACaption() {
