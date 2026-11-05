@@ -1,0 +1,241 @@
+import AppKit
+import XCTest
+@testable import CollabuteNotch
+
+@MainActor
+final class SurfaceTests: XCTestCase {
+    private var fixtures: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/surfaces", isDirectory: true)
+    }
+
+    private func surface(_ name: String) throws -> FlowSurface {
+        try XCTUnwrap(Snapshot.surfaceMessage(named: name, in: fixtures)?.surface, name)
+    }
+
+    private func message(_ name: String) throws -> InboundMessage {
+        try XCTUnwrap(Snapshot.surfaceMessage(named: name, in: fixtures), name)
+    }
+
+    private func state(_ json: String) throws -> InboundMessage {
+        try XCTUnwrap(decodeInbound(#"{"type":"state","state":\#(json)}"#))
+    }
+
+    private func quietModel() -> NotchModel {
+        let model = NotchModel()
+        model.animates = false
+        return model
+    }
+
+    // MARK: Decoding
+
+    func testEveryFixtureDecodesToItsTemplate() throws {
+        let files = try FileManager.default.contentsOfDirectory(at: fixtures, includingPropertiesForKeys: nil)
+        let names = files.filter { $0.pathExtension == "json" }.map { $0.deletingPathExtension().lastPathComponent }
+        XCTAssertGreaterThanOrEqual(names.count, 12)
+        for name in names where name != "unknown-template" {
+            XCTAssertNotEqual(try surface(name).content, .fallback, "\(name) should draw its template")
+        }
+    }
+
+    func testUnknownTemplateDrawsItsFallback() throws {
+        let surface = try surface("unknown-template")
+        XCTAssertEqual(surface.content, .fallback)
+        XCTAssertEqual(surface.fallback.title, "Flow has something to show you")
+    }
+
+    func testDataThatDoesntFitDrawsTheFallback() {
+        let line = #"{"type":"surface","surface":{"id":"s","template":"letter","data":{"subject":"No recipients"},"fallback":{"title":"Plain"}}}"#
+        XCTAssertEqual(decodeInbound(line)?.surface?.content, .fallback)
+    }
+
+    func testUnknownEnumValuesKeepTheSurface() {
+        let line = ##"{"type":"surface","surface":{"id":"s","template":"x","size":"huge","state":"dancing","accent":"#ff0000","fallback":{"title":"T"}}}"##
+        let surface = decodeInbound(line)?.surface
+        XCTAssertEqual(surface?.size, .card)
+        XCTAssertEqual(surface?.phase, .waiting)
+        XCTAssertEqual(surface?.accent, .auto)
+    }
+
+    func testASurfaceWithNoFallbackIsDropped() {
+        XCTAssertNil(decodeInbound(#"{"type":"surface","surface":{"id":"s","template":"letter"}}"#))
+    }
+
+    func testActionsCarryOnlyWhatTheHelperNeeds() throws {
+        let surface = try surface("letter")
+        let send = try XCTUnwrap(surface.actions.first { $0.id == "confirm" })
+        XCTAssertEqual(surface.clickId(send), "surface:srf_letter:confirm")
+        XCTAssertEqual(surface.dismissId, "surface:srf_letter:dismiss")
+    }
+
+    func testRightToLeftComesFromTheWords() throws {
+        XCTAssertTrue(try surface("letter-persian").isRightToLeft)
+        XCTAssertFalse(try surface("letter").isRightToLeft)
+        XCTAssertFalse(try surface("ledger").isRightToLeft)
+    }
+
+    // MARK: Model
+
+    func testASurfaceOutlastsTheSpeech() throws {
+        let model = quietModel()
+        model.apply(try state(#"{"kind":"speaking","title":"Here's the draft"}"#))
+        model.apply(try message("letter"))
+        model.apply(try state(#"{"kind":"idle"}"#))
+        XCTAssertTrue(model.showsSurface)
+    }
+
+    func testDictationHidesASurfaceAndBringsItBack() throws {
+        let model = quietModel()
+        model.apply(try message("letter"))
+        model.apply(try state(#"{"kind":"dictating"}"#))
+        XCTAssertFalse(model.showsSurface)
+        model.apply(try state(#"{"kind":"idle"}"#))
+        XCTAssertTrue(model.showsSurface)
+    }
+
+    func testANewerRevisionKeepsTheOldOneToCompare() throws {
+        let model = quietModel()
+        model.apply(try message("letter"))
+        model.apply(try message("letter-revised"))
+        XCTAssertEqual(model.surface?.revision, 2)
+        XCTAssertEqual(model.previousSurface?.revision, 1)
+    }
+
+    func testAnOlderRevisionIsIgnored() throws {
+        let model = quietModel()
+        model.apply(try message("letter-revised"))
+        model.apply(try message("letter"))
+        XCTAssertEqual(model.surface?.revision, 2)
+    }
+
+    func testASurfaceMessageWithoutOneClearsIt() throws {
+        let model = quietModel()
+        model.apply(try message("letter"))
+        model.apply(try XCTUnwrap(decodeInbound(#"{"type":"surface"}"#)))
+        XCTAssertNil(model.surface)
+    }
+
+    func testASurfaceTakesOverFromTheTray() throws {
+        let model = quietModel()
+        model.apply(try XCTUnwrap(decodeInbound(#"{"type":"jobs","running":1,"items":[{"id":"a","title":"T","status":"running"}]}"#)))
+        model.setTrayOpen(true)
+        XCTAssertTrue(model.showsTray)
+        model.apply(try message("letter"))
+        XCTAssertFalse(model.showsTray)
+        XCTAssertFalse(model.canOpenTray, "the menu bar can't move a surface to another screen")
+    }
+
+    func testASurfaceWakesTheNotch() throws {
+        let model = quietModel()
+        var woke = 0
+        model.onWake = { woke += 1 }
+        model.apply(try message("letter"))
+        model.apply(try message("letter-revised"))
+        XCTAssertEqual(woke, 1)
+    }
+
+    func testTheCornerButtonAndFlowsMarkBothClose() throws {
+        let surface = try surface("letter")
+        XCTAssertEqual(surface.closingReport(for: surface.dismissId), surface.dismissId)
+        XCTAssertEqual(surface.closingReport(for: surface.flowMarkId), surface.dismissId)
+    }
+
+    func testADismissButtonClosesAndReportsItself() throws {
+        let surface = try surface("unknown-template")
+        let okay = try XCTUnwrap(surface.actions.first)
+        XCTAssertEqual(surface.closingReport(for: surface.clickId(okay)), surface.clickId(okay))
+    }
+
+    func testSendNeverClosesInTheHelper() throws {
+        let surface = try surface("letter")
+        for action in surface.actions {
+            XCTAssertNil(surface.closingReport(for: surface.clickId(action)), action.id)
+        }
+    }
+
+    func testClosingClearsTheSurfaceAndLetsFlowCarryOn() throws {
+        let model = quietModel()
+        var closed = 0
+        model.onSurfaceClosed = { closed += 1 }
+        model.apply(try state(#"{"kind":"speaking","title":"Here's the draft"}"#))
+        model.apply(try message("letter"))
+        model.closeSurface()
+        XCTAssertNil(model.surface)
+        XCTAssertFalse(model.showsSurface)
+        XCTAssertEqual(model.state.kind, .speaking)
+        XCTAssertEqual(closed, 1)
+    }
+
+    func testAClosedSurfaceCanComeBack() throws {
+        let model = quietModel()
+        model.apply(try message("letter"))
+        model.closeSurface()
+        model.apply(try message("letter"))
+        XCTAssertTrue(model.showsSurface)
+    }
+
+    // MARK: Layout
+
+    func testCardsKeepTheCardWidthAndSheetsGoWider() {
+        let g = NotchGeometry(width: 185, height: 32, isHardware: true)
+        let idle = NotchState(kind: .idle)
+        XCTAssertEqual(NotchLayout.make(for: idle, geometry: g, runningJobs: 0, surface: .card).width, NotchLayout.cardWidth)
+        let sheet = NotchLayout.make(for: idle, geometry: g, runningJobs: 0, surface: .sheet)
+        XCTAssertEqual(sheet.width, NotchLayout.sheetWidth)
+        XCTAssertEqual(sheet.bottomRadius, NotchLayout.sheetRadius)
+        XCTAssertTrue(sheet.hasBody)
+    }
+
+    func testASurfaceDrawsOnAScreenWithoutANotch() {
+        let layout = NotchLayout.make(for: NotchState(kind: .idle), geometry: .fallback, runningJobs: 0, surface: .card)
+        XCTAssertTrue(layout.visible)
+        XCTAssertFalse(layout.attached)
+    }
+
+    func testAShortScreenGetsAShorterPanel() {
+        XCTAssertEqual(NotchController.canvasSize(screenHeight: 1117).height, NotchController.canvas.height)
+        XCTAssertEqual(NotchController.canvasSize(screenHeight: 600).height, 560)
+    }
+
+    // MARK: Helpers
+
+    func testChangedWordsRunTogether() {
+        let old = "The deck is ready before Friday"
+        let new = "Good news, the deck is ready before Thursday"
+        let changed = WordDiff.changedRanges(old: old, new: new).map { String(new[$0]) }
+        XCTAssertEqual(changed, ["Good news, the", "Thursday"])
+    }
+
+    func testARunStopsAtALineBreak() {
+        let changed = WordDiff.changedRanges(old: "a", new: "a one\ntwo").map { "a one\ntwo"[$0] }
+        XCTAssertEqual(changed.map(String.init), ["one", "two"])
+    }
+
+    func testNoChangeMarksNothing() {
+        XCTAssertTrue(WordDiff.changedRanges(old: "same words", new: "same words").isEmpty)
+    }
+
+    func testCentsSplitFromTheWhole() {
+        XCTAssertEqual(HeroAmount.split("$12,480.52").whole, "$12,480")
+        XCTAssertEqual(HeroAmount.split("$12,480.52").cents, ".52")
+        XCTAssertEqual(HeroAmount.split("12.480,52 €").cents, "")
+        XCTAssertEqual(HeroAmount.split("$1,204").cents, "")
+    }
+
+    func testAProductPhotoGivesItsOwnColourNotItsWhiteBackground() throws {
+        let image = try XCTUnwrap(NSImage(contentsOf: fixtures.appendingPathComponent("product-bottle.jpg")))
+        let (red, green, blue) = try XCTUnwrap(SurfaceImages.dominantColour(of: image))
+        XCTAssertGreaterThan(red, green + 0.3)
+        XCTAssertGreaterThan(red, blue + 0.3)
+    }
+
+    func testAColourlessImageGivesNoAccent() throws {
+        let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor(white: 0.97, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+        XCTAssertNil(SurfaceImages.dominantColour(of: image))
+    }
+}

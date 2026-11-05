@@ -82,6 +82,15 @@ final class NotchModel: ObservableObject {
     @Published private(set) var trayOpen = false
     /// Opened from the menu bar: stays open until a click elsewhere.
     private(set) var trayPinned = false
+    /// The interface Flow is showing. Held apart from `state`, like the jobs,
+    /// so it outlasts the speech that came with it.
+    @Published private(set) var surface: FlowSurface?
+    /// The revision this one replaced, so a template can mark what changed.
+    private(set) var previousSurface: FlowSurface?
+    /// A sheet still has more below its fold, for the self-test.
+    var surfaceHidesMore = false
+    /// Room below the top row on this screen.
+    @Published var availableHeight: CGFloat = NotchController.canvas.height
     @Published var geometry: NotchGeometry = .fallback
     /// The black shape's frame in the panel, for hit testing clicks.
     var shapeFrame: CGRect = .zero
@@ -93,6 +102,8 @@ final class NotchModel: ObservableObject {
 
     /// Called when the shape leaves idle, so the panel can follow the mouse.
     var onWake: (() -> Void)?
+    /// Called when the user closes a surface.
+    var onSurfaceClosed: (() -> Void)?
     /// Called when the jobs change, so the menu bar indicator can follow.
     var onJobsChanged: (() -> Void)?
 
@@ -120,13 +131,45 @@ final class NotchModel: ObservableObject {
             if items != jobs { animate { self.jobs = items } }
             if items.isEmpty { setTrayOpen(false) }
             onJobsChanged?()
+        case "surface":
+            applySurface(message.surface)
         default:
             break
         }
     }
 
     /// The tray only exists over a resting notch with jobs in it.
-    var showsTray: Bool { trayOpen && state.kind == .idle && !jobs.isEmpty }
+    var showsTray: Bool { trayOpen && state.kind == .idle && !jobs.isEmpty && surface == nil }
+
+    /// Dictation stays small: the surface waits behind it and comes back.
+    var showsSurface: Bool {
+        surface != nil && state.kind != .dictating && state.kind != .finishing
+    }
+
+    /// The user closed the surface. Whatever Flow is doing carries on.
+    func closeSurface() {
+        surfaceHidesMore = false
+        animate {
+            self.surface = nil
+            self.previousSurface = nil
+        }
+        onSurfaceClosed?()
+    }
+
+    /// The same surface moves forward in place; anything older is ignored.
+    private func applySurface(_ next: FlowSurface?) {
+        guard next != surface else { return }
+        if let next, let current = surface, current.id == next.id, next.revision < current.revision { return }
+        if surface == nil, next != nil, state.kind == .idle {
+            onWake?()
+            if trayPinned { setTrayOpen(false) }
+        }
+        animate {
+            let sameSurface = self.surface?.id == next?.id && self.surface?.revision != next?.revision
+            self.previousSurface = sameSurface ? self.surface : nil
+            self.surface = next
+        }
+    }
 
     var needsYou: Bool { jobs.contains { $0.status == .needsYou } }
 
@@ -137,7 +180,7 @@ final class NotchModel: ObservableObject {
     }
 
     /// A tray can open from here: the notch is at rest, with jobs to show.
-    var canOpenTray: Bool { state.kind == .idle && !jobs.isEmpty }
+    var canOpenTray: Bool { state.kind == .idle && !jobs.isEmpty && surface == nil }
 
     /// The menu bar indicator's click: opens the tray, or closes it again.
     func toggleTray() {

@@ -65,7 +65,8 @@ struct NotchRootView: View {
             for: model.state,
             geometry: model.geometry,
             runningJobs: model.runningJobs,
-            tray: model.showsTray
+            tray: model.showsTray,
+            surface: model.showsSurface ? model.surface?.size : nil
         )
     }
 
@@ -91,6 +92,12 @@ struct NotchRootView: View {
                             // its edge readable on dark windows.
                             shape.stroke(Color.white.opacity(l.attached ? 0 : 0.14), lineWidth: 1)
                         )
+                        .overlay {
+                            if model.showsSurface, let surface = model.surface,
+                               let tint = SurfaceColor.contentTint(of: surface) {
+                                SurfaceAmbient(tint: tint).clipShape(shape)
+                            }
+                        }
                 }
                 .clipShape(shape)
                 .shadow(color: .black.opacity(l.hasBody ? 0.35 : 0), radius: 14, y: 6)
@@ -127,6 +134,9 @@ struct NotchRootView: View {
 
     private var accessibilityText: String {
         let s = model.state
+        if model.showsSurface, let surface = model.surface {
+            return [surface.fallback.title, surface.fallback.detail].compactMap { $0 }.joined(separator: ". ")
+        }
         switch s.kind {
         case .idle: return "Collabute"
         case .dictating: return "Dictating"
@@ -173,7 +183,7 @@ enum Notch {
 /// What fills the area below the top row. Each kind swaps in with a blur
 /// crossfade while the shape springs to its new size.
 private enum BodyKind: Hashable {
-    case none, caption, listening, working, answer, tray
+    case none, caption, listening, working, answer, tray, surface
 }
 
 /// Everything drawn inside the black shape for the current state.
@@ -193,6 +203,11 @@ struct NotchContent: View {
             HStack(spacing: 0) {
                 leftEar(s)
                     .frame(width: capsule ? 2 * earSlot : earSlot, alignment: capsule ? .center : .leading)
+                    .overlay(alignment: .leading) {
+                        if model.showsSurface, let surface = model.surface {
+                            SurfaceFlowMark(surface: surface)
+                        }
+                    }
                 Spacer(minLength: g.width)
                 rightEar(s)
                     .frame(width: capsule ? 0 : earSlot, alignment: .trailing)
@@ -206,8 +221,8 @@ struct NotchContent: View {
                 if bodyKind != .none {
                     lower(s)
                         .padding(.horizontal, layout.inset - layout.flare)
-                        .padding(.top, Notch.bodyTop)
-                        .padding(.bottom, Notch.bodyBottom)
+                        .padding(.top, bodyKind == .surface ? SurfaceSpace.top : Notch.bodyTop)
+                        .padding(.bottom, bodyKind == .surface ? SurfaceSpace.bottom : Notch.bodyBottom)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id(bodyKind)
                         .transition(.notchBody)
@@ -219,6 +234,7 @@ struct NotchContent: View {
 
     private var bodyKind: BodyKind {
         guard layout.hasBody else { return .none }
+        if model.showsSurface { return .surface }
         switch model.state.kind {
         case .idle: return model.showsTray ? .tray : .none
         case .dictating, .finishing: return .caption
@@ -243,6 +259,8 @@ struct NotchContent: View {
                 Text("Jobs").font(.system(size: 12, weight: .semibold))
             } else if model.needsYou {
                 AttentionDot().frame(width: 9, height: 9)
+            } else if model.showsSurface, let surface = model.surface {
+                SurfaceGlyph(surface: surface)
             } else if model.runningJobs > 0 {
                 ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11)
             }
@@ -276,7 +294,9 @@ struct NotchContent: View {
     private func rightEar(_ s: NotchState) -> some View {
         switch s.kind {
         case .idle:
-            if model.showsTray {
+            if model.showsSurface, let surface = model.surface {
+                SurfaceCloseButton(surface: surface)
+            } else if model.showsTray {
                 if model.runningJobs > 0 {
                     Text("\(model.runningJobs) running").font(.system(size: 11)).foregroundStyle(Notch.faint)
                 }
@@ -288,7 +308,11 @@ struct NotchContent: View {
         case .dictating, .agentListening, .notice:
             EmptyView()
         case .speaking, .working:
-            if s.canStop { StopButton() }
+            if s.canStop {
+                StopButton()
+            } else if s.kind == .speaking, model.showsSurface, let surface = model.surface {
+                SurfaceCloseButton(surface: surface)
+            }
         }
     }
 
@@ -299,6 +323,17 @@ struct NotchContent: View {
             EmptyView()
         case .tray:
             JobTray(jobs: model.jobs)
+        case .surface:
+            if let surface = model.surface {
+                SurfaceHost(
+                    surface: surface,
+                    previous: model.previousSurface,
+                    state: s,
+                    maxBodyHeight: min(SurfaceSpace.sheetBody, model.availableHeight - 120),
+                    scrolls: model.animates,
+                    inset: layout.inset
+                )
+            }
         case .caption:
             Text(cleanCaption(s.caption))
                 .font(Notch.caption)
