@@ -25,6 +25,11 @@ next step.
   - its icon by the clock looks the same as the normal Collabute's, but
     hovering over it says **Collabute Dev**.
 - It never updates itself. When the test is over, uninstall it (see the end).
+- It sends **no analytics and no session recordings**. The usage analytics
+  and screen-recording service in Collabute's normal app (PostHog) is left
+  out of this build, and so are the app-usage events (which screens and
+  buttons you use) the normal app sends to Collabute's servers. Before the installer is handed out, an automatic check fails
+  the build if any PostHog key is left in it.
 - It is **not signed**, so Windows warns you before installing it. That is
   expected for a test build.
 
@@ -57,8 +62,14 @@ Please read this before you agree to the test.
   models), to a speech-to-text model that turns it into words (the DEV
   server's code picks Microsoft's MAI-Transcribe). Collabute's **DEV
   server** sets up each of these connections.
-- The words then go to the DEV server to be tidied up before they're typed
-  into your app.
+- The words also go to an AI model to be tidied up (see **What is sent,
+  and where** below). This happens **while you are still talking**, a
+  sentence or so at a time, not only when you finish.
+- **Everything you dictate is saved on this PC**, encrypted, in Collabute
+  Dev's own data (up to your last 500 dictations), so you can find it again.
+  It stays until you delete it. To delete it: open Collabute Dev, click
+  **Dictation** in the menu on the left, then **Clear history**. Deleting the
+  app's data folder (step 3 of **Uninstall**, at the end) deletes it too.
 - To put your words into another app, it puts the text on the clipboard,
   presses **Ctrl+V** for you, and then puts back what was on your clipboard
   before. Text, formatted text and pictures come back, but only as text,
@@ -141,6 +152,38 @@ question.
     seconds**, and anything said then is sent to Flow as your next request;
   - the microphone can stay on up to **40 seconds** longer than that (Windows
     may show it as in use), but what it hears then isn't sent anywhere.
+
+### What is sent, and where
+
+In short (the sections above have the details):
+
+- **Your voice while dictating** → Vercel's AI Gateway → a speech-to-text
+  model (Microsoft's MAI-Transcribe) that turns it into words.
+- **The words you dictate** → Collabute's DEV server → Vercel's AI Gateway
+  → a second AI model, **Llama 4 Scout** (Meta's), which removes filler words
+  and fixes punctuation. It is sent **while you talk**, with the name of the
+  app you are dictating into and up to the last 600 characters you said
+  earlier in the same dictation. Collabute **asks** Vercel to use only
+  providers that keep nothing (zero data retention) and don't train on it;
+  that is a request Collabute makes, not a promise this checklist can make.
+  To stop this, turn off **Settings › Dictation › Clean up as I talk**: then
+  only quick fixes on your PC are made.
+- **Your voice while Flow is on** → Vercel's AI Gateway → the voice model
+  Grok Voice 3.0 (see **Flow** above).
+- **What you ask Flow to do or look up** → the DEV server → Collabute's
+  meeting service (also a DEV server) → an AI model, **Claude Haiku 5.5**
+  (Anthropic's), reached through **OpenRouter** (another service for
+  reaching AI models). With your request go the name of the app in front,
+  and whatever Flow looks up for you on the way (for example your calendar
+  or email, if your test account is connected to them). If that model is
+  busy, OpenRouter may use OpenAI's GPT-6 Luna instead.
+- **Flow conversations are kept.** Your requests and Flow's written answers
+  are saved on Collabute's DEV servers as chat history, and Flow may save
+  short notes from them to remember for later. They stay there after you
+  uninstall the app. Ask the person who sent you this checklist if you want
+  them removed.
+- **No analytics or session recordings** are sent (see **What this build
+  is**).
 
 ## If a shortcut does nothing
 
@@ -428,6 +471,16 @@ This removes the **Collabute Dev** shortcuts from the Desktop and the Start
 menu and its folder `%LOCALAPPDATA%\Programs\Collabute Dev`. Your normal
 Collabute, if you have it, keeps its own shortcuts (called **Collabute**),
 folder and entry in Installed apps.
+
+Without the optional step 3, your dictation history stays in that data
+folder (encrypted). To delete it, do step 3, or before uninstalling use
+**Dictation › Clear history** in the app.
+
+One small thing stays behind: a Windows setting that says which app opens
+`collabute-dev://` links (the links your browser uses to hand the sign-in
+back to Collabute Dev). It is harmless: with the app gone, such a link does
+nothing except, at most, make Windows say it can't open it. Your normal
+Collabute uses its own `collabute://` links and isn't affected.
 
 ---
 

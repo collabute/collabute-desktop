@@ -807,6 +807,39 @@ describe("startWinKeyTap", () => {
       expect(log.keyboardInstalls).toBe(6);
     });
 
+    it("doesn't start the count again for mouse events: a dead keyboard hook is still reported", async () => {
+      const WM_LBUTTONDOWN = 0x0201;
+      const click = (afterInstall: number): ScriptedEvent => ({
+        message: WM_LBUTTONDOWN,
+        vkCode: 0,
+        mouse: true,
+        afterInstall,
+      });
+      const failures: number[] = [];
+      const { events, log } = await runTap(
+        {
+          // The mouse hook still works between the failed reinstalls; the
+          // keyboard hook never sees anything.
+          events: [click(2), click(3)],
+          lastInputTick: "now",
+          rehookFails: true,
+        },
+        {
+          testing: {
+            watchdog: retrying,
+            onRehookFailed: (count) => failures.push(count),
+          },
+          settleMs: 900,
+        }
+      );
+      // Both clicks reached the (old) mouse hook...
+      expect(log.mouseCallNext).toHaveLength(2);
+      // ...and still the third failed reinstall in a row is reported.
+      expect(failures).toEqual([1, 2]);
+      expect(events).toEqual(["ready", "failed:DictationTapUnavailable"]);
+      expect(log.keyboardInstalls).toBe(4);
+    });
+
     it("says no new mouse hook went in when only the keyboard one did", async () => {
       const rehooks: boolean[] = [];
       const { events, log } = await runTap(

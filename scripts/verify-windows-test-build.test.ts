@@ -1,8 +1,13 @@
-import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { afterAll, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { createPackage } from "@electron/asar";
 import { UUID } from "builder-util-runtime";
 import {
+  analyticsKeyChecks,
+  appBuildFiles,
+  asarFiles,
   installerNameChecks,
   parseInstallerNames,
   PRODUCTION_WINDOWS_NAMES,
@@ -78,5 +83,111 @@ describe("installerNameChecks", () => {
       PRODUCTION_WINDOWS_NAMES.appGuid
     );
     expect(UUID.v5(TEST_BUILD.appId, namespace)).toBe(TEST_BUILD.appGuid);
+  });
+});
+
+describe("the PostHog key check", () => {
+  const tempDir = mkdtempSync(path.join(tmpdir(), "verify-windows-test-build-"));
+  afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
+  // Looks like a key to the check; isn't one.
+  const FAKE_KEY = "phc_NotARealKey0000000000000000000000000000000";
+  // What the check needs to find in a DEV test build's main bundle.
+  const MAIN_SOURCE = [
+    'const env = { COLLABUTE_API_URL: "https://api-dev.collabute.ai",',
+    'COLLABUTE_RELEASE_ENV: "dev", COLLABUTE_UPDATE_URL: "",',
+    'COLLABUTE_UPDATE_BASE_URL: "" };',
+    'const posthog = { key: "" };',
+  ].join("\n");
+  const RENDERER_SOURCE = 'const apiKey = "";';
+  let appCount = 0;
+
+  /** An app folder holding app-build/ (main, preload, renderer), like app.asar's. */
+  function writeApp(edit: { main?: string; renderer?: string; preload?: string } = {}): string {
+    appCount += 1;
+    const root = path.join(tempDir, `app-${appCount}`);
+    const files: Record<string, string> = {
+      "app-build/build/index.js": edit.main ?? MAIN_SOURCE,
+      "app-build/build/preload.js": edit.preload ?? "",
+      "app-build/renderer/main_window/assets/index-abc123.js":
+        edit.renderer ?? RENDERER_SOURCE,
+      "app-build/renderer/main_window/index.html": "<html></html>",
+      "package.json": '{"version":"1.2.3-wintest.4"}',
+    };
+    for (const [name, text] of Object.entries(files)) {
+      const file = path.join(root, ...name.split("/"));
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+    return root;
+  }
+
+  async function packApp(root: string): Promise<string> {
+    const asarPath = `${root}.asar`;
+    await createPackage(root, asarPath);
+    return asarPath;
+  }
+
+  const failed = (rows: { ok: boolean; fail: string }[]) =>
+    rows.filter((row) => !row.ok).map((row) => row.fail);
+
+  it("passes an app.asar with no key, having scanned its main and renderer bundles", async () => {
+    const rows = analyticsKeyChecks("app.asar", await asarFiles(await packApp(writeApp())));
+    expect(failed(rows)).toEqual([]);
+    expect(rows.map((row) => row.ok)).toEqual([true, true, true]);
+  });
+
+  it.each(["main", "renderer", "preload"] as const)(
+    "fails an app.asar whose %s bundle holds a PostHog key, without printing it",
+    async (bundle) => {
+      const source = `${bundle === "main" ? MAIN_SOURCE : ""}\nposthog.init("${FAKE_KEY}");`;
+      const asarPath = await packApp(writeApp({ [bundle]: source }));
+      const failures = failed(analyticsKeyChecks("app.asar", await asarFiles(asarPath)));
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toContain("PostHog key");
+      expect(failures[0]).not.toContain(FAKE_KEY);
+    }
+  );
+
+  it("fails when there is no renderer bundle to scan", () => {
+    const root = writeApp();
+    rmSync(path.join(root, "app-build", "renderer"), { recursive: true });
+    const failures = failed(
+      analyticsKeyChecks("app-build", appBuildFiles(path.join(root, "app-build")))
+    );
+    expect(failures).toEqual([
+      "app-build: no renderer bundle (app-build/renderer/**/*.js) to scan for a PostHog key",
+    ]);
+  });
+
+  async function runScript(appBuild: string) {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        path.join(import.meta.dir, "verify-windows-test-build.ts"),
+        "--app-build",
+        appBuild,
+      ],
+      { stdout: "pipe", stderr: "pipe", env: { ...process.env, GITHUB_STEP_SUMMARY: "" } }
+    );
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    return { output: stdout + stderr, code };
+  }
+
+  it("the script passes a clean app-build and fails one with a key in a renderer bundle", async () => {
+    const clean = await runScript(path.join(writeApp(), "app-build"));
+    expect(clean.output).toContain("no PostHog key");
+    expect(clean.code).toBe(0);
+
+    const withKey = await runScript(
+      path.join(writeApp({ renderer: `posthog.init("${FAKE_KEY}")` }), "app-build")
+    );
+    expect(withKey.code).toBe(1);
+    expect(withKey.output).toMatch(/^FAIL {2}.*app-build: a PostHog key/m);
+    expect(withKey.output).toContain("a PostHog key (phc_…) is built into");
+    expect(withKey.output).not.toContain(FAKE_KEY);
   });
 });

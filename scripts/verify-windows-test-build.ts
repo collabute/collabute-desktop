@@ -7,6 +7,9 @@
  * - it has no update feed: nothing baked in, no app-update.yml in its
  *   resources and no latest.yml beside the installer, so it can never update
  *   itself to a release;
+ * - it sends no analytics: no PostHog key (phc_…) in any file of the app,
+ *   main, preload and renderer bundles included, so PostHog (events,
+ *   session replay, error reports, main-process logs) never starts;
  * - its installer and version say it is a test build;
  * - it installs under its own names: its Desktop and Start Menu shortcut,
  *   install folder, app id and uninstall entry all differ from the
@@ -43,6 +46,8 @@ const TEST_VERSION = /-wintest\.\d+$/;
  * backslashes: build it with path.join, never a "/" literal.
  */
 const MAIN_ENTRY = path.join("app-build", "build", "index.js");
+/** A PostHog project key: "phc_" and its id. */
+export const POSTHOG_KEY = /phc_[A-Za-z0-9]{8,}/;
 /** Written by scripts/windows-test-build-names.nsh while makensis runs. */
 export const INSTALLER_NAMES_FILE = "windows-installer-names.txt";
 
@@ -143,6 +148,83 @@ export function installerNameChecks(names: InstallerNames): CheckRow[] {
       fail: `the product name is "${names.productName}", the same as production's`,
     },
   ];
+}
+
+/** One file of the app, by its "/" path from the app's root. */
+export interface AppFile {
+  name: string;
+  read: () => Buffer;
+}
+
+/**
+ * The test build sends no analytics: no file of the app may hold a PostHog
+ * key. The main and renderer bundles must be among the files, so a changed
+ * layout can't make this pass by scanning nothing. Never prints the key.
+ */
+export function analyticsKeyChecks(where: string, files: AppFile[]): CheckRow[] {
+  const names = files.map((file) => file.name);
+  const mainEntry = MAIN_ENTRY.split(path.sep).join("/");
+  const renderer = names.filter((name) =>
+    /^app-build\/renderer\/.+\.js$/i.test(name)
+  );
+  const withKey = files
+    .filter((file) => POSTHOG_KEY.test(file.read().toString("latin1")))
+    .map((file) => file.name);
+  return [
+    {
+      ok: names.includes(mainEntry),
+      pass: `${where}: the main bundle (${mainEntry}) is scanned for a PostHog key`,
+      fail: `${where}: the main bundle (${mainEntry}) isn't there to scan for a PostHog key`,
+    },
+    {
+      ok: renderer.length > 0,
+      pass: `${where}: ${renderer.length} renderer bundle(s) scanned for a PostHog key`,
+      fail: `${where}: no renderer bundle (app-build/renderer/**/*.js) to scan for a PostHog key`,
+    },
+    {
+      ok: withKey.length === 0,
+      pass: `${where}: no PostHog key (phc_…) in any of its ${files.length} files: no analytics or session replay`,
+      fail: `${where}: a PostHog key (phc_…) is built into ${withKey.join(", ")}: the app would send analytics and session recordings`,
+    },
+  ];
+}
+
+/** Every file in an app.asar (packed or unpacked), as AppFiles. */
+export async function asarFiles(asarPath: string): Promise<AppFile[]> {
+  const asar = (await import("@electron/asar")) as {
+    extractFile: (archive: string, file: string) => Buffer;
+    listPackage: (archive: string, options: object) => string[];
+    statFile: (archive: string, file: string) => object;
+  };
+  const files: AppFile[] = [];
+  for (const entry of asar.listPackage(asarPath, {})) {
+    // Listed with a leading separator, in the platform's separators: the
+    // same form extractFile and statFile look paths up in.
+    const native = entry.replace(/^[\\/]/, "");
+    const stat = asar.statFile(asarPath, native);
+    if ("files" in stat || "link" in stat) continue;
+    files.push({
+      name: native.replace(/\\/g, "/"),
+      read: () => asar.extractFile(asarPath, native),
+    });
+  }
+  return files;
+}
+
+/** Every file under an app-build folder, named as it is inside app.asar. */
+export function appBuildFiles(appBuild: string): AppFile[] {
+  const files: AppFile[] = [];
+  const walk = (dir: string, prefix: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      const name = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) walk(full, name);
+      else if (entry.isFile())
+        files.push({ name, read: () => readFileSync(full) });
+    }
+  };
+  walk(appBuild, "app-build");
+  return files;
 }
 
 const failures: string[] = [];
@@ -294,6 +376,12 @@ async function checkRelease(releaseDir: string): Promise<void> {
       "app.asar contains an app-update.yml"
     );
   });
+  try {
+    for (const row of analyticsKeyChecks("app.asar", await asarFiles(asarPath)))
+      checkRow(row);
+  } catch (error) {
+    failures.push(`couldn't scan app.asar for a PostHog key: ${errorText(error)}`);
+  }
   attempt(`read app.asar/${MAIN_ENTRY}`, () => {
     const source = asar.extractFile(asarPath, MAIN_ENTRY).toString("utf8");
     checkMainBundle(source, `app.asar/${MAIN_ENTRY}`);
@@ -371,6 +459,10 @@ async function main(): Promise<void> {
     } else {
       failures.push(`${entry} is missing`);
     }
+    attempt(`scan ${appBuild} for a PostHog key`, () => {
+      for (const row of analyticsKeyChecks(appBuild, appBuildFiles(appBuild)))
+        checkRow(row);
+    });
   }
   if (release) {
     try {

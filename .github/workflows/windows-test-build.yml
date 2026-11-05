@@ -11,6 +11,9 @@ name: Windows test build (private)
 # - it has no update feed (COLLABUTE_NO_UPDATE_FEED=1 in
 #   electron-builder.config.cjs, no update URL baked in), so it can never
 #   update itself to a release;
+# - it sends no analytics (COLLABUTE_NO_ANALYTICS=1 in build-with-env.sh):
+#   no PostHog key is built in, so no events, session replay, error reports
+#   or main-process logs go to PostHog;
 # - its version and installer name end in -wintest.<run number>;
 # - its shortcuts, install folder, app id and uninstall entry are "Collabute
 #   Dev"'s, never the production Collabute's (the installer writes the names
@@ -57,6 +60,8 @@ jobs:
       COLLABUTE_NO_UPDATE_FEED: "1"
       COLLABUTE_UPDATE_URL: ""
       COLLABUTE_UPDATE_BASE_URL: ""
+      # No PostHog key in the app: no analytics or session replay.
+      COLLABUTE_NO_ANALYTICS: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -81,14 +86,14 @@ jobs:
           echo "commit=${commit}" >> "$GITHUB_OUTPUT"
           echo "Test build ${version} from ${commit}"
 
-      - name: Build the installer (DEV, no update feed)
+      - name: Build the installer (DEV, no update feed, no analytics)
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           chmod +x build-with-env.sh
           ./build-with-env.sh dev skip
 
-      - name: Check the build (DEV gateway, no update feed, test version, own names)
+      - name: Check the build (DEV gateway, no update feed, no analytics key, test version, own names)
         run: bun run scripts/verify-windows-test-build.ts --release out/release
 
       - name: Summary
@@ -100,6 +105,7 @@ jobs:
             echo "- Gateway: DEV (api-dev.collabute.ai). Installs as **Collabute Dev**."
             echo "- Unsigned: Windows SmartScreen will warn on install."
             echo "- No update feed: it never updates itself."
+            echo "- No analytics: no PostHog key built in (checked in app.asar)."
             echo "- Tester steps: docs/windows-voice-test-checklist.md"
             echo ""
             echo '```'

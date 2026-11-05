@@ -41,7 +41,8 @@ export interface WinKeyTapTesting {
   onHookTimings?: (timings: WinHookTimings) => void;
   /**
    * Called after each reinstall of the hooks: whether a new mouse hook went
-   * in, and whether this repeats the last reinstall with no hook call since.
+   * in, and whether this repeats the last reinstall with no keyboard-hook
+   * call since.
    */
   onRehook?: (mouse: boolean, repeat: boolean) => void;
   /** Called for each reinstall that failed, the old hooks kept: how many in a row. */
@@ -88,9 +89,9 @@ interface TapWorkerMessage {
    * whether a new one went in (the old one may have been removed too).
    */
   mouse?: boolean;
-  /** With "rehooked": no hook call since the last reinstall. */
+  /** With "rehooked": no keyboard-hook call since the last reinstall. */
   repeat?: boolean;
-  /** With "rehook-failed": failed reinstalls in a row, no hook call between. */
+  /** With "rehook-failed": failed reinstalls in a row, no keyboard-hook call between. */
   failures?: number;
   down?: boolean;
   missedUp?: boolean;
@@ -126,7 +127,8 @@ interface TapWorkerMessage {
  * (an administrator window in front, the lock screen), so a reinstall that
  * fails keeps the old hooks and tries again after minReinstallMs. onFailed
  * comes only after reinstallAttempts failed reinstalls in a row with no
- * hook call between them: then the old hooks are gone too.
+ * keyboard-hook call between them (mouse-hook calls don't count): then the
+ * old keyboard hook is gone too.
  */
 export function startWinKeyTap(
   handlers: CommandTapHandlers,
@@ -409,9 +411,14 @@ if (measure) {
 // performance.now() of the latest call into either hook (or (re)install):
 // plain JS, no native call, so it costs the hooks nothing.
 let lastCallAt = performance.now();
+// The same for the keyboard hook alone. Only a keyboard-hook call proves the
+// keyboard hook works: the mouse hook can stay alive after Windows has
+// removed it, and dictation needs the keyboard one.
+let lastKeyboardCallAt = lastCallAt;
 
 const callback = koffi.register((nCode, wParam, lParam) => {
   lastCallAt = performance.now();
+  lastKeyboardCallAt = lastCallAt;
   const startedAt = measure ? lastCallAt : 0;
   const tickAtStart = measure && GetTickCount ? GetTickCount() : 0;
   let eventTime = -1;
@@ -534,12 +541,15 @@ function reinstallHooks(repeat) {
 const watchdog = workerData.watchdog;
 let nextCheckAt = performance.now() + watchdog.checkMs;
 let lastReinstallAt = -Infinity;
-// When the last reinstall ended, and whether it worked. A hook call after
-// it means the hooks (old or new) work.
+// When the last reinstall ended, and whether it worked. A keyboard-hook call
+// after it means the keyboard hook (old or new) works; a mouse-hook call
+// doesn't count.
 let lastReinstallEndedAt = -Infinity;
 let lastReinstallWorked = false;
-// Failed reinstalls in a row with no hook call since: the old hooks are
-// kept, and only after watchdog.reinstallAttempts of these are they gone.
+// Failed reinstalls in a row with no keyboard-hook call since: the old hooks
+// are kept, and only after watchdog.reinstallAttempts of these are they gone.
+// Mouse events don't reset it, or a dead keyboard hook beside a live mouse
+// hook would never be reported.
 let failedReinstalls = 0;
 
 function sinceLastInputMs() {
@@ -584,7 +594,7 @@ while (Atomics.load(control, 0) === 0) {
       watchdog
     );
   if (!stale) continue;
-  const calledSince = lastCallAt > lastReinstallEndedAt;
+  const calledSince = lastKeyboardCallAt > lastReinstallEndedAt;
   if (calledSince) failedReinstalls = 0;
   lastReinstallAt = now;
   lastCallAt = now;
