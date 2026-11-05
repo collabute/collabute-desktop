@@ -21,6 +21,8 @@ export interface FeatureIntro {
   eyebrow?: string;
   items?: FeatureIntroItem[];
   image?: string;
+  /** Its text or pictures show Mac keys, so other platforms skip it. */
+  macOnly?: boolean;
 }
 
 function isNonEmptyString(value: unknown): value is string {

@@ -138,7 +138,7 @@ import {
 } from "@renderer/features/recording/lib/active-recording-navigation";
 import { isLiveRecordingForMeeting } from "@renderer/features/recording/lib/is-live-recording-session";
 import { seedOptimisticLiveMeeting } from "@renderer/features/meetings/lib/optimistic-live-meeting";
-import { isMacPlatform } from "@renderer/lib/platform";
+import { isMacPlatform, isWindowsPlatform } from "@renderer/lib/platform";
 import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
 import {
   getDefaultPaidTier,
@@ -2526,9 +2526,13 @@ export function App() {
               {t("No bot joins your calls.")}
             </p>
             <p className="mt-2 text-small leading-5 text-white/75">
-              {t(
-                "Collabute listens on your Mac while you record, and you can stop it any time from the menu bar."
-              )}
+              {isWindowsPlatform()
+                ? t(
+                    "Collabute listens on your PC while you record, and you can stop it any time."
+                  )
+                : t(
+                    "Collabute listens on your Mac while you record, and you can stop it any time from the menu bar."
+                  )}
             </p>
           </SceneNote>
         }

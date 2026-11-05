@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isMacPlatform } from "@renderer/lib/platform";
 import { FEATURE_INTROS } from "../catalog/intros";
 import type { FeatureIntro } from "../catalog/schema";
 import {
@@ -7,6 +8,7 @@ import {
   writeSeenIntroIds,
 } from "../lib/seen-intros";
 import {
+  introsForPlatform,
   seedSeenIntroIds,
   selectPendingFeatureIntro,
 } from "../lib/select-intro";
@@ -26,13 +28,14 @@ export function FeatureIntroHost({ userId, enabled }: FeatureIntroHostProps) {
       return;
     }
 
+    const catalog = introsForPlatform(FEATURE_INTROS, isMacPlatform());
     const stored = readSeenIntroIds(localStorage, userId);
-    const seen = stored ?? seedSeenIntroIds(FEATURE_INTROS);
+    const seen = stored ?? seedSeenIntroIds(catalog);
     if (stored === null) {
       writeSeenIntroIds(localStorage, userId, seen);
     }
 
-    setIntro(selectPendingFeatureIntro(FEATURE_INTROS, seen));
+    setIntro(selectPendingFeatureIntro(catalog, seen));
   }, [enabled, userId]);
 
   if (!intro || !userId) return null;

@@ -8,6 +8,7 @@ import {
   User02Icon,
 } from "@hugeicons/core-free-icons";
 import { useRef, useEffect } from "react";
+import { usesMacShortcuts } from "@renderer/lib/ui/shortcuts";
 import type { AuthUser } from "@shared/types";
 
 interface ProfileDropdownProps {
@@ -164,7 +165,7 @@ export function ProfileDropdown({
         <MenuItem
           icon={<HugeiconsIcon icon={GearsIcon} weight="fill" />}
           label={t("Settings")}
-          shortcut="⌘ ,"
+          shortcut={usesMacShortcuts() ? "⌘ ," : "Ctrl+,"}
           onClick={() => {
             onSettingsClick();
             onClose();
