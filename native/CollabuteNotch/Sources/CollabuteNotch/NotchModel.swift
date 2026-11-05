@@ -2,15 +2,16 @@ import AppKit
 import Foundation
 import SwiftUI
 
-/// Size of the physical notch on the current screen, or a stand-in pill
-/// on screens without one.
+/// Size of the physical notch on the current screen. Screens without one get
+/// no notch at all: width is 0, and height is the top row of a floating card.
 struct NotchGeometry: Equatable {
     var width: CGFloat
     var height: CGFloat
-    /// False on screens without a notch: idle stays invisible there.
+    /// False on screens without a notch: nothing is drawn at rest, and cards
+    /// float below the menu bar.
     var isHardware: Bool
 
-    static let fallback = NotchGeometry(width: 160, height: 26, isHardware: false)
+    static let fallback = NotchGeometry(width: 0, height: 34, isHardware: false)
 }
 
 /// The motion the notch uses everywhere: one spring for the shape, a softer
@@ -79,6 +80,8 @@ final class NotchModel: ObservableObject {
     @Published private(set) var jobs: [JobItem] = []
     /// The pointer is resting on the notch: show the job tray.
     @Published private(set) var trayOpen = false
+    /// Opened from the menu bar: stays open until a click elsewhere.
+    private(set) var trayPinned = false
     @Published var geometry: NotchGeometry = .fallback
     /// The black shape's frame in the panel, for hit testing clicks.
     var shapeFrame: CGRect = .zero
@@ -90,12 +93,17 @@ final class NotchModel: ObservableObject {
 
     /// Called when the shape leaves idle, so the panel can follow the mouse.
     var onWake: (() -> Void)?
+    /// Called when the jobs change, so the menu bar indicator can follow.
+    var onJobsChanged: (() -> Void)?
 
     func apply(_ message: InboundMessage) {
         switch message.type {
         case "state":
             guard let next = message.state, next != state else { return }
-            if state.kind == .idle && next.kind != .idle { onWake?() }
+            if state.kind == .idle && next.kind != .idle {
+                onWake?()
+                if trayPinned { setTrayOpen(false) }
+            }
             if next.kind != state.kind { meter.reset() }
             let previous = state
             animate(NotchMotion.morph) {
@@ -111,6 +119,7 @@ final class NotchModel: ObservableObject {
             let items = message.items ?? []
             if items != jobs { animate { self.jobs = items } }
             if items.isEmpty { setTrayOpen(false) }
+            onJobsChanged?()
         default:
             break
         }
@@ -122,8 +131,22 @@ final class NotchModel: ObservableObject {
     var needsYou: Bool { jobs.contains { $0.status == .needsYou } }
 
     func setTrayOpen(_ open: Bool) {
+        if !open { trayPinned = false }
         guard open != trayOpen else { return }
         animate { self.trayOpen = open }
+    }
+
+    /// A tray can open from here: the notch is at rest, with jobs to show.
+    var canOpenTray: Bool { state.kind == .idle && !jobs.isEmpty }
+
+    /// The menu bar indicator's click: opens the tray, or closes it again.
+    func toggleTray() {
+        if trayPinned {
+            setTrayOpen(false)
+        } else if canOpenTray {
+            trayPinned = true
+            setTrayOpen(true)
+        }
     }
 
     private func animate(_ animation: Animation = NotchMotion.morph, _ change: @escaping () -> Void) {

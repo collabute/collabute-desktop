@@ -22,6 +22,11 @@ if CommandLine.arguments.contains("--self-test-click") {
     app.run()
 }
 
+if CommandLine.arguments.contains("--self-test-tray") {
+    MainActor.assumeIsolated { SelfTest.runTray(controller) }
+    app.run()
+}
+
 Thread.detachNewThread {
     while let line = readLine() {
         guard let message = decodeInbound(line) else { continue }

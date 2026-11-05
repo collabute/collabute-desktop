@@ -6,6 +6,8 @@ import SwiftUI
 struct NotchShape: Shape {
     var bottomRadius: CGFloat
     var topFlare: CGFloat
+    /// A plain rounded card, for screens without a notch.
+    var floating = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(bottomRadius, topFlare) }
@@ -16,6 +18,13 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if floating {
+            return Path(
+                roundedRect: rect,
+                cornerRadius: min(bottomRadius, rect.height / 2),
+                style: .continuous
+            )
+        }
         let f = min(topFlare, rect.width / 4)
         let r = min(bottomRadius, (rect.width - 2 * f) / 2, rect.height - f)
         var p = Path()
@@ -62,11 +71,11 @@ struct NotchRootView: View {
 
     var body: some View {
         let l = layout
-        let shape = NotchShape(bottomRadius: l.bottomRadius, topFlare: NotchLayout.topFlare)
+        let shape = NotchShape(bottomRadius: l.bottomRadius, topFlare: l.flare, floating: !l.attached)
         NotchContent(model: model, layout: l)
-            .frame(width: l.width - 2 * NotchLayout.topFlare, alignment: .top)
+            .frame(width: l.width - 2 * l.flare, alignment: .top)
             .frame(minHeight: model.geometry.height + strip(l), alignment: .top)
-            .padding(.horizontal, NotchLayout.topFlare)
+            .padding(.horizontal, l.flare)
             .background(
                 // Voice Glow rises from the bottom edge, under the text.
                 NotchGlow(
@@ -78,15 +87,16 @@ struct NotchRootView: View {
                     shape
                         .fill(Color.black)
                         .overlay(
-                            // Without a hardware notch the shape sits on app content; a
-                            // hairline keeps its edge readable on dark windows.
-                            shape.stroke(Color.white.opacity(model.geometry.isHardware ? 0 : 0.14), lineWidth: 1)
+                            // A floating card sits on app content; a hairline keeps
+                            // its edge readable on dark windows.
+                            shape.stroke(Color.white.opacity(l.attached ? 0 : 0.14), lineWidth: 1)
                         )
                 }
                 .clipShape(shape)
                 .shadow(color: .black.opacity(l.hasBody ? 0.35 : 0), radius: 14, y: 6)
             )
             .clipShape(shape)
+            .shadow(color: .black.opacity(l.attached ? 0 : 0.35), radius: 14, y: 6)
             .background(
                 // Where the shape is on screen, so clicks outside it fall through.
                 GeometryReader { geo in
@@ -100,6 +110,7 @@ struct NotchRootView: View {
                 MainActor.assumeIsolated { model.actionFrames = frames }
             }
             .environmentObject(model)
+            .padding(.top, l.attached ? 0 : NotchLayout.floatingGap)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .opacity(l.visible ? 1 : 0)
             .environment(\.colorScheme, .dark)
@@ -175,14 +186,18 @@ struct NotchContent: View {
         let g = model.geometry
         VStack(alignment: .leading, spacing: 0) {
             // Top row: only the ears are visible beside a hardware notch.
+            // A capsule without a notch has no sides to fill: the left ear
+            // takes the row and centres. Only sizes change here, because a
+            // branch in this row stopped the card's buttons from reporting
+            // their frames on a hardware notch.
             HStack(spacing: 0) {
                 leftEar(s)
-                    .frame(width: earSlot, alignment: .leading)
+                    .frame(width: capsule ? 2 * earSlot : earSlot, alignment: capsule ? .center : .leading)
                 Spacer(minLength: g.width)
                 rightEar(s)
-                    .frame(width: earSlot, alignment: .trailing)
+                    .frame(width: capsule ? 0 : earSlot, alignment: .trailing)
             }
-            .padding(.horizontal, layout.inset - NotchLayout.topFlare)
+            .padding(.horizontal, layout.inset - layout.flare)
             .frame(height: g.height)
 
             // Old and new bodies overlap while they crossfade, so the shape
@@ -190,7 +205,7 @@ struct NotchContent: View {
             ZStack(alignment: .topLeading) {
                 if bodyKind != .none {
                     lower(s)
-                        .padding(.horizontal, layout.inset - NotchLayout.topFlare)
+                        .padding(.horizontal, layout.inset - layout.flare)
                         .padding(.top, Notch.bodyTop)
                         .padding(.bottom, Notch.bodyBottom)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -212,6 +227,8 @@ struct NotchContent: View {
         case .speaking, .notice: return .answer
         }
     }
+
+    private var capsule: Bool { !layout.attached && !layout.hasBody }
 
     private var earSlot: CGFloat {
         max(0, layout.earWidth - layout.inset)
