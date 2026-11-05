@@ -13,8 +13,8 @@
  * - the window is dragged by its title bar and resized from its corner, and
  *   its bounds must really change;
  * - its minimise and maximise buttons are clicked, and it is restored;
- * - Alt must not bring up a menu bar once the app's menu policy
- *   (applicationMenuFor) is applied;
+ * - the app menu stays but its bar is hidden: Alt must not bring it up, and
+ *   the menu's shortcuts (zoom) must still work;
  * - its background, seen on screen, must be the theme's (#0d0d0d dark,
  *   #f4f0f6 light). Screenshots go to <out>/main-window.
  *
@@ -55,7 +55,7 @@ import {
 import {
   APP_BACKGROUND,
   appBackgroundColor,
-  applicationMenuFor,
+  hidesMenuBars,
   mainWindowChrome,
 } from "../src/main/lib/window-chrome";
 
@@ -110,6 +110,8 @@ const HT_NAMES: Record<number, string> = Object.fromEntries(
 const WM_NCHITTEST = 0x0084;
 
 const VK_ESCAPE = 0x1b;
+const VK_OEM_MINUS = 0xbd;
+const VK_0 = 0x30;
 const DWMWA_CAPTION_BUTTON_BOUNDS = 5;
 
 /** Where Windows draws the title-bar buttons, in screen pixels. */
@@ -309,9 +311,17 @@ header{height:44px;display:flex;align-items:center;padding:0 12px;-webkit-app-re
 /** The app's menu as main builds it (setupApplicationMenu), in short. */
 function appMenuTemplate(): Electron.MenuItemConstructorOptions[] {
   return [
-    { label: "&Edit", submenu: [{ role: "copy" }, { role: "paste" }] },
-    { label: "&View", submenu: [{ role: "reload" }] },
-    { role: "help", label: "&Help", submenu: [{ label: "Learn More" }] },
+    { label: "Edit", submenu: [{ role: "copy" }, { role: "paste" }] },
+    {
+      label: "View",
+      submenu: [
+        { role: "reload" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+      ],
+    },
+    { role: "help", label: "Help", submenu: [{ label: "Learn More" }] },
   ];
 }
 
@@ -539,7 +549,7 @@ export async function runMainWindowSteps(
     }
   );
 
-  // An application menu like the app's, before the policy removes it.
+  // An application menu like the app's.
   electron.Menu.setApplicationMenu(
     electron.Menu.buildFromTemplate(appMenuTemplate())
   );
@@ -573,12 +583,15 @@ export async function runMainWindowSteps(
     }
   );
 
-  // The app's policy (setupApplicationMenu): no application menu off the Mac.
-  electron.Menu.setApplicationMenu(
-    applicationMenuFor("win32", () =>
+  // As in the app, the window comes first and the menu second, which is the
+  // order that shows the bar: setupApplicationMenu hides it again.
+  electron.Menu.setApplicationMenu(null);
+  const applyAppMenu = (target: Electron.BrowserWindow) => {
+    electron.Menu.setApplicationMenu(
       electron.Menu.buildFromTemplate(appMenuTemplate())
-    )
-  );
+    );
+    if (hidesMenuBars("win32")) target.setMenuBarVisibility(false);
+  };
 
   let window: Electron.BrowserWindow | null = null;
   let frame: Map<number, Point[]> = new Map();
@@ -590,15 +603,13 @@ export async function runMainWindowSteps(
   await step(
     "main window: native title bar with minimise, maximise and close (mainWindowChrome win32)",
     async () => {
-      check(
-        electron.Menu.getApplicationMenu() === null,
-        "applicationMenuFor(win32) left an application menu"
-      );
       window = await openWindow({
         ...place,
         ...limits,
         ...mainWindowChrome("win32", true),
       });
+      applyAppMenu(window);
+      await sleep(300);
       if (!(await focus(hwndOf(window)))) {
         skip("SetForegroundWindow was refused; no interactive desktop?");
       }
@@ -805,12 +816,16 @@ export async function runMainWindowSteps(
   );
 
   await step(
-    "main window: no menu bar, even after Alt (no application menu off the Mac)",
+    "main window: the menu's bar stays hidden, even after Alt and a new menu",
     async () => {
       const w = live();
       if (!(await focus(hwndOf(w)))) {
         skip("SetForegroundWindow was refused; no interactive desktop?");
       }
+      check(electron.Menu.getApplicationMenu(), "the app menu is gone");
+      // A language change sets the menu again.
+      applyAppMenu(w);
+      await sleep(300);
       await clickContent(win32, w);
       const before = w.getContentBounds();
       await pressAlt(win32);
@@ -829,6 +844,42 @@ export async function runMainWindowSteps(
         path.join(shotsDir, "main-window-after-alt.png")
       );
       return `no menu bar after Alt; the page stays at ${boundsText(after)}; ${file}`;
+    }
+  );
+
+  await step(
+    "main window: the hidden menu's shortcuts still work (Ctrl+- and Ctrl+0)",
+    async () => {
+      const w = live();
+      if (!(await focus(hwndOf(w)))) {
+        skip("SetForegroundWindow was refused; no interactive desktop?");
+      }
+      await clickContent(win32, w);
+      const press = async (vk: number) => {
+        win32.sendKeys([
+          { vk: VK.LCONTROL, up: false },
+          { vk, up: false },
+          { vk, up: true },
+          { vk: VK.LCONTROL, up: true },
+        ]);
+        await sleep(400);
+      };
+      const zoom = () => w.webContents.getZoomLevel();
+      w.webContents.setZoomLevel(0);
+      await press(VK_OEM_MINUS);
+      const zoomedOut = zoom();
+      check(zoomedOut < 0, `Ctrl+- didn't zoom out (level ${zoomedOut})`);
+      await press(VK_0);
+      const reset = zoom();
+      check(reset === 0, `Ctrl+0 didn't reset the zoom (level ${reset})`);
+
+      // For the record: what the same key does with no menu at all.
+      electron.Menu.setApplicationMenu(null);
+      await press(VK_OEM_MINUS);
+      const withoutMenu = zoom();
+      w.webContents.setZoomLevel(0);
+      applyAppMenu(w);
+      return `Ctrl+- → level ${zoomedOut}, Ctrl+0 → ${reset}; with no menu Ctrl+- gives level ${withoutMenu}`;
     }
   );
 

@@ -8,6 +8,27 @@ describe("formatLogArgs", () => {
     );
   });
 
+  it("keeps an API error's status and gateway code, not its other fields", () => {
+    const error = Object.assign(new Error("Request failed"), {
+      status: 403,
+      gateway: { code: "PLAN_REQUIRED_PRO", detail: "not-for-logs" },
+      headers: { cookie: "not-for-logs" },
+    });
+    for (const line of [formatLogArgs([error]), formatLogArgs([{ error }])]) {
+      expect(line).toContain("403");
+      expect(line).toContain("PLAN_REQUIRED_PRO");
+      expect(line).not.toContain("not-for-logs");
+    }
+  });
+
+  it("writes the errors inside an AggregateError", () => {
+    const error = new AggregateError([new Error("first"), "second"], "both");
+    const line = formatLogArgs([error]);
+    expect(line).toContain("first");
+    expect(line).toContain("second");
+    expect(formatLogArgs([{ error }])).toContain("first");
+  });
+
   it("writes an Error as its name, message and stack, not {}", () => {
     const error = new TypeError("fetch failed");
     const text = formatLogArgs(["[Updater] Error:", error]);

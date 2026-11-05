@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
   APP_BACKGROUND,
-  applicationMenuFor,
+  hidesMenuBars,
   mainWindowChrome,
 } from "./window-chrome";
 
@@ -51,16 +51,10 @@ describe("mainWindowChrome", () => {
   });
 });
 
-describe("applicationMenuFor", () => {
-  it("builds the menu only on the Mac", () => {
-    let built = 0;
-    const build = () => {
-      built += 1;
-      return "menu";
-    };
-    expect(applicationMenuFor("darwin", build)).toBe("menu");
-    expect(applicationMenuFor("win32", build)).toBeNull();
-    expect(applicationMenuFor("linux", build)).toBeNull();
-    expect(built).toBe(1);
+describe("hidesMenuBars", () => {
+  it("leaves the Mac's menu alone and hides the bar elsewhere", () => {
+    expect(hidesMenuBars("darwin")).toBe(false);
+    expect(hidesMenuBars("win32")).toBe(true);
+    expect(hidesMenuBars("linux")).toBe(true);
   });
 });

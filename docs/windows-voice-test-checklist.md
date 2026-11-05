@@ -248,11 +248,13 @@ What happened: ______________________________________________
    taskbar.
 4. Click **maximise** (the square). Click it again to restore it.
 5. Click inside the window, then press and let go of **Alt** on its own.
+6. Press **Ctrl** and **-** together, then **Ctrl** and **0**.
 
 Expected: the window moves and resizes like any other window. Minimise,
 maximise and restore work. Pressing **Alt** doesn't make a menu bar (File,
-Edit, View…) appear. The inside of the window has no see-through or
-flickering areas.
+Edit, View…) appear. **Ctrl** and **-** makes everything smaller, and
+**Ctrl** and **0** puts it back. The inside of the window has no see-through
+or flickering areas.
 
 What happened: ______________________________________________
 

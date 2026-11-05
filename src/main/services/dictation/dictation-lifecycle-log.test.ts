@@ -2,6 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { dictationLifecycleLine } from "./dictation-lifecycle-log";
 
 describe("dictationLifecycleLine", () => {
+  it("says when a live Flow conversation ends", () => {
+    expect(dictationLifecycleLine({ kind: "live-end", listenedMs: 4200 })).toBe(
+      "[Dictation] Live Flow ended after 4200 ms"
+    );
+  });
+
   it("says when a dictation starts", () => {
     expect(dictationLifecycleLine({ kind: "start", mode: "dictate" })).toBe(
       "[Dictation] Started (dictate)"

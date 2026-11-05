@@ -58,14 +58,12 @@ export function mainWindowHasOpaqueBackground(
 }
 
 /**
- * The application menu to install. Only the Mac shows one (in the system
- * menu bar). On Windows and Linux an application menu becomes a menu bar
- * inside every window, which Alt (part of Flow's shortcut) would bring up;
- * null removes it from every window. The tray keeps Check for Updates.
+ * Whether windows hide their menu bar. On Windows and Linux an application
+ * menu becomes a bar inside every framed window. The menu has to stay, or its
+ * keyboard shortcuts go with it (zoom, full screen, close), so only the bar
+ * is hidden. autoHideMenuBar stays off: with it, Alt (part of Flow's
+ * shortcut) would bring the bar back.
  */
-export function applicationMenuFor<T>(
-  platform: NodeJS.Platform,
-  build: () => T
-): T | null {
-  return platform === "darwin" ? build() : null;
+export function hidesMenuBars(platform: NodeJS.Platform): boolean {
+  return platform !== "darwin";
 }

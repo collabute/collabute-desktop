@@ -143,7 +143,7 @@ import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { formatLogArgs } from "./lib/format-log-line";
 import {
   appBackgroundColor,
-  applicationMenuFor,
+  hidesMenuBars,
   mainWindowChrome,
   mainWindowHasOpaqueBackground,
 } from "./lib/window-chrome";
@@ -2443,6 +2443,8 @@ class CollabuteApp {
     this.syncMainWindowBackground();
   }
 
+  private hidesNewMenuBars = false;
+
   /** Off the Mac the window is opaque: keep its colour on the theme's. */
   private syncMainWindowBackground(): void {
     if (
@@ -4246,13 +4248,25 @@ class CollabuteApp {
       },
     ];
 
-    // Only the Mac gets an application menu; elsewhere it would be a menu
-    // bar inside the window that Alt brings up.
-    Menu.setApplicationMenu(
-      applicationMenuFor(process.platform, () =>
-        Menu.buildFromTemplate(template)
-      )
-    );
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+    this.hideWindowMenuBars();
+  }
+
+  /**
+   * Off the Mac the menu stays for its shortcuts, but its bar doesn't show.
+   * Setting the menu shows the bar on windows that are already open, so this
+   * runs after every setApplicationMenu; later windows hide theirs on opening.
+   */
+  private hideWindowMenuBars(): void {
+    if (!hidesMenuBars(process.platform)) return;
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.setMenuBarVisibility(false);
+    }
+    if (this.hidesNewMenuBars) return;
+    this.hidesNewMenuBars = true;
+    app.on("browser-window-created", (_event, window) => {
+      window.setMenuBarVisibility(false);
+    });
   }
 
   private initializeUpdater(): void {

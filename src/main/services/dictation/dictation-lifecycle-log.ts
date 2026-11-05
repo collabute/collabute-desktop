@@ -33,6 +33,11 @@ export type DictationLifecycleEvent =
       kind: "fail";
       mode: DictationLogMode;
       listenedMs: number;
+    }
+  | {
+      /** A live Flow conversation ended; it has no transcript to count. */
+      kind: "live-end";
+      listenedMs: number;
     };
 
 const ms = (value: number | null | undefined): string =>
@@ -41,6 +46,9 @@ const ms = (value: number | null | undefined): string =>
     : `${Math.max(0, Math.round(value))} ms`;
 
 export function dictationLifecycleLine(event: DictationLifecycleEvent): string {
+  if (event.kind === "live-end") {
+    return `[Dictation] Live Flow ended after ${ms(event.listenedMs)}`;
+  }
   const mode = `(${event.mode})`;
   switch (event.kind) {
     case "start":

@@ -173,7 +173,7 @@ export function VoiceSetupStep({
   // Windows: another app holds the key, so don't tell the user to press it.
   const shortcutBroken = shortcutFailed(useVoiceShortcutHealth(), "dictation");
   const brokenHint = t(
-    "The dictation shortcut isn’t working. Open Settings › Dictation."
+    "The dictation shortcut isn’t working. You can change it in Settings after setup."
   );
   const practicePrompt = shortcutBroken
     ? brokenHint
@@ -369,7 +369,7 @@ export function VoiceSetupStep({
                         "That’s it. It works the same in Slack, Mail and your editor."
                       )}
                     </motion.span>
-                  ) : showNoKeyHint ? (
+                  ) : showNoKeyHint && !shortcutBroken ? (
                     <motion.span key="no-key" {...TEXT_SWAP} className="block">
                       {doubleTap
                         ? t(

@@ -474,6 +474,8 @@ export class SystemDictationController {
         if (this.disposed) return { success: false, action: "paste" as const };
         const committedAt = Date.now();
         const stoppedAt = Math.min(this.stopRequestedAt || committedAt, committedAt);
+        // Now: a new dictation can start during clean-up and reset the clock.
+        const listenedMs = this.listenedMs(stoppedAt);
         this.stopRequestedAt = 0;
         this.session = "idle";
         const heard = applyDictationDictionary(
@@ -495,7 +497,7 @@ export class SystemDictationController {
           this.logLifecycle({
             kind: "finish",
             mode: "dictate",
-            listenedMs: this.listenedMs(stoppedAt),
+            listenedMs,
             heardChars: heard.length,
             outputChars: transcript.length,
             action: outcomeAction,
@@ -1586,6 +1588,8 @@ export class SystemDictationController {
     this.mode = "agent";
     this.session = "open";
     this.live = true;
+    this.sessionStartedAt = Date.now();
+    this.logLifecycle({ kind: "start", mode: "agent" });
     this.liveWorking = false;
     this.liveConnected = false;
     this.liveSessionId = null;
@@ -1666,6 +1670,7 @@ export class SystemDictationController {
    */
   private closeLiveQuietly(options: { hide?: boolean } = {}): void {
     if (!this.live) return;
+    this.logLifecycle({ kind: "live-end", listenedMs: this.listenedMs() });
     this.publish({ type: "live-stop" });
     this.live = false;
     this.liveWorking = false;
@@ -1721,6 +1726,7 @@ export class SystemDictationController {
   }
 
   private endLive(): void {
+    this.logLifecycle({ kind: "live-end", listenedMs: this.listenedMs() });
     this.live = false;
     this.liveWorking = false;
     this.liveToken = null;
@@ -2167,6 +2173,12 @@ export class SystemDictationController {
     this.speech?.stop();
     this.clearNoticeTimer();
     if (this.session !== "open" || this.mode !== "agent") return;
+    this.logLifecycle({
+      kind: "cancel",
+      mode: "agent",
+      listenedMs: this.listenedMs(),
+      reason: "a click answered instead",
+    });
     this.session = "idle";
     this.publish({ type: "cancel" });
   }
@@ -2468,6 +2480,12 @@ export class SystemDictationController {
       state.status === "stopping";
     if (!recording || this.session !== "open") return;
 
+    this.logLifecycle({
+      kind: "cancel",
+      mode: this.mode,
+      listenedMs: this.listenedMs(),
+      reason: "a meeting recording started",
+    });
     this.session = "idle";
     this.publish({ type: "cancel" });
     try {

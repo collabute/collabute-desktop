@@ -3,15 +3,34 @@
  *
  * JSON.stringify writes every Error as `{}` (its name, message and stack are
  * not enumerable) and throws on circular objects and BigInts, so this:
- * - writes an Error as its name, message and stack, and its `code` and
- *   `cause` when it has them, never its other properties (an HTTP error can
- *   carry request headers);
+ * - writes an Error as its name, message and stack, and its `code`, `cause`,
+ *   `status`, `gateway.code` and AggregateError `errors` when it has them,
+ *   never its other properties (an HTTP error can carry request headers);
  * - keeps Errors nested inside objects and arrays the same way;
  * - writes a repeated reference as "[Circular]" and never throws;
  * - masks bearer tokens and token-like query parameters in the result.
  */
 
 const MAX_CAUSE_DEPTH = 3;
+
+/** An API error's safe fields: what failed, never headers or bodies. */
+function errorStatus(error: Error): Record<string, string | number> {
+  const { status, statusCode, gateway } = error as {
+    status?: unknown;
+    statusCode?: unknown;
+    gateway?: { code?: unknown } | null;
+  };
+  const out: Record<string, string | number> = {};
+  if (typeof status === "number") out.status = status;
+  if (typeof statusCode === "number") out.statusCode = statusCode;
+  if (typeof gateway?.code === "string") out.gatewayCode = gateway.code;
+  return out;
+}
+
+function aggregatedErrors(error: Error): unknown[] {
+  const { errors } = error as { errors?: unknown };
+  return Array.isArray(errors) ? errors : [];
+}
 
 function errorText(error: Error, depth = 0): string {
   const name = error.name || "Error";
@@ -22,6 +41,16 @@ function errorText(error: Error, depth = 0): string {
   const code = (error as { code?: unknown }).code;
   if (typeof code === "string" || typeof code === "number") {
     text += `\n  code: ${code}`;
+  }
+  for (const [key, value] of Object.entries(errorStatus(error))) {
+    text += `\n  ${key}: ${value}`;
+  }
+  if (depth < MAX_CAUSE_DEPTH) {
+    for (const inner of aggregatedErrors(error)) {
+      text += `\n  error: ${
+        inner instanceof Error ? errorText(inner, depth + 1) : formatLogArg(inner)
+      }`;
+    }
   }
   const cause = (error as { cause?: unknown }).cause;
   if (cause !== undefined && depth < MAX_CAUSE_DEPTH) {
@@ -65,6 +94,11 @@ function toLoggable(
       const code = (value as { code?: unknown }).code;
       if (typeof code === "string" || typeof code === "number") {
         out.code = code;
+      }
+      Object.assign(out, errorStatus(value));
+      const inner = aggregatedErrors(value);
+      if (inner.length > 0) {
+        out.errors = toLoggable(inner, ancestors, depth + 1);
       }
       const cause = (value as { cause?: unknown }).cause;
       if (cause !== undefined) {
