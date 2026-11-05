@@ -77,9 +77,11 @@ describe("confirmOutcome", () => {
 
   it("is done for a declined action and an older server's empty answer", () => {
     expect(
-      confirmOutcome({ type: "task_cancelled", continuation: { state: "cancelled" } })
+      confirmOutcome(
+        { type: "task_cancelled", continuation: { state: "cancelled" } },
+        false
+      )
     ).toBe("done");
-    expect(confirmOutcome(null)).toBe("done");
     expect(confirmOutcome({})).toBe("done");
   });
 
@@ -97,6 +99,20 @@ describe("confirmOutcome", () => {
     expect(confirmOutcome({ success: false })).toBe("failed");
     expect(confirmOutcome({ error: "Nope" })).toBe("failed");
     expect(confirmOutcome({ continuation: { state: "failed" } })).toBe("failed");
+  });
+
+  it("is never done after a yes that the server didn't carry out", () => {
+    const inProgress = {
+      type: "confirmation_in_progress",
+      continuation: { state: "in_progress" },
+    };
+    const cancelled = { type: "task_cancelled", continuation: { state: "cancelled" } };
+    expect(confirmOutcome(inProgress, true)).toBe("uncertain");
+    expect(confirmOutcome(cancelled, true)).toBe("failed");
+    expect(confirmOutcome(null, true)).toBe("uncertain");
+    expect(confirmOutcome(inProgress, false)).toBe("done");
+    expect(confirmOutcome(cancelled, false)).toBe("done");
+    expect(confirmOutcome(null, false)).toBe("done");
   });
 
   it("is uncertain when the server can't tell, which isn't a failure", () => {

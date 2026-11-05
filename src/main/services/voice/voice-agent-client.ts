@@ -204,5 +204,5 @@ export async function confirmPendingAction(
   if (!response.ok) {
     throw new Error(`Confirmation failed (${response.status})`);
   }
-  return confirmOutcome(await response.json().catch(() => null));
+  return confirmOutcome(await response.json().catch(() => null), confirmed);
 }

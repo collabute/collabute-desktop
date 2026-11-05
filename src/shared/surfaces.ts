@@ -161,13 +161,27 @@ export type HelperSurface = Omit<FlowSurface, "actions"> & {
 export function helperSurface(surface: FlowSurface): HelperSurface {
   return {
     ...surface,
-    actions: surface.actions.map(({ id, label, style, kind }) => ({
-      id,
-      label,
-      kind,
-      ...(style ? { style } : {}),
+    actions: surface.actions.map((action) => ({
+      id: action.id,
+      label: action.kind === "openUrl" ? labelWithHost(action.label, action.url) : action.label,
+      kind: action.kind,
+      ...(action.style ? { style: action.style } : {}),
     })),
   };
+}
+
+/**
+ * A link button always shows where it goes: the helper never sees the URL,
+ * so the host goes in the label unless it's already there.
+ */
+export function labelWithHost(label: string, url: string): string {
+  let host = "";
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return label;
+  }
+  return label.toLowerCase().includes(host.toLowerCase()) ? label : `${label} · ${host}`;
 }
 
 const CLICK_PREFIX = "surface:";

@@ -261,9 +261,7 @@ export class SystemDictationController {
     now: () => Date.now(),
     translate: (label) => tMain(label),
     copy: () => ({
-      timedOut: tMain("This draft timed out"),
-      prepareAgain: tMain("Prepare again"),
-      prepareAgainRequest: "Prepare that email again",
+      timedOut: tMain("This draft timed out. Ask Flow again to send it."),
       failed: tMain("That didn't go through. Try again."),
     }),
     onExpired: (pendingIds) => {
@@ -379,6 +377,7 @@ export class SystemDictationController {
     this.speech?.stop();
     this.clearAckTimer();
     this.agentTurn?.abort();
+    this.surfaces.dispose();
     this.releaseAgentTap();
     this.clearNoticeTimer();
     notchService.stop();
@@ -1252,6 +1251,12 @@ export class SystemDictationController {
     if (!auth) return;
     this.pendingConfirmation = null;
     this.card = null;
+    if (this.surfaces.blocks(pendingId)) {
+      const line = tMain("That's not the draft on screen. Ask Flow again.");
+      this.showNotchNotice(line, "error");
+      this.say(line, "idle");
+      return;
+    }
     this.surfaces.working(pendingId);
     this.setAgentState({
       kind: "working",
@@ -1770,6 +1775,12 @@ export class SystemDictationController {
       this.pendingConfirmation = null;
       this.card = null;
       this.decisionQuestion = null;
+      if (this.surfaces.blocks(pending.pendingId)) {
+        return flowLiveToolOutput({
+          error:
+            "That isn't the draft on the user's screen. Nothing was sent. Ask them what to do.",
+        });
+      }
       this.liveWorking = true;
       this.surfaces.working(pending.pendingId);
       this.setAgentState({
@@ -1785,7 +1796,15 @@ export class SystemDictationController {
         if (approve && outcome !== "done") {
           const line = this.unfinishedLine(pending.pendingId, outcome);
           this.showNotchNotice(line, "error");
-          return flowLiveToolOutput({ error: line });
+          // Unknown isn't a failure to retry: trying again could send it twice.
+          return flowLiveToolOutput(
+            outcome === "uncertain"
+              ? {
+                  result:
+                    "Not confirmed. It may or may not have gone through. Don't try again; ask the user to check.",
+                }
+              : { error: line }
+          );
         }
         this.settleSurface(pending.pendingId, approve);
         this.setAgentState({
@@ -1918,7 +1937,9 @@ export class SystemDictationController {
 
   /** This app can draw surfaces, so the server may send them. */
   private canShowSurfaces(): boolean {
+    // Only the Mac notch helper draws surfaces; the Windows HUD can't.
     return (
+      process.platform === "darwin" &&
       surfacesEnabled({ isPackaged: app.isPackaged, env: process.env }) &&
       notchService.isAvailable()
     );
@@ -1929,6 +1950,13 @@ export class SystemDictationController {
     if (!this.canShowSurfaces()) return;
     if (!this.surfaces.show(value)) {
       console.warn("[VoiceAgent] ignored a surface that didn't validate");
+      return;
+    }
+    // A yes waiting on something this surface doesn't show is out of date.
+    const pending = this.pendingConfirmation;
+    if (pending && this.surfaces.blocks(pending.pendingId)) {
+      this.pendingConfirmation = null;
+      this.decisionQuestion = null;
     }
   }
 
@@ -1998,13 +2026,29 @@ export class SystemDictationController {
         void shell.openExternal(action.url);
         return;
       case "say":
-        this.surfaces.clear();
-        this.closeListening();
-        void this.runAgentTurn(action.text, { audioDurationMs: 0 });
+        this.sayFromSurface(action.text);
         return;
       case "openApp":
         return;
     }
+  }
+
+  /**
+   * A surface button that asks Flow something, as if the user had said it.
+   * It goes through the same gates as speaking: never during a recorded
+   * meeting, never beside a live conversation, and never two turns at once.
+   */
+  private sayFromSurface(text: string): void {
+    if (this.live || this.session === "open") return;
+    if (this.options.isMeetingRecordingActive()) {
+      this.showNotice(tMain("The agent pauses while a meeting is recording."));
+      return;
+    }
+    this.surfaces.clear();
+    this.speech?.stop();
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+    void this.runAgentTurn(text, { audioDurationMs: 0 });
   }
 
   /**

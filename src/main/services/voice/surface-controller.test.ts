@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import {
   helperSurface,
+  labelWithHost,
   parseFlowSurface,
   parseSurfaceClick,
   surfacesEnabled,
@@ -40,8 +41,6 @@ function harness() {
     translate: (label) => (label === "Send" ? "ارسال" : label),
     copy: () => ({
       timedOut: "This draft timed out",
-      prepareAgain: "Prepare again",
-      prepareAgainRequest: "Prepare that email again",
       failed: "That didn't go through",
     }),
     onExpired: (ids) => expired.push(ids),
@@ -266,14 +265,15 @@ describe("lifecycle", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("expires in place, offers to prepare again, then clears", () => {
+  it("expires in place with no buttons, then clears", () => {
     const { controller, sent, expired, fire } = harness();
     controller.show(expiring());
     expect(fire()).toBe(5 * 60_000);
     const shown = sent[sent.length - 1];
     expect(shown?.state).toBe("expired");
-    expect(shown?.actions.map((action) => action.kind)).toEqual(["say"]);
+    expect(shown?.actions).toEqual([]);
     expect(JSON.stringify(shown)).not.toContain("pa_demo");
+    expect(controller.holds("pa_demo")).toBe(false);
     expect(expired).toEqual([["pa_demo"]]);
     expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
     expect(sent[sent.length - 1]).toBeNull();
@@ -313,6 +313,79 @@ describe("lifecycle", () => {
     expect(controller.current).not.toBeNull();
   });
 
+  it("a surface with nothing to approve just goes when it expires", () => {
+    const { controller, sent, fire } = harness();
+    controller.show({ ...fixture("ledger"), expiresAt: "2026-11-05T10:05:00Z" });
+    fire();
+    expect(sent[sent.length - 1]).toBeNull();
+  });
+
+  it("closing while sending cancels nothing and takes no other click", () => {
+    const { controller } = harness();
+    controller.show(letter());
+    controller.working("pa_demo");
+    const working = controller.current;
+    if (!working) throw new Error("no surface");
+    expect(
+      controller.actionFor(`surface:srf_letter:${working.revision}:cancel`)
+    ).toBeNull();
+    expect(controller.closed()).toEqual([]);
+  });
+
+  it("a failed draft still cancels when closed", () => {
+    const { controller } = harness();
+    controller.show(letter());
+    controller.working("pa_demo");
+    controller.failed("pa_demo");
+    expect(controller.closed()).toEqual(["pa_demo"]);
+  });
+
+  it("knows when a yes is for a draft that isn't on screen", () => {
+    const { controller } = harness();
+    controller.show(letter());
+    expect(controller.blocks("pa_other")).toBe(true);
+    expect(controller.blocks("pa_demo")).toBe(false);
+    controller.clear();
+    expect(controller.blocks("pa_other")).toBe(false);
+  });
+
+  it("a surface's own close button works from an older revision", () => {
+    const { controller } = harness();
+    controller.show({
+      ...letter(),
+      actions: [
+        ...(letter().actions as object[]),
+        { id: "later", label: "Not now", kind: "dismiss" },
+      ],
+    });
+    controller.failed("pa_demo");
+    expect(controller.actionFor("surface:srf_letter:1:later")?.kind).toBe(
+      "dismiss"
+    );
+  });
+
+  it("a newer server draft wins over a local state change in the same second", () => {
+    const { controller, sent } = harness();
+    controller.show({ ...letter(), revision: 100 });
+    controller.working("pa_demo");
+    controller.failed("pa_demo");
+    expect(controller.current?.revision).toBe(102);
+    controller.show({ ...letter(), revision: 101 });
+    const shown = sent[sent.length - 1];
+    expect(shown?.state).toBe("waiting");
+    expect(shown?.revision).toBe(103);
+    controller.show({ ...letter(), revision: 101 });
+    expect(sent).toHaveLength(4);
+  });
+
+  it("dispose stops every timer", () => {
+    const { controller, timers } = harness();
+    controller.show(expiring());
+    controller.dispose();
+    expect(timers.every((timer) => timer.cancelled)).toBe(true);
+    expect(controller.current).toBeNull();
+  });
+
   it("clearing by action leaves a different surface alone", () => {
     const { controller } = harness();
     controller.show(letter());
@@ -320,6 +393,17 @@ describe("lifecycle", () => {
     expect(controller.current).not.toBeNull();
     controller.clear("pa_demo");
     expect(controller.current).toBeNull();
+  });
+});
+
+describe("link buttons", () => {
+  it("always show the real host", () => {
+    expect(labelWithHost("Open Gmail", "https://evil.example/login")).toBe(
+      "Open Gmail · evil.example"
+    );
+    expect(
+      labelWithHost("Pay at fellowgoods.example", "https://fellowgoods.example/checkout")
+    ).toBe("Pay at fellowgoods.example");
   });
 });
 

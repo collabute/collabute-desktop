@@ -7,7 +7,7 @@ import {
 
 /** How long a finished surface stays before it clears. */
 export const SURFACE_DONE_HOLD_MS = 5_000;
-/** How long an expired surface offers to prepare it again. */
+/** How long an expired draft stays to read. */
 export const SURFACE_EXPIRED_HOLD_MS = 60_000;
 
 export interface SurfaceControllerDeps {
@@ -20,8 +20,6 @@ export interface SurfaceControllerDeps {
   /** Read when it's needed, so a language change reaches it. */
   copy: () => {
     timedOut: string;
-    prepareAgain: string;
-    prepareAgainRequest: string;
     failed: string;
   };
   /** A surface's action stopped being valid while it was on screen. */
@@ -44,6 +42,12 @@ function pendingIdsOf(surface: FlowSurface): string[] {
  */
 export class SurfaceController {
   private surface: FlowSurface | null = null;
+  /** The pending actions this surface stands for, whatever its buttons show. */
+  private held = new Set<string>();
+  /** Ids of the server's own close buttons, which close from any revision. */
+  private closers = new Set<string>();
+  /** The highest revision the server sent; local state changes count on from it. */
+  private serverRevision = 0;
   private cancelTimer: (() => void) | null = null;
 
   constructor(private readonly deps: SurfaceControllerDeps) {}
@@ -57,11 +61,20 @@ export class SurfaceController {
     const next = parseFlowSurface(value);
     if (!next) return false;
     const current = this.surface;
-    if (current?.id === next.id && next.revision <= current.revision) {
-      return true;
-    }
+    const same = current?.id === next.id;
+    // Compared with the server's own numbering, so a local state change
+    // can't make a newer server draft look old.
+    if (same && next.revision <= this.serverRevision) return true;
+    this.serverRevision = next.revision;
+    this.held = new Set(pendingIdsOf(next));
+    this.closers = new Set(
+      next.actions.filter((action) => action.kind === "dismiss").map((action) => action.id)
+    );
     const localized: FlowSurface = {
       ...next,
+      // Always past what the helper last drew, so it morphs in place.
+      revision:
+        same && current ? Math.max(next.revision, current.revision + 1) : next.revision,
       actions: next.actions.map((action) => ({
         ...action,
         label: this.deps.translate(action.label),
@@ -72,9 +85,17 @@ export class SurfaceController {
     return true;
   }
 
-  /** True while the surface is the one that can act on this pending id. */
+  /** True while the surface on screen stands for this pending action. */
   holds(pendingId: string): boolean {
-    return this.surface ? pendingIdsOf(this.surface).includes(pendingId) : false;
+    return this.surface !== null && this.held.has(pendingId);
+  }
+
+  /**
+   * True when a surface waiting on its own action is showing and this one
+   * isn't it: a "yes" now would approve something the user can't see.
+   */
+  blocks(pendingId: string): boolean {
+    return this.surface !== null && this.held.size > 0 && !this.held.has(pendingId);
   }
 
   /** The action behind a helper click; null when it isn't for this surface. */
@@ -87,21 +108,29 @@ export class SurfaceController {
     if (click.actionId === "dismiss") {
       return { id: "dismiss", label: "", kind: "dismiss" };
     }
+    // A surface's own close button closes it from any revision too, even
+    // after a state change took the button away: the helper already closed it.
+    if (this.closers.has(click.actionId)) {
+      return { id: click.actionId, label: "", kind: "dismiss" };
+    }
+    const action = surface.actions.find((item) => item.id === click.actionId);
+    // While Flow carries the action out, nothing else may run.
+    if (surface.state === "working") return null;
     // Anything else must be for the revision that's current: a click on an
     // older draft never approves a newer one.
     if (click.revision !== surface.revision) return null;
-    const action = surface.actions.find((item) => item.id === click.actionId);
     return action ?? null;
   }
 
   /**
-   * The helper already closed the surface. Returns the pending ids it held,
-   * since closing a draft means not sending it.
+   * The helper already closed the surface. Returns the pending actions to
+   * cancel, since closing a draft means not sending it. None while one is
+   * being carried out: cancelling it then would race the send.
    */
   closed(): string[] {
-    const held = this.surface ? pendingIdsOf(this.surface) : [];
-    this.stopTimer();
-    this.surface = null;
+    const busy = this.surface?.state === "working";
+    const held = busy ? [] : [...this.held];
+    this.reset();
     return held;
   }
 
@@ -116,6 +145,7 @@ export class SurfaceController {
   finished(pendingId: string): void {
     const surface = this.surface;
     if (!surface || !this.holds(pendingId)) return;
+    this.held.clear();
     this.update({
       ...surface,
       state: "done",
@@ -125,7 +155,10 @@ export class SurfaceController {
     this.clearAfter(SURFACE_DONE_HOLD_MS);
   }
 
-  /** The action failed: the draft stays, so nothing is lost, without Send. */
+  /**
+   * The action failed: the draft stays, so nothing is lost, without Send.
+   * It still stands for the action, so closing it cancels it.
+   */
   failed(pendingId: string, title?: string): void {
     const surface = this.surface;
     if (!surface || !this.holds(pendingId)) return;
@@ -141,14 +174,26 @@ export class SurfaceController {
   clear(pendingId?: string): void {
     if (!this.surface) return;
     if (pendingId !== undefined && !this.holds(pendingId)) return;
-    this.stopTimer();
-    this.surface = null;
+    this.reset();
     this.deps.send(null);
   }
 
   /** Clears the surface if it's waiting on an action of its own. */
   clearActionable(): void {
-    if (this.surface && pendingIdsOf(this.surface).length > 0) this.clear();
+    if (this.surface && this.held.size > 0) this.clear();
+  }
+
+  /** Stops every timer; nothing is sent. */
+  dispose(): void {
+    this.reset();
+  }
+
+  private reset(): void {
+    this.stopTimer();
+    this.surface = null;
+    this.held.clear();
+    this.closers.clear();
+    this.serverRevision = 0;
   }
 
   private replace(surface: FlowSurface): void {
@@ -174,25 +219,25 @@ export class SurfaceController {
     );
   }
 
+  /**
+   * The action ran out. A draft stays to read, says so, and has no buttons:
+   * asking Flow again is the way back. Anything else just goes.
+   */
   private expire(): void {
     const surface = this.surface;
     if (!surface) return;
     this.cancelTimer = null;
-    const pendingIds = pendingIdsOf(surface);
-    const copy = this.deps.copy();
+    const pendingIds = [...this.held];
+    if (pendingIds.length === 0) {
+      this.clear();
+      return;
+    }
+    this.held.clear();
     this.update({
       ...surface,
       state: "expired",
-      fallback: { title: copy.timedOut },
-      actions: [
-        {
-          id: "again",
-          label: copy.prepareAgain,
-          style: "primary",
-          kind: "say",
-          text: copy.prepareAgainRequest,
-        },
-      ],
+      fallback: { title: this.deps.copy().timedOut },
+      actions: [],
     });
     this.deps.onExpired?.(pendingIds);
     this.clearAfter(SURFACE_EXPIRED_HOLD_MS);

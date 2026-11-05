@@ -37,9 +37,19 @@ export type VoiceTurnEvent =
  */
 export type ConfirmOutcome = "done" | "failed" | "uncertain";
 
-/** Reads the body of POST /api/chat/confirm-action. */
-export function confirmOutcome(body: unknown): ConfirmOutcome {
-  if (!body || typeof body !== "object") return "done";
+/**
+ * Reads the body of POST /api/chat/confirm-action. After a yes, only a clear
+ * success is "done": another request still running, or an answer that can't
+ * be read, is "uncertain", and a cancelled action "failed". After a no, those
+ * all mean nothing happened, as asked.
+ */
+export function confirmOutcome(
+  body: unknown,
+  confirmed = true
+): ConfirmOutcome {
+  if (!body || typeof body !== "object") {
+    return confirmed ? "uncertain" : "done";
+  }
   const result = body as Record<string, unknown>;
   const continuation =
     result.continuation && typeof result.continuation === "object"
@@ -51,6 +61,11 @@ export function confirmOutcome(body: unknown): ConfirmOutcome {
   ) {
     return "uncertain";
   }
+  const inProgress =
+    continuation.state === "in_progress" ||
+    result.type === "confirmation_in_progress";
+  if (inProgress) return confirmed ? "uncertain" : "done";
+  if (continuation.state === "cancelled") return confirmed ? "failed" : "done";
   const failed =
     continuation.state === "failed" ||
     result.success === false ||
