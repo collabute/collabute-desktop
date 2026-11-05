@@ -75,6 +75,17 @@ final class NotchLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testATrayCantOpenOverALiveCard() throws {
+        let model = NotchModel()
+        model.animates = false
+        XCTAssertFalse(model.canOpenTray, "no jobs to show")
+        model.apply(try XCTUnwrap(decodeInbound(#"{"type":"jobs","running":1,"items":[{"id":"a","title":"T","status":"running"}]}"#)))
+        XCTAssertTrue(model.canOpenTray)
+        model.apply(try XCTUnwrap(decodeInbound(#"{"type":"state","state":{"kind":"speaking","title":"Book it?"}}"#)))
+        XCTAssertFalse(model.canOpenTray, "the panel must stay on the card's screen")
+    }
+
+    @MainActor
     func testTrayFromTheMenuBarStaysUntilClosed() {
         let model = NotchModel()
         model.animates = false

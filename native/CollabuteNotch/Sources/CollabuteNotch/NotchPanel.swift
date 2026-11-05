@@ -226,7 +226,9 @@ final class NotchController {
     }
 
     private func toggleTray(on target: NSScreen?) {
-        if !model.trayPinned { place(on: pinned ?? target ?? NSScreen.main) }
+        // Only a tray that will open may move the panel: a live card stays
+        // on the screen it's on.
+        if !model.trayPinned && model.canOpenTray { place(on: pinned ?? target ?? NSScreen.main) }
         model.toggleTray()
     }
 

@@ -57,6 +57,8 @@ final class JobsStatusItem: NSObject {
     }
 
     @objc private func clicked(_ sender: NSStatusBarButton) {
-        onClick?(sender.window?.screen)
+        // The screen under the pointer is the one whose menu bar was clicked.
+        let mouse = NSEvent.mouseLocation
+        onClick?(NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? sender.window?.screen)
     }
 }

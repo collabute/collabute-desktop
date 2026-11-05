@@ -136,11 +136,14 @@ final class NotchModel: ObservableObject {
         animate { self.trayOpen = open }
     }
 
+    /// A tray can open from here: the notch is at rest, with jobs to show.
+    var canOpenTray: Bool { state.kind == .idle && !jobs.isEmpty }
+
     /// The menu bar indicator's click: opens the tray, or closes it again.
     func toggleTray() {
         if trayPinned {
             setTrayOpen(false)
-        } else if state.kind == .idle && !jobs.isEmpty {
+        } else if canOpenTray {
             trayPinned = true
             setTrayOpen(true)
         }
