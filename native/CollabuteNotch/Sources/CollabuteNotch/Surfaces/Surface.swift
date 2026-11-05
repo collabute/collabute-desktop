@@ -83,7 +83,7 @@ struct FlowSurface: Decodable, Equatable, Identifiable {
         // One bad button doesn't cost the others; a reserved id is refused,
         // because those ids mean the corner button and Flow's mark.
         let listed = (try? c.decodeIfPresent([Lossy<Action>].self, forKey: .actions)) ?? []
-        actions = listed.compactMap(\.value).filter { !Self.reservedActionIds.contains($0.id) }
+        actions = listed.compactMap(\.value).filter { !Self.reservedActionIds.contains($0.id) && !$0.id.contains(":") }
         source = try? c.decodeIfPresent(Source.self, forKey: .source)
 
         let template = (try? c.decodeIfPresent(String.self, forKey: .template)) ?? ""
@@ -172,15 +172,22 @@ struct LetterData: Decodable, Equatable {
         var name: String?
         var address: String
 
-        /// The address without invisible direction marks, which could make
-        /// one address read like another.
+        /// The address without invisible characters, which could make one
+        /// address read like another.
         var shownAddress: String {
-            String(String.UnicodeScalarView(address.unicodeScalars.filter { !Self.isDirectionMark($0) }))
+            String(String.UnicodeScalarView(address.unicodeScalars.filter { !Self.isInvisible($0) }))
         }
 
-        private static func isDirectionMark(_ scalar: Unicode.Scalar) -> Bool {
+        /// A domain with letters from outside ASCII: "аpple.com" with a
+        /// Cyrillic "а" reads like the real thing, so it's drawn as a warning.
+        var hasLookalikeDomain: Bool {
+            guard let domain = shownAddress.split(separator: "@").last else { return false }
+            return !domain.unicodeScalars.allSatisfy(\.isASCII)
+        }
+
+        private static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
             switch scalar.value {
-            case 0x200E, 0x200F, 0x061C, 0x202A...0x202E, 0x2066...0x2069: return true
+            case 0xAD, 0x061C, 0x200B...0x200F, 0x202A...0x202E, 0x2060, 0x2066...0x2069, 0xFEFF: return true
             default: return false
             }
         }

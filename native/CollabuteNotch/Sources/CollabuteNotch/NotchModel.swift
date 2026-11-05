@@ -172,8 +172,9 @@ final class NotchModel: ObservableObject {
             onWake?()
             if trayPinned { setTrayOpen(false) }
         }
-        // A press on the old revision never lands on the new one.
-        pressedAction = nil
+        // A press on the old revision never lands on the new one. A press on
+        // a card in front of the surface isn't affected.
+        if pressedAction?.hasPrefix("surface:") == true { pressedAction = nil }
         let changes = Self.changes(from: surface, to: next)
         animate {
             self.surfaceChanges = changes

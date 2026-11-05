@@ -56,7 +56,7 @@ Three levels, best quality first:
                            ▼                                    ▼
                  notch helper (SwiftUI)            React twin (Activity, chat, Windows)
                            │
-              click: {"type":"action","id":"surface:<id>:<action>"}
+              click: {"type":"action","id":"surface:<id>:<revision>:<action>"}
                            └─► Electron looks the action up and runs it
 ```
 
@@ -88,6 +88,13 @@ type SurfaceAction =
 ```
 
 The Zod schema is canonical in meeting-service and mirrored in `src/shared/surfaces.ts`, the same way `voice-agent.ts` mirrors the voice events today. Shared JSON fixtures drive the Zod tests, the Swift decode tests, the `--snapshot` review and the React twin.
+
+### Rules for whoever sends or handles a surface
+
+- **Clicks name a revision.** Electron refuses any click whose surface isn't showing or whose revision isn't current. Only closing is honoured from an older revision. Without this check the revision in the id protects nothing.
+- **`dismiss` and `flow` are reserved** for the corner button and Flow's mark. A surface's own close button uses the `dismiss` kind with any other id. Action ids can't contain `:`. The schemas refuse both.
+- **An image file is fully written before the message that names it,** because the helper caches a miss. Image paths are content-addressed, so a path never changes image.
+- **A surface and state buttons don't overlap.** A state with buttons other than Stop goes in front of the surface. So a reply for a surface's own action sends no buttons in its state.
 
 ### Where it appears
 

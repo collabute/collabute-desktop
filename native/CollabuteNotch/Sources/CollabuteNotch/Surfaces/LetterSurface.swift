@@ -24,7 +24,6 @@ struct LetterSurface: View {
                 Text(letter.subject)
                     .font(SurfaceType.title)
                     .foregroundStyle(SurfaceColor.ink)
-                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(bodyText)
                     .font(SurfaceType.letter)
@@ -69,7 +68,7 @@ struct RecipientChip: View {
     let mark: String?
 
     private var initial: String {
-        String((recipient.name ?? recipient.address).prefix(1)).uppercased()
+        String((recipient.name ?? recipient.shownAddress).prefix(1)).uppercased()
     }
 
     var body: some View {
@@ -93,7 +92,7 @@ struct RecipientChip: View {
             // The name gives way first, then the address wraps.
             Text(recipient.shownAddress)
                 .font(SurfaceType.meta)
-                .foregroundStyle(Notch.dim)
+                .foregroundStyle(recipient.hasLookalikeDomain ? SurfaceColor.warning : Notch.dim)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
                 .padding(.top, 2)

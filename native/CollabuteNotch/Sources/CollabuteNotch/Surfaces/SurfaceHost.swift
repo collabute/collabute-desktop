@@ -65,30 +65,40 @@ struct SurfaceHost: View {
         let actions = !actionsLive ? [] : surface.drawnActions.map {
             NotchAction(id: surface.clickId($0), label: $0.label, style: $0.style)
         }
-        if surface.source != nil || !actions.isEmpty || surface.phase == .expired {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if surface.phase == .expired {
-                        Text(surface.fallback.title)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(SurfaceColor.warning)
-                            .lineLimit(1)
-                    }
-                    if let source = surface.source {
-                        Text(source.label)
-                            .font(SurfaceType.meta)
-                            .foregroundStyle(Notch.faint)
-                            // Wraps, never cuts: a source's host is how you judge it.
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+        let warns = surface.phase == .expired || surface.phase == .failed
+        if surface.source != nil || !actions.isEmpty || warns {
+            // Side by side when it all fits; otherwise the source gets its own
+            // full row, so wide buttons can't squeeze it into a tall column
+            // that pushes them off the panel.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) {
+                    footerText(warns: warns).fixedSize()
+                    Spacer(minLength: 0)
+                    if !actions.isEmpty { ActionRow(actions: actions).fixedSize() }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !actions.isEmpty {
-                    // A button never truncates: it may carry the real host.
-                    ActionRow(actions: actions).fixedSize().layoutPriority(1)
+                VStack(alignment: .leading, spacing: 8) {
+                    footerText(warns: warns)
+                    if !actions.isEmpty { ActionRow(actions: actions) }
                 }
             }
             .frame(minHeight: 26)
+        }
+    }
+
+    private func footerText(warns: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if warns {
+                Text(surface.fallback.title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(SurfaceColor.warning)
+            }
+            if let source = surface.source {
+                // Wraps, never cuts: a source's host is how you judge it.
+                Text(source.label)
+                    .font(SurfaceType.meta)
+                    .foregroundStyle(Notch.faint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -123,42 +133,35 @@ struct SurfaceVoiceLine: View {
     }
 }
 
-/// Scrolls a sheet's body once it outgrows the room there is, and sizes
-/// itself to the content until then, so the notch still hugs what it shows.
-/// The foot fades only while there's more below it.
+/// A surface's body: drawn plainly when it fits, which is nearly always, and
+/// in a scroll view only when it doesn't. So the notch hugs what it shows from
+/// the first frame, with no measuring pass, and snapshots match the app. The
+/// foot fades only while there's more below it.
 struct SurfaceScroll<Content: View>: View {
     let maxHeight: CGFloat
     let scrolls: Bool
     @ViewBuilder let content: () -> Content
 
     @EnvironmentObject private var model: NotchModel
-    @State private var contentHeight: CGFloat = 0
-    @State private var scrolled: CGFloat = 0
+    @State private var hidesMore = true
 
     var body: some View {
-        if scrolls {
-            ScrollView(.vertical) {
+        CappedHeight(maxHeight: maxHeight) {
+            ViewThatFits(in: .vertical) {
                 content()
-                    .background(
-                        GeometryReader { geo in
-                            Color.clear.preference(key: SurfaceContentHeightKey.self, value: geo.size.height)
-                        }
-                    )
-                    .background(ScrollPositionReader { scrolled = $0 })
-            }
-            .scrollIndicators(.never)
-            .frame(height: min(max(contentHeight, 1), maxHeight))
-            .mask(fade(hidesMore: hidesMore))
-            .onChange(of: hidesMore) { model.surfaceHidesMore = $0 }
-            .onPreferenceChange(SurfaceContentHeightKey.self) { height in
-                MainActor.assumeIsolated { contentHeight = height }
-            }
-        } else {
-            // Snapshots have no second layout pass to measure with, so the
-            // layout itself picks: the whole thing if it fits, else the fade.
-            CappedHeight(maxHeight: maxHeight) {
-                ViewThatFits(in: .vertical) {
-                    content()
+                if scrolls {
+                    ScrollView(.vertical) {
+                        content()
+                            .background(ScrollPositionReader { remaining in
+                                hidesMore = remaining > 1
+                                model.surfaceHidesMore = hidesMore
+                            })
+                    }
+                    .scrollIndicators(.never)
+                    .frame(height: maxHeight)
+                    .mask(fade(hidesMore: hidesMore))
+                } else {
+                    // ImageRenderer can't draw AppKit's scroll view.
                     CappedHeight(maxHeight: maxHeight) { content() }
                         .clipped()
                         .mask(fade(hidesMore: true))
@@ -166,8 +169,6 @@ struct SurfaceScroll<Content: View>: View {
             }
         }
     }
-
-    private var hidesMore: Bool { contentHeight - scrolled > maxHeight + 1 }
 
     /// The bottom edge softens into the black instead of cutting a line off.
     private func fade(hidesMore: Bool) -> some View {
@@ -183,13 +184,8 @@ struct SurfaceScroll<Content: View>: View {
     }
 }
 
-private struct SurfaceContentHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
-
-/// How far the enclosing scroll view has moved. Read from AppKit: SwiftUI's
-/// geometry doesn't update while an NSScrollView scrolls.
+/// How much is left below the enclosing scroll view's fold. Read from AppKit:
+/// SwiftUI's geometry doesn't update while an NSScrollView scrolls.
 private struct ScrollPositionReader: NSViewRepresentable {
     let onChange: (CGFloat) -> Void
 
@@ -211,16 +207,18 @@ private struct ScrollPositionReader: NSViewRepresentable {
             super.viewDidMoveToWindow()
             if let observer { NotificationCenter.default.removeObserver(observer) }
             observer = nil
-            guard window != nil, let clip = enclosingScrollView?.contentView else { return }
+            guard window != nil, let scroll = enclosingScrollView else { return }
+            let clip = scroll.contentView
             clip.postsBoundsChangedNotifications = true
             observer = NotificationCenter.default.addObserver(
                 forName: NSView.boundsDidChangeNotification,
                 object: clip,
                 queue: .main
-            ) { [weak self, weak clip] _ in
-                guard let clip else { return }
-                let offset = clip.bounds.origin.y
-                MainActor.assumeIsolated { self?.onChange?(offset) }
+            ) { [weak self, weak scroll] _ in
+                guard let scroll else { return }
+                let height = scroll.documentView?.frame.height ?? 0
+                let remaining = height - scroll.contentView.bounds.maxY
+                MainActor.assumeIsolated { self?.onChange?(remaining) }
             }
         }
 

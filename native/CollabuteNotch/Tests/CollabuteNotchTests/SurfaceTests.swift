@@ -142,9 +142,27 @@ final class SurfaceTests: XCTestCase {
         XCTAssertTrue(model.showsSurface)
     }
 
-    func testDirectionMarksNeverReachTheScreen() {
-        let recipient = LetterData.Recipient(name: nil, address: "ali\u{202E}oc.dniwhtron@\u{200F}x.co")
+    func testInvisibleCharactersNeverReachTheScreen() {
+        let recipient = LetterData.Recipient(name: nil, address: "ali\u{202E}oc.dniwhtron@\u{200F}x\u{200B}.\u{FEFF}co")
         XCTAssertEqual(recipient.shownAddress, "alioc.dniwhtron@x.co")
+    }
+
+    func testALookalikeDomainIsFlagged() {
+        XCTAssertTrue(LetterData.Recipient(name: nil, address: "ali@\u{0430}pple.com").hasLookalikeDomain)
+        XCTAssertFalse(LetterData.Recipient(name: nil, address: "ali@apple.com").hasLookalikeDomain)
+    }
+
+    func testAnIdWithAColonCantBeAButton() {
+        let line = #"{"type":"surface","surface":{"id":"s","template":"x","fallback":{"title":"T"},"actions":[{"id":"a:b","label":"Bad"},{"id":"ok","label":"Good"}]}}"#
+        XCTAssertEqual(decodeInbound(line)?.surface?.actions.map(\.id), ["ok"])
+    }
+
+    func testAPressOnACardInFrontIsLeftAlone() throws {
+        let model = quietModel()
+        model.apply(try message("letter"))
+        model.pressedAction = "connect"
+        model.apply(try message("letter-revised"))
+        XCTAssertEqual(model.pressedAction, "connect")
     }
 
     func testAPersianLetterWithAnEnglishSubjectReadsRightToLeft() {
