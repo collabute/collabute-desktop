@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Window } from "happy-dom";
 import type { BrowserDraft, BrowserDraftSkipReason } from "../../../shared/types/browser";
+import { analyzeElement, type RawElement } from "./snapshot";
 import { collabutePageScript, type PageOp } from "./snapshot-script";
 
 type DraftRead = Omit<BrowserDraft, "hash">;
@@ -471,5 +472,95 @@ describe("pressIfDraft", () => {
       skipped: "typed-text",
     });
     expect(seen).toEqual([]);
+  });
+});
+
+describe("gmailDraft: a new-UI recipient row", () => {
+  it("that wraps the body is unreadable, as in the older UI", () => {
+    const win = one(DRAFT_A);
+    const row = win.document.querySelector('.anm[name="to"]');
+    const editor = win.document.querySelector(".iN");
+    if (!row || !editor) throw new Error("fixture changed");
+    row.appendChild(editor);
+    expect(skipped(win, "e41")).toBe("recipient-row");
+  });
+
+  it("that wraps another field's row is unreadable", () => {
+    const win = one(DRAFT_A);
+    const to = win.document.querySelector('.anm[name="to"]');
+    const bcc = win.document.querySelector('.anm[name="bcc"]');
+    if (!to || !bcc) throw new Error("fixture changed");
+    to.appendChild(bcc);
+    expect(skipped(win, "e41")).toBe("recipient-row");
+  });
+});
+
+// describe() flags Gmail's own send controls as gmailSend by Gmail's hooks,
+// so a localized label still needs approval (Flow in Chrome's click).
+describe("describe: Gmail's send controls in any language", () => {
+  type Described = RawElement & { visible: boolean };
+  const describeRef = (win: Window, ref: string): Described | null =>
+    (runOp(win, "describe", { refs: [ref] }) as (Described | null)[])[0];
+  const relabel = (win: Window, ref: string, label: string) => {
+    const el = win.document.querySelector(`[data-collabute-ref="${ref}"]`);
+    if (!el) throw new Error(`no ${ref}`);
+    el.setAttribute("aria-label", label);
+    if (el.textContent) el.textContent = label;
+  };
+  // The menu Gmail opens from the arrow beside Send, outside the compose.
+  const SCHEDULE_MENU = `<div class="J-M" role="menu"><div class="J-N" role="menuitem" selector="scheduledSend" data-collabute-ref="e95"><div class="J-N-Jz">Senden planen</div></div></div>`;
+  const page = (url?: string) => {
+    const win = gmail({ composes: [DRAFT_A], reply: REPLY, chat: true, url });
+    win.document.body.insertAdjacentHTML("beforeend", SCHEDULE_MENU);
+    return win;
+  };
+
+  for (const [language, label] of [
+    ["German", "Senden"],
+    ["Persian", "ارسال"],
+    ["Japanese", "送信"],
+  ] as const) {
+    it(`flags a ${language} Send ("${label}"), and its draft still reads`, () => {
+      const win = page();
+      relabel(win, "e41", label);
+      const send = describeRef(win, "e41");
+      expect(send?.gmailSend).toBe(true);
+      // Its label alone wouldn't need approval: the flag is what does.
+      expect(analyzeElement(send as RawElement).submitLike).toBe(false);
+      expect(read(win, "e41")).toEqual({ draft: DRAFT_A_READ });
+    });
+  }
+
+  it("flags Send & Archive and the Schedule send menu item, localized", () => {
+    const win = page();
+    relabel(win, "e411", "Senden und archivieren");
+    expect(describeRef(win, "e411")?.gmailSend).toBe(true);
+    expect(describeRef(win, "e95")?.gmailSend).toBe(true);
+    expect(describeRef(win, "e60")?.gmailSend).toBe(true);
+  });
+
+  it("leaves Gmail's other buttons as they were, localized", () => {
+    const win = page();
+    relabel(win, "e3", "Löschen");
+    relabel(win, "e413", "Entwurf verwerfen");
+    relabel(win, "e412", "Weitere Sendeoptionen");
+    // (The fixture's Chat Send has Send's shape, so it's flagged: more
+    // approval, never less.)
+    for (const ref of ["e3", "e413", "e412", "e51"]) {
+      const el = describeRef(win, ref);
+      expect(el?.gmailSend).toBeUndefined();
+      expect(analyzeElement(el as RawElement).submitLike).toBe(false);
+    }
+  });
+
+  it("flags nothing off mail.google.com, with the same markup", () => {
+    const win = page("https://example.com/mail");
+    relabel(win, "e41", "Senden");
+    for (const ref of ["e41", "e411", "e95", "e60", "e3"]) {
+      const el = describeRef(win, ref);
+      expect(el).not.toBeNull();
+      expect(el?.gmailSend).toBeUndefined();
+    }
+    expect(analyzeElement(describeRef(win, "e41") as RawElement).submitLike).toBe(false);
   });
 });
