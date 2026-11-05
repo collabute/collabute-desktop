@@ -189,6 +189,7 @@ import type {
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   MeetingEndedPromptPayload,
+  DictationDiscardReason,
   DictationOverlayCommand,
   DictationShortcut,
   DictationHistoryEntry,
@@ -285,7 +286,7 @@ export interface CollabuteAPI {
     commit: (
       text: string
     ) => Promise<{ success: boolean; action: "paste" | "memory" }>;
-    discard: () => Promise<{ success: boolean }>;
+    discard: (reason?: DictationDiscardReason) => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
     progress: (settled: string) => void;

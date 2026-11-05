@@ -97,7 +97,15 @@ import type {
   VoiceConnectResult,
   VoiceRepliesMode,
 } from "../../../shared/types";
-import { IPC_CHANNELS } from "../../../shared/types";
+import {
+  DICTATION_DISCARD_REASONS,
+  IPC_CHANNELS,
+  type DictationDiscardReason,
+} from "../../../shared/types";
+import {
+  dictationLifecycleLine,
+  type DictationLifecycleEvent,
+} from "./dictation-lifecycle-log";
 import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
 import { requestMacAccessibility } from "../../lib/request-mac-accessibility";
 import { getMainIntlLocale, getMainLanguage, tMain } from "../../i18n";
@@ -311,6 +319,8 @@ export class SystemDictationController {
   private dictationCleaner: LiveDictationCleaner | null = null;
   /** When the finish tap was seen, for commit latency. */
   private stopRequestedAt = 0;
+  /** When the overlay was told to start listening, for main.log. */
+  private sessionStartedAt = 0;
   /** dictation-clean isn't deployed: don't ask again before this. */
   private cleanUnavailableUntil = 0;
 
@@ -437,6 +447,14 @@ export class SystemDictationController {
         // The notch moves straight on to "Thinking…", so only the window hides.
         this.hide({ keepNotch: true });
         const transcript = typeof text === "string" ? text.trim() : "";
+        this.logLifecycle({
+          kind: "finish",
+          mode: "agent",
+          listenedMs: this.listenedMs(),
+          heardChars: transcript.length,
+          outputChars: transcript.length,
+          action: transcript ? "agent" : "nothing",
+        });
         if (transcript) {
           void this.handleAgentTranscript(
             transcript,
@@ -476,12 +494,26 @@ export class SystemDictationController {
               .routeTranscript(heard, transcript)
               .catch(() => "paste" as const)
           : "paste";
+        const logFinish = (outcomeAction: "paste" | "memory" | "nothing") =>
+          this.logLifecycle({
+            kind: "finish",
+            mode: "dictate",
+            listenedMs: this.listenedMs(stoppedAt),
+            heardChars: heard.length,
+            outputChars: transcript.length,
+            action: outcomeAction,
+            stopToDoneMs: Date.now() - stoppedAt,
+            cleanMs,
+          });
         if (action === "memory") {
+          logFinish("memory");
           return { success: true, action: "memory" as const };
         }
         this.hide();
+        if (!transcript.trim()) logFinish("nothing");
         if (transcript.trim()) {
           await pasteDictationText(transcript);
+          logFinish("paste");
           this.reportCommit({
             latencyMs: Date.now() - stoppedAt,
             cleanMs,
@@ -495,28 +527,52 @@ export class SystemDictationController {
       }
     );
 
-    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_DISCARD, () => {
-      if (this.disposed) return { success: false };
-      this.dropDictationCleaner();
-      const agentBusy =
-        this.mode === "agent" &&
-        (this.agentTurn !== null ||
-          this.connecting ||
-          this.speech?.busy === true);
-      const awaitingClick =
-        this.mode === "agent" && this.decisionCard() !== null;
-      this.session = "idle";
-      // The agent may still be working or talking, or a card may be waiting
-      // on a click: the notch stays theirs.
-      this.hide({ keepNotch: agentBusy || awaitingClick });
-      if (awaitingClick && !agentBusy) this.holdDecisionCard();
-      return { success: true };
-    });
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_DISCARD,
+      (_event, reason: unknown) => {
+        if (this.disposed) return { success: false };
+        // Only a session that was still open was cancelled; a discard after a
+        // finish or a notice just closes the window.
+        if (this.session === "open") {
+          this.logLifecycle({
+            kind: "cancel",
+            mode: this.mode,
+            listenedMs: this.listenedMs(),
+            reason: DICTATION_DISCARD_REASONS.includes(
+              reason as DictationDiscardReason
+            )
+              ? (reason as string)
+              : "discarded",
+          });
+        }
+        this.dropDictationCleaner();
+        const agentBusy =
+          this.mode === "agent" &&
+          (this.agentTurn !== null ||
+            this.connecting ||
+            this.speech?.busy === true);
+        const awaitingClick =
+          this.mode === "agent" && this.decisionCard() !== null;
+        this.session = "idle";
+        // The agent may still be working or talking, or a card may be waiting
+        // on a click: the notch stays theirs.
+        this.hide({ keepNotch: agentBusy || awaitingClick });
+        if (awaitingClick && !agentBusy) this.holdDecisionCard();
+        return { success: true };
+      }
+    );
 
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_FAILED,
       (_event, message: unknown) => {
         if (this.disposed) return { success: false };
+        if (this.session === "open") {
+          this.logLifecycle({
+            kind: "fail",
+            mode: this.mode,
+            listenedMs: this.listenedMs(),
+          });
+        }
         this.session = "idle";
         this.dropDictationCleaner();
         if (typeof message === "string" && message.trim()) {
@@ -685,7 +741,12 @@ export class SystemDictationController {
       return cleaner ? await cleaner.finish(heard) : await local();
     } catch (error) {
       console.warn("[Dictation] Clean-up failed; pasting as heard", error);
-      return { text: heard.trim(), aiSegments: 0, localSegments: 0, mode: "off" };
+      return {
+        text: heard.trim(),
+        aiSegments: 0,
+        localSegments: 0,
+        mode: "off",
+      };
     }
   }
 
@@ -1046,7 +1107,8 @@ export class SystemDictationController {
     }
     return keys.bind({
       shortcut: this.shortcut,
-      flowAccelerator: flowOn && flow.kind === "chord" ? flow.accelerator : null,
+      flowAccelerator:
+        flowOn && flow.kind === "chord" ? flow.accelerator : null,
     });
   }
 
@@ -1536,9 +1598,7 @@ export class SystemDictationController {
       ? fetchFlowLiveToken(auth)
       : Promise.resolve({ ok: false, gate: null, reason: "Not signed in" });
     this.liveToken = tokenRequest;
-    void tokenRequest.then((result) =>
-      this.onLiveToken(generation, result)
-    );
+    void tokenRequest.then((result) => this.onLiveToken(generation, result));
     this.reveal();
     if (this.notchMode) {
       notchService.setState(this.decisionCard() ?? { kind: "agentListening" });
@@ -2423,11 +2483,33 @@ export class SystemDictationController {
     }
   }
 
+  /** Time since the overlay was told to start, up to `until`. */
+  private listenedMs(until = Date.now()): number {
+    return this.sessionStartedAt ? until - this.sessionStartedAt : NaN;
+  }
+
+  /** Durations and character counts only; never the words. */
+  private logLifecycle(event: DictationLifecycleEvent): void {
+    const line = dictationLifecycleLine(event);
+    if (event.kind === "fail") console.warn(line);
+    else console.log(line);
+  }
+
   private publish(command: DictationOverlayCommand): void {
+    if (command.type === "start") {
+      this.sessionStartedAt = Date.now();
+      this.logLifecycle({ kind: "start", mode: command.mode ?? "dictate" });
+    }
     if (
       (command.type === "stop" || command.type === "cancel") &&
       this.pending?.type === "start"
     ) {
+      this.logLifecycle({
+        kind: "cancel",
+        mode: this.pending.mode ?? "dictate",
+        listenedMs: this.listenedMs(),
+        reason: "before the overlay was ready",
+      });
       this.pending = null;
       this.session = "idle";
       this.hide();
@@ -2789,7 +2871,9 @@ type SayThen = "listen" | "idle" | "hold" | "none";
 /** What Obvee says when a turn hits a billing gate. */
 function obveeGateLine(gate: VoicePaywallReason): string {
   if (gate === "OBVEE_MINUTES_EXHAUSTED") {
-    return tMain("You're out of Obvee minutes this month. I've opened your plan.");
+    return tMain(
+      "You're out of Obvee minutes this month. I've opened your plan."
+    );
   }
   if (gate === "PAST_DUE") {
     return tMain("Your last payment didn't go through. I've opened billing.");

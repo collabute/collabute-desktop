@@ -404,6 +404,20 @@ export interface SpeechInputState {
   startedAt: number | null;
 }
 
+/** Why the overlay dropped a dictation without pasting (for main.log). */
+export type DictationDiscardReason =
+  | "cancelled"
+  | "nothing-heard"
+  | "no-speech"
+  | "closed";
+
+export const DICTATION_DISCARD_REASONS: readonly DictationDiscardReason[] = [
+  "cancelled",
+  "nothing-heard",
+  "no-speech",
+  "closed",
+];
+
 export type DictationOverlayCommand =
   | {
       type: "start";

@@ -64,6 +64,7 @@ import type {
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
   VoiceTranscriptionTokenResponse,
+  DictationDiscardReason,
   DictationOverlayCommand,
   DictationShortcut,
   DictationHistoryEntry,
@@ -457,8 +458,8 @@ const collabuteAPI = {
     ): Promise<{ success: boolean; action: "paste" | "memory" }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text),
 
-    discard: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD),
+    discard: (reason?: DictationDiscardReason): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD, reason),
 
     failed: (message: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
