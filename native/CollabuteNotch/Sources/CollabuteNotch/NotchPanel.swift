@@ -35,7 +35,9 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> {
 @MainActor
 final class NotchController {
     /// Room for the largest state; everything outside the shape is transparent.
-    static let canvas = CGSize(width: 640, height: 350)
+    static let canvas = CGSize(width: 640, height: 720)
+    /// Kept clear under the panel on a short screen.
+    static let screenMargin: CGFloat = 40
 
     let model = NotchModel()
     private let panel: NotchPanel
@@ -68,6 +70,8 @@ final class NotchController {
         host.onMouse = { [weak self] down, point in
             MainActor.assumeIsolated { self?.handleMouse(down: down, at: point) }
         }
+        // The panel's size is ours: tall content must never stretch the window.
+        host.sizingOptions = []
         panel.contentView = host
 
         model.onWake = { [weak self] in self?.followMouse() }
@@ -127,6 +131,31 @@ final class NotchController {
         }
     }
 
+    /// Moves the panel so the shape sits under the pointer, for the real
+    /// scroll self-test only. The pointer stays put and the card jumps to it,
+    /// which the user sees. Nothing in normal use may call this.
+    func placeShapeUnderPointer() {
+        let mouse = NSEvent.mouseLocation
+        let shape = model.shapeFrame
+        let frame = panel.frame
+        panel.setFrameOrigin(CGPoint(
+            x: mouse.x - shape.midX,
+            y: mouse.y - (frame.height - shape.midY)
+        ))
+    }
+
+    /// The scroll view inside the panel, if SwiftUI made one.
+    var scrollView: NSScrollView? {
+        func find(_ view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            for child in view.subviews {
+                if let found = find(child) { return found }
+            }
+            return nil
+        }
+        return panel.contentView.flatMap(find)
+    }
+
     /// The menu bar indicator's click, for the self-test.
     func clickIndicator() {
         toggleTray(on: nil)
@@ -141,7 +170,11 @@ final class NotchController {
         }
         let pressed = model.pressedAction
         model.pressedAction = nil
-        if let pressed, pressed == target {
+        guard let pressed, pressed == target else { return }
+        if let report = model.surface?.closingReport(for: pressed) {
+            model.closeSurface()
+            Outbound.send(["type": "action", "id": report])
+        } else {
             Outbound.send(["type": "action", "id": pressed])
         }
     }
@@ -174,7 +207,8 @@ final class NotchController {
         // opens from the menu bar.
         let hasJobs = model.state.kind == .idle && !model.jobs.isEmpty
             && (model.geometry.isHardware || model.trayPinned)
-        guard model.state.hasActions || hasJobs else {
+            && model.surface == nil
+        guard model.state.hasActions || hasJobs || model.showsSurface else {
             if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
             pointerInside = false
             model.setTrayOpen(false)
@@ -247,12 +281,18 @@ final class NotchController {
         screen = target
         let geometry = Self.geometry(for: target)
         model.geometry = geometry
-        let size = Self.canvas
         let top = geometry.isHardware ? target.frame.maxY : target.visibleFrame.maxY
+        let size = Self.canvasSize(screenHeight: top - target.visibleFrame.minY)
+        model.availableHeight = size.height - geometry.height
         panel.setFrame(
             CGRect(x: target.frame.midX - size.width / 2, y: top - size.height, width: size.width, height: size.height),
             display: true
         )
+    }
+
+    /// The canvas on this screen: a short display gets a shorter panel.
+    static func canvasSize(screenHeight: CGFloat) -> CGSize {
+        CGSize(width: canvas.width, height: min(canvas.height, max(0, screenHeight - screenMargin)))
     }
 
     static func geometry(for screen: NSScreen) -> NotchGeometry {

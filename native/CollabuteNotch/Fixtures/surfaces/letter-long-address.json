@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "id": "srf_letter_address",
+  "revision": 1,
+  "template": "letter",
+  "size": "card",
+  "state": "waiting",
+  "accent": "auto",
+  "data": {
+    "to": [
+      {
+        "name": "Ali Rezaei",
+        "address": "ali.rezaei@northwind-procurement-services.co.example"
+      }
+    ],
+    "subject": "Deck for Friday",
+    "body": "Hi Ali,\n\nThe deck is in the shared folder, with the pricing page updated as we discussed. Let me know if anything looks off before Friday.\n\nSee you then,\nSam"
+  },
+  "actions": [
+    {
+      "id": "cancel",
+      "label": "Cancel",
+      "style": "secondary",
+      "kind": "cancel",
+      "pendingId": "pa_demo"
+    },
+    {
+      "id": "confirm",
+      "label": "Send",
+      "style": "primary",
+      "kind": "confirm",
+      "pendingId": "pa_demo"
+    }
+  ],
+  "source": {
+    "label": "Gmail · sam@collabute.ai"
+  },
+  "fallback": {
+    "title": "Send to Ali?",
+    "detail": "Deck for Friday"
+  }
+}
