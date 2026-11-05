@@ -140,6 +140,7 @@ import {
 import { completeMcpConnectorOAuth } from "./ipc/mcp-connectors";
 import { createReadinessGate } from "./lib/readiness-gate";
 import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
+import { formatLogArgs } from "./lib/format-log-line";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
 import {
@@ -3843,11 +3844,7 @@ class CollabuteApp {
       console.log("[Collabute] Log file:", logFile);
 
       const write = (level: string, args: unknown[]) => {
-        const line = `[${new Date().toISOString()}] [${level}] ${args
-          .map((arg) =>
-            typeof arg === "string" ? arg : JSON.stringify(arg, null, 2)
-          )
-          .join(" ")}\n`;
+        const line = `[${new Date().toISOString()}] [${level}] ${formatLogArgs(args)}\n`;
         this.logStream?.write(line);
       };
 
