@@ -33,6 +33,9 @@ struct NotchLayout: Equatable {
     /// Every agent state uses one width, so only the height moves between them.
     static let cardWidth: CGFloat = 420
     static let cardRadius: CGFloat = 20
+    /// A surface with more to show: reports, long emails.
+    static let sheetWidth: CGFloat = 520
+    static let sheetRadius: CGFloat = 26
 
     var flare: CGFloat { attached ? Self.topFlare : 0 }
 
@@ -40,7 +43,8 @@ struct NotchLayout: Equatable {
         for state: NotchState,
         geometry g: NotchGeometry,
         runningJobs: Int,
-        tray: Bool = false
+        tray: Bool = false,
+        surface: FlowSurface.Size? = nil
     ) -> NotchLayout {
         func shape(width: CGFloat, hasBody: Bool, inset: CGFloat) -> NotchLayout {
             NotchLayout(
@@ -52,6 +56,17 @@ struct NotchLayout: Equatable {
                 visible: true,
                 attached: g.isHardware
             )
+        }
+
+        if let surface {
+            let sheet = surface == .sheet
+            var layout = shape(
+                width: max(sheet ? sheetWidth : cardWidth, g.width + 2 * 96),
+                hasBody: true,
+                inset: sheet ? 24 : 20
+            )
+            if sheet { layout.bottomRadius = sheetRadius }
+            return layout
         }
 
         switch state.kind {

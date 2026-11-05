@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "id": "srf_ledger_down",
+  "revision": 1,
+  "template": "ledger",
+  "size": "card",
+  "state": "done",
+  "accent": "positive",
+  "data": {
+    "title": "Ad spend this week",
+    "total": "$1,204",
+    "delta": {
+      "label": "8% vs last week",
+      "direction": "down"
+    },
+    "series": [
+      {
+        "label": "Oct 1",
+        "value": 237.62
+      },
+      {
+        "label": "Oct 2",
+        "value": 265.54
+      },
+      {
+        "label": "Oct 3",
+        "value": 360.29
+      },
+      {
+        "label": "Oct 4",
+        "value": 241.07
+      },
+      {
+        "label": "Oct 5",
+        "value": 252.04
+      },
+      {
+        "label": "Oct 6",
+        "value": 122.72
+      },
+      {
+        "label": "Oct 7",
+        "value": 75.61
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open dashboard",
+      "style": "secondary",
+      "kind": "openUrl",
+      "url": "https://dashboard.stripe.com"
+    }
+  ],
+  "source": {
+    "label": "Read from dashboard.stripe.com, just now"
+  },
+  "fallback": {
+    "title": "$1,204 on ads this week"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "id": "srf_letter_long",
+  "revision": 1,
+  "template": "letter",
+  "size": "sheet",
+  "state": "waiting",
+  "accent": "auto",
+  "data": {
+    "to": [
+      {
+        "name": "Ali Rezaei",
+        "address": "ali@northwind.co"
+      },
+      {
+        "name": "Sara Kim",
+        "address": "sara.kim@northwind.co"
+      }
+    ],
+    "subject": "Q4 proposal: scope, timeline and pricing",
+    "body": "Hi Ali and Sara,\n\nThanks for the time on Tuesday. Here's where we landed, so everyone is working from the same page before the review.\n\nScope. We'll take on the onboarding rebuild and the billing migration. Reporting moves to Q1, since it depends on the warehouse work your team is finishing in December.\n\nTimeline. Design starts on the 17th, with a working build by mid-December. We'd like two check-ins a week through the first month, then one a week after that.\n\nPricing. The fixed fee stays as quoted. The optional support plan is priced per month and can start whenever you're ready, with no minimum term.\n\nOne open question: who signs off on the migration plan on your side? If it's Sara, I'll send the runbook directly so nothing waits on me.\n\nIf this looks right, I'll turn it into the final agreement tomorrow morning. Anything you'd change, just say so and I'll fold it in.\n\nThanks again,\nSam",
+    "cc": [
+      {
+        "address": "finance@northwind.co"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "cancel",
+      "label": "Cancel",
+      "style": "secondary",
+      "kind": "cancel",
+      "pendingId": "pa_demo"
+    },
+    {
+      "id": "confirm",
+      "label": "Send",
+      "style": "primary",
+      "kind": "confirm",
+      "pendingId": "pa_demo"
+    }
+  ],
+  "source": {
+    "label": "Gmail · sam@collabute.ai"
+  },
+  "fallback": {
+    "title": "Send to Ali and Sara?",
+    "detail": "Q4 proposal: scope, timeline and pricing"
+  }
+}
