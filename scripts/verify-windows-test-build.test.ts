@@ -9,6 +9,8 @@ import {
   appBuildFiles,
   asarFiles,
   installerNameChecks,
+  listTree,
+  opencodePackageChecks,
   parseInstallerNames,
   PRODUCTION_WINDOWS_NAMES,
   type InstallerNames,
@@ -95,7 +97,7 @@ describe("the PostHog key check", () => {
   const MAIN_SOURCE = [
     'const env = { COLLABUTE_API_URL: "https://api-dev.collabute.ai",',
     'COLLABUTE_RELEASE_ENV: "dev", COLLABUTE_UPDATE_URL: "",',
-    'COLLABUTE_UPDATE_BASE_URL: "" };',
+    'COLLABUTE_UPDATE_BASE_URL: "", COLLABUTE_NO_UPDATE_FEED: "1" };',
     'const posthog = { key: "" };',
   ].join("\n");
   const RENDERER_SOURCE = 'const apiKey = "";';
@@ -177,6 +179,17 @@ describe("the PostHog key check", () => {
     return { output: stdout + stderr, code };
   }
 
+  it("the script fails a main bundle built without COLLABUTE_NO_UPDATE_FEED=1", async () => {
+    const result = await runScript(
+      path.join(
+        writeApp({ main: MAIN_SOURCE.replace('COLLABUTE_NO_UPDATE_FEED: "1"', "COLLABUTE_NO_UPDATE_FEED: void 0") }),
+        "app-build"
+      )
+    );
+    expect(result.output).toContain("COLLABUTE_NO_UPDATE_FEED=1 isn't baked in");
+    expect(result.code).toBe(1);
+  });
+
   it("the script passes a clean app-build and fails one with a key in a renderer bundle", async () => {
     const clean = await runScript(path.join(writeApp(), "app-build"));
     expect(clean.output).toContain("no PostHog key");
@@ -189,5 +202,58 @@ describe("the PostHog key check", () => {
     expect(withKey.output).toMatch(/^FAIL {2}.*app-build: a PostHog key/m);
     expect(withKey.output).toContain("a PostHog key (phc_…) is built into");
     expect(withKey.output).not.toContain(FAKE_KEY);
+  });
+});
+
+describe("opencodePackageChecks", () => {
+  it("passes a build without OpenCode, and lists what it checked", () => {
+    const row = opencodePackageChecks("app.asar", [
+      "node_modules/koffi/index.js",
+      "node_modules/@ban-dal/os-bridge/index.node",
+      "app-build/build/index.js",
+      "node_modules/opencodex/readme.txt",
+    ]);
+    expect(row.ok).toBe(true);
+    expect(row.pass).toContain("4 entries");
+  });
+
+  it("fails on opencode-ai or any platform package, at any depth, with either separator", () => {
+    const row = opencodePackageChecks("app.asar.unpacked", [
+      "node_modules/opencode-windows-x64/bin/opencode.exe",
+      "node_modules\\opencode-windows-x64-baseline\\bin\\opencode.exe",
+      "node_modules/some-dep/node_modules/opencode-ai/package.json",
+      "node_modules/opencode-windows-x64",
+    ]);
+    expect(row.ok).toBe(false);
+    expect(row.fail).toContain(
+      "opencode-ai, opencode-windows-x64, opencode-windows-x64-baseline"
+    );
+  });
+
+  it("finds a package in a real unpacked folder", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "unpacked-"));
+    try {
+      mkdirSync(path.join(dir, "node_modules", "opencode-windows-x64", "bin"), {
+        recursive: true,
+      });
+      writeFileSync(
+        path.join(dir, "node_modules", "opencode-windows-x64", "bin", "opencode.exe"),
+        ""
+      );
+      const tree = listTree(dir);
+      expect(tree).toContain("node_modules/opencode-windows-x64/bin/opencode.exe");
+      expect(opencodePackageChecks("app.asar.unpacked", tree).ok).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("matches what electron-builder.config.cjs leaves out", () => {
+    const config = readFileSync(
+      path.join(import.meta.dir, "..", "electron-builder.config.cjs"),
+      "utf8"
+    );
+    expect(config).toContain('"!node_modules/opencode-ai/**"');
+    expect(config).toContain('"!node_modules/opencode-*/**"');
   });
 });

@@ -14,6 +14,7 @@ import {
   getPublicUpdateError,
 } from "../lib/get-public-update-error";
 import { tMain } from "../i18n";
+import { isNoUpdateFeedBuild } from "../lib/update-feed";
 
 /** Where an update action was started; native sources get native dialogs. */
 export type UpdateSource = "app" | "native";
@@ -24,7 +25,17 @@ const BUILD_TIME_ENV = {
   COLLABUTE_UPDATE_URL: process.env.COLLABUTE_UPDATE_URL,
   COLLABUTE_UPDATE_BASE_URL: process.env.COLLABUTE_UPDATE_BASE_URL,
   COLLABUTE_RELEASE_ENV: process.env.COLLABUTE_RELEASE_ENV,
+  COLLABUTE_NO_UPDATE_FEED: process.env.COLLABUTE_NO_UPDATE_FEED,
 } as const;
+
+/**
+ * A private test build (COLLABUTE_NO_UPDATE_FEED=1 at build time, see
+ * .github/workflows/windows-test-build.yml) has no update feed, so it never
+ * checks. Only the value baked into the bundle counts: a runtime variable
+ * can't switch updates off in a release, or on in a test build.
+ */
+export const isUpdateFeedDisabled = (): boolean =>
+  isNoUpdateFeedBuild(BUILD_TIME_ENV.COLLABUTE_NO_UPDATE_FEED);
 
 const UPDATER_CACHE_DIR_NAME =
   process.env.COLLABUTE_UPDATER_CACHE_DIR ?? "Collabute-updater";
@@ -52,6 +63,12 @@ export class UpdaterService extends EventEmitter {
   }
 
   private setupAutoUpdater(): void {
+    if (isUpdateFeedDisabled()) {
+      console.log(
+        "[Updater] This build has no update feed; it never checks for updates."
+      );
+      return;
+    }
     try {
       this.configuredUpdateUrl = this.resolveUpdateUrl();
 
@@ -343,6 +360,12 @@ export class UpdaterService extends EventEmitter {
       this.status.status === "downloading" ||
       this.status.status === "downloaded"
     ) {
+      return this.status;
+    }
+
+    // No feed in this build: nothing to check, and nothing has gone wrong.
+    if (isUpdateFeedDisabled()) {
+      this.updateStatus({ status: "not-available" });
       return this.status;
     }
 

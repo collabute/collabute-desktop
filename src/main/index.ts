@@ -96,7 +96,7 @@ import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
 import { TrayManager } from "./tray/tray-manager";
 import { idleTrayTooltip } from "./tray/tray-tooltip";
 import { setMainLanguage, tMain } from "./i18n";
-import { updaterService } from "./services/updater";
+import { isUpdateFeedDisabled, updaterService } from "./services/updater";
 import {
   IPC_CHANNELS,
   type BookingProvider,
@@ -4256,6 +4256,9 @@ class CollabuteApp {
     updaterService.setInstallGuard(() =>
       isRecordingActive(this.recordingService.getState().status)
     );
+
+    // A build without an update feed never checks, not even in the background.
+    if (isUpdateFeedDisabled()) return;
 
     // Background checks stay silent; the sidebar surfaces available updates.
     setTimeout(() => {

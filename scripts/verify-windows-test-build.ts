@@ -10,6 +10,8 @@
  * - it sends no analytics: no PostHog key (phc_…) in any file of the app,
  *   main, preload and renderer bundles included, so PostHog (events,
  *   session replay, error reports, main-process logs) never starts;
+ * - it ships no OpenCode package (a dev tool the app never runs), in
+ *   app.asar or app.asar.unpacked;
  * - its installer and version say it is a test build;
  * - it installs under its own names: its Desktop and Start Menu shortcut,
  *   install folder, app id and uninstall entry all differ from the
@@ -189,6 +191,44 @@ export function analyticsKeyChecks(where: string, files: AppFile[]): CheckRow[] 
   ];
 }
 
+/** An OpenCode package (opencode-ai or a platform one) at any depth. */
+const OPENCODE_PACKAGE = /(?:^|\/)node_modules\/(opencode(?:-[^/]+)?)(?:\/|$)/i;
+
+/**
+ * OpenCode is a dev tool for this repo; the app never runs it, and its
+ * per-platform packages are ~170 MB each. None may ship, in app.asar or
+ * beside it in app.asar.unpacked. `paths` are "/" paths inside `where`.
+ */
+export function opencodePackageChecks(
+  where: string,
+  paths: readonly string[]
+): CheckRow {
+  const found = new Set<string>();
+  for (const entry of paths) {
+    const match = OPENCODE_PACKAGE.exec(entry.replace(/\\/g, "/"));
+    if (match) found.add(match[1]);
+  }
+  return {
+    ok: found.size === 0,
+    pass: `${where}: no OpenCode package (${paths.length} entries checked)`,
+    fail: `${where}: ships OpenCode package(s) the app never runs: ${[...found].sort().join(", ")}`,
+  };
+}
+
+/** Every path (files and folders) under `dir`, "/"-separated, relative. */
+export function listTree(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (current: string, prefix: string) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
+      out.push(name);
+      if (entry.isDirectory()) walk(path.join(current, entry.name), name);
+    }
+  };
+  walk(dir, "");
+  return out;
+}
+
 /** Every file in an app.asar (packed or unpacked), as AppFiles. */
 export async function asarFiles(asarPath: string): Promise<AppFile[]> {
   const asar = (await import("@electron/asar")) as {
@@ -273,6 +313,12 @@ function checkMainBundle(source: string, where: string): void {
     /COLLABUTE_RELEASE_ENV:\s*"dev"/.test(source),
     `${where}: release environment "dev"`,
     `${where}: the release environment isn't "dev"`
+  );
+  // updater.ts never checks for updates when this is baked in as "1".
+  check(
+    /COLLABUTE_NO_UPDATE_FEED:\s*"1"\s*[,}]/.test(source),
+    `${where}: built with COLLABUTE_NO_UPDATE_FEED=1 (the updater never checks)`,
+    `${where}: COLLABUTE_NO_UPDATE_FEED=1 isn't baked in: the updater would try to check`
   );
   // updater.ts reads these at startup; empty or undefined means no feed.
   check(
@@ -374,6 +420,16 @@ async function checkRelease(releaseDir: string): Promise<void> {
       !listed.some((entry) => /(^|\/)app-update\.yml$/i.test(entry)),
       "no app-update.yml inside app.asar",
       "app.asar contains an app-update.yml"
+    );
+    checkRow(opencodePackageChecks("app.asar", listed));
+  });
+  const unpackedAsar = path.join(resources, "app.asar.unpacked");
+  attempt("list app.asar.unpacked", () => {
+    checkRow(
+      opencodePackageChecks(
+        "app.asar.unpacked",
+        existsSync(unpackedAsar) ? listTree(unpackedAsar) : []
+      )
     );
   });
   try {

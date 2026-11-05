@@ -112,7 +112,10 @@ module.exports = {
     "!resources/bin{,/**/*}",
     "!scripts{,/**/*}",
     "!node_modules/@anthropic-ai/**",
+    // OpenCode is a dev tool for this repo (opencode.json); the app never
+    // runs it. Its per-platform packages hold ~170 MB binaries each.
     "!node_modules/opencode-ai/**",
+    "!node_modules/opencode-*/**",
     "!src{,/**/*}",
     "!test-results{,/**/*}",
     "!**/*.md",
