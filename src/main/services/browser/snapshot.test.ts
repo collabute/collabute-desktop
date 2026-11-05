@@ -117,6 +117,13 @@ describe("isSubmitLike", () => {
     expect(isSubmitLike(button("Go", { isFormDefault: true }), "Go")).toBe(true);
   });
 
+  it("refuses Gmail's send controls in any language", () => {
+    for (const text of ["Senden", "ارسال", "送信"]) {
+      expect(isSubmitLike(button(text), text)).toBe(false);
+      expect(isSubmitLike(button(text, { gmailSend: true }), text)).toBe(true);
+    }
+  });
+
   it("allows paging buttons even when they are type=submit", () => {
     for (const text of ["Next", "Continue", "Save draft", "Save and continue", "Back"]) {
       expect(isSubmitLike(button(text, { buttonType: "submit", isFormDefault: true }), text)).toBe(false);
