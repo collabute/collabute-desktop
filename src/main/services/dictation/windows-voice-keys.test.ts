@@ -78,6 +78,7 @@ function setup(
 
   return {
     keys,
+    deps,
     registered,
     taps,
     health,
@@ -122,11 +123,22 @@ describe("WindowsVoiceKeys: binding", () => {
 
   test("Flow's chord is taken: Flow says failed, dictation still works", () => {
     const h = setup({ taken: [FLOW] });
+    const infos: string[] = [];
+    const warnings: string[] = [];
+    h.deps.log = (message) => infos.push(message);
+    h.deps.warn = (message) => warnings.push(message);
     expect(h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: FLOW })).toBe(
       true
     );
     expect(h.keys.current).toEqual({ dictation: "ok", flow: "failed" });
     expect(h.health.at(-1)).toEqual({ dictation: "ok", flow: "failed" });
+    // Another app holding the chord is a warning, not routine information.
+    expect(warnings).toEqual([
+      `[VoiceAgent] ${FLOW} is taken by another app; Flow's shortcut is off`,
+    ]);
+    expect(infos.some((line) => line.includes("taken by another app"))).toBe(
+      false
+    );
   });
 
   test("Flow off on purpose (signed out, or dictation took its chord)", () => {

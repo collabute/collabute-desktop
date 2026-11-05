@@ -32,5 +32,6 @@ export function createWindowsVoiceKeysDeps(): WindowsVoiceKeysDeps {
       clearInterval(handle as ReturnType<typeof setInterval>),
     log: (message, error) =>
       error === undefined ? console.log(message) : console.warn(message, error),
+    warn: (message) => console.warn(message),
   };
 }

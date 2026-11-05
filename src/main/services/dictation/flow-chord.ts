@@ -24,6 +24,8 @@ export interface FlowChordDeps {
   setInterval: (run: () => void, ms: number) => unknown;
   clearInterval: (handle: unknown) => void;
   log?: (message: string, error?: unknown) => void;
+  /** Something the user should know about (falls back to `log`). */
+  warn?: (message: string) => void;
 }
 
 /** What a press acts on: the controller's session, read at press time. */
@@ -82,7 +84,7 @@ export class FlowChord {
     }
     if (!ok) {
       this.status = "failed";
-      this.deps.log?.(
+      (this.deps.warn ?? this.deps.log)?.(
         `[VoiceAgent] ${accelerator} is taken by another app; Flow's shortcut is off`
       );
       return false;

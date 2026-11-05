@@ -6,6 +6,10 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { t } from "@renderer/lib/i18n";
 import { voiceKeyPlatform } from "@renderer/lib/platform";
 import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
+import {
   flowBlockedByDictation,
   flowShortcutLabel,
 } from "@shared/flow-shortcut";
@@ -114,9 +118,13 @@ function FirstAskPanel({
     return () => window.clearTimeout(timer);
   }, [asked, onAsked]);
 
-  // Flow's gesture (⌘ double-tap, Ctrl+Alt+Space on Windows) unless dictation took it.
+  // Flow's gesture (⌘ double-tap, Ctrl+Alt+Space on Windows) unless dictation
+  // took it, or (Windows) another app holds it and it couldn't be set up.
   const keyPlatform = voiceKeyPlatform();
-  const flowOnCommand = !flowBlockedByDictation(shortcut, keyPlatform);
+  const health = useVoiceShortcutHealth();
+  const flowOnCommand =
+    !flowBlockedByDictation(shortcut, keyPlatform) &&
+    !shortcutFailed(health, "flow");
   const listening = voice.kind === "listening";
 
   const talk = async () => {

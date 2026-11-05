@@ -23,6 +23,10 @@ import {
 } from "@shared/system-dictation-key";
 import type { PermissionState } from "@shared/types";
 import type { FlowVoiceState } from "@shared/types/notch";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
 import { OnboardingHeadline } from "./onboarding-shell";
 import {
   PermissionRow,
@@ -166,7 +170,14 @@ export function VoiceSetupStep({
 
   const keys = dictationShortcutLabel(shortcut, voiceKeyPlatform());
   const doubleTap = shortcut.kind === "modifier";
-  const practicePrompt = doubleTap
+  // Windows: another app holds the key, so don't tell the user to press it.
+  const shortcutBroken = shortcutFailed(useVoiceShortcutHealth(), "dictation");
+  const brokenHint = t(
+    "The dictation shortcut isn’t working. Open Settings › Dictation."
+  );
+  const practicePrompt = shortcutBroken
+    ? brokenHint
+    : doubleTap
     ? t("Click here, double-tap {keys} and talk. Tap {keys} once to finish.", {
         keys,
       })
@@ -189,9 +200,11 @@ export function VoiceSetupStep({
       <OnboardingHeadline
         title={t("Talk to Collabute.")}
         turn={
-          doubleTap
-            ? t("Double-tap {keys} and talk.", { keys })
-            : t("Say it with {keys}.", { keys })
+          shortcutBroken
+            ? brokenHint
+            : doubleTap
+              ? t("Double-tap {keys} and talk.", { keys })
+              : t("Say it with {keys}.", { keys })
         }
         lede={t(
           "Skip the typing and clicking. Your words land in whatever app you’re in, and Collabute does the work you ask for."
