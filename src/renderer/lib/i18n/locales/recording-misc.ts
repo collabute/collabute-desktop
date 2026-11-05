@@ -100,6 +100,10 @@ export default defineTranslations({
   "Finish dictation": { fa: "پایان دیکته", ar: "إنهاء الإملاء" },
   Discard: { fa: "دور انداختن", ar: "تجاهل" },
   "Discard dictation": { fa: "دور انداختن دیکته", ar: "تجاهل الإملاء" },
+  "That didn't come through. Try again.": {
+    fa: "صدایتان نرسید. دوباره امتحان کنید.",
+    ar: "لم يصل كلامك. حاول مرة أخرى.",
+  },
 
   // Sidekick
   "Sidekick over iMessage": {
