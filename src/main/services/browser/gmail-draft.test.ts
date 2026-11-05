@@ -525,8 +525,9 @@ describe("describe: Gmail's send controls in any language", () => {
       relabel(win, "e41", label);
       const send = describeRef(win, "e41");
       expect(send?.gmailSend).toBe(true);
-      // Its label alone wouldn't need approval: the flag is what does.
-      expect(analyzeElement(send as RawElement).submitLike).toBe(false);
+      // Its label alone wouldn't need approval: the flag is what does,
+      // in the built-in browser as in the extension.
+      expect(analyzeElement(send as RawElement).submitLike).toBe(true);
       expect(read(win, "e41")).toEqual({ draft: DRAFT_A_READ });
     });
   }
