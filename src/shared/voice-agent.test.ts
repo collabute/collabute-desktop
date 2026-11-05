@@ -75,6 +75,14 @@ describe("confirmOutcome", () => {
     ).toBe("done");
   });
 
+  it("is uncertain after a yes when the server states no success", () => {
+    expect(confirmOutcome({}, true)).toBe("uncertain");
+    expect(confirmOutcome({ continuation: { state: "something_new" } }, true)).toBe(
+      "uncertain"
+    );
+    expect(confirmOutcome({ success: true }, true)).toBe("done");
+  });
+
   it("is done for a declined action and an older server's empty answer", () => {
     expect(
       confirmOutcome(
@@ -82,7 +90,7 @@ describe("confirmOutcome", () => {
         false
       )
     ).toBe("done");
-    expect(confirmOutcome({})).toBe("done");
+    expect(confirmOutcome({}, false)).toBe("done");
   });
 
   it("is failed for a disabled action, however polite the status", () => {

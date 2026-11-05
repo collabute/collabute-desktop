@@ -227,9 +227,9 @@ const main = defineTranslations({
     fa: "نتوانستم مطمئن شوم انجام شد. قبل از تلاش دوباره بررسی کنید.",
     ar: "لم أتمكن من التأكد من إتمام ذلك. تحقق قبل المحاولة مرة أخرى.",
   },
-  "This draft timed out. Ask Flow again to send it.": {
-    fa: "زمان این پیش‌نویس تمام شد. برای ارسال، دوباره از Flow بخواهید.",
-    ar: "انتهت مهلة هذه المسودة. اطلب من Flow مرة أخرى لإرسالها.",
+  "This timed out. Ask Flow again.": {
+    fa: "زمانش تمام شد. دوباره از Flow بخواهید.",
+    ar: "انتهت المهلة. اطلب من Flow مرة أخرى.",
   },
   "That's not the draft on screen. Ask Flow again.": {
     fa: "این همان پیش‌نویسی نیست که روی صفحه است. دوباره از Flow بخواهید.",

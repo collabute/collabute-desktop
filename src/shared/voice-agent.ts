@@ -71,7 +71,13 @@ export function confirmOutcome(
     result.success === false ||
     result.disabled === true ||
     (typeof result.error === "string" && result.error.length > 0);
-  return failed ? "failed" : "done";
+  if (failed) return "failed";
+  if (!confirmed) return "done";
+  // After a yes, only a stated success counts. The server always sends a
+  // state; anything else can't be called done.
+  return continuation.state === "succeeded" || result.success === true
+    ? "done"
+    : "uncertain";
 }
 
 /** True when the notch can run the sign-in itself. */

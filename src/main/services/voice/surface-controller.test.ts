@@ -378,6 +378,22 @@ describe("lifecycle", () => {
     expect(sent).toHaveLength(4);
   });
 
+  it("a close button from an earlier revision still closes", () => {
+    const { controller } = harness();
+    controller.show({
+      ...letter(),
+      revision: 5,
+      actions: [
+        ...(letter().actions as object[]),
+        { id: "later", label: "Not now", kind: "dismiss" },
+      ],
+    });
+    controller.show({ ...letter(), revision: 6 });
+    expect(controller.actionFor("surface:srf_letter:5:later")?.kind).toBe(
+      "dismiss"
+    );
+  });
+
   it("dispose stops every timer", () => {
     const { controller, timers } = harness();
     controller.show(expiring());
@@ -397,6 +413,18 @@ describe("lifecycle", () => {
 });
 
 describe("link buttons", () => {
+  it("won't let a lookalike name stand in for the host", () => {
+    expect(labelWithHost("Open paypal.com", "https://pal.com/x")).toBe(
+      "Open paypal.com · pal.com"
+    );
+    expect(labelWithHost("Open pal.com.evil", "https://pal.com/x")).toBe(
+      "Open pal.com.evil · pal.com"
+    );
+    expect(labelWithHost("Open pal.com.", "https://pal.com/x")).toBe(
+      "Open pal.com."
+    );
+  });
+
   it("always show the real host", () => {
     expect(labelWithHost("Open Gmail", "https://evil.example/login")).toBe(
       "Open Gmail · evil.example"

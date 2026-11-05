@@ -261,7 +261,7 @@ export class SystemDictationController {
     now: () => Date.now(),
     translate: (label) => tMain(label),
     copy: () => ({
-      timedOut: tMain("This draft timed out. Ask Flow again to send it."),
+      timedOut: tMain("This timed out. Ask Flow again."),
       failed: tMain("That didn't go through. Try again."),
     }),
     onExpired: (pendingIds) => {
@@ -1251,7 +1251,8 @@ export class SystemDictationController {
     if (!auth) return;
     this.pendingConfirmation = null;
     this.card = null;
-    if (this.surfaces.blocks(pendingId)) {
+    // A no is always safe; only a yes must match what's on screen.
+    if (yes && this.surfaces.blocks(pendingId)) {
       const line = tMain("That's not the draft on screen. Ask Flow again.");
       this.showNotchNotice(line, "error");
       this.say(line, "idle");
@@ -1775,7 +1776,7 @@ export class SystemDictationController {
       this.pendingConfirmation = null;
       this.card = null;
       this.decisionQuestion = null;
-      if (this.surfaces.blocks(pending.pendingId)) {
+      if (approve && this.surfaces.blocks(pending.pendingId)) {
         return flowLiveToolOutput({
           error:
             "That isn't the draft on the user's screen. Nothing was sent. Ask them what to do.",
@@ -2039,16 +2040,31 @@ export class SystemDictationController {
    * meeting, never beside a live conversation, and never two turns at once.
    */
   private sayFromSurface(text: string): void {
-    if (this.live || this.session === "open") return;
+    if (this.live) return;
+    // Dictation stays the user's; a follow-up listen for Flow gives way.
+    if (this.session === "open") {
+      if (this.mode !== "agent") return;
+      this.closeListening();
+    }
     if (this.options.isMeetingRecordingActive()) {
       this.showNotice(tMain("The agent pauses while a meeting is recording."));
       return;
     }
+    // This is a new request: nothing asked before it can still take a yes.
+    this.dropOtherDecisions();
     this.surfaces.clear();
     this.speech?.stop();
     this.agentTurn?.abort();
     this.agentTurn = null;
     void this.runAgentTurn(text, { audioDurationMs: 0 });
+  }
+
+  /** Forgets every question still waiting on a yes. */
+  private dropOtherDecisions(): void {
+    this.pendingConfirmation = null;
+    this.pendingConnect = null;
+    this.pendingJobDecision = null;
+    this.decisionQuestion = null;
   }
 
   /**
@@ -2149,6 +2165,8 @@ export class SystemDictationController {
       return false;
     if (this.options.isMeetingRecordingActive()) return false;
     const state = jobCard(input);
+    // The yes that follows answers this question, never one asked earlier.
+    if (input.decisionJobId) this.dropOtherDecisions();
     this.pendingJobDecision = input.decisionJobId
       ? { jobId: input.decisionJobId, at: Date.now() }
       : null;
@@ -2170,6 +2188,7 @@ export class SystemDictationController {
     if (this.disposed || this.isVoiceBusy()) return;
     const state = jobCard(input);
     if (input.decisionJobId) {
+      this.dropOtherDecisions();
       this.pendingJobDecision = { jobId: input.decisionJobId, at: Date.now() };
       this.card = { state, at: Date.now() };
       this.holdDecisionCard();

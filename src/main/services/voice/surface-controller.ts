@@ -67,9 +67,12 @@ export class SurfaceController {
     if (same && next.revision <= this.serverRevision) return true;
     this.serverRevision = next.revision;
     this.held = new Set(pendingIdsOf(next));
-    this.closers = new Set(
-      next.actions.filter((action) => action.kind === "dismiss").map((action) => action.id)
-    );
+    // Close buttons from earlier revisions of this surface still close it:
+    // the helper may have drawn one the newer revision dropped.
+    const closers = next.actions
+      .filter((action) => action.kind === "dismiss")
+      .map((action) => action.id);
+    this.closers = new Set(same ? [...this.closers, ...closers] : closers);
     const localized: FlowSurface = {
       ...next,
       // Always past what the helper last drew, so it morphs in place.

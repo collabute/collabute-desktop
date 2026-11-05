@@ -181,7 +181,13 @@ export function labelWithHost(label: string, url: string): string {
   } catch {
     return label;
   }
-  return label.toLowerCase().includes(host.toLowerCase()) ? label : `${label} · ${host}`;
+  // The host must stand on its own in the label: "paypal.com" doesn't name
+  // "pal.com", and "pal.com.evil" doesn't either.
+  const escaped = host.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const named = new RegExp(`(^|[^a-z0-9.-])${escaped}($|[^a-z0-9.-]|\\.(?![a-z0-9]))`).test(
+    label.toLowerCase()
+  );
+  return named ? label : `${label} · ${host}`;
 }
 
 const CLICK_PREFIX = "surface:";
