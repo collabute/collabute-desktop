@@ -1,5 +1,6 @@
 import { clipboard, Notification, systemPreferences } from "electron";
 import { type DictationPasteResult, runDictationPaste } from "./paste-flow";
+import { pasteNotice } from "./paste-notice";
 import { postCommandV } from "./post-command-v";
 import { postControlV } from "./post-control-v";
 import { tMain } from "../../i18n";
@@ -19,7 +20,8 @@ export function pasteDictationText(raw: string): Promise<DictationPasteResult> {
     isAccessibilityTrusted: () =>
       systemPreferences.isTrustedAccessibilityClient(false),
     sendPasteKeystroke,
-    notifyCopied,
+    notifyCopied: () => notify("copied"),
+    notifyFailed: () => notify("failed"),
   });
 }
 
@@ -29,14 +31,13 @@ async function sendPasteKeystroke(): Promise<boolean> {
   return postCommandV();
 }
 
-function notifyCopied(): void {
+function notify(result: "copied" | "failed"): void {
+  const notice = pasteNotice(result, process.platform, (source) =>
+    tMain(source)
+  );
+  if (!notice) return;
   try {
-    new Notification({
-      title: tMain("Dictation copied"),
-      body: tMain(
-        "Press ⌘V to paste it. Accessibility access lets Collabute paste for you."
-      ),
-    }).show();
+    new Notification(notice).show();
   } catch (error) {
     console.warn("[Dictation] could not show paste notification", error);
   }

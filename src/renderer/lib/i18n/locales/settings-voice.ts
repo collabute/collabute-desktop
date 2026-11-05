@@ -65,4 +65,46 @@ export default defineTranslations({
       fa: "تا وقتی دیکته از ⌘ استفاده می‌کند خاموش است. دیکته را به ⌃ ⌃ برگردانید تا دو بار زدن ⌘ برای دستیار کار کند.",
       ar: "متوقف ما دام الإملاء يستخدم ⌘. أعد الإملاء إلى ⌃ ⌃ لاستخدام النقر المزدوج على ⌘ مع المساعد.",
     },
+  // Windows voice
+  "Hold Ctrl, Alt or Shift with that key. A bare letter would type instead of dictating.":
+    {
+      fa: "آن کلید را همراه Ctrl، Alt یا Shift بزنید. یک حرف تنها به‌جای دیکته تایپ می‌شود.",
+      ar: "اضغط ذلك المفتاح مع Ctrl أو Alt أو Shift. الحرف وحده سيكتب بدل الإملاء.",
+    },
+  "The Windows key opens Start. Use Ctrl, Alt or Shift instead.": {
+    fa: "کلید ویندوز منوی Start را باز می‌کند. به‌جای آن از Ctrl، Alt یا Shift استفاده کنید.",
+    ar: "مفتاح Windows يفتح قائمة Start. استخدم Ctrl أو Alt أو Shift بدلًا منه.",
+  },
+  "Flow uses {keys} too. Reset dictation to get it back.": {
+    fa: "Flow هم از {keys} استفاده می‌کند. برای برگرداندنش، دیکته را بازنشانی کنید.",
+    ar: "يستخدم Flow أيضًا {keys}. أعد ضبط الإملاء لاستعادته.",
+  },
+  "AI removes filler words and fixes punctuation while you speak, so pasting stays instant. Off: only quick fixes on this PC.":
+    {
+      fa: "هوش مصنوعی هنگام صحبت، کلمه‌های اضافه را حذف و نشانه‌گذاری را درست می‌کند تا چسباندن فوری بماند. خاموش: فقط اصلاح‌های سریع روی همین رایانه.",
+      ar: "يزيل الذكاء الاصطناعي الكلمات الحشوية ويصلح الترقيم أثناء حديثك، فيبقى اللصق فوريًا. عند الإيقاف: تصحيحات سريعة فقط على هذا الحاسوب.",
+    },
+  "You can always talk to Flow. When replies aren’t spoken, they show at the top of the screen.":
+    {
+      fa: "همیشه می‌توانید با Flow حرف بزنید. وقتی پاسخ‌ها گفته نشوند، بالای صفحه نمایش داده می‌شوند.",
+      ar: "يمكنك دائمًا التحدث إلى Flow. عندما لا تُنطق الردود، تظهر أعلى الشاشة.",
+    },
+  "Never, on screen only": {
+    fa: "هرگز، فقط روی صفحه",
+    ar: "أبدًا، على الشاشة فقط",
+  },
+  "Off while dictation uses {keys}. Change the dictation shortcut to use {keys} for Flow.":
+    {
+      fa: "تا وقتی دیکته از {keys} استفاده می‌کند خاموش است. میان‌بر دیکته را عوض کنید تا {keys} برای Flow کار کند.",
+      ar: "متوقف ما دام الإملاء يستخدم {keys}. غيّر اختصار الإملاء لاستخدام {keys} مع Flow.",
+    },
+  "Press {keys} and say what you need. Flow does it and answers out loud.": {
+    fa: "{keys} را بزنید و بگویید چه می‌خواهید. Flow انجامش می‌دهد و با صدا پاسخ می‌دهد.",
+    ar: "اضغط {keys} وقل ما تحتاجه. ينفّذه Flow ويجيب بصوت عالٍ.",
+  },
+  "Pro includes {minutes} Obvee minutes and {count} meetings a month for {price}. Press {keys} to talk to Obvee.":
+    {
+      fa: "Pro شامل {minutes} دقیقه Obvee و {count} جلسه در ماه با {price} است. برای حرف زدن با Obvee کلیدهای {keys} را بزنید.",
+      ar: "تتضمن خطة Pro ‏{minutes} دقيقة من Obvee و{count} اجتماعًا شهريًا مقابل {price}. اضغط {keys} للتحدث إلى Obvee.",
+    },
 });

@@ -491,13 +491,76 @@ describe("WindowsHud page that doesn't load", () => {
     expect(t.hud.isAvailable()).toBe(false);
   });
 
-  test("a page that never says it's ready times out the same way", async () => {
-    const t = track(setup({}, { readyTimeoutMs: 30 }));
+  test("a load failure unsubscribes from display changes", () => {
+    const t = track(setup());
+    t.hud.setState({ kind: "dictating" });
+    expect(t.displayListeners.size).toBe(1);
+    t.window().events.onFailed("ERR_FILE_NOT_FOUND (-6)");
+    expect(t.displayListeners.size).toBe(0);
+  });
+
+  test("a page that never says it's ready is dropped, then retried", async () => {
+    const t = track(setup({}, { readyTimeoutMs: 30, readyRetryMs: 60 }));
     t.hud.setState({ kind: "dictating" });
     expect(t.hud.isAvailable()).toBe(true);
-    await tick(60);
+    await tick(45);
+    // Off for now, so callers use their overlay; the display listener goes.
     expect(t.hud.isAvailable()).toBe(false);
     expect(t.window().destroyed).toBe(true);
+    expect(t.displayListeners.size).toBe(0);
+    // Not for good: after the wait a new window is made for what's on screen.
+    await tick(60);
+    expect(t.hud.isAvailable()).toBe(true);
+    expect(t.windows).toHaveLength(2);
+    expect(t.displayListeners.size).toBe(1);
+    t.ready();
+    expect(t.window().visible).toBe(true);
+    expect(t.window().lastView()?.shape).toBe("capsule");
+  });
+
+  test("each stall in a row waits longer; a page that loads resets it", async () => {
+    const logs: string[] = [];
+    const t = track(
+      setup(
+        { log: (message) => logs.push(message) },
+        { readyTimeoutMs: 60, readyRetryMs: 20 }
+      )
+    );
+    t.hud.setState({ kind: "dictating" });
+    await tick(70); // 60: stall 1, a new window at 80
+    expect(t.hud.isAvailable()).toBe(false);
+    await tick(30); // 100
+    expect(t.windows).toHaveLength(2);
+    await tick(60); // 140: stall 2, now 4× longer: a new window at 220
+    expect(t.hud.isAvailable()).toBe(false);
+    await tick(40); // 200
+    expect(t.hud.isAvailable()).toBe(false);
+    expect(t.windows).toHaveLength(2);
+    await tick(40); // 240
+    expect(t.windows).toHaveLength(3);
+    expect(t.hud.isAvailable()).toBe(true);
+    t.ready();
+    // That page loaded, so the next stall waits the first delay again.
+    t.window().destroyed = true;
+    t.window().events.onClosed(true);
+    expect(t.windows).toHaveLength(4);
+    await tick(70); // 310: stall, a new window at 330 (not 560)
+    expect(t.hud.isAvailable()).toBe(false);
+    await tick(40); // 350
+    expect(t.windows).toHaveLength(5);
+    expect(
+      logs.filter((line) => /trying a new window/.test(line))
+    ).toHaveLength(3);
+  });
+
+  test("a retry with nothing to show makes no window", async () => {
+    const t = track(setup({}, { readyTimeoutMs: 20, readyRetryMs: 20 }));
+    t.hud.setState({ kind: "dictating" });
+    await tick(30);
+    t.hud.setState({ kind: "idle" });
+    await tick(40);
+    expect(t.hud.isAvailable()).toBe(true);
+    expect(t.windows).toHaveLength(1);
   });
 
   test("a page that is ready in time stays on", async () => {
@@ -669,6 +732,22 @@ describe("WindowsHud job tray", () => {
       await tick(20);
       t.hud.setJobs({ ...message, progress: 0.3 + i / 100 });
     }
+    expect(t.hud.isTrayOpen()).toBe(false);
+  });
+
+  test("the auto-close counts from when the pointer left the rows", async () => {
+    const t = track(setup({}, { trayAutoCloseMs: 60 }));
+    t.hud.setJobs(message);
+    t.hud.toggleJobs();
+    t.ready();
+    t.setCursor(ON_WINDOW);
+    t.window().events.onHover("approve:a");
+    await tick(40);
+    // Off the rows with 20 ms left on the opening count: a full count starts.
+    t.window().events.onHover(null);
+    await tick(35);
+    expect(t.hud.isTrayOpen()).toBe(true);
+    await tick(45);
     expect(t.hud.isTrayOpen()).toBe(false);
   });
 

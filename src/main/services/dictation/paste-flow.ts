@@ -38,6 +38,11 @@ export interface DictationPasteDeps {
   sendPasteKeystroke: () => boolean | Promise<boolean>;
   /** Tells the user the text is on the clipboard to paste by hand. */
   notifyCopied: () => void;
+  /**
+   * Windows: tells the user nothing was pasted or copied, and where to find
+   * the words instead. Called once, when the result is "failed".
+   */
+  notifyFailed?: () => void;
   sleep?: (ms: number) => Promise<void>;
   setTimer?: (callback: () => void, ms: number) => unknown;
 }
@@ -69,6 +74,7 @@ export async function runDictationPaste(
       console.warn(
         "[Dictation] paste skipped: the clipboard did not take the text"
       );
+      deps.notifyFailed?.();
       return "failed";
     }
   } else {

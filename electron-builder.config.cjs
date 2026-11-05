@@ -19,6 +19,13 @@ function resolvePublishUrl() {
 }
 
 const publishUrl = resolvePublishUrl();
+/**
+ * A private test build (.github/workflows/windows-test-build.yml) has no
+ * update feed at all: publish is null, so electron-builder writes no
+ * latest.yml and no resources/app-update.yml, and doesn't fall back to a
+ * provider it detects from the git remote. Release builds never set this.
+ */
+const noUpdateFeed = process.env.COLLABUTE_NO_UPDATE_FEED === "1";
 const productName = process.env.COLLABUTE_PRODUCT_NAME || "Collabute";
 const appId = process.env.COLLABUTE_APP_BUNDLE_ID || "com.collabute.desktop";
 const protocolScheme = process.env.COLLABUTE_PROTOCOL_SCHEME || "collabute";
@@ -114,14 +121,16 @@ module.exports = {
       schemes: [protocolScheme],
     },
   ],
-  publish: publishUrl
-    ? [
-        {
-          provider: "generic",
-          url: publishUrl,
-        },
-      ]
-    : undefined,
+  publish: noUpdateFeed
+    ? null
+    : publishUrl
+      ? [
+          {
+            provider: "generic",
+            url: publishUrl,
+          },
+        ]
+      : undefined,
   mac: {
     category: "public.app-category.productivity",
     icon: "assets/icons/app-icon.icns",

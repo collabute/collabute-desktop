@@ -3,8 +3,9 @@ name: Windows voice HUD smoke
 # Runs the Windows voice HUD (src/main/services/notch/windows-hud.ts) on a
 # real Windows desktop: the built HUD page and preload in a real Electron
 # window, every state captured from the screen, focus and click-through
-# checked against a real app in front, the off switch, the HUD session's
-# lockdown, a page that won't load, and 60 s of levels. Then the app is
+# checked against a real app in front, the default (on) and the off switch,
+# the HUD session's lockdown, a page that won't load or never gets ready,
+# and 60 s of levels. Then the app is
 # packaged (electron-builder --win dir) and the real Collabute.exe loads the
 # HUD from app.asar.
 # Each step reports PASS, FAIL or SKIPPED; see scripts/windows-hud-smoke.ts.

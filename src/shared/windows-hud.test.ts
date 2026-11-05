@@ -4,6 +4,7 @@ import {
   HUD_CARD_WIDTH,
   HUD_SIDE_MARGIN,
   HUD_WINDOW_WIDTH,
+  HudHoverGate,
   hudActionIds,
   hudHitTest,
   parseHudActionId,
@@ -64,4 +65,35 @@ describe("parseHudActionId", () => {
 
 test("the window is the card plus its shadow margins", () => {
   expect(HUD_WINDOW_WIDTH).toBe(HUD_CARD_WIDTH + 2 * HUD_SIDE_MARGIN);
+});
+
+describe("HudHoverGate", () => {
+  test("a button that appears under a resting pointer isn't hovered", () => {
+    const gate = new HudHoverGate();
+    gate.viewChanged({ x: 100, y: 40 });
+    expect(gate.hover("confirm", null)).toBeNull();
+    // Windows' own move as the window appears, a pixel off: still resting.
+    gate.pointerMoved({ x: 101, y: 40 });
+    expect(gate.hover("confirm", null)).toBeNull();
+    // A real move: now it's a target.
+    gate.pointerMoved({ x: 106, y: 40 });
+    expect(gate.hover("confirm", null)).toBe("confirm");
+  });
+
+  test("a button already hovered stays hovered across a view change", () => {
+    const gate = new HudHoverGate();
+    gate.viewChanged({ x: 100, y: 40 });
+    expect(gate.hover("stop", "stop")).toBe("stop");
+    // A different button in its place is new: not until the pointer moves.
+    expect(gate.hover("confirm", "stop")).toBeNull();
+  });
+
+  test("off the window, or after leaving, the next move decides", () => {
+    const gate = new HudHoverGate();
+    gate.viewChanged(null);
+    expect(gate.hover("confirm", null)).toBe("confirm");
+    gate.viewChanged({ x: 10, y: 10 });
+    gate.pointerLeft();
+    expect(gate.hover("confirm", null)).toBe("confirm");
+  });
 });

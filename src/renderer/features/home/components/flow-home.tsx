@@ -28,9 +28,14 @@ import type { CalendarEvent, RecordingState } from "@shared/types";
 import type { FlowVoiceState } from "@shared/types/notch";
 import {
   DEFAULT_DICTATION_SHORTCUT,
-  dictationShortcutParts,
+  dictationShortcutLabel,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
+import {
+  flowBlockedByDictation,
+  flowShortcutLabel,
+} from "@shared/flow-shortcut";
+import { voiceKeyPlatform } from "@renderer/lib/platform";
 import { getDayPhase, getGreeting } from "../lib/day-phase";
 import { useMinuteClock } from "../hooks/use-minute-clock";
 import { DayTimeline } from "./day-timeline";
@@ -295,15 +300,14 @@ function FlowVoiceControl() {
     );
   };
 
-  const keys = dictationShortcutParts(shortcut).join(" ");
+  const keyPlatform = voiceKeyPlatform();
+  const keys = dictationShortcutLabel(shortcut, keyPlatform);
   const dictationHint =
     shortcut.kind === "modifier"
       ? t("Double-tap {keys} to dictate anywhere", { keys })
       : t("Press {keys} to dictate anywhere", { keys });
-  // The ⌘ double-tap is Flow's gesture unless dictation took it.
-  const flowOnCommand = !(
-    shortcut.kind === "modifier" && shortcut.modifier === "command"
-  );
+  // Flow's gesture (⌘ double-tap, Ctrl+Space on Windows) unless dictation took it.
+  const flowOnCommand = !flowBlockedByDictation(shortcut, keyPlatform);
   const caption = busy && state.text ? state.text : null;
 
   return (
@@ -339,7 +343,11 @@ function FlowVoiceControl() {
         <div className="flex flex-wrap items-center gap-2 text-small text-white">
           {flowOnCommand && (
             <span className={HERO_HINT_CLASS}>
-              {t("Double-tap {keys} to talk to Flow", { keys: "⌘" })}
+              {keyPlatform === "windows"
+                ? t("Press {keys} to talk to Flow", {
+                    keys: flowShortcutLabel(keyPlatform),
+                  })
+                : t("Double-tap {keys} to talk to Flow", { keys: "⌘" })}
             </span>
           )}
           <span className={HERO_HINT_CLASS}>{dictationHint}</span>

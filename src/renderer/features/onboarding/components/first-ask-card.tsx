@@ -4,6 +4,11 @@ import { AiVoiceIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { t } from "@renderer/lib/i18n";
+import { voiceKeyPlatform } from "@renderer/lib/platform";
+import {
+  flowBlockedByDictation,
+  flowShortcutLabel,
+} from "@shared/flow-shortcut";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import {
@@ -109,10 +114,9 @@ function FirstAskPanel({
     return () => window.clearTimeout(timer);
   }, [asked, onAsked]);
 
-  // The ⌘ double-tap is Flow's gesture unless dictation took it.
-  const flowOnCommand = !(
-    shortcut.kind === "modifier" && shortcut.modifier === "command"
-  );
+  // Flow's gesture (⌘ double-tap, Ctrl+Space on Windows) unless dictation took it.
+  const keyPlatform = voiceKeyPlatform();
+  const flowOnCommand = !flowBlockedByDictation(shortcut, keyPlatform);
   const listening = voice.kind === "listening";
 
   const talk = async () => {
@@ -216,7 +220,11 @@ function FirstAskPanel({
                   {t("Now ask for something.")}
                   <em className="block font-light italic">
                     {flowOnCommand
-                      ? t("Double-tap ⌘.")
+                      ? keyPlatform === "windows"
+                        ? t("Press {keys}.", {
+                            keys: flowShortcutLabel(keyPlatform),
+                          })
+                        : t("Double-tap ⌘.")
                       : t("Click Talk to Flow.")}
                   </em>
                 </h2>

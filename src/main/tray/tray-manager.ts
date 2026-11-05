@@ -10,6 +10,7 @@ import {
 import { tMain } from "../i18n";
 import { timerRegistry } from "../utils/timer-registry";
 import { shouldDispatchTrayPress } from "./tray-interaction";
+import { buildFallbackTrayMenuTemplate } from "./fallback-tray-menu";
 import { trayIconDirectories, trayIconSpec } from "./tray-icons";
 import {
   buildNativeTrayMenuTemplate,
@@ -29,6 +30,8 @@ export class TrayManager {
   private icons = new Map<TrayState, Electron.NativeImage>();
   private onTrayPressed: () => void;
   private onOpenApp?: () => void;
+  private onShowJobs?: () => void;
+  private jobCount = 0;
   private nativeMenu: Menu | null = null;
   private nativeMenuSignature: string | null = null;
 
@@ -38,6 +41,8 @@ export class TrayManager {
       | {
           onTrayPressed: () => void;
           onOpenApp?: () => void;
+          /** Windows/Linux menu: opens the background-job tray. */
+          onShowJobs?: () => void;
         }
   ) {
     if (typeof handlers === "function") {
@@ -46,6 +51,7 @@ export class TrayManager {
     } else {
       this.onTrayPressed = handlers.onTrayPressed;
       this.onOpenApp = handlers.onOpenApp;
+      this.onShowJobs = handlers.onShowJobs;
     }
 
     this.createTray();
@@ -161,21 +167,30 @@ export class TrayManager {
   private setFallbackMenu(): void {
     if (!this.tray || !this.onOpenApp) return;
     this.tray.setContextMenu(
-      Menu.buildFromTemplate([
-        {
-          label: tMain("Open Collabute"),
-          click: () => this.onOpenApp?.(),
-        },
-        { type: "separator" },
-        {
-          label: tMain("Quit"),
-          click: () => {
+      Menu.buildFromTemplate(
+        buildFallbackTrayMenuTemplate({
+          jobCount: this.jobCount,
+          onOpenApp: () => this.onOpenApp?.(),
+          ...(this.onShowJobs ? { onShowJobs: this.onShowJobs } : {}),
+          onQuit: () => {
             this.emitTrayEvent({ type: "quit-requested" });
             timerRegistry.setTimeout(() => app.quit(), 120);
           },
-        },
-      ])
+          t: tMain,
+        })
+      )
     );
+  }
+
+  /**
+   * How many background jobs there are, for the Windows/Linux menu's jobs
+   * item. macOS shows jobs on the notch instead, so this does nothing there.
+   */
+  setJobCount(count: number): void {
+    const next = Math.max(0, Math.floor(count));
+    if (IS_MAC || next === this.jobCount) return;
+    this.jobCount = next;
+    this.setFallbackMenu();
   }
 
   /**

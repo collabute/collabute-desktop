@@ -23,14 +23,14 @@ const LEVEL_INTERVAL_MS = 1000 / 30;
  * If the helper is missing or keeps crashing, isAvailable() turns false and
  * callers fall back to their Electron overlays.
  *
- * On Windows, with COLLABUTE_WINDOWS_HUD=1, the same calls drive an Electron
- * window instead (windows-hud.ts). With the switch off nothing changes there:
- * isAvailable() is false and no window is made.
+ * On Windows the same calls drive an Electron window instead (windows-hud.ts).
+ * COLLABUTE_WINDOWS_HUD=0 turns it off: then isAvailable() is false, no window
+ * is made, and callers use their own overlay.
  */
 export interface NotchServiceOptions {
   platform?: string;
   env?: Readonly<Record<string, string | undefined>>;
-  /** Makes the Windows HUD; only called once the switch is on and it's used. */
+  /** Makes the Windows HUD; only called on Windows, the first time it's used. */
   createWindowsHud?: () => WindowsHud;
 }
 
@@ -56,7 +56,7 @@ export class NotchService {
 
   constructor(private readonly options: NotchServiceOptions = {}) {}
 
-  /** The Windows HUD, when this is Windows and the switch is on. */
+  /** The Windows HUD, on Windows unless its switch turns it off. */
   private windowsHud(): WindowsHud | null {
     if (this.windowsHudBackend !== undefined) return this.windowsHudBackend;
     const enabled = isWindowsHudEnabled(
@@ -313,7 +313,7 @@ export class NotchService {
   }
 }
 
-/** Only called on Windows with the switch on, the first time the HUD is used. */
+/** Only called on Windows (switch not off), the first time the HUD is used. */
 function createDefaultWindowsHud(): WindowsHud {
   return new WindowsHud(createElectronHudDeps());
 }

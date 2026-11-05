@@ -256,6 +256,22 @@ describe("pasteDictationText on Windows", () => {
       expect(board.text).toBe("what was there");
     });
 
+    it("tells the user once, with its own notice", async () => {
+      board.accept = () => false;
+      let failedNotices = 0;
+      const result = await runDictationPaste(
+        "hello there",
+        windowsDeps(fakeUser32(accepted()), {
+          notifyFailed: () => {
+            failedNotices += 1;
+          },
+        })
+      );
+      expect(result).toBe("failed");
+      expect(failedNotices).toBe(1);
+      expect(notifications).toBe(0);
+    });
+
     it("treats a throwing clipboard as one that didn't take the text", async () => {
       const sendInput = accepted();
       const result = await runDictationPaste(

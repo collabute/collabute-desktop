@@ -173,4 +173,30 @@ export default defineTranslations({
     fa: "«وقتی بخواهید گوش می‌دهد و وقتی دوباره بزنید متوقف می‌شود.»",
     ar: "«يستمع عندما تطلب، ويتوقف عندما تنقر مجددًا.»",
   },
+  // Windows voice
+  "Press {keys}.": {
+    fa: "{keys} را بزنید.",
+    ar: "اضغط {keys}.",
+  },
+  "Windows is blocking the microphone": {
+    fa: "ویندوز میکروفون را مسدود کرده است",
+    ar: "يحظر Windows الميكروفون",
+  },
+  "Open Windows Settings, go to Privacy & security › Microphone, and turn on Microphone access and Let desktop apps access your microphone. Then come back here.":
+    {
+      fa: "تنظیمات ویندوز را باز کنید، به Privacy & security › Microphone بروید و Microphone access و Let desktop apps access your microphone را روشن کنید. بعد به اینجا برگردید.",
+      ar: "افتح إعدادات Windows، وانتقل إلى Privacy & security › Microphone، وشغّل Microphone access وLet desktop apps access your microphone. ثم عد إلى هنا.",
+    },
+  "Open microphone settings": {
+    fa: "باز کردن تنظیمات میکروفون",
+    ar: "فتح إعدادات الميكروفون",
+  },
+  "Turn on the microphone in Windows Settings to continue": {
+    fa: "برای ادامه، میکروفون را در تنظیمات ویندوز روشن کنید",
+    ar: "شغّل الميكروفون من إعدادات Windows للمتابعة",
+  },
+  "Press {keys} to talk to Flow": {
+    fa: "برای حرف زدن با Flow کلیدهای {keys} را بزنید",
+    ar: "اضغط {keys} للتحدث إلى Flow",
+  },
 });

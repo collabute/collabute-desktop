@@ -6,7 +6,11 @@
  * press and checks the release this page reports.
  */
 import "./hud.css";
-import { hudHitTest, type HudView } from "../../shared/windows-hud";
+import {
+  HudHoverGate,
+  hudHitTest,
+  type HudView,
+} from "../../shared/windows-hud";
 import { HudPainter } from "./hud-dom";
 
 interface HudBridge {
@@ -38,6 +42,9 @@ if (bridge && root) {
   let hovered: string | null = null;
   let pressed: string | null = null;
   let pointer: { x: number; y: number } | null = null;
+  // A button that appears under a resting pointer isn't hovered until the
+  // pointer moves, so it can't take a click meant for the app beneath.
+  const gate = new HudHoverGate();
 
   const targets = () =>
     Array.from(root.querySelectorAll<HTMLElement>("[data-action]")).map(
@@ -48,7 +55,8 @@ if (bridge && root) {
     );
 
   const updateHover = () => {
-    const id = pointer ? hudHitTest(pointer, targets()) : null;
+    const hit = pointer ? hudHitTest(pointer, targets()) : null;
+    const id = gate.hover(hit, hovered);
     if (id === hovered) return;
     hovered = id;
     painter.setHovered(id);
@@ -57,10 +65,12 @@ if (bridge && root) {
 
   document.addEventListener("mousemove", (event) => {
     pointer = { x: event.clientX, y: event.clientY };
+    gate.pointerMoved(pointer);
     updateHover();
   });
   document.addEventListener("mouseleave", () => {
     pointer = null;
+    gate.pointerLeft();
     pressed = null;
     painter.setPressed(null);
     updateHover();
@@ -99,6 +109,7 @@ if (bridge && root) {
   });
   bridge.onView((view) => {
     stats.views += 1;
+    gate.viewChanged(pointer);
     painter.render(view);
     // Buttons moved or went away under a still pointer.
     requestAnimationFrame(updateHover);

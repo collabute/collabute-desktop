@@ -14,6 +14,7 @@ import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Input } from "@renderer/components/ui/input";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { isWindowsPlatform } from "@renderer/lib/platform";
 import {
   DICTATION_HISTORY_LIMIT,
   type DictationHistoryEntry,
@@ -140,9 +141,13 @@ export function DictationHistorySection({
             {t("History")}
           </h2>
           <p className="mt-1.5 text-small text-muted-foreground">
-            {t("Kept on this Mac, up to your last {limit} dictations.", {
-              limit: DICTATION_HISTORY_LIMIT,
-            })}
+            {isWindowsPlatform()
+              ? t("Kept on this PC, up to your last {limit} dictations.", {
+                  limit: DICTATION_HISTORY_LIMIT,
+                })
+              : t("Kept on this Mac, up to your last {limit} dictations.", {
+                  limit: DICTATION_HISTORY_LIMIT,
+                })}
           </p>
         </div>
         {history.length > 0 ? (
@@ -236,10 +241,15 @@ export function DictationHistorySection({
           <DialogHeader>
             <DialogTitle>{t("Clear dictation history?")}</DialogTitle>
             <DialogDescription>
-              {t(
-                "This deletes all {count} dictations from this Mac. Your word counts and time saved stay.",
-                { count: history.length }
-              )}
+              {isWindowsPlatform()
+                ? t(
+                    "This deletes all {count} dictations from this PC. Your word counts and time saved stay.",
+                    { count: history.length }
+                  )
+                : t(
+                    "This deletes all {count} dictations from this Mac. Your word counts and time saved stay.",
+                    { count: history.length }
+                  )}
             </DialogDescription>
           </DialogHeader>
           {error ? (

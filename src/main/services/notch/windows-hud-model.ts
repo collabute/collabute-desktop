@@ -1,6 +1,5 @@
 /**
- * Pure logic for the Windows voice HUD (windows-hud.ts): the off-by-default
- * switch, NotchHudState → HudView, the working card's steps, which display
+ * Pure logic for the Windows voice HUD (windows-hud.ts): its off switch, NotchHudState → HudView, the working card's steps, which display
  * the card sits on, and when the job tray opens and closes. No Electron
  * here, so all of it runs under bun:test.
  */
@@ -24,15 +23,23 @@ import type {
   NotchJobsMessage,
 } from "../voice/agent-jobs-service";
 
-/** Set to "1" to draw the HUD on Windows. Off unless set. */
+/** Set to "0" (or "false", "off") to turn the HUD off on Windows. On otherwise. */
 export const WINDOWS_HUD_ENV = "COLLABUTE_WINDOWS_HUD";
 
-/** The HUD only runs on Windows, and only when the switch is on. */
+const OFF_VALUES = new Set(["0", "false", "off", "no"]);
+
+/**
+ * The HUD only runs on Windows, where it is on unless the switch turns it
+ * off. Off, callers fall back to the voice overlay window. macOS and Linux
+ * never get it, whatever the switch says.
+ */
 export function isWindowsHudEnabled(
   platform: string,
   env: Readonly<Record<string, string | undefined>>
 ): boolean {
-  return platform === "win32" && env[WINDOWS_HUD_ENV] === "1";
+  if (platform !== "win32") return false;
+  const value = env[WINDOWS_HUD_ENV]?.trim().toLowerCase();
+  return value === undefined || !OFF_VALUES.has(value);
 }
 
 /** The Stop button's action id (StopButton.actionId on the Mac). */

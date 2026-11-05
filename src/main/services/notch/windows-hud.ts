@@ -1,8 +1,8 @@
 /**
  * The voice HUD on Windows: the same states the Mac notch helper draws
  * (native/CollabuteNotch), in a transparent, click-through Electron window
- * at the top centre of the work area. NotchService drives it when the
- * COLLABUTE_WINDOWS_HUD switch is on (windows-hud-model.ts).
+ * at the top centre of the work area. NotchService drives it on Windows
+ * unless COLLABUTE_WINDOWS_HUD=0 turns it off (windows-hud-model.ts).
  *
  * The window never takes focus: dictation pastes into the app the user is
  * typing in. It ignores the mouse except over its own buttons and job rows,
@@ -86,9 +86,14 @@ export interface WindowsHudDeps {
 export interface WindowsHudOptions {
   /** The key that ends a Flow turn, shown under the transcript (stage 3). */
   endKey?: string;
-  /** How long a new page has to say it's ready before the HUD gives up. */
+  /** How long a new page has to say it's ready before that window is dropped. */
   readyTimeoutMs?: number;
-  /** The tray closes itself after this long with the pointer off its rows. */
+  /** The first wait before a new window after one never said it was ready. */
+  readyRetryMs?: number;
+  /**
+   * The tray closes itself once the pointer has been off its rows this long,
+   * counted from when it opened or the pointer last moved on or off a row.
+   */
   trayAutoCloseMs?: number;
 }
 
@@ -96,11 +101,22 @@ export interface WindowsHudOptions {
 const HIDE_DELAY_MS = 160;
 /** How often the open tray checks for a click elsewhere. */
 const POINTER_POLL_MS = 30;
-/** A page that hasn't said it's ready by now never will. */
+/** A page that hasn't said it's ready by now is stuck; its window is dropped. */
 const READY_TIMEOUT_MS = 10_000;
 /**
- * The job tray closes itself after this long with the pointer off its rows,
- * in case a click elsewhere was missed or the mouse can't be read at all.
+ * After a stuck page, callers use their own overlay this long before the HUD
+ * tries a new window. Each stall in a row waits 4× longer, up to the cap; a
+ * page that loads resets it. A stall (a busy machine, a slow first start) is
+ * never a reason to stay off for good, unlike a page that fails to load.
+ */
+const READY_RETRY_MS = 5_000;
+const READY_RETRY_MAX_MS = 120_000;
+/**
+ * The job tray closes itself once the pointer has been off its rows this
+ * long, in case a click elsewhere was missed or the mouse can't be read at
+ * all. The count starts when the tray opens and again each time the pointer
+ * moves on or off a row; it never closes while the pointer is on a row. Job
+ * updates don't restart it.
  */
 const TRAY_AUTO_CLOSE_MS = 30_000;
 const MAX_CRASHES = 3;
@@ -128,6 +144,10 @@ export class WindowsHud {
   private unsubscribeDisplays: (() => void) | null = null;
   private crashes: number[] = [];
   private failed = false;
+  /** Pages in a row that never said they were ready. */
+  private stalls = 0;
+  /** Waiting to try a new window after a stuck page; isAvailable() is false. */
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
   private readonly actionListeners = new Set<(id: string) => void>();
 
@@ -137,7 +157,12 @@ export class WindowsHud {
   ) {}
 
   isAvailable(): boolean {
-    return !this.failed && !this.stopped && this.deps.assetsAvailable();
+    return (
+      !this.failed &&
+      !this.stopped &&
+      this.retryTimer === null &&
+      this.deps.assetsAvailable()
+    );
   }
 
   setState(state: NotchHudState): void {
@@ -191,6 +216,7 @@ export class WindowsHud {
     this.clearHideTimer();
     this.clearReadyTimer();
     this.clearTrayTimer();
+    this.clearRetryTimer();
     this.unsubscribeDisplays?.();
     this.unsubscribeDisplays = null;
     const window = this.window;
@@ -318,9 +344,7 @@ export class WindowsHud {
     this.clearReadyTimer();
     this.readyTimer = setTimeout(() => {
       this.readyTimer = null;
-      if (window === this.window && !this.ready) {
-        this.onWindowFailed(window, "the page never said it was ready");
-      }
+      if (window === this.window && !this.ready) this.onWindowStalled(window);
     }, this.options.readyTimeoutMs ?? READY_TIMEOUT_MS);
     this.readyTimer.unref?.();
     this.unsubscribeDisplays ??= this.deps.onDisplaysChanged(() =>
@@ -332,6 +356,7 @@ export class WindowsHud {
   private onWindowReady(window: HudWindow): void {
     if (window !== this.window || this.stopped || this.ready) return;
     this.ready = true;
+    this.stalls = 0;
     this.clearReadyTimer();
     if (this.view.shape === "hidden") {
       this.sendView(window);
@@ -404,6 +429,38 @@ export class WindowsHud {
     if (window !== this.window || this.stopped || this.failed) return;
     this.log(`the page failed to load (${reason}); turning the HUD off`);
     this.failed = true;
+    this.dropWindow(window);
+  }
+
+  /**
+   * The page never said it was ready. Drop the window and let callers use
+   * their own overlay for a while, then try a new one: unlike a load
+   * failure, this may pass.
+   */
+  private onWindowStalled(window: HudWindow): void {
+    if (window !== this.window || this.stopped || this.failed) return;
+    this.stalls += 1;
+    const wait = Math.min(
+      READY_RETRY_MAX_MS,
+      (this.options.readyRetryMs ?? READY_RETRY_MS) * 4 ** (this.stalls - 1)
+    );
+    this.log(
+      `the page never said it was ready; trying a new window in ${Math.round(wait / 1000)} s`
+    );
+    this.dropWindow(window);
+    this.clearRetryTimer();
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      // Bring it back if something should be on screen now.
+      if (!this.stopped && !this.failed && this.view.shape !== "hidden") {
+        this.render();
+      }
+    }, wait);
+    this.retryTimer.unref?.();
+  }
+
+  /** Forgets a window that won't be used again, and everything tied to it. */
+  private dropWindow(window: HudWindow): void {
     this.window = null;
     this.ready = false;
     this.hovered = null;
@@ -412,7 +469,16 @@ export class WindowsHud {
     this.clearHideTimer();
     this.stopPointerPoll();
     this.clearTrayTimer();
+    this.unsubscribeDisplays?.();
+    this.unsubscribeDisplays = null;
+    this.displayId = null;
     if (!window.isDestroyed()) window.destroy();
+  }
+
+  private clearRetryTimer(): void {
+    if (!this.retryTimer) return;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
   }
 
   private onWindowClosed(window: HudWindow, crashed: boolean): void {
@@ -451,8 +517,9 @@ export class WindowsHud {
     this.hovered = id;
     // Moving off the pressed target cancels the click.
     if (id !== this.pressed) this.pressed = null;
-    // The pointer is on a tray row: the tray isn't idle.
-    if (id !== null && this.tray.open) this.armTrayTimer();
+    // The pointer moved on or off a row: the tray's idle time starts again,
+    // so it closes TRAY_AUTO_CLOSE_MS after the pointer leaves its rows.
+    if (this.tray.open) this.armTrayTimer();
     const window = this.liveWindow();
     if (!window) return;
     if (id === null) window.setIgnoreMouseEvents(true, { forward: true });

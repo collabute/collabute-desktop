@@ -5,7 +5,7 @@ import permissionsArt from "@renderer/assets/onboarding/permissions.webp";
 import planArt from "@renderer/assets/onboarding/plan.webp";
 import { cn } from "@renderer/lib/utils";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
-import { isMacPlatform } from "@renderer/lib/platform";
+import { isVoicePlatform } from "@renderer/lib/platform";
 import { EASE_IN, EASE_OUT, ENTER, GLIDE, LEAVE } from "../lib/motion";
 
 export type OnboardingStep =
@@ -37,10 +37,10 @@ const STEP_ART: Record<OnboardingStep, { src: string; position: string }> = {
 };
 
 function StepRail({ current }: { current: OnboardingStep }) {
-  // Voice and the first ask need the Mac's dictation key; elsewhere setup is
-  // the profile and Chrome, which need no rail. Plan and the recording permissions
-  // show up later, on their own.
-  const steps = isMacPlatform()
+  // Voice and the first ask need the dictation key (macOS and Windows);
+  // elsewhere setup is the profile and Chrome, which need no rail. Plan and
+  // the recording permissions show up later, on their own.
+  const steps = isVoicePlatform()
     ? FIRST_RUN_STEPS
     : FIRST_RUN_STEPS.filter((step) => step.id === "profile");
   const currentIndex = steps.findIndex((step) => step.id === current);

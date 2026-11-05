@@ -126,4 +126,32 @@ export default defineTranslations({
     fa: "در حال بارگذاری دیکته‌های شما…",
     ar: "جارٍ تحميل إملاءاتك…",
   },
+  // Windows voice
+  "Kept on this PC, up to your last {limit} dictations.": {
+    fa: "روی همین رایانه نگه داشته می‌شود، تا {limit} دیکته آخر.",
+    ar: "محفوظ على هذا الحاسوب، حتى آخر {limit} عملية إملاء.",
+  },
+  "This deletes all {count} dictations from this PC. Your word counts and time saved stay.":
+    {
+      fa: "همه {count} دیکته از این رایانه پاک می‌شود. تعداد کلمه‌ها و زمان صرفه‌جویی‌شده می‌ماند.",
+      ar: "سيحذف هذا كل الإملاءات ({count}) من هذا الحاسوب. يبقى عدد كلماتك والوقت الذي وفّرته.",
+    },
+  "Talking to Flow is off while dictation uses {keys}. Change the dictation shortcut in Settings.":
+    {
+      fa: "تا وقتی دیکته از {keys} استفاده می‌کند، صحبت با Flow خاموش است. میان‌بر دیکته را در تنظیمات عوض کنید.",
+      ar: "التحدث إلى Flow متوقف ما دام الإملاء يستخدم {keys}. غيّر اختصار الإملاء من الإعدادات.",
+    },
+  "Press {keys} to talk to Flow.": {
+    fa: "برای حرف زدن با Flow کلیدهای {keys} را بزنید.",
+    ar: "اضغط {keys} للتحدث إلى Flow.",
+  },
+  "Tap {key} once to finish": {
+    fa: "برای پایان، یک بار {key} را بزنید",
+    ar: "انقر {key} مرة واحدة للإنهاء",
+  },
+  "Windows is blocking the microphone. Turn it on in Settings › Privacy & security › Microphone.":
+    {
+      fa: "ویندوز میکروفون را مسدود کرده است. آن را در Settings › Privacy & security › Microphone روشن کنید.",
+      ar: "يحظر Windows الميكروفون. شغّله من Settings › Privacy & security › Microphone.",
+    },
 });

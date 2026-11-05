@@ -103,8 +103,18 @@ import { createDictationTapDetector } from "./command-double-tap";
 import {
   DictationTapPermissionDenied,
   DictationTapUnavailable,
-  startMacCommandTap,
 } from "./mac-command-tap";
+import { keyTapFor } from "./key-tap";
+import {
+  dictationFinishHintOn,
+  flowBlockedOn,
+  flowChordAction,
+  flowFinishHintOn,
+  flowShortcutFor,
+  needsAccessibility,
+  shortcutErrorOn,
+  voiceSupported,
+} from "./voice-platform";
 import { normalizeDictationText } from "./dictation-text";
 import { pasteDictationText } from "./paste-text";
 import type { DictationRouteAction } from "./route-transcript";
@@ -295,9 +305,9 @@ export class SystemDictationController {
   constructor(private readonly options: SystemDictationOptions) {}
 
   start(): void {
-    if (this.disposed || process.platform !== "darwin") return;
+    if (this.disposed || !voiceSupported(process.platform)) return;
 
-    this.shortcut = normalizeDictationShortcut(this.options.getShortcut());
+    this.shortcut = usableShortcut(this.options.getShortcut());
     this.history = this.options.loadHistory();
     this.stats = this.options.loadStats();
     this.dictionary = this.options.loadDictionary();
@@ -689,7 +699,7 @@ export class SystemDictationController {
   }
 
   useShortcut(shortcut: DictationShortcut): void {
-    const next = normalizeDictationShortcut(shortcut);
+    const next = usableShortcut(shortcut);
     if (dictationShortcutsMatch(this.shortcut, next)) return;
     const previous = this.shortcut;
     this.shortcut = next;
@@ -701,7 +711,11 @@ export class SystemDictationController {
   private ensureListening(): void {
     if (this.disposed || this.stopTap || this.tapUnavailable) return;
 
-    if (systemPreferences.isTrustedAccessibilityClient(false)) {
+    // Windows has no Accessibility grant: the keyboard hook needs none.
+    if (
+      !needsAccessibility(process.platform) ||
+      systemPreferences.isTrustedAccessibilityClient(false)
+    ) {
       this.tryStartTap();
       return;
     }
@@ -720,7 +734,7 @@ export class SystemDictationController {
     try {
       const modifier =
         this.shortcut.kind === "modifier" ? this.shortcut.modifier : "command";
-      this.stopTap = startMacCommandTap(
+      this.stopTap = keyTapFor(process.platform)(
         {
           onReady: () => {
             this.clearTrustPoll();
@@ -745,13 +759,22 @@ export class SystemDictationController {
   private onTapFailed(error: unknown): void {
     this.releaseTap();
     if (this.disposed) return;
-    if (error instanceof DictationTapPermissionDenied) {
+    if (
+      error instanceof DictationTapPermissionDenied &&
+      needsAccessibility(process.platform)
+    ) {
       this.armTrustPoll();
       return;
     }
-    if (error instanceof DictationTapUnavailable) {
+    if (
+      error instanceof DictationTapUnavailable ||
+      error instanceof DictationTapPermissionDenied
+    ) {
       this.tapUnavailable = true;
       this.clearTrustPoll();
+      // Windows: Flow's chord is a global shortcut, not this hook, so it
+      // still works without it. (On the Mac both need the same tap.)
+      if (!needsAccessibility(process.platform)) this.startAgentTap();
     }
     console.warn("[Dictation] Could not install the Command shortcut", error);
   }
@@ -817,6 +840,7 @@ export class SystemDictationController {
     // A combo shortcut works without Accessibility, but pasting does not. Ask
     // before listening: a dialog mid-dictation would steal the target app's focus.
     if (
+      needsAccessibility(process.platform) &&
       !this.promptedThisLaunch &&
       !systemPreferences.isTrustedAccessibilityClient(false)
     ) {
@@ -832,7 +856,7 @@ export class SystemDictationController {
     if (this.notchMode) notchService.setState({ kind: "dictating" });
     this.publish({
       type: "start",
-      finishHint: localizedFinishHint(this.shortcut),
+      finishHint: dictationFinishHintOn(process.platform, this.shortcut, tMain),
     });
 
     const session = ++this.dictationSession;
@@ -894,6 +918,10 @@ export class SystemDictationController {
         error: "Choose a modifier, or a modifier with another key.",
       };
     }
+    const unusable = shortcutErrorOn(process.platform, next);
+    if (unusable) {
+      return { success: false, shortcut: this.shortcut, error: unusable };
+    }
 
     const previous = this.shortcut;
     const wasCapturing = this.capturing;
@@ -941,24 +969,27 @@ export class SystemDictationController {
     return true;
   }
 
-  // ---- Voice agent (double-tap ⌘) ----------------------------------------
+  // ---- Voice agent (double-tap ⌘, Ctrl+Space on Windows) -----------------
 
   /**
-   * Listens for ⌘ double-taps for the agent. Off when dictation itself uses
-   * ⌘, when not signed in to an API, or until Accessibility is granted.
+   * Listens for Flow's gesture: ⌘ double-taps on the Mac, its chord on
+   * Windows (flow-shortcut.ts). Off when dictation itself uses that gesture,
+   * when not signed in to an API, or (Mac) until Accessibility is granted.
    */
   private startAgentTap(): void {
     if (this.disposed || this.stopAgentTap || !this.options.voiceAgent) return;
-    if (process.platform !== "darwin") return;
-    if (
-      this.shortcut.kind === "modifier" &&
-      this.shortcut.modifier === "command"
-    ) {
-      console.log("[VoiceAgent] Off: dictation uses the ⌘ double-tap");
+    if (!voiceSupported(process.platform)) return;
+    if (flowBlockedOn(process.platform, this.shortcut)) {
+      console.log("[VoiceAgent] Off: dictation uses Flow's shortcut");
+      return;
+    }
+    const flow = flowShortcutFor(process.platform);
+    if (flow.kind === "chord") {
+      this.startFlowChord(flow.accelerator);
       return;
     }
     if (!systemPreferences.isTrustedAccessibilityClient(false)) return;
-    this.stopAgentTap = startMacCommandTap(
+    this.stopAgentTap = keyTapFor(process.platform)(
       {
         onReady: () => console.log("[VoiceAgent] Listening for a ⌘ double-tap"),
         onCommandFlag: (down) =>
@@ -972,6 +1003,54 @@ export class SystemDictationController {
       },
       "command"
     );
+  }
+
+  /**
+   * Windows: Flow on a global chord. Registered like a combo dictation
+   * shortcut, so the target app never sees the keys.
+   */
+  private startFlowChord(accelerator: string): void {
+    let registered = false;
+    try {
+      registered = globalShortcut.register(accelerator, () =>
+        this.onFlowChord()
+      );
+    } catch (error) {
+      console.warn(`[VoiceAgent] Could not register ${accelerator}`, error);
+    }
+    if (!registered) {
+      console.warn(
+        `[VoiceAgent] ${accelerator} is taken by another app; Flow is off`
+      );
+      return;
+    }
+    console.log(`[VoiceAgent] Listening for ${accelerator}`);
+    this.stopAgentTap = () => globalShortcut.unregister(accelerator);
+  }
+
+  /** One press of Flow's chord: the next step, as ⌘ taps are on the Mac. */
+  private onFlowChord(): void {
+    if (this.disposed || this.capturing) return;
+    const action = flowChordAction({
+      live: this.live,
+      overSpeech: this.overSpeech,
+      sessionOpen: this.session === "open",
+      mode: this.mode,
+    });
+    if (action === "hang-up") {
+      this.stopLive();
+      return;
+    }
+    if (action === "cut-off") {
+      this.sendNow({ type: "speak-stop" });
+      this.stopAgent();
+      return;
+    }
+    if (action === "finish") {
+      this.publish({ type: "stop" });
+      return;
+    }
+    if (action === "start") this.beginAgent(false);
   }
 
   private releaseAgentTap(): void {
@@ -1045,7 +1124,7 @@ export class SystemDictationController {
       mode: "agent",
       followUp,
       headphones: this.options.headphonesConnected?.() === true,
-      finishHint: tMain("Tap ⌘ to finish"),
+      finishHint: flowFinishHintOn(process.platform, tMain),
     });
   }
 
@@ -1875,7 +1954,7 @@ export class SystemDictationController {
   } {
     if (
       this.disposed ||
-      process.platform !== "darwin" ||
+      !voiceSupported(process.platform) ||
       !this.options.voiceAgent
     ) {
       return { success: false, reason: "unavailable" };
@@ -2119,7 +2198,7 @@ export class SystemDictationController {
       overSpeech: true,
       spokenText,
       headphones: this.options.headphonesConnected?.() === true,
-      finishHint: tMain("Tap ⌘ to finish"),
+      finishHint: flowFinishHintOn(process.platform, tMain),
     });
   }
 
@@ -2440,7 +2519,7 @@ export class SystemDictationController {
   }
 
   private armTrustPoll(): void {
-    if (this.trustPoll) return;
+    if (this.trustPoll || !needsAccessibility(process.platform)) return;
     this.trustPoll = setInterval(() => {
       if (!systemPreferences.isTrustedAccessibilityClient(false)) return;
       this.tryStartTap();
@@ -2496,11 +2575,12 @@ function placeDictationWindow(overlay: BrowserWindow): void {
   );
 }
 
-function localizedFinishHint(shortcut: DictationShortcut): string {
-  const key = dictationShortcutParts(shortcut).join(" ");
-  return shortcut.kind === "modifier"
-    ? tMain("Tap {key} once to finish", { key })
-    : tMain("Press {key} to finish", { key });
+/** A stored shortcut this platform can't use (Windows: the Win key) is the default. */
+function usableShortcut(value: unknown): DictationShortcut {
+  const shortcut = normalizeDictationShortcut(value);
+  return shortcutErrorOn(process.platform, shortcut)
+    ? DEFAULT_DICTATION_SHORTCUT
+    : shortcut;
 }
 
 const KEYBOARD_SETTINGS_URL =

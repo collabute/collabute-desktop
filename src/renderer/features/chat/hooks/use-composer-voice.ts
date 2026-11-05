@@ -11,6 +11,7 @@ import {
   type VoiceTranscriptionTokenResponse,
 } from "@renderer/features/chat/voice-transcription";
 import { getAppLanguage, t } from "@renderer/lib/i18n";
+import { isWindowsPlatform } from "@renderer/lib/platform";
 
 import {
   createPcmChunker,
@@ -145,7 +146,11 @@ function getVoiceErrorMessage(rawError: unknown): string {
       error.name === "NotAllowedError" ||
       error.name === "PermissionDeniedError"
     ) {
-      return t("Microphone permission is required for voice input.");
+      return isWindowsPlatform()
+        ? t(
+            "Windows is blocking the microphone. Turn it on in Settings › Privacy & security › Microphone."
+          )
+        : t("Microphone permission is required for voice input.");
     }
     if (error.name === "NotFoundError") {
       return t("No microphone was found.");

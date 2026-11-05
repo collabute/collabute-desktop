@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
   HUD_CONTENT_SECURITY_POLICY,
   HUD_ORIGIN,
+  hudAssetsAvailable,
   hudFileFor,
   hudRequestAllowed,
+  isLeftPressMessage,
 } from "./windows-hud-electron";
 
 describe("the HUD session", () => {
@@ -68,5 +70,66 @@ describe("the HUD session", () => {
     expect(directives.get("connect-src")).toBe("'none'");
     expect(HUD_CONTENT_SECURITY_POLICY).not.toContain("unsafe");
     expect(HUD_CONTENT_SECURITY_POLICY).not.toContain("http");
+  });
+});
+
+describe("the HUD window's press messages", () => {
+  test("a double click's second press counts as a press", () => {
+    expect(isLeftPressMessage(0x0201)).toBe(true); // WM_LBUTTONDOWN
+    expect(isLeftPressMessage(0x0203)).toBe(true); // WM_LBUTTONDBLCLK
+    expect(isLeftPressMessage(0x0202)).toBe(false); // WM_LBUTTONUP
+    expect(isLeftPressMessage(0x0204)).toBe(false); // WM_RBUTTONDOWN
+    expect(isLeftPressMessage(0x0200)).toBe(false); // WM_MOUSEMOVE
+  });
+});
+
+describe("hudAssetsAvailable", () => {
+  const built = {
+    pageUrl: `${HUD_ORIGIN}/hud.html`,
+    preloadPath: "/app.asar/build/hud-preload.js",
+    rendererDir: "/app.asar/renderer/main_window",
+  };
+  const only =
+    (...files: string[]) =>
+    (file: string | URL) =>
+      files.includes(String(file));
+
+  test("a packaged page needs hud.html in the renderer folder", () => {
+    expect(
+      hudAssetsAvailable(
+        built,
+        only(built.preloadPath, "/app.asar/renderer/main_window/hud.html")
+      )
+    ).toBe(true);
+    // The preload is there, the page isn't: a build that left hud.html out.
+    expect(hudAssetsAvailable(built, only(built.preloadPath))).toBe(false);
+    expect(
+      hudAssetsAvailable(built, only("/app.asar/renderer/main_window/hud.html"))
+    ).toBe(false);
+    expect(
+      hudAssetsAvailable(
+        { pageUrl: built.pageUrl, preloadPath: built.preloadPath },
+        () => true
+      )
+    ).toBe(false);
+  });
+
+  test("a dev server serves the page itself; file: pages are checked", () => {
+    const dev = {
+      pageUrl: "http://127.0.0.1:5173/hud.html",
+      preloadPath: "/x/hud-preload.js",
+    };
+    expect(hudAssetsAvailable(dev, only(dev.preloadPath))).toBe(true);
+    expect(hudAssetsAvailable(dev, only())).toBe(false);
+    const file = {
+      pageUrl: "file:///x/hud.html",
+      preloadPath: "/x/hud-preload.js",
+    };
+    expect(hudAssetsAvailable(file, only(file.preloadPath))).toBe(false);
+    expect(
+      hudAssetsAvailable(file, (path) =>
+        [file.preloadPath, file.pageUrl].includes(String(path))
+      )
+    ).toBe(true);
   });
 });

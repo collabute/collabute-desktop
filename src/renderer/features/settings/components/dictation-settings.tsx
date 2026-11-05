@@ -14,14 +14,25 @@ import {
 } from "@shared/system-dictation-key";
 import {
   DEFAULT_DICTATION_SHORTCUT,
+  dictationShortcutError,
   dictationShortcutParts,
   isModifierKey,
   modifierFromKey,
   shortcutFromCapture,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
-import { isMacPlatform } from "@renderer/lib/platform";
+import {
+  flowBlockedByDictation,
+  flowShortcutLabel,
+} from "@shared/flow-shortcut";
+import {
+  isMacPlatform,
+  isVoicePlatform,
+  isWindowsMicBlocked,
+  voiceKeyPlatform,
+} from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
+import type { PermissionStatus } from "@shared/types";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 /**
@@ -36,6 +47,10 @@ const SHORTCUT_ERRORS = [
   ),
   t("That shortcut belongs to the system. Try another combination."),
   t("That shortcut is already used by another app."),
+  t(
+    "Hold Ctrl, Alt or Shift with that key. A bare letter would type instead of dictating."
+  ),
+  t("The Windows key opens Start. Use Ctrl, Alt or Shift instead."),
 ];
 void SHORTCUT_ERRORS;
 
@@ -52,6 +67,9 @@ function formatDictationTime(iso: string): string {
 
 export function DictationSettings() {
   const isMac = isMacPlatform();
+  // Dictation runs on macOS and Windows; the macOS Dictation clash is Mac-only.
+  const voiceOn = isVoicePlatform();
+  const keyPlatform = voiceKeyPlatform();
   const [shortcut, setShortcut] = useState<DictationShortcut>(
     DEFAULT_DICTATION_SHORTCUT
   );
@@ -65,9 +83,10 @@ export function DictationSettings() {
   const [cleanSaving, setCleanSaving] = useState(false);
   const [cleanError, setCleanError] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
+  const [micStatus, setMicStatus] = useState<PermissionStatus | undefined>();
 
   useEffect(() => {
-    if (!isMac) return;
+    if (!voiceOn) return;
     let active = true;
     void window.collabute.ui
       .getPreferences()
@@ -80,7 +99,7 @@ export function DictationSettings() {
     return () => {
       active = false;
     };
-  }, [isMac]);
+  }, [voiceOn]);
 
   const changeCleanLive = useCallback(async (next: boolean) => {
     setCleanLive(next);
@@ -97,7 +116,7 @@ export function DictationSettings() {
   }, []);
 
   useEffect(() => {
-    if (!isMac) return;
+    if (!voiceOn) return;
     let active = true;
     void window.collabute.dictation.getShortcut().then((stored) => {
       if (active) setShortcut(stored);
@@ -114,7 +133,7 @@ export function DictationSettings() {
       if (copiedTimer.current !== null)
         window.clearTimeout(copiedTimer.current);
     };
-  }, [isMac]);
+  }, [voiceOn]);
 
   // The macOS setting can change while Settings is open, so re-read on focus.
   useEffect(() => {
@@ -132,6 +151,30 @@ export function DictationSettings() {
       window.removeEventListener("focus", read);
     };
   }, [isMac]);
+
+  // Windows: say so when its privacy settings block the microphone.
+  useEffect(() => {
+    if (keyPlatform !== "windows") return;
+    let active = true;
+    const read = () => {
+      void window.collabute.permissions
+        .check()
+        .then((state) => {
+          if (active) setMicStatus(state.microphone);
+        })
+        .catch(() => {});
+    };
+    read();
+    const unsubscribe = window.collabute.permissions.onChanged((state) => {
+      if (active) setMicStatus(state.microphone);
+    });
+    window.addEventListener("focus", read);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.removeEventListener("focus", read);
+    };
+  }, [keyPlatform]);
 
   const copyEntry = useCallback(async (entry: DictationHistoryEntry) => {
     await window.collabute.clipboard.writeText(entry.text);
@@ -172,13 +215,16 @@ export function DictationSettings() {
       }
       if (isModifierKey(event.key)) return;
 
-      const result = shortcutFromCapture({
-        key: event.key,
-        metaKey: event.metaKey,
-        ctrlKey: event.ctrlKey,
-        altKey: event.altKey,
-        shiftKey: event.shiftKey,
-      });
+      const result = shortcutFromCapture(
+        {
+          key: event.key,
+          metaKey: event.metaKey,
+          ctrlKey: event.ctrlKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+        },
+        keyPlatform
+      );
       if ("error" in result) {
         setError(t(result.error));
         return;
@@ -191,7 +237,16 @@ export function DictationSettings() {
       if (committed || !isModifierKey(event.key)) return;
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
         return;
-      void save({ kind: "modifier", modifier: modifierFromKey(event.key) });
+      const next: DictationShortcut = {
+        kind: "modifier",
+        modifier: modifierFromKey(event.key),
+      };
+      const unusable = dictationShortcutError(next, keyPlatform);
+      if (unusable) {
+        setError(t(unusable));
+        return;
+      }
+      void save(next);
     };
 
     window.addEventListener("keydown", onKeyDown, true);
@@ -201,9 +256,9 @@ export function DictationSettings() {
       window.removeEventListener("keyup", onKeyUp, true);
       void window.collabute.dictation.endCapture();
     };
-  }, [capturing, save]);
+  }, [capturing, save, keyPlatform]);
 
-  if (!isMac) {
+  if (!voiceOn) {
     return (
       <SettingsSection label={t("Dictation")}>
         <SettingsRow
@@ -216,7 +271,7 @@ export function DictationSettings() {
     );
   }
 
-  const keys = dictationShortcutParts(shortcut);
+  const keys = dictationShortcutParts(shortcut, keyPlatform);
   // Modifier shortcuts are a double-tap, so show the key twice.
   const shownKeys = shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
   const detail = capturing
@@ -226,6 +281,7 @@ export function DictationSettings() {
       : t("Press to start talking. Press again to finish.");
   const clash = systemDictationClash(systemKey, shortcut);
   const clashKeys = clash === "dictation" ? shownKeys.join(" ") : "⌘ ⌘";
+  const flowBlocked = flowBlockedByDictation(shortcut, keyPlatform);
 
   return (
     <div className="space-y-10">
@@ -291,12 +347,43 @@ export function DictationSettings() {
             </p>
           ) : null}
         </SettingsRow>
-        {shortcut.kind === "modifier" && shortcut.modifier === "command" ? (
+        {keyPlatform === "windows" && isWindowsMicBlocked(micStatus) ? (
+          <SettingsRow
+            title={t("Windows is blocking the microphone")}
+            description={
+              <span role="alert">
+                {t(
+                  "Open Windows Settings, go to Privacy & security › Microphone, and turn on Microphone access and Let desktop apps access your microphone. Then come back here."
+                )}
+              </span>
+            }
+            control={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => {
+                  void window.collabute.permissions.request("microphone");
+                }}
+              >
+                {t("Open microphone settings")}
+              </Button>
+            }
+          />
+        ) : null}
+        {flowBlocked ? (
           <SettingsRow
             title={t("Talk to Flow is off")}
-            description={t(
-              "Flow uses a ⌘ double-tap too. Reset dictation to get it back."
-            )}
+            description={
+              keyPlatform === "windows"
+                ? t("Flow uses {keys} too. Reset dictation to get it back.", {
+                    keys: flowShortcutLabel(keyPlatform),
+                  })
+                : t(
+                    "Flow uses a ⌘ double-tap too. Reset dictation to get it back."
+                  )
+            }
           />
         ) : null}
         {clash ? (
@@ -327,9 +414,15 @@ export function DictationSettings() {
       <SettingsSection label={t("Clean-up")}>
         <SettingsRow
           title={t("Clean up as I talk")}
-          description={t(
-            "AI removes filler words and fixes punctuation while you speak, so pasting stays instant. Off: only quick fixes on this Mac."
-          )}
+          description={
+            keyPlatform === "windows"
+              ? t(
+                  "AI removes filler words and fixes punctuation while you speak, so pasting stays instant. Off: only quick fixes on this PC."
+                )
+              : t(
+                  "AI removes filler words and fixes punctuation while you speak, so pasting stays instant. Off: only quick fixes on this Mac."
+                )
+          }
           control={
             <Switch
               checked={cleanLive}

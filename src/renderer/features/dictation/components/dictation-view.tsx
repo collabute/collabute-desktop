@@ -5,15 +5,20 @@ import { EmptyState } from "@renderer/components/ui/empty-state";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
-import { isMacPlatform } from "@renderer/lib/platform";
+import { isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
 import { cn } from "@renderer/lib/utils";
 import type { DictationReplacement } from "@shared/dictation-dictionary";
 import type { DictationHistoryEntry } from "@shared/dictation-history";
 import {
   DEFAULT_DICTATION_SHORTCUT,
+  dictationShortcutLabel,
   dictationShortcutParts,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
+import {
+  flowBlockedByDictation,
+  flowShortcutLabel,
+} from "@shared/flow-shortcut";
 import {
   SPEAKING_WORDS_PER_MINUTE,
   summarizeDictationStats,
@@ -47,16 +52,30 @@ function HowToDictate({
   onOpenSettings: () => void;
 }) {
   const current = shortcut ?? DEFAULT_DICTATION_SHORTCUT;
-  const keys = dictationShortcutParts(current);
+  const keyPlatform = voiceKeyPlatform();
+  const keys = dictationShortcutParts(current, keyPlatform);
   // Modifier shortcuts are a double-tap, so show the key twice.
   const shownKeys = current.kind === "modifier" ? [...keys, ...keys] : keys;
-  const label = keys.join(" ");
+  const label = dictationShortcutLabel(current, keyPlatform);
   const primary =
     current.kind === "modifier"
       ? t("Double-tap {key} and talk. Tap it once to paste.", { key: label })
       : t("Press {key} and talk. Press it again to paste.", { key: label });
-  const agentOff =
-    current.kind === "modifier" && current.modifier === "command";
+  const agentOff = flowBlockedByDictation(current, keyPlatform);
+  const flowKeys = flowShortcutLabel(keyPlatform);
+  const agentLine =
+    keyPlatform === "windows"
+      ? agentOff
+        ? t(
+            "Talking to Flow is off while dictation uses {keys}. Change the dictation shortcut in Settings.",
+            { keys: flowKeys }
+          )
+        : t("Press {keys} to talk to Flow.", { keys: flowKeys })
+      : agentOff
+        ? t(
+            "Talking to Flow is off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ in Settings."
+          )
+        : t("Double-tap ⌘ to talk to Flow.");
 
   return (
     <div className="rounded-2xl border border-border bg-card p-5">
@@ -71,11 +90,7 @@ function HowToDictate({
           <div className="min-w-0">
             <p className="text-small font-medium text-foreground">{primary}</p>
             <p className="mt-0.5 text-meta text-muted-foreground">
-              {agentOff
-                ? t(
-                    "Talking to Flow is off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ in Settings."
-                  )
-                : t("Double-tap ⌘ to talk to Flow.")}
+              {agentLine}
             </p>
           </div>
         </div>
@@ -164,7 +179,7 @@ export function DictationView({
 }: {
   onOpenSettings: (tab: SettingsTabId) => void;
 }) {
-  const isMac = isMacPlatform();
+  const voiceOn = isVoicePlatform();
   const [shortcut, setShortcut] = useState<DictationShortcut | null>(null);
   const [history, setHistory] = useState<DictationHistoryEntry[] | null>(null);
   const [stats, setStats] = useState<DictationStats | null>(null);
@@ -174,7 +189,7 @@ export function DictationView({
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    if (!isMac) return;
+    if (!voiceOn) return;
     let active = true;
     const api = window.collabute.dictation;
     const fail = () => {
@@ -206,7 +221,7 @@ export function DictationView({
       offHistory();
       offStats();
     };
-  }, [isMac]);
+  }, [voiceOn]);
 
   const saveDictionary = useCallback(
     async (next: DictationReplacement[]): Promise<boolean> => {
@@ -235,7 +250,7 @@ export function DictationView({
     </header>
   );
 
-  if (!isMac) {
+  if (!voiceOn) {
     return (
       <PageScrollLayout contentClassName="max-w-3xl space-y-8 pt-10 sm:pt-12">
         {header}

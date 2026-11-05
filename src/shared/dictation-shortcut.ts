@@ -1,5 +1,16 @@
 export type DictationModifier = "command" | "control" | "option" | "shift";
 
+/**
+ * Which keyboard the key names are for. macOS shows ⌘ ⌥ ⌃ ⇧; Windows shows
+ * Ctrl, Alt, Shift and Win, and never a Mac glyph.
+ */
+export type ShortcutKeyPlatform = "mac" | "windows";
+
+/** The key names for a Node platform string: Windows on win32, the Mac otherwise. */
+export function shortcutKeyPlatform(platform: string): ShortcutKeyPlatform {
+  return platform === "win32" ? "windows" : "mac";
+}
+
 export type DictationShortcut =
   | { kind: "modifier"; modifier: DictationModifier }
   | { kind: "combo"; accelerator: string };
@@ -90,9 +101,13 @@ export function normalizeDictationShortcut(value: unknown): DictationShortcut {
 }
 
 export function shortcutFromCapture(
-  input: ShortcutCapture
+  input: ShortcutCapture,
+  platform: ShortcutKeyPlatform = "mac"
 ): { shortcut: DictationShortcut } | { error: string } {
   if (isModifierKey(input.key)) {
+    if (platform === "windows" && input.key === "Meta") {
+      return { error: WINDOWS_KEY_ERROR };
+    }
     return {
       shortcut: {
         kind: "modifier",
@@ -115,7 +130,9 @@ export function shortcutFromCapture(
   if (modifiers.length === 0 && !isFunctionKey(key)) {
     return {
       error:
-        "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating.",
+        platform === "windows"
+          ? "Hold Ctrl, Alt or Shift with that key. A bare letter would type instead of dictating."
+          : "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating.",
     };
   }
 
@@ -129,18 +146,53 @@ export function shortcutFromCapture(
   return { shortcut: { kind: "combo", accelerator } };
 }
 
-export function dictationShortcutParts(shortcut: DictationShortcut): string[] {
+/** The Windows key opens Start, so it can't be a double-tap shortcut there. */
+export const WINDOWS_KEY_ERROR =
+  "The Windows key opens Start. Use Ctrl, Alt or Shift instead.";
+
+/** Whether a shortcut can be used on this platform; an error to show if not. */
+export function dictationShortcutError(
+  shortcut: DictationShortcut,
+  platform: ShortcutKeyPlatform
+): string | null {
+  if (
+    platform === "windows" &&
+    shortcut.kind === "modifier" &&
+    shortcut.modifier === "command"
+  ) {
+    return WINDOWS_KEY_ERROR;
+  }
+  return null;
+}
+
+export function dictationShortcutParts(
+  shortcut: DictationShortcut,
+  platform: ShortcutKeyPlatform = "mac"
+): string[] {
   if (shortcut.kind === "modifier") {
-    return [modifierGlyph(shortcut.modifier)];
+    return [modifierName(shortcut.modifier, platform)];
   }
 
   return shortcut.accelerator.split("+").map((part) => {
-    if (part === "Command") return "⌘";
-    if (part === "Control") return "⌃";
-    if (part === "Alt") return "⌥";
-    if (part === "Shift") return "⇧";
+    if (part === "Command") return modifierName("command", platform);
+    if (part === "Control") return modifierName("control", platform);
+    if (part === "Alt") return modifierName("option", platform);
+    if (part === "Shift") return modifierName("shift", platform);
     return part;
   });
+}
+
+/**
+ * The shortcut as one label for a sentence: "⌃" or "⌘ K" on the Mac,
+ * "Ctrl" or "Ctrl+K" on Windows.
+ */
+export function dictationShortcutLabel(
+  shortcut: DictationShortcut,
+  platform: ShortcutKeyPlatform = "mac"
+): string {
+  return dictationShortcutParts(shortcut, platform).join(
+    platform === "windows" ? "+" : " "
+  );
 }
 
 export function dictationFinishHint(shortcut: DictationShortcut): string {
@@ -205,7 +257,16 @@ function isDictationModifier(value: unknown): value is DictationModifier {
   );
 }
 
-function modifierGlyph(modifier: DictationModifier): string {
+function modifierName(
+  modifier: DictationModifier,
+  platform: ShortcutKeyPlatform
+): string {
+  if (platform === "windows") {
+    if (modifier === "control") return "Ctrl";
+    if (modifier === "option") return "Alt";
+    if (modifier === "shift") return "Shift";
+    return "Win";
+  }
   if (modifier === "control") return "⌃";
   if (modifier === "option") return "⌥";
   if (modifier === "shift") return "⇧";

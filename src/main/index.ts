@@ -255,6 +255,8 @@ class CollabuteApp {
   private meetingPromptWindow: BrowserWindow | null = null;
   private meetingEndPromptWindow: BrowserWindow | null = null;
   private trayManager: TrayManager | null = null;
+  /** Background jobs on the notch, for the Windows tray menu. */
+  private notchJobCount = 0;
   private permissionsService: PermissionsService;
   private storageService: StorageService;
   private recordingService: RecordingService;
@@ -484,7 +486,12 @@ class CollabuteApp {
         this.pushJobNotification(title, body, conversationId),
       openConversation: (conversationId) => this.openHomeChat(conversationId),
       watch: (jobId, title) => this.cloudBrowser.watch(jobId, title),
-      setNotchJobs: (message) => notchService.setJobs(message),
+      setNotchJobs: (message) => {
+        notchService.setJobs(message);
+        // Windows: the tray menu is the way into the HUD's job tray.
+        this.notchJobCount = message.items.length;
+        this.trayManager?.setJobCount(this.notchJobCount);
+      },
       onJobsChanged: (jobs) => {
         for (const window of BrowserWindow.getAllWindows()) {
           if (!window.isDestroyed()) {
@@ -3575,7 +3582,15 @@ class CollabuteApp {
       onOpenApp: () => {
         this.showMainWindow();
       },
+      // Windows: the HUD has no hover at rest, so its job tray opens from
+      // here. Without the HUD (switched off or failed), the app opens.
+      onShowJobs: () => {
+        if (!notchService.toggleJobs() && !notchService.isAvailable()) {
+          this.showMainWindow();
+        }
+      },
     });
+    this.trayManager.setJobCount(this.notchJobCount);
     this.syncTrayTitle();
     this.rebuildTrayMenu();
     this.createMainWindow();

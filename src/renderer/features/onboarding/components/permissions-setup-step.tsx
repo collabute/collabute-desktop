@@ -15,7 +15,11 @@ import type {
   PermissionStatus,
   PermissionType,
 } from "@shared/types";
-import { isMacPlatform, isWindowsPlatform } from "@renderer/lib/platform";
+import {
+  isMacPlatform,
+  isWindowsMicBlocked,
+  isWindowsPlatform,
+} from "@renderer/lib/platform";
 import { t } from "@renderer/lib/i18n";
 import { renderSlots } from "../lib/render-slots";
 import { SWAP } from "../lib/motion";
@@ -110,6 +114,43 @@ export function PermissionRow({
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/** Says plainly that Windows blocks the mic, and where to turn it on. */
+export function WindowsMicBlockedNotice({
+  onOpenSettings,
+  disabled,
+}: {
+  onOpenSettings: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start justify-between gap-4 rounded-[12px] border border-border bg-muted/40 px-4 py-3"
+    >
+      <div>
+        <p className="text-[13px] font-medium text-foreground">
+          {t("Windows is blocking the microphone")}
+        </p>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+          {t(
+            "Open Windows Settings, go to Privacy & security › Microphone, and turn on Microphone access and Let desktop apps access your microphone. Then come back here."
+          )}
+        </p>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="shrink-0 rounded-full"
+        disabled={disabled}
+        onClick={onOpenSettings}
+      >
+        {t("Open microphone settings")}
+      </Button>
     </div>
   );
 }
@@ -359,6 +400,15 @@ export function PermissionsSetupStep({
             requestingPermission === "microphone" ? t("Checking…") : t("Enable")
           }
         />
+
+        {isWindows && isWindowsMicBlocked(permissions?.microphone) && (
+          <div className="px-4 pb-4">
+            <WindowsMicBlockedNotice
+              onOpenSettings={() => void handleRequestMicrophone()}
+              disabled={requestingPermission !== null}
+            />
+          </div>
+        )}
 
         <PermissionRow
           icon={

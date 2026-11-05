@@ -36,6 +36,7 @@ const BARGE_IN_LOUD_MS = 2_000;
 const AGENT_MAX_MS = 60_000;
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
+import { isWindowsPlatform } from "@renderer/lib/platform";
 
 const SPRING = {
   type: "spring" as const,
@@ -68,7 +69,12 @@ export function DictationOverlay() {
   const [notice, setNotice] = useState<string | null>(null);
   const [routing, setRouting] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [finishHint, setFinishHint] = useState(t("Tap ⌘ once to finish"));
+  // Main sends the real hint with each start; this only covers the first frame.
+  const [finishHint, setFinishHint] = useState(() =>
+    isWindowsPlatform()
+      ? t("Tap {key} once to finish", { key: "Ctrl" })
+      : t("Tap ⌘ once to finish")
+  );
   const reduceMotion = prefersReducedMotion();
   const leaveTimerRef = useRef(0);
   const leavingRef = useRef(false);

@@ -1,23 +1,29 @@
 import { useEffect, useState } from "react";
 import { Button } from "@renderer/components/ui/button";
-import { isMacPlatform } from "@renderer/lib/platform";
+import { isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
 import { t } from "@renderer/lib/i18n";
 import type { SettingsTabId } from "@shared/types";
 import type { DictationShortcut } from "@shared/dictation-shortcut";
+import {
+  flowBlockedByDictation,
+  flowShortcutKeys,
+  flowShortcutLabel,
+} from "@shared/flow-shortcut";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { VoiceRepliesSetting } from "./voice-replies-setting";
 import { VoiceLanguageSetting } from "./voice-language-setting";
 
 /**
  * Settings → Voice: how you talk to Flow and how it answers. Dictation has
- * its own tab; the ⌘ double-tap only works while dictation isn't on ⌘.
+ * its own tab; Flow's shortcut (a ⌘ double-tap, Ctrl+Space on Windows) only
+ * works while dictation doesn't use it.
  */
 export function VoiceSettings({
   onOpenTab,
 }: {
   onOpenTab?: (tab: SettingsTabId) => void;
 }) {
-  const isMac = isMacPlatform();
+  const voiceOn = isVoicePlatform();
 
   return (
     <div className="space-y-10">
@@ -25,7 +31,7 @@ export function VoiceSettings({
         label={t("Flow")}
         description={t("Say what you need. Flow does it and tells you.")}
       >
-        {isMac ? <FlowShortcutRow onOpenTab={onOpenTab} /> : null}
+        {voiceOn ? <FlowShortcutRow onOpenTab={onOpenTab} /> : null}
         <VoiceRepliesSetting />
         <VoiceLanguageSetting />
       </SettingsSection>
@@ -55,21 +61,33 @@ function FlowShortcutRow({
     };
   }, []);
 
+  const keyPlatform = voiceKeyPlatform();
   const blocked =
-    shortcut?.kind === "modifier" && shortcut.modifier === "command";
+    shortcut !== null && flowBlockedByDictation(shortcut, keyPlatform);
+  const flowKeys = flowShortcutLabel(keyPlatform);
+  const description =
+    keyPlatform === "windows"
+      ? blocked
+        ? t(
+            "Off while dictation uses {keys}. Change the dictation shortcut to use {keys} for Flow.",
+            { keys: flowKeys }
+          )
+        : t(
+            "Press {keys} and say what you need. Flow does it and answers out loud.",
+            { keys: flowKeys }
+          )
+      : blocked
+        ? t(
+            "Off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ to use a ⌘ double-tap for the agent."
+          )
+        : t(
+            "Double-tap ⌘ and say what you need. Flow does it and answers out loud."
+          );
 
   return (
     <SettingsRow
       title={t("Talk to Flow")}
-      description={
-        blocked
-          ? t(
-              "Off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ to use a ⌘ double-tap for the agent."
-            )
-          : t(
-              "Double-tap ⌘ and say what you need. Flow does it and answers out loud."
-            )
-      }
+      description={description}
       control={
         blocked && onOpenTab ? (
           <Button
@@ -83,7 +101,7 @@ function FlowShortcutRow({
           </Button>
         ) : (
           <div dir="ltr" className="flex gap-1.5" aria-hidden="true">
-            {["⌘", "⌘"].map((key, index) => (
+            {flowShortcutKeys(keyPlatform).map((key, index) => (
               <kbd
                 key={`agent-${index}`}
                 className="grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-small text-foreground"

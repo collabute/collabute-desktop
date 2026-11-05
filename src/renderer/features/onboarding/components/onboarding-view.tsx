@@ -13,9 +13,9 @@ import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import type { OnboardingCompletionResult } from "@shared/lib/onboarding";
 import { t } from "@renderer/lib/i18n";
-import { isMacPlatform } from "@renderer/lib/platform";
+import { isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
 import {
-  dictationShortcutParts,
+  dictationShortcutLabel,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
 
@@ -43,9 +43,10 @@ export function OnboardingView({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Voice comes first on the Mac, so the profile can be said instead of typed.
+  // Voice comes first on macOS and Windows, so the profile can be said
+  // instead of typed.
   const [stage, setStage] = useState<"voice" | "profile">(() =>
-    isMacPlatform() ? "voice" : "profile"
+    isVoicePlatform() ? "voice" : "profile"
   );
   const [shortcut, setShortcut] = useState<DictationShortcut | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -143,7 +144,9 @@ export function OnboardingView({
   };
 
   const firstName = formData.name.trim().split(/\s+/)[0];
-  const keys = shortcut ? dictationShortcutParts(shortcut).join(" ") : "";
+  const keys = shortcut
+    ? dictationShortcutLabel(shortcut, voiceKeyPlatform())
+    : "";
   const voiceLede = shortcut
     ? shortcut.kind === "modifier"
       ? t("Click a field, double-tap {keys} and say it. Typing works too.", {
