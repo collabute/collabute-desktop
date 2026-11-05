@@ -43,7 +43,7 @@ describe("voice on each platform", () => {
     expect(keyTapFor("win32")).toBe(startWinKeyTap);
   });
 
-  it("starts Flow with a ⌘ double-tap on macOS and Ctrl+Space on Windows", () => {
+  it("starts Flow with a ⌘ double-tap on macOS and Ctrl+Alt+Space on Windows", () => {
     expect(flowShortcutFor("darwin")).toEqual({
       kind: "double-tap",
       modifier: "command",
@@ -60,8 +60,14 @@ describe("voice on each platform", () => {
     ).toBe(true);
     expect(flowBlockedOn("darwin", DEFAULT_DICTATION_SHORTCUT)).toBe(false);
     expect(
-      flowBlockedOn("win32", { kind: "combo", accelerator: "Control+Space" })
+      flowBlockedOn("win32", {
+        kind: "combo",
+        accelerator: "Control+Alt+Space",
+      })
     ).toBe(true);
+    expect(
+      flowBlockedOn("win32", { kind: "combo", accelerator: "Control+Space" })
+    ).toBe(false);
     expect(flowBlockedOn("win32", DEFAULT_DICTATION_SHORTCUT)).toBe(false);
   });
 
@@ -98,7 +104,7 @@ describe("finish hints", () => {
         t
       )
     ).toBe("Press Ctrl+Shift+D to finish");
-    expect(flowFinishHintOn("win32", t)).toBe("Press Ctrl+Space to finish");
+    expect(flowFinishHintOn("win32", t)).toBe("Press Ctrl+Alt+Space to finish");
     expect(flowFinishHintOn("win32", t)).not.toMatch(MAC_GLYPHS);
   });
 });

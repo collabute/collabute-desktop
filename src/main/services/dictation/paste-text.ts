@@ -1,5 +1,9 @@
 import { clipboard, Notification, systemPreferences } from "electron";
-import { type DictationPasteResult, runDictationPaste } from "./paste-flow";
+import {
+  type DictationClipboard,
+  type DictationPasteResult,
+  runDictationPaste,
+} from "./paste-flow";
 import { pasteNotice } from "./paste-notice";
 import { postCommandV } from "./post-command-v";
 import { postControlV } from "./post-control-v";
@@ -16,7 +20,7 @@ export type { DictationPasteResult } from "./paste-flow";
 export function pasteDictationText(raw: string): Promise<DictationPasteResult> {
   return runDictationPaste(raw, {
     platform: process.platform,
-    clipboard,
+    clipboard: process.platform === "win32" ? windowsClipboard : clipboard,
     isAccessibilityTrusted: () =>
       systemPreferences.isTrustedAccessibilityClient(false),
     sendPasteKeystroke,
@@ -24,6 +28,29 @@ export function pasteDictationText(raw: string): Promise<DictationPasteResult> {
     notifyFailed: () => notify("failed"),
   });
 }
+
+/**
+ * Windows: the clipboard plus save/restore, so a copied image (or rich text)
+ * comes back after a dictation, not just plain text. Copied files can't be
+ * written back through Electron and are lost. macOS keeps the text-only
+ * restore it always had.
+ */
+const windowsClipboard: DictationClipboard = {
+  readText: () => clipboard.readText(),
+  writeText: (text) => clipboard.writeText(text),
+  save: () => {
+    const formats = clipboard.availableFormats();
+    const data: Electron.Data = { text: clipboard.readText() };
+    if (formats.includes("text/html")) data.html = clipboard.readHTML();
+    if (formats.includes("text/rtf")) data.rtf = clipboard.readRTF();
+    if (formats.some((format) => format.startsWith("image/"))) {
+      const image = clipboard.readImage();
+      if (!image.isEmpty()) data.image = image;
+    }
+    return data;
+  },
+  restore: (saved) => clipboard.write(saved as Electron.Data),
+};
 
 /** ⌘V through CoreGraphics on macOS, Ctrl+V through SendInput on Windows. */
 async function sendPasteKeystroke(): Promise<boolean> {

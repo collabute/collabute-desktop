@@ -8,6 +8,7 @@ import type {
   LocalAgentsState,
 } from "../local-agents";
 import type { SystemDictationKey } from "../system-dictation-key";
+import type { VoiceShortcutHealth } from "../voice-shortcut-health";
 import type { DictationStats } from "../dictation-stats";
 import type { DictationReplacement } from "../dictation-dictionary";
 import type { DictationCommitMetrics } from "../dictation-commit-metrics";
@@ -326,6 +327,11 @@ export interface CollabuteAPI {
       entries: DictationReplacement[]
     ) => Promise<{ success: boolean; entries: DictationReplacement[] }>;
     getSystemDictationKey: () => Promise<SystemDictationKey>;
+    /** Whether dictation's and Flow's shortcuts are listening (Windows). */
+    getShortcutHealth: () => Promise<VoiceShortcutHealth>;
+    onShortcutHealth: (
+      callback: (health: VoiceShortcutHealth) => void
+    ) => UnsubscribeFn;
     openKeyboardSettings: () => Promise<{ success: boolean }>;
     onPaywall: (callback: (reason: string) => void) => UnsubscribeFn;
     onCommand: (

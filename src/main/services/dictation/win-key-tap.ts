@@ -27,6 +27,8 @@ export interface WinKeyTapTesting {
   onInjectedKey?: (key: { vkCode: number; down: boolean }) => void;
   /** Called when the hook thread has unhooked and exited. */
   onExit?: (code: number) => void;
+  /** Called once the hooks are in: whether the mouse hook installed too. */
+  onMouseHook?: (installed: boolean) => void;
   /** Load this Koffi module instead of the real one (unit tests). */
   koffiPath?: string;
   /**
@@ -56,6 +58,8 @@ export interface WinHookTimings {
 
 interface TapWorkerMessage {
   type: "ready" | "other" | "error" | "command" | "injected" | "timings";
+  /** With "ready": whether the mouse hook installed. */
+  mouse?: boolean;
   down?: boolean;
   missedUp?: boolean;
   vkCode?: number;
@@ -68,6 +72,15 @@ interface TapWorkerMessage {
  * call shape as startMacCommandTap. A worker installs a WH_KEYBOARD_LL hook
  * and pumps messages on its own thread, because the hook only fires on a
  * thread that pumps. The hook is listen-only and always calls CallNextHookEx.
+ *
+ * The same thread also installs a WH_MOUSE_LL hook, so a mouse button or
+ * wheel used while the modifier is held makes that press a chord: two quick
+ * Ctrl+clicks are not a double-tap. A mouse hook rather than reading button
+ * state at the key-up, because a click is over by the time Ctrl goes up; and
+ * on the same thread as the keyboard hook, because Windows calls both hooks
+ * one input at a time, in the order the input happened, so the click is
+ * always seen between that Ctrl's down and up. Moves (most calls) return at
+ * once. If only the mouse hook fails, the keyboard hook still runs.
  */
 export function startWinKeyTap(
   handlers: CommandTapHandlers,
@@ -120,6 +133,12 @@ export function startWinKeyTap(
     }
     if (stopped) return;
     if (message.type === "ready") {
+      if (message.mouse !== true) {
+        console.warn(
+          "[Dictation] The mouse hook didn't install; a Ctrl+click can count as a tap"
+        );
+      }
+      testing?.onMouseHook?.(message.mouse === true);
       handlers.onReady?.();
       return;
     }
@@ -179,6 +198,8 @@ listen();
 function listen() {
 
 const WH_KEYBOARD_LL = 13;
+const WH_MOUSE_LL = 14;
+const WM_MOUSEMOVE = 0x0200;
 const QS_ALLINPUT = 0x04ff;
 const MWMO_INPUTAVAILABLE = 0x0004;
 const PM_REMOVE = 0x0001;
@@ -332,7 +353,34 @@ if (hook == null || hook === 0 || hook === 0n) {
   return;
 }
 
-post({ type: "ready" });
+// Every mouse event in the session comes through here, so moves go straight
+// on: no decode, no state, no message. Both hook procs share one signature.
+let mouseHook = null;
+const mouseCallback = koffi.register((nCode, wParam, lParam) => {
+  if (nCode >= 0) {
+    const message = Number(wParam);
+    if (message !== WM_MOUSEMOVE) {
+      try {
+        const signal = state.mouse(message);
+        if (signal) post(signal);
+      } catch {
+        // Keep the hook alive.
+      }
+    }
+  }
+  return CallNextHookEx(mouseHook, nCode, wParam, lParam);
+}, koffi.pointer(LowLevelKeyboardProc));
+try {
+  mouseHook = SetWindowsHookExW(WH_MOUSE_LL, mouseCallback, GetModuleHandleW(null), 0);
+} catch {
+  mouseHook = null;
+}
+if (mouseHook == null || mouseHook === 0 || mouseHook === 0n) {
+  mouseHook = null;
+  koffi.unregister(mouseCallback);
+}
+
+post({ type: "ready", mouse: mouseHook !== null });
 
 const msg = {};
 while (Atomics.load(control, 0) === 0) {
@@ -354,6 +402,14 @@ try {
   // The process is already shutting the listener down.
 }
 koffi.unregister(callback);
+if (mouseHook !== null) {
+  try {
+    UnhookWindowsHookEx(mouseHook);
+  } catch {
+    // As above.
+  }
+  koffi.unregister(mouseCallback);
+}
 
 if (measure) {
   const count = timings.count;

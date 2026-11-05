@@ -634,6 +634,8 @@ interface SmokeNative {
   pumpMessages: () => void;
   inputDesktopName: () => string | null;
   sessionId: () => number | null;
+  /** Moves the pointer to the middle of a window. */
+  pointAtWindow: (hwnd: bigint) => boolean;
 }
 
 function loadSmokeNative(): SmokeNative {
@@ -696,6 +698,16 @@ function loadSmokeNative(): SmokeNative {
   const GetModuleHandleW = kernel32.func(
     "void * __stdcall GetModuleHandleW(const char16_t *lpModuleName)"
   );
+  koffi.struct("SMOKE_RECT", {
+    left: "int32",
+    top: "int32",
+    right: "int32",
+    bottom: "int32",
+  });
+  const GetWindowRect = user32.func(
+    "int __stdcall GetWindowRect(void *hWnd, _Out_ SMOKE_RECT *lpRect)"
+  );
+  const SetCursorPos = user32.func("int __stdcall SetCursorPos(int X, int Y)");
   const ProcessIdToSessionId = kernel32.func(
     "int __stdcall ProcessIdToSessionId(uint32 dwProcessId, _Out_ uint32 *pSessionId)"
   );
@@ -778,6 +790,13 @@ function loadSmokeNative(): SmokeNative {
       const out = [0];
       return ProcessIdToSessionId(process.pid, out) ? Number(out[0]) : null;
     },
+    pointAtWindow: (hwnd) => {
+      const rect: { left?: number; top?: number; right?: number; bottom?: number } = {};
+      if (!GetWindowRect(hwnd, rect)) return false;
+      const x = Math.round(((rect.left ?? 0) + (rect.right ?? 0)) / 2);
+      const y = Math.round(((rect.top ?? 0) + (rect.bottom ?? 0)) / 2);
+      return !!SetCursorPos(x, y);
+    },
   };
 }
 
@@ -804,6 +823,28 @@ function tap(vk: number, extended = false): WinKeyStroke[] {
   return [key(vk, false, extended), key(vk, true, extended)];
 }
 
+const INPUT_MOUSE = 0;
+const MOUSEEVENTF_LEFTDOWN = 0x0002;
+const MOUSEEVENTF_LEFTUP = 0x0004;
+
+/**
+ * One left button press or release where the pointer is, through SendInput.
+ * MOUSEINPUT shares INPUT's union with KEYBDINPUT; its dwFlags sits 12 bytes
+ * in (after dx, dy and mouseData) on both 32- and 64-bit Windows.
+ */
+function sendLeftButton(down: boolean): number {
+  const native = loadWinUser32();
+  const layout = inputLayoutForArch(process.arch);
+  if (!native || !layout) throw new Error("user32 or INPUT layout missing");
+  const buffer = Buffer.alloc(layout.size);
+  buffer.writeUInt32LE(INPUT_MOUSE, layout.type);
+  buffer.writeUInt32LE(
+    down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP,
+    layout.ki + 12
+  );
+  return native.sendInput(buffer, 1, layout.size);
+}
+
 interface TapRecorder {
   events: string[];
   injected: { vkCode: number; down: boolean; at: number }[];
@@ -811,6 +852,8 @@ interface TapRecorder {
   failed: string | null;
   exitCode: number | null;
   timings: WinHookTimings | null;
+  /** Whether the mouse hook installed beside the keyboard hook. */
+  mouseHook: boolean | null;
   stop: () => void;
 }
 
@@ -818,7 +861,7 @@ function startRecordingTap(
   modifier: DictationModifier,
   testing: Omit<
     WinKeyTapTesting,
-    "onInjectedKey" | "onExit" | "onHookTimings"
+    "onInjectedKey" | "onExit" | "onHookTimings" | "onMouseHook"
   > & {
     reportInjected?: boolean;
     measure?: boolean;
@@ -831,6 +874,7 @@ function startRecordingTap(
     failed: null,
     exitCode: null,
     timings: null,
+    mouseHook: null,
     stop: () => {},
   };
   recorder.stop = startWinKeyTap(
@@ -852,6 +896,9 @@ function startRecordingTap(
         : undefined,
       onExit: (code) => {
         recorder.exitCode = code;
+      },
+      onMouseHook: (installed) => {
+        recorder.mouseHook = installed;
       },
       onHookTimings: testing.measure
         ? (timings) => {
@@ -955,6 +1002,33 @@ async function startSwallowHook(vks: readonly number[]): Promise<SwallowHook> {
     throw new Error("the swallowing hook didn't install");
   }
   return { stop };
+}
+
+/**
+ * Feeds a recorder's events to the app's double-tap detector as they arrive,
+ * the way system-dictation.ts does, and collects what it decides.
+ */
+function detectorFor(recorder: TapRecorder) {
+  const detector = createDictationTapDetector();
+  const actions: string[] = [];
+  let fed = 0;
+  const feed = () => {
+    for (; fed < recorder.events.length; fed += 1) {
+      const event = recorder.events[fed]!;
+      const action = detector.push(
+        event === "other"
+          ? { at: Date.now(), commandDown: true, otherKey: true }
+          : {
+              at: Date.now(),
+              commandDown: event === "command:true",
+              otherKey: false,
+            },
+        false
+      );
+      if (action) actions.push(action);
+    }
+  };
+  return { actions, feed };
 }
 
 async function waitReady(recorder: TapRecorder, label: string) {
@@ -1554,6 +1628,60 @@ async function runLive() {
     return `waited ${resolvedAt - startedAt} ms for Shift, then pasted`;
   });
 
+  await step("two quick Ctrl+clicks are no double-tap; two Ctrl taps are", async () => {
+    const win = needFocus();
+    win.setWindowText(hwnd, "");
+    win.focus(hwnd);
+    check(win.pointAtWindow(hwnd), "couldn't move the pointer onto the test window");
+    const recorder = startRecordingTap("control", { includeInjected: true });
+    try {
+      await waitReady(recorder, "control");
+      check(recorder.mouseHook === true, "the mouse hook didn't install");
+      const { actions, feed } = detectorFor(recorder);
+      const send = async (run: () => number, label: string, gap = 30) => {
+        check(run() === 1, `SendInput(${label}) failed`);
+        await sleep(gap);
+        feed();
+      };
+      // Each one is short enough to be a tap (under 280 ms) if the click
+      // didn't count, and the two are close enough to be a double-tap.
+      const ctrlClick = async () => {
+        await send(() => sendKeys([key(VK.LCONTROL, false)]), "Ctrl down");
+        await send(() => sendLeftButton(true), "left down", 15);
+        await send(() => sendLeftButton(false), "left up");
+        await send(() => sendKeys([key(VK.LCONTROL, true)]), "Ctrl up");
+      };
+      const startedAt = Date.now();
+      await ctrlClick();
+      await sleep(60);
+      await ctrlClick();
+      const tookMs = Date.now() - startedAt;
+      const clicks = recorder.events.slice();
+      check(
+        clicks.filter((event) => event === "other").length === 2,
+        `the clicks weren't seen while Ctrl was held: events ${clicks.join(",")}`
+      );
+      check(
+        actions.length === 0,
+        `two Ctrl+clicks gave [${actions.join(",")}] (events ${clicks.join(",")})`
+      );
+
+      // Negative twin: the same timing without the clicks is a double-tap.
+      await sleep(600);
+      await send(() => sendKeys([key(VK.LCONTROL, false)]), "Ctrl down", 60);
+      await send(() => sendKeys([key(VK.LCONTROL, true)]), "Ctrl up", 60);
+      await send(() => sendKeys([key(VK.LCONTROL, false)]), "Ctrl down", 60);
+      await send(() => sendKeys([key(VK.LCONTROL, true)]), "Ctrl up", 30);
+      check(
+        actions.join(",") === "start",
+        `a plain Ctrl double-tap gave [${actions.join(",")}] (events ${recorder.events.join(",")})`
+      );
+      return `Ctrl+click twice in ${tookMs} ms: events ${clicks.join(",")}, no tap; plain double-tap → ${actions.join(",")}`;
+    } finally {
+      recorder.stop();
+    }
+  });
+
   await step("front app: our own window", () => {
     const win = needFocus();
     win.focus(hwnd);
@@ -1600,7 +1728,7 @@ async function runLive() {
   // window (medium or high) is "elevated" relative to it, like an admin app is
   // to a normal Collabute. It runs the app's own postControlV.
   let lowNode: string | null = null;
-  const lowChild = async (mode: string) => {
+  const lowChild = async (mode: string, extra: string[] = []) => {
     if (!lowNode) {
       const dir = mkdtempSync(path.join(tmpdir(), "collabute-smoke-low-"));
       lowNode = path.join(dir, "node-low.exe");
@@ -1609,7 +1737,7 @@ async function runLive() {
         stdio: "ignore",
       });
     }
-    return runChild(lowNode, [process.argv[1]!, mode]);
+    return runChild(lowNode, [process.argv[1]!, mode, ...extra]);
   };
 
   await step("elevated front app: Ctrl+V is not sent", async () => {
@@ -1670,6 +1798,63 @@ async function runLive() {
     return `SendInput returned ${sent} of 4, and nothing arrived (window text ${JSON.stringify(text)})`;
   });
 
+  await step("a normal-level hook while a higher-level window is in front (admin app)", async () => {
+    // What step 11 of docs/windows-voice-test-checklist.md asks a tester to
+    // record: a low-integrity copy of node runs the app's hook while our
+    // (medium) window is in front, as a normal Collabute does while an
+    // administrator window is in front. Either outcome passes; the detail
+    // says which one Windows chose.
+    const win = needFocus();
+    win.focus(hwnd);
+    const readyFile = path.join(
+      mkdtempSync(path.join(tmpdir(), "collabute-smoke-hook-")),
+      "ready"
+    );
+    const child = lowChild("--child-hook-watch", [readyFile]);
+    const ready = await waitFor(() => existsSync(readyFile), 10_000);
+    if (!ready) {
+      const result = await child;
+      skip(
+        `the low-integrity hook never got ready (exit ${result.code}): ${result.output.slice(-400)}`
+      );
+    }
+    const own = startRecordingTap("control", { includeInjected: true });
+    try {
+      await waitReady(own, "control");
+      check(win.focus(hwnd), "lost focus before sending");
+      for (const stroke of [...tap(VK.LCONTROL), ...tap(VK.LCONTROL)]) {
+        check(sendKeys([stroke]) === 1, "SendInput failed");
+        await sleep(60);
+      }
+      await sleep(200);
+    } finally {
+      own.stop();
+    }
+    const result = await child;
+    check(
+      result.result,
+      `the low-integrity child gave no result (exit ${result.code}): ${result.output.slice(-400)}`
+    );
+    const { level, events, failed } = result.result as {
+      level: number | null;
+      events: string[];
+      failed: string | null;
+    };
+    check(!failed, `the low-integrity hook failed: ${failed}`);
+    check(
+      level !== null && ownLevel !== null && level < ownLevel,
+      `the child runs at ${integrityName(level)}, not below us (${integrityName(ownLevel)})`
+    );
+    check(
+      own.events.filter((event) => event.startsWith("command:")).length === 4,
+      `our own hook didn't see the four Ctrl events: ${own.events.join(",")}`
+    );
+    const seen = events.filter((event) => event.startsWith("command:")).length;
+    return seen === 0
+      ? `Windows gives a lower-level hook nothing while a higher-level window is in front: 0 of 4 Ctrl events (so double-tap Ctrl does nothing over an admin window)`
+      : `the lower-level hook saw ${seen} of 4 Ctrl events (${events.join(",")}) with a higher-level window in front`;
+  });
+
   if (pump) clearInterval(pump);
   if (hwnd && native) (native as SmokeNative).destroyWindow(hwnd);
 
@@ -1719,6 +1904,23 @@ async function runChildMode(mode: string) {
   if (!user32) {
     console.log(JSON.stringify({ error: "user32 did not load" }));
     process.exit(1);
+  }
+  if (mode === "--child-hook-watch") {
+    // Runs the app's hook, says when it's in, and reports what it saw.
+    const readyFile = process.argv[process.argv.indexOf(mode) + 1];
+    const recorder = startRecordingTap("control", { includeInjected: true });
+    await waitFor(() => recorder.ready || recorder.failed !== null, 8000);
+    if (recorder.ready && readyFile) writeFileSync(readyFile, "ready");
+    await sleep(recorder.ready ? 2500 : 0);
+    recorder.stop();
+    console.log(
+      JSON.stringify({
+        level: user32.ownIntegrity(),
+        events: recorder.events,
+        failed: recorder.failed ?? (recorder.ready ? null : "not ready"),
+      })
+    );
+    process.exit(0);
   }
   if (mode === "--child-paste-check") {
     const own = user32.ownIntegrity();

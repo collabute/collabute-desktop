@@ -6,6 +6,7 @@ import {
   dictationShortcutLabel,
   dictationShortcutParts,
   shortcutKeyPlatform,
+  RESERVED_SHORTCUT_ERROR,
   WINDOWS_KEY_ERROR,
   migrateDictationShortcutForAgent,
   normalizeDictationShortcut,
@@ -180,6 +181,67 @@ describe("dictation shortcut on Windows", () => {
     });
   });
 
+  it("refuses Windows' own shortcuts there, and leaves the Mac's list alone", () => {
+    const capture = (key: string, mods: Partial<ShortcutCaptureMods> = {}) => ({
+      key,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      ...mods,
+    });
+    const reserved = [
+      capture("s", { ctrlKey: true }),
+      capture("w", { ctrlKey: true }),
+      capture("c", { ctrlKey: true }),
+      capture("v", { ctrlKey: true }),
+      capture("F4", { altKey: true }),
+      capture("t", { ctrlKey: true, shiftKey: true }),
+      capture(" ", { altKey: true }),
+      // Still refused from the shared list: Win+V is clipboard history.
+      capture("v", { metaKey: true }),
+    ];
+    for (const input of reserved) {
+      expect(shortcutFromCapture(input, "windows")).toEqual({
+        error: RESERVED_SHORTCUT_ERROR,
+      });
+    }
+    expect(
+      dictationShortcutError(
+        { kind: "combo", accelerator: "Control+S" },
+        "windows"
+      )
+    ).toBe(RESERVED_SHORTCUT_ERROR);
+    expect(
+      dictationShortcutError(
+        { kind: "combo", accelerator: "Alt+F4" },
+        "windows"
+      )
+    ).toBe(RESERVED_SHORTCUT_ERROR);
+    // Free combos still work on Windows.
+    expect(
+      shortcutFromCapture(
+        capture("d", { ctrlKey: true, shiftKey: true }),
+        "windows"
+      )
+    ).toEqual({
+      shortcut: { kind: "combo", accelerator: "Control+Shift+D" },
+    });
+    // The Mac is unchanged: Control+S and Option+F4 were never its system keys.
+    expect(shortcutFromCapture(capture("s", { ctrlKey: true }))).toEqual({
+      shortcut: { kind: "combo", accelerator: "Control+S" },
+    });
+    expect(shortcutFromCapture(capture("F4", { altKey: true }))).toEqual({
+      shortcut: { kind: "combo", accelerator: "Alt+F4" },
+    });
+    expect(shortcutFromCapture(capture("c", { ctrlKey: true }))).toEqual({
+      error: RESERVED_SHORTCUT_ERROR,
+    });
+    expect(
+      dictationShortcutError({ kind: "combo", accelerator: "Control+S" }, "mac")
+    ).toBeNull();
+  });
+
   it("asks for Windows modifiers with a bare key", () => {
     const result = shortcutFromCapture(
       {
@@ -201,3 +263,8 @@ describe("dictation shortcut on Windows", () => {
     expect(shortcutKeyPlatform("darwin")).toBe("mac");
   });
 });
+
+type ShortcutCaptureMods = Pick<
+  Parameters<typeof shortcutFromCapture>[0],
+  "metaKey" | "ctrlKey" | "altKey" | "shiftKey"
+>;

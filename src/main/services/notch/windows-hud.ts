@@ -84,8 +84,11 @@ export interface WindowsHudDeps {
 }
 
 export interface WindowsHudOptions {
-  /** The key that ends a Flow turn, shown under the transcript (stage 3). */
-  endKey?: string;
+  /**
+   * The key that ends a Flow turn, shown under the transcript. A function is
+   * read on each render, so the hint goes away while that key isn't set up.
+   */
+  endKey?: string | (() => string | null | undefined);
   /** How long a new page has to say it's ready before that window is dropped. */
   readyTimeoutMs?: number;
   /** The first wait before a new window after one never said it was ready. */
@@ -260,6 +263,10 @@ export class WindowsHud {
   private render(): void {
     if (this.stopped) return;
     const wasHidden = this.view.shape === "hidden";
+    const endKey =
+      typeof this.options.endKey === "function"
+        ? this.options.endKey()
+        : this.options.endKey;
     const view = buildHudView({
       state: this.state,
       jobs: this.jobs,
@@ -267,7 +274,7 @@ export class WindowsHud {
       steps: this.steps,
       t: this.deps.translate,
       dir: this.deps.direction(),
-      ...(this.options.endKey ? { endKey: this.options.endKey } : {}),
+      ...(endKey ? { endKey } : {}),
     });
     this.view = view;
     this.allowed = hudActionIds(view);

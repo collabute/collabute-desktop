@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import path from "node:path";
 import {
   HUD_CONTENT_SECURITY_POLICY,
   HUD_ORIGIN,
@@ -84,28 +85,24 @@ describe("the HUD window's press messages", () => {
 });
 
 describe("hudAssetsAvailable", () => {
+  // Built with path.join, as the app builds them, so the separators match
+  // the platform's (backslashes on Windows).
   const built = {
     pageUrl: `${HUD_ORIGIN}/hud.html`,
-    preloadPath: "/app.asar/build/hud-preload.js",
-    rendererDir: "/app.asar/renderer/main_window",
+    preloadPath: path.join("/app.asar", "build", "hud-preload.js"),
+    rendererDir: path.join("/app.asar", "renderer", "main_window"),
   };
+  const page = path.join(built.rendererDir, "hud.html");
   const only =
     (...files: string[]) =>
     (file: string | URL) =>
       files.includes(String(file));
 
   test("a packaged page needs hud.html in the renderer folder", () => {
-    expect(
-      hudAssetsAvailable(
-        built,
-        only(built.preloadPath, "/app.asar/renderer/main_window/hud.html")
-      )
-    ).toBe(true);
+    expect(hudAssetsAvailable(built, only(built.preloadPath, page))).toBe(true);
     // The preload is there, the page isn't: a build that left hud.html out.
     expect(hudAssetsAvailable(built, only(built.preloadPath))).toBe(false);
-    expect(
-      hudAssetsAvailable(built, only("/app.asar/renderer/main_window/hud.html"))
-    ).toBe(false);
+    expect(hudAssetsAvailable(built, only(page))).toBe(false);
     expect(
       hudAssetsAvailable(
         { pageUrl: built.pageUrl, preloadPath: built.preloadPath },

@@ -56,20 +56,26 @@ interface ScriptedEvent {
   swallowed?: boolean;
   /** KBDLLHOOKSTRUCT.time; 1000 when unset. */
   time?: number;
+  /** Goes to the WH_MOUSE_LL hook instead (message is a WM_ mouse message). */
+  mouse?: boolean;
 }
 
 interface Scenario {
   events: ScriptedEvent[];
   hookFails?: boolean;
+  mouseHookFails?: boolean;
   loadThrows?: boolean;
 }
 
 interface NativeLog {
   loaded: string[];
   hookArgs: { id: number; sameCallback: boolean; threadId: number } | null;
+  mouseHookArgs: { id: number; sameCallback: boolean; threadId: number } | null;
   callNext: { sameHook: boolean; nCode: number; wParam: number }[];
+  mouseCallNext: { sameHook: boolean; nCode: number; wParam: number }[];
   returns: unknown[];
   unhooked: boolean | null;
+  mouseUnhooked: boolean | null;
   unregistered: unknown[];
   asyncQueries: number[];
 }
@@ -89,14 +95,19 @@ const fs = require("node:fs");
 const scenario = ${JSON.stringify(scenario)};
 const logPath = ${JSON.stringify(logPath)};
 const CALLBACK_ID = 77;
+const MOUSE_CALLBACK_ID = 78;
 const HOOK = 0xabcn;
-const log = { loaded: [], hookArgs: null, callNext: [], returns: [], unhooked: null, unregistered: [], asyncQueries: [] };
+const MOUSE_HOOK = 0xabdn;
+const log = { loaded: [], hookArgs: null, mouseHookArgs: null, callNext: [], mouseCallNext: [], returns: [], unhooked: null, mouseUnhooked: null, unregistered: [], asyncQueries: [] };
 const flush = () => fs.writeFileSync(logPath, JSON.stringify(log));
 flush();
 const queue = scenario.events.slice();
 const pointers = new Map();
 let nextPointer = 0x1000n;
+// Registered in order: the keyboard callback, then the mouse one.
+const callbacks = new Map();
 let callback = null;
+let mouseCallback = null;
 const nap = new Int32Array(new SharedArrayBuffer(4));
 // The async key state, which Windows updates after the hook returns.
 const osDown = new Set();
@@ -108,16 +119,30 @@ const applyToOs = (event) => {
 
 const impl = {
   SetWindowsHookExW(id, cb, _module, threadId) {
+    if (id === 14) {
+      log.mouseHookArgs = { id, sameCallback: cb === MOUSE_CALLBACK_ID, threadId };
+      flush();
+      if (scenario.mouseHookFails) return null;
+      mouseCallback = callbacks.get(cb);
+      return MOUSE_HOOK;
+    }
     log.hookArgs = { id, sameCallback: cb === CALLBACK_ID, threadId };
     flush();
-    return scenario.hookFails ? null : HOOK;
+    if (scenario.hookFails) return null;
+    callback = callbacks.get(cb);
+    return HOOK;
   },
   CallNextHookEx(hook, nCode, wParam) {
-    log.callNext.push({ sameHook: hook === HOOK, nCode, wParam });
+    if (hook === MOUSE_HOOK) {
+      log.mouseCallNext.push({ sameHook: true, nCode, wParam });
+    } else {
+      log.callNext.push({ sameHook: hook === HOOK, nCode, wParam });
+    }
     return ${NEXT_HOOK_RESULT};
   },
   UnhookWindowsHookEx(hook) {
-    log.unhooked = hook === HOOK;
+    if (hook === MOUSE_HOOK) log.mouseUnhooked = true;
+    else log.unhooked = hook === HOOK;
     flush();
     return 1;
   },
@@ -131,7 +156,15 @@ const impl = {
       applyToOs(event);
       event = queue.shift();
     }
-    if (event) {
+    if (event && event.mouse) {
+      // A mouse hook that failed to install gets nothing.
+      if (mouseCallback) {
+        const pointer = nextPointer++;
+        pointers.set(pointer, event);
+        mouseCallback(event.nCode ?? 0, event.message, pointer);
+        flush();
+      }
+    } else if (event) {
       const pointer = nextPointer++;
       pointers.set(pointer, event);
       log.returns.push(callback(event.nCode ?? 0, event.message, pointer));
@@ -168,8 +201,9 @@ module.exports = {
   proto: (signature) => ({ signature }),
   pointer: (type) => type,
   register(fn) {
-    callback = fn;
-    return CALLBACK_ID;
+    const id = callbacks.size === 0 ? CALLBACK_ID : MOUSE_CALLBACK_ID;
+    callbacks.set(id, fn);
+    return id;
   },
   unregister(id) {
     log.unregistered.push(id);
@@ -477,10 +511,11 @@ describe("startWinKeyTap", () => {
     expect(log.loaded).toEqual(["user32.dll", "kernel32.dll"]);
   });
 
-  it("unhooks, ends the pump and unregisters the callback on stop", async () => {
+  it("unhooks, ends the pump and unregisters the callbacks on stop", async () => {
     const { log, exitCode } = await runTap({ events: realTap });
     expect(log.unhooked).toBe(true);
-    expect(log.unregistered).toEqual([77]);
+    expect(log.mouseUnhooked).toBe(true);
+    expect(log.unregistered).toEqual([77, 78]);
     expect(exitCode).toBe(0);
   });
 
@@ -489,6 +524,102 @@ describe("startWinKeyTap", () => {
     expect(events).toEqual(["failed:DictationTapUnavailable"]);
     expect(log.unregistered).toEqual([77]);
     expect(log.unhooked).toBeNull();
+    // The mouse hook is never tried without the keyboard one.
+    expect(log.mouseHookArgs).toBeNull();
+  });
+
+  describe("the mouse while the modifier is held (Ctrl+click)", () => {
+    const WM_MOUSEMOVE = 0x0200;
+    const WM_LBUTTONDOWN = 0x0201;
+    const WM_LBUTTONUP = 0x0202;
+    const WM_RBUTTONDOWN = 0x0204;
+    const WM_MOUSEWHEEL = 0x020a;
+    const ctrlClick = (button = WM_LBUTTONDOWN): ScriptedEvent[] => [
+      { message: WM_KEYDOWN, vkCode: VK.LCONTROL },
+      { message: WM_MOUSEMOVE, vkCode: 0, mouse: true },
+      { message: button, vkCode: 0, mouse: true },
+      { message: WM_LBUTTONUP, vkCode: 0, mouse: true },
+      { message: WM_KEYUP, vkCode: VK.LCONTROL },
+    ];
+
+    it("installs WH_MOUSE_LL on the same thread, for all threads", async () => {
+      const mouse: boolean[] = [];
+      const { log } = await runTap(
+        { events: realTap },
+        { testing: { onMouseHook: (ok) => mouse.push(ok) } }
+      );
+      expect(log.mouseHookArgs).toEqual({
+        id: 14,
+        sameCallback: true,
+        threadId: 0,
+      });
+      expect(mouse).toEqual([true]);
+    });
+
+    it("a click while Ctrl is held is a chord: two Ctrl+clicks aren't a double-tap", async () => {
+      const { events, log } = await runTap({
+        events: [...ctrlClick(), ...ctrlClick(WM_RBUTTONDOWN)],
+      });
+      expect(events).toEqual([
+        "ready",
+        "command:true",
+        "other",
+        "command:false",
+        "command:true",
+        "other",
+        "command:false",
+      ]);
+      // Every mouse call is passed on.
+      expect(log.mouseCallNext.map((call) => call.wParam)).toEqual([
+        WM_MOUSEMOVE,
+        WM_LBUTTONDOWN,
+        WM_LBUTTONUP,
+        WM_MOUSEMOVE,
+        WM_RBUTTONDOWN,
+        WM_LBUTTONUP,
+      ]);
+    });
+
+    it("Ctrl+wheel (zoom) is a chord too", async () => {
+      const { events } = await runTap({
+        events: [
+          { message: WM_KEYDOWN, vkCode: VK.LCONTROL },
+          { message: WM_MOUSEWHEEL, vkCode: 0, mouse: true },
+          { message: WM_KEYUP, vkCode: VK.LCONTROL },
+        ],
+      });
+      expect(events).toEqual([
+        "ready",
+        "command:true",
+        "other",
+        "command:false",
+      ]);
+    });
+
+    it("moves, and clicks with Ctrl up, change nothing", async () => {
+      const { events } = await runTap({
+        events: [
+          { message: WM_LBUTTONDOWN, vkCode: 0, mouse: true },
+          { message: WM_KEYDOWN, vkCode: VK.LCONTROL },
+          { message: WM_MOUSEMOVE, vkCode: 0, mouse: true },
+          { message: WM_KEYUP, vkCode: VK.LCONTROL },
+          { message: WM_LBUTTONUP, vkCode: 0, mouse: true },
+        ],
+      });
+      expect(events).toEqual(["ready", "command:true", "command:false"]);
+    });
+
+    it("the keyboard hook still runs if the mouse hook can't install", async () => {
+      const mouse: boolean[] = [];
+      const { events, log } = await runTap(
+        { events: ctrlClick(), mouseHookFails: true },
+        { testing: { onMouseHook: (ok) => mouse.push(ok) } }
+      );
+      expect(mouse).toEqual([false]);
+      expect(events).toEqual(["ready", "command:true", "command:false"]);
+      expect(log.unregistered).toEqual([78, 77]);
+      expect(log.mouseUnhooked).toBeNull();
+    });
   });
 
   it("fails as unavailable when user32 can't be loaded", async () => {

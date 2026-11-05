@@ -31,6 +31,10 @@ import {
   isWindowsMicBlocked,
   voiceKeyPlatform,
 } from "@renderer/lib/platform";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import type { PermissionStatus } from "@shared/types";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
@@ -84,6 +88,8 @@ export function DictationSettings() {
   const [cleanError, setCleanError] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const [micStatus, setMicStatus] = useState<PermissionStatus | undefined>();
+  // Windows: whether the shortcuts actually listen (null on the Mac).
+  const health = useVoiceShortcutHealth();
 
   useEffect(() => {
     if (!voiceOn) return;
@@ -274,11 +280,15 @@ export function DictationSettings() {
   const keys = dictationShortcutParts(shortcut, keyPlatform);
   // Modifier shortcuts are a double-tap, so show the key twice.
   const shownKeys = shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
+  const dictationBroken = shortcutFailed(health, "dictation");
+  const flowBroken = shortcutFailed(health, "flow");
   const detail = capturing
     ? t("Press a shortcut. Escape cancels.")
-    : shortcut.kind === "modifier"
-      ? t("Double-tap to start talking. Tap once to finish.")
-      : t("Press to start talking. Press again to finish.");
+    : dictationBroken
+      ? t("Not working right now. See below.")
+      : shortcut.kind === "modifier"
+        ? t("Double-tap to start talking. Tap once to finish.")
+        : t("Press to start talking. Press again to finish.");
   const clash = systemDictationClash(systemKey, shortcut);
   const clashKeys = clash === "dictation" ? shownKeys.join(" ") : "⌘ ⌘";
   const flowBlocked = flowBlockedByDictation(shortcut, keyPlatform);
@@ -347,6 +357,37 @@ export function DictationSettings() {
             </p>
           ) : null}
         </SettingsRow>
+        {dictationBroken && !capturing ? (
+          <SettingsRow
+            title={t("The dictation shortcut isn’t working")}
+            description={
+              <span role="alert">
+                {shortcut.kind === "modifier"
+                  ? t(
+                      "Collabute couldn’t start its keyboard listener on this PC, so double-tapping {key} won’t start dictation. Choose a key combination with Change instead, or quit Collabute from the tray icon and open it again.",
+                      { key: keys.join(" ") }
+                    )
+                  : t(
+                      "Another app is using {keys}, so it won’t start dictation. Choose a different shortcut with Change.",
+                      { keys: keys.join("+") }
+                    )}
+              </span>
+            }
+          />
+        ) : null}
+        {flowBroken && !flowBlocked ? (
+          <SettingsRow
+            title={t("The Talk to Flow shortcut isn’t working")}
+            description={
+              <span role="alert">
+                {t(
+                  "Another app is using {keys}, so pressing it won’t reach Flow. Use the Talk to Flow button on the home screen. To get the shortcut back, close the other app, then quit Collabute from the tray icon and open it again.",
+                  { keys: flowShortcutLabel(keyPlatform) }
+                )}
+              </span>
+            }
+          />
+        ) : null}
         {keyPlatform === "windows" && isWindowsMicBlocked(micStatus) ? (
           <SettingsRow
             title={t("Windows is blocking the microphone")}

@@ -9,13 +9,17 @@ import {
   flowShortcutKeys,
   flowShortcutLabel,
 } from "@shared/flow-shortcut";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { VoiceRepliesSetting } from "./voice-replies-setting";
 import { VoiceLanguageSetting } from "./voice-language-setting";
 
 /**
  * Settings → Voice: how you talk to Flow and how it answers. Dictation has
- * its own tab; Flow's shortcut (a ⌘ double-tap, Ctrl+Space on Windows) only
+ * its own tab; Flow's shortcut (a ⌘ double-tap, Ctrl+Alt+Space on Windows) only
  * works while dictation doesn't use it.
  */
 export function VoiceSettings({
@@ -61,12 +65,18 @@ function FlowShortcutRow({
     };
   }, []);
 
+  const health = useVoiceShortcutHealth();
   const keyPlatform = voiceKeyPlatform();
   const blocked =
     shortcut !== null && flowBlockedByDictation(shortcut, keyPlatform);
+  const broken = !blocked && shortcutFailed(health, "flow");
   const flowKeys = flowShortcutLabel(keyPlatform);
-  const description =
-    keyPlatform === "windows"
+  const description = broken
+    ? t(
+        "Another app is using {keys}, so pressing it won’t reach Flow. Use the Talk to Flow button on the home screen. To get the shortcut back, close the other app, then quit Collabute from the tray icon and open it again.",
+        { keys: flowKeys }
+      )
+    : keyPlatform === "windows"
       ? blocked
         ? t(
             "Off while dictation uses {keys}. Change the dictation shortcut to use {keys} for Flow.",
@@ -87,9 +97,11 @@ function FlowShortcutRow({
   return (
     <SettingsRow
       title={t("Talk to Flow")}
-      description={description}
+      description={
+        broken ? <span role="alert">{description}</span> : description
+      }
       control={
-        blocked && onOpenTab ? (
+        broken ? null : blocked && onOpenTab ? (
           <Button
             type="button"
             variant="outline"

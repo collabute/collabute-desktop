@@ -54,6 +54,16 @@ import {
   type HudAssets,
 } from "../src/main/services/notch/windows-hud-electron";
 import type { NotchJobsMessage } from "../src/main/services/voice/agent-jobs-service";
+import { DEFAULT_DICTATION_SHORTCUT } from "../src/shared/dictation-shortcut";
+import { WINDOWS_FLOW_ACCELERATOR } from "../src/shared/flow-shortcut";
+import {
+  encodeKeyboardInputs,
+  inputLayoutForArch,
+  VK,
+} from "../src/main/services/dictation/win-input";
+import { loadWinUser32 } from "../src/main/services/dictation/win-user32";
+import { WindowsVoiceKeys } from "../src/main/services/dictation/windows-voice-keys";
+import { createWindowsVoiceKeysDeps } from "../src/main/services/dictation/windows-voice-keys-electron";
 
 type Status = "PASS" | "FAIL" | "SKIPPED";
 
@@ -1274,6 +1284,7 @@ async function runHarness(): Promise<void> {
   }
 
   await runSessionStep();
+  await runFlowChordStep();
   await runPerfStep(h);
   service.stop();
 }
@@ -1747,6 +1758,137 @@ interface ProbeOut {
   microphone: string;
   notifications: string;
   fetch: string;
+}
+
+/**
+ * Flow's chord through the app's own code (WindowsVoiceKeys, FlowChord and
+ * the real Electron/Win32 deps), driven with SendInput: one press is one
+ * step, and a held chord is one press however often Windows repeats it.
+ */
+async function runFlowChordStep(): Promise<void> {
+  await step(
+    `Flow's chord (${WINDOWS_FLOW_ACCELERATOR}): one press per hold`,
+    async () => {
+      const user32 = loadWinUser32();
+      const layout = inputLayoutForArch(process.arch);
+      check(user32 && layout, "user32 or the INPUT layout didn't load");
+      const VK_SPACE = 0x20;
+      const stroke = (vk: number, up: boolean) => ({
+        vk,
+        scan: user32.scanCodeFor(vk),
+        up,
+      });
+      const send = (vk: number, up: boolean) =>
+        check(
+          user32.sendInput(
+            encodeKeyboardInputs([stroke(vk, up)], layout),
+            1,
+            layout.size
+          ) === 1,
+          `SendInput(${vk.toString(16)} ${up ? "up" : "down"}) failed`
+        );
+      const chordDown = async () => {
+        send(VK.LCONTROL, false);
+        send(VK.LMENU, false);
+        await sleep(20);
+        send(VK_SPACE, false);
+      };
+      const chordUp = async () => {
+        send(VK_SPACE, true);
+        await sleep(20);
+        send(VK.LMENU, true);
+        send(VK.LCONTROL, true);
+      };
+
+      const calls: string[] = [];
+      let open = false;
+      const keys = new WindowsVoiceKeys(createWindowsVoiceKeysDeps(), {
+        onSample: () => {},
+        onCombo: () => {},
+        flow: {
+          paused: () => false,
+          state: () => ({
+            live: false,
+            overSpeech: false,
+            sessionOpen: open,
+            mode: "agent",
+          }),
+          hangUp: () => calls.push("hang-up"),
+          cutOff: () => calls.push("cut-off"),
+          finish: () => {
+            calls.push("finish");
+            open = false;
+          },
+          start: () => {
+            calls.push("start");
+            open = true;
+          },
+        },
+        onHealth: () => {},
+      });
+      try {
+        keys.bind({
+          shortcut: DEFAULT_DICTATION_SHORTCUT,
+          flowAccelerator: WINDOWS_FLOW_ACCELERATOR,
+        });
+        check(
+          keys.current.flow === "ok",
+          `the chord didn't register (flow ${keys.current.flow}): another app has ${WINDOWS_FLOW_ACCELERATOR}?`
+        );
+        const chord = keys.flow;
+
+        // One normal press.
+        await chordDown();
+        await sleep(60);
+        await chordUp();
+        await waitFor(() => chord.rawPresses >= 1, 2_000);
+        await sleep(300);
+        const single = chord.rawPresses;
+        check(single === 1, `one press arrived ${single} times`);
+        check(
+          calls.join(",") === "start",
+          `one press gave [${calls.join(",")}]`
+        );
+
+        // Held: the keyboard repeats Space while it's down (SendInput makes no
+        // repeats of its own, so send them as a keyboard driver does).
+        const REPEATS = 15;
+        await sleep(300);
+        await chordDown();
+        for (let index = 0; index < REPEATS; index += 1) {
+          await sleep(33);
+          send(VK_SPACE, false);
+        }
+        await sleep(300);
+        const heldRaw = chord.rawPresses - single;
+        const heldCalls = calls.slice(1);
+        await chordUp();
+        await sleep(300);
+        check(heldRaw >= 1, "the held chord never arrived");
+        check(
+          heldCalls.join(",") === "finish",
+          `holding the chord gave [${heldCalls.join(",")}] from ${heldRaw} events`
+        );
+
+        // Let go and press again: it counts.
+        await chordDown();
+        await sleep(60);
+        await chordUp();
+        await sleep(300);
+        check(
+          calls.join(",") === "start,finish,start",
+          `a press after the hold gave [${calls.join(",")}]`
+        );
+        const repeats =
+          heldRaw > 1
+            ? `Windows repeats the hotkey while held: ${heldRaw} events for 1 press + ${REPEATS} key repeats, counted once`
+            : `Windows doesn't repeat the hotkey while held: 1 event for 1 press + ${REPEATS} key repeats`;
+        return `one press arrived once (start); ${repeats} (finish); next press → start`;
+      } finally {
+        keys.release();
+      }
+    }
+  );
 }
 
 async function runSessionStep(): Promise<void> {

@@ -23,11 +23,11 @@ on:
         required: true
         default: develop
   # TEMPORARY, for the PR that adds this file: workflow_dispatch only runs
-  # from the default branch, so this lets the PR build once. Remove this
-  # trigger once the workflow is on develop.
+  # from the default branch, so this rebuilds the installer on every push to
+  # that PR. The job's `if` limits it to feat/windows-voice-enable from this
+  # repository. Remove this trigger (and that `if`) once the workflow is on
+  # develop.
   pull_request:
-    paths:
-      - ".github/workflows/windows-test-build.yml"
 
 permissions:
   contents: read
@@ -39,6 +39,9 @@ concurrency:
 jobs:
   build:
     name: Windows test installer (DEV, unsigned, no update feed)
+    # TEMPORARY with the pull_request trigger above: only that PR's branch,
+    # and never a fork.
+    if: ${{ github.event_name != 'pull_request' || (github.head_ref == 'feat/windows-voice-enable' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:

@@ -217,6 +217,21 @@ describe("WindowsHud window", () => {
     expect(t.window().visible).toBe(true);
   });
 
+  test("Flow's listening card shows the key that ends a turn, while it works", () => {
+    let endKey: string | null = "Ctrl+Alt+Space";
+    const t = track(setup({}, { endKey: () => endKey }));
+    t.hud.setState({ kind: "agentListening" });
+    t.ready();
+    expect(t.window().lastView()?.listening?.hint).toEqual({
+      key: "Ctrl+Alt+Space",
+      label: "end",
+    });
+    // The chord stopped working: no hint naming it.
+    endKey = null;
+    t.hud.setState({ kind: "agentListening", transcript: "hi" });
+    expect(t.window().lastView()?.listening?.hint).toBeUndefined();
+  });
+
   test("levels only reach a visible HUD, clamped", () => {
     const t = track(setup());
     t.hud.setState({ kind: "dictating" });

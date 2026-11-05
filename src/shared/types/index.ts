@@ -1572,6 +1572,9 @@ export const IPC_CHANNELS = {
   DICTATION_GET_DICTIONARY: "dictation:get-dictionary",
   DICTATION_SET_DICTIONARY: "dictation:set-dictionary",
   DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
+  /** Whether dictation's and Flow's shortcuts are listening (Windows). */
+  DICTATION_GET_SHORTCUT_HEALTH: "dictation:get-shortcut-health",
+  DICTATION_SHORTCUT_HEALTH_CHANGED: "dictation:shortcut-health-changed",
   DICTATION_HUD: "dictation:hud",
   /** Overlay → main: the settled transcript so far, for live clean-up. */
   DICTATION_PROGRESS: "dictation:progress",

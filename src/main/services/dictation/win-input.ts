@@ -128,7 +128,23 @@ export type WinTapSignal =
 
 export interface WinKeyState {
   push: (event: WinKeyEvent) => WinTapSignal | null;
+  /**
+   * A low-level mouse hook message (WM_*). A button press or wheel turn
+   * while the shortcut is held makes that press a chord, like another key:
+   * two quick Ctrl+clicks (or Ctrl+wheel zooms) are not a double-tap.
+   */
+  mouse: (message: number) => WinTapSignal | null;
 }
+
+/** WH_MOUSE_LL messages that count as "another key" while the shortcut is held. */
+export const WIN_MOUSE_PRESS_MESSAGES: readonly number[] = [
+  0x0201, // WM_LBUTTONDOWN
+  0x0204, // WM_RBUTTONDOWN
+  0x0207, // WM_MBUTTONDOWN
+  0x020a, // WM_MOUSEWHEEL
+  0x020b, // WM_XBUTTONDOWN
+  0x020e, // WM_MOUSEHWHEEL
+];
 
 /**
  * Whether the OS says a key is down right now (GetAsyncKeyState in the hook).
@@ -168,6 +184,8 @@ export function createWinKeyState(
   const injectedMask = 0x10 | 0x02;
   const leftControl = 0xa2;
   const altGrFakeControlScan = 0x21d;
+  // WIN_MOUSE_PRESS_MESSAGES, inlined: this runs from its source text.
+  const mousePresses = new Set([0x201, 0x204, 0x207, 0x20a, 0x20b, 0x20e]);
 
   const target = new Set(config.targetVks);
   const modifiers = new Set(config.modifierVks);
@@ -256,6 +274,12 @@ export function createWinKeyState(
       if (held.size === 0) {
         return { type: "command", down: false, missedUp: true };
       }
+      return { type: "other" };
+    },
+
+    mouse(message) {
+      // No native calls here: the mouse hook sees every move system-wide.
+      if (held.size === 0 || !mousePresses.has(message)) return null;
       return { type: "other" };
     },
   };

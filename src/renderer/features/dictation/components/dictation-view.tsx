@@ -7,6 +7,10 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
 import { cn } from "@renderer/lib/utils";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
 import type { DictationReplacement } from "@shared/dictation-dictionary";
 import type { DictationHistoryEntry } from "@shared/dictation-history";
 import {
@@ -53,29 +57,38 @@ function HowToDictate({
 }) {
   const current = shortcut ?? DEFAULT_DICTATION_SHORTCUT;
   const keyPlatform = voiceKeyPlatform();
+  // Windows: a shortcut that couldn't be set up isn't offered as working.
+  const health = useVoiceShortcutHealth();
+  const dictationBroken = shortcutFailed(health, "dictation");
+  const flowBroken = shortcutFailed(health, "flow");
   const keys = dictationShortcutParts(current, keyPlatform);
   // Modifier shortcuts are a double-tap, so show the key twice.
   const shownKeys = current.kind === "modifier" ? [...keys, ...keys] : keys;
   const label = dictationShortcutLabel(current, keyPlatform);
-  const primary =
-    current.kind === "modifier"
+  const primary = dictationBroken
+    ? t("The dictation shortcut isn’t working. Open Settings › Dictation.")
+    : current.kind === "modifier"
       ? t("Double-tap {key} and talk. Tap it once to paste.", { key: label })
       : t("Press {key} and talk. Press it again to paste.", { key: label });
   const agentOff = flowBlockedByDictation(current, keyPlatform);
   const flowKeys = flowShortcutLabel(keyPlatform);
   const agentLine =
-    keyPlatform === "windows"
-      ? agentOff
-        ? t(
-            "Talking to Flow is off while dictation uses {keys}. Change the dictation shortcut in Settings.",
-            { keys: flowKeys }
-          )
-        : t("Press {keys} to talk to Flow.", { keys: flowKeys })
-      : agentOff
-        ? t(
-            "Talking to Flow is off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ in Settings."
-          )
-        : t("Double-tap ⌘ to talk to Flow.");
+    flowBroken && !agentOff
+      ? t(
+          "The Flow shortcut isn’t working. Use Talk to Flow on the home screen."
+        )
+      : keyPlatform === "windows"
+        ? agentOff
+          ? t(
+              "Talking to Flow is off while dictation uses {keys}. Change the dictation shortcut in Settings.",
+              { keys: flowKeys }
+            )
+          : t("Press {keys} to talk to Flow.", { keys: flowKeys })
+        : agentOff
+          ? t(
+              "Talking to Flow is off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ in Settings."
+            )
+          : t("Double-tap ⌘ to talk to Flow.");
 
   return (
     <div className="rounded-2xl border border-border bg-card p-5">

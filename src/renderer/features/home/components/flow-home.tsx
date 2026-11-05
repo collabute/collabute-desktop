@@ -36,6 +36,10 @@ import {
   flowShortcutLabel,
 } from "@shared/flow-shortcut";
 import { voiceKeyPlatform } from "@renderer/lib/platform";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
 import { getDayPhase, getGreeting } from "../lib/day-phase";
 import { useMinuteClock } from "../hooks/use-minute-clock";
 import { DayTimeline } from "./day-timeline";
@@ -244,6 +248,7 @@ function FlowVoiceControl() {
     DEFAULT_DICTATION_SHORTCUT
   );
   const [notice, setNotice] = useState<string | null>(null);
+  const health = useVoiceShortcutHealth();
 
   useEffect(() => {
     const voice = window.collabute.voice;
@@ -302,11 +307,15 @@ function FlowVoiceControl() {
 
   const keyPlatform = voiceKeyPlatform();
   const keys = dictationShortcutLabel(shortcut, keyPlatform);
-  const dictationHint =
-    shortcut.kind === "modifier"
+  // Windows: a shortcut that couldn't be set up isn't offered as working.
+  const dictationBroken = shortcutFailed(health, "dictation");
+  const flowBroken = shortcutFailed(health, "flow");
+  const dictationHint = dictationBroken
+    ? t("The dictation shortcut isn’t working. Open Settings › Dictation.")
+    : shortcut.kind === "modifier"
       ? t("Double-tap {keys} to dictate anywhere", { keys })
       : t("Press {keys} to dictate anywhere", { keys });
-  // Flow's gesture (⌘ double-tap, Ctrl+Space on Windows) unless dictation took it.
+  // Flow's gesture (⌘ double-tap, Ctrl+Alt+Space on Windows) unless dictation took it.
   const flowOnCommand = !flowBlockedByDictation(shortcut, keyPlatform);
   const caption = busy && state.text ? state.text : null;
 
@@ -343,11 +352,15 @@ function FlowVoiceControl() {
         <div className="flex flex-wrap items-center gap-2 text-small text-white">
           {flowOnCommand && (
             <span className={HERO_HINT_CLASS}>
-              {keyPlatform === "windows"
-                ? t("Press {keys} to talk to Flow", {
-                    keys: flowShortcutLabel(keyPlatform),
-                  })
-                : t("Double-tap {keys} to talk to Flow", { keys: "⌘" })}
+              {flowBroken
+                ? t(
+                    "The Flow shortcut isn’t working. Click Talk to Flow instead."
+                  )
+                : keyPlatform === "windows"
+                  ? t("Press {keys} to talk to Flow", {
+                      keys: flowShortcutLabel(keyPlatform),
+                    })
+                  : t("Double-tap {keys} to talk to Flow", { keys: "⌘" })}
             </span>
           )}
           <span className={HERO_HINT_CLASS}>{dictationHint}</span>

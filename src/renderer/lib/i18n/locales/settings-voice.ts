@@ -107,4 +107,44 @@ export default defineTranslations({
       fa: "Pro شامل {minutes} دقیقه Obvee و {count} جلسه در ماه با {price} است. برای حرف زدن با Obvee کلیدهای {keys} را بزنید.",
       ar: "تتضمن خطة Pro ‏{minutes} دقيقة من Obvee و{count} اجتماعًا شهريًا مقابل {price}. اضغط {keys} للتحدث إلى Obvee.",
     },
+  // Windows: a shortcut that couldn't be set up
+  "Not working right now. See below.": {
+    fa: "الان کار نمی‌کند. پایین‌تر را ببینید.",
+    ar: "لا يعمل الآن. انظر أدناه.",
+  },
+  "The dictation shortcut isn’t working": {
+    fa: "میان‌بر دیکته کار نمی‌کند",
+    ar: "اختصار الإملاء لا يعمل",
+  },
+  "Collabute couldn’t start its keyboard listener on this PC, so double-tapping {key} won’t start dictation. Choose a key combination with Change instead, or quit Collabute from the tray icon and open it again.":
+    {
+      fa: "Collabute نتوانست شنونده صفحه‌کلید را روی این رایانه راه بیندازد، پس دو بار زدن {key} دیکته را شروع نمی‌کند. به‌جای آن با «تغییر» یک ترکیب کلید انتخاب کنید، یا Collabute را از نماد سینی سیستم ببندید و دوباره باز کنید.",
+      ar: "لم يتمكن Collabute من تشغيل مستمع لوحة المفاتيح على هذا الحاسوب، لذا لن يبدأ النقر المزدوج على {key} الإملاء. اختر تركيبة مفاتيح عبر «تغيير» بدلًا من ذلك، أو أغلق Collabute من أيقونة شريط النظام وافتحه من جديد.",
+    },
+  "Another app is using {keys}, so it won’t start dictation. Choose a different shortcut with Change.":
+    {
+      fa: "برنامه دیگری از {keys} استفاده می‌کند، پس دیکته را شروع نمی‌کند. با «تغییر» میان‌بر دیگری انتخاب کنید.",
+      ar: "يستخدم تطبيق آخر {keys}، لذا لن يبدأ الإملاء. اختر اختصارًا آخر عبر «تغيير».",
+    },
+  "The Talk to Flow shortcut isn’t working": {
+    fa: "میان‌بر صحبت با Flow کار نمی‌کند",
+    ar: "اختصار التحدث إلى Flow لا يعمل",
+  },
+  "Another app is using {keys}, so pressing it won’t reach Flow. Use the Talk to Flow button on the home screen. To get the shortcut back, close the other app, then quit Collabute from the tray icon and open it again.":
+    {
+      fa: "برنامه دیگری از {keys} استفاده می‌کند، پس زدن آن به Flow نمی‌رسد. از دکمه «صحبت با Flow» در صفحه اصلی استفاده کنید. برای برگرداندن میان‌بر، آن برنامه را ببندید، سپس Collabute را از نماد سینی سیستم ببندید و دوباره باز کنید.",
+      ar: "يستخدم تطبيق آخر {keys}، لذا لن يصل الضغط عليه إلى Flow. استخدم زر «التحدث إلى Flow» في الشاشة الرئيسية. لاستعادة الاختصار، أغلق التطبيق الآخر، ثم أغلق Collabute من أيقونة شريط النظام وافتحه من جديد.",
+    },
+  "The dictation shortcut isn’t working. Open Settings › Dictation.": {
+    fa: "میان‌بر دیکته کار نمی‌کند. تنظیمات › دیکته را باز کنید.",
+    ar: "اختصار الإملاء لا يعمل. افتح الإعدادات › الإملاء.",
+  },
+  "The Flow shortcut isn’t working. Use Talk to Flow on the home screen.": {
+    fa: "میان‌بر Flow کار نمی‌کند. از «صحبت با Flow» در صفحه اصلی استفاده کنید.",
+    ar: "اختصار Flow لا يعمل. استخدم «التحدث إلى Flow» في الشاشة الرئيسية.",
+  },
+  "The Flow shortcut isn’t working. Click Talk to Flow instead.": {
+    fa: "میان‌بر Flow کار نمی‌کند. به‌جای آن روی «صحبت با Flow» کلیک کنید.",
+    ar: "اختصار Flow لا يعمل. انقر على «التحدث إلى Flow» بدلًا من ذلك.",
+  },
 });

@@ -58,6 +58,52 @@ const RESERVED_ACCELERATORS = new Set([
   "Control+Z",
 ]);
 
+/**
+ * Windows and almost every Windows app use these. A global dictation shortcut
+ * takes its keys from every app while Collabute runs, so they can't be one.
+ * (Tab, Escape and Delete combos are already refused as BLOCKED_KEYS.)
+ */
+const WINDOWS_RESERVED_ACCELERATORS = new Set([
+  "Control+A",
+  "Control+C",
+  "Control+F",
+  "Control+N",
+  "Control+O",
+  "Control+P",
+  "Control+R",
+  "Control+S",
+  "Control+T",
+  "Control+V",
+  "Control+W",
+  "Control+X",
+  "Control+Y",
+  "Control+Z",
+  "Control+F4",
+  "Control+Shift+N",
+  "Control+Shift+S",
+  "Control+Shift+T",
+  "Control+Shift+Z",
+  "Alt+F4",
+  "Alt+Space",
+  "Shift+F10",
+]);
+
+export const RESERVED_SHORTCUT_ERROR =
+  "That shortcut belongs to the system. Try another combination.";
+
+/** Whether a combo belongs to the system on this keyboard. */
+function isReservedAccelerator(
+  accelerator: string,
+  platform: ShortcutKeyPlatform
+): boolean {
+  // Windows keeps the Mac's list too: its Command is the Windows key there
+  // (Win+V, Win+Tab), and its Control entries are the same keys.
+  if (RESERVED_ACCELERATORS.has(accelerator)) return true;
+  return (
+    platform === "windows" && WINDOWS_RESERVED_ACCELERATORS.has(accelerator)
+  );
+}
+
 const BLOCKED_KEYS = new Set(["Escape", "Enter", "Tab", "Backspace", "Delete"]);
 
 export interface ShortcutCapture {
@@ -137,10 +183,8 @@ export function shortcutFromCapture(
   }
 
   const accelerator = [...modifiers, key].join("+");
-  if (RESERVED_ACCELERATORS.has(accelerator)) {
-    return {
-      error: "That shortcut belongs to the system. Try another combination.",
-    };
+  if (isReservedAccelerator(accelerator, platform)) {
+    return { error: RESERVED_SHORTCUT_ERROR };
   }
 
   return { shortcut: { kind: "combo", accelerator } };
@@ -161,6 +205,14 @@ export function dictationShortcutError(
     shortcut.modifier === "command"
   ) {
     return WINDOWS_KEY_ERROR;
+  }
+  // The Mac's list is checked when a shortcut is captured, as before.
+  if (
+    platform === "windows" &&
+    shortcut.kind === "combo" &&
+    isReservedAccelerator(shortcut.accelerator, platform)
+  ) {
+    return RESERVED_SHORTCUT_ERROR;
   }
   return null;
 }

@@ -114,7 +114,7 @@ function FirstAskPanel({
     return () => window.clearTimeout(timer);
   }, [asked, onAsked]);
 
-  // Flow's gesture (⌘ double-tap, Ctrl+Space on Windows) unless dictation took it.
+  // Flow's gesture (⌘ double-tap, Ctrl+Alt+Space on Windows) unless dictation took it.
   const keyPlatform = voiceKeyPlatform();
   const flowOnCommand = !flowBlockedByDictation(shortcut, keyPlatform);
   const listening = voice.kind === "listening";

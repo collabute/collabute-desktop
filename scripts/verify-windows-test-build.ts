@@ -31,7 +31,12 @@ const PRODUCTION_API = "https://api.collabute.ai";
 /** The release feed's host (scripts/upload-release.ts). */
 const RELEASE_FEED = /https?:\/\/[^\s"'`]*vercel-storage\.com/i;
 const TEST_VERSION = /-wintest\.\d+$/;
-const MAIN_ENTRY = "app-build/build/index.js";
+/**
+ * The main bundle inside app.asar. @electron/asar splits the paths it is given
+ * on the platform's separator, so on Windows it must be looked up with
+ * backslashes: build it with path.join, never a "/" literal.
+ */
+const MAIN_ENTRY = path.join("app-build", "build", "index.js");
 
 const failures: string[] = [];
 const passes: string[] = [];
@@ -39,6 +44,19 @@ const passes: string[] = [];
 function check(ok: unknown, pass: string, fail: string): void {
   if (ok) passes.push(pass);
   else failures.push(fail);
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Runs one step; an error becomes a FAIL row instead of a stack trace. */
+function attempt(what: string, step: () => void): void {
+  try {
+    step();
+  } catch (error) {
+    failures.push(`couldn't ${what}: ${errorText(error)}`);
+  }
 }
 
 function argValue(name: string): string | null {
@@ -154,27 +172,33 @@ async function checkRelease(releaseDir: string): Promise<void> {
     extractFile: (archive: string, file: string) => Buffer;
     listPackage: (archive: string, options: object) => string[];
   };
-  const listed = asar
-    .listPackage(asarPath, {})
-    .map((entry) => entry.replace(/\\/g, "/").replace(/^\//, ""));
-  check(
-    !listed.some((entry) => /(^|\/)app-update\.yml$/i.test(entry)),
-    "no app-update.yml inside app.asar",
-    "app.asar contains an app-update.yml"
-  );
-  checkMainBundle(
-    asar.extractFile(asarPath, MAIN_ENTRY).toString("utf8"),
-    `app.asar/${MAIN_ENTRY}`
-  );
-  const pkg = JSON.parse(
-    asar.extractFile(asarPath, "package.json").toString("utf8")
-  ) as { version?: string; productName?: string; name?: string };
-  check(
-    TEST_VERSION.test(pkg.version ?? ""),
-    `the app's version says it is a test build (${pkg.version})`,
-    `the app's version doesn't say it is a test build: ${pkg.version}`
-  );
-  passes.push(`product name: ${pkg.productName ?? pkg.name ?? "?"}`);
+  attempt("list app.asar", () => {
+    const listed = asar
+      .listPackage(asarPath, {})
+      .map((entry) => entry.replace(/\\/g, "/").replace(/^\//, ""));
+    check(
+      !listed.some((entry) => /(^|\/)app-update\.yml$/i.test(entry)),
+      "no app-update.yml inside app.asar",
+      "app.asar contains an app-update.yml"
+    );
+  });
+  attempt(`read app.asar/${MAIN_ENTRY}`, () => {
+    checkMainBundle(
+      asar.extractFile(asarPath, MAIN_ENTRY).toString("utf8"),
+      `app.asar/${MAIN_ENTRY}`
+    );
+  });
+  attempt("read app.asar/package.json", () => {
+    const pkg = JSON.parse(
+      asar.extractFile(asarPath, "package.json").toString("utf8")
+    ) as { version?: string; productName?: string; name?: string };
+    check(
+      TEST_VERSION.test(pkg.version ?? ""),
+      `the app's version says it is a test build (${pkg.version})`,
+      `the app's version doesn't say it is a test build: ${pkg.version}`
+    );
+    passes.push(`product name: ${pkg.productName ?? pkg.name ?? "?"}`);
+  });
 }
 
 async function main(): Promise<void> {
@@ -189,12 +213,20 @@ async function main(): Promise<void> {
   if (appBuild) {
     const entry = path.join(appBuild, "build", "index.js");
     if (existsSync(entry)) {
-      checkMainBundle(readFileSync(entry, "utf8"), entry);
+      attempt(`read ${entry}`, () =>
+        checkMainBundle(readFileSync(entry, "utf8"), entry)
+      );
     } else {
       failures.push(`${entry} is missing`);
     }
   }
-  if (release) await checkRelease(release);
+  if (release) {
+    try {
+      await checkRelease(release);
+    } catch (error) {
+      failures.push(`couldn't check ${release}: ${errorText(error)}`);
+    }
+  }
 
   for (const line of passes) console.log(`PASS  ${line}`);
   for (const line of failures) console.error(`FAIL  ${line}`);
@@ -212,4 +244,7 @@ async function main(): Promise<void> {
   process.exit(failures.length ? 1 : 0);
 }
 
-void main();
+main().catch((error: unknown) => {
+  console.error(`FAIL  the check itself crashed: ${errorText(error)}`);
+  process.exit(1);
+});

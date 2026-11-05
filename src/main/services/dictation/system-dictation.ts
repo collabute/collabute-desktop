@@ -19,8 +19,10 @@ import {
   dictationShortcutsMatch,
   normalizeDictationShortcut,
   parseDictationShortcutUpdate,
+  shortcutKeyPlatform,
   type DictationShortcut,
 } from "../../../shared/dictation-shortcut";
+import { flowShortcutLabel } from "../../../shared/flow-shortcut";
 import {
   rememberDictation,
   type DictationHistoryEntry,
@@ -105,10 +107,15 @@ import {
   DictationTapUnavailable,
 } from "./mac-command-tap";
 import { keyTapFor } from "./key-tap";
+import { WindowsVoiceKeys } from "./windows-voice-keys";
+import { createWindowsVoiceKeysDeps } from "./windows-voice-keys-electron";
+import {
+  UNKNOWN_VOICE_SHORTCUT_HEALTH,
+  type VoiceShortcutHealth,
+} from "../../../shared/voice-shortcut-health";
 import {
   dictationFinishHintOn,
   flowBlockedOn,
-  flowChordAction,
   flowFinishHintOn,
   flowShortcutFor,
   needsAccessibility,
@@ -272,6 +279,11 @@ export class SystemDictationController {
   private stats: DictationStats = emptyDictationStats();
   private dictionary: DictationReplacement[] = [];
   private comboAccelerator: string | null = null;
+  /**
+   * Windows: dictation's hook or combo and Flow's chord (windows-voice-keys.ts).
+   * The Mac keeps its ⌘ tap and Accessibility flow in this file.
+   */
+  private winKeys: WindowsVoiceKeys | null = null;
   private capturing = false;
   /** Last allowance the gateway returned; checked again on every dictation. */
   private allowance: DictationAllowance | null = null;
@@ -363,6 +375,7 @@ export class SystemDictationController {
     this.clearTrustPoll();
     this.clearCombo();
     this.releaseTap();
+    this.winKeys?.release();
     this.unsubscribeRecording?.();
     this.unsubscribeRecording = null;
     if (this.window && !this.window.isDestroyed()) {
@@ -530,6 +543,9 @@ export class SystemDictationController {
       () => {
         this.capturing = true;
         this.clearCombo();
+        // Windows: let go of Flow's chord too, so pressing it in the
+        // shortcut box is seen as those keys. END_CAPTURE puts it back.
+        this.winKeys?.beginCapture();
         return { success: true };
       }
     );
@@ -578,6 +594,11 @@ export class SystemDictationController {
         this.dictionary = next;
         return { success: true, entries: next };
       }
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_SHORTCUT_HEALTH,
+      () => this.shortcutHealth()
     );
 
     ipcHandlerRegistry.registerHandler(
@@ -772,9 +793,6 @@ export class SystemDictationController {
     ) {
       this.tapUnavailable = true;
       this.clearTrustPoll();
-      // Windows: Flow's chord is a global shortcut, not this hook, so it
-      // still works without it. (On the Mac both need the same tap.)
-      if (!needsAccessibility(process.platform)) this.startAgentTap();
     }
     console.warn("[Dictation] Could not install the Command shortcut", error);
   }
@@ -934,8 +952,11 @@ export class SystemDictationController {
 
     this.shortcut = previous;
     this.capturing = wasCapturing;
-    if (wasCapturing) this.clearCombo();
-    else this.bindShortcut();
+    if (wasCapturing) {
+      this.clearCombo();
+      // Still capturing: nothing listens until END_CAPTURE binds again.
+      this.winKeys?.release();
+    } else this.bindShortcut();
     return {
       success: false,
       shortcut: previous,
@@ -944,6 +965,7 @@ export class SystemDictationController {
   }
 
   private bindShortcut(): boolean {
+    if (process.platform === "win32") return this.bindWindowsKeys();
     this.clearCombo();
     this.releaseTap();
     this.releaseAgentTap();
@@ -969,7 +991,7 @@ export class SystemDictationController {
     return true;
   }
 
-  // ---- Voice agent (double-tap ⌘, Ctrl+Space on Windows) -----------------
+  // ---- Voice agent (double-tap ⌘; Flow's chord on Windows) ----------------
 
   /**
    * Listens for Flow's gesture: ⌘ double-taps on the Mac, its chord on
@@ -983,11 +1005,8 @@ export class SystemDictationController {
       console.log("[VoiceAgent] Off: dictation uses Flow's shortcut");
       return;
     }
-    const flow = flowShortcutFor(process.platform);
-    if (flow.kind === "chord") {
-      this.startFlowChord(flow.accelerator);
-      return;
-    }
+    // Windows binds Flow's chord with dictation's keys (bindWindowsKeys).
+    if (flowShortcutFor(process.platform).kind === "chord") return;
     if (!systemPreferences.isTrustedAccessibilityClient(false)) return;
     this.stopAgentTap = keyTapFor(process.platform)(
       {
@@ -1006,51 +1025,81 @@ export class SystemDictationController {
   }
 
   /**
-   * Windows: Flow on a global chord. Registered like a combo dictation
-   * shortcut, so the target app never sees the keys.
+   * Windows: dictation's hook or combo and Flow's chord, each on its own, so
+   * one failing leaves the other working. Returns false only when the combo
+   * is taken by another app.
    */
-  private startFlowChord(accelerator: string): void {
-    let registered = false;
-    try {
-      registered = globalShortcut.register(accelerator, () =>
-        this.onFlowChord()
-      );
-    } catch (error) {
-      console.warn(`[VoiceAgent] Could not register ${accelerator}`, error);
+  private bindWindowsKeys(): boolean {
+    const keys = this.windowsKeys();
+    if (this.disposed) {
+      keys.release();
+      return true;
     }
-    if (!registered) {
-      console.warn(
-        `[VoiceAgent] ${accelerator} is taken by another app; Flow is off`
-      );
-      return;
+    const flow = flowShortcutFor(process.platform);
+    const flowOn =
+      !!this.options.voiceAgent &&
+      flow.kind === "chord" &&
+      !flowBlockedOn(process.platform, this.shortcut);
+    if (!flowOn && this.options.voiceAgent) {
+      console.log("[VoiceAgent] Off: dictation uses Flow's shortcut");
     }
-    console.log(`[VoiceAgent] Listening for ${accelerator}`);
-    this.stopAgentTap = () => globalShortcut.unregister(accelerator);
+    return keys.bind({
+      shortcut: this.shortcut,
+      flowAccelerator: flowOn && flow.kind === "chord" ? flow.accelerator : null,
+    });
   }
 
-  /** One press of Flow's chord: the next step, as ⌘ taps are on the Mac. */
-  private onFlowChord(): void {
-    if (this.disposed || this.capturing) return;
-    const action = flowChordAction({
-      live: this.live,
-      overSpeech: this.overSpeech,
-      sessionOpen: this.session === "open",
-      mode: this.mode,
+  private windowsKeys(): WindowsVoiceKeys {
+    if (this.winKeys) return this.winKeys;
+    this.winKeys = new WindowsVoiceKeys(createWindowsVoiceKeysDeps(), {
+      onSample: (sample) => this.onSample(sample),
+      onCombo: () => this.toggle(),
+      // One press of Flow's chord: the next step, as ⌘ taps are on the Mac.
+      flow: {
+        paused: () => this.disposed || this.capturing,
+        state: () => ({
+          live: this.live,
+          overSpeech: this.overSpeech,
+          sessionOpen: this.session === "open",
+          mode: this.mode,
+        }),
+        hangUp: () => this.stopLive(),
+        cutOff: () => {
+          this.sendNow({ type: "speak-stop" });
+          this.stopAgent();
+        },
+        finish: () => this.publish({ type: "stop" }),
+        start: () => this.beginAgent(false),
+      },
+      onHealth: (health) => this.broadcastShortcutHealth(health),
     });
-    if (action === "hang-up") {
-      this.stopLive();
-      return;
+    return this.winKeys;
+  }
+
+  /** Whether dictation's and Flow's shortcuts are listening (Windows). */
+  private shortcutHealth(): VoiceShortcutHealth {
+    return this.winKeys?.current ?? UNKNOWN_VOICE_SHORTCUT_HEALTH;
+  }
+
+  private broadcastShortcutHealth(health: VoiceShortcutHealth): void {
+    // The HUD's listening card names the key that ends a turn only while
+    // that key works.
+    notchService.setFlowEndKey(
+      health.flow === "ok"
+        ? flowShortcutLabel(shortcutKeyPlatform(process.platform))
+        : null
+    );
+    if (health.dictation === "failed" || health.flow === "failed") {
+      console.warn("[Dictation] Shortcut health", health);
     }
-    if (action === "cut-off") {
-      this.sendNow({ type: "speak-stop" });
-      this.stopAgent();
-      return;
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send(
+          IPC_CHANNELS.DICTATION_SHORTCUT_HEALTH_CHANGED,
+          health
+        );
+      }
     }
-    if (action === "finish") {
-      this.publish({ type: "stop" });
-      return;
-    }
-    if (action === "start") this.beginAgent(false);
   }
 
   private releaseAgentTap(): void {

@@ -53,6 +53,8 @@ export class NotchService {
   private axCounter = 0;
   /** undefined until first asked; null when the Windows HUD is off. */
   private windowsHudBackend: WindowsHud | null | undefined;
+  /** Windows: the key that ends a Flow turn, while Flow's chord listens. */
+  private flowEndKey: string | null = null;
 
   constructor(private readonly options: NotchServiceOptions = {}) {}
 
@@ -67,12 +69,23 @@ export class NotchService {
       this.windowsHudBackend = null;
       return null;
     }
-    const hud = (this.options.createWindowsHud ?? createDefaultWindowsHud)();
+    const hud = this.options.createWindowsHud
+      ? this.options.createWindowsHud()
+      : createDefaultWindowsHud(() => this.flowEndKey);
     hud.onAction((id) => {
       for (const listener of this.actionListeners) listener(id);
     });
     this.windowsHudBackend = hud;
     return hud;
+  }
+
+  /**
+   * Windows: the key that ends a Flow turn, shown on the HUD's listening
+   * card ("Ctrl+Alt+Space end"); null while Flow's chord isn't listening,
+   * so the card never names a key that does nothing.
+   */
+  setFlowEndKey(key: string | null): void {
+    this.flowEndKey = key;
   }
 
   isAvailable(): boolean {
@@ -314,8 +327,8 @@ export class NotchService {
 }
 
 /** Only called on Windows (switch not off), the first time the HUD is used. */
-function createDefaultWindowsHud(): WindowsHud {
-  return new WindowsHud(createElectronHudDeps());
+function createDefaultWindowsHud(endKey: () => string | null): WindowsHud {
+  return new WindowsHud(createElectronHudDeps(), { endKey });
 }
 
 export const notchService = new NotchService();
