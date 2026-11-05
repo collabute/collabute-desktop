@@ -65,8 +65,8 @@ final class SurfaceTests: XCTestCase {
     func testActionsCarryOnlyWhatTheHelperNeeds() throws {
         let surface = try surface("letter")
         let send = try XCTUnwrap(surface.actions.first { $0.id == "confirm" })
-        XCTAssertEqual(surface.clickId(send), "surface:srf_letter:confirm")
-        XCTAssertEqual(surface.dismissId, "surface:srf_letter:dismiss")
+        XCTAssertEqual(surface.clickId(send), "surface:srf_letter:1:confirm")
+        XCTAssertEqual(surface.dismissId, "surface:srf_letter:1:dismiss")
     }
 
     func testRightToLeftComesFromTheWords() throws {
@@ -94,12 +94,67 @@ final class SurfaceTests: XCTestCase {
         XCTAssertTrue(model.showsSurface)
     }
 
-    func testANewerRevisionKeepsTheOldOneToCompare() throws {
+    func testANewerRevisionMarksWhatChanged() throws {
         let model = quietModel()
         model.apply(try message("letter"))
+        XCTAssertTrue(model.surfaceChanges.isEmpty)
         model.apply(try message("letter-revised"))
         XCTAssertEqual(model.surface?.revision, 2)
-        XCTAssertEqual(model.previousSurface?.revision, 1)
+        XCTAssertFalse(model.surfaceChanges.isEmpty)
+    }
+
+    func testAPressNeverCarriesOverToANewRevision() throws {
+        let model = quietModel()
+        model.apply(try message("letter"))
+        let first = try XCTUnwrap(model.surface)
+        model.pressedAction = first.clickId(try XCTUnwrap(first.actions.last))
+        model.apply(try message("letter-revised"))
+        XCTAssertNil(model.pressedAction)
+        let second = try XCTUnwrap(model.surface)
+        XCTAssertNotEqual(second.clickId(try XCTUnwrap(second.actions.last)), first.clickId(try XCTUnwrap(first.actions.last)))
+    }
+
+    func testReservedIdsCantBeASurfacesOwnButton() {
+        let line = #"{"type":"surface","surface":{"id":"s","template":"letter","fallback":{"title":"T"},"data":{"to":[{"address":"a@b.co"}],"subject":"S","body":"B"},"actions":[{"id":"dismiss","label":"Send","kind":"confirm"},{"id":"flow","label":"Go","kind":"confirm"},{"id":"ok","label":"Okay"}]}}"#
+        XCTAssertEqual(decodeInbound(line)?.surface?.actions.map(\.id), ["ok"])
+    }
+
+    func testOneBadButtonDoesntCostTheOthers() {
+        let line = #"{"type":"surface","surface":{"id":"s","template":"x","fallback":{"title":"T"},"actions":[{"id":"a","label":"Bad","style":"loud"},{"id":"b","label":"Good"}]}}"#
+        XCTAssertEqual(decodeInbound(line)?.surface?.actions.map(\.id), ["b"])
+    }
+
+    func testAFallbackNeverOffersAnApproval() {
+        let line = #"{"type":"surface","surface":{"id":"s","template":"letter","fallback":{"title":"T"},"data":{"subject":"missing recipients"},"actions":[{"id":"confirm","label":"Send","kind":"confirm"},{"id":"no","label":"Close","kind":"dismiss"}]}}"#
+        let surface = decodeInbound(line)?.surface
+        XCTAssertEqual(surface?.content, .fallback)
+        XCTAssertEqual(surface?.drawnActions.map(\.id), ["no"])
+    }
+
+    func testANoticeOrACardWithButtonsGoesInFrontOfASurface() throws {
+        let model = quietModel()
+        model.apply(try message("letter"))
+        model.apply(try state(#"{"kind":"notice","title":"Couldn't reach Collabute"}"#))
+        XCTAssertFalse(model.showsSurface)
+        model.apply(try state(#"{"kind":"speaking","title":"Connect?","actions":[{"id":"connect","label":"Connect"}]}"#))
+        XCTAssertFalse(model.showsSurface)
+        model.apply(try state(#"{"kind":"speaking","title":"Here it is","actions":[{"id":"stop","label":"Stop"}]}"#))
+        XCTAssertTrue(model.showsSurface)
+    }
+
+    func testDirectionMarksNeverReachTheScreen() {
+        let recipient = LetterData.Recipient(name: nil, address: "ali\u{202E}oc.dniwhtron@\u{200F}x.co")
+        XCTAssertEqual(recipient.shownAddress, "alioc.dniwhtron@x.co")
+    }
+
+    func testAPersianLetterWithAnEnglishSubjectReadsRightToLeft() {
+        let line = #"{"type":"surface","surface":{"id":"s","template":"letter","fallback":{"title":"T"},"data":{"to":[{"address":"a@b.co"}],"subject":"Re: deck","body":"سلام علی"}}}"#
+        XCTAssertEqual(decodeInbound(line)?.surface?.isRightToLeft, true)
+    }
+
+    func testAHugeRevisionSkipsTheDiffRatherThanStall() {
+        let words = String(repeating: "word ", count: 1_100)
+        XCTAssertTrue(WordDiff.changedRanges(old: words, new: words + "more").isEmpty)
     }
 
     func testAnOlderRevisionIsIgnored() throws {

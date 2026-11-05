@@ -5,11 +5,9 @@ import SwiftUI
 struct LetterSurface: View {
     let letter: LetterData
     let surface: FlowSurface
-    /// The body this revision replaced, to mark what changed.
-    let previousBody: String?
+    /// The words this revision changed.
+    let changes: [Range<String.Index>]
     let accent: Color
-
-    static let cardLines = 8
 
     var body: some View {
         if surface.phase == .done {
@@ -32,7 +30,6 @@ struct LetterSurface: View {
                     .font(SurfaceType.letter)
                     .lineSpacing(5)
                     .foregroundStyle(SurfaceColor.body)
-                    .lineLimit(surface.size == .card ? Self.cardLines : nil)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -43,8 +40,7 @@ struct LetterSurface: View {
     /// The letter, with the words a revision changed picked out.
     private var bodyText: AttributedString {
         var text = AttributedString(letter.body)
-        guard let previousBody, previousBody != letter.body else { return text }
-        for range in WordDiff.changedRanges(old: previousBody, new: letter.body) {
+        for range in changes {
             guard let lower = AttributedString.Index(range.lowerBound, within: text),
                   let upper = AttributedString.Index(range.upperBound, within: text)
             else { continue }
@@ -77,32 +73,36 @@ struct RecipientChip: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 6) {
             Text(initial)
                 .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .foregroundStyle(.black.opacity(0.78))
                 .frame(width: 18, height: 18)
                 .background(Circle().fill(SurfaceColor.person(recipient.address)))
             if let mark {
-                Text(mark).font(SurfaceType.meta).foregroundStyle(Notch.faint)
+                Text(mark).font(SurfaceType.meta).foregroundStyle(Notch.faint).padding(.top, 2)
             }
             if let name = recipient.name, !name.isEmpty {
                 Text(name)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(SurfaceColor.ink)
                     .lineLimit(1)
+                    .padding(.top, 2)
             }
-            Text(recipient.address)
+            // Never cut: the domain is exactly what a lookalike would hide.
+            // The name gives way first, then the address wraps.
+            Text(recipient.shownAddress)
                 .font(SurfaceType.meta)
                 .foregroundStyle(Notch.dim)
-                .lineLimit(1)
-                .truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+                .padding(.top, 2)
                 .environment(\.layoutDirection, .leftToRight)
         }
         .padding(.leading, 3)
         .padding(.trailing, 10)
-        .frame(height: 24)
-        .background(Capsule().fill(SurfaceColor.fill))
+        .padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(SurfaceColor.fill))
     }
 }
 

@@ -34,7 +34,7 @@
   },
   "actions": [],
   "source": {
-    "label": "Read from fellowgoods.com/order/4417"
+    "label": "Read from fellowgoods.example/order/4417"
   },
   "fallback": {
     "title": "Order placed",

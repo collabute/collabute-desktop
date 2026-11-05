@@ -85,8 +85,9 @@ final class NotchModel: ObservableObject {
     /// The interface Flow is showing. Held apart from `state`, like the jobs,
     /// so it outlasts the speech that came with it.
     @Published private(set) var surface: FlowSurface?
-    /// The revision this one replaced, so a template can mark what changed.
-    private(set) var previousSurface: FlowSurface?
+    /// What the latest revision of a letter changed, worked out once when it
+    /// arrives rather than on every redraw.
+    private(set) var surfaceChanges: [Range<String.Index>] = []
     /// A sheet still has more below its fold, for the self-test.
     var surfaceHidesMore = false
     /// Room below the top row on this screen.
@@ -141,9 +142,16 @@ final class NotchModel: ObservableObject {
     /// The tray only exists over a resting notch with jobs in it.
     var showsTray: Bool { trayOpen && state.kind == .idle && !jobs.isEmpty && surface == nil }
 
-    /// Dictation stays small: the surface waits behind it and comes back.
+    /// Dictation stays small, and a notice or a card with its own buttons
+    /// needs the room: the surface waits behind them and comes back.
     var showsSurface: Bool {
-        surface != nil && state.kind != .dictating && state.kind != .finishing
+        guard surface != nil else { return false }
+        switch state.kind {
+        case .dictating, .finishing, .notice:
+            return false
+        case .idle, .agentListening, .working, .speaking:
+            return !(state.actions ?? []).contains { $0.id != StopButton.actionId }
+        }
     }
 
     /// The user closed the surface. Whatever Flow is doing carries on.
@@ -151,7 +159,7 @@ final class NotchModel: ObservableObject {
         surfaceHidesMore = false
         animate {
             self.surface = nil
-            self.previousSurface = nil
+            self.surfaceChanges = []
         }
         onSurfaceClosed?()
     }
@@ -164,11 +172,21 @@ final class NotchModel: ObservableObject {
             onWake?()
             if trayPinned { setTrayOpen(false) }
         }
+        // A press on the old revision never lands on the new one.
+        pressedAction = nil
+        let changes = Self.changes(from: surface, to: next)
         animate {
-            let sameSurface = self.surface?.id == next?.id && self.surface?.revision != next?.revision
-            self.previousSurface = sameSurface ? self.surface : nil
+            self.surfaceChanges = changes
             self.surface = next
         }
+    }
+
+    private static func changes(from old: FlowSurface?, to new: FlowSurface?) -> [Range<String.Index>] {
+        guard let old, let new, old.id == new.id,
+              case .letter(let before) = old.content, case .letter(let after) = new.content,
+              before.body != after.body
+        else { return [] }
+        return WordDiff.changedRanges(old: before.body, new: after.body)
     }
 
     var needsYou: Bool { jobs.contains { $0.status == .needsYou } }

@@ -70,6 +70,8 @@ final class NotchController {
         host.onMouse = { [weak self] down, point in
             MainActor.assumeIsolated { self?.handleMouse(down: down, at: point) }
         }
+        // The panel's size is ours: tall content must never stretch the window.
+        host.sizingOptions = []
         panel.contentView = host
 
         model.onWake = { [weak self] in self?.followMouse() }
@@ -205,6 +207,7 @@ final class NotchController {
         // opens from the menu bar.
         let hasJobs = model.state.kind == .idle && !model.jobs.isEmpty
             && (model.geometry.isHardware || model.trayPinned)
+            && model.surface == nil
         guard model.state.hasActions || hasJobs || model.showsSurface else {
             if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
             pointerInside = false
@@ -279,7 +282,7 @@ final class NotchController {
         let geometry = Self.geometry(for: target)
         model.geometry = geometry
         let top = geometry.isHardware ? target.frame.maxY : target.visibleFrame.maxY
-        let size = Self.canvasSize(screenHeight: top - target.frame.minY)
+        let size = Self.canvasSize(screenHeight: top - target.visibleFrame.minY)
         model.availableHeight = size.height - geometry.height
         panel.setFrame(
             CGRect(x: target.frame.midX - size.width / 2, y: top - size.height, width: size.width, height: size.height),

@@ -48,6 +48,8 @@ enum Snapshot {
         ("35-letter-expired", ["letter", "letter-expired"], #"{"kind":"idle"}"#),
         ("36-letter-long", ["letter-long"], #"{"kind":"idle"}"#),
         ("37-letter-persian", ["letter-persian"], #"{"kind":"idle"}"#),
+        ("38-letter-long-address", ["letter-long-address"], #"{"kind":"idle"}"#),
+        ("39-letter-overflow", ["letter-overflow"], #"{"kind":"idle"}"#),
         ("40-receipt", ["receipt"], #"{"kind":"idle"}"#),
         ("41-receipt-no-image", ["receipt-no-image"], #"{"kind":"idle"}"#),
         ("42-receipt-ordered", ["receipt", "receipt-ordered"], #"{"kind":"idle"}"#),

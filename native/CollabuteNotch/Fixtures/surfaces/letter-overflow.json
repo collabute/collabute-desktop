@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "id": "srf_letter_overflow",
+  "revision": 1,
+  "template": "letter",
+  "size": "card",
+  "state": "waiting",
+  "accent": "auto",
+  "data": {
+    "to": [
+      {
+        "name": "Ali Rezaei",
+        "address": "ali@northwind.co"
+      }
+    ],
+    "subject": "Deck for Friday",
+    "body": "Hi Ali,\n\nThis paragraph is here so the card runs out of room and has to scroll, which keeps every word reachable before anyone presses Send.\n\nThis paragraph is here so the card runs out of room and has to scroll, which keeps every word reachable before anyone presses Send.\n\nThis paragraph is here so the card runs out of room and has to scroll, which keeps every word reachable before anyone presses Send.\n\nThis paragraph is here so the card runs out of room and has to scroll, which keeps every word reachable before anyone presses Send.\n\nThis paragraph is here so the card runs out of room and has to scroll, which keeps every word reachable before anyone presses Send.\n\nThanks,\nSam"
+  },
+  "actions": [
+    {
+      "id": "cancel",
+      "label": "Cancel",
+      "style": "secondary",
+      "kind": "cancel",
+      "pendingId": "pa_demo"
+    },
+    {
+      "id": "confirm",
+      "label": "Send",
+      "style": "primary",
+      "kind": "confirm",
+      "pendingId": "pa_demo"
+    }
+  ],
+  "source": {
+    "label": "Gmail · sam@collabute.ai"
+  },
+  "fallback": {
+    "title": "Send to Ali?",
+    "detail": "Deck for Friday"
+  }
+}

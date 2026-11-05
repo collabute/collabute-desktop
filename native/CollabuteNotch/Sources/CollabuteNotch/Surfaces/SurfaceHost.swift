@@ -6,7 +6,7 @@ import SwiftUI
 /// area, so a scrolled-away button can never be clicked by accident.
 struct SurfaceHost: View {
     let surface: FlowSurface
-    let previous: FlowSurface?
+    let changes: [Range<String.Index>]
     let state: NotchState
     let maxBodyHeight: CGFloat
     /// False for snapshots: ImageRenderer can't draw AppKit's scroll view.
@@ -31,11 +31,9 @@ struct SurfaceHost: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SurfaceSpace.section) {
-            if surface.size == .sheet {
-                SurfaceScroll(maxHeight: maxBodyHeight, scrolls: scrolls) { template }
-            } else {
-                template
-            }
+            // Cards scroll too: everything that would go out stays reachable,
+            // and the buttons always stay on screen.
+            SurfaceScroll(maxHeight: maxBodyHeight, scrolls: scrolls) { template }
             SurfaceVoiceLine(state: state)
             footer
         }
@@ -47,7 +45,7 @@ struct SurfaceHost: View {
     private var template: some View {
         switch surface.content {
         case .letter(let letter):
-            LetterSurface(letter: letter, surface: surface, previousBody: previousBody, accent: accent)
+            LetterSurface(letter: letter, surface: surface, changes: changes, accent: accent)
         case .receipt(let receipt):
             ReceiptSurface(receipt: receipt, accent: accent, inset: inset)
         case .ledger(let ledger):
@@ -62,14 +60,9 @@ struct SurfaceHost: View {
         }
     }
 
-    private var previousBody: String? {
-        if case .letter(let letter)? = previous?.content { return letter.body }
-        return nil
-    }
-
     @ViewBuilder
     private var footer: some View {
-        let actions = !actionsLive ? [] : surface.actions.map {
+        let actions = !actionsLive ? [] : surface.drawnActions.map {
             NotchAction(id: surface.clickId($0), label: $0.label, style: $0.style)
         }
         if surface.source != nil || !actions.isEmpty || surface.phase == .expired {
@@ -85,8 +78,8 @@ struct SurfaceHost: View {
                         Text(source.label)
                             .font(SurfaceType.meta)
                             .foregroundStyle(Notch.faint)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            // Wraps, never cuts: a source's host is how you judge it.
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -283,10 +276,10 @@ struct SurfaceFlowMark: View {
         Circle()
             .fill(Color.white.opacity(model.hoveredAction == surface.flowMarkId ? 0.16 : 0))
             .frame(width: 26, height: 26)
-            .offset(x: -5)
             .animation(.easeOut(duration: 0.12), value: model.hoveredAction)
             .contentShape(Rectangle())
             .notchClickTarget(surface.flowMarkId)
+            .offset(x: -5)
             .accessibilityLabel("Close")
             .accessibilityAddTraits(.isButton)
     }

@@ -3,11 +3,14 @@ import Foundation
 /// Which words of `new` weren't in `old`, for marking what a revision changed.
 /// Pure, so it can be unit tested.
 enum WordDiff {
+    /// Past this the table costs too much for a highlight nobody needs.
+    static let maxComparisons = 1_000_000
+
     static func changedRanges(old: String, new: String) -> [Range<String.Index>] {
         let before = words(in: old).map { String(old[$0]) }
         let after = words(in: new)
         let afterText = after.map { String(new[$0]) }
-        guard !before.isEmpty, !after.isEmpty else { return [] }
+        guard !before.isEmpty, !after.isEmpty, before.count * after.count <= maxComparisons else { return [] }
 
         // Longest common subsequence, on words.
         var table = Array(repeating: Array(repeating: 0, count: afterText.count + 1), count: before.count + 1)

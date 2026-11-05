@@ -34,14 +34,14 @@
   "actions": [
     {
       "id": "pay",
-      "label": "Pay at fellowgoods.com",
+      "label": "Pay at fellowgoods.example",
       "style": "primary",
       "kind": "openUrl",
-      "url": "https://fellowgoods.com/checkout"
+      "url": "https://fellowgoods.example/checkout"
     }
   ],
   "source": {
-    "label": "Read from fellowgoods.com/cart"
+    "label": "Read from fellowgoods.example/cart"
   },
   "fallback": {
     "title": "Your cart is ready",

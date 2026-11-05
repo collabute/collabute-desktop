@@ -24,8 +24,9 @@ enum SurfaceSpace {
     /// Under the top row, before the template starts.
     static let top: CGFloat = 6
     static let bottom: CGFloat = 16
-    /// The most a card's scrolling area may take before it scrolls.
+    /// The most a surface's body may take before it scrolls.
     static let sheetBody: CGFloat = 520
+    static let cardBody: CGFloat = 340
 }
 
 /// The surface colours, all derived from the notch's own palette.
@@ -72,12 +73,16 @@ enum SurfaceColor {
 /// Images for surfaces, from local files only.
 @MainActor
 enum SurfaceImages {
-    private static var images: [String: NSImage] = [:]
-    private static var accents: [String: Color] = [:]
+    /// Results are kept, misses too, so a redraw never touches the disk.
+    /// Paths are content-addressed by Electron, so a path never changes image.
+    private static var images: [String: NSImage?] = [:]
+    private static var accents: [String: Color?] = [:]
+    private static let limit = 32
 
     static func image(path: String) -> NSImage? {
         if let cached = images[path] { return cached }
-        guard let image = NSImage(contentsOfFile: path) else { return nil }
+        if images.count >= limit { images.removeAll() }
+        let image = NSImage(contentsOfFile: path)
         images[path] = image
         return image
     }
@@ -85,8 +90,8 @@ enum SurfaceImages {
     /// The image's own colour, so a red bottle tints its receipt red.
     static func accent(path: String) -> Color? {
         if let cached = accents[path] { return cached }
-        guard let image = image(path: path), let rgb = dominantColour(of: image) else { return nil }
-        let colour = Color(red: rgb.0, green: rgb.1, blue: rgb.2)
+        if accents.count >= limit { accents.removeAll() }
+        let colour = image(path: path).flatMap(dominantColour).map { Color(red: $0.0, green: $0.1, blue: $0.2) }
         accents[path] = colour
         return colour
     }
@@ -172,13 +177,12 @@ struct FlowRows: Layout {
         for row in arrange(subviews, width: bounds.width) {
             var x = bounds.minX
             for index in row.items {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                let clamped = min(size.width, bounds.width)
+                let size = fitted(subviews[index], width: bounds.width)
                 subviews[index].place(
                     at: CGPoint(x: x, y: bounds.minY + row.y),
-                    proposal: ProposedViewSize(width: clamped, height: size.height)
+                    proposal: ProposedViewSize(width: size.width, height: size.height)
                 )
-                x += clamped + spacing
+                x += size.width + spacing
             }
         }
     }
@@ -190,11 +194,18 @@ struct FlowRows: Layout {
         var height: CGFloat = 0
     }
 
+    /// A chip at its natural width, or wrapped to the row when it's too wide.
+    private func fitted(_ subview: LayoutSubview, width: CGFloat) -> CGSize {
+        let natural = subview.sizeThatFits(.unspecified)
+        guard natural.width > width else { return natural }
+        return subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
     private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
         var rows: [Row] = []
         var row = Row(y: 0)
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = fitted(subviews[index], width: width)
             let next = row.width + (row.items.isEmpty ? 0 : spacing) + size.width
             if next > width, !row.items.isEmpty {
                 let y = row.y + row.height + spacing

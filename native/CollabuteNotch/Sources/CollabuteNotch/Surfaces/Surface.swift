@@ -80,7 +80,10 @@ struct FlowSurface: Decodable, Equatable, Identifiable {
         size = (try? c.decodeIfPresent(Size.self, forKey: .size)) ?? .card
         phase = (try? c.decodeIfPresent(Phase.self, forKey: .state)) ?? .waiting
         accent = (try? c.decodeIfPresent(Accent.self, forKey: .accent)) ?? .auto
-        actions = (try? c.decodeIfPresent([Action].self, forKey: .actions)) ?? []
+        // One bad button doesn't cost the others; a reserved id is refused,
+        // because those ids mean the corner button and Flow's mark.
+        let listed = (try? c.decodeIfPresent([Lossy<Action>].self, forKey: .actions)) ?? []
+        actions = listed.compactMap(\.value).filter { !Self.reservedActionIds.contains($0.id) }
         source = try? c.decodeIfPresent(Source.self, forKey: .source)
 
         let template = (try? c.decodeIfPresent(String.self, forKey: .template)) ?? ""
@@ -96,15 +99,29 @@ struct FlowSurface: Decodable, Equatable, Identifiable {
         }
     }
 
-    /// The id a click on `action` goes back to Electron with.
-    func clickId(_ action: Action) -> String { Self.clickId(surface: id, action: action.id) }
+    /// Ids that belong to the frame, never to a surface's own buttons.
+    static let reservedActionIds: Set<String> = ["dismiss", "flow"]
+
+    /// The id a click on `action` goes back to Electron with. It names the
+    /// revision on screen, so a click can never approve a newer one.
+    func clickId(_ action: Action) -> String { clickId(for: action.id) }
 
     /// The corner close button.
-    var dismissId: String { Self.clickId(surface: id, action: "dismiss") }
+    var dismissId: String { clickId(for: "dismiss") }
 
     /// Flow's mark at the top of the surface, which closes it too. Its own id
     /// because click targets are keyed by id; it reports as `dismissId`.
-    var flowMarkId: String { Self.clickId(surface: id, action: "flow") }
+    var flowMarkId: String { clickId(for: "flow") }
+
+    private func clickId(for action: String) -> String {
+        Self.clickId(surface: id, revision: revision, action: action)
+    }
+
+    /// The buttons to draw. A surface drawn as its text fallback keeps only
+    /// the ones that close it: nothing may be approved unseen.
+    var drawnActions: [Action] {
+        content == .fallback ? actions.filter { $0.kind == "dismiss" } : actions
+    }
 
     /// The id to report for a click that closes this surface, or nil when the
     /// click does something else.
@@ -114,14 +131,15 @@ struct FlowSurface: Decodable, Equatable, Identifiable {
         return dismisses ? clickId : nil
     }
 
-    static func clickId(surface: String, action: String) -> String {
-        "surface:\(surface):\(action)"
+    static func clickId(surface: String, revision: Int, action: String) -> String {
+        "surface:\(surface):\(revision):\(action)"
     }
 
     /// Everything the surface says, for right-to-left detection and VoiceOver.
     var readableText: String {
         switch content {
-        case .letter(let letter): return "\(letter.subject) \(letter.body)"
+        // The body first: a "Re:" subject doesn't make a Persian letter English.
+        case .letter(let letter): return "\(letter.body) \(letter.subject)"
         case .receipt(let receipt): return "\(receipt.title) \(receipt.merchant)"
         case .ledger(let ledger): return "\(ledger.title) \(ledger.total)"
         case .fallback: return [fallback.title, fallback.detail ?? ""].joined(separator: " ")
@@ -138,12 +156,34 @@ struct FlowSurface: Decodable, Equatable, Identifiable {
     }
 }
 
+/// A list item that decodes to nil instead of failing the whole list.
+private struct Lossy<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
+}
+
 /// An email waiting for a yes. Built by the server from the stored action, so
 /// these are the exact recipients and words that will go out.
 struct LetterData: Decodable, Equatable {
     struct Recipient: Decodable, Equatable, Hashable {
         var name: String?
         var address: String
+
+        /// The address without invisible direction marks, which could make
+        /// one address read like another.
+        var shownAddress: String {
+            String(String.UnicodeScalarView(address.unicodeScalars.filter { !Self.isDirectionMark($0) }))
+        }
+
+        private static func isDirectionMark(_ scalar: Unicode.Scalar) -> Bool {
+            switch scalar.value {
+            case 0x200E, 0x200F, 0x061C, 0x202A...0x202E, 0x2066...0x2069: return true
+            default: return false
+            }
+        }
     }
 
     var to: [Recipient]

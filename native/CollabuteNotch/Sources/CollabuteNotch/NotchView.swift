@@ -327,12 +327,17 @@ struct NotchContent: View {
             if let surface = model.surface {
                 SurfaceHost(
                     surface: surface,
-                    previous: model.previousSurface,
+                    changes: model.surfaceChanges,
                     state: s,
-                    maxBodyHeight: min(SurfaceSpace.sheetBody, model.availableHeight - 120),
+                    maxBodyHeight: min(
+                        surface.size == .sheet ? SurfaceSpace.sheetBody : SurfaceSpace.cardBody,
+                        model.availableHeight - 120
+                    ),
                     scrolls: model.animates,
                     inset: layout.inset
                 )
+                // A different surface starts at its own top, not at this one's scroll.
+                .id(surface.id)
             }
         case .caption:
             Text(cleanCaption(s.caption))

@@ -6,8 +6,9 @@ import AppKit
 /// that the action comes out. Exits 0 on success.
 @MainActor
 enum SelfTest {
-    /// `collabute-notch --self-test-surface`: shows a long sheet at the notch
-    /// and clicks Send through the panel's own event path. Exits 0 on success.
+    /// `collabute-notch --self-test-surface`: shows a long sheet at the notch,
+    /// scrolls it, and clicks Send, the corner button and Flow's mark through
+    /// the panel's own event path. Exits 0 on success.
     ///
     /// `--self-test-surface-scroll` also posts a real scroll wheel event, the
     /// way a trackpad would, to check it reaches a panel that can never be
@@ -26,14 +27,18 @@ enum SelfTest {
             exit(1)
         }
         controller.model.apply(message)
-        let send = FlowSurface.clickId(surface: "srf_letter_long", action: "confirm")
+        guard let shown = message.surface, let confirm = shown.actions.first(where: { $0.id == "confirm" }) else {
+            print("FAIL fixture has no Send")
+            exit(1)
+        }
+        let send = shown.clickId(confirm)
 
         func finish(before: CGRect, moved: CGFloat) {
             let model = controller.model
             let after = model.actionFrames[send] ?? .zero
             controller.sendTestClick(at: CGPoint(x: after.midX, y: after.midY))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                let scrolledOk = !realScroll || (abs(moved) > 20 && !model.surfaceHidesMore)
+                let scrolledOk = abs(moved) > 20 && !model.surfaceHidesMore
                 let sent = scrolledOk && before == after && received == [send]
                 print("\(sent ? "PASS" : "FAIL") scrolled=\(moved) buttonStayed=\(before == after) received=\(received)")
                 guard sent else { exit(1) }
@@ -44,8 +49,8 @@ enum SelfTest {
         /// The corner button, then Flow's mark on the same surface shown again.
         func checkCloses() {
             let model = controller.model
-            let dismiss = FlowSurface.clickId(surface: "srf_letter_long", action: "dismiss")
-            let flow = FlowSurface.clickId(surface: "srf_letter_long", action: "flow")
+            let dismiss = shown.dismissId
+            let flow = shown.flowMarkId
             func click(_ id: String, then next: @escaping () -> Void) {
                 guard let frame = model.actionFrames[id] else {
                     print("FAIL no frame for \(id); frames: \(model.actionFrames.keys.sorted())")
@@ -77,19 +82,22 @@ enum SelfTest {
                     print("FAIL no frame for Send; frames: \(model.actionFrames.keys.sorted())")
                     exit(1)
                 }
-                guard realScroll else {
-                    finish(before: before, moved: 0)
-                    return
-                }
-                controller.placeShapeUnderPointer()
+                if realScroll { controller.placeShapeUnderPointer() }
                 let scroll = controller.scrollView
                 let start = scroll?.contentView.bounds.origin.y ?? 0
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     for _ in 0..<6 {
-                        CGEvent(
+                        guard let event = CGEvent(
                             scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
                             wheel1: -40, wheel2: 0, wheel3: 0
-                        )?.post(tap: .cghidEventTap)
+                        ) else { continue }
+                        if realScroll {
+                            event.post(tap: .cghidEventTap)
+                        } else if let wheel = NSEvent(cgEvent: event) {
+                            // Straight to the view: no pointer involved, so the
+                            // card stays at the notch.
+                            scroll?.scrollWheel(with: wheel)
+                        }
                     }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
