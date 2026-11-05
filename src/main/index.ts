@@ -141,6 +141,12 @@ import { completeMcpConnectorOAuth } from "./ipc/mcp-connectors";
 import { createReadinessGate } from "./lib/readiness-gate";
 import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { formatLogArgs } from "./lib/format-log-line";
+import {
+  appBackgroundColor,
+  applicationMenuFor,
+  mainWindowChrome,
+  mainWindowHasOpaqueBackground,
+} from "./lib/window-chrome";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
 import {
@@ -2434,6 +2440,21 @@ class CollabuteApp {
     ) {
       this.mainWindow.setVibrancy("sidebar");
     }
+    this.syncMainWindowBackground();
+  }
+
+  /** Off the Mac the window is opaque: keep its colour on the theme's. */
+  private syncMainWindowBackground(): void {
+    if (
+      !mainWindowHasOpaqueBackground(process.platform) ||
+      !this.mainWindow ||
+      this.mainWindow.isDestroyed()
+    ) {
+      return;
+    }
+    this.mainWindow.setBackgroundColor(
+      appBackgroundColor(nativeTheme.shouldUseDarkColors)
+    );
   }
 
   private persistUiPreferences(): void {
@@ -3581,6 +3602,8 @@ class CollabuteApp {
 
     // Set up application menu with Check for Updates
     this.setupApplicationMenu();
+    // The system theme can change under "system"; the window's colour follows.
+    nativeTheme.on("updated", () => this.syncMainWindowBackground());
 
     // Initialize auto-updater (check silently on startup)
     this.initializeUpdater();
@@ -3681,11 +3704,7 @@ class CollabuteApp {
       y: Math.floor((screenHeight - windowHeight) / 2),
       minWidth: 800,
       minHeight: 600,
-      transparent: true,
-      titleBarStyle: "hiddenInset",
-      vibrancy: "sidebar",
-      visualEffectState: "active",
-      backgroundColor: "#00000000",
+      ...mainWindowChrome(process.platform, nativeTheme.shouldUseDarkColors),
       show: false,
       webPreferences: {
         preload: preloadPath,
@@ -4227,8 +4246,13 @@ class CollabuteApp {
       },
     ];
 
-    const menu = Menu.buildFromTemplate(template);
-    Menu.setApplicationMenu(menu);
+    // Only the Mac gets an application menu; elsewhere it would be a menu
+    // bar inside the window that Alt brings up.
+    Menu.setApplicationMenu(
+      applicationMenuFor(process.platform, () =>
+        Menu.buildFromTemplate(template)
+      )
+    );
   }
 
   private initializeUpdater(): void {

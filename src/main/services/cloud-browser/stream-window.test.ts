@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 
 mock.module("electron", () => ({ BrowserWindow: class {}, WebContentsView: class {}, session: {} }));
-const { streamWindowHtml } = await import("./stream-window");
+const { streamWindowChrome, streamWindowHtml } = await import("./stream-window");
 
 describe("streamWindowHtml", () => {
   it("escapes the hint, keeps the secret URL out of the page, and offers Done only when connecting", () => {
@@ -17,5 +17,19 @@ describe("streamWindowHtml", () => {
     expect(
       streamWindowHtml({ url: "https://x", title: "t", hint: "h", mode: "watch" })
     ).not.toContain("collabute-stream://done");
+  });
+
+  it("leaves room for the traffic lights only on the Mac", () => {
+    const options = { url: "https://x", title: "t", hint: "h", mode: "watch" } as const;
+    expect(streamWindowHtml(options, "darwin")).toContain("padding:0 12px 0 84px");
+    expect(streamWindowHtml(options, "win32")).toContain("padding:0 12px 0 12px");
+  });
+});
+
+describe("streamWindowChrome", () => {
+  it("hides the title bar only on the Mac", () => {
+    expect(streamWindowChrome("darwin")).toStrictEqual({ titleBarStyle: "hiddenInset" });
+    expect(streamWindowChrome("win32")).toStrictEqual({});
+    expect(streamWindowChrome("linux")).toStrictEqual({});
   });
 });
