@@ -11,7 +11,10 @@ name: Windows test build (private)
 # - it has no update feed (COLLABUTE_NO_UPDATE_FEED=1 in
 #   electron-builder.config.cjs, no update URL baked in), so it can never
 #   update itself to a release;
-# - its version and installer name end in -wintest.<run number>.
+# - its version and installer name end in -wintest.<run number>;
+# - its shortcuts, install folder, app id and uninstall entry are "Collabute
+#   Dev"'s, never the production Collabute's (the installer writes the names
+#   makensis was given to out/release; scripts/windows-test-build-names.nsh).
 # scripts/verify-windows-test-build.ts checks all of that on the built app
 # before the artifact is uploaded.
 
@@ -85,7 +88,7 @@ jobs:
           chmod +x build-with-env.sh
           ./build-with-env.sh dev skip
 
-      - name: Check the build (DEV gateway, no update feed, test version)
+      - name: Check the build (DEV gateway, no update feed, test version, own names)
         run: bun run scripts/verify-windows-test-build.ts --release out/release
 
       - name: Summary

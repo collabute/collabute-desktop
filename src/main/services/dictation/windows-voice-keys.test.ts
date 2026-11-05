@@ -29,6 +29,7 @@ function setup(
   let state: FlowChordState = {
     live: false,
     overSpeech: false,
+    speaking: false,
     sessionOpen: false,
     mode: "dictate",
   };
@@ -275,6 +276,14 @@ describe("WindowsVoiceKeys: Flow's chord in each session state", () => {
     h.setState({ sessionOpen: false });
     h.pressFlow();
     expect(h.calls).toEqual(["start", "finish", "cut-off", "hang-up"]);
+  });
+
+  test("a press while Flow says a short acknowledgement stops it", () => {
+    const h = setup();
+    h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: FLOW });
+    h.setState({ speaking: true, mode: "agent" });
+    h.pressFlow();
+    expect(h.calls).toEqual(["cut-off"]);
   });
 });
 

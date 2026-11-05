@@ -39,8 +39,13 @@ export interface WinKeyTapTesting {
    * Windows silently removes a low-level hook that is too slow to return.
    */
   onHookTimings?: (timings: WinHookTimings) => void;
-  /** Called after each reinstall of the hooks: whether the mouse hook is in. */
-  onRehook?: (mouse: boolean) => void;
+  /**
+   * Called after each reinstall of the hooks: whether a new mouse hook went
+   * in, and whether this repeats the last reinstall with no hook call since.
+   */
+  onRehook?: (mouse: boolean, repeat: boolean) => void;
+  /** Called for each reinstall that failed, the old hooks kept: how many in a row. */
+  onRehookFailed?: (failures: number) => void;
   /**
    * Hands over a function that makes the worker reinstall both hooks on its
    * next pump turn, as the watchdog does (smoke and unit tests).
@@ -72,18 +77,29 @@ interface TapWorkerMessage {
   type:
     | "ready"
     | "rehooked"
+    | "rehook-failed"
     | "other"
     | "error"
     | "command"
     | "injected"
     | "timings";
-  /** With "ready" and "rehooked": whether the mouse hook is installed. */
+  /**
+   * With "ready": whether the mouse hook is installed. With "rehooked":
+   * whether a new one went in (the old one may have been removed too).
+   */
   mouse?: boolean;
+  /** With "rehooked": no hook call since the last reinstall. */
+  repeat?: boolean;
+  /** With "rehook-failed": failed reinstalls in a row, no hook call between. */
+  failures?: number;
   down?: boolean;
   missedUp?: boolean;
   vkCode?: number;
   code?: "permission" | "unavailable";
-  /** With "error": a watchdog reinstall failed, after the hooks had worked. */
+  /**
+   * With "error": the hooks look gone, and reinstalling them failed
+   * watchdog.reinstallAttempts times in a row.
+   */
   rehook?: boolean;
   timings?: WinHookTimings;
 }
@@ -106,7 +122,11 @@ interface TapWorkerMessage {
  * Windows removes a slow low-level hook without a word, so the worker also
  * runs a watchdog (shouldReinstallWinHooks): every few seconds it compares
  * the last hook call with the system's last input and reinstalls both hooks
- * when input went by unseen. Only a reinstall that fails reports onFailed.
+ * when input went by unseen. Input can also go by unseen with nothing wrong
+ * (an administrator window in front, the lock screen), so a reinstall that
+ * fails keeps the old hooks and tries again after minReinstallMs. onFailed
+ * comes only after reinstallAttempts failed reinstalls in a row with no
+ * hook call between them: then the old hooks are gone too.
  */
 export function startWinKeyTap(
   handlers: CommandTapHandlers,
@@ -174,11 +194,24 @@ export function startWinKeyTap(
       return;
     }
     if (message.type === "rehooked") {
-      // Not a failure: an administrator window in front looks the same.
-      console.log(
-        `[Dictation] Reinstalled the keyboard hook (input went by unseen)${message.mouse === true ? "" : "; no mouse hook"}`
-      );
-      testing?.onRehook?.(message.mouse === true);
+      // Not a failure: an administrator window in front looks the same, and
+      // keeps doing so every minReinstallMs. One line per stretch.
+      if (message.repeat !== true) {
+        console.log(
+          `[Dictation] Reinstalled the keyboard hook (input went by unseen)${message.mouse === true ? "" : "; no new mouse hook"}`
+        );
+      }
+      testing?.onRehook?.(message.mouse === true, message.repeat === true);
+      return;
+    }
+    if (message.type === "rehook-failed") {
+      const failures = message.failures ?? 1;
+      if (failures === 1) {
+        console.warn(
+          "[Dictation] Couldn't reinstall the keyboard hook; keeping the old one and trying again"
+        );
+      }
+      testing?.onRehookFailed?.(failures);
       return;
     }
     if (message.type === "command" && typeof message.down === "boolean") {
@@ -206,7 +239,9 @@ export function startWinKeyTap(
     }
     if (message.type === "error") {
       if (message.rehook === true) {
-        console.warn("[Dictation] The keyboard hook couldn't be reinstalled");
+        console.warn(
+          "[Dictation] The keyboard hook is gone and couldn't be reinstalled"
+        );
       }
       handlers.onFailed?.(
         message.code === "permission"
@@ -473,21 +508,23 @@ post({ type: "ready", mouse: mouseHook !== null });
 
 // Reinstalls both hooks, the new one in before the old one goes, so no key
 // falls between them (hook calls only run while this thread pumps). False
-// only when the keyboard hook can't be installed again.
-function reinstallHooks() {
+// when the keyboard hook can't be installed again: the old hooks stay.
+// "mouse" says whether a new mouse hook went in; the old one is kept if not,
+// but it may be as gone as the keyboard hook was.
+function reinstallHooks(repeat) {
   const nextHook = installHook(WH_KEYBOARD_LL, callback);
   if (nextHook === null) return false;
   unhook(hook);
   hook = nextHook;
+  let nextMouse = null;
   if (mouseCallback !== null) {
-    const nextMouse = installHook(WH_MOUSE_LL, mouseCallback);
-    // Keep the old mouse hook if a new one won't go in.
+    nextMouse = installHook(WH_MOUSE_LL, mouseCallback);
     if (nextMouse !== null) {
       if (mouseHook !== null) unhook(mouseHook);
       mouseHook = nextMouse;
     }
   }
-  post({ type: "rehooked", mouse: mouseHook !== null });
+  post({ type: "rehooked", mouse: nextMouse !== null, repeat });
   return true;
 }
 
@@ -497,6 +534,13 @@ function reinstallHooks() {
 const watchdog = workerData.watchdog;
 let nextCheckAt = performance.now() + watchdog.checkMs;
 let lastReinstallAt = -Infinity;
+// When the last reinstall ended, and whether it worked. A hook call after
+// it means the hooks (old or new) work.
+let lastReinstallEndedAt = -Infinity;
+let lastReinstallWorked = false;
+// Failed reinstalls in a row with no hook call since: the old hooks are
+// kept, and only after watchdog.reinstallAttempts of these are they gone.
+let failedReinstalls = 0;
 
 function sinceLastInputMs() {
   if (GetLastInputInfo === null || WatchTickCount === null) return NaN;
@@ -540,12 +584,23 @@ while (Atomics.load(control, 0) === 0) {
       watchdog
     );
   if (!stale) continue;
+  const calledSince = lastCallAt > lastReinstallEndedAt;
+  if (calledSince) failedReinstalls = 0;
   lastReinstallAt = now;
   lastCallAt = now;
-  if (!reinstallHooks()) {
+  const worked = reinstallHooks(!calledSince && lastReinstallWorked);
+  lastReinstallEndedAt = performance.now();
+  lastReinstallWorked = worked;
+  if (worked) {
+    failedReinstalls = 0;
+    continue;
+  }
+  failedReinstalls += 1;
+  if (failedReinstalls >= watchdog.reinstallAttempts) {
     post({ type: "error", code: "unavailable", rehook: true });
     break;
   }
+  post({ type: "rehook-failed", failures: failedReinstalls });
 }
 
 unhook(hook);

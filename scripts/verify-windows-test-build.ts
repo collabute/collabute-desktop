@@ -7,7 +7,13 @@
  * - it has no update feed: nothing baked in, no app-update.yml in its
  *   resources and no latest.yml beside the installer, so it can never update
  *   itself to a release;
- * - its installer and version say it is a test build.
+ * - its installer and version say it is a test build;
+ * - it installs under its own names: its Desktop and Start Menu shortcut,
+ *   install folder, app id and uninstall entry all differ from the
+ *   production Collabute's, so it can't overwrite or uninstall them. These
+ *   are read from what the installer was really built with
+ *   (scripts/windows-test-build-names.nsh) and from the packaged app, not
+ *   from package.json.
  *
  *   bun run scripts/verify-windows-test-build.ts --app-build app-build
  *   bun run scripts/verify-windows-test-build.ts --release out/release
@@ -37,9 +43,114 @@ const TEST_VERSION = /-wintest\.\d+$/;
  * backslashes: build it with path.join, never a "/" literal.
  */
 const MAIN_ENTRY = path.join("app-build", "build", "index.js");
+/** Written by scripts/windows-test-build-names.nsh while makensis runs. */
+export const INSTALLER_NAMES_FILE = "windows-installer-names.txt";
+
+/** What a release (production) Collabute installs as on Windows. */
+export const PRODUCTION_WINDOWS_NAMES = {
+  productName: "Collabute",
+  shortcutName: "Collabute",
+  installFolder: "Collabute",
+  appId: "com.collabute.desktop",
+  /**
+   * The uninstall entry's key: UUID v5 of the app id in electron-builder's
+   * namespace (NsisTarget), checked against builder-util-runtime in the test.
+   */
+  appGuid: "d4703125-557d-5c46-8515-bd1a76fa2807",
+} as const;
+
+/** The names makensis was given, from INSTALLER_NAMES_FILE. */
+export interface InstallerNames {
+  productName: string;
+  productFilename: string;
+  /** %LOCALAPPDATA%\Programs\<this> (oneClick: false, per user). */
+  installFolder: string;
+  /** Desktop\<this>.lnk and Start Menu\Programs\<this>.lnk. */
+  shortcutName: string;
+  appId: string;
+  appGuid: string;
+  uninstallDisplayName: string;
+}
+
+const NAME_KEYS: Record<keyof InstallerNames, string> = {
+  productName: "PRODUCT_NAME",
+  productFilename: "PRODUCT_FILENAME",
+  installFolder: "APP_FILENAME",
+  shortcutName: "SHORTCUT_NAME",
+  appId: "APP_ID",
+  appGuid: "APP_GUID",
+  uninstallDisplayName: "UNINSTALL_DISPLAY_NAME",
+};
+
+/** `KEY=value` lines → names; null when any is missing or empty. */
+export function parseInstallerNames(text: string): InstallerNames | null {
+  const values = new Map<string, string>();
+  for (const line of text.split(/\r?\n/)) {
+    const index = line.indexOf("=");
+    if (index > 0) values.set(line.slice(0, index), line.slice(index + 1).trim());
+  }
+  const names = {} as InstallerNames;
+  for (const [field, key] of Object.entries(NAME_KEYS) as [
+    keyof InstallerNames,
+    string,
+  ][]) {
+    const value = values.get(key);
+    if (!value) return null;
+    names[field] = value;
+  }
+  return names;
+}
+
+export interface CheckRow {
+  ok: boolean;
+  pass: string;
+  fail: string;
+}
+
+/**
+ * Each name a tester's PC keeps apart from a production install: equal
+ * names (Windows compares them without case) mean the test build would
+ * overwrite, or its uninstaller delete, the real Collabute's.
+ */
+export function installerNameChecks(names: InstallerNames): CheckRow[] {
+  const production = PRODUCTION_WINDOWS_NAMES;
+  const differs = (a: string, b: string) =>
+    a.trim().toLowerCase() !== b.trim().toLowerCase();
+  return [
+    {
+      ok: differs(names.shortcutName, production.shortcutName),
+      pass: `shortcut name "${names.shortcutName}" (Desktop and Start Menu), not "${production.shortcutName}"`,
+      fail: `the shortcut name is "${names.shortcutName}", the same as production's: it would replace the real Collabute's Desktop and Start Menu shortcuts`,
+    },
+    {
+      ok: differs(names.installFolder, production.installFolder),
+      pass: `install folder "%LOCALAPPDATA%\\Programs\\${names.installFolder}", not "${production.installFolder}"`,
+      fail: `the install folder is "${names.installFolder}", the same as production's`,
+    },
+    {
+      ok: differs(names.appId, production.appId),
+      pass: `app id "${names.appId}", not "${production.appId}"`,
+      fail: `the app id is "${names.appId}", the same as production's`,
+    },
+    {
+      ok: differs(names.appGuid, production.appGuid),
+      pass: `uninstall entry {${names.appGuid}} ("${names.uninstallDisplayName}"), not production's {${production.appGuid}}`,
+      fail: `the uninstall entry is {${names.appGuid}}, the same as production's: uninstalling one would remove the other`,
+    },
+    {
+      ok: differs(names.productName, production.productName),
+      pass: `product name "${names.productName}"`,
+      fail: `the product name is "${names.productName}", the same as production's`,
+    },
+  ];
+}
 
 const failures: string[] = [];
 const passes: string[] = [];
+
+function checkRow(row: CheckRow): void {
+  check(row.ok, row.pass, row.fail);
+}
 
 function check(ok: unknown, pass: string, fail: string): void {
   if (ok) passes.push(pass);
@@ -152,6 +263,7 @@ async function checkRelease(releaseDir: string): Promise<void> {
   }
 
   const unpacked = path.join(releaseDir, "win-unpacked");
+  const names = checkInstallerNames(releaseDir, unpacked);
   const resources = path.join(unpacked, "resources");
   check(
     existsSync(resources),
@@ -183,22 +295,62 @@ async function checkRelease(releaseDir: string): Promise<void> {
     );
   });
   attempt(`read app.asar/${MAIN_ENTRY}`, () => {
-    checkMainBundle(
-      asar.extractFile(asarPath, MAIN_ENTRY).toString("utf8"),
-      `app.asar/${MAIN_ENTRY}`
-    );
+    const source = asar.extractFile(asarPath, MAIN_ENTRY).toString("utf8");
+    checkMainBundle(source, `app.asar/${MAIN_ENTRY}`);
+    // The id the running app registers with Windows (AppUserModelId:
+    // taskbar, notifications) is baked in by Vite; it must be the
+    // installer's.
+    if (names) {
+      check(
+        source.includes(JSON.stringify(names.appId)),
+        `app.asar/${MAIN_ENTRY}: runs as "${names.appId}", like its installer`,
+        `app.asar/${MAIN_ENTRY}: "${names.appId}" (the installer's app id) isn't baked in`
+      );
+    }
   });
   attempt("read app.asar/package.json", () => {
+    // Only the version: package.json's productName is the source's
+    // ("Collabute") whatever the build is called.
     const pkg = JSON.parse(
       asar.extractFile(asarPath, "package.json").toString("utf8")
-    ) as { version?: string; productName?: string; name?: string };
+    ) as { version?: string };
     check(
       TEST_VERSION.test(pkg.version ?? ""),
       `the app's version says it is a test build (${pkg.version})`,
       `the app's version doesn't say it is a test build: ${pkg.version}`
     );
-    passes.push(`product name: ${pkg.productName ?? pkg.name ?? "?"}`);
   });
+}
+
+/**
+ * The names the installer was built with (shortcut, install folder, app id,
+ * uninstall entry), and the app's exe in win-unpacked. Returns them when
+ * they could be read.
+ */
+function checkInstallerNames(
+  releaseDir: string,
+  unpacked: string
+): InstallerNames | null {
+  const file = path.join(releaseDir, INSTALLER_NAMES_FILE);
+  if (!existsSync(file)) {
+    failures.push(
+      `${INSTALLER_NAMES_FILE} is missing: the installer didn't record its names (scripts/windows-test-build-names.nsh)`
+    );
+    return null;
+  }
+  const names = parseInstallerNames(readFileSync(file, "utf8"));
+  if (!names) {
+    failures.push(`${INSTALLER_NAMES_FILE} is incomplete`);
+    return null;
+  }
+  for (const row of installerNameChecks(names)) checkRow(row);
+  const exe = `${names.productFilename}.exe`;
+  check(
+    existsSync(path.join(unpacked, exe)),
+    `the packaged app is win-unpacked/${exe}`,
+    `win-unpacked/${exe} (the installer's app) is missing`
+  );
+  return names;
 }
 
 async function main(): Promise<void> {
@@ -244,7 +396,9 @@ async function main(): Promise<void> {
   process.exit(failures.length ? 1 : 0);
 }
 
-main().catch((error: unknown) => {
-  console.error(`FAIL  the check itself crashed: ${errorText(error)}`);
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((error: unknown) => {
+    console.error(`FAIL  the check itself crashed: ${errorText(error)}`);
+    process.exit(1);
+  });
+}

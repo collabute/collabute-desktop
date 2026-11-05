@@ -305,12 +305,18 @@ export interface WinHookWatchdogConfig {
   staleMs: number;
   /** At most one reinstall per this long. */
   minReinstallMs: number;
+  /**
+   * Failed reinstalls in a row, with no hook call between them, before the
+   * shortcut is reported failed. Until then the old hooks stay in.
+   */
+  reinstallAttempts: number;
 }
 
 export const WIN_HOOK_WATCHDOG: WinHookWatchdogConfig = {
   checkMs: 3_000,
   staleMs: 2_000,
   minReinstallMs: 30_000,
+  reinstallAttempts: 3,
 };
 
 export interface WinHookWatch {

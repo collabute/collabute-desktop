@@ -12,6 +12,7 @@ import { timerRegistry } from "../utils/timer-registry";
 import { shouldDispatchTrayPress } from "./tray-interaction";
 import { buildFallbackTrayMenuTemplate } from "./fallback-tray-menu";
 import { trayIconDirectories, trayIconSpec } from "./tray-icons";
+import { idleTrayTooltip } from "./tray-tooltip";
 import {
   buildNativeTrayMenuTemplate,
   getNativeTrayMenuSignature,
@@ -25,7 +26,11 @@ const IS_MAC = process.platform === "darwin";
 
 export class TrayManager {
   private tray: Tray | null = null;
-  private state: TrayStateInfo = { state: "idle", tooltip: "Collabute" };
+  private readonly idleTooltip = idleTrayTooltip(
+    process.platform,
+    app.getName()
+  );
+  private state: TrayStateInfo = { state: "idle", tooltip: this.idleTooltip };
   /** setState runs on every recording tick; decode each icon once. */
   private icons = new Map<TrayState, Electron.NativeImage>();
   private onTrayPressed: () => void;
@@ -145,7 +150,7 @@ export class TrayManager {
   private createTray(): void {
     const icon = this.getTrayIcon("idle");
     this.tray = new Tray(icon);
-    this.tray.setToolTip("Collabute");
+    this.tray.setToolTip(this.idleTooltip);
 
     if (IS_MAC) {
       this.tray.setIgnoreDoubleClickEvents(true);

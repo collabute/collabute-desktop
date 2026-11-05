@@ -1373,7 +1373,12 @@ async function runLive() {
     };
     const recorder = startRecordingTap("control", {
       includeInjected: true,
-      watchdog: { checkMs: 100, staleMs: 500, minReinstallMs: 60_000 },
+      watchdog: {
+        checkMs: 100,
+        staleMs: 500,
+        minReinstallMs: 60_000,
+        reinstallAttempts: 3,
+      },
       exposeRehook: (rehook) => {
         watch.rehook = rehook;
       },
@@ -1987,7 +1992,12 @@ async function runChildMode(mode: string) {
     // input the hook doesn't get.
     const recorder = startRecordingTap("control", {
       includeInjected: true,
-      watchdog: { checkMs: 100, staleMs: 100, minReinstallMs: 60_000 },
+      watchdog: {
+        checkMs: 100,
+        staleMs: 100,
+        minReinstallMs: 60_000,
+        reinstallAttempts: 3,
+      },
       onRehook: () => {
         watch.rehooks += 1;
       },

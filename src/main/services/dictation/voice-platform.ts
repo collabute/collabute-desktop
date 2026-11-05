@@ -89,6 +89,11 @@ export interface FlowChordState {
   live: boolean;
   /** A follow-up listen is open over Flow's spoken reply. */
   overSpeech: boolean;
+  /**
+   * Flow is saying something with no listen open: a short acknowledgement
+   * ("Let me check"), a progress line, or "Done."
+   */
+  speaking: boolean;
   /** Dictation or Flow has its mic open. */
   sessionOpen: boolean;
   mode: "dictate" | "agent";
@@ -99,7 +104,8 @@ export interface FlowChordState {
  * a single ⌘ tap hangs up a live call, cuts Flow off mid-reply and finishes
  * a listen, and a double-tap starts one. A chord can't double-tap, so each
  * press does the next thing. While dictation is listening it does nothing,
- * like a ⌘ double-tap then.
+ * like a ⌘ double-tap then. While Flow says a short line outside a listen
+ * (an acknowledgement, "Done.") it stops Flow, as Windows' only stop key.
  */
 export type FlowChordAction =
   | "hang-up"
@@ -112,5 +118,7 @@ export function flowChordAction(state: FlowChordState): FlowChordAction {
   if (state.live) return "hang-up";
   if (state.overSpeech) return "cut-off";
   if (state.sessionOpen) return state.mode === "agent" ? "finish" : "ignore";
+  // Pressed to stop Flow talking, not to start a new listen over it.
+  if (state.speaking) return "cut-off";
   return "start";
 }

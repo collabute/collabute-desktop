@@ -14,8 +14,16 @@ next step.
 ## What this build is
 
 - It is a **test build** named **Collabute Dev**. It talks to Collabute's
-  test servers, not the real ones, and installs next to the normal Collabute
-  without touching it.
+  test (DEV) servers, not the real ones.
+- It installs **next to** the normal Collabute under its own names, so it
+  doesn't replace or remove it:
+  - its shortcuts on the Desktop and in the Start menu are called
+    **Collabute Dev**;
+  - it installs into its own folder, `%LOCALAPPDATA%\Programs\Collabute Dev`;
+  - in **Settings › Apps › Installed apps** it is **Collabute Dev** followed
+    by a version number ending in `-wintest.<number>`;
+  - its icon by the clock looks the same as the normal Collabute's, but
+    hovering over it says **Collabute Dev**.
 - It never updates itself. When the test is over, uninstall it (see the end).
 - It is **not signed**, so Windows warns you before installing it. That is
   expected for a test build.
@@ -24,65 +32,115 @@ next step.
 
 Please read this before you agree to the test.
 
-- **While it runs**, it watches the keyboard and mouse for its two shortcuts:
-  double-tap **Ctrl** (dictate), and **Ctrl+Alt+Space** (talk to Flow).
-  Windows passes it every key press, click and mouse movement; it only
-  uses them to tell a plain Ctrl tap from Ctrl used with another key, a
-  click or the mouse wheel. It doesn't record or send what you type or where you click.
-- While Collabute runs, **Ctrl+Alt+Space belongs to it**: other apps don't
-  get that key combination.
+### Always, while it runs
+
+- It watches the keyboard and mouse for its two shortcuts: double-tap
+  **Ctrl** (dictate), and **Ctrl+Alt+Space** (talk to Flow). Windows passes
+  it every key press, click and mouse movement; it only uses them to tell a
+  plain Ctrl tap from Ctrl used with another key, a click or the mouse
+  wheel. It doesn't record or send what you type or where you click.
+- **Ctrl+Alt+Space belongs to it**: other apps don't get that key
+  combination.
 - **Over a window run as administrator, double-tap Ctrl does nothing.**
   Windows doesn't pass keys from administrator windows to normal apps.
-- **Where your voice goes.** Whenever Collabute is listening (below), what
-  the microphone hears is sent over the internet to the speech service
-  Collabute uses, which turns it into text. Collabute's **test (DEV)
-  server** sets up each of these connections. The words then go to that DEV
-  server: dictated text to be tidied up before it's typed in, and requests
-  to Flow so Flow can answer them.
-- **Dictation (double-tap Ctrl):** the microphone is on from your double-tap
-  until you tap Ctrl once to finish. Then it closes.
-- **Flow (Ctrl+Alt+Space, or Talk to Flow on the home screen) is a
-  conversation, not a single question.** The microphone turns on when you
-  start, and what you say is sent to Flow. After that, Collabute keeps
-  listening **on its own, without you pressing anything**:
-  - **While Flow answers out loud**, it listens so you can talk over Flow.
-    If you speak, Flow stops and what you said is sent to Flow as your next
-    request.
-  - **After Flow answers**, it listens again for **up to 30 seconds**.
-    Anything said in that time is sent to Flow as your next request. Flow
-    answers, and the 30 seconds start again.
-  - It stops listening when nobody speaks for 30 seconds after Flow's
-    answer (about 10 seconds if you start Flow and say nothing).
-  - So **during a Flow conversation, anything said near your PC, by you or
-    by anyone else in the room, can be sent to Flow.**
-- **The microphone can stay open up to 40 seconds longer.** Collabute keeps
-  it open for up to 40 seconds after Flow last started listening or
-  talking, so Flow's voice doesn't cut out when you speak again. Windows may
-  show the microphone as in use then. Once the listening above has ended,
-  what the microphone hears in this extra time isn't sent anywhere.
-- **To end a Flow conversation right away**, without sending anything else:
-  - click **Stop** on the card at the top of the screen (it's usually there
-    while Flow is thinking or talking), or
-  - open Collabute Dev and click the Flow button on the home screen. During
-    a conversation it says **Listening…**, **Working on it…** or
-    **Speaking…**, and one click ends it at any point, or
-  - while Flow is talking, press **Ctrl+Alt+Space**.
-
-  While the card says **Flow is listening**, pressing **Ctrl+Alt+Space**
-  sends anything you've already said to Flow first, and the conversation
-  can go on. If you haven't said anything, it just stops listening.
-  **Quitting** Collabute (below) stops everything.
-- To put your words into another app, it puts the text on the clipboard,
-  presses **Ctrl+V** for you, and then puts back what was on your clipboard
-  before: text, formatted text and pictures come back. **Copied files** (from
-  File Explorer) don't: if you had copied files, copy them again after
-  dictating. If it can't press Ctrl+V for you (for example, an administrator
-  window is in front), your words stay on the clipboard instead, and a
-  notice tells you to press Ctrl+V.
 - **Closing the Collabute Dev window doesn't quit it.** It keeps running in
   the tray by the clock (click the **^** arrow if you don't see its icon),
-  and the shortcuts keep working. To quit it, right-click the Collabute icon
-  by the clock, then **Quit**. Then all of this stops.
+  and the shortcuts keep working. To quit it, right-click its icon by the
+  clock, then **Quit**. Then all of this stops.
+
+### Dictation (double-tap Ctrl)
+
+- The microphone is on from your double-tap until you tap Ctrl once to
+  finish. Then it closes.
+- While it's on, what the microphone hears is streamed over the internet,
+  through **Vercel's AI Gateway** (a service Collabute uses to reach AI
+  models), to a speech-to-text model that turns it into words (the DEV
+  server's code picks Microsoft's MAI-Transcribe). Collabute's **DEV
+  server** sets up each of these connections.
+- The words then go to the DEV server to be tidied up before they're typed
+  into your app.
+- To put your words into another app, it puts the text on the clipboard,
+  presses **Ctrl+V** for you, and then puts back what was on your clipboard
+  before. Text, formatted text and pictures come back, but only as text,
+  HTML, RTF or a picture: something copied in an app's own format (for
+  example cells copied in Excel) comes back as plain or formatted text, not
+  as cells. **Copied files** (from File Explorer) don't come back at all:
+  copy them again after dictating.
+- If it can't press Ctrl+V for you (for example, an administrator window is
+  in front), your words stay on the clipboard instead, and a notice tells
+  you to press Ctrl+V. **What was on your clipboard before is then not put
+  back.**
+
+### Flow (Ctrl+Alt+Space, or Talk to Flow on the home screen)
+
+Flow is a **live spoken conversation**, like a phone call, not a single
+question.
+
+- **Where your voice goes.** From the moment you start Flow, the microphone
+  is on and **everything it hears is streamed live**, without a break, over
+  the internet through **Vercel's AI Gateway** to a **voice AI model** that
+  listens and talks back. The DEV server's code allows only one model for
+  this: **Grok Voice 3.0** (`spacexai/grok-voice-3.0`). Collabute requires
+  that this model only be used with **zero data retention** on Vercel's AI
+  Gateway, meaning the provider isn't supposed to keep your audio. That is
+  Collabute's rule for its setup; this checklist can't promise what Vercel
+  or the model's provider do.
+  - While Flow talks through your speakers, Collabute sends silence instead
+    of your microphone (so the model doesn't hear itself), until you talk
+    over Flow: then it sends what you say, starting about half a second
+    before. With headphones, your microphone is sent the whole time.
+- **What else is sent, and to whom.**
+  - The voice model also gets the app's language, your local date and time,
+    and Flow's answers to your requests, so it can say them out loud. Those
+    answers can include things Flow looked up for you (for example from
+    your calendar or email, if your test account is connected to them).
+  - When you ask for something Flow has to do or look up, the voice model
+    hands your request, in words, back to Collabute on your PC, which sends
+    it to the **DEV server** together with the **name of the app that was
+    in front** when you started Flow (for example "Notepad" or "Google
+    Chrome"; not the window's title or what's in it). Flow, on the DEV
+    server, works on it and answers.
+  - The DEV server also counts how long each conversation was open.
+- **How long it listens.** A Flow conversation doesn't end when you stop
+  talking. It ends after a quiet spell:
+  - if nothing is said in the first **12 seconds**, it ends;
+  - after that, it ends once there have been **30 seconds** without talking
+    while Flow isn't talking or working on something;
+  - it also ends when you say goodbye or that you're done.
+
+  "Talking" here means **any sound loud enough at the microphone**: your
+  voice, but also a TV, music, or people talking nearby. **There is no time
+  limit**: as long as there is sound near your PC, the conversation stays
+  open and the microphone keeps streaming, and what other people say can be
+  taken as a request to Flow.
+- **To end a Flow conversation right away:**
+  - press **Ctrl+Alt+Space**: during a conversation it always hangs up,
+    whether Flow is listening, working or talking; or
+  - click **Stop** on the card at the top of the screen (it's there while
+    Flow is working or talking); or
+  - open Collabute Dev and click the Flow button on the home screen. During
+    a conversation it says **Listening…**, **Working on it…** or
+    **Speaking…**, and one click ends it; or
+  - quit Collabute Dev (above).
+
+  Ending the conversation turns the microphone off straight away.
+- **Please end the conversation (Ctrl+Alt+Space) before you step away from
+  your PC, and before you talk about anything private.**
+- **If a live conversation can't start** (Collabute couldn't get a live
+  connection from the DEV server), Flow falls back to an older way for the
+  next 5 minutes. The log says which one was used; you don't need to tell
+  them apart. In the older way:
+  - what you say is turned into words by the same speech-to-text service as
+    dictation, and the words are sent to Flow on the DEV server, with the
+    name of the app in front; Flow's answers are read out by a voice the DEV
+    server makes with ElevenLabs;
+  - Flow listens one turn at a time: **Ctrl+Alt+Space** finishes what you're
+    saying and sends it (instead of hanging up), and while Flow is talking it
+    stops Flow;
+  - after each answer it listens again, on its own, for **up to 30
+    seconds**, and anything said then is sent to Flow as your next request;
+  - the microphone can stay on up to **40 seconds** longer than that (Windows
+    may show it as in use), but what it hears then isn't sent anywhere.
 
 ## If a shortcut does nothing
 
@@ -161,14 +219,22 @@ What happened: ______________________________________________
 
 1. Click into Notepad.
 2. Press **Ctrl+Alt+Space** (hold Ctrl and Alt, press Space). Ask out loud:
-   "What can you do?" Press **Ctrl+Alt+Space** again to finish.
+   "What can you do?" Wait for Flow to answer out loud.
+3. Press **Ctrl+Alt+Space** again to end the conversation.
+4. Start Flow again the same way, ask "What time is it?", and after Flow's
+   answer **stay quiet** (and keep the room quiet if you can) for about a
+   minute. Watch the card, and the microphone icon Windows shows by the
+   clock while an app uses the microphone.
 
 Expected: a card at the top of the screen shows Flow listening (with a hint
-that **Ctrl+Alt+Space** ends it), then thinking, then its answer
-(it may also answer out loud). Notepad keeps the focus: if you type
-afterwards, the letters go into Notepad. (If Flow says it can't answer right
-now, write that down, it's still useful.) If the keys do nothing, see **If a
-shortcut does nothing** above.
+that **Ctrl+Alt+Space** ends it), then Flow's words while it answers out
+loud. In step 3 the conversation ends at once: Flow stops, the card goes
+away. In step 4 the conversation ends by itself about 30 seconds after
+Flow's answer: the card goes away, and so does the microphone icon (it may
+take a little longer if Flow fell back to the older way). Notepad keeps the
+focus throughout: if you type afterwards, the letters go into Notepad. (If
+Flow says it can't answer right now, write that down, it's still useful.) If
+the keys do nothing, see **If a shortcut does nothing** above.
 
 What happened: ______________________________________________
 
@@ -176,29 +242,32 @@ What happened: ______________________________________________
 
 1. Click into Notepad.
 2. Hold **Ctrl+Alt+Space** down for about 2 seconds, then let go.
-3. Say something, then press **Ctrl+Alt+Space** once to finish.
+3. Say something, wait for Flow's answer, then press **Ctrl+Alt+Space** once
+   to end the conversation.
 
 Expected: holding the keys counts as one press. Flow starts listening and
-**stays** listening while you hold them; it doesn't start and then stop by
-itself. Your one press at the end finishes it.
+**stays** in the conversation while you hold them; it doesn't start and
+then hang up by itself. Your one press at the end ends it.
 
 What happened: ______________________________________________
 
 ## 7. The card's buttons
 
-1. Do step 5 again and, while Flow is thinking or talking, click **Stop** on
-   the card.
+1. Start Flow and ask "What's on my calendar tomorrow?". While the card
+   shows Flow working on it, or Flow is talking, click **Stop** on the card.
 2. Then click somewhere in Notepad and type a few letters.
 
-Expected: Flow stops. Clicking Stop doesn't move the focus away from
-Notepad, and your letters go into Notepad. Clicking anywhere around the card
-(not on a button) clicks the window underneath, as if the card weren't there.
+Expected: the conversation ends: Flow stops and the card goes away. Clicking
+Stop doesn't move the focus away from Notepad, and your letters go into
+Notepad. Clicking anywhere around the card (not on a button) clicks the
+window underneath, as if the card weren't there.
 
 What happened: ______________________________________________
 
 ## 8. Background jobs from the tray
 
-1. Right-click the Collabute icon by the clock.
+1. Right-click the Collabute icon by the clock (hovering over it says
+   **Collabute Dev**).
 
 Expected: you see **Open Collabute** and **Quit**. If Flow is running a job
 for you, you also see **Background jobs (n)**; clicking it opens a list at the
@@ -348,13 +417,17 @@ you to test. The log has app events and errors, not what you dictated.
 
 ## Uninstall
 
-1. Quit the app: right-click the Collabute icon by the clock, **Quit**.
-2. Open **Settings › Apps › Installed apps**, find **Collabute Dev**, click
-   **…**, then **Uninstall**.
+1. Quit the app: right-click its icon by the clock (the one that says
+   **Collabute Dev** when you hover over it), **Quit**.
+2. Open **Settings › Apps › Installed apps**, find **Collabute Dev** (with a
+   version ending in `-wintest.<number>`), click **…**, then **Uninstall**.
 3. Optional: to remove its data too, delete the folder from **Send the log**
    (`%APPDATA%\Collabute Dev-dev-api-dev.collabute.ai`).
 
-Your normal Collabute, if you have it, isn't affected.
+This removes the **Collabute Dev** shortcuts from the Desktop and the Start
+menu and its folder `%LOCALAPPDATA%\Programs\Collabute Dev`. Your normal
+Collabute, if you have it, keeps its own shortcuts (called **Collabute**),
+folder and entry in Installed apps.
 
 ---
 

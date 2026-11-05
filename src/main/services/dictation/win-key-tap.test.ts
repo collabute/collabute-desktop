@@ -660,7 +660,14 @@ describe("startWinKeyTap", () => {
   });
 
   describe("the watchdog (a hook Windows removed without a word)", () => {
-    const fast = { checkMs: 20, staleMs: 50, minReinstallMs: 60_000 };
+    const fast = {
+      checkMs: 20,
+      staleMs: 50,
+      minReinstallMs: 60_000,
+      reinstallAttempts: 3,
+    };
+    /** Retries every 100 ms, for the reinstalls that fail. */
+    const retrying = { ...fast, minReinstallMs: 100 };
     // GetTickCount is 1005 in the fake: input ten million ms ago, wrapped.
     const longAgo = (1005 - 10_000_000) >>> 0;
 
@@ -717,22 +724,92 @@ describe("startWinKeyTap", () => {
       expect(log.keyboardInstalls).toBe(1);
     });
 
-    it("reports the shortcut failed only when the reinstall itself fails", async () => {
+    it("keeps the old hooks when a reinstall fails, and they still work", async () => {
+      const failures: number[] = [];
+      const { events, log, exitCode } = await runTap(
+        {
+          // Sent once the reinstall has been tried (and failed).
+          events: realTap.map((event) => ({ ...event, afterInstall: 2 })),
+          lastInputTick: "now",
+          rehookFails: true,
+        },
+        {
+          testing: {
+            watchdog: fast,
+            onRehookFailed: (count) => failures.push(count),
+          },
+          settleMs: 300,
+        }
+      );
+      expect(events).toEqual(["ready", "command:true", "command:false"]);
+      expect(failures).toEqual([1]);
+      expect(log.keyboardInstalls).toBe(2);
+      // The old hook passed them on, and is the one removed at the end.
+      expect(log.callNext.length).toBeGreaterThan(0);
+      expect(log.callNext.every((call) => call.sameHook)).toBe(true);
+      expect(log.unhooked).toBe(true);
+      expect(log.mouseUnhooked).toBe(true);
+      expect(log.unregistered).toEqual([77, 78]);
+      expect(exitCode).toBe(0);
+    });
+
+    it("tries a failed reinstall again after minReinstallMs, and reports failed only after reinstallAttempts in a row", async () => {
+      const failures: number[] = [];
       const { events, log, exitCode } = await runTap(
         { events: [], lastInputTick: "now", rehookFails: true },
-        { testing: { watchdog: fast }, settleMs: 300 }
+        {
+          testing: {
+            watchdog: retrying,
+            onRehookFailed: (count) => failures.push(count),
+          },
+          settleMs: 900,
+        }
       );
+      expect(failures).toEqual([1, 2]);
       expect(events).toEqual(["ready", "failed:DictationTapUnavailable"]);
-      expect(log.keyboardInstalls).toBe(2);
+      // The first install, then three tries; none after the failure.
+      expect(log.keyboardInstalls).toBe(4);
       // The old hooks are still removed as the worker ends.
       expect(log.unhooked).toBe(true);
       expect(log.unregistered).toEqual([77, 78]);
       expect(exitCode).toBe(0);
     });
 
-    it("keeps the old mouse hook if a new one won't go in", async () => {
+    it("starts the count again when the old hook is called between failed reinstalls", async () => {
+      const failures: number[] = [];
+      const { events, log } = await runTap(
+        {
+          // A tap after the first and after the second failed reinstall.
+          events: [
+            ...realTap.map((event) => ({ ...event, afterInstall: 2 })),
+            ...realTap.map((event) => ({ ...event, afterInstall: 3 })),
+          ],
+          lastInputTick: "now",
+          rehookFails: true,
+        },
+        {
+          testing: {
+            watchdog: retrying,
+            onRehookFailed: (count) => failures.push(count),
+          },
+          settleMs: 1300,
+        }
+      );
+      expect(failures).toEqual([1, 1, 1, 2]);
+      expect(events).toEqual([
+        "ready",
+        "command:true",
+        "command:false",
+        "command:true",
+        "command:false",
+        "failed:DictationTapUnavailable",
+      ]);
+      expect(log.keyboardInstalls).toBe(6);
+    });
+
+    it("says no new mouse hook went in when only the keyboard one did", async () => {
       const rehooks: boolean[] = [];
-      const { events } = await runTap(
+      const { events, log } = await runTap(
         { events: [], lastInputTick: "now", rehookMouseFails: true },
         {
           testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
@@ -740,7 +817,41 @@ describe("startWinKeyTap", () => {
         }
       );
       expect(events).toEqual(["ready"]);
-      expect(rehooks).toEqual([true]);
+      expect(rehooks).toEqual([false]);
+      expect(log.mouseInstalls).toBe(2);
+      // The old mouse hook was kept, and is the one removed at the end.
+      expect(log.mouseUnhooked).toBe(true);
+    });
+
+    it("logs one line per stretch of reinstalls with no hook call between", async () => {
+      const rehooks: { mouse: boolean; repeat: boolean }[] = [];
+      const logged: string[] = [];
+      const original = console.log;
+      console.log = (...args: unknown[]) => {
+        logged.push(args.map(String).join(" "));
+      };
+      try {
+        await runTap(
+          { events: [], lastInputTick: "now" },
+          {
+            testing: {
+              watchdog: retrying,
+              onRehook: (mouse, repeat) => rehooks.push({ mouse, repeat }),
+            },
+            settleMs: 500,
+          }
+        );
+      } finally {
+        console.log = original;
+      }
+      expect(rehooks.length).toBeGreaterThanOrEqual(2);
+      expect(rehooks.map((rehook) => rehook.repeat)).toEqual([
+        false,
+        ...rehooks.slice(1).map(() => true),
+      ]);
+      expect(
+        logged.filter((line) => line.includes("Reinstalled the keyboard hook"))
+      ).toHaveLength(1);
     });
 
     it("can be told to reinstall now (smoke test), and a double-tap still comes through", async () => {

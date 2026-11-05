@@ -113,6 +113,7 @@ describe("flowChordAction", () => {
   const idle = {
     live: false,
     overSpeech: false,
+    speaking: false,
     sessionOpen: false,
     mode: "dictate" as const,
   };
@@ -148,5 +149,31 @@ describe("flowChordAction", () => {
         mode: "agent",
       })
     ).toBe("hang-up");
+  });
+
+  it("stops Flow saying a short acknowledgement instead of starting a listen", () => {
+    expect(flowChordAction({ ...idle, speaking: true })).toBe("cut-off");
+    expect(flowChordAction({ ...idle, speaking: true, mode: "agent" })).toBe(
+      "cut-off"
+    );
+  });
+
+  it("still finishes an open listen, and ignores dictation, while Flow speaks", () => {
+    expect(
+      flowChordAction({
+        ...idle,
+        speaking: true,
+        sessionOpen: true,
+        mode: "agent",
+      })
+    ).toBe("finish");
+    expect(
+      flowChordAction({
+        ...idle,
+        speaking: true,
+        sessionOpen: true,
+        mode: "dictate",
+      })
+    ).toBe("ignore");
   });
 });

@@ -1061,6 +1061,7 @@ export class SystemDictationController {
         state: () => ({
           live: this.live,
           overSpeech: this.overSpeech,
+          speaking: this.speech?.busy === true,
           sessionOpen: this.session === "open",
           mode: this.mode,
         }),

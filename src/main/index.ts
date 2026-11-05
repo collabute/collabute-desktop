@@ -94,6 +94,7 @@ import { MeetingDetectorService } from "./services/meeting-detector.service";
 import { MeetingEndSoftCancel } from "./services/meeting-end-soft-cancel";
 import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
 import { TrayManager } from "./tray/tray-manager";
+import { idleTrayTooltip } from "./tray/tray-tooltip";
 import { setMainLanguage, tMain } from "./i18n";
 import { updaterService } from "./services/updater";
 import {
@@ -1660,7 +1661,10 @@ class CollabuteApp {
     }
 
     if (this.trayManager.getState().state === "recording") {
-      this.trayManager.setState({ state: "idle", tooltip: "Collabute" });
+      this.trayManager.setState({
+        state: "idle",
+        tooltip: idleTrayTooltip(process.platform, PRODUCT_NAME),
+      });
     }
 
     this.syncTrayTitle();
@@ -1698,7 +1702,10 @@ class CollabuteApp {
         this.recordingService.getState().status === "idle" &&
         this.trayManager?.getState().state === "meeting-soon"
       ) {
-        this.trayManager.setState({ state: "idle", tooltip: "Collabute" });
+        this.trayManager.setState({
+          state: "idle",
+          tooltip: idleTrayTooltip(process.platform, PRODUCT_NAME),
+        });
         this.syncTrayTitle();
         this.rebuildTrayMenu();
       }
