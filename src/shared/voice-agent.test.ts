@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { classifyConfirmation, parseSseEvents, fixSpokenNames, isStrayTurn } from "./voice-agent";
+import {
+  classifyConfirmation,
+  confirmOutcome,
+  parseSseEvents,
+  fixSpokenNames,
+  isStrayTurn,
+} from "./voice-agent";
 
 describe("parseSseEvents", () => {
   it("returns complete events and keeps the unfinished tail", () => {
@@ -55,5 +61,51 @@ describe("what the mic heard", () => {
     expect(fixSpokenNames("Collabute is fine, and Florence too")).toBe(
       "Collabute is fine, and Florence too"
     );
+  });
+});
+
+describe("confirmOutcome", () => {
+  it("is done for a click that went through", () => {
+    expect(
+      confirmOutcome({
+        type: "chrome_click_executed",
+        success: true,
+        continuation: { state: "succeeded", retryable: false },
+      })
+    ).toBe("done");
+  });
+
+  it("is done for a declined action and an older server's empty answer", () => {
+    expect(
+      confirmOutcome({ type: "task_cancelled", continuation: { state: "cancelled" } })
+    ).toBe("done");
+    expect(confirmOutcome(null)).toBe("done");
+    expect(confirmOutcome({})).toBe("done");
+  });
+
+  it("is failed for a disabled action, however polite the status", () => {
+    expect(
+      confirmOutcome({
+        type: "email_executed",
+        disabled: true,
+        error: "Gmail actions are disabled.",
+      })
+    ).toBe("failed");
+  });
+
+  it("is failed for an error or a failed continuation", () => {
+    expect(confirmOutcome({ success: false })).toBe("failed");
+    expect(confirmOutcome({ error: "Nope" })).toBe("failed");
+    expect(confirmOutcome({ continuation: { state: "failed" } })).toBe("failed");
+  });
+
+  it("is uncertain when the server can't tell, which isn't a failure", () => {
+    expect(
+      confirmOutcome({
+        type: "confirmation_outcome_unknown",
+        outcomeUncertain: true,
+        continuation: { state: "failed", outcomeUncertain: true },
+      })
+    ).toBe("uncertain");
   });
 });

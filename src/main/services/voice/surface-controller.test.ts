@@ -1,0 +1,340 @@
+import { describe, expect, it } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import {
+  helperSurface,
+  parseFlowSurface,
+  parseSurfaceClick,
+  surfacesEnabled,
+  type FlowSurface,
+} from "../../../shared/surfaces";
+import {
+  SURFACE_DONE_HOLD_MS,
+  SURFACE_EXPIRED_HOLD_MS,
+  SurfaceController,
+} from "./surface-controller";
+
+const FIXTURES = path.join(
+  process.cwd(),
+  "native/CollabuteNotch/Fixtures/surfaces"
+);
+
+function fixture(name: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(path.join(FIXTURES, `${name}.json`), "utf8"));
+}
+
+function harness() {
+  const sent: Array<FlowSurface | null> = [];
+  const timers: Array<{ run: () => void; ms: number; cancelled: boolean }> = [];
+  const expired: string[][] = [];
+  const controller = new SurfaceController({
+    send: (surface) => sent.push(surface),
+    schedule: (run, ms) => {
+      const timer = { run, ms, cancelled: false };
+      timers.push(timer);
+      return () => {
+        timer.cancelled = true;
+      };
+    },
+    now: () => Date.parse("2026-11-05T10:00:00Z"),
+    translate: (label) => (label === "Send" ? "ارسال" : label),
+    copy: () => ({
+      timedOut: "This draft timed out",
+      prepareAgain: "Prepare again",
+      prepareAgainRequest: "Prepare that email again",
+      failed: "That didn't go through",
+    }),
+    onExpired: (ids) => expired.push(ids),
+  });
+  const fire = () => {
+    const live = timers.filter((timer) => !timer.cancelled);
+    const last = live[live.length - 1];
+    if (!last) throw new Error("no timer");
+    last.cancelled = true;
+    last.run();
+    return last.ms;
+  };
+  return { controller, sent, timers, expired, fire };
+}
+
+const letter = () => fixture("letter");
+const expiring = () => ({
+  ...letter(),
+  expiresAt: "2026-11-05T10:05:00Z",
+});
+
+describe("parsing", () => {
+  it("accepts every shared fixture but the unknown template", () => {
+    const names = readdirSync(FIXTURES)
+      .filter((file) => file.endsWith(".json"))
+      .map((file) => file.replace(".json", ""));
+    expect(names.length).toBeGreaterThan(10);
+    for (const name of names) {
+      const parsed = parseFlowSurface(fixture(name));
+      if (name === "unknown-template") expect(parsed).toBeNull();
+      else expect(parsed?.id, name).toBeTruthy();
+    }
+  });
+
+  it("refuses styling and anything else it doesn't know", () => {
+    expect(parseFlowSurface({ ...letter(), color: "#ff0000" })).toBeNull();
+    expect(
+      parseFlowSurface({
+        ...letter(),
+        data: { ...(letter().data as object), html: "<b>hi</b>" },
+      })
+    ).toBeNull();
+  });
+
+  it("refuses an action outside the closed list", () => {
+    expect(
+      parseFlowSurface({
+        ...letter(),
+        actions: [{ id: "x", label: "Run", kind: "shell", command: "rm -rf /" }],
+      })
+    ).toBeNull();
+  });
+
+  it("keeps the frame's ids for the frame", () => {
+    const withId = (id: string) =>
+      parseFlowSurface({
+        ...letter(),
+        actions: [{ id, label: "Send", kind: "confirm", pendingId: "p" }],
+      });
+    expect(withId("dismiss")).toBeNull();
+    expect(withId("flow")).toBeNull();
+    expect(withId("a:b")).toBeNull();
+    expect(withId("confirm")).not.toBeNull();
+  });
+
+  it("only opens web addresses", () => {
+    const withUrl = (url: string) =>
+      parseFlowSurface({
+        ...letter(),
+        actions: [{ id: "o", label: "Open", kind: "openUrl", url }],
+      });
+    expect(withUrl("https://example.com")).not.toBeNull();
+    expect(withUrl("javascript:alert(1)")).toBeNull();
+    expect(withUrl("file:///etc/passwd")).toBeNull();
+  });
+
+  it("takes the longest subject the server allows", () => {
+    const subject = "s".repeat(1_000);
+    expect(
+      parseFlowSurface({
+        ...letter(),
+        data: { ...(letter().data as object), subject },
+        fallback: { title: "Send to Ali?", detail: subject.slice(0, 600) },
+      })
+    ).not.toBeNull();
+  });
+
+  it("needs a fallback", () => {
+    const { fallback: _fallback, ...rest } = letter();
+    expect(parseFlowSurface(rest)).toBeNull();
+  });
+});
+
+describe("helper copy", () => {
+  it("never carries what a button does", () => {
+    const surface = parseFlowSurface(fixture("receipt"));
+    if (!surface) throw new Error("fixture");
+    const copy = JSON.stringify(helperSurface(surface));
+    expect(copy).not.toContain("https://fellowgoods.example/checkout");
+    const send = parseFlowSurface(letter());
+    if (!send) throw new Error("fixture");
+    expect(JSON.stringify(helperSurface(send))).not.toContain("pa_demo");
+  });
+});
+
+describe("clicks", () => {
+  it("reads from the end, so surface ids may hold a colon", () => {
+    expect(parseSurfaceClick("surface:srf_email_a:b:7:confirm")).toEqual({
+      surfaceId: "srf_email_a:b",
+      revision: 7,
+      actionId: "confirm",
+    });
+    expect(parseSurfaceClick("confirm")).toBeNull();
+    expect(parseSurfaceClick("surface:only")).toBeNull();
+    expect(parseSurfaceClick("surface:a:notanumber:confirm")).toBeNull();
+  });
+
+  it("never lets a click on an older draft approve a newer one", () => {
+    const { controller } = harness();
+    controller.show({ ...letter(), revision: 2 });
+    expect(controller.actionFor("surface:srf_letter:1:confirm")).toBeNull();
+    expect(controller.actionFor("surface:srf_letter:2:confirm")?.kind).toBe(
+      "confirm"
+    );
+  });
+
+  it("closes whichever revision the click came from", () => {
+    const { controller } = harness();
+    controller.show({ ...letter(), revision: 2 });
+    expect(controller.actionFor("surface:srf_letter:1:dismiss")?.kind).toBe(
+      "dismiss"
+    );
+  });
+
+  it("finds the real action behind a click", () => {
+    const { controller } = harness();
+    controller.show(letter());
+    expect(controller.actionFor("surface:srf_letter:1:confirm")).toMatchObject({
+      kind: "confirm",
+      pendingId: "pa_demo",
+    });
+  });
+
+  it("ignores a click for a surface that's gone", () => {
+    const { controller } = harness();
+    controller.show(letter());
+    expect(controller.actionFor("surface:other:1:confirm")).toBeNull();
+    expect(controller.actionFor("surface:srf_letter:1:hack")).toBeNull();
+  });
+
+  it("always understands the corner button", () => {
+    const { controller } = harness();
+    controller.show(fixture("ledger"));
+    expect(controller.actionFor("surface:srf_ledger:1:dismiss")?.kind).toBe(
+      "dismiss"
+    );
+  });
+});
+
+describe("lifecycle", () => {
+  it("refuses a bad surface without touching the notch", () => {
+    const { controller, sent } = harness();
+    expect(controller.show({ nonsense: true })).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it("translates button labels", () => {
+    const { controller, sent } = harness();
+    controller.show(letter());
+    expect(sent[0]?.actions.map((action) => action.label)).toContain("ارسال");
+  });
+
+  it("ignores an older revision of the same surface", () => {
+    const { controller, sent } = harness();
+    controller.show({ ...letter(), revision: 5 });
+    controller.show({ ...letter(), revision: 4 });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("works through to done, then clears", () => {
+    const { controller, sent, fire } = harness();
+    controller.show({ ...letter(), done: { title: "Sent to Ali" } });
+    controller.working("pa_demo");
+    controller.finished("pa_demo");
+    expect(sent.map((surface) => surface?.state)).toEqual([
+      "waiting",
+      "working",
+      "done",
+    ]);
+    const done = sent[2];
+    expect(done?.actions).toEqual([]);
+    expect(done?.fallback.title).toBe("Sent to Ali");
+    expect(done?.revision).toBeGreaterThan(sent[1]?.revision ?? 0);
+    expect(fire()).toBe(SURFACE_DONE_HOLD_MS);
+    expect(sent[sent.length - 1]).toBeNull();
+  });
+
+  it("keeps the draft when sending fails, without Send", () => {
+    const { controller, sent } = harness();
+    controller.show(letter());
+    controller.working("pa_demo");
+    controller.failed("pa_demo");
+    const failed = sent[sent.length - 1];
+    expect(failed?.state).toBe("failed");
+    expect(failed?.actions).toEqual([]);
+    expect(failed?.template).toBe("letter");
+  });
+
+  it("says why when the outcome is unknown", () => {
+    const { controller, sent } = harness();
+    controller.show(letter());
+    controller.failed("pa_demo", "Check before trying again");
+    expect(sent[sent.length - 1]?.fallback.title).toBe(
+      "Check before trying again"
+    );
+  });
+
+  it("ignores an outcome for an action it doesn't hold", () => {
+    const { controller, sent } = harness();
+    controller.show(letter());
+    controller.finished("someone_else");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("expires in place, offers to prepare again, then clears", () => {
+    const { controller, sent, expired, fire } = harness();
+    controller.show(expiring());
+    expect(fire()).toBe(5 * 60_000);
+    const shown = sent[sent.length - 1];
+    expect(shown?.state).toBe("expired");
+    expect(shown?.actions.map((action) => action.kind)).toEqual(["say"]);
+    expect(JSON.stringify(shown)).not.toContain("pa_demo");
+    expect(expired).toEqual([["pa_demo"]]);
+    expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
+    expect(sent[sent.length - 1]).toBeNull();
+  });
+
+  it("doesn't expire once Flow started acting on it", () => {
+    const { controller, timers } = harness();
+    controller.show(expiring());
+    controller.working("pa_demo");
+    expect(timers.every((timer) => timer.cancelled)).toBe(true);
+  });
+
+  it("a voice edit replaces the timer with the new draft's", () => {
+    const { controller, timers } = harness();
+    controller.show(expiring());
+    controller.show({ ...expiring(), revision: 9 });
+    expect(timers.filter((timer) => !timer.cancelled)).toHaveLength(1);
+  });
+
+  it("closing hands back the action so it can be cancelled", () => {
+    const { controller, sent, timers } = harness();
+    controller.show(expiring());
+    expect(controller.closed()).toEqual(["pa_demo"]);
+    expect(controller.current).toBeNull();
+    expect(timers.every((timer) => timer.cancelled)).toBe(true);
+    // The helper closed it itself; nothing more goes back.
+    expect(sent).toHaveLength(1);
+  });
+
+  it("a newer action clears a draft but not a plain report", () => {
+    const { controller } = harness();
+    controller.show(letter());
+    controller.clearActionable();
+    expect(controller.current).toBeNull();
+    controller.show(fixture("ledger"));
+    controller.clearActionable();
+    expect(controller.current).not.toBeNull();
+  });
+
+  it("clearing by action leaves a different surface alone", () => {
+    const { controller } = harness();
+    controller.show(letter());
+    controller.clear("someone_else");
+    expect(controller.current).not.toBeNull();
+    controller.clear("pa_demo");
+    expect(controller.current).toBeNull();
+  });
+});
+
+describe("flag", () => {
+  it("is on in packaged builds unless turned off", () => {
+    expect(surfacesEnabled({ isPackaged: true, env: {} })).toBe(true);
+    expect(
+      surfacesEnabled({ isPackaged: true, env: { COLLABUTE_SURFACES: "0" } })
+    ).toBe(false);
+  });
+
+  it("is opt-in for dev builds", () => {
+    expect(surfacesEnabled({ isPackaged: false, env: {} })).toBe(false);
+    expect(
+      surfacesEnabled({ isPackaged: false, env: { COLLABUTE_SURFACES: "1" } })
+    ).toBe(true);
+  });
+});

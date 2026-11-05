@@ -219,6 +219,22 @@ const main = defineTranslations({
     fa: "باشه، انجامش نمی‌دهم.",
     ar: "حسنًا، لن أفعل.",
   },
+  Send: {
+    fa: "ارسال",
+    ar: "إرسال",
+  },
+  "I couldn't confirm that went through. Check before trying again.": {
+    fa: "نتوانستم مطمئن شوم انجام شد. قبل از تلاش دوباره بررسی کنید.",
+    ar: "لم أتمكن من التأكد من إتمام ذلك. تحقق قبل المحاولة مرة أخرى.",
+  },
+  "This draft timed out": {
+    fa: "زمان این پیش‌نویس تمام شد",
+    ar: "انتهت مهلة هذه المسودة",
+  },
+  "Prepare again": {
+    fa: "دوباره آماده کن",
+    ar: "جهّزها مرة أخرى",
+  },
   "That didn't go through. Try again.": {
     fa: "انجام نشد. دوباره امتحان کنید.",
     ar: "لم يتم ذلك. حاول مرة أخرى.",

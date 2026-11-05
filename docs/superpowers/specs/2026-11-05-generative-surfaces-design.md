@@ -3,6 +3,19 @@
 **Date:** 2026-11-05
 **Status:** Phase 0 in build
 
+## Correction: how email really goes out (2026-11-05)
+
+The first draft of this plan said email was real through `prepareCreateEmail`. It isn't: that path has no callers, and confirming `create_email` returns `disabled: true` because Google access is calendar read-only.
+
+Email goes out through the browser. Flow fills Gmail in a tab of the user's Chrome, and the click on Send pauses as a `chrome_click` confirmation. The Letter is built on that:
+
+1. At the pause, the extension reads the compose window around that exact button and returns its recipients, subject, body and a hash.
+2. The server stores the draft with the pending click and builds the Letter from the stored copy. The draft's text never reaches the model.
+3. On approval, the extension re-reads the draft and refuses to press if the hash changed.
+4. An older extension, or a draft that can't be read with certainty, means no Letter: the user gets the plain confirmation as before.
+
+So Letter's source line reads "Read from mail.google.com", and it depends on the Chrome extension being connected.
+
 ## Phase 0 findings
 
 - **Scroll reaches a panel that can't be key.** A real scroll wheel event, posted through the window server, scrolled a sheet by its full 145pt. Check again with `collabute-notch --self-test-surface-scroll`, which moves a card under the pointer on screen.
@@ -26,7 +39,7 @@ Decisions already made:
 | Rendering | One JSON spec. SwiftUI draws it in the notch; a React twin draws it in Activity, chat and the Windows HUD |
 | Orders | Flow finds the item and fills the cart. The user pays in the browser. The existing payment-field refusal stays |
 | Earnings | Flow reads the dashboard in the user's browser tab. No new connector |
-| First slice | Email compose, end to end |
+| First slice | Email compose, end to end, through the user's Gmail tab |
 
 ## The core idea
 

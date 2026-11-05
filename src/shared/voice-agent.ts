@@ -15,6 +15,8 @@ export type VoiceTurnEvent =
   | { type: "status"; text: string }
   /** A short line to say while the agent works ("Checking your calendar."). */
   | { type: "say"; text: string }
+  /** A surface to draw. Checked on arrival; a bad one falls back to the reply. */
+  | { type: "ui"; surface: unknown }
   | {
       type: "reply";
       conversationId: string;
@@ -27,6 +29,35 @@ export type VoiceTurnEvent =
       connect?: VoiceConnectPrompt | null;
     }
   | { type: "error"; error: string };
+
+/**
+ * How a confirmed action really ended. A 2xx only means the server answered:
+ * the action itself can have failed, or be unknown, which is different. After
+ * "uncertain" the user must check rather than retry, or it could happen twice.
+ */
+export type ConfirmOutcome = "done" | "failed" | "uncertain";
+
+/** Reads the body of POST /api/chat/confirm-action. */
+export function confirmOutcome(body: unknown): ConfirmOutcome {
+  if (!body || typeof body !== "object") return "done";
+  const result = body as Record<string, unknown>;
+  const continuation =
+    result.continuation && typeof result.continuation === "object"
+      ? (result.continuation as Record<string, unknown>)
+      : {};
+  if (
+    result.outcomeUncertain === true ||
+    continuation.outcomeUncertain === true
+  ) {
+    return "uncertain";
+  }
+  const failed =
+    continuation.state === "failed" ||
+    result.success === false ||
+    result.disabled === true ||
+    (typeof result.error === "string" && result.error.length > 0);
+  return failed ? "failed" : "done";
+}
 
 /** True when the notch can run the sign-in itself. */
 export function canConnectFromNotch(prompt: VoiceConnectPrompt): boolean {
