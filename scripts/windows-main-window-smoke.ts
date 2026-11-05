@@ -128,6 +128,14 @@ function loadWin32(): Win32 {
   const GetSystemMetrics = user32.func(
     "int __stdcall GetSystemMetrics(int nIndex)"
   );
+  // DWM draws the caption buttons, and takes the clicks on them, before the
+  // window's own hit test (whose DefWindowProc fallback has the narrow
+  // legacy buttons, in the wrong places). Ask it first, as real input does.
+  const DwmDefWindowProc = koffi
+    .load("dwmapi.dll")
+    .func(
+      "int __stdcall DwmDefWindowProc(intptr hWnd, uint32 msg, uintptr wParam, intptr lParam, _Out_ intptr *plResult)"
+    );
   const input = loadWinUser32();
   const layout = inputLayoutForArch(process.arch);
   check(input && layout, "SendInput or the INPUT layout didn't load");
@@ -137,15 +145,14 @@ function loadWin32(): Win32 {
   };
   return {
     screen,
-    hitTest: (hwnd, point) =>
-      Number(
-        SendMessageW(
-          hwnd,
-          WM_NCHITTEST,
-          0,
-          ((point.y & 0xffff) << 16) | (point.x & 0xffff)
-        )
-      ),
+    hitTest: (hwnd, point) => {
+      const lParam = ((point.y & 0xffff) << 16) | (point.x & 0xffff);
+      const dwm = [0];
+      if (DwmDefWindowProc(hwnd, WM_NCHITTEST, 0, lParam, dwm)) {
+        return Number(dwm[0]);
+      }
+      return Number(SendMessageW(hwnd, WM_NCHITTEST, 0, lParam));
+    },
     sendMouse: (events) => {
       const sent = input.sendInput(
         encodeMouseInputs(events, layout, screen),
@@ -692,10 +699,11 @@ export async function runMainWindowSteps(
 
       const minimise = scanFrame(win32, w).get(HT.MINBUTTON) ?? [];
       check(minimise.length, "no minimise button");
-      await playGesture(win32, clickGesture(centreOf(minimise)));
+      const minAt = centreOf(minimise);
+      await playGesture(win32, clickGesture(minAt));
       check(
         await waitFor(() => w.isMinimized(), 3_000),
-        "clicking minimise didn't minimise the window"
+        `clicking minimise at (${minAt.x}, ${minAt.y}) didn't minimise the window (${boundsText(w.getBounds())}, maximised: ${w.isMaximized()}; minimise area ${minimise.length} points)`
       );
       lines.push("minimise button → minimised");
       w.restore();
