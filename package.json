@@ -70,6 +70,7 @@
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^4.6.2",
+    "happy-dom": "^21.0.4",
     "oxfmt": "^0.36.0",
     "postcss": "^8.5.25",
     "rollup": "^4.60.2",
