@@ -52,6 +52,7 @@ import {
   getVoiceTurnGate,
   isStrayTurn,
   type VoiceConnectPrompt,
+  type ConfirmOutcome,
   type VoicePaywallReason,
   type VoiceTurnContext,
   type VoiceTurnEvent,
@@ -99,6 +100,12 @@ import { IPC_CHANNELS } from "../../../shared/types";
 import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
 import { requestMacAccessibility } from "../../lib/request-mac-accessibility";
 import { getMainIntlLocale, getMainLanguage, tMain } from "../../i18n";
+import {
+  helperSurface,
+  parseSurfaceClick,
+  surfacesEnabled,
+} from "../../../shared/surfaces";
+import { SurfaceController } from "../voice/surface-controller";
 import { createDictationTapDetector } from "./command-double-tap";
 import {
   DictationTapPermissionDenied,
@@ -242,6 +249,29 @@ export class SystemDictationController {
     | null = null;
   /** What Flow asked when something waits on a yes, to read natural answers. */
   private decisionQuestion: string | null = null;
+  /** What's on the notch as a surface, with its real actions. */
+  private readonly surfaces = new SurfaceController({
+    send: (surface) =>
+      notchService.setSurface(surface ? helperSurface(surface) : null),
+    schedule: (run, ms) => {
+      const timer = setTimeout(run, ms);
+      timer.unref?.();
+      return () => clearTimeout(timer);
+    },
+    now: () => Date.now(),
+    translate: (label) => tMain(label),
+    copy: () => ({
+      timedOut: tMain("This timed out. Ask Flow again."),
+      failed: tMain("That didn't go through. Try again."),
+    }),
+    onExpired: (pendingIds) => {
+      const pending = this.pendingConfirmation;
+      if (pending && pendingIds.includes(pending.pendingId)) {
+        this.pendingConfirmation = null;
+        this.decisionQuestion = null;
+      }
+    },
+  });
   /** A listen opened over Sarah's reply; the notch keeps her card meanwhile. */
   private overSpeech = false;
   /** The last reply's notch card, shown on its own when replies aren't spoken. */
@@ -347,6 +377,7 @@ export class SystemDictationController {
     this.speech?.stop();
     this.clearAckTimer();
     this.agentTurn?.abort();
+    this.surfaces.dispose();
     this.releaseAgentTap();
     this.clearNoticeTimer();
     notchService.stop();
@@ -1145,6 +1176,7 @@ export class SystemDictationController {
           conversationId: recent,
           context,
           audioDurationMs: options.audioDurationMs ?? 0,
+          surfaces: this.canShowSurfaces(),
         },
         abort.signal
       )) {
@@ -1157,6 +1189,8 @@ export class SystemDictationController {
           if (waiting() && speech && !speech.has("progress")) {
             speech.say("progress", { text: event.text });
           }
+        } else if (event.type === "ui") {
+          this.showSurface(event.surface);
         } else if (event.type === "error") {
           replied = true;
           this.clearAckTimer();
@@ -1179,7 +1213,7 @@ export class SystemDictationController {
                   at: now,
                 }
               : null;
-          const state = replyCard(event);
+          const state = this.cardFor(event);
           this.card = state.actions?.length ? { state, at: now } : null;
           this.replyState = state;
           this.decisionQuestion =
@@ -1217,12 +1251,27 @@ export class SystemDictationController {
     if (!auth) return;
     this.pendingConfirmation = null;
     this.card = null;
+    // A no is always safe; only a yes must match what's on screen.
+    if (yes && this.surfaces.blocks(pendingId)) {
+      const line = tMain("That's not the draft on screen. Ask Flow again.");
+      this.showNotchNotice(line, "error");
+      this.say(line, "idle");
+      return;
+    }
+    this.surfaces.working(pendingId);
     this.setAgentState({
       kind: "working",
       status: yes ? tMain("Doing it…") : tMain("Cancelling…"),
     });
     try {
-      await confirmPendingAction(auth, pendingId, yes);
+      const outcome = await confirmPendingAction(auth, pendingId, yes);
+      if (yes && outcome !== "done") {
+        const line = this.unfinishedLine(pendingId, outcome);
+        this.showNotchNotice(line, "error");
+        this.say(line, "idle");
+        return;
+      }
+      this.settleSurface(pendingId, yes);
       this.setAgentState({
         kind: "speaking",
         title: yes ? tMain("Done") : tMain("Cancelled"),
@@ -1230,6 +1279,7 @@ export class SystemDictationController {
       this.say(yes ? tMain("Done.") : tMain("Okay, I won't."), "idle");
     } catch (error) {
       console.warn("[VoiceAgent] confirmation failed", error);
+      this.surfaces.failed(pendingId);
       this.showNotchNotice(
         tMain("That didn't go through. Try again."),
         "error"
@@ -1660,12 +1710,15 @@ export class SystemDictationController {
           conversationId: recent,
           context,
           audioDurationMs: 0,
+          surfaces: this.canShowSurfaces(),
         },
         abort.signal
       )) {
         if (abort.signal.aborted) return { error: "Cancelled." };
         if (event.type === "status") {
           this.setAgentState({ kind: "working", status: event.text });
+        } else if (event.type === "ui") {
+          this.showSurface(event.surface);
         } else if (event.type === "error") {
           return { error: event.error };
         } else if (event.type === "reply") {
@@ -1683,7 +1736,7 @@ export class SystemDictationController {
                   at: now,
                 }
               : null;
-          const state = replyCard(event);
+          const state = this.cardFor(event);
           this.card = state.actions?.length ? { state, at: now } : null;
           this.decisionQuestion =
             event.confirmation || this.pendingConnect ? event.spoken : null;
@@ -1723,13 +1776,38 @@ export class SystemDictationController {
       this.pendingConfirmation = null;
       this.card = null;
       this.decisionQuestion = null;
+      if (approve && this.surfaces.blocks(pending.pendingId)) {
+        return flowLiveToolOutput({
+          error:
+            "That isn't the draft on the user's screen. Nothing was sent. Ask them what to do.",
+        });
+      }
       this.liveWorking = true;
+      this.surfaces.working(pending.pendingId);
       this.setAgentState({
         kind: "working",
         status: approve ? tMain("Doing it…") : tMain("Cancelling…"),
       });
       try {
-        await confirmPendingAction(auth, pending.pendingId, approve);
+        const outcome = await confirmPendingAction(
+          auth,
+          pending.pendingId,
+          approve
+        );
+        if (approve && outcome !== "done") {
+          const line = this.unfinishedLine(pending.pendingId, outcome);
+          this.showNotchNotice(line, "error");
+          // Unknown isn't a failure to retry: trying again could send it twice.
+          return flowLiveToolOutput(
+            outcome === "uncertain"
+              ? {
+                  result:
+                    "Not confirmed. It may or may not have gone through. Don't try again; ask the user to check.",
+                }
+              : { error: line }
+          );
+        }
+        this.settleSurface(pending.pendingId, approve);
         this.setAgentState({
           kind: "speaking",
           title: approve ? tMain("Done") : tMain("Cancelled"),
@@ -1741,6 +1819,7 @@ export class SystemDictationController {
         });
       } catch (error) {
         console.warn("[FlowLive] confirmation failed", error);
+        this.surfaces.failed(pending.pendingId);
         return flowLiveToolOutput({ error: "That didn't go through." });
       } finally {
         this.liveWorking = false;
@@ -1812,6 +1891,10 @@ export class SystemDictationController {
   /** A click on a notch card button. */
   private onNotchAction(id: string): void {
     if (this.disposed) return;
+    if (parseSurfaceClick(id)) {
+      this.onSurfaceAction(id);
+      return;
+    }
     const jobAction = parseJobAction(id);
     if (jobAction) {
       if (jobAction.action === "approve" || jobAction.action === "deny") {
@@ -1850,6 +1933,162 @@ export class SystemDictationController {
     if (id === "dismiss") {
       this.closeListening();
       this.dismissDecision(null);
+    }
+  }
+
+  /** This app can draw surfaces, so the server may send them. */
+  private canShowSurfaces(): boolean {
+    // Only the Mac notch helper draws surfaces; the Windows HUD can't.
+    return (
+      process.platform === "darwin" &&
+      surfacesEnabled({ isPackaged: app.isPackaged, env: process.env }) &&
+      notchService.isAvailable()
+    );
+  }
+
+  /** Draws a surface when this app can. Otherwise the reply's card stands. */
+  private showSurface(value: unknown): void {
+    if (!this.canShowSurfaces()) return;
+    if (!this.surfaces.show(value)) {
+      console.warn("[VoiceAgent] ignored a surface that didn't validate");
+      return;
+    }
+    // A yes waiting on something this surface doesn't show is out of date.
+    const pending = this.pendingConfirmation;
+    if (pending && this.surfaces.blocks(pending.pendingId)) {
+      this.pendingConfirmation = null;
+      this.decisionQuestion = null;
+    }
+  }
+
+  /** A reply's card. A surface already shows the buttons for its action. */
+  private cardFor(
+    reply: Extract<VoiceTurnEvent, { type: "reply" }>
+  ): Extract<NotchHudState, { kind: "speaking" }> {
+    const pendingId = reply.confirmation?.pendingId;
+    if (pendingId && this.surfaces.holds(pendingId)) {
+      return { kind: "speaking", title: reply.title, detail: reply.detail };
+    }
+    // This reply waits on something else, so a surface still up is out of
+    // date: a "yes" now can't be for what it shows.
+    if (pendingId) this.surfaces.clearActionable();
+    return replyCard(reply);
+  }
+
+  /**
+   * An approved action that didn't clearly work. The surface keeps the draft
+   * without its buttons, and the line never says it's done. When the outcome
+   * is unknown it asks the user to check, because trying again could send
+   * it twice.
+   */
+  private unfinishedLine(
+    pendingId: string,
+    outcome: Exclude<ConfirmOutcome, "done">
+  ): string {
+    const line =
+      outcome === "uncertain"
+        ? tMain("I couldn't confirm that went through. Check before trying again.")
+        : tMain("That didn't go through. Try again.");
+    this.surfaces.failed(pendingId, line);
+    return line;
+  }
+
+  /** Yes folds the surface into its result; no takes it away. */
+  private settleSurface(pendingId: string, yes: boolean): void {
+    if (yes) this.surfaces.finished(pendingId);
+    else this.surfaces.clear(pendingId);
+  }
+
+  /**
+   * A click on a surface. The action comes from the surface as it arrived,
+   * never from the helper, which only reports the id.
+   */
+  private onSurfaceAction(id: string): void {
+    const action = this.surfaces.actionFor(id);
+    if (!action) return;
+    switch (action.kind) {
+      case "confirm":
+      case "cancel":
+        this.closeListening();
+        void this.answerConfirmation(
+          action.pendingId,
+          action.kind === "confirm"
+        );
+        return;
+      case "dismiss":
+        this.closeSurface();
+        return;
+      case "approveJob":
+      case "denyJob":
+        this.surfaces.clear();
+        this.answerJob(action.jobId, action.kind === "approveJob");
+        return;
+      case "openUrl":
+        void shell.openExternal(action.url);
+        return;
+      case "say":
+        this.sayFromSurface(action.text);
+        return;
+      case "openApp":
+        return;
+    }
+  }
+
+  /**
+   * A surface button that asks Flow something, as if the user had said it.
+   * It goes through the same gates as speaking: never during a recorded
+   * meeting, never beside a live conversation, and never two turns at once.
+   */
+  private sayFromSurface(text: string): void {
+    if (this.live) return;
+    // Dictation stays the user's; a follow-up listen for Flow gives way.
+    if (this.session === "open") {
+      if (this.mode !== "agent") return;
+      this.closeListening();
+    }
+    if (this.options.isMeetingRecordingActive()) {
+      this.showNotice(tMain("The agent pauses while a meeting is recording."));
+      return;
+    }
+    // This is a new request: nothing asked before it can still take a yes.
+    this.dropOtherDecisions();
+    this.surfaces.clear();
+    this.speech?.stop();
+    this.agentTurn?.abort();
+    this.agentTurn = null;
+    void this.runAgentTurn(text, { audioDurationMs: 0 });
+  }
+
+  /** Forgets every question still waiting on a yes. */
+  private dropOtherDecisions(): void {
+    this.pendingConfirmation = null;
+    this.pendingConnect = null;
+    this.pendingJobDecision = null;
+    this.decisionQuestion = null;
+  }
+
+  /**
+   * The user closed the surface. Closing a draft means not sending it: nothing
+   * may still act on it, a later "yes" included, so it's cancelled for good.
+   */
+  private closeSurface(): void {
+    // The helper already closed it. Clearing again wipes an update that was on
+    // its way when the user clicked, which nothing here would back any more.
+    notchService.setSurface(null);
+    const pendingIds = this.surfaces.closed();
+    if (pendingIds.length === 0) return;
+    const pending = this.pendingConfirmation;
+    if (pending && pendingIds.includes(pending.pendingId)) {
+      this.closeListening();
+      this.decisionQuestion = null;
+      this.dismissDecision(null);
+    }
+    const auth = this.options.voiceAgent;
+    if (!auth) return;
+    for (const pendingId of pendingIds) {
+      confirmPendingAction(auth, pendingId, false).catch((error) => {
+        console.warn("[VoiceAgent] couldn't cancel a closed draft", error);
+      });
     }
   }
 
@@ -1926,6 +2165,8 @@ export class SystemDictationController {
       return false;
     if (this.options.isMeetingRecordingActive()) return false;
     const state = jobCard(input);
+    // The yes that follows answers this question, never one asked earlier.
+    if (input.decisionJobId) this.dropOtherDecisions();
     this.pendingJobDecision = input.decisionJobId
       ? { jobId: input.decisionJobId, at: Date.now() }
       : null;
@@ -1947,6 +2188,7 @@ export class SystemDictationController {
     if (this.disposed || this.isVoiceBusy()) return;
     const state = jobCard(input);
     if (input.decisionJobId) {
+      this.dropOtherDecisions();
       this.pendingJobDecision = { jobId: input.decisionJobId, at: Date.now() };
       this.card = { state, at: Date.now() };
       this.holdDecisionCard();

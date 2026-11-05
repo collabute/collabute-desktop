@@ -7,6 +7,7 @@ import {
   parseNotchOutput,
   type NotchHudState,
 } from "../../../shared/types/notch";
+import type { HelperSurface } from "../../../shared/surfaces";
 import type { NotchJobsMessage } from "../voice/agent-jobs-service";
 import { WindowsHud } from "./windows-hud";
 import { createElectronHudDeps } from "./windows-hud-electron";
@@ -42,6 +43,7 @@ export class NotchService {
   private stopped = false;
   private lastLevelAt = 0;
   private jobs: NotchJobsMessage | null = null;
+  private surface: HelperSurface | null = null;
   private readonly actionListeners = new Set<(id: string) => void>();
   private readonly stateListeners = new Set<(state: NotchHudState) => void>();
   private readonly audioRouteListeners = new Set<(headphones: boolean) => void>();
@@ -113,6 +115,14 @@ export class NotchService {
     }
     if (!this.ensureRunning()) return;
     this.write({ type: "jobs", ...jobs });
+  }
+
+  /** A surface for the notch to draw, or null to clear it. */
+  setSurface(surface: HelperSurface | null): void {
+    this.surface = surface;
+    if (!surface && !this.child) return;
+    if (!this.ensureRunning()) return;
+    this.write(surface ? { type: "surface", surface } : { type: "surface" });
   }
 
   /** Mic or playback level, 0–1. Throttled to the notch's 30Hz redraw. */
@@ -225,8 +235,9 @@ export class NotchService {
     const binaryPath = this.binaryPath();
     const child = spawn(binaryPath, [], { stdio: ["pipe", "pipe", "pipe"] });
     this.child = child;
-    // A restarted helper starts empty; give it the jobs again.
+    // A restarted helper starts empty; give it the jobs and surface again.
     if (this.jobs) this.write({ type: "jobs", ...this.jobs });
+    if (this.surface) this.write({ type: "surface", surface: this.surface });
 
     createInterface({ input: child.stdout }).on("line", (line) => {
       const message = parseNotchOutput(line);
@@ -263,6 +274,9 @@ export class NotchService {
       this.recordCrash();
       if (!this.failed && this.state.kind !== "idle") {
         this.setState(this.state);
+      } else if (!this.failed && this.surface) {
+        // Nothing else would start it again, and a draft is on screen.
+        this.ensureRunning();
       }
     });
     child.on("error", (error) => {

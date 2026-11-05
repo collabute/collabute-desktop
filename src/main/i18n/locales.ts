@@ -219,6 +219,22 @@ const main = defineTranslations({
     fa: "باشه، انجامش نمی‌دهم.",
     ar: "حسنًا، لن أفعل.",
   },
+  Send: {
+    fa: "ارسال",
+    ar: "إرسال",
+  },
+  "I couldn't confirm that went through. Check before trying again.": {
+    fa: "نتوانستم مطمئن شوم انجام شد. قبل از تلاش دوباره بررسی کنید.",
+    ar: "لم أتمكن من التأكد من إتمام ذلك. تحقق قبل المحاولة مرة أخرى.",
+  },
+  "This timed out. Ask Flow again.": {
+    fa: "زمانش تمام شد. دوباره از Flow بخواهید.",
+    ar: "انتهت المهلة. اطلب من Flow مرة أخرى.",
+  },
+  "That's not the draft on screen. Ask Flow again.": {
+    fa: "این همان پیش‌نویسی نیست که روی صفحه است. دوباره از Flow بخواهید.",
+    ar: "هذه ليست المسودة المعروضة. اطلب من Flow مرة أخرى.",
+  },
   "That didn't go through. Try again.": {
     fa: "انجام نشد. دوباره امتحان کنید.",
     ar: "لم يتم ذلك. حاول مرة أخرى.",
