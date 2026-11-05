@@ -411,6 +411,9 @@ async function playGesture(
 const boundsText = (b: Electron.Rectangle) =>
   `${b.width}×${b.height} at (${b.x}, ${b.y})`;
 
+/** Pixels of a drag that can go to Windows' drag threshold. */
+const DRAG_SLACK = 8;
+
 const near = (a: number, b: number, tolerance: number) =>
   Math.abs(a - b) <= tolerance;
 
@@ -602,7 +605,8 @@ export async function runMainWindowSteps(
     const w = live();
     await focus(hwndOf(w));
     const before = w.getBounds();
-    const caption = frame.get(HT.CAPTION) ?? [];
+    // Where the frame is now, whatever an earlier step left it.
+    const caption = scanFrame(win32, w).get(HT.CAPTION) ?? [];
     check(caption.length, "no caption to drag");
     // Away from the buttons and the icon: the caption's middle.
     const from = centreOf(caption);
@@ -613,7 +617,12 @@ export async function runMainWindowSteps(
     );
     const moved = await waitFor(() => {
       const now = w.getBounds();
-      return near(now.x - before.x, delta.x, 4) && near(now.y - before.y, delta.y, 4);
+      // Windows starts the move once the pointer passes its drag
+      // threshold, so a few pixels of the gesture can go to that.
+      return (
+        near(now.x - before.x, delta.x, DRAG_SLACK) &&
+        near(now.y - before.y, delta.y, DRAG_SLACK)
+      );
     }, 3_000);
     const after = w.getBounds();
     check(
@@ -624,7 +633,6 @@ export async function runMainWindowSteps(
       after.width === before.width && after.height === before.height,
       `the size changed while moving: ${boundsText(before)} → ${boundsText(after)}`
     );
-    frame = scanFrame(win32, w);
     return `${boundsText(before)} → ${boundsText(after)}, dragged from the caption at (${from.x}, ${from.y}); ${sent}`;
   });
 
@@ -634,7 +642,7 @@ export async function runMainWindowSteps(
       const w = live();
       await focus(hwndOf(w));
       const before = w.getBounds();
-      const corner = frame.get(HT.BOTTOMRIGHT) ?? [];
+      const corner = scanFrame(win32, w).get(HT.BOTTOMRIGHT) ?? [];
       check(corner.length, "no bottom-right resize corner");
       const from = centreOf(corner);
       // Grow when there's room on the work area, else shrink.
@@ -657,8 +665,8 @@ export async function runMainWindowSteps(
       const resized = await waitFor(() => {
         const now = w.getBounds();
         return (
-          near(now.width - before.width, delta.x, 4) &&
-          near(now.height - before.height, delta.y, 4)
+          near(now.width - before.width, delta.x, DRAG_SLACK) &&
+          near(now.height - before.height, delta.y, DRAG_SLACK)
         );
       }, 3_000);
       const after = w.getBounds();
@@ -670,7 +678,6 @@ export async function runMainWindowSteps(
         near(after.x, before.x, 1) && near(after.y, before.y, 1),
         `the top-left corner moved while resizing from the bottom-right: ${boundsText(before)} → ${boundsText(after)}`
       );
-      frame = scanFrame(win32, w);
       return `${boundsText(before)} → ${boundsText(after)}`;
     }
   );
@@ -683,7 +690,7 @@ export async function runMainWindowSteps(
       await focus(hwndOf(w));
       const before = w.getBounds();
 
-      const minimise = frame.get(HT.MINBUTTON) ?? [];
+      const minimise = scanFrame(win32, w).get(HT.MINBUTTON) ?? [];
       check(minimise.length, "no minimise button");
       await playGesture(win32, clickGesture(centreOf(minimise)));
       check(
@@ -733,7 +740,6 @@ export async function runMainWindowSteps(
         `restore didn't bring back the bounds: ${boundsText(before)} → ${boundsText(after)}`
       );
       lines.push(`restore button → ${boundsText(after)}`);
-      frame = scanFrame(win32, w);
       return lines.join("; ");
     }
   );
