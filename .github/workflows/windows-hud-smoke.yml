@@ -41,6 +41,7 @@ on:
       - "vite.renderer.config.ts"
       - "scripts/windows-hud-smoke.ts"
       - "scripts/windows-main-window-smoke.ts"
+      - "scripts/win-mouse-input.ts"
       - "src/main/lib/window-chrome.ts"
       - "scripts/windows-hud-packaged-probe.ts"
       - "electron-builder.config.cjs"
@@ -85,7 +86,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: HUD and window chrome unit tests
-        run: bun test src/main/services/notch src/shared/windows-hud.test.ts src/renderer/hud src/main/lib/window-chrome.test.ts
+        run: bun test src/main/services/notch src/shared/windows-hud.test.ts src/renderer/hud src/main/lib/window-chrome.test.ts scripts/win-mouse-input.test.ts
 
       # The smoke steps run even if a unit test failed, so a run always has
       # evidence from the real desktop; the job still fails.

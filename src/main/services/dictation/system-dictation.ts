@@ -92,16 +92,13 @@ import { AckVoice } from "../voice/ack-voice";
 import { ACK_LINES, ackTopic, allAckLines } from "../voice/ack-phrases";
 import { parseJobAction, type JobAction } from "../voice/agent-jobs-service";
 import type {
+  DictationDiscardReason,
   DictationOverlayCommand,
   RecordingState,
   VoiceConnectResult,
   VoiceRepliesMode,
 } from "../../../shared/types";
-import {
-  DICTATION_DISCARD_REASONS,
-  IPC_CHANNELS,
-  type DictationDiscardReason,
-} from "../../../shared/types";
+import { DICTATION_DISCARD_REASONS, IPC_CHANNELS } from "../../../shared/types";
 import {
   dictationLifecycleLine,
   type DictationLifecycleEvent,

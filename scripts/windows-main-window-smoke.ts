@@ -22,11 +22,16 @@
  * Windows (the old bug) has no title bar or window buttons, and Alt does
  * show a menu bar on a window that has an application menu.
  *
- * All mouse input for one gesture goes in one SendInput call: a drag on the
- * title bar runs Windows' modal move loop on this (the harness's) main
- * thread, so the rest of the gesture must already be queued.
+ * Drags and title-bar clicks are played with SendInput from a PowerShell
+ * process of their own, one event at a time with a hand's pauses
+ * (win-mouse-input.ts): a drag runs Windows' modal move loop on this (the
+ * harness's) main thread, and that loop reads the button's real state, so
+ * a gesture queued all at once from here ends before the window moves.
+ * Clicks into the page and Alt are sent from here.
  */
+import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import * as electron from "electron";
 import { loadKoffi } from "../src/main/services/dictation/load-koffi";
@@ -34,9 +39,19 @@ import {
   encodeKeyboardInputs,
   inputLayoutForArch,
   VK,
-  type WinInputLayout,
 } from "../src/main/services/dictation/win-input";
 import { loadWinUser32 } from "../src/main/services/dictation/win-user32";
+import {
+  clickGesture,
+  dragGesture,
+  encodeMouseInputs,
+  gestureOps,
+  MOUSE_GESTURE_SCRIPT,
+  MOUSEEVENTF,
+  type GestureStep,
+  type MouseEvent,
+  type Point,
+} from "./win-mouse-input";
 import {
   APP_BACKGROUND,
   appBackgroundColor,
@@ -94,55 +109,7 @@ const HT_NAMES: Record<number, string> = Object.fromEntries(
 );
 const WM_NCHITTEST = 0x0084;
 
-const INPUT_MOUSE = 0;
-const MOUSEEVENTF = {
-  MOVE: 0x0001,
-  LEFTDOWN: 0x0002,
-  LEFTUP: 0x0004,
-  ABSOLUTE: 0x8000,
-} as const;
 const VK_ESCAPE = 0x1b;
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-interface MouseEvent {
-  flags: number;
-  /** Physical screen pixels; ignored unless flags has ABSOLUTE. */
-  at?: Point;
-}
-
-/**
- * `INPUT[]` with MOUSEINPUT members. MOUSEINPUT starts where KEYBDINPUT does
- * (layout.ki): dx, dy, mouseData, dwFlags, time, then ULONG_PTR dwExtraInfo.
- */
-function encodeMouseInputs(
-  events: readonly MouseEvent[],
-  layout: WinInputLayout,
-  screen: { width: number; height: number }
-): Buffer {
-  const buffer = Buffer.alloc(layout.size * events.length);
-  events.forEach((event, index) => {
-    const base = index * layout.size;
-    buffer.writeUInt32LE(INPUT_MOUSE, base + layout.type);
-    const mi = base + layout.ki;
-    if (event.at) {
-      // Absolute coordinates are 0…65535 across the primary monitor.
-      buffer.writeInt32LE(
-        Math.round((event.at.x * 65535) / Math.max(1, screen.width - 1)),
-        mi
-      );
-      buffer.writeInt32LE(
-        Math.round((event.at.y * 65535) / Math.max(1, screen.height - 1)),
-        mi + 4
-      );
-    }
-    buffer.writeUInt32LE(event.flags, mi + 12);
-  });
-  return buffer;
-}
 
 interface Win32 {
   hitTest: (hwnd: bigint, point: Point) => number;
@@ -402,33 +369,43 @@ async function clickContent(
   await sleep(200);
 }
 
-/** One gesture: press at `from`, move in steps to `to`, let go. */
-function drag(win32: Win32, from: Point, to: Point): void {
-  const moves: MouseEvent[] = [];
-  const steps = 12;
-  for (let i = 1; i <= steps; i += 1) {
-    moves.push({
-      flags: MOUSEEVENTF.MOVE | MOUSEEVENTF.ABSOLUTE,
-      at: {
-        x: Math.round(from.x + ((to.x - from.x) * i) / steps),
-        y: Math.round(from.y + ((to.y - from.y) * i) / steps),
-      },
+/**
+ * Plays a gesture with SendInput from a PowerShell process of its own, with
+ * real pauses (see dragGesture): this thread may be inside Windows' move or
+ * size loop until the button goes up.
+ */
+async function playGesture(
+  win32: Win32,
+  steps: GestureStep[]
+): Promise<string> {
+  const script = path.join(tmpdir(), "collabute-smoke-mouse-gesture.ps1");
+  writeFileSync(script, MOUSE_GESTURE_SCRIPT);
+  const child = spawn(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      script,
+      "-Ops",
+      gestureOps(steps, win32.screen),
+    ],
+    { windowsHide: true }
+  );
+  let out = "";
+  child.stdout.on("data", (chunk) => (out += String(chunk)));
+  child.stderr.on("data", (chunk) => (out += String(chunk)));
+  const code = await new Promise<number | null>((resolve) => {
+    const timer = setTimeout(() => child.kill(), 60_000);
+    child.on("exit", (exitCode) => {
+      clearTimeout(timer);
+      resolve(exitCode);
     });
-  }
-  win32.sendMouse([
-    { flags: MOUSEEVENTF.MOVE | MOUSEEVENTF.ABSOLUTE, at: from },
-    { flags: MOUSEEVENTF.LEFTDOWN },
-    ...moves,
-    { flags: MOUSEEVENTF.LEFTUP },
-  ]);
-}
-
-function click(win32: Win32, at: Point): void {
-  win32.sendMouse([
-    { flags: MOUSEEVENTF.MOVE | MOUSEEVENTF.ABSOLUTE, at },
-    { flags: MOUSEEVENTF.LEFTDOWN },
-    { flags: MOUSEEVENTF.LEFTUP },
-  ]);
+  });
+  check(code === 0, `the gesture's PowerShell exited ${code}: ${out.trim()}`);
+  return out.trim();
 }
 
 const boundsText = (b: Electron.Rectangle) =>
@@ -462,10 +439,9 @@ export async function runMainWindowSteps(
     return;
   }
 
-  // An application menu like the app's, before the policy removes it.
-  electron.Menu.setApplicationMenu(
-    electron.Menu.buildFromTemplate(appMenuTemplate())
-  );
+  // No application menu while the Mac chrome opens: its menu bar would sit
+  // where a title bar is looked for.
+  electron.Menu.setApplicationMenu(null);
 
   await step(
     "main window negative: the Mac chrome on Windows has no title bar or window buttons",
@@ -500,6 +476,11 @@ export async function runMainWindowSteps(
         window.destroy();
       }
     }
+  );
+
+  // An application menu like the app's, before the policy removes it.
+  electron.Menu.setApplicationMenu(
+    electron.Menu.buildFromTemplate(appMenuTemplate())
   );
 
   await step(
@@ -626,7 +607,10 @@ export async function runMainWindowSteps(
     // Away from the buttons and the icon: the caption's middle.
     const from = centreOf(caption);
     const delta = { x: 60, y: 40 };
-    drag(win32, from, { x: from.x + delta.x, y: from.y + delta.y });
+    const sent = await playGesture(
+      win32,
+      dragGesture(from, { x: from.x + delta.x, y: from.y + delta.y })
+    );
     const moved = await waitFor(() => {
       const now = w.getBounds();
       return near(now.x - before.x, delta.x, 4) && near(now.y - before.y, delta.y, 4);
@@ -641,7 +625,7 @@ export async function runMainWindowSteps(
       `the size changed while moving: ${boundsText(before)} → ${boundsText(after)}`
     );
     frame = scanFrame(win32, w);
-    return `${boundsText(before)} → ${boundsText(after)}, dragged from the caption at (${from.x}, ${from.y})`;
+    return `${boundsText(before)} → ${boundsText(after)}, dragged from the caption at (${from.x}, ${from.y}); ${sent}`;
   });
 
   await step(
@@ -666,7 +650,10 @@ export async function runMainWindowSteps(
         before.width + delta.x >= 800 && before.height + delta.y >= 600,
         `no room to resize on a ${work.width}×${work.height} work area (${boundsText(before)})`
       );
-      drag(win32, from, { x: from.x + delta.x, y: from.y + delta.y });
+      await playGesture(
+        win32,
+        dragGesture(from, { x: from.x + delta.x, y: from.y + delta.y })
+      );
       const resized = await waitFor(() => {
         const now = w.getBounds();
         return (
@@ -698,7 +685,7 @@ export async function runMainWindowSteps(
 
       const minimise = frame.get(HT.MINBUTTON) ?? [];
       check(minimise.length, "no minimise button");
-      click(win32, centreOf(minimise));
+      await playGesture(win32, clickGesture(centreOf(minimise)));
       check(
         await waitFor(() => w.isMinimized(), 3_000),
         "clicking minimise didn't minimise the window"
@@ -715,7 +702,7 @@ export async function runMainWindowSteps(
 
       const maximise = scanFrame(win32, w).get(HT.MAXBUTTON) ?? [];
       check(maximise.length, "no maximise button after restoring");
-      click(win32, centreOf(maximise));
+      await playGesture(win32, clickGesture(centreOf(maximise)));
       check(
         await waitFor(() => w.isMaximized(), 3_000),
         "clicking maximise didn't maximise the window"
@@ -731,7 +718,7 @@ export async function runMainWindowSteps(
       // Maximised, the same button restores; it has moved with the window.
       const restore = scanFrame(win32, w).get(HT.MAXBUTTON) ?? [];
       check(restore.length, "no restore button while maximised");
-      click(win32, centreOf(restore));
+      await playGesture(win32, clickGesture(centreOf(restore)));
       check(
         await waitFor(() => !w.isMaximized(), 3_000),
         "clicking restore didn't un-maximise the window"
