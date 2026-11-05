@@ -17,6 +17,10 @@
  * children for the off-switch checks. Screenshots and results.json go to --out (default
  * out/windows-hud-smoke/artifacts).
  *
+ * It also runs the main window's frame checks (windows-main-window-smoke.ts):
+ * a real window built with mainWindowChrome("win32", …) dragged, resized,
+ * minimised, maximised and restored with SendInput, and Alt pressed.
+ *
  * The target window is a WinForms form in its own PowerShell process: a real
  * app in front, which the HUD must never take focus from and which must get
  * every click outside the HUD's buttons. Each check has a negative twin that
@@ -64,6 +68,7 @@ import {
 import { loadWinUser32 } from "../src/main/services/dictation/win-user32";
 import { WindowsVoiceKeys } from "../src/main/services/dictation/windows-voice-keys";
 import { createWindowsVoiceKeysDeps } from "../src/main/services/dictation/windows-voice-keys-electron";
+import { runMainWindowSteps } from "./windows-main-window-smoke";
 
 type Status = "PASS" | "FAIL" | "SKIPPED";
 
@@ -1285,6 +1290,13 @@ async function runHarness(): Promise<void> {
 
   await runSessionStep();
   await runFlowChordStep();
+  // The app's main window frame on Windows (scripts/windows-main-window-smoke.ts).
+  await runMainWindowSteps({
+    step,
+    skip,
+    focus: (hwnd) => win.focus(hwnd),
+    outDir: OUT_DIR,
+  });
   await runPerfStep(h);
   service.stop();
 }

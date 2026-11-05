@@ -5,7 +5,11 @@ name: Windows voice HUD smoke
 # window, every state captured from the screen, focus and click-through
 # checked against a real app in front, the default (on) and the off switch,
 # the HUD session's lockdown, a page that won't load or never gets ready,
-# and 60 s of levels. Then the app is
+# and 60 s of levels. The main window's frame too
+# (scripts/windows-main-window-smoke.ts): a real window built with
+# mainWindowChrome("win32") is dragged by its title bar, resized, minimised,
+# maximised and restored with SendInput, and Alt must show no menu bar;
+# screenshots in the artifact's main-window folder. Then the app is
 # packaged (electron-builder --win dir) and the real Collabute.exe loads the
 # HUD from app.asar.
 # Each step reports PASS, FAIL or SKIPPED; see scripts/windows-hud-smoke.ts.
@@ -36,6 +40,8 @@ on:
       - "vite.preload.config.ts"
       - "vite.renderer.config.ts"
       - "scripts/windows-hud-smoke.ts"
+      - "scripts/windows-main-window-smoke.ts"
+      - "src/main/lib/window-chrome.ts"
       - "scripts/windows-hud-packaged-probe.ts"
       - "electron-builder.config.cjs"
       - ".github/workflows/windows-hud-smoke.yml"
@@ -78,8 +84,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: HUD unit tests
-        run: bun test src/main/services/notch src/shared/windows-hud.test.ts src/renderer/hud
+      - name: HUD and window chrome unit tests
+        run: bun test src/main/services/notch src/shared/windows-hud.test.ts src/renderer/hud src/main/lib/window-chrome.test.ts
 
       # The smoke steps run even if a unit test failed, so a run always has
       # evidence from the real desktop; the job still fails.
