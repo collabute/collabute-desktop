@@ -4,6 +4,7 @@ import {
   type DictationPasteResult,
   runDictationPaste,
 } from "./paste-flow";
+import { snapshotClipboard } from "./clipboard-snapshot";
 import { pasteNotice } from "./paste-notice";
 import { postCommandV } from "./post-command-v";
 import { postControlV } from "./post-control-v";
@@ -38,17 +39,7 @@ export function pasteDictationText(raw: string): Promise<DictationPasteResult> {
 const windowsClipboard: DictationClipboard = {
   readText: () => clipboard.readText(),
   writeText: (text) => clipboard.writeText(text),
-  save: () => {
-    const formats = clipboard.availableFormats();
-    const data: Electron.Data = { text: clipboard.readText() };
-    if (formats.includes("text/html")) data.html = clipboard.readHTML();
-    if (formats.includes("text/rtf")) data.rtf = clipboard.readRTF();
-    if (formats.some((format) => format.startsWith("image/"))) {
-      const image = clipboard.readImage();
-      if (!image.isEmpty()) data.image = image;
-    }
-    return data;
-  },
+  save: (): Electron.Data => snapshotClipboard(clipboard),
   restore: (saved) => clipboard.write(saved as Electron.Data),
 };
 

@@ -285,6 +285,65 @@ export function createWinKeyState(
   };
 }
 
+/**
+ * Windows removes a low-level hook without telling anyone when its callback
+ * takes too long, and the keyboard and mouse hooks share one thread, so a
+ * slow moment can take both. The hook worker checks every `checkMs` whether
+ * the system has seen input newer than the last call into either hook
+ * (GetLastInputInfo); if so it reinstalls both, at most once per
+ * `minReinstallMs`.
+ *
+ * Windows also gives the hooks nothing while an administrator window (or the
+ * secure desktop) has the input, so this fires there too. A reinstall is
+ * harmless then, so it never marks the shortcut as failed; only a reinstall
+ * that itself fails does.
+ */
+export interface WinHookWatchdogConfig {
+  /** How often the worker compares, in ms. */
+  checkMs: number;
+  /** Input this much newer than the hooks' last call means they missed it. */
+  staleMs: number;
+  /** At most one reinstall per this long. */
+  minReinstallMs: number;
+}
+
+export const WIN_HOOK_WATCHDOG: WinHookWatchdogConfig = {
+  checkMs: 3_000,
+  staleMs: 2_000,
+  minReinstallMs: 30_000,
+};
+
+export interface WinHookWatch {
+  /** Since the last call into either hook, or since they were (re)installed. */
+  sinceCallbackMs: number;
+  /**
+   * Since the system's last input (GetTickCount minus GetLastInputInfo), or
+   * NaN when that couldn't be read.
+   */
+  sinceInputMs: number;
+  /** Since the last reinstall; Infinity before the first one. */
+  sinceReinstallMs: number;
+}
+
+/**
+ * Whether the hooks look removed: the system saw input clearly newer than
+ * their last call, and no reinstall happened too recently.
+ *
+ * This function runs inside the hook worker through its source text, so it
+ * must stay self-contained: no imports, no module constants, no helpers.
+ */
+export function shouldReinstallWinHooks(
+  watch: WinHookWatch,
+  config: WinHookWatchdogConfig
+): boolean {
+  const { sinceCallbackMs, sinceInputMs, sinceReinstallMs } = watch;
+  // An unreadable or out-of-order last-input time is no evidence.
+  if (!Number.isFinite(sinceInputMs) || sinceInputMs < 0) return false;
+  if (!Number.isFinite(sinceCallbackMs) || sinceCallbackMs < 0) return false;
+  if (!(sinceReinstallMs >= config.minReinstallMs)) return false;
+  return sinceCallbackMs - sinceInputMs > config.staleMs;
+}
+
 export interface WinTapHandlers {
   onCommandFlag: (down: boolean) => void;
   onOtherKeyDown: () => void;

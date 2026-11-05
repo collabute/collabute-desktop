@@ -58,6 +58,8 @@ interface ScriptedEvent {
   time?: number;
   /** Goes to the WH_MOUSE_LL hook instead (message is a WM_ mouse message). */
   mouse?: boolean;
+  /** Held back until the keyboard hook has been installed this many times. */
+  afterInstall?: number;
 }
 
 interface Scenario {
@@ -65,6 +67,16 @@ interface Scenario {
   hookFails?: boolean;
   mouseHookFails?: boolean;
   loadThrows?: boolean;
+  /** Installing the keyboard (or mouse) hook a second time fails. */
+  rehookFails?: boolean;
+  rehookMouseFails?: boolean;
+  /** koffi.register throws for the mouse callback. */
+  mouseRegisterThrows?: boolean;
+  /**
+   * What GetLastInputInfo reports (GetTickCount is 1005): "now", or a raw
+   * tick. Unset: the call fails, so the watchdog has nothing to go on.
+   */
+  lastInputTick?: "now" | number;
 }
 
 interface NativeLog {
@@ -78,6 +90,9 @@ interface NativeLog {
   mouseUnhooked: boolean | null;
   unregistered: unknown[];
   asyncQueries: number[];
+  keyboardInstalls: number;
+  mouseInstalls: number;
+  lastInputReads: number;
 }
 
 function writeFakeKoffi(scenario: Scenario): {
@@ -98,7 +113,11 @@ const CALLBACK_ID = 77;
 const MOUSE_CALLBACK_ID = 78;
 const HOOK = 0xabcn;
 const MOUSE_HOOK = 0xabdn;
-const log = { loaded: [], hookArgs: null, mouseHookArgs: null, callNext: [], mouseCallNext: [], returns: [], unhooked: null, mouseUnhooked: null, unregistered: [], asyncQueries: [] };
+const log = { loaded: [], hookArgs: null, mouseHookArgs: null, callNext: [], mouseCallNext: [], returns: [], unhooked: null, mouseUnhooked: null, unregistered: [], asyncQueries: [], keyboardInstalls: 0, mouseInstalls: 0, lastInputReads: 0 };
+// Each install gets its own handle; the latest of each kind is current.
+let keyboardHandle = null;
+let mouseHandle = null;
+const mouseHandles = new Set();
 const flush = () => fs.writeFileSync(logPath, JSON.stringify(log));
 flush();
 const queue = scenario.events.slice();
@@ -120,30 +139,44 @@ const applyToOs = (event) => {
 const impl = {
   SetWindowsHookExW(id, cb, _module, threadId) {
     if (id === 14) {
+      log.mouseInstalls += 1;
       log.mouseHookArgs = { id, sameCallback: cb === MOUSE_CALLBACK_ID, threadId };
       flush();
       if (scenario.mouseHookFails) return null;
+      if (scenario.rehookMouseFails && log.mouseInstalls > 1) return null;
       mouseCallback = callbacks.get(cb);
-      return MOUSE_HOOK;
+      mouseHandle = MOUSE_HOOK + BigInt(log.mouseInstalls - 1) * 0x1000n;
+      mouseHandles.add(mouseHandle);
+      return mouseHandle;
     }
+    log.keyboardInstalls += 1;
     log.hookArgs = { id, sameCallback: cb === CALLBACK_ID, threadId };
     flush();
     if (scenario.hookFails) return null;
+    if (scenario.rehookFails && log.keyboardInstalls > 1) return null;
     callback = callbacks.get(cb);
-    return HOOK;
+    keyboardHandle = HOOK + BigInt(log.keyboardInstalls - 1) * 0x1000n;
+    return keyboardHandle;
   },
   CallNextHookEx(hook, nCode, wParam) {
-    if (hook === MOUSE_HOOK) {
-      log.mouseCallNext.push({ sameHook: true, nCode, wParam });
+    if (mouseHandles.has(hook)) {
+      log.mouseCallNext.push({ sameHook: hook === mouseHandle, nCode, wParam });
     } else {
-      log.callNext.push({ sameHook: hook === HOOK, nCode, wParam });
+      log.callNext.push({ sameHook: hook === keyboardHandle, nCode, wParam });
     }
     return ${NEXT_HOOK_RESULT};
   },
   UnhookWindowsHookEx(hook) {
-    if (hook === MOUSE_HOOK) log.mouseUnhooked = true;
-    else log.unhooked = hook === HOOK;
+    // True once the current hook of that kind is removed.
+    if (mouseHandles.has(hook)) log.mouseUnhooked = hook === mouseHandle;
+    else log.unhooked = hook === keyboardHandle;
     flush();
+    return 1;
+  },
+  GetLastInputInfo(info) {
+    if (scenario.lastInputTick === undefined) return 0;
+    log.lastInputReads += 1;
+    info.dwTime = scenario.lastInputTick === "now" ? 1005 : scenario.lastInputTick;
     return 1;
   },
   MsgWaitForMultipleObjectsEx() {
@@ -151,6 +184,7 @@ const impl = {
     return 0;
   },
   PeekMessageW() {
+    if (queue[0] && (queue[0].afterInstall ?? 0) > log.keyboardInstalls) return 0;
     let event = queue.shift();
     while (event && event.unseen) {
       applyToOs(event);
@@ -201,6 +235,9 @@ module.exports = {
   proto: (signature) => ({ signature }),
   pointer: (type) => type,
   register(fn) {
+    if (callbacks.size === 1 && scenario.mouseRegisterThrows) {
+      throw new Error("no more callback slots");
+    }
     const id = callbacks.size === 0 ? CALLBACK_ID : MOUSE_CALLBACK_ID;
     callbacks.set(id, fn);
     return id;
@@ -506,7 +543,7 @@ describe("startWinKeyTap", () => {
     expect(recorded!.dropped).toBe(0);
   });
 
-  it("doesn't time or load GetTickCount in the app", async () => {
+  it("doesn't time hook calls or load anything more in the app", async () => {
     const { log } = await runTap({ events: realTap });
     expect(log.loaded).toEqual(["user32.dll", "kernel32.dll"]);
   });
@@ -620,6 +657,136 @@ describe("startWinKeyTap", () => {
       expect(log.unregistered).toEqual([78, 77]);
       expect(log.mouseUnhooked).toBeNull();
     });
+  });
+
+  describe("the watchdog (a hook Windows removed without a word)", () => {
+    const fast = { checkMs: 20, staleMs: 50, minReinstallMs: 60_000 };
+    // GetTickCount is 1005 in the fake: input ten million ms ago, wrapped.
+    const longAgo = (1005 - 10_000_000) >>> 0;
+
+    it("leaves the hooks alone while they see the input", async () => {
+      const rehooks: boolean[] = [];
+      const { events, log } = await runTap(
+        { events: realTap, lastInputTick: longAgo },
+        {
+          testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
+          settleMs: 300,
+        }
+      );
+      expect(events).toEqual(["ready", "command:true", "command:false"]);
+      expect(log.lastInputReads).toBeGreaterThan(0);
+      expect(rehooks).toEqual([]);
+      expect(log.keyboardInstalls).toBe(1);
+    });
+
+    it("reinstalls both hooks once input goes by unseen, and the tap still works", async () => {
+      const rehooks: boolean[] = [];
+      const { events, log, exitCode } = await runTap(
+        {
+          events: realTap.map((event) => ({ ...event, afterInstall: 2 })),
+          lastInputTick: "now",
+        },
+        {
+          testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
+          settleMs: 400,
+        }
+      );
+      // Not a failure, and only once in minReinstallMs though it stays stale.
+      expect(events).toEqual(["ready", "command:true", "command:false"]);
+      expect(rehooks).toEqual([true]);
+      expect(log.keyboardInstalls).toBe(2);
+      expect(log.mouseInstalls).toBe(2);
+      // The new hooks pass events on, and are the ones removed at the end.
+      expect(log.callNext.every((call) => call.sameHook)).toBe(true);
+      expect(log.unhooked).toBe(true);
+      expect(log.mouseUnhooked).toBe(true);
+      expect(log.unregistered).toEqual([77, 78]);
+      expect(exitCode).toBe(0);
+    });
+
+    it("does nothing when the last input can't be read", async () => {
+      const rehooks: boolean[] = [];
+      const { log } = await runTap(
+        { events: [] },
+        {
+          testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
+          settleMs: 300,
+        }
+      );
+      expect(rehooks).toEqual([]);
+      expect(log.keyboardInstalls).toBe(1);
+    });
+
+    it("reports the shortcut failed only when the reinstall itself fails", async () => {
+      const { events, log, exitCode } = await runTap(
+        { events: [], lastInputTick: "now", rehookFails: true },
+        { testing: { watchdog: fast }, settleMs: 300 }
+      );
+      expect(events).toEqual(["ready", "failed:DictationTapUnavailable"]);
+      expect(log.keyboardInstalls).toBe(2);
+      // The old hooks are still removed as the worker ends.
+      expect(log.unhooked).toBe(true);
+      expect(log.unregistered).toEqual([77, 78]);
+      expect(exitCode).toBe(0);
+    });
+
+    it("keeps the old mouse hook if a new one won't go in", async () => {
+      const rehooks: boolean[] = [];
+      const { events } = await runTap(
+        { events: [], lastInputTick: "now", rehookMouseFails: true },
+        {
+          testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
+          settleMs: 300,
+        }
+      );
+      expect(events).toEqual(["ready"]);
+      expect(rehooks).toEqual([true]);
+    });
+
+    it("can be told to reinstall now (smoke test), and a double-tap still comes through", async () => {
+      let rehook: () => void = () => {};
+      const rehooks: boolean[] = [];
+      const { events, log } = await runTap(
+        {
+          events: [...realTap, ...realTap].map((event) => ({
+            ...event,
+            afterInstall: 2,
+          })),
+        },
+        {
+          testing: {
+            exposeRehook: (run) => {
+              rehook = run;
+            },
+            // Ready: ask for the reinstall straight away.
+            onMouseHook: () => rehook(),
+            onRehook: (mouse) => rehooks.push(mouse),
+          },
+          settleMs: 300,
+        }
+      );
+      expect(rehooks).toEqual([true]);
+      expect(log.keyboardInstalls).toBe(2);
+      expect(events).toEqual([
+        "ready",
+        "command:true",
+        "command:false",
+        "command:true",
+        "command:false",
+      ]);
+    });
+  });
+
+  it("the keyboard hook still runs if the mouse callback can't be registered", async () => {
+    const mouse: boolean[] = [];
+    const { events, log } = await runTap(
+      { events: realTap, mouseRegisterThrows: true },
+      { testing: { onMouseHook: (ok) => mouse.push(ok) } }
+    );
+    expect(mouse).toEqual([false]);
+    expect(events).toEqual(["ready", "command:true", "command:false"]);
+    expect(log.mouseHookArgs).toBeNull();
+    expect(log.unregistered).toEqual([77]);
   });
 
   it("fails as unavailable when user32 can't be loaded", async () => {

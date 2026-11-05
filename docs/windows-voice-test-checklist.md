@@ -22,24 +22,63 @@ next step.
 
 ## What the app does on your PC
 
+Please read this before you agree to the test.
+
 - **While it runs**, it watches the keyboard and mouse for its two shortcuts:
-  double-tap **Ctrl** (dictate), and **Ctrl+Alt+Space** (talk to Flow). It
-  only looks at whether those keys are pressed, and whether a mouse button is
-  pressed while Ctrl is held (so Ctrl+click doesn't count as a tap). It
-  doesn't record or send what you type or where you click.
+  double-tap **Ctrl** (dictate), and **Ctrl+Alt+Space** (talk to Flow).
+  Windows passes it every key press, click and mouse movement; it only
+  uses them to tell a plain Ctrl tap from Ctrl used with another key, a
+  click or the mouse wheel. It doesn't record or send what you type or where you click.
 - While Collabute runs, **Ctrl+Alt+Space belongs to it**: other apps don't
   get that key combination.
-- **The microphone** is on while you dictate or talk to Flow, from the moment
-  you start until you finish. After you talk to Flow, Collabute keeps the
-  microphone open for **up to 40 seconds** more, so Flow's voice doesn't cut
-  out if you talk again; Windows may show the microphone as in use during
-  that time. Collabute doesn't use what the microphone hears then. After a
-  plain dictation, the microphone closes when you finish.
+- **Over a window run as administrator, double-tap Ctrl does nothing.**
+  Windows doesn't pass keys from administrator windows to normal apps.
+- **Where your voice goes.** Whenever Collabute is listening (below), what
+  the microphone hears is sent over the internet to the speech service
+  Collabute uses, which turns it into text. Collabute's **test (DEV)
+  server** sets up each of these connections. The words then go to that DEV
+  server: dictated text to be tidied up before it's typed in, and requests
+  to Flow so Flow can answer them.
+- **Dictation (double-tap Ctrl):** the microphone is on from your double-tap
+  until you tap Ctrl once to finish. Then it closes.
+- **Flow (Ctrl+Alt+Space, or Talk to Flow on the home screen) is a
+  conversation, not a single question.** The microphone turns on when you
+  start, and what you say is sent to Flow. After that, Collabute keeps
+  listening **on its own, without you pressing anything**:
+  - **While Flow answers out loud**, it listens so you can talk over Flow.
+    If you speak, Flow stops and what you said is sent to Flow as your next
+    request.
+  - **After Flow answers**, it listens again for **up to 30 seconds**.
+    Anything said in that time is sent to Flow as your next request. Flow
+    answers, and the 30 seconds start again.
+  - It stops listening when nobody speaks for 30 seconds after Flow's
+    answer (about 10 seconds if you start Flow and say nothing).
+  - So **during a Flow conversation, anything said near your PC, by you or
+    by anyone else in the room, can be sent to Flow.**
+- **The microphone can stay open up to 40 seconds longer.** Collabute keeps
+  it open for up to 40 seconds after Flow last started listening or
+  talking, so Flow's voice doesn't cut out when you speak again. Windows may
+  show the microphone as in use then. Once the listening above has ended,
+  what the microphone hears in this extra time isn't sent anywhere.
+- **To end a Flow conversation right away**, without sending anything else:
+  - click **Stop** on the card at the top of the screen (it's usually there
+    while Flow is thinking or talking), or
+  - open Collabute Dev and click the Flow button on the home screen. During
+    a conversation it says **Listening…**, **Working on it…** or
+    **Speaking…**, and one click ends it at any point, or
+  - while Flow is talking, press **Ctrl+Alt+Space**.
+
+  While the card says **Flow is listening**, pressing **Ctrl+Alt+Space**
+  sends anything you've already said to Flow first, and the conversation
+  can go on. If you haven't said anything, it just stops listening.
+  **Quitting** Collabute (below) stops everything.
 - To put your words into another app, it puts the text on the clipboard,
   presses **Ctrl+V** for you, and then puts back what was on your clipboard
   before: text, formatted text and pictures come back. **Copied files** (from
   File Explorer) don't: if you had copied files, copy them again after
-  dictating.
+  dictating. If it can't press Ctrl+V for you (for example, an administrator
+  window is in front), your words stay on the clipboard instead, and a
+  notice tells you to press Ctrl+V.
 - **Closing the Collabute Dev window doesn't quit it.** It keeps running in
   the tray by the clock (click the **^** arrow if you don't see its icon),
   and the shortcuts keep working. To quit it, right-click the Collabute icon
@@ -48,7 +87,7 @@ next step.
 ## If a shortcut does nothing
 
 If double-tapping **Ctrl** or pressing **Ctrl+Alt+Space** does nothing at
-any step:
+any step (other than over an administrator window, see step 14):
 
 1. Open Collabute Dev from the icon by the clock. Look at the home screen,
    and at **Settings › Dictation** and **Settings › Voice**.
@@ -231,26 +270,37 @@ What happened: ______________________________________________
 
 ## 14. An app run as administrator
 
+Windows doesn't pass keys from an administrator window to normal apps, so
+Collabute can't see the Ctrl key while one is in front. This step checks
+that this is all that happens, and that no dictation is lost.
+
 1. Start, type "Notepad", right-click it, **Run as administrator**, click
-   **Yes**.
-2. Click in that Notepad, **double-tap Ctrl**, say a sentence, **tap Ctrl**.
+   **Yes**. Also open a normal Notepad, and put the two side by side.
+2. Click in the **administrator** Notepad, **double-tap Ctrl**, and wait a
+   few seconds.
 
-Windows keeps normal apps away from admin apps, so either of these is
-expected. Write down which one you got:
+   Expected: **nothing happens**: no bar at the top of the screen. This is
+   the expected result, not a bug.
 
-- **A. Nothing happens** when you double-tap Ctrl: no bar at the top of the
-  screen. Windows doesn't pass keys to Collabute while an admin window is in
-  front. That's fine: click a normal window (or the desktop), and dictation
-  works again there.
-- **B. Dictation starts.** When you finish, the text is **not** typed into
-  the admin Notepad. Instead a notice says **Dictation copied** and to press
-  **Ctrl+V**. Press **Ctrl+V**: your sentence appears.
+3. Click in the **normal** Notepad, **double-tap Ctrl**, and say a sentence.
+   Then **tap Ctrl once** and, straight away, click inside the
+   **administrator** Notepad.
 
-Either way, **nothing you said may be lost**: if dictation started, your
-words are either pasted, on the clipboard, or under **Dictation** in
-Collabute Dev. If they are none of those, that's a bug: write it down.
+Expected, one of these:
 
-Which one (A or B), and what happened: ________________________________
+- **A.** Nothing is typed into the administrator Notepad. A notice says
+  **Dictation copied** and to press **Ctrl+V**. Press **Ctrl+V** in the
+  administrator Notepad: your sentence appears.
+- **B.** Your sentence appears in the **normal** Notepad (you clicked a bit
+  after Collabute pasted). That's fine. To try for A, do step 3 again and
+  click sooner.
+
+Either way, **nothing you said may be lost**: your sentence is in the normal
+Notepad, on the clipboard, or under **Dictation** in Collabute Dev. If it is
+in none of those, or it was typed into the administrator Notepad without
+you pressing Ctrl+V, that's a bug: write it down.
+
+Step 2, and which one you got in step 3 (A or B): ____________________
 
 ## 15. Microphone blocked in Windows settings
 

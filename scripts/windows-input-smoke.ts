@@ -891,6 +891,9 @@ function startRecordingTap(
     modifier,
     {
       includeInjected: testing.includeInjected,
+      watchdog: testing.watchdog,
+      exposeRehook: testing.exposeRehook,
+      onRehook: testing.onRehook,
       onInjectedKey: testing.reportInjected
         ? (event) => recorder.injected.push({ ...event, at: Date.now() })
         : undefined,
@@ -1358,6 +1361,72 @@ async function runLive() {
     }
   });
 
+  await step("watchdog: a hook reinstall leaves the double-tap working", async () => {
+    // Windows silently removes a hook that is too slow; the worker's watchdog
+    // then reinstalls both hooks. Here the reinstall is forced, then a real
+    // double-tap must still come through the new hook. Before that, keys the
+    // hook does see must never set the watchdog off.
+    needDesktop();
+    const watch: { rehook: (() => void) | null; rehooks: boolean[] } = {
+      rehook: null,
+      rehooks: [],
+    };
+    const recorder = startRecordingTap("control", {
+      includeInjected: true,
+      watchdog: { checkMs: 100, staleMs: 500, minReinstallMs: 60_000 },
+      exposeRehook: (rehook) => {
+        watch.rehook = rehook;
+      },
+      onRehook: (mouse) => watch.rehooks.push(mouse),
+    });
+    // A function, so a check on one count doesn't narrow the next.
+    const rehookCount = (): number => watch.rehooks.length;
+    try {
+      await waitReady(recorder, "control");
+      for (let i = 0; i < 10; i += 1) {
+        check(sendKeys(tap(VK.F24)) === 2, "SendInput failed");
+        await sleep(150);
+      }
+      await sleep(300);
+      check(
+        rehookCount() === 0,
+        `the watchdog reinstalled ${rehookCount()} time(s) while the hook saw every key`
+      );
+
+      const rehook = watch.rehook;
+      check(rehook, "the tap never handed over its reinstall switch");
+      rehook();
+      await waitFor(
+        () => rehookCount() > 0 || recorder.failed !== null,
+        3000
+      );
+      check(!recorder.failed, `the reinstall failed: ${recorder.failed}`);
+      check(
+        rehookCount() === 1,
+        `expected one reinstall, saw ${rehookCount()}`
+      );
+
+      const { actions, feed } = detectorFor(recorder);
+      const start = recorder.events.length;
+      for (const stroke of [...tap(VK.LCONTROL), ...tap(VK.LCONTROL)]) {
+        check(sendKeys([stroke]) === 1, "SendInput failed");
+        await sleep(40);
+        feed();
+      }
+      await sleep(100);
+      feed();
+      const after = recorder.events.slice(start).join(",");
+      check(
+        actions.includes("start"),
+        `a double-tap after the reinstall gave [${actions.join(",")}] (events ${after})`
+      );
+      check(!recorder.failed, `the tap failed after the reinstall: ${recorder.failed}`);
+      return `10 seen keys: no reinstall; forced reinstall (mouse hook ${watch.rehooks[0] ? "back in" : "missing"}); double-tap after it → ${actions.join(",")} (events ${after})`;
+    } finally {
+      recorder.stop();
+    }
+  });
+
   await step("a key another hook swallows: held repeats are no taps", async () => {
     needDesktop();
     const user32 = loadWinUser32();
@@ -1799,11 +1868,12 @@ async function runLive() {
   });
 
   await step("a normal-level hook while a higher-level window is in front (admin app)", async () => {
-    // What step 11 of docs/windows-voice-test-checklist.md asks a tester to
-    // record: a low-integrity copy of node runs the app's hook while our
-    // (medium) window is in front, as a normal Collabute does while an
-    // administrator window is in front. Either outcome passes; the detail
-    // says which one Windows chose.
+    // Behind step 14 of docs/windows-voice-test-checklist.md: a
+    // low-integrity copy of node runs the app's hook while our (medium)
+    // window is in front, as a normal Collabute does while an administrator
+    // window is in front. Run 41973249994 saw 0 of 4 Ctrl events, which the
+    // checklist now gives as the expected result. Either outcome passes; the
+    // detail says which one Windows chose.
     const win = needFocus();
     win.focus(hwnd);
     const readyFile = path.join(
@@ -1835,10 +1905,11 @@ async function runLive() {
       result.result,
       `the low-integrity child gave no result (exit ${result.code}): ${result.output.slice(-400)}`
     );
-    const { level, events, failed } = result.result as {
+    const { level, events, failed, rehooks } = result.result as {
       level: number | null;
       events: string[];
       failed: string | null;
+      rehooks?: number;
     };
     check(!failed, `the low-integrity hook failed: ${failed}`);
     check(
@@ -1850,9 +1921,12 @@ async function runLive() {
       `our own hook didn't see the four Ctrl events: ${own.events.join(",")}`
     );
     const seen = events.filter((event) => event.startsWith("command:")).length;
+    // The child runs a fast watchdog: input it never saw may make it
+    // reinstall its hooks, which must not fail (checked above).
+    const watchdog = `its watchdog reinstalled the hooks ${rehooks ?? 0} time(s), without failing`;
     return seen === 0
-      ? `Windows gives a lower-level hook nothing while a higher-level window is in front: 0 of 4 Ctrl events (so double-tap Ctrl does nothing over an admin window)`
-      : `the lower-level hook saw ${seen} of 4 Ctrl events (${events.join(",")}) with a higher-level window in front`;
+      ? `Windows gives a lower-level hook nothing while a higher-level window is in front: 0 of 4 Ctrl events (so double-tap Ctrl does nothing over an admin window); ${watchdog}`
+      : `the lower-level hook saw ${seen} of 4 Ctrl events (${events.join(",")}) with a higher-level window in front; ${watchdog}`;
   });
 
   if (pump) clearInterval(pump);
@@ -1908,7 +1982,16 @@ async function runChildMode(mode: string) {
   if (mode === "--child-hook-watch") {
     // Runs the app's hook, says when it's in, and reports what it saw.
     const readyFile = process.argv[process.argv.indexOf(mode) + 1];
-    const recorder = startRecordingTap("control", { includeInjected: true });
+    const watch = { rehooks: 0 };
+    // A fast watchdog, so the 2.5 s here is long enough for it to act on
+    // input the hook doesn't get.
+    const recorder = startRecordingTap("control", {
+      includeInjected: true,
+      watchdog: { checkMs: 100, staleMs: 100, minReinstallMs: 60_000 },
+      onRehook: () => {
+        watch.rehooks += 1;
+      },
+    });
     await waitFor(() => recorder.ready || recorder.failed !== null, 8000);
     if (recorder.ready && readyFile) writeFileSync(readyFile, "ready");
     await sleep(recorder.ready ? 2500 : 0);
@@ -1918,6 +2001,7 @@ async function runChildMode(mode: string) {
         level: user32.ownIntegrity(),
         events: recorder.events,
         failed: recorder.failed ?? (recorder.ready ? null : "not ready"),
+        rehooks: watch.rehooks,
       })
     );
     process.exit(0);

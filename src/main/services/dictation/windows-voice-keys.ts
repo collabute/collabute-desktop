@@ -104,22 +104,32 @@ export class WindowsVoiceKeys {
    * A shortcut box is capturing keys: let go of the global shortcuts, or the
    * box would never see them (pressing Flow's chord there would save
    * something else). The hook only listens, so it stays; its taps are ignored
-   * while capturing. endCapture() puts them back.
+   * while capturing. The next bind() (a save, or the box closing) puts them
+   * back.
+   *
+   * Nothing broke, but what was let go isn't listening: health says
+   * "pending" for it until then, never "ok" for a key that does nothing.
    */
   beginCapture(): void {
     this.releaseCombo();
     this.flow.stop();
+    const patch: Partial<VoiceShortcutHealth> = {};
+    if (this.binding?.shortcut.kind === "combo") patch.dictation = "pending";
+    if (this.binding?.flowAccelerator) patch.flow = "pending";
+    this.setHealth(patch);
   }
 
-  /** Re-registers what beginCapture() let go of. */
-  endCapture(): void {
-    const binding = this.binding;
-    if (!binding) return;
-    if (binding.shortcut.kind === "combo" && !this.combo) {
-      const ok = this.registerCombo(binding.shortcut.accelerator);
-      this.setHealth({ dictation: ok ? "ok" : "failed" });
-    }
-    this.startFlow();
+  /**
+   * A save failed while the box is still capturing: nothing listens until
+   * the next bind(), and health says so ("pending", or "off" for a Flow that
+   * was off on purpose) instead of the failed attempt's answer.
+   */
+  suspend(): void {
+    this.release();
+    this.setHealth({
+      dictation: "pending",
+      flow: this.health.flow === "off" ? "off" : "pending",
+    });
   }
 
   private startFlow(): void {

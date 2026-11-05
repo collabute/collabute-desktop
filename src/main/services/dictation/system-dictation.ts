@@ -954,8 +954,9 @@ export class SystemDictationController {
     this.capturing = wasCapturing;
     if (wasCapturing) {
       this.clearCombo();
-      // Still capturing: nothing listens until END_CAPTURE binds again.
-      this.winKeys?.release();
+      // Still capturing: nothing listens until END_CAPTURE binds again, and
+      // shortcut health says so.
+      this.winKeys?.suspend();
     } else this.bindShortcut();
     return {
       success: false,

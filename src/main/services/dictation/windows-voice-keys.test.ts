@@ -202,8 +202,48 @@ describe("WindowsVoiceKeys: capturing a shortcut", () => {
     h.keys.bind({ shortcut: combo, flowAccelerator: FLOW });
     h.keys.beginCapture();
     expect(h.registered.size).toBe(0);
-    // Health is unchanged while capturing: nothing broke.
+    // Nothing broke, but neither listens now: not "ok", not "failed".
+    expect(h.keys.current).toEqual({ dictation: "pending", flow: "pending" });
+    expect(h.health.at(-1)).toEqual({ dictation: "pending", flow: "pending" });
+  });
+
+  test("a hook keeps its health while capturing; only Flow's chord is let go", () => {
+    const h = setup();
+    h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: FLOW });
+    h.keys.beginCapture();
+    expect(h.taps[0]!.stopped).toBe(false);
+    expect(h.keys.current).toEqual({ dictation: "ok", flow: "pending" });
+  });
+
+  test("a Flow that is off stays off while capturing", () => {
+    const h = setup();
+    h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: null });
+    h.keys.beginCapture();
+    expect(h.keys.current).toEqual({ dictation: "ok", flow: "off" });
+  });
+
+  test("a failed save while capturing: nothing listens, and health doesn't claim it does", () => {
+    const h = setup({ taken: ["Control+Shift+D"] });
+    h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: FLOW });
+    h.keys.beginCapture();
+    // What setShortcut does: try the new combo, which another app has.
+    const combo = { kind: "combo", accelerator: "Control+Shift+D" } as const;
+    expect(h.keys.bind({ shortcut: combo, flowAccelerator: FLOW })).toBe(false);
+    expect(h.keys.current).toEqual({ dictation: "failed", flow: "ok" });
+    h.keys.suspend();
+    expect(h.registered.size).toBe(0);
+    expect(h.taps.every((tap) => tap.stopped)).toBe(true);
+    expect(h.keys.current).toEqual({ dictation: "pending", flow: "pending" });
+    // The box closes: the old shortcut is bound again and says so.
+    h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: FLOW });
     expect(h.keys.current).toEqual({ dictation: "ok", flow: "ok" });
+  });
+
+  test("suspend keeps an off Flow off", () => {
+    const h = setup();
+    h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: null });
+    h.keys.suspend();
+    expect(h.keys.current).toEqual({ dictation: "pending", flow: "off" });
   });
 
   test("binding again afterwards (save or cancel) puts the chord back", () => {
