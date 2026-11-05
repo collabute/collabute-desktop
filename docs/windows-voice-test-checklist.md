@@ -2,7 +2,10 @@
 
 Thanks for testing. This takes about 15 minutes once the app is installed.
 You need a Windows 10 or 11 PC with a microphone, and a Collabute test
-account (ask the person who sent you this).
+account on the **Pro** plan (ask the person who sent you this). Flow
+doesn't work on the Free plan: it refuses to start, and the log says
+`403 PLAN_REQUIRED_PRO`. If that happens, the account isn't on Pro: write
+it down and ask for a Pro account.
 
 For each step, do what it says, compare with **Expected**, and write what
 really happened on the **What happened** line. "Same as expected" is a fine
@@ -185,10 +188,24 @@ In short (the sections above have the details):
 - **No analytics or session recordings** are sent (see **What this build
   is**).
 
+## Before you start: free Ctrl+Alt+Space
+
+Flow's keys are **Ctrl+Alt+Space**, and only one app can have them. Some
+apps use the same keys, for example the quick prompt in the **Claude**
+desktop app. If one does, Collabute Dev can't get them and Flow's keys do
+nothing.
+
+1. Turn off anything else that uses **Ctrl+Alt+Space**: change or turn off
+   that shortcut in the other app's settings, or quit the app (right-click
+   its icon by the clock, then **Quit**).
+2. If Collabute Dev is already running, quit it (right-click its icon by the
+   clock, **Quit**) and open it again from the Start menu, so it can take
+   the keys.
+
 ## If a shortcut does nothing
 
 If double-tapping **Ctrl** or pressing **Ctrl+Alt+Space** does nothing at
-any step (other than over an administrator window, see step 14):
+any step (other than over an administrator window, see step 15):
 
 1. Open Collabute Dev from the icon by the clock. Look at the home screen,
    and at **Settings › Dictation** and **Settings › Voice**.
@@ -215,12 +232,31 @@ Either way, carry on with the next step, and send the log at the end.
      **Keep anyway**).
 4. Follow the installer and click **Install**, then **Finish**.
 
-Expected: **Collabute Dev** opens. There is a Collabute icon by the clock
-(click the **^** arrow by the clock if you don't see it).
+Expected: **Collabute Dev** opens in a normal Windows window, with the
+usual title bar across its top and **minimise**, **maximise** and **close**
+buttons at its top right. There is a Collabute icon by the clock (click the
+**^** arrow by the clock if you don't see it).
 
 What happened: ______________________________________________
 
-## 2. Sign in
+## 2. The window
+
+1. Drag the Collabute Dev window by its title bar (the strip across its
+   top) to another place on the screen.
+2. Drag its bottom-right corner to make it bigger, then smaller.
+3. Click **minimise** (the **–** at its top right). Open it again from the
+   taskbar.
+4. Click **maximise** (the square). Click it again to restore it.
+5. Click inside the window, then press and let go of **Alt** on its own.
+
+Expected: the window moves and resizes like any other window. Minimise,
+maximise and restore work. Pressing **Alt** doesn't make a menu bar (File,
+Edit, View…) appear. The inside of the window has no see-through or
+flickering areas.
+
+What happened: ______________________________________________
+
+## 3. Sign in
 
 1. In Collabute Dev, click **Sign in**. Your web browser opens.
 2. Sign in with your **test account**.
@@ -237,7 +273,7 @@ What happened: ______________________________________________
 
 ---
 
-## 3. Dictate into Notepad
+## 4. Dictate into Notepad
 
 1. Open **Notepad** (Start, type "Notepad"). Click in it.
 2. **Double-tap Ctrl**, say a sentence, then **tap Ctrl once**.
@@ -248,7 +284,7 @@ stays the window you're typing in.
 
 What happened: ______________________________________________
 
-## 4. Dictate into a browser
+## 5. Dictate into a browser
 
 1. Open Edge or Chrome, and click into any text field (a search box, or a new
    email).
@@ -258,7 +294,7 @@ Expected: the sentence appears in the field.
 
 What happened: ______________________________________________
 
-## 5. Talk to Flow
+## 6. Talk to Flow
 
 1. Click into Notepad.
 2. Press **Ctrl+Alt+Space** (hold Ctrl and Alt, press Space). Ask out loud:
@@ -277,11 +313,13 @@ Flow's answer: the card goes away, and so does the microphone icon (it may
 take a little longer if Flow fell back to the older way). Notepad keeps the
 focus throughout: if you type afterwards, the letters go into Notepad. (If
 Flow says it can't answer right now, write that down, it's still useful.) If
-the keys do nothing, see **If a shortcut does nothing** above.
+the keys do nothing, check **Before you start** and **If a shortcut does
+nothing** above. If Flow won't start at all and the log says
+`PLAN_REQUIRED_PRO`, the test account isn't on Pro.
 
 What happened: ______________________________________________
 
-## 6. Hold the Flow keys down
+## 7. Hold the Flow keys down
 
 1. Click into Notepad.
 2. Hold **Ctrl+Alt+Space** down for about 2 seconds, then let go.
@@ -294,7 +332,7 @@ then hang up by itself. Your one press at the end ends it.
 
 What happened: ______________________________________________
 
-## 7. The card's buttons
+## 8. The card's buttons
 
 1. Start Flow and ask "What's on my calendar tomorrow?". While the card
    shows Flow working on it, or Flow is talking, click **Stop** on the card.
@@ -307,7 +345,7 @@ window underneath, as if the card weren't there.
 
 What happened: ______________________________________________
 
-## 8. Background jobs from the tray
+## 9. Background jobs from the tray
 
 1. Right-click the Collabute icon by the clock (hovering over it says
    **Collabute Dev**).
@@ -318,7 +356,7 @@ top of the screen. Clicking somewhere else closes it.
 
 What happened: ______________________________________________
 
-## 9. Ctrl+click doesn't start dictation
+## 10. Ctrl+click doesn't start dictation
 
 1. Open Edge or Chrome on any page with links.
 2. Hold **Ctrl** and click a link, let go of Ctrl, and quickly do it again
@@ -332,7 +370,7 @@ Ctrl (with no click in between) still starts it.
 
 What happened: ______________________________________________
 
-## 10. Close the window
+## 11. Close the window
 
 1. Close the Collabute Dev window with the **X** at its top right.
 2. In Notepad, dictate a sentence (**double-tap Ctrl**, talk, **tap Ctrl**).
@@ -345,7 +383,7 @@ What happened: ______________________________________________
 
 ---
 
-## 11. Lock the screen while dictating
+## 12. Lock the screen while dictating
 
 1. Click into Notepad, **double-tap Ctrl** and start talking.
 2. Press **Win+L** to lock. Unlock again.
@@ -358,17 +396,17 @@ and Ctrl+V still works normally).
 
 What happened: ______________________________________________
 
-## 12. Ctrl+Alt+Del while dictating
+## 13. Ctrl+Alt+Del while dictating
 
 1. Start a dictation in Notepad.
 2. Press **Ctrl+Alt+Del**, then click **Cancel**.
 3. Try a fresh dictation.
 
-Expected: same as step 11. A fresh dictation works.
+Expected: same as step 12. A fresh dictation works.
 
 What happened: ______________________________________________
 
-## 13. An admin prompt while dictating
+## 14. An admin prompt while dictating
 
 1. Start a dictation in Notepad.
 2. Start something that asks "Do you want to allow this app to make changes"
@@ -376,11 +414,11 @@ What happened: ______________________________________________
    administrator**). Click **No**.
 3. Try a fresh dictation.
 
-Expected: same as step 11. A fresh dictation works.
+Expected: same as step 12. A fresh dictation works.
 
 What happened: ______________________________________________
 
-## 14. An app run as administrator
+## 15. An app run as administrator
 
 Windows doesn't pass keys from an administrator window to normal apps, so
 Collabute can't see the Ctrl key while one is in front. This step checks
@@ -414,7 +452,7 @@ you pressing Ctrl+V, that's a bug: write it down.
 
 Step 2, and which one you got in step 3 (A or B): ____________________
 
-## 15. Microphone blocked in Windows settings
+## 16. Microphone blocked in Windows settings
 
 1. Open **Settings › Privacy & security › Microphone**. Turn off **Let
    desktop apps access your microphone**.
@@ -429,7 +467,7 @@ pretend to listen. With it back on, dictation works again.
 
 What happened: ______________________________________________
 
-## 16. Two screens (only if you have two monitors)
+## 17. Two screens (only if you have two monitors)
 
 Best if the two screens have different scaling (Settings › System › Display ›
 Scale, for example 100% and 150%).
