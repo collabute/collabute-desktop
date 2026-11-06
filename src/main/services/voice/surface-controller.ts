@@ -263,6 +263,11 @@ export class SurfaceController {
    * action's life, counted from when the surface arrived, which is right
    * after the server created the action. The server still enforces its own
    * expiry, so a late Send is refused safely.
+   *
+   * The fixed window assumes the server sends each pending action once, with
+   * a fresh 5-minute TTL: a new revision that still waits on a yes carries a
+   * new pendingId, so restarting the window here never outlives the server's.
+   * If that ever changes, the server's own expiry is still what counts.
    */
   private scheduleExpiry(surface: FlowSurface): void {
     if (!surface.expiresAt) return;

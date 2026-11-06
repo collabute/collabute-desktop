@@ -5,7 +5,6 @@ import {
   LINK_LABEL_MAX,
   helperSurface,
   labelWidth,
-  labelWithHost,
   parseFlowSurface,
   parseSurfaceClick,
   surfacesEnabled,
@@ -18,6 +17,8 @@ import {
   SURFACE_PENDING_TTL_MS,
   SurfaceController,
 } from "./surface-controller";
+import { buildDictionary, createTranslator } from "../../../shared/i18n/translate";
+import { MAIN_TRANSLATION_TABLES } from "../../i18n/locales";
 
 const FIXTURES = path.join(
   process.cwd(),
@@ -583,120 +584,132 @@ describe("lifecycle", () => {
 });
 
 describe("link buttons", () => {
-  it("won't let a lookalike name stand in for the host", () => {
-    expect(labelWithHost("Open paypal.com", "https://pal.com/x")).toBe(
-      `Open paypal.com · ${LRI}pal.com${PDI}`
+  const LRM = "\u200E";
+  const open = (host: string) => `${LRM}Open ${LRI}${host}${PDI}`;
+  const helperLink = (label: string, url: string, openWord?: string) => {
+    const surface = parseFlowSurface({
+      ...letter(),
+      actions: [{ id: "open", label, kind: "openUrl", url }],
+    });
+    if (!surface) throw new Error("fixture");
+    return helperSurface(surface, openWord).actions[0]?.label;
+  };
+
+  it("shows Open and the real host, never the agent's label", () => {
+    expect(helperLink("Open Gmail", "https://evil.example/login")).toBe(
+      open("evil.example")
     );
-    expect(labelWithHost("Open pal.com.evil", "https://pal.com/x")).toBe(
-      `Open pal.com.evil · ${LRI}pal.com${PDI}`
-    );
-    expect(labelWithHost("Open pal.com.", "https://pal.com/x")).toBe(
-      "Open pal.com."
-    );
+    expect(
+      helperLink("Pay at fellowgoods.example", "https://www.fellowgoods.example/checkout")
+    ).toBe(open("fellowgoods.example"));
   });
 
-  it("shortens a long label so the host survives the notch's cut", () => {
-    const label = labelWithHost(
-      "Open the quarterly revenue dashboard for the whole team",
-      "https://www.analytics.example.com/d/1"
-    );
-    expect(label.endsWith(` · ${LRI}analytics.example.com${PDI}`)).toBe(true);
-    expect(labelWidth(label)).toBeLessThanOrEqual(LINK_LABEL_MAX);
-    expect(label).toContain("…");
-    expect(label.startsWith("Open")).toBe(true);
-  });
-
-  it("keeps a too-long host's end, cut at a dot", () => {
-    const label = labelWithHost(
-      "Sign in",
-      "https://accounts.google.com.secure-login-verify.attacker.io/x"
-    );
-    expect(label).toBe(`…${LRI}com.secure-login-verify.attacker.io${PDI}`);
-    expect(labelWidth(label)).toBeLessThanOrEqual(LINK_LABEL_MAX);
-  });
-
-  it("drops whole host labels from the start, never part of one", () => {
-    const label = labelWithHost(
-      "Open",
-      "https://a-very-long-subdomain.of-some-service.example.com/x"
-    );
-    expect(label).toBe(`…${LRI}of-some-service.example.com${PDI}`);
-  });
-
-  it("always keeps the registrable domain, even past the budget", () => {
-    const domain = `${"a".repeat(40)}.io`;
-    const label = labelWithHost("Open", `https://login.${domain}/x`);
-    expect(label).toBe(`…${LRI}${domain}${PDI}`);
-  });
-
-  it("re-adds the host when a long label naming it would be cut", () => {
-    const label = labelWithHost(
-      "Read the whole thing over on fellowgoods.example",
-      "https://fellowgoods.example/post"
-    );
-    expect(label.endsWith(` · ${LRI}fellowgoods.example${PDI}`)).toBe(true);
-    expect(labelWidth(label)).toBeLessThanOrEqual(LINK_LABEL_MAX);
-  });
-
-  it("counts emoji as two columns and never splits one", () => {
-    const label = labelWithHost(`${"🎉".repeat(30)}`, "https://x.example/");
-    // 36 columns, less " · x.example" (12) and "…" (1): 23, so 11 emoji.
-    expect(label).toBe(`${"🎉".repeat(11)}… · ${LRI}x.example${PDI}`);
-  });
-
-  it("never splits a ZWJ family emoji", () => {
-    const family = "👨‍👩‍👧‍👦";
-    expect(labelWidth(family)).toBe(2);
-    const label = labelWithHost(family.repeat(20), "https://x.example/");
-    expect(label).toBe(`${family.repeat(11)}… · ${LRI}x.example${PDI}`);
-    expect(labelWidth(label)).toBeLessThanOrEqual(LINK_LABEL_MAX);
-  });
-
-  it("never splits a flag or a skin tone", () => {
-    expect(labelWidth("🇮🇷")).toBe(2);
-    expect(labelWidth("👍🏽")).toBe(2);
-    const label = labelWithHost("👍🏽🇮🇷".repeat(10), "https://x.example/");
-    expect(label.startsWith("👍🏽🇮🇷".repeat(5) + "👍🏽…")).toBe(true);
-  });
-
-  it("counts CJK characters as two columns", () => {
-    expect(labelWidth("打开")).toBe(4);
-    const label = labelWithHost("打开本季度收入仪表板查看全部团队数据", "https://x.example/");
-    expect(label).toBe(`打开本季度收入仪表板查… · ${LRI}x.example${PDI}`);
-    expect(labelWidth(label)).toBeLessThanOrEqual(LINK_LABEL_MAX);
-  });
-
-  it("can't reverse the host with a bidi override", () => {
-    const label = labelWithHost("Pay at \u202Emoc.lapyap", "https://evil.io/");
-    expect(label).toBe(`Pay at moc.lapyap · ${LRI}evil.io${PDI}`);
-    for (const control of ["\u202A", "\u202B", "\u202C", "\u202D", "\u202E"]) {
-      expect(label).not.toContain(control);
+  it("can't be made to read as another host", () => {
+    const spoofs = [
+      // A label naming the real host after a fake one.
+      "evil.com · paypal.com",
+      // The same, with a one-dot leader for the dot.
+      "evil\u2024com · paypal.com",
+      // A label naming only the real host.
+      "Open paypal.com",
+    ];
+    for (const label of spoofs) {
+      const shown = helperLink(label, "https://paypal.com/x");
+      expect(shown).toBe(open("paypal.com"));
+      expect(shown).not.toContain("evil");
+    }
+    for (const label of ["paypal.com", "Open paypal.com"]) {
+      const shown = helperLink(label, "https://evil.com/x");
+      expect(shown).toBe(open("evil.com"));
+      expect(shown).not.toContain("paypal");
     }
   });
 
-  it("strips every bidi control from every button the helper gets", () => {
-    const controls = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069\u200E\u200F\u061C";
-    const surface = parseFlowSurface({
-      ...letter(),
-      actions: [
-        { id: "send", label: `Se${controls}nd`, kind: "confirm", pendingId: "p" },
-        { id: "open", label: `Op${controls}en`, kind: "openUrl", url: "https://evil.io/" },
-      ],
-    });
-    if (!surface) throw new Error("fixture");
-    const [send, open] = helperSurface(surface).actions;
-    expect(send?.label).toBe("Send");
-    // Only the isolate around the host is left.
-    expect(open?.label).toBe(`Open · ${LRI}evil.io${PDI}`);
+  it("ignores a label with line breaks", () => {
+    const shown = helperLink("Open\npaypal.com\r\n\u2028", "https://evil.com/");
+    expect(shown).toBe(open("evil.com"));
+    expect(shown).not.toMatch(/[\r\n\u2028]/);
   });
 
-  it("always show the real host", () => {
-    expect(labelWithHost("Open Gmail", "https://evil.example/login")).toBe(
-      `Open Gmail · ${LRI}evil.example${PDI}`
+  it("ignores a right-to-left label", () => {
+    const shown = helperLink("مرحبا paypal.com", "https://evil.com/");
+    expect(shown).toBe(open("evil.com"));
+    expect(shown).not.toContain("مرحبا");
+    expect(shown?.startsWith(LRM)).toBe(true);
+  });
+
+  it("shows the host the URL really goes to", () => {
+    expect(helperLink("Open", "https://paypal.com@evil.com/")).toBe(open("evil.com"));
+    expect(helperLink("Open", "https://пример.рф/")).toBe(open("xn--e1afmkfd.xn--p1ai"));
+    expect(helperLink("Open", "http://[2001:db8::1]:8080/")).toBe(open("[2001:db8::1]"));
+  });
+
+  it("keeps a too-long host's end, inside the budget", () => {
+    // 36 columns, less "Open " (5) and "…" (1).
+    const budget = LINK_LABEL_MAX - 6;
+    for (const host of [`x.${"a".repeat(60)}.co.uk`, `x.${"a".repeat(60)}.com`]) {
+      const shown = helperLink("Open", `https://${host}/`);
+      if (!shown) throw new Error("no label");
+      const tail = host.slice(-budget);
+      expect(shown).toBe(open(`…${tail}`));
+      expect(labelWidth(shown)).toBe(LINK_LABEL_MAX);
+    }
+    const shown = helperLink(
+      "Sign in",
+      "https://accounts.google.com.secure-login-verify.attacker.io/x"
     );
-    expect(
-      labelWithHost("Pay at fellowgoods.example", "https://fellowgoods.example/checkout")
-    ).toBe("Pay at fellowgoods.example");
+    expect(shown?.endsWith(`attacker.io${PDI}`)).toBe(true);
+    expect(labelWidth(shown ?? "")).toBeLessThanOrEqual(LINK_LABEL_MAX);
+  });
+
+  it("leaves a host that fits whole", () => {
+    const host = `${"a".repeat(LINK_LABEL_MAX - 6 - 3)}.io`;
+    expect(helperLink("Open", `https://${host}/`)).toBe(open(host));
+  });
+
+  it("says Open in the app's language", () => {
+    for (const language of ["fa", "ar"] as const) {
+      const translate = createTranslator(
+        buildDictionary(language, MAIN_TRANSLATION_TABLES),
+        "en-US"
+      );
+      const word = translate("Open");
+      expect(word).not.toBe("Open");
+      expect(helperLink("Open Gmail", "https://evil.example/", word)).toBe(
+        `${LRM}${word} ${LRI}evil.example${PDI}`
+      );
+    }
+  });
+
+  it("counts wide characters as two columns and never splits one", () => {
+    expect(labelWidth("👨‍👩‍👧‍👦")).toBe(2);
+    expect(labelWidth("🇮🇷")).toBe(2);
+    expect(labelWidth("👍🏽")).toBe(2);
+    expect(labelWidth("打开")).toBe(4);
+    expect(labelWidth(`${LRI}a${PDI}`)).toBe(1);
+  });
+});
+
+describe("other buttons", () => {
+  const helperButton = (label: string) => {
+    const surface = parseFlowSurface({
+      ...letter(),
+      actions: [{ id: "send", label, kind: "confirm", pendingId: "p" }],
+    });
+    if (!surface) throw new Error("fixture");
+    return helperSurface(surface).actions[0]?.label;
+  };
+
+  it("strips every bidi control", () => {
+    const controls = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069\u200E\u200F\u061C";
+    expect(helperButton(`Se${controls}nd`)).toBe("Send");
+  });
+
+  it("puts the label on one line", () => {
+    expect(helperButton("Send\n\nnow")).toBe("Send now");
+    expect(helperButton("Send\r\n\t now\u0085\u2028\u2029please")).toBe(
+      "Send now please"
+    );
   });
 });
 

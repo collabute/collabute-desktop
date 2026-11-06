@@ -174,16 +174,22 @@ export type HelperSurface = Omit<FlowSurface, "actions"> & {
 /**
  * The surface as sent to the helper. Pending ids, job ids, URLs and spoken
  * text stay in Electron: the helper only ever reports which button was clicked.
+ *
+ * A link button never shows the agent's label: that text can be steered by
+ * whatever the agent read (an email, a page), and anything it says about
+ * where the link goes could be a lie. The helper gets the app's own "Open"
+ * (`openWord`, already translated) and the real host; the agent's label stays
+ * in Electron's copy.
  */
-export function helperSurface(surface: FlowSurface): HelperSurface {
+export function helperSurface(surface: FlowSurface, openWord = "Open"): HelperSurface {
   return {
     ...withoutLocalImage(surface),
     actions: surface.actions.map((action) => ({
       id: action.id,
       label:
         action.kind === "openUrl"
-          ? labelWithHost(action.label, action.url)
-          : withoutBidiControls(action.label),
+          ? linkLabel(openWord, action.url)
+          : helperLabel(action.label),
       kind: action.kind,
       ...(action.style ? { style: action.style } : {}),
     })),
@@ -209,13 +215,14 @@ function withoutLocalImage(surface: FlowSurface): FlowSurface {
  * emoji) counts two. A notch card is 420pt wide with 20pt insets and draws
  * buttons in 12pt semibold with 14pt padding each side, so 36 columns (about
  * 250pt) still leaves room for a second button beside it. Past that the
- * notch cuts the end of the label, which is where the host is, so the label
- * is shortened here instead.
+ * notch cuts the end of the label, which is where the host is, so a long
+ * host is shortened here instead.
  */
 export const LINK_LABEL_MAX = 36;
 
-const HOST_SEPARATOR = " · ";
 const ELLIPSIS = "…";
+/** Left-to-right mark: the button reads left to right, whatever the word. */
+const LRM = "\u200E";
 /** Left-to-right isolate and its end: nothing outside can reorder the host. */
 const LRI = "\u2066";
 const PDI = "\u2069";
@@ -225,15 +232,25 @@ const PDI = "\u2069";
  * text draw in another order than it reads, e.g. a reversed "moc.lapyap".
  */
 const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+/** Line and paragraph breaks and tabs: a button is one line. */
+const BREAKS = /[\r\n\t\u0085\u2028\u2029]/g;
 
 /** A button label with every bidi control taken out. */
 export function withoutBidiControls(label: string): string {
   return label.replace(BIDI_CONTROLS, "");
 }
 
+/**
+ * A button label as the helper gets it: no bidi controls, and on one line,
+ * so a break can't push anything off the button.
+ */
+export function helperLabel(label: string): string {
+  return withoutBidiControls(label).replace(BREAKS, " ").replace(/\s+/g, " ").trim();
+}
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-/** The label's user-perceived characters, so an emoji or flag is never split. */
+/** The text's user-perceived characters, so an emoji or flag is never split. */
 function splitGraphemes(text: string): string[] {
   return Array.from(graphemes.segment(text), (part) => part.segment);
 }
@@ -275,71 +292,37 @@ export function labelWidth(text: string): number {
   return splitGraphemes(text).reduce((sum, part) => sum + graphemeWidth(part), 0);
 }
 
-/** The longest start of the text that fits in this many columns. */
-function cutToWidth(text: string, columns: number): string {
+/** The longest end of the text that fits in this many columns. */
+function tailToWidth(text: string, columns: number): string {
   let used = 0;
   let kept = "";
-  for (const part of splitGraphemes(text)) {
+  for (const part of splitGraphemes(text).reverse()) {
     used += graphemeWidth(part);
     if (used > columns) break;
-    kept += part;
+    kept = part + kept;
   }
   return kept;
 }
 
 /**
- * The end of a host too long for the button, cut at a dot: the end is the
- * part that says whose it is. Always the last two labels (the registrable
- * domain, near enough), even past the budget; more while they fit.
+ * A link button's label: "Open" and the real host, nothing the agent wrote.
+ * The host drops a leading "www."; one too long for the button loses its
+ * start, never its end, since the end says whose it is. The host is
+ * isolated left-to-right, so nothing beside it can reorder it.
  */
-function hostTail(host: string, columns: number): string {
-  const labels = host.split(".");
-  let tail = labels.slice(-2).join(".");
-  for (let start = labels.length - 3; start >= 0; start -= 1) {
-    const longer = labels.slice(start).join(".");
-    if (labelWidth(longer) > columns) break;
-    tail = longer;
-  }
-  return tail;
-}
-
-/**
- * A link button always shows where it goes: the helper never sees the URL,
- * so the host goes in the label unless it's already there. A label too long
- * for the button loses its own end; a host too long for it loses its start,
- * never its end. The host is isolated left-to-right, so nothing in the label
- * can reorder it.
- */
-export function labelWithHost(rawLabel: string, url: string): string {
-  const label = withoutBidiControls(rawLabel);
-  let host = "";
+export function linkLabel(openWord: string, url: string): string {
+  const word = helperLabel(openWord) || "Open";
+  let host: string;
   try {
     host = new URL(url).hostname.replace(/^www\./, "");
   } catch {
-    return label;
+    // The schema only lets web addresses through.
+    return `${LRM}${word}`;
   }
-  // The host must stand on its own in the label: "paypal.com" doesn't name
-  // "pal.com", and "pal.com.evil" doesn't either.
-  const escaped = host.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const named = new RegExp(`(^|[^a-z0-9.-])${escaped}($|[^a-z0-9.-]|\\.(?![a-z0-9]))`).test(
-    label.toLowerCase()
-  );
-  // A long label naming the host could still lose it to the notch's cut,
-  // so only a label that fits stands alone.
-  if (named && labelWidth(label) <= LINK_LABEL_MAX) return label;
-  const isolated = `${LRI}${host}${PDI}`;
-  const hostWidth = labelWidth(host);
-  if (labelWidth(label) + HOST_SEPARATOR.length + hostWidth <= LINK_LABEL_MAX) {
-    return `${label}${HOST_SEPARATOR}${isolated}`;
-  }
-  const room = LINK_LABEL_MAX - hostWidth - HOST_SEPARATOR.length - ELLIPSIS.length;
-  if (room >= 0) {
-    const short = cutToWidth(label, room).trimEnd();
-    return `${short}${ELLIPSIS}${HOST_SEPARATOR}${isolated}`;
-  }
-  // Not even the host fits: the label goes, and so does the host's start.
-  const tail = hostTail(host, LINK_LABEL_MAX - ELLIPSIS.length);
-  return `${ELLIPSIS}${LRI}${tail}${PDI}`;
+  const budget = LINK_LABEL_MAX - labelWidth(`${word} `) - labelWidth(ELLIPSIS);
+  const shown =
+    labelWidth(host) > budget ? `${ELLIPSIS}${tailToWidth(host, budget)}` : host;
+  return `${LRM}${word} ${LRI}${shown}${PDI}`;
 }
 
 const CLICK_PREFIX = "surface:";
