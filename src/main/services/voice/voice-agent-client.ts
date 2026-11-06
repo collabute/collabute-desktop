@@ -181,11 +181,15 @@ export async function classifyVoiceDecision(
 export async function confirmPendingAction(
   auth: VoiceAgentAuth,
   pendingId: string,
-  confirmed: boolean
+  confirmed: boolean,
+  options: { letterShown?: boolean } = {}
 ): Promise<ConfirmOutcome> {
   const response = await authorizedFetch(auth, "/api/chat/confirm-action", {
     pendingId,
     confirmed,
+    // The user said yes with this action's Letter on screen: the server may
+    // then let the extension press Gmail's Send for that exact draft.
+    ...(confirmed && options.letterShown ? { letterShown: true } : {}),
   });
   if (!response.ok) {
     throw new Error(`Confirmation failed (${response.status})`);

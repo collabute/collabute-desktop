@@ -1263,13 +1263,17 @@ export class SystemDictationController {
       this.say(line, "idle");
       return;
     }
+    // Read before working() changes the surface's state.
+    const letterShown = yes && this.surfaces.showsLetterFor(pendingId);
     this.surfaces.working(pendingId);
     this.setAgentState({
       kind: "working",
       status: yes ? tMain("Doing it…") : tMain("Cancelling…"),
     });
     try {
-      const outcome = await confirmPendingAction(auth, pendingId, yes);
+      const outcome = await confirmPendingAction(auth, pendingId, yes, {
+        letterShown,
+      });
       if (yes && outcome !== "done") {
         const line = this.unfinishedLine(pendingId, outcome);
         this.showNotchNotice(line, "error");
@@ -1788,6 +1792,9 @@ export class SystemDictationController {
         });
       }
       this.liveWorking = true;
+      // Read before working() changes the surface's state.
+      const letterShown =
+        approve && this.surfaces.showsLetterFor(pending.pendingId);
       this.surfaces.working(pending.pendingId);
       this.setAgentState({
         kind: "working",
@@ -1797,7 +1804,8 @@ export class SystemDictationController {
         const outcome = await confirmPendingAction(
           auth,
           pending.pendingId,
-          approve
+          approve,
+          { letterShown }
         );
         if (approve && outcome !== "done") {
           const line = this.unfinishedLine(pending.pendingId, outcome);

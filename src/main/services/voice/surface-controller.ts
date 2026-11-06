@@ -131,6 +131,21 @@ export class SurfaceController {
   }
 
   /**
+   * True when a Letter for this pending action is on screen, waiting on the
+   * user's answer: the email they're approving is the one they can read.
+   * The server releases a Gmail draft's hash to the extension only then.
+   */
+  showsLetterFor(pendingId: string): boolean {
+    const surface = this.surface;
+    return (
+      surface !== null &&
+      surface.template === "letter" &&
+      (surface.state === "waiting" || surface.state === "draft") &&
+      this.held.has(pendingId)
+    );
+  }
+
+  /**
    * True when a surface waiting on its own action is showing and this one
    * isn't it: a "yes" now would approve something the user can't see.
    */

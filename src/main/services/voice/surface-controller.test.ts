@@ -562,6 +562,21 @@ describe("lifecycle", () => {
     expect(controller.blocks("pa_other")).toBe(false);
   });
 
+  it("says a Letter is on screen only for its own action, while it waits", () => {
+    const { controller } = harness();
+    expect(controller.showsLetterFor("pa_demo")).toBe(false);
+    controller.show(letter());
+    expect(controller.showsLetterFor("pa_demo")).toBe(true);
+    expect(controller.showsLetterFor("pa_other")).toBe(false);
+    // Once Flow is carrying it out, or it ran out, it's no longer a draft
+    // the user is reading to approve.
+    controller.working("pa_demo");
+    expect(controller.showsLetterFor("pa_demo")).toBe(false);
+    controller.clear();
+    controller.show({ ...letter(), id: "srf_other", state: "expired" });
+    expect(controller.showsLetterFor("pa_demo")).toBe(false);
+  });
+
   it("a surface's own close button works from an older revision", () => {
     const { controller } = harness();
     controller.show({
