@@ -173,6 +173,16 @@ if (debugElectron) {
   app.commandLine.appendSwitch("enable-logging");
 }
 
+// Shipped builds don't offer Inspect / DevTools. Dev runs and
+// --debug-electron keep them. Closing on open (rather than devTools: false)
+// leaves webContents.debugger working for the built-in browser agent.
+const devToolsAllowed = !app.isPackaged || debugElectron;
+if (!devToolsAllowed) {
+  app.on("web-contents-created", (_event, contents) => {
+    contents.on("devtools-opened", () => contents.closeDevTools());
+  });
+}
+
 const PRODUCT_NAME = process.env.COLLABUTE_PRODUCT_NAME ?? "Collabute";
 const APP_BUNDLE_ID =
   process.env.COLLABUTE_APP_BUNDLE_ID ?? "com.collabute.desktop";
@@ -4161,7 +4171,14 @@ class CollabuteApp {
         submenu: [
           { role: "reload", label: tMain("Reload") },
           { role: "forceReload", label: tMain("Force Reload") },
-          { role: "toggleDevTools", label: tMain("Toggle Developer Tools") },
+          ...(devToolsAllowed
+            ? [
+                {
+                  role: "toggleDevTools" as const,
+                  label: tMain("Toggle Developer Tools"),
+                },
+              ]
+            : []),
           { type: "separator" },
           { role: "resetZoom", label: tMain("Actual Size") },
           { role: "zoomIn", label: tMain("Zoom In") },
