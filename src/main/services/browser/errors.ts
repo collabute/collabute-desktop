@@ -4,7 +4,9 @@ import type { ClientToolErrorCode } from "../../../shared/types/browser";
 export class ClientToolError extends Error {
   constructor(
     readonly code: ClientToolErrorCode,
-    message: string
+    message: string,
+    /** TIMEOUT only: an earlier press of this action may already have landed. */
+    readonly afterPress = false
   ) {
     super(message);
     this.name = "ClientToolError";
