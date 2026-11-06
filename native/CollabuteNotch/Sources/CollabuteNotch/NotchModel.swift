@@ -138,6 +138,9 @@ final class NotchModel: ObservableObject {
             // Kept when a later message leaves them out.
             if let strings = message.strings, strings != self.strings { self.strings = strings }
             applySurface(message.surface)
+        case "strings":
+            // Sent when the helper starts and when the app's language changes.
+            if let strings = message.strings, strings != self.strings { self.strings = strings }
         default:
             break
         }

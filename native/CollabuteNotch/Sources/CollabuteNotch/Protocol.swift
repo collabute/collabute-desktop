@@ -6,6 +6,7 @@ import Foundation
 ///     {"type":"level","value":0.42}
 ///     {"type":"jobs","running":2,"progress":0.6,"items":[{"id":"j1","title":"Draft replies","status":"running"}]}
 ///     {"type":"surface","surface":{…},"strings":{"cc":"Cc",…}}   (no surface clears it; see Surfaces/Surface.swift)
+///     {"type":"strings","strings":{"listening":"Listening…",…}}  (the helper's own words, in the app's language)
 struct InboundMessage: Decodable {
     let type: String
     let state: NotchState?
@@ -17,13 +18,14 @@ struct InboundMessage: Decodable {
     let ax: AXRequest?
     /// type "surface": a generative interface, or nil to clear the current one.
     let surface: FlowSurface?
-    /// type "surface": the words the helper draws itself, in the app's language.
+    /// type "surface" or "strings": the words the helper draws itself, in the app's language.
     let strings: NotchStrings?
 }
 
 /// Words the helper draws on its own (recipient marks, "Listening…"), in the
-/// app's language. Electron sends them with surfaces; any that are missing or
-/// empty stay English, and so does everything until they first arrive.
+/// app's language. Electron sends them when the helper starts, when the
+/// language changes, and with surfaces; any that are missing or empty stay
+/// English, and so does everything until they first arrive.
 struct NotchStrings: Decodable, Equatable {
     var to: String
     var cc: String

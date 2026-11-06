@@ -348,9 +348,9 @@ struct NotchContent: View {
                 .truncationMode(.head)
                 .frame(maxWidth: .infinity, alignment: .center)
         case .listening:
-            ListeningBody(transcript: s.transcript ?? "")
+            ListeningBody(transcript: s.transcript ?? "", placeholder: model.strings.listening)
         case .working:
-            WorkingBody(request: model.request, done: model.doneSteps, current: s.status ?? "Working…")
+            WorkingBody(request: model.request, done: model.doneSteps, current: s.status ?? model.strings.working)
         case .answer:
             AnswerBody(state: s)
         }
@@ -385,11 +385,13 @@ struct NotchContent: View {
 /// The live transcript, straight on the notch's black.
 struct ListeningBody: View {
     let transcript: String
+    /// Shown until something is heard, in the app's language.
+    var placeholder: String = NotchStrings.english.listening
 
     var body: some View {
         let heard = !transcript.isEmpty
         VStack(alignment: .leading, spacing: 10) {
-            Text(heard ? transcript : "Listening…")
+            Text(heard ? transcript : placeholder)
                 .font(Notch.body)
                 .foregroundStyle(heard ? Color.white.opacity(0.94) : Notch.faint)
                 .lineLimit(3)
