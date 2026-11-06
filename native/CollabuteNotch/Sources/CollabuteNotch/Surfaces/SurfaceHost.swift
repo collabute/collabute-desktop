@@ -12,6 +12,8 @@ struct SurfaceHost: View {
     /// False for snapshots: ImageRenderer can't draw AppKit's scroll view.
     let scrolls: Bool
     let inset: CGFloat
+    /// The words the helper draws itself, in the app's language.
+    var strings: NotchStrings = .english
 
     private var accent: Color { SurfaceColor.accent(of: surface) }
 
@@ -34,7 +36,7 @@ struct SurfaceHost: View {
             // Cards scroll too: everything that would go out stays reachable,
             // and the buttons always stay on screen.
             SurfaceScroll(maxHeight: maxBodyHeight, scrolls: scrolls) { template }
-            SurfaceVoiceLine(state: state)
+            SurfaceVoiceLine(state: state, strings: strings)
             footer
         }
         .environment(\.layoutDirection, surface.isRightToLeft ? .rightToLeft : .leftToRight)
@@ -45,7 +47,7 @@ struct SurfaceHost: View {
     private var template: some View {
         switch surface.content {
         case .letter(let letter):
-            LetterSurface(letter: letter, surface: surface, changes: changes, accent: accent)
+            LetterSurface(letter: letter, surface: surface, changes: changes, accent: accent, strings: strings)
         case .receipt(let receipt):
             ReceiptSurface(receipt: receipt, accent: accent, inset: inset)
         case .ledger(let ledger):
@@ -106,13 +108,14 @@ struct SurfaceHost: View {
 /// What the user is saying, or what Flow is doing, while a surface stays up.
 struct SurfaceVoiceLine: View {
     let state: NotchState
+    var strings: NotchStrings = .english
 
     var body: some View {
         switch state.kind {
         case .agentListening:
             HStack(spacing: 8) {
                 Image(systemName: "mic.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(Notch.cyan)
-                Text(state.transcript?.isEmpty == false ? state.transcript! : "Listening…")
+                Text(state.transcript?.isEmpty == false ? state.transcript! : strings.listening)
                     .font(SurfaceType.row)
                     .foregroundStyle(SurfaceColor.ink)
                     .lineLimit(2)
@@ -123,7 +126,7 @@ struct SurfaceVoiceLine: View {
         case .working:
             HStack(spacing: 8) {
                 Spinner().frame(width: 11, height: 11)
-                Shimmer(text: state.status ?? "Working…")
+                Shimmer(text: state.status ?? strings.working)
                 Spacer(minLength: 0)
             }
             .transition(.notchRow)

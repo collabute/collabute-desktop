@@ -5,7 +5,7 @@ import Foundation
 ///     {"type":"state","state":{"kind":"dictating","caption":"hello"}}
 ///     {"type":"level","value":0.42}
 ///     {"type":"jobs","running":2,"progress":0.6,"items":[{"id":"j1","title":"Draft replies","status":"running"}]}
-///     {"type":"surface","surface":{…}}   (no surface clears it; see Surfaces/Surface.swift)
+///     {"type":"surface","surface":{…},"strings":{"cc":"Cc",…}}   (no surface clears it; see Surfaces/Surface.swift)
 struct InboundMessage: Decodable {
     let type: String
     let state: NotchState?
@@ -17,6 +17,50 @@ struct InboundMessage: Decodable {
     let ax: AXRequest?
     /// type "surface": a generative interface, or nil to clear the current one.
     let surface: FlowSurface?
+    /// type "surface": the words the helper draws itself, in the app's language.
+    let strings: NotchStrings?
+}
+
+/// Words the helper draws on its own (recipient marks, "Listening…"), in the
+/// app's language. Electron sends them with surfaces; any that are missing or
+/// empty stay English, and so does everything until they first arrive.
+struct NotchStrings: Decodable, Equatable {
+    var to: String
+    var cc: String
+    var bcc: String
+    var listening: String
+    var working: String
+
+    static let english = NotchStrings(to: "To", cc: "Cc", bcc: "Bcc", listening: "Listening…", working: "Working…")
+
+    private enum CodingKeys: String, CodingKey {
+        case to, cc, bcc, listening, working
+    }
+
+    init(to: String, cc: String, bcc: String, listening: String, working: String) {
+        self.to = to
+        self.cc = cc
+        self.bcc = bcc
+        self.listening = listening
+        self.working = working
+    }
+
+    /// Never fails: a bad word falls back to English rather than costing the
+    /// surface it came with.
+    init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy: CodingKeys.self)
+        func word(_ key: CodingKeys, _ english: String) -> String {
+            guard let value = try? c?.decodeIfPresent(String.self, forKey: key) else { return english }
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? english : trimmed
+        }
+        let english = NotchStrings.english
+        to = word(.to, english.to)
+        cc = word(.cc, english.cc)
+        bcc = word(.bcc, english.bcc)
+        listening = word(.listening, english.listening)
+        working = word(.working, english.working)
+    }
 }
 
 /// A background job in the tray. Row clicks go back as actions:

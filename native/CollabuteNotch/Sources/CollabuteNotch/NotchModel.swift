@@ -85,6 +85,8 @@ final class NotchModel: ObservableObject {
     /// The interface Flow is showing. Held apart from `state`, like the jobs,
     /// so it outlasts the speech that came with it.
     @Published private(set) var surface: FlowSurface?
+    /// The words the helper draws itself, in the app's language.
+    @Published private(set) var strings: NotchStrings = .english
     /// What the latest revision of a letter changed, worked out once when it
     /// arrives rather than on every redraw.
     private(set) var surfaceChanges: [Range<String.Index>] = []
@@ -133,6 +135,8 @@ final class NotchModel: ObservableObject {
             if items.isEmpty { setTrayOpen(false) }
             onJobsChanged?()
         case "surface":
+            // Kept when a later message leaves them out.
+            if let strings = message.strings, strings != self.strings { self.strings = strings }
             applySurface(message.surface)
         default:
             break

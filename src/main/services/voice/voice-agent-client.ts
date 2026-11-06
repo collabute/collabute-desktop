@@ -4,7 +4,6 @@ import {
   confirmOutcome,
   parseSseEvents,
   type ConfirmOutcome,
-  type VoiceTurnContext,
   type VoiceTurnEvent,
 } from "../../../shared/voice-agent";
 import {
@@ -12,6 +11,7 @@ import {
   readGatewayErrorInfo,
   readGatewayErrorMessage,
 } from "../../../shared/lib/gateway-error";
+import { voiceTurnBody, type VoiceTurnInput } from "./voice-turn-body";
 
 export interface VoiceAgentAuth {
   getApiUrl: () => string;
@@ -93,27 +93,13 @@ async function voiceTurnFailure(response: Response): Promise<Error> {
 /** One spoken turn with the agent: POST /api/chat/voice-turn, read as SSE. */
 export async function* runVoiceTurn(
   auth: VoiceAgentAuth,
-  input: {
-    transcript: string;
-    conversationId?: string;
-    context?: VoiceTurnContext;
-    /**
-     * Length of the user's spoken audio for this turn; Obvee minutes are
-     * metered from it. 0 for turns with no new audio (retries, Flow Live).
-     */
-    audioDurationMs: number;
-    /** This app can draw surfaces; without it the server sends none. */
-    surfaces?: boolean;
-  },
+  input: VoiceTurnInput,
   signal?: AbortSignal
 ): AsyncGenerator<VoiceTurnEvent> {
   const response = await authorizedFetch(
     auth,
     "/api/chat/voice-turn",
-    {
-      ...input,
-      audioDurationMs: Math.max(0, Math.round(input.audioDurationMs)),
-    },
+    voiceTurnBody(input),
     signal,
     "text/event-stream"
   );

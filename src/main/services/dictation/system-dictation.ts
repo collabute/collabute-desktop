@@ -45,6 +45,7 @@ import type {
   NotchHudState,
 } from "../../../shared/types/notch";
 import { notchService } from "../notch/notch-service";
+import { notchStrings } from "../notch/notch-strings";
 import {
   canConnectFromNotch,
   classifyConfirmation,
@@ -253,7 +254,10 @@ export class SystemDictationController {
   /** What's on the notch as a surface, with its real actions. */
   private readonly surfaces = new SurfaceController({
     send: (surface) =>
-      notchService.setSurface(surface ? helperSurface(surface, tMain("Open")) : null),
+      notchService.setSurface(
+        surface ? helperSurface(surface, tMain("Open")) : null,
+        notchStrings()
+      ),
     schedule: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref?.();

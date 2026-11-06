@@ -160,6 +160,32 @@ describe("parsing", () => {
     const { fallback: _fallback, ...rest } = letter();
     expect(parseFlowSurface(rest)).toBeNull();
   });
+
+  it("takes a draft with no subject or words yet", () => {
+    const parsed = parseFlowSurface({
+      ...letter(),
+      data: { ...(letter().data as object), subject: "", body: "" },
+      fallback: { title: "New email to Ali" },
+    });
+    expect(parsed?.template === "letter" && parsed.data.subject).toBe("");
+  });
+
+  it("takes a letter that goes to Cc or Bcc only", () => {
+    const { to: _to, ...rest } = letter().data as Record<string, unknown>;
+    const bcc = [{ address: "maya@northwind.co" }];
+    expect(parseFlowSurface({ ...letter(), data: { ...rest, bcc } })).not.toBeNull();
+    expect(
+      parseFlowSurface({ ...letter(), data: { ...rest, to: [], cc: bcc } })
+    ).not.toBeNull();
+  });
+
+  it("refuses a letter to nobody", () => {
+    const { to: _to, ...rest } = letter().data as Record<string, unknown>;
+    expect(parseFlowSurface({ ...letter(), data: rest })).toBeNull();
+    expect(
+      parseFlowSurface({ ...letter(), data: { ...rest, to: [], cc: [], bcc: [] } })
+    ).toBeNull();
+  });
 });
 
 describe("helper copy", () => {

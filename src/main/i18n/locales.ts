@@ -561,6 +561,10 @@ const main = defineTranslations({
   Watch: { fa: "تماشا", ar: "مشاهدة" },
   "Watch {title}": { fa: "تماشای {title}", ar: "مشاهدة {title}" },
   "Stop {title}": { fa: "توقف {title}", ar: "إيقاف {title}" },
+  // Mac notch letter surfaces (services/notch/notch-strings.ts)
+  To: { fa: "به", ar: "إلى" },
+  Cc: { fa: "رونوشت", ar: "نسخة" },
+  Bcc: { fa: "رونوشت مخفی", ar: "نسخة مخفية" },
 });
 
 export const MAIN_TRANSLATION_TABLES: readonly TranslationTable[] = [

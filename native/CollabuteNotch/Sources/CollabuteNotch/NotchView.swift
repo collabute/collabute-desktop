@@ -334,7 +334,8 @@ struct NotchContent: View {
                         model.availableHeight - 120
                     ),
                     scrolls: model.animates,
-                    inset: layout.inset
+                    inset: layout.inset,
+                    strings: model.strings
                 )
                 // A different surface starts at its own top, not at this one's scroll.
                 .id(surface.id)

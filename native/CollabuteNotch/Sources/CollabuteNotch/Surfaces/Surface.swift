@@ -193,11 +193,49 @@ struct LetterData: Decodable, Equatable {
         }
     }
 
+    /// Empty for a letter that goes to Cc or Bcc only.
     var to: [Recipient]
     var cc: [Recipient]?
     var bcc: [Recipient]?
+    /// Either may be empty while the draft is still being written.
     var subject: String
     var body: String
+
+    private enum CodingKeys: String, CodingKey {
+        case to, cc, bcc, subject, body
+    }
+
+    init(to: [Recipient], cc: [Recipient]? = nil, bcc: [Recipient]? = nil, subject: String, body: String) {
+        self.to = to
+        self.cc = cc
+        self.bcc = bcc
+        self.subject = subject
+        self.body = body
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        to = try c.decodeIfPresent([Recipient].self, forKey: .to) ?? []
+        cc = try c.decodeIfPresent([Recipient].self, forKey: .cc)
+        bcc = try c.decodeIfPresent([Recipient].self, forKey: .bcc)
+        subject = try c.decodeIfPresent(String.self, forKey: .subject) ?? ""
+        body = try c.decodeIfPresent(String.self, forKey: .body) ?? ""
+        // Someone has to receive it; a letter to nobody draws as its fallback.
+        if to.isEmpty && (cc ?? []).isEmpty && (bcc ?? []).isEmpty {
+            throw DecodingError.dataCorruptedError(forKey: .to, in: c, debugDescription: "No recipients")
+        }
+    }
+
+    /// The subject, or nil when there isn't one yet.
+    var shownSubject: String? {
+        let trimmed = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : subject
+    }
+
+    /// True when the letter has words to show.
+    var hasBody: Bool {
+        !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 }
 
 /// An order ready for the user to pay for themselves.
