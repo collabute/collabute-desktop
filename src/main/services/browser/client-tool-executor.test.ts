@@ -20,7 +20,12 @@ const field = (ref: string, overrides: Partial<DescribedElement> = {}): Describe
 
 function setup(
   elements: DescribedElement[],
-  options: { allowed?: boolean; describeAfterReview?: (ref: string) => DescribedElement | null } = {}
+  options: {
+    allowed?: boolean;
+    describeAfterReview?: (ref: string) => DescribedElement | null;
+    // Runs inside page.click, before the guard sees the element.
+    beforeClick?: () => void;
+  } = {}
 ) {
   const writes: { ref: string; value: string }[] = [];
   const clicks: string[] = [];
@@ -45,6 +50,7 @@ function setup(
       ),
     click: async (ref: string, guard?: (el: DescribedElement) => void) => {
       const el = byRef.get(ref);
+      options.beforeClick?.();
       if (guard && el) guard(el);
       clicks.push(ref);
     },
@@ -151,6 +157,68 @@ describe("ClientToolExecutor policy", () => {
     const { executor, clicks } = setup([field("e9", { kind: "button", tag: "button", labels: { text: "Submit" }, buttonType: "submit" })], { allowed: true });
     const result = await executor.execute(call("browserClick", { ref: "e9" }), { conversationId: "c1" });
     expect(result).toMatchObject({ ok: false, error: { code: "SUBMIT_REQUIRES_USER" } });
+    expect(clicks).toEqual([]);
+  });
+
+  it("hands Gmail's Schedule send to the user with its reason code", async () => {
+    const { executor, clicks } = setup(
+      [
+        field("e412", {
+          kind: "button",
+          tag: "div",
+          labels: { ariaLabel: "Weitere Sendeoptionen" },
+          gmailSend: true,
+          gmailSchedule: true,
+        }),
+      ],
+      { allowed: true }
+    );
+    const result = await executor.execute(call("browserClick", { ref: "e412" }), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "SUBMIT_REQUIRES_USER" } });
+    expect(!result.ok && result.error.message).toContain("(reason: schedule-send)");
+    expect(clicks).toEqual([]);
+  });
+
+  it("refuses Gmail's Send whatever its label, so it is never pressed without the user", async () => {
+    const { executor, clicks } = setup(
+      [field("e41", { kind: "button", tag: "div", labels: { ariaLabel: "Senden" }, gmailSend: true })],
+      { allowed: true }
+    );
+    const result = await executor.execute(call("browserClick", { ref: "e41" }), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "SUBMIT_REQUIRES_USER" } });
+    expect(clicks).toEqual([]);
+  });
+
+  it("presses nothing once the call is out of time", async () => {
+    const realNow = Date.now;
+    const { executor, clicks } = setup(
+      [field("e8", { kind: "button", tag: "button", labels: { text: "Next" }, buttonType: "button" })],
+      {
+        allowed: true,
+        // The page took the whole budget to answer: the deadline has passed.
+        beforeClick: () => {
+          Date.now = () => realNow() + 60_000;
+        },
+      }
+    );
+    try {
+      const result = await executor.execute(call("browserClick", { ref: "e8" }), { conversationId: "c1" });
+      expect(result).toMatchObject({ ok: false, error: { code: "TIMEOUT" } });
+    } finally {
+      Date.now = realNow;
+    }
+    expect(clicks).toEqual([]);
+  });
+
+  it("presses nothing once the call was stopped", async () => {
+    let stop: () => void = () => undefined;
+    const { executor, clicks } = setup(
+      [field("e8", { kind: "button", tag: "button", labels: { text: "Next" }, buttonType: "button" })],
+      { allowed: true, beforeClick: () => stop() }
+    );
+    stop = () => executor.stopAgent();
+    const result = await executor.execute(call("browserClick", { ref: "e8" }), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "STOPPED_BY_USER" } });
     expect(clicks).toEqual([]);
   });
 
