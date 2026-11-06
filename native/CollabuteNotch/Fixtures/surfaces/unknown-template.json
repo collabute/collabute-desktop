@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "id": "srf_future",
+  "revision": 1,
+  "template": "hologram",
+  "size": "card",
+  "state": "waiting",
+  "data": {
+    "anything": true
+  },
+  "actions": [
+    {
+      "id": "ok",
+      "label": "Okay",
+      "style": "primary",
+      "kind": "dismiss"
+    }
+  ],
+  "fallback": {
+    "title": "Flow has something to show you",
+    "detail": "This version of Obvee can only show it as text"
+  }
+}

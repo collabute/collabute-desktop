@@ -5,6 +5,7 @@ import Foundation
 ///     {"type":"state","state":{"kind":"dictating","caption":"hello"}}
 ///     {"type":"level","value":0.42}
 ///     {"type":"jobs","running":2,"progress":0.6,"items":[{"id":"j1","title":"Draft replies","status":"running"}]}
+///     {"type":"surface","surface":{…}}   (no surface clears it; see Surfaces/Surface.swift)
 struct InboundMessage: Decodable {
     let type: String
     let state: NotchState?
@@ -14,6 +15,8 @@ struct InboundMessage: Decodable {
     let items: [JobItem]?
     /// type "ax": an Accessibility request (Accessibility.swift).
     let ax: AXRequest?
+    /// type "surface": a generative interface, or nil to clear the current one.
+    let surface: FlowSurface?
 }
 
 /// A background job in the tray. Row clicks go back as actions:

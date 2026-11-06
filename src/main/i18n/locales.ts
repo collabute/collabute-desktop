@@ -219,6 +219,22 @@ const main = defineTranslations({
     fa: "باشه، انجامش نمی‌دهم.",
     ar: "حسنًا، لن أفعل.",
   },
+  Send: {
+    fa: "ارسال",
+    ar: "إرسال",
+  },
+  "I couldn't confirm that went through. Check before trying again.": {
+    fa: "نتوانستم مطمئن شوم انجام شد. قبل از تلاش دوباره بررسی کنید.",
+    ar: "لم أتمكن من التأكد من إتمام ذلك. تحقق قبل المحاولة مرة أخرى.",
+  },
+  "This timed out. Ask Flow again.": {
+    fa: "زمانش تمام شد. دوباره از Flow بخواهید.",
+    ar: "انتهت المهلة. اطلب من Flow مرة أخرى.",
+  },
+  "That's not the draft on screen. Ask Flow again.": {
+    fa: "این همان پیش‌نویسی نیست که روی صفحه است. دوباره از Flow بخواهید.",
+    ar: "هذه ليست المسودة المعروضة. اطلب من Flow مرة أخرى.",
+  },
   "That didn't go through. Try again.": {
     fa: "انجام نشد. دوباره امتحان کنید.",
     ar: "لم يتم ذلك. حاول مرة أخرى.",
@@ -521,6 +537,30 @@ const main = defineTranslations({
     fa: "Obvee در طرح Pro است.",
     ar: "Obvee متاح في خطة Pro.",
   },
+  // Windows voice HUD (services/notch/windows-hud-model.ts)
+  Dictating: { fa: "در حال دیکته", ar: "جارٍ الإملاء" },
+  "Finishing dictation": {
+    fa: "در حال پایان دیکته",
+    ar: "جارٍ إنهاء الإملاء",
+  },
+  "Flow is listening": { fa: "Flow گوش می‌دهد", ar: "Flow يستمع" },
+  "Listening…": { fa: "در حال گوش دادن…", ar: "جارٍ الاستماع…" },
+  Listening: { fa: "در حال گوش دادن", ar: "جارٍ الاستماع" },
+  "Say what you need": {
+    fa: "بگویید چه لازم دارید",
+    ar: "قل ما تحتاج إليه",
+  },
+  end: { fa: "پایان", ar: "إنهاء" },
+  "Working…": { fa: "در حال انجام…", ar: "جارٍ العمل…" },
+  Jobs: { fa: "کارها", ar: "المهام" },
+  "{count} running": { fa: "{count} در حال اجرا", ar: "{count} قيد التشغيل" },
+  "{count} more in Collabute": {
+    fa: "{count} مورد دیگر در Collabute",
+    ar: "{count} أخرى في Collabute",
+  },
+  Watch: { fa: "تماشا", ar: "مشاهدة" },
+  "Watch {title}": { fa: "تماشای {title}", ar: "مشاهدة {title}" },
+  "Stop {title}": { fa: "توقف {title}", ar: "إيقاف {title}" },
 });
 
 export const MAIN_TRANSLATION_TABLES: readonly TranslationTable[] = [

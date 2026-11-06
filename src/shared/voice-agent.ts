@@ -15,6 +15,8 @@ export type VoiceTurnEvent =
   | { type: "status"; text: string }
   /** A short line to say while the agent works ("Checking your calendar."). */
   | { type: "say"; text: string }
+  /** A surface to draw. Checked on arrival; a bad one falls back to the reply. */
+  | { type: "ui"; surface: unknown }
   | {
       type: "reply";
       conversationId: string;
@@ -27,6 +29,56 @@ export type VoiceTurnEvent =
       connect?: VoiceConnectPrompt | null;
     }
   | { type: "error"; error: string };
+
+/**
+ * How a confirmed action really ended. A 2xx only means the server answered:
+ * the action itself can have failed, or be unknown, which is different. After
+ * "uncertain" the user must check rather than retry, or it could happen twice.
+ */
+export type ConfirmOutcome = "done" | "failed" | "uncertain";
+
+/**
+ * Reads the body of POST /api/chat/confirm-action. After a yes, only a clear
+ * success is "done": another request still running, or an answer that can't
+ * be read, is "uncertain", and a cancelled action "failed". After a no, those
+ * all mean nothing happened, as asked.
+ */
+export function confirmOutcome(
+  body: unknown,
+  confirmed = true
+): ConfirmOutcome {
+  if (!body || typeof body !== "object") {
+    return confirmed ? "uncertain" : "done";
+  }
+  const result = body as Record<string, unknown>;
+  const continuation =
+    result.continuation && typeof result.continuation === "object"
+      ? (result.continuation as Record<string, unknown>)
+      : {};
+  if (
+    result.outcomeUncertain === true ||
+    continuation.outcomeUncertain === true
+  ) {
+    return "uncertain";
+  }
+  const inProgress =
+    continuation.state === "in_progress" ||
+    result.type === "confirmation_in_progress";
+  if (inProgress) return confirmed ? "uncertain" : "done";
+  if (continuation.state === "cancelled") return confirmed ? "failed" : "done";
+  const failed =
+    continuation.state === "failed" ||
+    result.success === false ||
+    result.disabled === true ||
+    (typeof result.error === "string" && result.error.length > 0);
+  if (failed) return "failed";
+  if (!confirmed) return "done";
+  // After a yes, only a stated success counts. The server always sends a
+  // state; anything else can't be called done.
+  return continuation.state === "succeeded" || result.success === true
+    ? "done"
+    : "uncertain";
+}
 
 /** True when the notch can run the sign-in itself. */
 export function canConnectFromNotch(prompt: VoiceConnectPrompt): boolean {

@@ -1,7 +1,9 @@
 import { net } from "electron";
 import { deviceTimeZone, TIME_ZONE_HEADER } from "../../../shared/lib/device-time-zone";
 import {
+  confirmOutcome,
   parseSseEvents,
+  type ConfirmOutcome,
   type VoiceTurnContext,
   type VoiceTurnEvent,
 } from "../../../shared/voice-agent";
@@ -100,6 +102,8 @@ export async function* runVoiceTurn(
      * metered from it. 0 for turns with no new audio (retries, Flow Live).
      */
     audioDurationMs: number;
+    /** This app can draw surfaces; without it the server sends none. */
+    surfaces?: boolean;
   },
   signal?: AbortSignal
 ): AsyncGenerator<VoiceTurnEvent> {
@@ -192,7 +196,7 @@ export async function confirmPendingAction(
   auth: VoiceAgentAuth,
   pendingId: string,
   confirmed: boolean
-): Promise<void> {
+): Promise<ConfirmOutcome> {
   const response = await authorizedFetch(auth, "/api/chat/confirm-action", {
     pendingId,
     confirmed,
@@ -200,4 +204,5 @@ export async function confirmPendingAction(
   if (!response.ok) {
     throw new Error(`Confirmation failed (${response.status})`);
   }
+  return confirmOutcome(await response.json().catch(() => null), confirmed);
 }

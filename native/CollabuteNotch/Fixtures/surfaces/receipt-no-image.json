@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "id": "srf_receipt_plain",
+  "revision": 1,
+  "template": "receipt",
+  "size": "card",
+  "state": "waiting",
+  "accent": "auto",
+  "data": {
+    "merchant": "Fellow Goods",
+    "title": "Everyday Insulated Bottle, 750 ml",
+    "delivery": "Arrives Thu, Nov 12",
+    "lines": [
+      {
+        "label": "Subtotal",
+        "value": "$38.00"
+      },
+      {
+        "label": "Shipping",
+        "value": "Free"
+      },
+      {
+        "label": "Tax",
+        "value": "$3.14"
+      }
+    ],
+    "total": {
+      "label": "Total",
+      "value": "$41.14"
+    }
+  },
+  "actions": [
+    {
+      "id": "pay",
+      "label": "Pay at fellowgoods.example",
+      "style": "primary",
+      "kind": "openUrl",
+      "url": "https://fellowgoods.example/checkout"
+    }
+  ],
+  "source": {
+    "label": "Read from fellowgoods.example/cart"
+  },
+  "fallback": {
+    "title": "Your cart is ready",
+    "detail": "$41.14 at Fellow Goods"
+  }
+}

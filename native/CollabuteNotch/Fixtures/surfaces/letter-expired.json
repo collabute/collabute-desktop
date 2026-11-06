@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "id": "srf_letter",
+  "revision": 3,
+  "template": "letter",
+  "size": "card",
+  "state": "expired",
+  "accent": "auto",
+  "data": {
+    "to": [
+      {
+        "name": "Ali Rezaei",
+        "address": "ali@northwind.co"
+      }
+    ],
+    "subject": "Deck for Friday",
+    "body": "Hi Ali,\n\nThe deck is in the shared folder, with the pricing page updated as we discussed. Let me know if anything looks off before Friday.\n\nSee you then,\nSam"
+  },
+  "actions": [
+    {
+      "id": "again",
+      "label": "Prepare again",
+      "style": "primary",
+      "kind": "say",
+      "text": "Prepare that email again"
+    }
+  ],
+  "source": {
+    "label": "Gmail · sam@collabute.ai"
+  },
+  "fallback": {
+    "title": "This draft timed out"
+  }
+}
