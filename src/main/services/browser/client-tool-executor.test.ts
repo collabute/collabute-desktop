@@ -3,6 +3,7 @@ import type { BrowserState, ClientToolCall, FillReviewRequest } from "../../../s
 import type { AgentPage, DescribedElement } from "./agent-page";
 import type { BrowserService } from "./browser-service";
 import { ClientToolExecutor } from "./client-tool-executor";
+import { ClientToolError } from "./errors";
 
 const URL_ = "https://apply.example.com/form";
 
@@ -25,10 +26,14 @@ function setup(
     describeAfterReview?: (ref: string) => DescribedElement | null;
     // Runs inside page.click, before the guard sees the element.
     beforeClick?: () => void;
+    // Runs in page.check/chooseRadio before the write (may throw, as the page does).
+    beforePress?: (ref: string, pressBy: number | undefined) => void;
   } = {}
 ) {
   const writes: { ref: string; value: string }[] = [];
   const clicks: string[] = [];
+  // The pressBy each page press was given, by ref.
+  const pressBys: [string, number | undefined][] = [];
   const reviews: FillReviewRequest[] = [];
   const approved: string[] = [];
   const ended: string[] = [];
@@ -48,11 +53,12 @@ function setup(
       refs.map((r) =>
         reviewed && options.describeAfterReview ? options.describeAfterReview(r) : (byRef.get(r) ?? null)
       ),
-    click: async (ref: string, guard?: (el: DescribedElement) => void) => {
+    click: async (ref: string, guard?: (el: DescribedElement) => void, pressBy?: number) => {
       const el = byRef.get(ref);
       options.beforeClick?.();
       if (guard && el) guard(el);
       clicks.push(ref);
+      pressBys.push([ref, pressBy]);
     },
     fill: async (ref: string, value: string) => {
       writes.push({ ref, value });
@@ -62,11 +68,15 @@ function setup(
       writes.push({ ref, value });
       return value;
     },
-    check: async (ref: string, checked: boolean) => {
+    check: async (ref: string, checked: boolean, pressBy?: number) => {
+      pressBys.push([ref, pressBy]);
+      options.beforePress?.(ref, pressBy);
       writes.push({ ref, value: String(checked) });
       return String(checked);
     },
-    chooseRadio: async (ref: string, value: string) => {
+    chooseRadio: async (ref: string, value: string, pressBy?: number) => {
+      pressBys.push([ref, pressBy]);
+      options.beforePress?.(ref, pressBy);
       writes.push({ ref, value });
       return value;
     },
@@ -125,6 +135,7 @@ function setup(
     executor,
     writes,
     clicks,
+    pressBys,
     reviews,
     approved,
     ended,
@@ -177,6 +188,48 @@ describe("ClientToolExecutor policy", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "SUBMIT_REQUIRES_USER" } });
     expect(!result.ok && result.error.message).toContain("(reason: schedule-send)");
     expect(clicks).toEqual([]);
+  });
+
+  it("hands an unknown button in a Gmail compose to the user, whatever its label", async () => {
+    const { executor, clicks } = setup(
+      [field("e41", { kind: "button", tag: "div", labels: { text: "Senden", ariaLabel: "Senden" }, gmailUnknownControl: true })],
+      { allowed: true }
+    );
+    const result = await executor.execute(call("browserClick", { ref: "e41" }), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "SUBMIT_REQUIRES_USER" } });
+    expect(!result.ok && result.error.message).toContain("(reason: gmail-unknown-control)");
+    expect(!result.ok && result.error.message).toContain("doesn't recognize");
+    expect(clicks).toEqual([]);
+  });
+
+  it("hands a Gmail dialog's button to the user as gmail-dialog, with its own message", async () => {
+    const { executor, clicks } = setup(
+      [field("e84", { kind: "button", tag: "button", labels: { text: "OK" }, gmailSend: true, gmailDialog: true })],
+      { allowed: true }
+    );
+    const result = await executor.execute(call("browserClick", { ref: "e84" }), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "SUBMIT_REQUIRES_USER" } });
+    const message = !result.ok ? result.error.message : "";
+    expect(message).toContain("(reason: gmail-dialog)");
+    expect(message).toContain("dialog");
+    expect(message).not.toContain("Schedule send (reason");
+    expect(clicks).toEqual([]);
+  });
+
+  it("gives the page the last moment it may press, before the call's deadline", async () => {
+    const { executor, clicks, pressBys } = setup(
+      [field("e8", { kind: "button", tag: "button", labels: { text: "Next" }, buttonType: "button" })],
+      { allowed: true }
+    );
+    const started = Date.now();
+    const result = await executor.execute(call("browserClick", { ref: "e8" }), { conversationId: "c1" });
+    expect(result.ok).toBe(true);
+    expect(clicks).toEqual(["e8"]);
+    const [[ref, pressBy]] = pressBys;
+    expect(ref).toBe("e8");
+    expect(typeof pressBy).toBe("number");
+    expect(pressBy as number).toBeGreaterThan(started);
+    expect(pressBy as number).toBeLessThan(started + 30_000);
   });
 
   it("refuses Gmail's Send whatever its label, so it is never pressed without the user", async () => {
@@ -360,6 +413,81 @@ describe("ClientToolExecutor policy", () => {
     expect(fill.filled).toHaveLength(1);
     expect(fill.edited).toEqual([]);
     expect(env.ended).toEqual([env.reviews[0].reviewId]);
+  });
+
+  it("runs the Gmail guard on radio and checkbox fills before the review", async () => {
+    const box = (ref: string, extra: Partial<DescribedElement>) =>
+      field(ref, { kind: "checkbox", tag: "div", checked: false, labels: { text: "Don't ask again" }, ...extra });
+    const env = setup([
+      box("e86", { gmailSend: true, gmailDialog: true }),
+      field("e87", { kind: "radio", tag: "div", labels: { ariaLabel: "When" }, options: ["Tomorrow morning"], gmailSend: true, gmailSchedule: true }),
+      box("e88", { gmailSend: true }),
+      box("e89", {}),
+    ]);
+    env.respondWith((r) =>
+      env.executor.respondFillReview({
+        reviewId: r.reviewId,
+        decision: "approve",
+        fields: r.fields.map((f) => ({ ref: f.ref, value: f.proposed, action: "fill" as const })),
+      })
+    );
+    const result = await env.executor.execute(
+      call("browserFill", {
+        fields: [
+          { ref: "e86", value: "true" },
+          { ref: "e87", value: "Tomorrow morning" },
+          { ref: "e88", value: "true" },
+          { ref: "e89", value: "true" },
+        ],
+      }, 600_000),
+      { conversationId: "c1" }
+    );
+    const fill = (result as { result: { refused: { ref: string; reason: string }[] } }).result;
+    const reasons = new Map(fill.refused.map((r) => [r.ref, r.reason]));
+    expect(reasons.get("e86")).toContain("(reason: gmail-dialog)");
+    expect(reasons.get("e87")).toContain("(reason: schedule-send)");
+    expect(reasons.get("e88")).toMatch(/send or submit/);
+    // Only the ordinary checkbox is reviewed and clicked, with the deadline.
+    expect(env.reviews[0].fields.map((f) => f.ref)).toEqual(["e89"]);
+    expect(env.writes).toEqual([{ ref: "e89", value: "true" }]);
+    expect(env.pressBys).toHaveLength(1);
+    expect(typeof env.pressBys[0][1]).toBe("number");
+  });
+
+  it("re-runs the Gmail guard on a checkbox that became a dialog's after the review", async () => {
+    const plain = field("e86", { kind: "checkbox", tag: "div", checked: false, labels: { text: "Don't ask again" } });
+    const env = setup([plain], {
+      describeAfterReview: (ref) => ({ ...plain, ref, gmailSend: true, gmailDialog: true }),
+    });
+    env.respondWith((r) =>
+      env.executor.respondFillReview({ reviewId: r.reviewId, decision: "approve", fields: [{ ref: "e86", value: "true", action: "fill" }] })
+    );
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e86", value: "true" }] }, 600_000), { conversationId: "c1" });
+    expect(env.writes).toEqual([]);
+    expect((result as { result: { refused: { reason: string }[] } }).result.refused[0].reason).toContain("(reason: gmail-dialog)");
+  });
+
+  it("answers TIMEOUT when a fill's click runs out of time in the page, pressing nothing more", async () => {
+    const box = (ref: string) => field(ref, { kind: "checkbox", tag: "input", inputType: "checkbox", checked: false, labels: { labelWrap: `Box ${ref}` } });
+    const env = setup([box("e1"), box("e2")], {
+      beforePress: () => {
+        throw new ClientToolError("TIMEOUT", "Out of time before the click; nothing was pressed.");
+      },
+    });
+    env.respondWith((r) =>
+      env.executor.respondFillReview({
+        reviewId: r.reviewId,
+        decision: "approve",
+        fields: r.fields.map((f) => ({ ref: f.ref, value: "true", action: "fill" as const })),
+      })
+    );
+    const result = await env.executor.execute(
+      call("browserFill", { fields: [{ ref: "e1", value: "true" }, { ref: "e2", value: "true" }] }, 600_000),
+      { conversationId: "c1" }
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "TIMEOUT" } });
+    expect(env.writes).toEqual([]);
+    expect(env.pressBys.map(([ref]) => ref)).toEqual(["e1"]);
   });
 
   it("keeps the agent off local and private networks", async () => {

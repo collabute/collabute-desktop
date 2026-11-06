@@ -32,12 +32,14 @@ export interface AgentPage {
   /**
    * Clicks a ref. `guard` sees the element as described in the same page
    * evaluation that produced the click point and may throw to refuse.
+   * `pressBy` (epoch ms): no press starts after it, checked again in the page
+   * right before a DOM click (TIMEOUT, nothing pressed).
    */
-  click(ref: string, guard?: (element: DescribedElement) => void): Promise<void>;
+  click(ref: string, guard?: (element: DescribedElement) => void, pressBy?: number): Promise<void>;
   fill(ref: string, value: string): Promise<string>;
   select(ref: string, optionLabel: string): Promise<string>;
-  check(ref: string, checked: boolean): Promise<string>;
-  chooseRadio(ref: string, optionLabel: string): Promise<string>;
+  check(ref: string, checked: boolean, pressBy?: number): Promise<string>;
+  chooseRadio(ref: string, optionLabel: string, pressBy?: number): Promise<string>;
   scroll(direction: "up" | "down", pages: number): Promise<ScrollOutcome>;
   waitForText(text: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean>;
   navigate(url: string, timeoutMs: number): Promise<void>;
@@ -60,6 +62,13 @@ const isContextError = (error: unknown): boolean =>
   );
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const outOfTime = () => new ClientToolError("TIMEOUT", "Out of time before the click; nothing was pressed.");
+
+/** Throws instead of pressing once `pressBy` (epoch ms) has passed. */
+function beforePress(pressBy: number | undefined): void {
+  if (pressBy !== undefined && Date.now() >= pressBy) throw outOfTime();
+}
 
 interface TargetResult {
   found: boolean;
@@ -216,20 +225,34 @@ export class CdpAgentPage implements AgentPage {
     await sleep(60);
   }
 
-  private async clickTarget(ref: string, target: TargetResult, option?: string): Promise<void> {
+  /**
+   * A click through the DOM. With `pressBy`, the page refuses it once that
+   * time has passed (a busy page may run it after the call answered TIMEOUT).
+   */
+  private async domClick(ref: string, option: string | undefined, pressBy: number | undefined): Promise<boolean> {
+    const done = await this.run<{ ok: boolean; timedOut?: boolean } | null>("domClick", {
+      ref,
+      ...(option === undefined ? {} : { option }),
+      ...(pressBy === undefined ? {} : { deadline: pressBy }),
+    });
+    if (done?.timedOut) throw outOfTime();
+    return Boolean(done?.ok);
+  }
+
+  private async clickTarget(ref: string, target: TargetResult, option?: string, pressBy?: number): Promise<void> {
     if (target.obscured || target.x === undefined || target.y === undefined) {
       // Something covers the element (sticky header, cookie banner): a real
       // click would hit the cover, so click through the DOM instead.
-      const done = await this.run<{ ok: boolean }>("domClick", { ref, option });
-      if (done?.ok) return;
+      if (await this.domClick(ref, option, pressBy)) return;
     }
     // Chromium drops pointer input to a document that hasn't painted yet (e.g.
     // a view that was never visible), so confirm the click arrived and fall
     // back to a DOM click if it didn't.
     await this.run("armClick");
+    beforePress(pressBy);
     await this.mouseClick(target.x ?? 0, target.y ?? 0);
     const seen = await this.run<{ seen: boolean }>("clickSeen").catch(() => ({ seen: true }));
-    if (seen && !seen.seen) await this.run("domClick", { ref, option });
+    if (seen && !seen.seen) await this.domClick(ref, option, pressBy);
   }
 
   private async target(ref: string, option?: string): Promise<TargetResult> {
@@ -240,7 +263,7 @@ export class CdpAgentPage implements AgentPage {
     return target;
   }
 
-  async click(ref: string, guard?: (element: DescribedElement) => void): Promise<void> {
+  async click(ref: string, guard?: (element: DescribedElement) => void, pressBy?: number): Promise<void> {
     const target = await this.run<TargetResult>("target", { ref, describe: Boolean(guard) });
     if (!target?.found) {
       throw new ClientToolError("REF_NOT_FOUND", `Element ${ref} is no longer on the page.`);
@@ -251,7 +274,7 @@ export class CdpAgentPage implements AgentPage {
       }
       guard(target.element);
     }
-    await this.clickTarget(ref, target);
+    await this.clickTarget(ref, target, undefined, pressBy);
   }
 
   private async key(
@@ -325,13 +348,13 @@ export class CdpAgentPage implements AgentPage {
     return result.value ?? optionLabel;
   }
 
-  async check(ref: string, checked: boolean): Promise<string> {
+  async check(ref: string, checked: boolean, pressBy?: number): Promise<string> {
     const target = await this.target(ref);
     if (target.checked !== checked) {
-      await this.clickTarget(ref, target);
+      await this.clickTarget(ref, target, undefined, pressBy);
       // Custom widgets sometimes swallow the pointer click; try a DOM click once.
       if ((await this.target(ref)).checked !== checked) {
-        await this.run("domClick", { ref });
+        await this.domClick(ref, undefined, pressBy);
       }
     }
     const read = await this.run<{ value?: string }>("readValue", { ref });
@@ -339,15 +362,15 @@ export class CdpAgentPage implements AgentPage {
     return read.value;
   }
 
-  async chooseRadio(ref: string, optionLabel: string): Promise<string> {
+  async chooseRadio(ref: string, optionLabel: string, pressBy?: number): Promise<string> {
     const target = await this.target(ref, optionLabel);
     if (!target.optionFound) {
       throw new Error(`No option matches "${optionLabel}".`);
     }
     if (!target.checked) {
-      await this.clickTarget(ref, target, optionLabel);
+      await this.clickTarget(ref, target, optionLabel, pressBy);
       if (!(await this.target(ref, optionLabel)).checked) {
-        await this.run("domClick", { ref, option: optionLabel });
+        await this.domClick(ref, optionLabel, pressBy);
       }
     }
     const after = await this.target(ref, optionLabel);

@@ -35,6 +35,38 @@ const TIMEOUT_SAFETY_MS = 2_000;
 /** No press starts this close to the deadline: a press after a TIMEOUT reply would be one nobody saw. */
 const PRESS_MARGIN_MS = 500;
 const DEFAULT_TIMEOUT_MS = 60_000;
+/** The last moment a press may start; the page checks it again right before a DOM click. */
+const pressBy = (deadline: number) => deadline - PRESS_MARGIN_MS;
+
+/**
+ * Why a Gmail control is the user's whatever they approved: Schedule send, a
+ * button in a dialog opened while composing, or a compose button the page
+ * doesn't know (a renamed Send, in any language). Same codes as Flow in Chrome.
+ */
+type GmailHandOff = "schedule-send" | "gmail-dialog" | "gmail-unknown-control";
+
+const HAND_OFF_WHAT: Record<GmailHandOff, string> = {
+  "schedule-send": "Flow never presses Gmail's Schedule send",
+  "gmail-dialog":
+    "Flow doesn't press buttons in a Gmail dialog opened while an email is being written (such as \"Send without a subject?\", Schedule send's times or Insert link): one of them could send it",
+  "gmail-unknown-control":
+    "Flow doesn't press a button in a Gmail compose that it doesn't recognize: it could be Send under another name or in another language",
+};
+
+function gmailHandOff(element: DescribedElement): GmailHandOff | null {
+  if (element.gmailSchedule === true) return "schedule-send";
+  if (element.gmailDialog === true) return "gmail-dialog";
+  if (element.gmailUnknownControl === true) return "gmail-unknown-control";
+  return null;
+}
+
+/** SUBMIT_REQUIRES_USER with the reason code in the message. */
+function userPresses(reason: GmailHandOff): ClientToolError {
+  return new ClientToolError(
+    "SUBMIT_REQUIRES_USER",
+    `${HAND_OFF_WHAT[reason]} (reason: ${reason}). Ask the user to press it themselves in Gmail; browserWaitForUser shows them the tab.`
+  );
+}
 const DEFAULT_READ_CHARS = 20_000;
 // After the page settles, wait this long before checking a sign-in is done.
 const SIGN_IN_SETTLE_MS = 1_500;
@@ -560,15 +592,12 @@ export class ClientToolExecutor {
       }
       const analyzed = analyzeElement(element);
       label = analyzed.label || ref;
-      // Gmail's Schedule send (the arrow beside Send, its menu item, the
-      // schedule dialog's choices), found by Gmail's hooks in any language.
-      // Same hand-off as Flow in Chrome, reason code in the message.
-      if (element.gmailSchedule === true) {
-        throw new ClientToolError(
-          "SUBMIT_REQUIRES_USER",
-          "Flow never presses Gmail's Schedule send (reason: schedule-send). Ask the user to press it themselves in Gmail; browserWaitForUser shows them the tab."
-        );
-      }
+      // Gmail's Schedule send (the arrow beside Send, its menu item), a
+      // dialog opened while composing, and compose buttons that are neither
+      // a known send nor a known safe control, found by Gmail's hooks in any
+      // language. Same hand-off as Flow in Chrome, reason code in the message.
+      const handOff = gmailHandOff(element);
+      if (handOff) throw userPresses(handOff);
       // Every other submit-like control, Gmail's Send and Send & Archive
       // included, is the user's: the built-in browser has no confirmed press.
       if (analyzed.submitLike) {
@@ -589,7 +618,7 @@ export class ClientToolExecutor {
       // The guard runs right before the press: a call that already timed out
       // or was stopped (its reply may be sent) presses nothing.
       throwIfAborted(signal);
-      if (Date.now() >= deadline - PRESS_MARGIN_MS) {
+      if (Date.now() >= pressBy(deadline)) {
         throw new ClientToolError("TIMEOUT", "Out of time before the click; nothing was pressed.");
       }
       this.service.setAgentState({ active: true, tabId: id, action: `Clicking "${label.slice(0, 40)}"` });
@@ -598,7 +627,9 @@ export class ClientToolExecutor {
     this.service.markAgentDriving(id, 30_000);
     try {
       await page.trackActivity();
-      await page.click(ref, guard);
+      // The page checks the deadline again before a DOM click: a busy page
+      // may run it after this call answered TIMEOUT.
+      await page.click(ref, guard, pressBy(deadline));
       const loadMs = Math.max(0, Math.min(15_000, deadline - Date.now() - 1_000));
       // A link to another page waits for it to start loading; anything else
       // (a chat opening in an app) only until the page stops changing.
@@ -663,7 +694,7 @@ export class ClientToolExecutor {
     const reviewFields: FillReviewField[] = [];
     requested.forEach((field, index) => {
       const element = described[index];
-      const refusal = refusalFor(element);
+      const refusal = refusalFor(element) ?? fillClickRefusal(element as DescribedElement);
       const label = element ? analyzeElement(element).label || field.ref : field.ref;
       if (refusal) {
         result.refused.push({ ref: field.ref, label, reason: refusal });
@@ -730,13 +761,16 @@ export class ClientToolExecutor {
     for (let i = 0; i < toFill.length; i += 1) {
       throwIfAborted(signal);
       const { field, value } = toFill[i];
-      const refusal = refusalFor(current[i]) ?? changedSinceReview(current[i], field);
+      const refusal =
+        refusalFor(current[i]) ??
+        fillClickRefusal(current[i] as DescribedElement) ??
+        changedSinceReview(current[i], field);
       if (refusal) {
         result.refused.push({ ref: field.ref, label: field.label, reason: refusal });
         continue;
       }
       try {
-        const final = await this.writeField(page, current[i] as DescribedElement, value);
+        const final = await this.writeField(page, current[i] as DescribedElement, value, deadline);
         result.filled.push({ ref: field.ref, label: field.label, value: final });
         if (!sameAnswer(field, value, field.proposed)) {
           result.edited.push({ ref: field.ref, label: field.label, proposed: field.proposed, final: value });
@@ -744,6 +778,8 @@ export class ClientToolExecutor {
         written.push(field.ref);
       } catch (error) {
         if (signal.aborted) throw signal.reason;
+        // Out of time before a click: nothing more is pressed in this call.
+        if (error instanceof ClientToolError && error.code === "TIMEOUT") throw error;
         const message = error instanceof Error ? error.message : String(error);
         result.refused.push({ ref: field.ref, label: field.label, reason: `Could not fill: ${message}` });
       }
@@ -759,16 +795,21 @@ export class ClientToolExecutor {
     return result;
   }
 
-  private async writeField(page: AgentPage, element: DescribedElement, value: string): Promise<string> {
+  private async writeField(
+    page: AgentPage,
+    element: DescribedElement,
+    value: string,
+    deadline: number
+  ): Promise<string> {
     switch (element.kind) {
       case "select":
         return page.select(element.ref, value);
       case "radio":
-        return page.chooseRadio(element.ref, value);
+        return page.chooseRadio(element.ref, value, pressBy(deadline));
       case "checkbox": {
         const checked = parseCheckboxValue(value);
         if (checked === null) throw new Error(`expected "true" or "false", got "${value}"`);
-        return page.check(element.ref, checked);
+        return page.check(element.ref, checked, pressBy(deadline));
       }
       default:
         return page.fill(element.ref, value);
@@ -852,6 +893,21 @@ function refusalFor(element: DescribedElement | null | undefined): string | null
   if (!isFillable(element)) return "Not a fillable field.";
   if (!element.visible) return "Field is hidden or disabled.";
   if (element.readOnly) return "Field is read-only.";
+  return null;
+}
+
+/**
+ * browserFill clicks radios and checkboxes: the same Gmail hand-off as
+ * browserClick first, and nothing submit-like, which only the user presses.
+ * Null when the click may go ahead.
+ */
+function fillClickRefusal(element: DescribedElement | null | undefined): string | null {
+  if (!element || (element.kind !== "radio" && element.kind !== "checkbox")) return null;
+  const handOff = gmailHandOff(element);
+  if (handOff) return userPresses(handOff).message;
+  if (element.gmailSend === true || analyzeElement(element).submitLike) {
+    return "This option could send or submit something: ask the user to choose it.";
+  }
   return null;
 }
 

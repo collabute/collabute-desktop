@@ -647,14 +647,150 @@ describe("Schedule send", () => {
     const win = gmail({ composes: [DRAFT_A], extra: DIALOG });
     for (const ref of ["e81", "e82", "e83"]) {
       const el = describeRef(win, ref);
-      expect(el?.gmailSchedule).toBe(true);
+      // Which dialog it is can't be told: a compose dialog, not Schedule send.
+      expect(el?.gmailDialog).toBe(true);
+      expect(el?.gmailSend).toBe(true);
+      expect(el?.gmailSchedule).toBeUndefined();
       expect(analyzeElement(el as RawElement).submitLike).toBe(true);
     }
     // Without an open compose, a dialog is just a dialog.
-    expect(describeRef(gmail({ extra: DIALOG }), "e81")?.gmailSchedule).toBeUndefined();
+    const alone = describeRef(gmail({ extra: DIALOG }), "e81");
+    expect(alone?.gmailDialog).toBeUndefined();
+    expect(alone?.gmailSend).toBeUndefined();
     // Off mail.google.com, nothing is flagged.
     const off = gmail({ composes: [DRAFT_A], extra: DIALOG, url: "https://example.com/mail" });
-    expect(describeRef(off, "e81")?.gmailSchedule).toBeUndefined();
+    expect(describeRef(off, "e81")?.gmailDialog).toBeUndefined();
+    expect(describeRef(off, "e81")?.gmailSend).toBeUndefined();
+  });
+
+  it("pressIfDraft refuses a schedule control even when the send selector matches it", () => {
+    // The arrow without aria-haspopup matches the send selector, and with
+    // Send gone it's the compose's only "send": its draft reads. Still
+    // never pressed.
+    const win = one(DRAFT_A);
+    win.document.querySelector('[data-collabute-ref="e41"]')?.remove();
+    win.document.querySelector('[data-collabute-ref="e412"]')?.removeAttribute("aria-haspopup");
+    const seen = clicks(win);
+    expect(runOp(win, "pressIfDraft", { ref: "e412", expected: draftJson(DRAFT_A_READ) })).toEqual({
+      pressed: false,
+      skipped: "not-send",
+    });
+    expect(describeRef(win, "e412")?.gmailSchedule).toBe(true);
+    expect(seen).toEqual([]);
+  });
+});
+
+// Another dialog Gmail opens while composing: Send with an empty subject.
+// Not Schedule send, and handed to the user all the same.
+const NO_SUBJECT_DIALOG = `
+  <div class="Kj-JD" role="alertdialog" aria-label="Send without a subject?">
+    <div role="heading">Send this message without a subject or text in the body?</div>
+    <div role="checkbox" aria-checked="false" tabindex="0" data-collabute-ref="e86">Don't ask again</div>
+    <button data-collabute-ref="e84">OK</button>
+    <button data-collabute-ref="e85">Cancel</button>
+  </div>`;
+
+// DRAFT_A with Gmail's send hooks renamed and a German Send ("Senden").
+const renamedHooks = (url?: string) => {
+  const win = gmail({ composes: [DRAFT_A], url });
+  const toolbar = win.document.querySelector(".IZ .Up");
+  if (toolbar) toolbar.className = "gU Xy";
+  for (const ref of ["e41", "e411"]) {
+    const el = win.document.querySelector(`[data-collabute-ref="${ref}"]`);
+    if (!el) throw new Error(`no ${ref}`);
+    el.className = "T-I J-J5-Ji Zz";
+    el.textContent = ref === "e41" ? "Senden" : "Senden und archivieren";
+    el.setAttribute("aria-label", el.textContent);
+  }
+  // Safe controls: formatting, attach.
+  win.document.querySelector(".IZ .btC")?.insertAdjacentHTML(
+    "beforeend",
+    `<td><div class="J-Z-I J-J5-Ji" command="+bold" role="button" aria-label="Fett" data-collabute-ref="e60"></div>
+      <div class="a1 aaA aMZ" role="button" aria-label="Dateien anhängen" data-collabute-ref="e61"></div></td>`,
+  );
+  return win;
+};
+
+describe("Gmail controls the built-in browser hands to the user", () => {
+  type Described = RawElement & { visible: boolean };
+  const describeRef = (win: Window, ref: string): Described | null =>
+    (runOp(win, "describe", { refs: [ref] }) as (Described | null)[])[0];
+
+  it('"Send without a subject?" is a compose dialog, not Schedule send; its checkbox too', () => {
+    const win = gmail({ composes: [DRAFT_A], extra: NO_SUBJECT_DIALOG });
+    for (const ref of ["e84", "e85", "e86"]) {
+      const el = describeRef(win, ref);
+      expect(el?.gmailDialog).toBe(true);
+      expect(el?.gmailSend).toBe(true);
+      expect(el?.gmailSchedule).toBeUndefined();
+    }
+    expect(describeRef(win, "e86")?.kind).toBe("checkbox");
+  });
+
+  it("flags a radio group when one of its options is in a compose dialog", () => {
+    const radios = `
+      <div class="Kj-JD" role="dialog" aria-label="Zeitplan">
+        <div role="radiogroup" aria-label="Wann" data-collabute-ref="e87">
+          <div role="radio" aria-checked="false" tabindex="0">Morgen früh</div>
+          <div role="radio" aria-checked="false" tabindex="-1">Montag</div>
+        </div>
+      </div>`;
+    const el = describeRef(gmail({ composes: [DRAFT_A], extra: radios }), "e87");
+    expect(el?.kind).toBe("radio");
+    expect(el?.gmailDialog).toBe(true);
+    expect(describeRef(gmail({ extra: radios }), "e87")?.gmailDialog).toBeUndefined();
+  });
+
+  it('with Gmail\'s hooks renamed, a German "Senden" in a compose is an unknown control; safe controls aren\'t', () => {
+    const win = renamedHooks();
+    for (const ref of ["e41", "e411", "e412"]) {
+      const el = describeRef(win, ref);
+      expect(el?.gmailUnknownControl).toBe(true);
+      expect(el?.gmailSend).toBeUndefined();
+    }
+    // Discard, formatting, attach, a chip's Remove: safe.
+    for (const ref of ["e413", "e60", "e61", "e41500"]) {
+      expect(describeRef(win, ref)?.gmailUnknownControl).toBeUndefined();
+    }
+    // Outside a compose, and off Gmail, nothing is flagged.
+    expect(describeRef(win, "e3")?.gmailUnknownControl).toBeUndefined();
+    expect(describeRef(renamedHooks("https://example.com/mail"), "e41")?.gmailUnknownControl).toBeUndefined();
+    // A known Send keeps its own flag, not this one.
+    expect(describeRef(one(DRAFT_A), "e41")?.gmailUnknownControl).toBeUndefined();
+  });
+
+  it("a collapsed recipient summary inside .GS isn't an unread chip; it must still agree with the chips", () => {
+    const cover = (names: [string, string][]) =>
+      `<div class="aoD hl">To: ${names.map(([a, n]) => `<span email="${a}" name="${n}" data-hovercard-id="${a}">${n}</span>`).join(", ")}</div>`;
+    const withCover = (names: [string, string][]) => {
+      const win = one(DRAFT_A);
+      win.document.querySelector(".GS .eV > div > div")?.insertAdjacentHTML("afterbegin", cover(names));
+      return win;
+    };
+    const all: [string, string][] = [
+      ["alice@example.com", "Alice"],
+      ["bob@example.org", "Bob"],
+      ["carol@example.net", "Carol"],
+    ];
+    expect(read(withCover(all), "e41")).toEqual({ draft: DRAFT_A_READ });
+    // A summary that names someone the chips don't hold still fails.
+    expect(skipped(withCover([...all.slice(0, 2), ["mallory@evil.example", "M"]]), "e41")).toBe("recipient-count");
+  });
+
+  it("pressIfDraft and domClick never click once the deadline has passed", () => {
+    const win = one(DRAFT_A);
+    const seen = clicks(win);
+    const expected = draftJson(DRAFT_A_READ);
+    const past = Date.now() - 1;
+    expect(runOp(win, "pressIfDraft", { ref: "e41", expected, deadline: past })).toEqual({ pressed: false, timedOut: true });
+    expect(runOp(win, "domClick", { ref: "e3", deadline: past })).toEqual({ ok: false, timedOut: true });
+    expect(seen).toEqual([]);
+    const future = Date.now() + 60_000;
+    expect(runOp(win, "domClick", { ref: "e3", deadline: future })).toEqual({ ok: true });
+    expect(runOp(win, "pressIfDraft", { ref: "e41", expected, deadline: future })).toEqual({ pressed: true });
+    // No deadline: no limit, as the built-in browser's older calls.
+    expect(runOp(win, "domClick", { ref: "e3" })).toEqual({ ok: true });
+    expect(seen).toEqual(["e3", "e41", "e3"]);
   });
 });
 
