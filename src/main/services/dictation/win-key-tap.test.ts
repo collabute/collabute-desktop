@@ -18,7 +18,10 @@ import {
   WM_SYSKEYUP,
 } from "./win-input";
 import {
+  createWinHookWatchdog,
   startWinKeyTap,
+  WIN_HOOK_SILENT_MS,
+  WIN_HOOK_WATCHDOG_INTERVAL_MS,
   type WinHookTimings,
   type WinKeyTapTesting,
 } from "./win-key-tap";
@@ -508,5 +511,183 @@ describe("startWinKeyTap", () => {
     stop();
     expect(failures).toHaveLength(1);
     expect(failures[0]).toBeInstanceOf(DictationTapUnavailable);
+  });
+});
+
+describe("createWinHookWatchdog", () => {
+  function setup() {
+    const clock = { now: 0 };
+    const down = new Set<number>();
+    let deaths = 0;
+    const watchdog = createWinHookWatchdog(
+      [VK.CONTROL, VK.LCONTROL, VK.RCONTROL],
+      { isKeyDown: (vk) => down.has(vk), now: () => clock.now },
+      () => {
+        deaths += 1;
+      }
+    );
+    return { clock, down, watchdog, deaths: () => deaths };
+  }
+
+  it("does nothing while the key is up", () => {
+    const { clock, watchdog, deaths } = setup();
+    clock.now = 60_000;
+    expect(watchdog.check()).toBe(false);
+    expect(deaths()).toBe(0);
+  });
+
+  it("leaves a long hold alone when the hook saw the press", () => {
+    const { clock, down, watchdog, deaths } = setup();
+    watchdog.sawKey(true);
+    down.add(VK.LCONTROL);
+    clock.now = 30_000;
+    expect(watchdog.check()).toBe(false);
+    expect(deaths()).toBe(0);
+  });
+
+  it("restarts when the key is down and the hook has been silent too long", () => {
+    const { clock, down, watchdog, deaths } = setup();
+    watchdog.sawKey(true);
+    clock.now = 100;
+    watchdog.sawKey(false);
+    down.add(VK.RCONTROL);
+    // A press the hook hasn't delivered yet is not a dead hook.
+    clock.now = 100 + WIN_HOOK_SILENT_MS;
+    expect(watchdog.check()).toBe(false);
+    clock.now = 101 + WIN_HOOK_SILENT_MS;
+    expect(watchdog.check()).toBe(true);
+    expect(deaths()).toBe(1);
+  });
+
+  it("restarts at most once per hold, and again on the next hold", () => {
+    const { clock, down, watchdog, deaths } = setup();
+    down.add(VK.LCONTROL);
+    clock.now = 2000;
+    expect(watchdog.check()).toBe(true);
+    watchdog.reset();
+    // An elevated app in front: the new hook can't see the key either.
+    clock.now = 4000;
+    expect(watchdog.check()).toBe(false);
+    clock.now = 6000;
+    expect(watchdog.check()).toBe(false);
+    down.clear();
+    clock.now = 8000;
+    expect(watchdog.check()).toBe(false);
+    down.add(VK.LCONTROL);
+    clock.now = 10_000;
+    expect(watchdog.check()).toBe(true);
+    expect(deaths()).toBe(2);
+  });
+
+  it("catches a hook that died with the key down once the key is pressed again", () => {
+    const { clock, down, watchdog, deaths } = setup();
+    watchdog.sawKey(true);
+    // The hook is removed; the release never arrives.
+    clock.now = 2000;
+    expect(watchdog.check()).toBe(false);
+    down.add(VK.LCONTROL);
+    clock.now = 4000;
+    expect(watchdog.check()).toBe(true);
+    expect(deaths()).toBe(1);
+  });
+
+  it("treats a failing key-state probe as key up", () => {
+    let deaths = 0;
+    const watchdog = createWinHookWatchdog(
+      [VK.LCONTROL],
+      {
+        isKeyDown: () => {
+          throw new Error("GetAsyncKeyState failed");
+        },
+        now: () => 60_000,
+      },
+      () => {
+        deaths += 1;
+      }
+    );
+    expect(watchdog.check()).toBe(false);
+    expect(deaths).toBe(0);
+  });
+});
+
+describe("startWinKeyTap watchdog", () => {
+  async function waitUntil(done: () => boolean, ms = 5000): Promise<void> {
+    const deadline = Date.now() + ms;
+    while (!done() && Date.now() < deadline) await Bun.sleep(5);
+  }
+
+  it("restarts a silently removed hook, keeps the callbacks, and stops its timer", async () => {
+    const { koffiPath } = writeFakeKoffi({ events: realTap });
+    const events: Recorded[] = [];
+    const exits: number[] = [];
+    const clock = { now: 0 };
+    let keyDown = false;
+    let tick: (() => void) | null = null;
+    let intervalMs = 0;
+    const cleared: unknown[] = [];
+    const warn = console.warn;
+    const warnings: unknown[][] = [];
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+
+    try {
+      const stop = startWinKeyTap(
+        {
+          onReady: () => events.push("ready"),
+          onCommandFlag: (down) => events.push(`command:${down}`),
+          onOtherKeyDown: () => events.push("other"),
+          onFailed: (error) => events.push(`failed:${error.name}`),
+        },
+        "control",
+        {
+          koffiPath,
+          onExit: (code) => exits.push(code),
+          watchdog: {
+            isKeyDown: (vk) => keyDown && vk === VK.LCONTROL,
+            now: () => clock.now,
+            setInterval: (callback, ms) => {
+              tick = callback;
+              intervalMs = ms;
+              return "watchdog-timer";
+            },
+            clearInterval: (handle) => {
+              cleared.push(handle);
+            },
+          },
+        }
+      );
+      expect(intervalMs).toBe(WIN_HOOK_WATCHDOG_INTERVAL_MS);
+
+      await waitUntil(() => events.length >= 3);
+      expect(events).toEqual(["ready", "command:true", "command:false"]);
+
+      // The key is held, but the hook has said nothing about it for 2 s.
+      keyDown = true;
+      clock.now += WIN_HOOK_WATCHDOG_INTERVAL_MS;
+      tick!();
+      await waitUntil(() => events.length >= 5 && exits.length >= 1);
+      // The old worker is gone; the new hook reports to the same callbacks,
+      // and the caller doesn't hear "ready" twice.
+      expect(exits).toEqual([0]);
+      expect(events).toEqual([
+        "ready",
+        "command:true",
+        "command:false",
+        "command:true",
+        "command:false",
+      ]);
+      expect(
+        warnings.filter((args) => String(args[0]).includes("restarting"))
+      ).toHaveLength(1);
+
+      stop();
+      expect(cleared).toEqual(["watchdog-timer"]);
+      await waitUntil(() => exits.length >= 2);
+      expect(exits).toEqual([0, 0]);
+      expect(events.some((event) => event.startsWith("failed:"))).toBe(false);
+    } finally {
+      console.warn = warn;
+    }
   });
 });

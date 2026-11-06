@@ -14,6 +14,7 @@ import {
   WIN_MODIFIER_VKS,
   type WinKeyStateConfig,
 } from "./win-input";
+import { loadWinUser32 } from "./win-user32";
 
 /**
  * Test hooks for the Windows smoke test and unit tests. The app never passes
@@ -34,6 +35,86 @@ export interface WinKeyTapTesting {
    * Windows silently removes a low-level hook that is too slow to return.
    */
   onHookTimings?: (timings: WinHookTimings) => void;
+  /**
+   * Run the hook watchdog with these stand-ins (unit tests). Without it the
+   * watchdog runs only on Windows with the real tap, never with a fake Koffi.
+   */
+  watchdog?: WinHookWatchdogDeps;
+}
+
+/** How often the watchdog compares the physical key with what the hook saw. */
+export const WIN_HOOK_WATCHDOG_INTERVAL_MS = 2000;
+/** How long the hook may stay quiet about a key that is physically down. */
+export const WIN_HOOK_SILENT_MS = 1500;
+
+/** Everything the watchdog touches, so tests can drive it without Windows. */
+export interface WinHookWatchdogDeps {
+  /** GetAsyncKeyState: is this virtual key physically down right now? */
+  isKeyDown: (vk: number) => boolean;
+  now?: () => number;
+  setInterval?: (callback: () => void, ms: number) => unknown;
+  clearInterval?: (handle: unknown) => void;
+}
+
+export interface WinHookWatchdog {
+  /** The hook reported the dictation key going down or up. */
+  sawKey: (down: boolean) => void;
+  /** A fresh hook is in: forget what the old one saw. */
+  reset: () => void;
+  /** Compares once; true when it asked for a restart. */
+  check: () => boolean;
+}
+
+/**
+ * Windows silently removes a low-level hook whose callback takes too long.
+ * The worker keeps pumping, so nothing reports it and the shortcut is dead
+ * until the app restarts. The watchdog notices the dictation key held down
+ * while the hook has said nothing about it for WIN_HOOK_SILENT_MS, and asks
+ * for a restart. It asks at most once per hold, so a key the hook can't see
+ * (an elevated app in front) doesn't restart it over and over.
+ */
+export function createWinHookWatchdog(
+  targetVks: readonly number[],
+  deps: Pick<WinHookWatchdogDeps, "isKeyDown" | "now">,
+  onDead: () => void
+): WinHookWatchdog {
+  const now = deps.now ?? Date.now;
+  let lastSeenAt = now();
+  let hookHeld = false;
+  let restartedThisHold = false;
+
+  const physicallyDown = (): boolean => {
+    try {
+      return targetVks.some((vk) => deps.isKeyDown(vk));
+    } catch {
+      return false;
+    }
+  };
+
+  return {
+    sawKey(down) {
+      lastSeenAt = now();
+      hookHeld = down;
+    },
+    reset() {
+      lastSeenAt = now();
+      hookHeld = false;
+    },
+    check() {
+      const quiet = now() - lastSeenAt > WIN_HOOK_SILENT_MS;
+      if (!physicallyDown()) {
+        restartedThisHold = false;
+        // The hook missed a release (the secure desktop, or it died while
+        // the key was down); judge the next press afresh.
+        if (quiet) hookHeld = false;
+        return false;
+      }
+      if (hookHeld || !quiet || restartedThisHold) return false;
+      restartedThisHold = true;
+      onDead();
+      return true;
+    },
+  };
 }
 
 /** Per hook call, in call order. Only calls with nCode >= 0 are counted. */
@@ -90,6 +171,80 @@ export function startWinKeyTap(
     missedReleaseGapMs: WIN_MISSED_RELEASE_GAP_MS,
   };
 
+  const watchdogDeps =
+    testing?.watchdog ??
+    (testing?.koffiPath === undefined ? realWatchdogDeps() : null);
+
+  let stopped = false;
+  let restarts = 0;
+  let watchdog: WinHookWatchdog | null = null;
+  // The hook's own reports go through here, so the watchdog sees them too.
+  const tapHandlers: CommandTapHandlers = {
+    ...handlers,
+    onReady: () => {
+      // A restart is internal; the caller heard "ready" once already.
+      if (restarts === 0) handlers.onReady?.();
+    },
+    onCommandFlag: (down) => {
+      watchdog?.sawKey(down);
+      handlers.onCommandFlag(down);
+    },
+  };
+
+  let stopWorker = spawnTapWorker(koffiPath, stateConfig, tapHandlers, testing);
+  if (!watchdogDeps) {
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      stopWorker();
+    };
+  }
+
+  watchdog = createWinHookWatchdog(stateConfig.targetVks, watchdogDeps, () => {
+    if (stopped) return;
+    restarts += 1;
+    if (restarts === 1) {
+      console.warn(
+        "[Dictation] the shortcut key is down but the keyboard hook is silent; restarting it"
+      );
+    }
+    stopWorker();
+    watchdog?.reset();
+    stopWorker = spawnTapWorker(koffiPath, stateConfig, tapHandlers, testing);
+  });
+  const setTimer = watchdogDeps.setInterval ?? setInterval;
+  const clearTimer =
+    watchdogDeps.clearInterval ??
+    ((handle: unknown) =>
+      clearInterval(handle as ReturnType<typeof setInterval>));
+  const timer = setTimer(() => {
+    if (!stopped) watchdog?.check();
+  }, WIN_HOOK_WATCHDOG_INTERVAL_MS);
+  (timer as { unref?: () => void } | null)?.unref?.();
+
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimer(timer);
+    stopWorker();
+  };
+}
+
+/** GetAsyncKeyState through the shared user32 bindings; Windows only. */
+function realWatchdogDeps(): WinHookWatchdogDeps | null {
+  if (process.platform !== "win32") return null;
+  const user32 = loadWinUser32();
+  if (!user32) return null;
+  return { isKeyDown: (vk) => user32.isKeyDown(vk) };
+}
+
+/** Starts one hook worker; the returned function unhooks and ends it. */
+function spawnTapWorker(
+  koffiPath: string,
+  stateConfig: WinKeyStateConfig,
+  handlers: CommandTapHandlers,
+  testing: WinKeyTapTesting | undefined
+): () => void {
   const control = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(WIN_KEY_TAP_WORKER_SOURCE, {
     eval: true,
