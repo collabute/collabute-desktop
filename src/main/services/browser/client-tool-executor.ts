@@ -778,6 +778,9 @@ export class ClientToolExecutor {
     let outOfTime = false;
     for (let i = 0; i < toFill.length; i += 1) {
       throwIfAborted(signal);
+      // Past the press deadline every kind of field stops here, text included:
+      // what was written is reported, the rest is refused.
+      if (Date.now() >= limits.pressBy) outOfTime = true;
       if (outOfTime) {
         result.refused.push({ ref: toFill[i].field.ref, label: toFill[i].field.label, reason: "Out of time; not filled." });
         continue;
@@ -800,11 +803,16 @@ export class ClientToolExecutor {
         written.push(field.ref);
       } catch (error) {
         if (signal.aborted) throw signal.reason;
-        // Out of time before a click: nothing more is pressed in this call,
-        // but what was already written is still reported.
+        // Out of time before a click or typing: nothing more is pressed in
+        // this call, but what was already written is still reported.
         if (error instanceof ClientToolError && error.code === "TIMEOUT") {
           outOfTime = true;
-          result.refused.push({ ref: field.ref, label: field.label, reason: "Out of time before its click; not filled." });
+          // A check/radio retry refused after its first press: that press may
+          // have landed, so the agent has to look again.
+          const reason = error.afterPress
+            ? "Out of time after its click; it may not have been filled. Take a new snapshot."
+            : "Out of time before writing it; not filled.";
+          result.refused.push({ ref: field.ref, label: field.label, reason });
           continue;
         }
         const message = error instanceof Error ? error.message : String(error);
@@ -841,7 +849,7 @@ export class ClientToolExecutor {
         return page.check(element.ref, checked, limits);
       }
       default:
-        return page.fill(element.ref, value);
+        return page.fill(element.ref, value, limits);
     }
   }
 

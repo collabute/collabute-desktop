@@ -33,6 +33,10 @@ function fakePage(handlers: Record<string, Handler>, onMouse: (type: string) => 
         onMouse(type);
         return {};
       }
+      if (method === "Input.insertText" || method === "Input.dispatchKeyEvent") {
+        log.push(method === "Input.insertText" ? "insertText" : `key:${String(params?.type)}`);
+        return {};
+      }
       if (method === "Runtime.evaluate") {
         const match = /\)\("(\w+)", (.*)\)$/s.exec(String(params?.expression));
         if (!match) throw new Error("unexpected expression");
@@ -69,6 +73,18 @@ function limitsFor(signal: AbortSignal, expired: () => boolean = () => false): P
 }
 
 const pressed = (log: string[]) => log.filter((e) => e === "mousePressed" || e === "domClick");
+const typed = (log: string[]) => log.filter((e) => e === "insertText" || e.startsWith("key:"));
+
+const textField = (ref: string) => ({ ref, kind: "input", tag: "input", inputType: "text", labels: {}, visible: true, readOnly: false });
+
+async function errorOf(promise: Promise<unknown>): Promise<ClientToolError | null> {
+  try {
+    await promise;
+    return null;
+  } catch (error) {
+    return error instanceof ClientToolError ? error : null;
+  }
+}
 
 async function codeOf(promise: Promise<unknown>): Promise<string> {
   try {
@@ -127,8 +143,69 @@ describe("CdpAgentPage presses", () => {
       target: () => ({ found: true, x: 10, y: 20, obscured: true }),
       domClick: () => ({ ok: true }),
     });
-    await page.click("e1", undefined, { pressBy: Date.now() + 60_000 });
-    expect(ops.find((o) => o.op === "domClick")?.arg).toMatchObject({ ref: "e1", deadline: expect.any(Number) });
+    const pressBy = Date.now() + 60_000;
+    await page.click("e1", undefined, { pressBy });
+    expect(ops.find((o) => o.op === "domClick")?.arg).toEqual({ ref: "e1", deadline: pressBy });
+  });
+
+  it("answers TIMEOUT when the page refuses a DOM click past its deadline", async () => {
+    const { page, log } = fakePage({
+      target: () => ({ found: true, x: 10, y: 20, obscured: true }),
+      domClick: () => ({ ok: false, timedOut: true }),
+    });
+    expect(await codeOf(page.click("e1", undefined, { pressBy: Date.now() + 60_000 }))).toBe("TIMEOUT");
+    expect(log).not.toContain("mousePressed");
+  });
+
+  it("does not press at the old point when a covered element is gone", async () => {
+    const { page, log } = fakePage({
+      target: () => ({ found: true, x: 10, y: 20, obscured: true }),
+      domClick: () => ({ ok: false }),
+    });
+    expect(await codeOf(page.click("e1"))).toBe("REF_NOT_FOUND");
+    expect(log).not.toContain("mouseMoved");
+    expect(log).not.toContain("mousePressed");
+  });
+
+  it("types nothing into a text field once stopped while focusing", async () => {
+    for (const value of ["Acme", ""]) {
+      const controller = new AbortController();
+      const { page, log } = fakePage({
+        describe: () => [textField("e1")],
+        focus: () => {
+          controller.abort(new ClientToolError("STOPPED_BY_USER", "Stopped by the user."));
+          return { found: true, focused: true };
+        },
+      });
+      expect(await codeOf(page.fill("e1", value, limitsFor(controller.signal)))).toBe("STOPPED_BY_USER");
+      expect(typed(log)).toEqual([]);
+    }
+  });
+
+  it("does not click to focus a text field once the user took over", async () => {
+    const controller = new AbortController();
+    const { page, log } = fakePage({
+      describe: () => [textField("e1")],
+      focus: () => ({ found: true, focused: false }),
+      target: () => {
+        controller.abort(new ClientToolError("USER_TOOK_OVER", "The user took over the tab."));
+        return { found: true, x: 10, y: 20 };
+      },
+      clickSeen: () => ({ seen: true }),
+    });
+    expect(await codeOf(page.fill("e1", "Acme", limitsFor(controller.signal)))).toBe("USER_TOOK_OVER");
+    expect(pressed(log)).toEqual([]);
+    expect(typed(log)).toEqual([]);
+  });
+
+  it("types into a text field while presses are allowed", async () => {
+    const { page, log } = fakePage({
+      describe: () => [textField("e1")],
+      focus: () => ({ found: true, focused: true }),
+      readValue: () => ({ value: "Acme" }),
+    });
+    expect(await page.fill("e1", "Acme", limitsFor(new AbortController().signal))).toBe("Acme");
+    expect(typed(log)).toEqual(["insertText"]);
   });
 
   it("refuses the check retry's DOM click once stopped after the pointer click", async () => {
@@ -178,8 +255,22 @@ describe("CdpAgentPage presses", () => {
       }
     );
     const limits = limitsFor(new AbortController().signal, () => expired);
-    expect(await codeOf(page.chooseRadio("e1", "M", limits))).toBe("TIMEOUT");
+    const error = await errorOf(page.chooseRadio("e1", "M", limits));
+    expect(error?.code).toBe("TIMEOUT");
+    // The pointer press went out: the radio may have changed.
+    expect(error?.afterPress).toBe(true);
     expect(pressed(log)).toEqual(["mousePressed"]);
+  });
+
+  it("marks a check's TIMEOUT before any press as nothing pressed", async () => {
+    const { page, log } = fakePage({
+      target: () => ({ found: true, x: 10, y: 20, checked: false }),
+      clickSeen: () => ({ seen: true }),
+    });
+    const error = await errorOf(page.check("e1", true, limitsFor(new AbortController().signal, () => true)));
+    expect(error?.code).toBe("TIMEOUT");
+    expect(error?.afterPress).toBe(false);
+    expect(pressed(log)).toEqual([]);
   });
 
   it("refuses the radio retry's DOM click once the user took over", async () => {

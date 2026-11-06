@@ -28,6 +28,8 @@ function setup(
     beforeClick?: () => void;
     // Runs in page.check/chooseRadio before the write (may throw, as the page does).
     beforePress?: (ref: string, pressBy: number | undefined) => void | Promise<void>;
+    // Runs in page.fill before its limits are checked and the text is typed.
+    beforeType?: (ref: string) => void;
   } = {}
 ) {
   const writes: { ref: string; value: string }[] = [];
@@ -63,7 +65,10 @@ function setup(
       clicks.push(ref);
       pressBys.push([ref, limits?.pressBy]);
     },
-    fill: async (ref: string, value: string) => {
+    fill: async (ref: string, value: string, limits?: PressLimits) => {
+      options.beforeType?.(ref);
+      // As the page does: checked right before typing.
+      limits?.canPress?.();
       writes.push({ ref, value });
       return value;
     },
@@ -531,6 +536,70 @@ describe("ClientToolExecutor policy", () => {
     // Nothing more was pressed after the timeout.
     expect(env.writes).toEqual([{ ref: "e0", value: "Acme" }]);
     expect(env.pressBys.map(([ref]) => ref)).toEqual(["e1"]);
+  });
+
+  it("keeps a text-only fill's partial result once the deadline passes", async () => {
+    const realNow = Date.now;
+    const env = setup([field("e0"), field("e1"), field("e2")], {
+      beforeType: (ref) => {
+        // The deadline passes once the first field is typed.
+        if (ref === "e1") Date.now = () => realNow() + 3_600_000;
+      },
+    });
+    env.respondWith((r) =>
+      env.executor.respondFillReview({
+        reviewId: r.reviewId,
+        decision: "approve",
+        fields: r.fields.map((f) => ({ ref: f.ref, value: f.proposed, action: "fill" as const })),
+      })
+    );
+    let result;
+    try {
+      result = await env.executor.execute(
+        call("browserFill", { fields: [{ ref: "e0", value: "A" }, { ref: "e1", value: "B" }, { ref: "e2", value: "C" }] }, 600_000),
+        { conversationId: "c1" }
+      );
+    } finally {
+      Date.now = realNow;
+    }
+    expect(result.ok).toBe(true);
+    const fill = (result as { result: { filled: { ref: string }[]; refused: { ref: string; reason: string }[] } }).result;
+    expect(fill.filled.map((f) => f.ref)).toEqual(["e0"]);
+    expect(env.marked).toEqual([["e0"]]);
+    expect(fill.refused.map((r) => r.ref)).toEqual(["e1", "e2"]);
+    for (const r of fill.refused) expect(r.reason).toMatch(/out of time.*not filled/i);
+    expect(env.writes).toEqual([{ ref: "e0", value: "A" }]);
+  });
+
+  it("types nothing when Stop lands while a text field is being focused", async () => {
+    let stop: () => void = () => undefined;
+    const env = setup([field("e0")], { beforeType: () => stop() });
+    stop = () => env.executor.stopAgent();
+    env.respondWith((r) =>
+      env.executor.respondFillReview({ reviewId: r.reviewId, decision: "approve", fields: [{ ref: "e0", value: "A", action: "fill" }] })
+    );
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e0", value: "A" }] }, 600_000), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "STOPPED_BY_USER" } });
+    expect(env.writes).toEqual([]);
+  });
+
+  it("says a checkbox may have changed when its retry runs out of time after the click", async () => {
+    const box = field("e1", { kind: "checkbox", tag: "input", inputType: "checkbox", checked: false, labels: { labelWrap: "Box" } });
+    const env = setup([box], {
+      beforePress: () => {
+        throw new ClientToolError("TIMEOUT", "Out of time after its click; the field may have changed.", true);
+      },
+    });
+    env.respondWith((r) =>
+      env.executor.respondFillReview({ reviewId: r.reviewId, decision: "approve", fields: [{ ref: "e1", value: "true", action: "fill" }] })
+    );
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "true" }] }, 600_000), { conversationId: "c1" });
+    const fill = (result as { result: { filled: unknown[]; refused: { ref: string; reason: string }[] } }).result;
+    expect(fill.filled).toEqual([]);
+    expect(fill.refused).toHaveLength(1);
+    expect(fill.refused[0].reason).toMatch(/may not have been filled/);
+    expect(fill.refused[0].reason).toMatch(/new snapshot/);
+    expect(fill.refused[0].reason).not.toMatch(/; not filled/);
   });
 
   it("presses nothing when Stop lands while a checkbox click is under way", async () => {
