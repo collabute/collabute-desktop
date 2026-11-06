@@ -35,7 +35,7 @@ export type VoiceTurnEvent =
  * the action itself can have failed, or be unknown, which is different. After
  * "uncertain" the user must check rather than retry, or it could happen twice.
  */
-export type ConfirmOutcome = "done" | "failed" | "uncertain";
+export type ConfirmOutcome = "done" | "failed" | "uncertain" | "leftToUser";
 
 /**
  * Reads the body of POST /api/chat/confirm-action. After a yes, only a clear
@@ -65,6 +65,9 @@ export function confirmOutcome(
     continuation.state === "in_progress" ||
     result.type === "confirmation_in_progress";
   if (inProgress) return confirmed ? "uncertain" : "done";
+  // Flow won't press Gmail's Send for an email it couldn't show: the user
+  // presses it. Saying yes again won't change that.
+  if (confirmed && result.sendLeftToUser === true) return "leftToUser";
   if (continuation.state === "cancelled") return confirmed ? "failed" : "done";
   const failed =
     continuation.state === "failed" ||

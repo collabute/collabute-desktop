@@ -1817,7 +1817,12 @@ export class SystemDictationController {
                   result:
                     "Not confirmed. It may or may not have gone through. Don't try again; ask the user to check.",
                 }
-              : { error: line }
+              : outcome === "leftToUser"
+                ? {
+                    error:
+                      "Not sent. Flow couldn't show the user this email, so it won't press Send. Tell them to press Send in Gmail themselves; don't try again.",
+                  }
+                : { error: line }
           );
         }
         this.settleSurface(pending.pendingId, approve);
@@ -2001,7 +2006,9 @@ export class SystemDictationController {
     const line =
       outcome === "uncertain"
         ? tMain("I couldn't confirm that went through. Check before trying again.")
-        : tMain("That didn't go through. Try again.");
+        : outcome === "leftToUser"
+          ? tMain("I won't press Send on an email I couldn't show you. Press Send in Gmail yourself.")
+          : tMain("That didn't go through. Try again.");
     this.surfaces.failed(pendingId, line);
     return line;
   }

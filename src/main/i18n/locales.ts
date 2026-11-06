@@ -235,6 +235,10 @@ const main = defineTranslations({
     fa: "این همان پیش‌نویسی نیست که روی صفحه است. دوباره از Flow بخواهید.",
     ar: "هذه ليست المسودة المعروضة. اطلب من Flow مرة أخرى.",
   },
+  "I won't press Send on an email I couldn't show you. Press Send in Gmail yourself.": {
+    fa: "ایمیلی را که نتوانستم نشانتان بدهم نمی‌فرستم. خودتان در جیمیل روی ارسال بزنید.",
+    ar: "لن أضغط إرسال لبريد لم أتمكن من عرضه عليك. اضغط إرسال في Gmail بنفسك.",
+  },
   "That didn't go through. Try again.": {
     fa: "انجام نشد. دوباره امتحان کنید.",
     ar: "لم يتم ذلك. حاول مرة أخرى.",
