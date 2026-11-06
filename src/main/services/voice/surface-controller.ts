@@ -10,19 +10,27 @@ export const SURFACE_DONE_HOLD_MS = 5_000;
 /** How long an expired or failed draft stays to read. */
 export const SURFACE_EXPIRED_HOLD_MS = 60_000;
 /**
- * How long a surface's action stays valid when its own expiry can't be
- * trusted. Matches meeting-service's PENDING_ACTION_TTL_SECONDS (5 minutes);
- * a surface arrives right after the server creates its pending action.
+ * How long a surface's pending action stays valid. Matches meeting-service's
+ * PENDING_ACTION_TTL_SECONDS (5 minutes); a surface arrives right after the
+ * server creates its pending action.
  */
 export const SURFACE_PENDING_TTL_MS = 5 * 60_000;
-/** Longest wait an expiresAt may ask for before it counts as a clock skew. */
-export const SURFACE_MAX_EXPIRY_MS = 6 * 60_000;
+/**
+ * How much sooner than the server the surface gives up on its action, to
+ * cover the time it took to arrive. A Send in the last moments would be
+ * refused by the server anyway.
+ */
+export const SURFACE_EXPIRY_MARGIN_MS = 10_000;
 
 export interface SurfaceControllerDeps {
   /** Draws a surface, or clears the notch with null. */
   send: (surface: FlowSurface | null) => void;
   schedule: (run: () => void, ms: number) => () => void;
-  now: () => number;
+  /**
+   * The Mac's clock. Not used for expiry: expiresAt is the server's clock,
+   * and the two can differ by minutes.
+   */
+  now?: () => number;
   /** Translates a button's label. */
   translate: (label: string) => string;
   /** Read when it's needed, so a language change reaches it. */
@@ -41,6 +49,25 @@ function pendingIdsOf(surface: FlowSurface): string[] {
       : []
   );
   return [...new Set(ids)];
+}
+
+/**
+ * How long a surface that arrives already finished stays, or null while it
+ * still waits on something. It has no action left to time out, but must
+ * still clear, or it stays up taking clicks and keeping the job tray shut.
+ * A bare outcome goes as fast as finished() makes it go; a report that
+ * still offers a button (a ledger and its link) stays to read and use.
+ */
+function finishedHold(surface: FlowSurface): number | null {
+  switch (surface.state) {
+    case "done":
+      return surface.actions.length > 0 ? SURFACE_EXPIRED_HOLD_MS : SURFACE_DONE_HOLD_MS;
+    case "failed":
+    case "expired":
+      return SURFACE_EXPIRED_HOLD_MS;
+    default:
+      return null;
+  }
 }
 
 /**
@@ -92,7 +119,9 @@ export class SurfaceController {
       })),
     };
     this.replace(localized);
-    this.scheduleExpiry(localized);
+    const hold = finishedHold(localized);
+    if (hold === null) this.scheduleExpiry(localized);
+    else this.clearAfter(hold);
     return true;
   }
 
@@ -169,7 +198,9 @@ export class SurfaceController {
   /**
    * The action failed, or its outcome is unknown: the draft stays to read,
    * so nothing is lost, without Send, then clears by itself. Until then it
-   * still stands for the action, so closing it cancels it.
+   * still stands for the action, so closing it cancels it. The clear itself
+   * cancels nothing, unlike closed(): the action was already answered, and
+   * the server's own TTL ends it.
    */
   failed(pendingId: string, title?: string): void {
     const surface = this.surface;
@@ -225,20 +256,20 @@ export class SurfaceController {
   }
 
   /**
-   * expiresAt is the server's clock and now() is the Mac's. A Mac running
-   * ahead would expire the surface at once (and drop its confirmation); one
-   * running behind would keep it past the server's own expiry. Anything
-   * outside (0, SURFACE_MAX_EXPIRY_MS] counts as skew, and the surface gets
-   * the pending action's usual life from when it arrived.
+   * expiresAt is the server's clock, and comparing it with the Mac's would
+   * shorten or stretch the window by however far apart the two are: a Mac
+   * a few minutes ahead would drop the confirmation within seconds. So
+   * expiresAt only says the surface expires; the window is the pending
+   * action's life, counted from when the surface arrived, which is right
+   * after the server created the action. The server still enforces its own
+   * expiry, so a late Send is refused safely.
    */
   private scheduleExpiry(surface: FlowSurface): void {
     if (!surface.expiresAt) return;
-    const left = Date.parse(surface.expiresAt) - this.deps.now();
-    const ms =
-      Number.isFinite(left) && left > 0 && left <= SURFACE_MAX_EXPIRY_MS
-        ? left
-        : SURFACE_PENDING_TTL_MS;
-    this.cancelTimer = this.deps.schedule(() => this.expire(), ms);
+    this.cancelTimer = this.deps.schedule(
+      () => this.expire(),
+      SURFACE_PENDING_TTL_MS - SURFACE_EXPIRY_MARGIN_MS
+    );
   }
 
   /**

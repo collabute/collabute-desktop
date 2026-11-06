@@ -180,7 +180,10 @@ export function helperSurface(surface: FlowSurface): HelperSurface {
     ...withoutLocalImage(surface),
     actions: surface.actions.map((action) => ({
       id: action.id,
-      label: action.kind === "openUrl" ? labelWithHost(action.label, action.url) : action.label,
+      label:
+        action.kind === "openUrl"
+          ? labelWithHost(action.label, action.url)
+          : withoutBidiControls(action.label),
       kind: action.kind,
       ...(action.style ? { style: action.style } : {}),
     })),
@@ -202,22 +205,113 @@ function withoutLocalImage(surface: FlowSurface): FlowSurface {
 }
 
 /**
- * The longest link label the helper gets, in characters. A notch card is
- * 420pt wide with 20pt insets and draws buttons in 12pt semibold with 14pt
- * padding each side, so 36 characters (about 250pt) still leaves room for a
- * second button beside it. Past that the notch cuts the end of the label,
- * which is where the host is, so the label is shortened here instead.
+ * The longest link label the helper gets, in columns: a wide character (CJK,
+ * emoji) counts two. A notch card is 420pt wide with 20pt insets and draws
+ * buttons in 12pt semibold with 14pt padding each side, so 36 columns (about
+ * 250pt) still leaves room for a second button beside it. Past that the
+ * notch cuts the end of the label, which is where the host is, so the label
+ * is shortened here instead.
  */
 export const LINK_LABEL_MAX = 36;
 
 const HOST_SEPARATOR = " · ";
+const ELLIPSIS = "…";
+/** Left-to-right isolate and its end: nothing outside can reorder the host. */
+const LRI = "\u2066";
+const PDI = "\u2069";
+
+/**
+ * Embeddings, overrides, isolates and direction marks. Any of them can make
+ * text draw in another order than it reads, e.g. a reversed "moc.lapyap".
+ */
+const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+/** A button label with every bidi control taken out. */
+export function withoutBidiControls(label: string): string {
+  return label.replace(BIDI_CONTROLS, "");
+}
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The label's user-perceived characters, so an emoji or flag is never split. */
+function splitGraphemes(text: string): string[] {
+  return Array.from(graphemes.segment(text), (part) => part.segment);
+}
+
+/** Emoji drawn as emoji: presentation emoji, flags, and VS16 or ZWJ sequences. */
+const WIDE_EMOJI = /\p{Emoji_Presentation}|\p{Regional_Indicator}|\uFE0F|\p{Extended_Pictographic}\u200D/u;
+
+/** East Asian Wide and Fullwidth blocks. */
+const WIDE_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x1100, 0x115f], // Hangul Jamo initials
+  [0x2e80, 0x303e], // CJK radicals, symbols and punctuation
+  [0x3041, 0x33ff], // Kana, Bopomofo, CJK compatibility
+  [0x3400, 0x4dbf], // CJK extension A
+  [0x4e00, 0x9fff], // CJK unified ideographs
+  [0xa000, 0xa4cf], // Yi
+  [0xa960, 0xa97f], // Hangul Jamo extended A
+  [0xac00, 0xd7a3], // Hangul syllables
+  [0xf900, 0xfaff], // CJK compatibility ideographs
+  [0xfe10, 0xfe19], // Vertical forms
+  [0xfe30, 0xfe6f], // CJK compatibility and small forms
+  [0xff00, 0xff60], // Fullwidth forms
+  [0xffe0, 0xffe6], // Fullwidth signs
+  [0x20000, 0x3fffd], // CJK extensions B and up
+];
+
+/** Invisible format characters, such as the isolate around the host. */
+const INVISIBLE = /^\p{Cf}+$/u;
+
+/** How many columns a grapheme takes: two for wide characters and emoji. */
+function graphemeWidth(grapheme: string): number {
+  if (INVISIBLE.test(grapheme)) return 0;
+  if (WIDE_EMOJI.test(grapheme)) return 2;
+  const code = grapheme.codePointAt(0) ?? 0;
+  return WIDE_RANGES.some(([from, to]) => code >= from && code <= to) ? 2 : 1;
+}
+
+/** The text's width in columns, as LINK_LABEL_MAX counts it. */
+export function labelWidth(text: string): number {
+  return splitGraphemes(text).reduce((sum, part) => sum + graphemeWidth(part), 0);
+}
+
+/** The longest start of the text that fits in this many columns. */
+function cutToWidth(text: string, columns: number): string {
+  let used = 0;
+  let kept = "";
+  for (const part of splitGraphemes(text)) {
+    used += graphemeWidth(part);
+    if (used > columns) break;
+    kept += part;
+  }
+  return kept;
+}
+
+/**
+ * The end of a host too long for the button, cut at a dot: the end is the
+ * part that says whose it is. Always the last two labels (the registrable
+ * domain, near enough), even past the budget; more while they fit.
+ */
+function hostTail(host: string, columns: number): string {
+  const labels = host.split(".");
+  let tail = labels.slice(-2).join(".");
+  for (let start = labels.length - 3; start >= 0; start -= 1) {
+    const longer = labels.slice(start).join(".");
+    if (labelWidth(longer) > columns) break;
+    tail = longer;
+  }
+  return tail;
+}
 
 /**
  * A link button always shows where it goes: the helper never sees the URL,
- * so the host goes in the label unless it's already there. The host is never
- * cut: a label too long for the button loses its own end instead.
+ * so the host goes in the label unless it's already there. A label too long
+ * for the button loses its own end; a host too long for it loses its start,
+ * never its end. The host is isolated left-to-right, so nothing in the label
+ * can reorder it.
  */
-export function labelWithHost(label: string, url: string): string {
+export function labelWithHost(rawLabel: string, url: string): string {
+  const label = withoutBidiControls(rawLabel);
   let host = "";
   try {
     host = new URL(url).hostname.replace(/^www\./, "");
@@ -232,14 +326,20 @@ export function labelWithHost(label: string, url: string): string {
   );
   // A long label naming the host could still lose it to the notch's cut,
   // so only a label that fits stands alone.
-  if (named && [...label].length <= LINK_LABEL_MAX) return label;
-  const full = `${label}${HOST_SEPARATOR}${host}`;
-  if ([...full].length <= LINK_LABEL_MAX) return full;
-  // Room left for the label, less one for the ellipsis. Counted in code
-  // points so an emoji is never split.
-  const room = LINK_LABEL_MAX - [...host].length - HOST_SEPARATOR.length - 1;
-  const short = room > 0 ? [...label].slice(0, room).join("").trimEnd() : "";
-  return `${short}…${HOST_SEPARATOR}${host}`;
+  if (named && labelWidth(label) <= LINK_LABEL_MAX) return label;
+  const isolated = `${LRI}${host}${PDI}`;
+  const hostWidth = labelWidth(host);
+  if (labelWidth(label) + HOST_SEPARATOR.length + hostWidth <= LINK_LABEL_MAX) {
+    return `${label}${HOST_SEPARATOR}${isolated}`;
+  }
+  const room = LINK_LABEL_MAX - hostWidth - HOST_SEPARATOR.length - ELLIPSIS.length;
+  if (room >= 0) {
+    const short = cutToWidth(label, room).trimEnd();
+    return `${short}${ELLIPSIS}${HOST_SEPARATOR}${isolated}`;
+  }
+  // Not even the host fits: the label goes, and so does the host's start.
+  const tail = hostTail(host, LINK_LABEL_MAX - ELLIPSIS.length);
+  return `${ELLIPSIS}${LRI}${tail}${PDI}`;
 }
 
 const CLICK_PREFIX = "surface:";
