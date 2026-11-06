@@ -411,6 +411,7 @@ const main = defineTranslations({
     fa: "تشخیص گفتار شروع نشد. دوباره امتحان کنید.",
     ar: "تعذّر بدء التعرّف على الكلام. يُرجى المحاولة مرة أخرى.",
   },
+  "Couldn't paste": { fa: "چسباندن انجام نشد", ar: "تعذّر اللصق" },
   "Couldn't start dictation.": { fa: "دیکته شروع نشد.", ar: "تعذّر بدء الإملاء." },
   "Current version: {version}": {
     fa: "نسخه فعلی: {version}",
@@ -462,6 +463,10 @@ const main = defineTranslations({
     fa: "برای چسباندن ⌘V را بزنید. با دسترسی Accessibility، Collabute خودش می‌چسباند.",
     ar: "اضغط ⌘V للصقه. يتيح إذن Accessibility لـ Collabute اللصق نيابة عنك.",
   },
+  "Press Ctrl+V to paste it.": {
+    fa: "برای چسباندن Ctrl+V را بزنید.",
+    ar: "اضغط Ctrl+V للصقه.",
+  },
   "Restart Now": { fa: "راه‌اندازی دوباره", ar: "إعادة التشغيل الآن" },
   "Save document": { fa: "ذخیره سند", ar: "حفظ المستند" },
   "Save file": { fa: "ذخیره فایل", ar: "حفظ الملف" },
@@ -506,6 +511,10 @@ const main = defineTranslations({
   "You'll get a heads-up before meetings start.": {
     fa: "پیش از شروع جلسه‌ها یادآوری دریافت می‌کنید.",
     ar: "ستتلقى تنبيهًا قبل بدء الاجتماعات.",
+  },
+  "Your dictation is in history.": {
+    fa: "دیکته شما در تاریخچه هست.",
+    ar: "الإملاء محفوظ في السجل.",
   },
   "You're running the latest version.": {
     fa: "آخرین نسخه را دارید.",
