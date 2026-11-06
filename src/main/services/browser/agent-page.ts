@@ -13,6 +13,18 @@ export interface DescribedElement extends RawElement {
   readOnly: boolean;
 }
 
+/**
+ * When a press may start. Checked main-side right before every press (between
+ * the pointer move and the button press, and before every DOM click), so a
+ * Stop, a takeover or a timeout reaches a click already under way.
+ */
+export interface PressLimits {
+  /** Epoch ms: no press starts after it; the page checks it again right before a DOM click (TIMEOUT). */
+  pressBy?: number;
+  /** Throws (STOPPED_BY_USER / USER_TOOK_OVER / TIMEOUT) when no press may start now. */
+  canPress?: () => void;
+}
+
 export interface ScrollOutcome {
   atTop: boolean;
   atBottom: boolean;
@@ -32,12 +44,15 @@ export interface AgentPage {
   /**
    * Clicks a ref. `guard` sees the element as described in the same page
    * evaluation that produced the click point and may throw to refuse.
+   * `limits` are checked right before every press; when they say no, nothing
+   * is pressed and their error is thrown.
    */
-  click(ref: string, guard?: (element: DescribedElement) => void): Promise<void>;
-  fill(ref: string, value: string): Promise<string>;
+  click(ref: string, guard?: (element: DescribedElement) => void, limits?: PressLimits): Promise<void>;
+  /** `limits` are checked before the focus click and right before typing. */
+  fill(ref: string, value: string, limits?: PressLimits): Promise<string>;
   select(ref: string, optionLabel: string): Promise<string>;
-  check(ref: string, checked: boolean): Promise<string>;
-  chooseRadio(ref: string, optionLabel: string): Promise<string>;
+  check(ref: string, checked: boolean, limits?: PressLimits): Promise<string>;
+  chooseRadio(ref: string, optionLabel: string, limits?: PressLimits): Promise<string>;
   scroll(direction: "up" | "down", pages: number): Promise<ScrollOutcome>;
   waitForText(text: string, timeoutMs: number, signal?: AbortSignal): Promise<boolean>;
   navigate(url: string, timeoutMs: number): Promise<void>;
@@ -61,6 +76,14 @@ const isContextError = (error: unknown): boolean =>
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const outOfTime = () => new ClientToolError("TIMEOUT", "Out of time before the click; nothing was pressed.");
+
+/** Throws instead of pressing when `limits` say no press may start now. */
+function beforePress(limits: PressLimits | undefined): void {
+  limits?.canPress?.();
+  if (limits?.pressBy !== undefined && Date.now() >= limits.pressBy) throw outOfTime();
+}
+
 interface TargetResult {
   found: boolean;
   optionFound?: boolean;
@@ -82,6 +105,8 @@ export class CdpAgentPage implements AgentPage {
   private contextId: number | null = null;
   private cssKey: string | null = null;
   private listening = false;
+  /** Presses sent so far (pointer presses and DOM clicks that ran). */
+  private presses = 0;
 
   constructor(private readonly wc: WebContents) {}
 
@@ -208,28 +233,51 @@ export class CdpAgentPage implements AgentPage {
     return this.run("describe", { refs });
   }
 
-  private async mouseClick(x: number, y: number): Promise<void> {
+  private async mouseClick(x: number, y: number, limits: PressLimits | undefined): Promise<void> {
     const base = { x, y, button: "left" as const, pointerType: "mouse" as const };
+    beforePress(limits);
     await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    // The move can take a while on a busy page: check right before the press.
+    beforePress(limits);
+    this.presses += 1;
     await this.send("Input.dispatchMouseEvent", { ...base, type: "mousePressed", buttons: 1, clickCount: 1 });
     await this.send("Input.dispatchMouseEvent", { ...base, type: "mouseReleased", buttons: 0, clickCount: 1 });
     await sleep(60);
   }
 
-  private async clickTarget(ref: string, target: TargetResult, option?: string): Promise<void> {
+  /**
+   * A click through the DOM, only if `limits` allow a press now. With
+   * `pressBy`, the page also refuses it once that time has passed (a busy
+   * page may run it after the call answered TIMEOUT).
+   */
+  private async domClick(ref: string, option: string | undefined, limits: PressLimits | undefined): Promise<boolean> {
+    beforePress(limits);
+    const pressBy = limits?.pressBy;
+    const done = await this.run<{ ok: boolean; timedOut?: boolean } | null>("domClick", {
+      ref,
+      ...(option === undefined ? {} : { option }),
+      ...(pressBy === undefined ? {} : { deadline: pressBy }),
+    });
+    if (done?.timedOut) throw outOfTime();
+    if (done?.ok) this.presses += 1;
+    return Boolean(done?.ok);
+  }
+
+  private async clickTarget(ref: string, target: TargetResult, option?: string, limits?: PressLimits): Promise<void> {
     if (target.obscured || target.x === undefined || target.y === undefined) {
       // Something covers the element (sticky header, cookie banner): a real
-      // click would hit the cover, so click through the DOM instead.
-      const done = await this.run<{ ok: boolean }>("domClick", { ref, option });
-      if (done?.ok) return;
+      // click would hit the cover, so click through the DOM instead. If the
+      // element is gone, don't press at the old point: something else is there.
+      if (await this.domClick(ref, option, limits)) return;
+      throw new ClientToolError("REF_NOT_FOUND", `Element ${ref} is no longer on the page.`);
     }
     // Chromium drops pointer input to a document that hasn't painted yet (e.g.
     // a view that was never visible), so confirm the click arrived and fall
     // back to a DOM click if it didn't.
     await this.run("armClick");
-    await this.mouseClick(target.x ?? 0, target.y ?? 0);
+    await this.mouseClick(target.x ?? 0, target.y ?? 0, limits);
     const seen = await this.run<{ seen: boolean }>("clickSeen").catch(() => ({ seen: true }));
-    if (seen && !seen.seen) await this.run("domClick", { ref, option });
+    if (seen && !seen.seen) await this.domClick(ref, option, limits);
   }
 
   private async target(ref: string, option?: string): Promise<TargetResult> {
@@ -240,7 +288,7 @@ export class CdpAgentPage implements AgentPage {
     return target;
   }
 
-  async click(ref: string, guard?: (element: DescribedElement) => void): Promise<void> {
+  async click(ref: string, guard?: (element: DescribedElement) => void, limits?: PressLimits): Promise<void> {
     const target = await this.run<TargetResult>("target", { ref, describe: Boolean(guard) });
     if (!target?.found) {
       throw new ClientToolError("REF_NOT_FOUND", `Element ${ref} is no longer on the page.`);
@@ -251,7 +299,7 @@ export class CdpAgentPage implements AgentPage {
       }
       guard(target.element);
     }
-    await this.clickTarget(ref, target);
+    await this.clickTarget(ref, target, undefined, limits);
   }
 
   private async key(
@@ -278,12 +326,13 @@ export class CdpAgentPage implements AgentPage {
     });
   }
 
-  async fill(ref: string, value: string): Promise<string> {
+  async fill(ref: string, value: string, limits?: PressLimits): Promise<string> {
     const [element] = await this.describe([ref]);
     if (!element) {
       throw new ClientToolError("REF_NOT_FOUND", `Element ${ref} is no longer on the page.`);
     }
     if (element.inputType && DATE_LIKE.has(element.inputType)) {
+      beforePress(limits);
       const set = await this.run<{ found: boolean; value?: string }>("setValue", { ref, value });
       return set.value ?? value;
     }
@@ -295,10 +344,12 @@ export class CdpAgentPage implements AgentPage {
       throw new ClientToolError("REF_NOT_FOUND", `Element ${ref} is no longer on the page.`);
     }
     if (!focus.focused) {
-      await this.click(ref);
+      await this.click(ref, undefined, limits);
       focus = await this.run("focus", { ref, selectAll: true });
       if (!focus.focused) throw new Error("Could not focus the field.");
     }
+    // Stop, a takeover or the deadline may have come while focusing.
+    beforePress(limits);
     if (value === "") {
       await this.key("Backspace", "Backspace", 8, { commands: ["deleteBackward"] });
     } else {
@@ -325,13 +376,18 @@ export class CdpAgentPage implements AgentPage {
     return result.value ?? optionLabel;
   }
 
-  async check(ref: string, checked: boolean): Promise<string> {
+  async check(ref: string, checked: boolean, limits?: PressLimits): Promise<string> {
     const target = await this.target(ref);
     if (target.checked !== checked) {
-      await this.clickTarget(ref, target);
-      // Custom widgets sometimes swallow the pointer click; try a DOM click once.
-      if ((await this.target(ref)).checked !== checked) {
-        await this.run("domClick", { ref });
+      const pressesBefore = this.presses;
+      try {
+        await this.clickTarget(ref, target, undefined, limits);
+        // Custom widgets sometimes swallow the pointer click; try a DOM click once.
+        if ((await this.target(ref)).checked !== checked) {
+          await this.domClick(ref, undefined, limits);
+        }
+      } catch (error) {
+        throw this.timeoutAfterPress(error, pressesBefore);
       }
     }
     const read = await this.run<{ value?: string }>("readValue", { ref });
@@ -339,20 +395,36 @@ export class CdpAgentPage implements AgentPage {
     return read.value;
   }
 
-  async chooseRadio(ref: string, optionLabel: string): Promise<string> {
+  async chooseRadio(ref: string, optionLabel: string, limits?: PressLimits): Promise<string> {
     const target = await this.target(ref, optionLabel);
     if (!target.optionFound) {
       throw new Error(`No option matches "${optionLabel}".`);
     }
     if (!target.checked) {
-      await this.clickTarget(ref, target, optionLabel);
-      if (!(await this.target(ref, optionLabel)).checked) {
-        await this.run("domClick", { ref, option: optionLabel });
+      const pressesBefore = this.presses;
+      try {
+        await this.clickTarget(ref, target, optionLabel, limits);
+        if (!(await this.target(ref, optionLabel)).checked) {
+          await this.domClick(ref, optionLabel, limits);
+        }
+      } catch (error) {
+        throw this.timeoutAfterPress(error, pressesBefore);
       }
     }
     const after = await this.target(ref, optionLabel);
     if (!after.checked) throw new Error(`Could not select "${optionLabel}".`);
     return after.option ?? optionLabel;
+  }
+
+  /**
+   * A TIMEOUT that refused a retry after an earlier press of the same action
+   * was sent: that press may have changed the field, so say so.
+   */
+  private timeoutAfterPress(error: unknown, pressesBefore: number): unknown {
+    if (!(error instanceof ClientToolError) || error.code !== "TIMEOUT" || this.presses === pressesBefore) {
+      return error;
+    }
+    return new ClientToolError("TIMEOUT", "Out of time after its click; the field may have changed.", true);
   }
 
   async scroll(direction: "up" | "down", pages: number): Promise<ScrollOutcome> {

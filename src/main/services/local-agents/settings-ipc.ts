@@ -86,7 +86,11 @@ export function registerLocalAgentsIpc(deps: LocalAgentsIpcDeps): void {
       next.disabled = value.disabled.filter(isKind);
     if (value.preferred === "auto" || isKind(value.preferred))
       next.preferred = value.preferred;
-    if (value.autonomy === "edits" || value.autonomy === "commands")
+    if (
+      value.autonomy === "sends" ||
+      value.autonomy === "edits" ||
+      value.autonomy === "commands"
+    )
       next.autonomy = value.autonomy;
     await deps.settings.update(next);
     return after();

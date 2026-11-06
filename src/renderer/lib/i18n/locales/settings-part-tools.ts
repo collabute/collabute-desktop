@@ -308,7 +308,7 @@ export default defineTranslations({
   },
   "Open Chrome": { fa: "باز کردن Chrome", ar: "افتح Chrome" },
   "Connect Chrome": { fa: "اتصال Chrome", ar: "اربط Chrome" },
-  "Chrome": { fa: "Chrome", ar: "Chrome" },
+  Chrome: { fa: "Chrome", ar: "Chrome" },
   "Chrome closed": { fa: "Chrome بسته است", ar: "Chrome مغلق" },
   "Chrome extension": { fa: "افزونهٔ Chrome", ar: "إضافة Chrome" },
   "Bring Flow to Chrome.": {
@@ -670,6 +670,12 @@ export default defineTranslations({
     fa: "هر تغییر و فرمانی منتظر تأیید شما می‌ماند.",
     ar: "كل تغيير وأمر ينتظر موافقتك.",
   },
+  "Agents work without stopping to ask. Flow still checks with you before anything is sent, posted, paid, booked or deleted for you.":
+    {
+      fa: "عامل‌ها بدون توقف برای پرسیدن کار می‌کنند. Flow فقط پیش از ارسال، انتشار، پرداخت، رزرو یا حذف چیزی از طرف شما، با شما هماهنگ می‌کند.",
+      ar: "يعمل الوكلاء دون التوقف للسؤال. يتحقق Flow معك فقط قبل إرسال أو نشر أو دفع أو حجز أو حذف أي شيء نيابةً عنك.",
+    },
+  "Sending or paying": { fa: "ارسال یا پرداخت", ar: "الإرسال أو الدفع" },
   "Commands, pushes and PRs": {
     fa: "فرمان‌ها، push و PR",
     ar: "الأوامر والدفع وطلبات الدمج",

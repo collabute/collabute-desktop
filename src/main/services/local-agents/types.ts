@@ -186,6 +186,11 @@ export type RunOptions = {
   ): Promise<ApprovalDecision>;
   /** Stop the run if it goes longer than this. */
   timeoutMs?: number;
+  /**
+   * The user lets runs go ahead without asking: the CLI's own sandbox and
+   * prompts are off. Flow's tools still hold a send or payment for their OK.
+   */
+  unattended?: boolean;
 };
 
 export interface LocalRun {
