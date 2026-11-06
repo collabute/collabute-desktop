@@ -8,6 +8,7 @@ struct LetterSurface: View {
     /// The words this revision changed.
     let changes: [Range<String.Index>]
     let accent: Color
+    var strings: NotchStrings = .english
 
     var body: some View {
         if surface.phase == .done {
@@ -19,17 +20,25 @@ struct LetterSurface: View {
 
     private var open: some View {
         VStack(alignment: .leading, spacing: SurfaceSpace.section) {
-            RecipientRows(letter: letter)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(letter.subject)
-                    .font(SurfaceType.title)
-                    .foregroundStyle(SurfaceColor.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(bodyText)
-                    .font(SurfaceType.letter)
-                    .lineSpacing(5)
-                    .foregroundStyle(SurfaceColor.body)
-                    .fixedSize(horizontal: false, vertical: true)
+            RecipientRows(letter: letter, strings: strings)
+            // A draft may not have a subject or words yet: whatever's missing
+            // takes no room, so there's never an empty line under the chips.
+            if letter.shownSubject != nil || letter.hasBody {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let subject = letter.shownSubject {
+                        Text(subject)
+                            .font(SurfaceType.title)
+                            .foregroundStyle(SurfaceColor.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if letter.hasBody {
+                        Text(bodyText)
+                            .font(SurfaceType.letter)
+                            .lineSpacing(5)
+                            .foregroundStyle(SurfaceColor.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
         }
         .opacity(surface.phase == .expired ? 0.42 : 1)
@@ -51,14 +60,17 @@ struct LetterSurface: View {
 
 /// Everyone the email goes to. The real address is always on screen: a
 /// friendly name alone could hide where the email is actually going.
+/// A letter can go to Cc or Bcc only: then there are no unmarked chips, and
+/// every chip says which it is.
 struct RecipientRows: View {
     let letter: LetterData
+    var strings: NotchStrings = .english
 
     var body: some View {
         FlowRows(spacing: 6) {
             ForEach(letter.to, id: \.self) { RecipientChip(recipient: $0, mark: nil) }
-            ForEach(letter.cc ?? [], id: \.self) { RecipientChip(recipient: $0, mark: "Cc") }
-            ForEach(letter.bcc ?? [], id: \.self) { RecipientChip(recipient: $0, mark: "Bcc") }
+            ForEach(letter.cc ?? [], id: \.self) { RecipientChip(recipient: $0, mark: strings.cc) }
+            ForEach(letter.bcc ?? [], id: \.self) { RecipientChip(recipient: $0, mark: strings.bcc) }
         }
     }
 }

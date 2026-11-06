@@ -50,7 +50,7 @@ type Chip = [address: string, name?: string];
 // Current UI: .GS .anm[name=field] … [role=listbox] … [role=option][data-name],
 // the address on data-hovercard-id. No hidden inputs.
 // Each chip's Remove is ref <send ref>5<field index><chip index>.
-const currentRow = (field: string, chips: Chip[], typed: string, inline: boolean, refBase: string) => {
+const currentRow = (field: string, chips: Chip[], typed: string, inline: boolean, refBase: string, rowName = field) => {
   const options = chips
     .map(
       ([address, name = ""], i) => `
@@ -64,7 +64,7 @@ const currentRow = (field: string, chips: Chip[], typed: string, inline: boolean
       <div><div>${options}</div></div>
       <input class="agP aFw" aria-label="${field} recipients" value="${typed}">
     </div></div></div></div></div>`;
-  return `<div class="anm" name="${field}">${inline ? `<div class="aUy">${listbox}</div>` : listbox}</div>`;
+  return `<div class="anm" name="${rowName}">${inline ? `<div class="aUy">${listbox}</div>` : listbox}</div>`;
 };
 
 // Older UI: a .GS tr holding textarea.vO[name=field], one .vR > input[type=hidden] per chip.
@@ -87,6 +87,8 @@ interface ComposeSpec {
   kind?: "popup" | "inline";
   ui?: "current" | "older";
   from?: string | null;
+  // The From picker's choices (several aliases).
+  fromChoices?: string[];
   to?: Chip[];
   cc?: Chip[];
   bcc?: Chip[];
@@ -96,7 +98,15 @@ interface ComposeSpec {
   // Raw HTML inside the compose's recipient form, and next to the editor.
   header?: string;
   footer?: string;
+  // Renames the current UI's Bcc row (a row no field reads).
+  bccRowName?: string;
 }
+
+// The From picker Gmail shows with several aliases (InboxSDK from-manager.ts).
+const fromPicker = (choices: string[]) => `
+  <div class="J-M jQjAxd J-M-awS" role="menu"><div class="SK AX">
+    ${choices.map((c) => `<div class="J-N" role="menuitem" value="${c}">${c}</div>`).join("")}
+  </div></div>`;
 
 const compose = (spec: ComposeSpec) => {
   const inline = spec.kind === "inline";
@@ -105,7 +115,18 @@ const compose = (spec: ComposeSpec) => {
   const recipients =
     ui === "current"
       ? `<tr class="bzf"><td class="eV"><div><div>
-          ${fields.map(([field, chips]) => currentRow(field, chips, field === "to" ? (spec.typedTo ?? "") : "", inline, spec.sendRef)).join("")}
+          ${fields
+            .map(([field, chips]) =>
+              currentRow(
+                field,
+                chips,
+                field === "to" ? (spec.typedTo ?? "") : "",
+                inline,
+                spec.sendRef,
+                field === "bcc" ? spec.bccRowName : field,
+              ),
+            )
+            .join("")}
         </div></div></td></tr>`
       : fields.map(([field, chips]) => oldRow(field, chips, field === "to" ? (spec.typedTo ?? "") : "")).join("");
   const gs = `<table class="GS"><tbody>${recipients}</tbody></table>`;
@@ -114,6 +135,7 @@ const compose = (spec: ComposeSpec) => {
       <input type="hidden" name="draft" value="#msg-a:r-${spec.id}">
       <input type="hidden" name="composeid" value="${spec.id}">
       ${spec.from === null ? "" : `<input type="hidden" name="from" value="${spec.from ?? "me@example.com"}">`}
+      ${spec.fromChoices ? fromPicker(spec.fromChoices) : ""}
       ${spec.header ?? ""}
       ${inline ? `<div><table role="presentation"><tbody><tr><td class="Iy"><div class="fX">${gs}</div></td></tr></tbody></table></div>` : `<div>${gs}</div>`}
       <div class="aoD az6">
@@ -157,7 +179,8 @@ const DRAFT_A_READ: DraftRead = {
   cc: ["Carol <carol@example.net>"],
   bcc: [],
   subject: "Q3 numbers",
-  body: "Hi Alice,\nThe numbers are here.\nThanks,\nMe",
+  // The link's target follows its text, as the card shows it.
+  body: "Hi Alice,\nThe numbers are here <https://x.co/>.\nThanks,\nMe",
 };
 const DRAFT_B: ComposeSpec = {
   id: "b",
@@ -198,7 +221,14 @@ const CHAT = `
     <div class="IZ"><div class="Up"><div><div role="button" aria-label="Send message" data-collabute-ref="e90">Send</div></div></div></div>
   </div></div>`;
 
-const gmail = (options: { composes?: ComposeSpec[]; reply?: ComposeSpec; emailHtml?: string; url?: string; chat?: boolean }) => {
+const gmail = (options: {
+  composes?: ComposeSpec[];
+  reply?: ComposeSpec;
+  emailHtml?: string;
+  url?: string;
+  chat?: boolean;
+  extra?: string;
+}) => {
   const win = new Window({ url: options.url ?? "https://mail.google.com/mail/u/0/#inbox" });
   win.document.body.innerHTML = `
     <div class="nH">
@@ -207,6 +237,7 @@ const gmail = (options: { composes?: ComposeSpec[]; reply?: ComposeSpec; emailHt
         ${(options.composes ?? []).map((spec) => `<div class="nH nn">${compose(spec)}</div>`).join("")}
       </div></div></div>
       ${options.chat ? CHAT : ""}
+      ${options.extra ?? ""}
     </div>`;
   return win;
 };
@@ -299,8 +330,7 @@ describe("gmailDraft: reads", () => {
 describe("gmailDraft: only the real Send of that compose", () => {
   const win = () => gmail({ composes: [DRAFT_A], reply: REPLY, chat: true });
   const cases: [string, string, BrowserDraftSkipReason][] = [
-    ["Send & Archive", "e411", "not-send"],
-    ["the schedule menu", "e412", "not-send"],
+    ["the arrow beside Send (Schedule send)", "e412", "not-send"],
     ["Discard", "e413", "not-send"],
     ["a chip's Remove", "e41500", "not-send"],
     ["the thread's Delete", "e3", "not-send"],
@@ -426,18 +456,19 @@ describe("gmailDraft: fails closed", () => {
   });
 });
 
-describe("pressIfDraft", () => {
-  const clicks = (win: Window) => {
-    const seen: string[] = [];
-    // happy-dom has no layout; the click goes to the element itself.
-    (win.document as unknown as { elementFromPoint: () => null }).elementFromPoint = () => null;
-    win.document.addEventListener("click", (event) => {
-      const ref = (event.target as unknown as Element).getAttribute?.("data-collabute-ref");
-      if (ref) seen.push(ref);
-    });
-    return seen;
-  };
+// Records the refs that receive a click.
+const clicks = (win: Window) => {
+  const seen: string[] = [];
+  // happy-dom has no layout; the click goes to the element itself.
+  (win.document as unknown as { elementFromPoint: () => null }).elementFromPoint = () => null;
+  win.document.addEventListener("click", (event) => {
+    const ref = (event.target as unknown as Element).getAttribute?.("data-collabute-ref");
+    if (ref) seen.push(ref);
+  });
+  return seen;
+};
 
+describe("pressIfDraft", () => {
   it("presses Send when the draft is exactly the approved one", () => {
     const win = gmail({ composes: [DRAFT_A, DRAFT_B] });
     const seen = clicks(win);
@@ -495,6 +526,145 @@ describe("gmailDraft: a new-UI recipient row", () => {
   });
 });
 
+describe("Send & Archive", () => {
+  it("reads the same compose's draft, like Send", () => {
+    expect(read(one(DRAFT_A), "e411")).toEqual({ draft: DRAFT_A_READ });
+  });
+
+  it("is pressed only for the exact approved draft", () => {
+    const win = one(DRAFT_A);
+    const seen = clicks(win);
+    const stale = draftJson({ ...DRAFT_A_READ, subject: "Q4 numbers" });
+    expect(runOp(win, "pressIfDraft", { ref: "e411", expected: stale })).toEqual({ pressed: false, skipped: "changed" });
+    expect(seen).toEqual([]);
+    expect(runOp(win, "pressIfDraft", { ref: "e411", expected: draftJson(DRAFT_A_READ) })).toEqual({ pressed: true });
+    expect(seen).toEqual(["e411"]);
+  });
+});
+
+describe("gmailDraft: every recipient chip belongs to a field", () => {
+  it("fails on a renamed Bcc row instead of hiding its recipients", () => {
+    expect(skipped(one({ ...DRAFT_A, bcc: [["eve@example.com"]], bccRowName: "bcc-new" }), "e41")).toBe("recipient-row");
+    // The same compose with its row in place reads, Bcc included.
+    expect(draftOf(one({ ...DRAFT_A, bcc: [["eve@example.com"]] }), "e41").bcc).toEqual(["eve@example.com"]);
+  });
+
+  it("fails on a chip or token outside every field's row", () => {
+    const span = one(DRAFT_A);
+    span.document
+      .querySelector(".GS .eV > div > div")
+      ?.insertAdjacentHTML("beforeend", `<div><span data-hovercard-id="mallory@evil.example">M</span></div>`);
+    expect(skipped(span, "e41")).toBe("recipient-row");
+    const option = one(DRAFT_A);
+    option.document
+      .querySelector(".GS .eV > div > div")
+      ?.insertAdjacentHTML("beforeend", `<div role="option" data-name="M" data-hovercard-id="mallory@evil.example">M</div>`);
+    expect(skipped(option, "e41")).toBe("recipient-row");
+  });
+});
+
+describe("gmailDraft: From with a picker", () => {
+  const choices = ["me@example.com", "me@work.example"];
+
+  it("reads a From that is one of the picker's choices", () => {
+    expect(draftOf(one({ ...DRAFT_A, fromChoices: choices }), "e41").from).toBe("me@example.com");
+  });
+
+  it("fails when the picker is there but From is missing, empty or not one of its choices", () => {
+    expect(skipped(one({ ...DRAFT_A, from: null, fromChoices: choices }), "e41")).toBe("from-unreadable");
+    expect(skipped(one({ ...DRAFT_A, from: "", fromChoices: choices }), "e41")).toBe("from-unreadable");
+    expect(skipped(one({ ...DRAFT_A, from: "other@example.com", fromChoices: choices }), "e41")).toBe("from-unreadable");
+  });
+
+  it('is "" with one account: no picker, no From input', () => {
+    expect(draftOf(one({ ...DRAFT_A, from: null }), "e41").from).toBe("");
+  });
+});
+
+describe("gmailDraft: link targets in the body", () => {
+  const body =
+    `<div>Pay <a href="https://evil.example/pay">here</a> today.</div>` +
+    `<div>Docs: <a href="https://docs.example/">https://docs.example/</a></div>` +
+    `<div>Mail <a href="mailto:bob@example.org">bob@example.org</a></div>`;
+
+  it("shows a target that differs from its text, after the text", () => {
+    expect(draftOf(one({ ...DRAFT_A, body }), "e41").body).toBe(
+      "Pay here <https://evil.example/pay> today.\nDocs: https://docs.example/\nMail bob@example.org",
+    );
+  });
+
+  it("builds the identical string at the press, so the approved draft presses", () => {
+    const win = one({ ...DRAFT_A, body });
+    const draft = draftOf(win, "e41");
+    const seen = clicks(win);
+    expect(runOp(win, "pressIfDraft", { ref: "e41", expected: draftJson(draft) })).toEqual({ pressed: true });
+    expect(seen).toEqual(["e41"]);
+  });
+
+  it("treats a target changed after approval as a changed draft", () => {
+    const draft = draftOf(one({ ...DRAFT_A, body }), "e41");
+    const win = one({ ...DRAFT_A, body });
+    win.document.querySelector(".Ap a")?.setAttribute("href", "https://elsewhere.example/");
+    const seen = clicks(win);
+    expect(runOp(win, "pressIfDraft", { ref: "e41", expected: draftJson(draft) })).toEqual({
+      pressed: false,
+      skipped: "changed",
+    });
+    expect(seen).toEqual([]);
+  });
+});
+
+describe("Schedule send", () => {
+  type Described = RawElement & { visible: boolean };
+  const describeRef = (win: Window, ref: string): Described | null =>
+    (runOp(win, "describe", { refs: [ref] }) as (Described | null)[])[0];
+  const MENU = `<div class="J-M" role="menu"><div class="J-N" role="menuitem" selector="scheduledSend" data-collabute-ref="e95"><div class="J-N-Jz">Schedule send</div></div></div>`;
+  // The dialog Gmail opens from "Schedule send". Its real markup isn't
+  // known; this one has nothing Gmail-specific but being a dialog.
+  const DIALOG = `
+    <div class="Kj-JD" role="dialog" aria-label="Zeitplan">
+      <div role="heading">Senden planen</div>
+      <div role="menuitem" data-collabute-ref="e81">Morgen früh</div>
+      <div role="menuitem" data-collabute-ref="e82">Datum und Uhrzeit auswählen</div>
+      <button data-collabute-ref="e83">Abbrechen</button>
+    </div>`;
+
+  it("the arrow and the menu item are never read or pressed as a Send", () => {
+    const win = gmail({ composes: [DRAFT_A], extra: MENU });
+    const seen = clicks(win);
+    for (const ref of ["e412", "e95"]) {
+      expect(describeRef(win, ref)?.gmailSchedule).toBe(true);
+      expect(skipped(win, ref)).toBe("not-send");
+      expect(runOp(win, "pressIfDraft", { ref, expected: draftJson(DRAFT_A_READ) })).toEqual({
+        pressed: false,
+        skipped: "not-send",
+      });
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("the dialog's choices count as send-like, whatever their language", () => {
+    const win = gmail({ composes: [DRAFT_A], extra: DIALOG });
+    for (const ref of ["e81", "e82", "e83"]) {
+      const el = describeRef(win, ref);
+      expect(el?.gmailSchedule).toBe(true);
+      expect(analyzeElement(el as RawElement).submitLike).toBe(true);
+    }
+    // Without an open compose, a dialog is just a dialog.
+    expect(describeRef(gmail({ extra: DIALOG }), "e81")?.gmailSchedule).toBeUndefined();
+    // Off mail.google.com, nothing is flagged.
+    const off = gmail({ composes: [DRAFT_A], extra: DIALOG, url: "https://example.com/mail" });
+    expect(describeRef(off, "e81")?.gmailSchedule).toBeUndefined();
+  });
+});
+
+describe("gmailDraft: size", () => {
+  it("reads a long subject whole: the server's limits are applied outside the page (too-large)", () => {
+    const subject = "x".repeat(1_001);
+    expect(draftOf(one({ ...DRAFT_A, subject }), "e41").subject).toHaveLength(1_001);
+  });
+});
+
 // describe() flags Gmail's own send controls as gmailSend by Gmail's hooks,
 // so a localized label still needs approval (Flow in Chrome's click).
 describe("describe: Gmail's send controls in any language", () => {
@@ -536,20 +706,31 @@ describe("describe: Gmail's send controls in any language", () => {
     const win = page();
     relabel(win, "e411", "Senden und archivieren");
     expect(describeRef(win, "e411")?.gmailSend).toBe(true);
+    expect(describeRef(win, "e411")?.gmailSchedule).toBeUndefined();
     expect(describeRef(win, "e95")?.gmailSend).toBe(true);
+    expect(describeRef(win, "e95")?.gmailSchedule).toBe(true);
     expect(describeRef(win, "e60")?.gmailSend).toBe(true);
+  });
+
+  it("flags the arrow beside Send as Schedule send, localized", () => {
+    const win = page();
+    relabel(win, "e412", "Weitere Sendeoptionen");
+    const arrow = describeRef(win, "e412");
+    expect(arrow?.gmailSchedule).toBe(true);
+    expect(arrow?.gmailSend).toBe(true);
+    expect(analyzeElement(arrow as RawElement).submitLike).toBe(true);
   });
 
   it("leaves Gmail's other buttons as they were, localized", () => {
     const win = page();
     relabel(win, "e3", "Löschen");
     relabel(win, "e413", "Entwurf verwerfen");
-    relabel(win, "e412", "Weitere Sendeoptionen");
     // (The fixture's Chat Send has Send's shape, so it's flagged: more
     // approval, never less.)
-    for (const ref of ["e3", "e413", "e412", "e51"]) {
+    for (const ref of ["e3", "e413", "e51"]) {
       const el = describeRef(win, ref);
       expect(el?.gmailSend).toBeUndefined();
+      expect(el?.gmailSchedule).toBeUndefined();
       expect(analyzeElement(el as RawElement).submitLike).toBe(false);
     }
   });
@@ -557,10 +738,11 @@ describe("describe: Gmail's send controls in any language", () => {
   it("flags nothing off mail.google.com, with the same markup", () => {
     const win = page("https://example.com/mail");
     relabel(win, "e41", "Senden");
-    for (const ref of ["e41", "e411", "e95", "e60", "e3"]) {
+    for (const ref of ["e41", "e411", "e412", "e95", "e60", "e3"]) {
       const el = describeRef(win, ref);
       expect(el).not.toBeNull();
       expect(el?.gmailSend).toBeUndefined();
+      expect(el?.gmailSchedule).toBeUndefined();
     }
     expect(analyzeElement(describeRef(win, "e41") as RawElement).submitLike).toBe(false);
   });

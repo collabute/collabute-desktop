@@ -20,6 +20,7 @@ export function pasteDictationText(raw: string): Promise<DictationPasteResult> {
       systemPreferences.isTrustedAccessibilityClient(false),
     sendPasteKeystroke,
     notifyCopied,
+    notifyFailed,
   });
 }
 
@@ -30,13 +31,28 @@ async function sendPasteKeystroke(): Promise<boolean> {
 }
 
 function notifyCopied(): void {
+  // Windows has no Accessibility grant to ask for, and pastes with Ctrl+V.
+  showNotification(
+    tMain("Dictation copied"),
+    process.platform === "win32"
+      ? tMain("Press Ctrl+V to paste it.")
+      : tMain(
+          "Press ⌘V to paste it. Accessibility access lets Collabute paste for you."
+        )
+  );
+}
+
+/** The clipboard never took the text, so nothing was pasted or copied. */
+function notifyFailed(): void {
+  showNotification(
+    tMain("Couldn't paste"),
+    tMain("Your dictation is in history.")
+  );
+}
+
+function showNotification(title: string, body: string): void {
   try {
-    new Notification({
-      title: tMain("Dictation copied"),
-      body: tMain(
-        "Press ⌘V to paste it. Accessibility access lets Collabute paste for you."
-      ),
-    }).show();
+    new Notification({ title, body }).show();
   } catch (error) {
     console.warn("[Dictation] could not show paste notification", error);
   }

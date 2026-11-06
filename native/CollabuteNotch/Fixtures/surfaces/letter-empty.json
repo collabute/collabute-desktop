@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "id": "srf_letter_empty",
+  "revision": 1,
+  "template": "letter",
+  "size": "card",
+  "state": "draft",
+  "accent": "auto",
+  "data": {
+    "to": [],
+    "cc": [
+      {
+        "name": "Maya Chen",
+        "address": "maya@northwind.co"
+      }
+    ],
+    "subject": "",
+    "body": ""
+  },
+  "actions": [
+    {
+      "id": "cancel",
+      "label": "Cancel",
+      "style": "secondary",
+      "kind": "cancel",
+      "pendingId": "pa_demo"
+    }
+  ],
+  "source": {
+    "label": "Gmail · sam@collabute.ai"
+  },
+  "fallback": {
+    "title": "New email to Maya"
+  }
+}

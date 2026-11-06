@@ -59,13 +59,21 @@ const Recipient = z.strictObject({
   address: text(500),
 });
 
-const LetterData = z.strictObject({
-  to: z.array(Recipient).min(1).max(100),
-  cc: z.array(Recipient).max(100).optional(),
-  bcc: z.array(Recipient).max(100).optional(),
-  subject: text(1_000),
-  body: z.string().max(100_000),
-});
+// A draft may still be missing its subject or its words, and may go to Cc or
+// Bcc only; it still needs someone to go to.
+const LetterData = z
+  .strictObject({
+    to: z.array(Recipient).max(100).optional(),
+    cc: z.array(Recipient).max(100).optional(),
+    bcc: z.array(Recipient).max(100).optional(),
+    subject: z.string().trim().max(1_000),
+    body: z.string().max(100_000),
+  })
+  .refine(
+    (letter) =>
+      (letter.to?.length ?? 0) + (letter.cc?.length ?? 0) + (letter.bcc?.length ?? 0) > 0,
+    { message: "A letter needs at least one recipient", path: ["to"] }
+  );
 
 const Line = z.strictObject({ label: text(80), value: text(80) });
 

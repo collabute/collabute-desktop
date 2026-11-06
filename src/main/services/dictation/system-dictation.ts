@@ -45,6 +45,7 @@ import type {
   NotchHudState,
 } from "../../../shared/types/notch";
 import { notchService } from "../notch/notch-service";
+import { notchStrings } from "../notch/notch-strings";
 import {
   canConnectFromNotch,
   classifyConfirmation,
@@ -253,7 +254,10 @@ export class SystemDictationController {
   /** What's on the notch as a surface, with its real actions. */
   private readonly surfaces = new SurfaceController({
     send: (surface) =>
-      notchService.setSurface(surface ? helperSurface(surface, tMain("Open")) : null),
+      notchService.setSurface(
+        surface ? helperSurface(surface, tMain("Open")) : null,
+        notchStrings()
+      ),
     schedule: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref?.();
@@ -1259,13 +1263,17 @@ export class SystemDictationController {
       this.say(line, "idle");
       return;
     }
+    // Read before working() changes the surface's state.
+    const letterShown = yes && this.surfaces.showsLetterFor(pendingId);
     this.surfaces.working(pendingId);
     this.setAgentState({
       kind: "working",
       status: yes ? tMain("Doing it…") : tMain("Cancelling…"),
     });
     try {
-      const outcome = await confirmPendingAction(auth, pendingId, yes);
+      const outcome = await confirmPendingAction(auth, pendingId, yes, {
+        letterShown,
+      });
       if (yes && outcome !== "done") {
         const line = this.unfinishedLine(pendingId, outcome);
         this.showNotchNotice(line, "error");
@@ -1784,6 +1792,9 @@ export class SystemDictationController {
         });
       }
       this.liveWorking = true;
+      // Read before working() changes the surface's state.
+      const letterShown =
+        approve && this.surfaces.showsLetterFor(pending.pendingId);
       this.surfaces.working(pending.pendingId);
       this.setAgentState({
         kind: "working",
@@ -1793,7 +1804,8 @@ export class SystemDictationController {
         const outcome = await confirmPendingAction(
           auth,
           pending.pendingId,
-          approve
+          approve,
+          { letterShown }
         );
         if (approve && outcome !== "done") {
           const line = this.unfinishedLine(pending.pendingId, outcome);
@@ -1805,7 +1817,12 @@ export class SystemDictationController {
                   result:
                     "Not confirmed. It may or may not have gone through. Don't try again; ask the user to check.",
                 }
-              : { error: line }
+              : outcome === "leftToUser"
+                ? {
+                    error:
+                      "Not sent. Flow couldn't show the user this email, so it won't press Send. Tell them to press Send in Gmail themselves; don't try again.",
+                  }
+                : { error: line }
           );
         }
         this.settleSurface(pending.pendingId, approve);
@@ -1989,7 +2006,9 @@ export class SystemDictationController {
     const line =
       outcome === "uncertain"
         ? tMain("I couldn't confirm that went through. Check before trying again.")
-        : tMain("That didn't go through. Try again.");
+        : outcome === "leftToUser"
+          ? tMain("I won't press Send on an email I couldn't show you. Press Send in Gmail yourself.")
+          : tMain("That didn't go through. Try again.");
     this.surfaces.failed(pendingId, line);
     return line;
   }

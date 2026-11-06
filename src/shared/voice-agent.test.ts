@@ -65,6 +65,18 @@ describe("what the mic heard", () => {
 });
 
 describe("confirmOutcome", () => {
+  it("reads a Send left to the user as its own outcome, never a retry", () => {
+    const body = {
+      type: "chrome_click_executed",
+      success: false,
+      sendLeftToUser: true,
+      continuation: { state: "failed", retryable: false },
+    };
+    expect(confirmOutcome(body)).toBe("leftToUser");
+    // After a no, nothing happened either way.
+    expect(confirmOutcome(body, false)).toBe("failed");
+  });
+
   it("is done for a click that went through", () => {
     expect(
       confirmOutcome({

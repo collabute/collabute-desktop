@@ -32,6 +32,8 @@ const SETTLE_MIN_MS = 120;
 const SETTLE_QUIET_MS = 300;
 const SETTLE_MAX_MS = 2_000;
 const TIMEOUT_SAFETY_MS = 2_000;
+/** No press starts this close to the deadline: a press after a TIMEOUT reply would be one nobody saw. */
+const PRESS_MARGIN_MS = 500;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_READ_CHARS = 20_000;
 // After the page settles, wait this long before checking a sign-in is done.
@@ -339,7 +341,7 @@ export class ClientToolExecutor {
         return { tabId: id, url: page.url(), title: page.title(), markdown, truncated };
       }
       case "browserClick":
-        return this.click(args, conversationId, deadline);
+        return this.click(args, conversationId, signal, deadline);
       case "browserScroll": {
         const direction = args.direction === "up" ? "up" : "down";
         const { id, page } = this.resolveTab(args, direction === "up" ? "Scrolling up" : "Scrolling down");
@@ -538,7 +540,12 @@ export class ClientToolExecutor {
     return { tabId: tab?.id ?? requested ?? "", status, url, title };
   }
 
-  private async click(args: Record<string, unknown>, conversationId: string, deadline: number) {
+  private async click(
+    args: Record<string, unknown>,
+    conversationId: string,
+    signal: AbortSignal,
+    deadline: number
+  ) {
     const ref = stringArg(args, "ref");
     if (!ref) throw new ClientToolError("REF_NOT_FOUND", "browserClick needs a ref.");
     const { id, page } = this.resolveTab(args, "Clicking");
@@ -553,6 +560,17 @@ export class ClientToolExecutor {
       }
       const analyzed = analyzeElement(element);
       label = analyzed.label || ref;
+      // Gmail's Schedule send (the arrow beside Send, its menu item, the
+      // schedule dialog's choices), found by Gmail's hooks in any language.
+      // Same hand-off as Flow in Chrome, reason code in the message.
+      if (element.gmailSchedule === true) {
+        throw new ClientToolError(
+          "SUBMIT_REQUIRES_USER",
+          "Flow never presses Gmail's Schedule send (reason: schedule-send). Ask the user to press it themselves in Gmail; browserWaitForUser shows them the tab."
+        );
+      }
+      // Every other submit-like control, Gmail's Send and Send & Archive
+      // included, is the user's: the built-in browser has no confirmed press.
       if (analyzed.submitLike) {
         throw new ClientToolError(
           "SUBMIT_REQUIRES_USER",
@@ -567,6 +585,12 @@ export class ClientToolExecutor {
           "ORIGIN_NOT_ALLOWED",
           `The agent can only press buttons on sites the user opened or approved. Fill a field here first (the review approves the site) or ask the user to click "${label}".`
         );
+      }
+      // The guard runs right before the press: a call that already timed out
+      // or was stopped (its reply may be sent) presses nothing.
+      throwIfAborted(signal);
+      if (Date.now() >= deadline - PRESS_MARGIN_MS) {
+        throw new ClientToolError("TIMEOUT", "Out of time before the click; nothing was pressed.");
       }
       this.service.setAgentState({ active: true, tabId: id, action: `Clicking "${label.slice(0, 40)}"` });
     };
