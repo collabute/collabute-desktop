@@ -270,7 +270,11 @@ export class SurfaceController {
    * If that ever changes, the server's own expiry is still what counts.
    */
   private scheduleExpiry(surface: FlowSurface): void {
-    if (!surface.expiresAt) return;
+    // Flow is already carrying it out: expiring now would drop a running action.
+    if (surface.state === "working") return;
+    // One that waits on an action still runs out, expiresAt or not: held, it
+    // would keep refusing a spoken yes to anything else.
+    if (!surface.expiresAt && this.held.size === 0) return;
     this.cancelTimer = this.deps.schedule(
       () => this.expire(),
       SURFACE_PENDING_TTL_MS - SURFACE_EXPIRY_MARGIN_MS

@@ -292,6 +292,21 @@ export function labelWidth(text: string): number {
   return splitGraphemes(text).reduce((sum, part) => sum + graphemeWidth(part), 0);
 }
 
+/** Columns a link's host always keeps, however long the word before it. */
+export const LINK_HOST_MIN = 16;
+
+/** The longest start of the text that fits in this many columns. */
+function headToWidth(text: string, columns: number): string {
+  let used = 0;
+  let kept = "";
+  for (const part of splitGraphemes(text)) {
+    used += graphemeWidth(part);
+    if (used > columns) break;
+    kept += part;
+  }
+  return kept;
+}
+
 /** The longest end of the text that fits in this many columns. */
 function tailToWidth(text: string, columns: number): string {
   let used = 0;
@@ -311,14 +326,22 @@ function tailToWidth(text: string, columns: number): string {
  * isolated left-to-right, so nothing beside it can reorder it.
  */
 export function linkLabel(openWord: string, url: string): string {
-  const word = helperLabel(openWord) || "Open";
   let host: string;
   try {
-    host = new URL(url).hostname.replace(/^www\./, "");
+    // Exactly as parsed: dropping "www." can name another site (www.github.io
+    // belongs to whoever owns that site, not GitHub) or leave nothing.
+    host = new URL(url).hostname;
   } catch {
     // The schema only lets web addresses through.
-    return `${LRM}${word}`;
+    return `${LRM}${helperLabel(openWord) || "Open"}`;
   }
+  // The host always keeps room; a long translated word gives way first.
+  const wordRoom = LINK_LABEL_MAX - LINK_HOST_MIN - 1;
+  const fullWord = helperLabel(openWord) || "Open";
+  const word =
+    labelWidth(fullWord) > wordRoom
+      ? `${headToWidth(fullWord, wordRoom - labelWidth(ELLIPSIS))}${ELLIPSIS}`
+      : fullWord;
   const budget = LINK_LABEL_MAX - labelWidth(`${word} `) - labelWidth(ELLIPSIS);
   const shown =
     labelWidth(host) > budget ? `${ELLIPSIS}${tailToWidth(host, budget)}` : host;

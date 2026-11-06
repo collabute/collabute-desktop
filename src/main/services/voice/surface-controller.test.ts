@@ -380,6 +380,22 @@ describe("lifecycle", () => {
     }
   });
 
+  it("runs out a surface waiting on an action even without expiresAt", () => {
+    const { controller, timers, expired, fire } = harness();
+    const { expiresAt: _none, ...noExpiry } = expiring();
+    controller.show(noExpiry);
+    expect(timers.filter((timer) => !timer.cancelled).map((timer) => timer.ms)).toEqual([WINDOW]);
+    fire();
+    expect(expired).toEqual([["pa_demo"]]);
+  });
+
+  it("never expires a surface the server sends as working", () => {
+    const { controller, timers, expired } = harness();
+    controller.show({ ...expiring(), state: "working" });
+    expect(timers.filter((timer) => !timer.cancelled)).toEqual([]);
+    expect(expired).toEqual([]);
+  });
+
   it("works without the Mac's clock at all", () => {
     const timers: number[] = [];
     const controller = new SurfaceController({
@@ -601,7 +617,24 @@ describe("link buttons", () => {
     );
     expect(
       helperLink("Pay at fellowgoods.example", "https://www.fellowgoods.example/checkout")
-    ).toBe(open("fellowgoods.example"));
+    ).toBe(open("www.fellowgoods.example"));
+  });
+
+  it("shows the host exactly as parsed, www and all", () => {
+    // Dropping "www." could name another site, or nothing.
+    expect(helperLink("x", "https://www.com/")).toBe(open("www.com"));
+    expect(helperLink("x", "https://www.github.io/")).toBe(open("www.github.io"));
+    expect(helperLink("x", "https://www.vercel.app/")).toBe(open("www.vercel.app"));
+  });
+
+  it("keeps room for the host when the translated word is long", () => {
+    for (const word of ["W".repeat(34), "Ö".repeat(40), "开".repeat(20)]) {
+      const shown = helperLink("x", "https://accounts.example-bank.co.uk/", word) ?? "";
+      expect(labelWidth(shown)).toBeLessThanOrEqual(LINK_LABEL_MAX);
+      expect(shown).toContain(`.co.uk${PDI}`);
+      const host = shown.slice(shown.indexOf(LRI) + 1, shown.indexOf(PDI));
+      expect(labelWidth(host)).toBeGreaterThanOrEqual(15);
+    }
   });
 
   it("can't be made to read as another host", () => {
