@@ -119,6 +119,39 @@ describe("Flow browser tools", () => {
     });
   });
 
+  it("echoes the server's pauseId so the OK releases only that pause", async () => {
+    const paused: BrowserCallResponse = {
+      ok: true,
+      result: { ...(held.ok ? held.result : {}), pauseId: "pause_1-A" },
+    };
+    const { calls, run } = context((request) =>
+      request.confirm
+        ? { ok: true, result: { type: "browser_click", ok: true, tabId: "t1" } }
+        : paused
+    );
+    await run("browser_click", { ref: "e9" });
+    expect(calls[1]?.confirm).toEqual({
+      tabId: "t1",
+      ref: "e9",
+      label: "Send",
+      pauseId: "pause_1-A",
+    });
+  });
+
+  it("drops a pauseId that isn't a plain id", async () => {
+    const paused: BrowserCallResponse = {
+      ok: true,
+      result: { ...(held.ok ? held.result : {}), pauseId: "../x:y" },
+    };
+    const { calls, run } = context((request) =>
+      request.confirm
+        ? { ok: true, result: { type: "browser_click", ok: true, tabId: "t1" } }
+        : paused
+    );
+    await run("browser_click", { ref: "e9" });
+    expect(calls[1]?.confirm).toEqual({ tabId: "t1", ref: "e9", label: "Send" });
+  });
+
   it("doesn't press when the user says no", async () => {
     const { calls, run } = context(() => held, "deny");
     const out = await run("browser_click", { ref: "e9" });
