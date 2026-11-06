@@ -730,6 +730,11 @@ struct ActionRow: View {
                 NotchPill(id: action.id, primary: action.style == .primary) {
                     Text(action.label)
                         .font(.system(size: 12, weight: .semibold))
+                        // One line: a wrapped second line would be clipped.
+                        // A link's host is at the end, so a link label that
+                        // still doesn't fit loses its start, never its host.
+                        .lineLimit(1)
+                        .truncationMode(Self.isLink(action) ? .head : .tail)
                         .padding(.horizontal, 14)
                         .frame(height: 26)
                 }
@@ -739,6 +744,11 @@ struct ActionRow: View {
 
     private var ordered: [NotchAction] {
         actions.filter { $0.style != .primary } + actions.filter { $0.style == .primary }
+    }
+
+    /// Electron wraps a link button's host in a left-to-right isolate (U+2066).
+    static func isLink(_ action: NotchAction) -> Bool {
+        action.label.unicodeScalars.contains("\u{2066}")
     }
 }
 
