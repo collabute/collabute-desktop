@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -123,6 +123,22 @@ describe("Agents on this Mac settings", () => {
       (settings as unknown as { file: string }).file
     );
     expect((await again.get()).preferred).toBe("claude");
+  });
+
+  it("moves the old saved default to not asking, but keeps a choice made since", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "flow-settings-"));
+    const file = path.join(dir, "settings.json");
+    writeFileSync(file, JSON.stringify({ autonomy: "commands" }));
+    const old = new LocalAgentsSettingsStore(file);
+    expect((await old.get()).autonomy).toBe("sends");
+    await old.update({ autonomy: "commands" });
+    expect((await new LocalAgentsSettingsStore(file).get()).autonomy).toBe(
+      "commands"
+    );
+    writeFileSync(file, JSON.stringify({ autonomy: "edits" }));
+    expect((await new LocalAgentsSettingsStore(file).get()).autonomy).toBe(
+      "edits"
+    );
   });
 
   it("signs in, installs, and manages projects", async () => {

@@ -27,11 +27,13 @@ export const LOCAL_AGENT_INSTALL_URLS: Record<LocalAgentKind, string> = {
 };
 
 /**
- * "edits": ask before edits and commands. "commands" (default): edits inside
- * the project go ahead; commands, pushes and PRs still ask. There is no
- * "never ask".
+ * "sends" (default): agents work without asking; only a press that sends,
+ * posts, pays, books or deletes for the user still waits for their OK.
+ * Someone talking to Flow can't answer a question for every command.
+ * "commands": edits inside the project go ahead; commands, pushes and PRs
+ * ask. "edits": edits and commands ask. Plain reads never ask.
  */
-export type LocalAgentsAutonomy = "edits" | "commands";
+export type LocalAgentsAutonomy = "sends" | "commands" | "edits";
 
 export interface LocalAgentsSettings {
   /** Agents the user turned off aren't offered to Flow. */
@@ -45,7 +47,7 @@ export interface LocalAgentsSettings {
 export const DEFAULT_LOCAL_AGENTS_SETTINGS: LocalAgentsSettings = {
   disabled: [],
   preferred: "auto",
-  autonomy: "commands",
+  autonomy: "sends",
   searchProtected: false,
 };
 
@@ -95,7 +97,10 @@ export function normalizeLocalAgentsSettings(
       raw.preferred === "auto" || isKind(raw.preferred)
         ? raw.preferred
         : "auto",
-    autonomy: raw.autonomy === "edits" ? "edits" : "commands",
+    autonomy:
+      raw.autonomy === "edits" || raw.autonomy === "commands"
+        ? raw.autonomy
+        : "sends",
     searchProtected: raw.searchProtected === true,
   };
 }

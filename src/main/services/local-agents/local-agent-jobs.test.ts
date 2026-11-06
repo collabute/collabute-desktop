@@ -12,6 +12,7 @@ import { JobSessions } from "./job-sessions";
 import type { ManagedRun } from "./local-agents-service";
 import { LocalProjects, repoFromRemote } from "./projects";
 import { RunChannel } from "./run-channel";
+import type { Autonomy } from "./run-policy";
 import { parseLocalAgentCommand } from "./socket-protocol";
 import type { ApprovalDecision, RunOptions } from "./types";
 
@@ -50,7 +51,11 @@ function fakeRun(options: RunOptions) {
   };
 }
 
-function setup(projects = [{ name: "collabute-desktop", path: "/repo" }]) {
+function setup(
+  projects = [{ name: "collabute-desktop", path: "/repo" }],
+  // Most tests drive the approval queue, so commands ask unless a test says not.
+  autonomy: Autonomy | null = "commands"
+) {
   const reports: Array<{ jobId: string; events: MacAgentReport[] }> = [];
   let current: ReturnType<typeof fakeRun> | null = null;
   const jobs = new LocalAgentJobs({
@@ -81,6 +86,7 @@ function setup(projects = [{ name: "collabute-desktop", path: "/repo" }]) {
       reports.push({ jobId, events });
     },
     flushMs: 5,
+    ...(autonomy ? { autonomy: () => autonomy } : {}),
   });
   const all = () => reports.flatMap((r) => r.events);
   return { jobs, reports, all, run: () => current! };
@@ -182,6 +188,29 @@ describe("LocalAgentJobs", () => {
       { type: "resumed", approved: true },
       { type: "resumed", approved: false },
     ]);
+  });
+
+  it("by default runs everything without asking, except a send", async () => {
+    const { jobs, all, run } = setup(undefined, null);
+    await jobs.start(start);
+    expect(await run().approve("a1", "Run `git push`")).toBe("allow");
+    await tick(10);
+    expect(all().filter((e) => e.type === "needs_you")).toEqual([]);
+    const send = run().options.approve(
+      {
+        id: "s1",
+        kind: "send",
+        title: 'Press "Send" on mail.google.com',
+        canAllowForRun: false,
+      },
+      new AbortController().signal
+    );
+    await tick(10);
+    expect(all().filter((e) => e.type === "needs_you")).toMatchObject([
+      { approvalId: "s1", kind: "send" },
+    ]);
+    expect(jobs.decide("job-1", true, "s1")).toBe(true);
+    expect(await send).toBe("allow");
   });
 
   it("answers an agent's question with the user's next words", async () => {

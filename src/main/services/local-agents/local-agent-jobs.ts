@@ -85,7 +85,7 @@ export type LocalAgentJobsDeps = {
   isEnabled?(id: LocalAgentId): boolean;
   /** A job started or ended here: presence should be sent again. */
   onJobsChanged?(): void;
-  /** How much runs may do without asking; "commands" when unset. */
+  /** How much runs may do without asking; "sends" when unset. */
   autonomy?(): Autonomy;
   /** The user's Chrome, for runs in computer mode. */
   browser?: FlowBrowser;
@@ -357,6 +357,7 @@ export class LocalAgentJobs {
           ...(computer && this.deps.mac ? { mac: this.deps.mac } : {}),
         },
         approve: (request, signal) => this.approve(state, request, signal),
+        unattended: (this.deps.autonomy?.() ?? "sends") === "sends",
       });
     } catch (error) {
       if (resume && (await this.startFresh(state))) return;
@@ -439,11 +440,9 @@ export class LocalAgentJobs {
     signal: AbortSignal
   ): Promise<ApprovalDecision> {
     if (state.stopped) return Promise.resolve("deny");
-    // Plain reads, and edits inside the project unless the user wants to OK
-    // those too, don't need to interrupt them.
-    if (
-      autoDecision(request, state.cwd, this.deps.autonomy?.() ?? "commands")
-    ) {
+    // Only what the user's setting asks about interrupts them; by default
+    // that's just a press that sends or pays for them.
+    if (autoDecision(request, state.cwd, this.deps.autonomy?.() ?? "sends")) {
       return Promise.resolve("allow");
     }
     return new Promise((resolve) => {

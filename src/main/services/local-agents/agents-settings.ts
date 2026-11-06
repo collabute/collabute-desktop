@@ -8,6 +8,20 @@ import {
 import { resolveBinary } from "./binaries";
 import type { LocalAgentId } from "./types";
 
+/**
+ * Files written before "sends" became the default saved the old default,
+ * "commands", whether or not the user chose it. Those start on the new one.
+ */
+const SETTINGS_VERSION = 2;
+
+function migrate(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const { version, ...settings } = raw as Record<string, unknown>;
+  if (version !== SETTINGS_VERSION && settings.autonomy === "commands")
+    delete settings.autonomy;
+  return settings;
+}
+
 /** The user's choices for Flow's agents on this Mac, kept in a JSON file. */
 export class LocalAgentsSettingsStore {
   private cached: LocalAgentsSettings | null = null;
@@ -22,7 +36,7 @@ export class LocalAgentsSettingsStore {
     if (this.cached) return this.cached;
     try {
       this.cached = normalizeLocalAgentsSettings(
-        JSON.parse(await readFile(this.path, "utf8"))
+        migrate(JSON.parse(await readFile(this.path, "utf8")))
       );
     } catch {
       this.cached = normalizeLocalAgentsSettings({});
@@ -43,7 +57,10 @@ export class LocalAgentsSettingsStore {
       ...patch,
     });
     await mkdir(path.dirname(this.path), { recursive: true });
-    await writeFile(this.path, JSON.stringify(next, null, 2));
+    await writeFile(
+      this.path,
+      JSON.stringify({ ...next, version: SETTINGS_VERSION }, null, 2)
+    );
     this.cached = next;
     return next;
   }
