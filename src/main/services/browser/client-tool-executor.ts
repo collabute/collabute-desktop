@@ -11,7 +11,7 @@ import type {
   FillReviewRequest,
   FillReviewResponse,
 } from "../../../shared/types/browser";
-import type { AgentPage, DescribedElement } from "./agent-page";
+import type { AgentPage, DescribedElement, PressLimits } from "./agent-page";
 import type { BrowserService } from "./browser-service";
 import { ClientToolError, toClientToolError } from "./errors";
 import { isPrivateNetworkUrl, normalizeAddress, originOf } from "./navigation-policy";
@@ -37,6 +37,23 @@ const PRESS_MARGIN_MS = 500;
 const DEFAULT_TIMEOUT_MS = 60_000;
 /** The last moment a press may start; the page checks it again right before a DOM click. */
 const pressBy = (deadline: number) => deadline - PRESS_MARGIN_MS;
+const OUT_OF_TIME = "Out of time before the click; nothing was pressed.";
+
+/**
+ * What the page checks right before every press: nothing is pressed once the
+ * call was stopped or taken over (its signal) or is out of time, even by a
+ * click already under way when that happened.
+ */
+function pressLimits(signal: AbortSignal, deadline: number): Required<PressLimits> {
+  const by = pressBy(deadline);
+  return {
+    pressBy: by,
+    canPress: () => {
+      throwIfAborted(signal);
+      if (Date.now() >= by) throw new ClientToolError("TIMEOUT", OUT_OF_TIME);
+    },
+  };
+}
 
 /**
  * Why a Gmail control is the user's whatever they approved: Schedule send, a
@@ -584,6 +601,7 @@ export class ClientToolExecutor {
     const before = page.url();
     let label = ref;
     let navigates = false;
+    const limits = pressLimits(signal, deadline);
     // Policy runs on the element as described by the same page evaluation
     // that returns the click point.
     const guard = (element: DescribedElement) => {
@@ -617,19 +635,17 @@ export class ClientToolExecutor {
       }
       // The guard runs right before the press: a call that already timed out
       // or was stopped (its reply may be sent) presses nothing.
-      throwIfAborted(signal);
-      if (Date.now() >= pressBy(deadline)) {
-        throw new ClientToolError("TIMEOUT", "Out of time before the click; nothing was pressed.");
-      }
+      limits.canPress();
       this.service.setAgentState({ active: true, tabId: id, action: `Clicking "${label.slice(0, 40)}"` });
     };
     this.service.takeBlockedAgentNavigation(id);
     this.service.markAgentDriving(id, 30_000);
     try {
       await page.trackActivity();
-      // The page checks the deadline again before a DOM click: a busy page
-      // may run it after this call answered TIMEOUT.
-      await page.click(ref, guard, pressBy(deadline));
+      // The limits are checked again right before every press (a Stop or
+      // takeover reaches a click under way), and the page checks the deadline
+      // before a DOM click: a busy page may run it after this call answered.
+      await page.click(ref, guard, limits);
       const loadMs = Math.max(0, Math.min(15_000, deadline - Date.now() - 1_000));
       // A link to another page waits for it to start loading; anything else
       // (a chat opening in an app) only until the page stops changing.
@@ -758,8 +774,14 @@ export class ClientToolExecutor {
     // Re-check right before typing: the page may have changed since the review.
     const current = await page.describe(toFill.map((f) => f.field.ref));
     const written: string[] = [];
+    const limits = pressLimits(signal, deadline);
+    let outOfTime = false;
     for (let i = 0; i < toFill.length; i += 1) {
       throwIfAborted(signal);
+      if (outOfTime) {
+        result.refused.push({ ref: toFill[i].field.ref, label: toFill[i].field.label, reason: "Out of time; not filled." });
+        continue;
+      }
       const { field, value } = toFill[i];
       const refusal =
         refusalFor(current[i]) ??
@@ -770,7 +792,7 @@ export class ClientToolExecutor {
         continue;
       }
       try {
-        const final = await this.writeField(page, current[i] as DescribedElement, value, deadline);
+        const final = await this.writeField(page, current[i] as DescribedElement, value, limits);
         result.filled.push({ ref: field.ref, label: field.label, value: final });
         if (!sameAnswer(field, value, field.proposed)) {
           result.edited.push({ ref: field.ref, label: field.label, proposed: field.proposed, final: value });
@@ -778,13 +800,20 @@ export class ClientToolExecutor {
         written.push(field.ref);
       } catch (error) {
         if (signal.aborted) throw signal.reason;
-        // Out of time before a click: nothing more is pressed in this call.
-        if (error instanceof ClientToolError && error.code === "TIMEOUT") throw error;
+        // Out of time before a click: nothing more is pressed in this call,
+        // but what was already written is still reported.
+        if (error instanceof ClientToolError && error.code === "TIMEOUT") {
+          outOfTime = true;
+          result.refused.push({ ref: field.ref, label: field.label, reason: "Out of time before its click; not filled." });
+          continue;
+        }
         const message = error instanceof Error ? error.message : String(error);
         result.refused.push({ ref: field.ref, label: field.label, reason: `Could not fill: ${message}` });
       }
     }
     await page.markFilled(written).catch(() => undefined);
+    // Out of time: no snapshot for the hint, answer with what was written.
+    if (outOfTime) return result;
     // Point the agent at the way forward on multi-page forms.
     try {
       const next = findForwardPagingButton((await page.snapshot()).elements);
@@ -799,17 +828,17 @@ export class ClientToolExecutor {
     page: AgentPage,
     element: DescribedElement,
     value: string,
-    deadline: number
+    limits: PressLimits
   ): Promise<string> {
     switch (element.kind) {
       case "select":
         return page.select(element.ref, value);
       case "radio":
-        return page.chooseRadio(element.ref, value, pressBy(deadline));
+        return page.chooseRadio(element.ref, value, limits);
       case "checkbox": {
         const checked = parseCheckboxValue(value);
         if (checked === null) throw new Error(`expected "true" or "false", got "${value}"`);
-        return page.check(element.ref, checked, pressBy(deadline));
+        return page.check(element.ref, checked, limits);
       }
       default:
         return page.fill(element.ref, value);

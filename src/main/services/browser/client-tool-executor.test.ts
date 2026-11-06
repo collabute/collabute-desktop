@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { BrowserState, ClientToolCall, FillReviewRequest } from "../../../shared/types/browser";
-import type { AgentPage, DescribedElement } from "./agent-page";
+import type { AgentPage, DescribedElement, PressLimits } from "./agent-page";
 import type { BrowserService } from "./browser-service";
 import { ClientToolExecutor } from "./client-tool-executor";
 import { ClientToolError } from "./errors";
@@ -27,7 +27,7 @@ function setup(
     // Runs inside page.click, before the guard sees the element.
     beforeClick?: () => void;
     // Runs in page.check/chooseRadio before the write (may throw, as the page does).
-    beforePress?: (ref: string, pressBy: number | undefined) => void;
+    beforePress?: (ref: string, pressBy: number | undefined) => void | Promise<void>;
   } = {}
 ) {
   const writes: { ref: string; value: string }[] = [];
@@ -35,6 +35,7 @@ function setup(
   // The pressBy each page press was given, by ref.
   const pressBys: [string, number | undefined][] = [];
   const reviews: FillReviewRequest[] = [];
+  const marked: string[][] = [];
   const approved: string[] = [];
   const ended: string[] = [];
   let reviewed = false;
@@ -53,12 +54,14 @@ function setup(
       refs.map((r) =>
         reviewed && options.describeAfterReview ? options.describeAfterReview(r) : (byRef.get(r) ?? null)
       ),
-    click: async (ref: string, guard?: (el: DescribedElement) => void, pressBy?: number) => {
+    click: async (ref: string, guard?: (el: DescribedElement) => void, limits?: PressLimits) => {
       const el = byRef.get(ref);
       options.beforeClick?.();
       if (guard && el) guard(el);
+      // As the page does: checked right before the press.
+      limits?.canPress?.();
       clicks.push(ref);
-      pressBys.push([ref, pressBy]);
+      pressBys.push([ref, limits?.pressBy]);
     },
     fill: async (ref: string, value: string) => {
       writes.push({ ref, value });
@@ -68,19 +71,23 @@ function setup(
       writes.push({ ref, value });
       return value;
     },
-    check: async (ref: string, checked: boolean, pressBy?: number) => {
-      pressBys.push([ref, pressBy]);
-      options.beforePress?.(ref, pressBy);
+    check: async (ref: string, checked: boolean, limits?: PressLimits) => {
+      pressBys.push([ref, limits?.pressBy]);
+      await options.beforePress?.(ref, limits?.pressBy);
+      limits?.canPress?.();
       writes.push({ ref, value: String(checked) });
       return String(checked);
     },
-    chooseRadio: async (ref: string, value: string, pressBy?: number) => {
-      pressBys.push([ref, pressBy]);
-      options.beforePress?.(ref, pressBy);
+    chooseRadio: async (ref: string, value: string, limits?: PressLimits) => {
+      pressBys.push([ref, limits?.pressBy]);
+      await options.beforePress?.(ref, limits?.pressBy);
+      limits?.canPress?.();
       writes.push({ ref, value });
       return value;
     },
-    markFilled: async () => undefined,
+    markFilled: async (refs: string[]) => {
+      marked.push(refs);
+    },
     signInProbe: async () => probe,
     snapshot: async () => ({ url: currentUrl, title: "Form", elements: [...byRef.values()], unreadableFrames: [], omittedLinks: 0 }),
     trackActivity: async () => undefined,
@@ -136,6 +143,7 @@ function setup(
     writes,
     clicks,
     pressBys,
+    marked,
     reviews,
     approved,
     ended,
@@ -494,9 +502,9 @@ describe("ClientToolExecutor policy", () => {
     expect((result as { result: { refused: { reason: string }[] } }).result.refused[0].reason).toContain("(reason: gmail-dialog)");
   });
 
-  it("answers TIMEOUT when a fill's click runs out of time in the page, pressing nothing more", async () => {
+  it("keeps a fill's partial result when a click runs out of time, pressing nothing more", async () => {
     const box = (ref: string) => field(ref, { kind: "checkbox", tag: "input", inputType: "checkbox", checked: false, labels: { labelWrap: `Box ${ref}` } });
-    const env = setup([box("e1"), box("e2")], {
+    const env = setup([field("e0"), box("e1"), box("e2")], {
       beforePress: () => {
         throw new ClientToolError("TIMEOUT", "Out of time before the click; nothing was pressed.");
       },
@@ -505,16 +513,60 @@ describe("ClientToolExecutor policy", () => {
       env.executor.respondFillReview({
         reviewId: r.reviewId,
         decision: "approve",
-        fields: r.fields.map((f) => ({ ref: f.ref, value: "true", action: "fill" as const })),
+        fields: r.fields.map((f) => ({ ref: f.ref, value: f.ref === "e0" ? "Acme" : "true", action: "fill" as const })),
       })
     );
     const result = await env.executor.execute(
-      call("browserFill", { fields: [{ ref: "e1", value: "true" }, { ref: "e2", value: "true" }] }, 600_000),
+      call("browserFill", { fields: [{ ref: "e0", value: "Acme" }, { ref: "e1", value: "true" }, { ref: "e2", value: "true" }] }, 600_000),
       { conversationId: "c1" }
     );
-    expect(result).toMatchObject({ ok: false, error: { code: "TIMEOUT" } });
-    expect(env.writes).toEqual([]);
+    expect(result.ok).toBe(true);
+    const fill = (result as { result: { filled: { ref: string }[]; refused: { ref: string; reason: string }[] } }).result;
+    // The text field written before the timeout is still reported and outlined.
+    expect(fill.filled.map((f) => f.ref)).toEqual(["e0"]);
+    expect(env.marked).toEqual([["e0"]]);
+    // The checkbox that ran out of time and the one after it are refused, out of time.
+    expect(fill.refused.map((r) => r.ref)).toEqual(["e1", "e2"]);
+    for (const r of fill.refused) expect(r.reason).toMatch(/out of time/i);
+    // Nothing more was pressed after the timeout.
+    expect(env.writes).toEqual([{ ref: "e0", value: "Acme" }]);
     expect(env.pressBys.map(([ref]) => ref)).toEqual(["e1"]);
+  });
+
+  it("presses nothing when Stop lands while a checkbox click is under way", async () => {
+    const box = field("e1", { kind: "checkbox", tag: "input", inputType: "checkbox", checked: false, labels: { labelWrap: "Box" } });
+    let stop: () => void = () => undefined;
+    const env = setup([box], { beforePress: () => stop() });
+    stop = () => env.executor.stopAgent();
+    env.respondWith((r) =>
+      env.executor.respondFillReview({ reviewId: r.reviewId, decision: "approve", fields: [{ ref: "e1", value: "true", action: "fill" }] })
+    );
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "true" }] }, 600_000), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "STOPPED_BY_USER" } });
+    expect(env.writes).toEqual([]);
+  });
+
+  it("presses nothing when the user takes over while a radio click is under way", async () => {
+    const radio = field("e1", { kind: "radio", tag: "input", inputType: "radio", labels: { labelWrap: "Size" }, options: ["S", "M"] });
+    let takeOver: () => void = () => undefined;
+    let pressed: Promise<unknown> = Promise.resolve();
+    const env = setup([radio], {
+      beforePress: () => {
+        takeOver();
+        // The page call keeps going after the call already answered.
+        pressed = new Promise((r) => setTimeout(r, 5));
+        return pressed as Promise<void>;
+      },
+    });
+    takeOver = () => env.executor.takeOver("t1");
+    env.respondWith((r) =>
+      env.executor.respondFillReview({ reviewId: r.reviewId, decision: "approve", fields: [{ ref: "e1", value: "M", action: "fill" }] })
+    );
+    const result = await env.executor.execute(call("browserFill", { fields: [{ ref: "e1", value: "M" }] }, 600_000), { conversationId: "c1" });
+    expect(result).toMatchObject({ ok: false, error: { code: "USER_TOOK_OVER" } });
+    await pressed;
+    await new Promise((r) => setTimeout(r, 5));
+    expect(env.writes).toEqual([]);
   });
 
   it("keeps the agent off local and private networks", async () => {
