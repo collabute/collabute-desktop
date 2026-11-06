@@ -114,7 +114,13 @@ export type BrowserCallRequest = {
   name: BrowserToolName;
   arguments: Record<string, unknown>;
   /** Only Flow sets this, after the user OK'd a Send/Submit click. */
-  confirm?: { tabId: string; ref: string; label: string };
+  confirm?: {
+    tabId: string;
+    ref: string;
+    label: string;
+    /** The paused result's pauseId, so the OK releases only that pause. */
+    pauseId?: string;
+  };
 };
 
 export type BrowserCallResponse =
