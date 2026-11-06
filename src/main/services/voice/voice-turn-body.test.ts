@@ -1,0 +1,40 @@
+import { describe, expect, it } from "bun:test";
+import { setMainLanguage } from "../../i18n";
+import { voiceTurnBody, voiceTurnLanguage } from "./voice-turn-body";
+
+const input = { transcript: "Email Ali", audioDurationMs: 1234.6, surfaces: true };
+
+describe("voice turn body", () => {
+  it("sends the app's language", () => {
+    expect(voiceTurnBody(input, "fa")).toEqual({
+      transcript: "Email Ali",
+      audioDurationMs: 1235,
+      surfaces: true,
+      language: "fa",
+    });
+    expect(voiceTurnBody(input, "ar").language).toBe("ar");
+    expect(voiceTurnBody(input, "en").language).toBe("en");
+  });
+
+  it("leaves out a language the server doesn't know", () => {
+    const body = voiceTurnBody(input, "de");
+    expect("language" in body).toBe(false);
+    expect(voiceTurnLanguage("")).toBeUndefined();
+    expect(voiceTurnLanguage("fa-IR")).toBeUndefined();
+  });
+
+  it("follows the main process's language by default", () => {
+    try {
+      setMainLanguage("ar");
+      expect(voiceTurnBody(input).language).toBe("ar");
+      setMainLanguage("en");
+      expect(voiceTurnBody(input).language).toBe("en");
+    } finally {
+      setMainLanguage("en");
+    }
+  });
+
+  it("never sends negative or fractional audio", () => {
+    expect(voiceTurnBody({ ...input, audioDurationMs: -5 }, "en").audioDurationMs).toBe(0);
+  });
+});

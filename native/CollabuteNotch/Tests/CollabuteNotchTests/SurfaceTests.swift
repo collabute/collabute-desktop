@@ -39,6 +39,58 @@ final class SurfaceTests: XCTestCase {
         }
     }
 
+    func testADraftWithoutASubjectOrWordsStillDrawsTheLetter() throws {
+        guard case .letter(let noSubject) = try surface("letter-no-subject").content else {
+            return XCTFail("letter-no-subject should draw a letter")
+        }
+        XCTAssertNil(noSubject.shownSubject)
+        XCTAssertTrue(noSubject.hasBody)
+
+        guard case .letter(let empty) = try surface("letter-empty").content else {
+            return XCTFail("letter-empty should draw a letter")
+        }
+        XCTAssertNil(empty.shownSubject)
+        XCTAssertFalse(empty.hasBody)
+        XCTAssertTrue(empty.to.isEmpty)
+        XCTAssertEqual(empty.cc?.count, 1)
+    }
+
+    func testALetterCanGoToBccOnly() throws {
+        guard case .letter(let letter) = try surface("letter-bcc-only").content else {
+            return XCTFail("letter-bcc-only should draw a letter")
+        }
+        XCTAssertTrue(letter.to.isEmpty)
+        XCTAssertEqual(letter.bcc?.count, 2)
+    }
+
+    func testALetterToNobodyDrawsTheFallback() {
+        let line = #"{"type":"surface","surface":{"id":"s","template":"letter","fallback":{"title":"T"},"data":{"to":[],"cc":[],"subject":"S","body":"B"}}}"#
+        XCTAssertEqual(decodeInbound(line)?.surface?.content, .fallback)
+    }
+
+    func testTheHelpersOwnWordsComeWithTheSurfaceAndStay() throws {
+        let model = quietModel()
+        XCTAssertEqual(model.strings, .english)
+        let line = #"{"type":"surface","surface":{"id":"s","template":"letter","fallback":{"title":"T"},"data":{"cc":[{"address":"a@b.co"}],"subject":"","body":""}},"strings":{"to":"به","cc":"رونوشت","bcc":"رونوشت مخفی","listening":"در حال گوش دادن…","working":""}}"#
+        model.apply(try XCTUnwrap(decodeInbound(line)))
+        XCTAssertNotNil(model.surface)
+        XCTAssertEqual(model.strings.cc, "رونوشت")
+        XCTAssertEqual(model.strings.bcc, "رونوشت مخفی")
+        XCTAssertEqual(model.strings.listening, "در حال گوش دادن…")
+        // Empty falls back to English.
+        XCTAssertEqual(model.strings.working, "Working…")
+        // A clear without words keeps the last ones.
+        model.apply(try XCTUnwrap(decodeInbound(#"{"type":"surface"}"#)))
+        XCTAssertEqual(model.strings.cc, "رونوشت")
+    }
+
+    func testBadWordsNeverCostTheSurface() throws {
+        let line = #"{"type":"surface","surface":{"id":"s","template":"letter","fallback":{"title":"T"},"data":{"to":[{"address":"a@b.co"}],"subject":"S","body":"B"}},"strings":{"cc":3}}"#
+        let message = try XCTUnwrap(decodeInbound(line))
+        XCTAssertNotNil(message.surface)
+        XCTAssertEqual(message.strings?.cc, "Cc")
+    }
+
     func testUnknownTemplateDrawsItsFallback() throws {
         let surface = try surface("unknown-template")
         XCTAssertEqual(surface.content, .fallback)

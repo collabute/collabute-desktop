@@ -160,6 +160,32 @@ describe("parsing", () => {
     const { fallback: _fallback, ...rest } = letter();
     expect(parseFlowSurface(rest)).toBeNull();
   });
+
+  it("takes a draft with no subject or words yet", () => {
+    const parsed = parseFlowSurface({
+      ...letter(),
+      data: { ...(letter().data as object), subject: "", body: "" },
+      fallback: { title: "New email to Ali" },
+    });
+    expect(parsed?.template === "letter" && parsed.data.subject).toBe("");
+  });
+
+  it("takes a letter that goes to Cc or Bcc only", () => {
+    const { to: _to, ...rest } = letter().data as Record<string, unknown>;
+    const bcc = [{ address: "maya@northwind.co" }];
+    expect(parseFlowSurface({ ...letter(), data: { ...rest, bcc } })).not.toBeNull();
+    expect(
+      parseFlowSurface({ ...letter(), data: { ...rest, to: [], cc: bcc } })
+    ).not.toBeNull();
+  });
+
+  it("refuses a letter to nobody", () => {
+    const { to: _to, ...rest } = letter().data as Record<string, unknown>;
+    expect(parseFlowSurface({ ...letter(), data: rest })).toBeNull();
+    expect(
+      parseFlowSurface({ ...letter(), data: { ...rest, to: [], cc: [], bcc: [] } })
+    ).toBeNull();
+  });
 });
 
 describe("helper copy", () => {
@@ -534,6 +560,21 @@ describe("lifecycle", () => {
     expect(controller.blocks("pa_demo")).toBe(false);
     controller.clear();
     expect(controller.blocks("pa_other")).toBe(false);
+  });
+
+  it("says a Letter is on screen only for its own action, while it waits", () => {
+    const { controller } = harness();
+    expect(controller.showsLetterFor("pa_demo")).toBe(false);
+    controller.show(letter());
+    expect(controller.showsLetterFor("pa_demo")).toBe(true);
+    expect(controller.showsLetterFor("pa_other")).toBe(false);
+    // Once Flow is carrying it out, or it ran out, it's no longer a draft
+    // the user is reading to approve.
+    controller.working("pa_demo");
+    expect(controller.showsLetterFor("pa_demo")).toBe(false);
+    controller.clear();
+    controller.show({ ...letter(), id: "srf_other", state: "expired" });
+    expect(controller.showsLetterFor("pa_demo")).toBe(false);
   });
 
   it("a surface's own close button works from an older revision", () => {

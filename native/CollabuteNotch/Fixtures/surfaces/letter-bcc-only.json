@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "id": "srf_letter_bcc_only",
+  "revision": 1,
+  "template": "letter",
+  "size": "card",
+  "state": "waiting",
+  "accent": "auto",
+  "data": {
+    "bcc": [
+      {
+        "name": "Ali Rezaei",
+        "address": "ali@northwind.co"
+      },
+      {
+        "address": "maya@northwind.co"
+      }
+    ],
+    "subject": "Offsite dates",
+    "body": "Hi all,\n\nThe offsite is on the 14th and 15th. Reply to me if those days don't work.\n\nSam"
+  },
+  "actions": [
+    {
+      "id": "cancel",
+      "label": "Cancel",
+      "style": "secondary",
+      "kind": "cancel",
+      "pendingId": "pa_demo"
+    },
+    {
+      "id": "confirm",
+      "label": "Send",
+      "style": "primary",
+      "kind": "confirm",
+      "pendingId": "pa_demo"
+    }
+  ],
+  "source": {
+    "label": "Gmail · sam@collabute.ai"
+  },
+  "fallback": {
+    "title": "Send to 2 people?",
+    "detail": "Offsite dates"
+  }
+}

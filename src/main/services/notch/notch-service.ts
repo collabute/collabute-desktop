@@ -9,6 +9,7 @@ import {
 } from "../../../shared/types/notch";
 import type { HelperSurface } from "../../../shared/surfaces";
 import type { NotchJobsMessage } from "../voice/agent-jobs-service";
+import { notchStrings, type NotchStrings } from "./notch-strings";
 import { WindowsHud } from "./windows-hud";
 import { createElectronHudDeps } from "./windows-hud-electron";
 import { isWindowsHudEnabled } from "./windows-hud-model";
@@ -33,6 +34,33 @@ export interface NotchServiceOptions {
   env?: Readonly<Record<string, string | undefined>>;
   /** Makes the Windows HUD; only called once the switch is on and it's used. */
   createWindowsHud?: () => WindowsHud;
+  /** The helper's own words in the app's language; read on each state. */
+  strings?: () => NotchStrings;
+}
+
+/** The stdin line that gives the helper its own words. */
+export interface NotchStringsMessage {
+  type: "strings";
+  strings: NotchStrings;
+}
+
+export interface NotchSurfaceMessage {
+  type: "surface";
+  /** Absent clears the surface. */
+  surface?: HelperSurface;
+  strings?: NotchStrings;
+}
+
+/** The stdin line that shows (or clears) a surface, with the helper's words. */
+export function notchSurfaceMessage(
+  surface: HelperSurface | null,
+  strings: NotchStrings | null
+): NotchSurfaceMessage {
+  return {
+    type: "surface",
+    ...(surface ? { surface } : {}),
+    ...(strings ? { strings } : {}),
+  };
 }
 
 export class NotchService {
@@ -44,6 +72,10 @@ export class NotchService {
   private lastLevelAt = 0;
   private jobs: NotchJobsMessage | null = null;
   private surface: HelperSurface | null = null;
+  /** The helper's own words, in the app's language; sent with each surface. */
+  private strings: NotchStrings | null = null;
+  /** What the running helper last got as its words, to send only changes. */
+  private sentStrings: string | null = null;
   private readonly actionListeners = new Set<(id: string) => void>();
   private readonly stateListeners = new Set<(state: NotchHudState) => void>();
   private readonly audioRouteListeners = new Set<(headphones: boolean) => void>();
@@ -102,7 +134,21 @@ export class NotchService {
       return;
     }
     if (!this.ensureRunning()) return;
+    // Every state can show "Listening…" or "Working…", so the helper gets
+    // the app's words first; a language change reaches it on the next state.
+    this.syncStrings();
     this.write({ type: "state", state });
+  }
+
+  /** Sends the helper its words when they differ from what it last got. */
+  private syncStrings(): void {
+    if (!this.child) return;
+    const strings = this.currentStrings();
+    const key = JSON.stringify(strings);
+    if (key === this.sentStrings) return;
+    this.sentStrings = key;
+    const message: NotchStringsMessage = { type: "strings", strings };
+    this.write(message);
   }
 
   /** Background jobs for the idle notch and its tray. */
@@ -117,12 +163,32 @@ export class NotchService {
     this.write({ type: "jobs", ...jobs });
   }
 
-  /** A surface for the notch to draw, or null to clear it. */
-  setSurface(surface: HelperSurface | null): void {
+  /**
+   * A surface for the notch to draw, or null to clear it. `strings` are the
+   * words the helper draws itself (Cc, Listening…), in the app's language;
+   * the helper keeps English when they're absent.
+   */
+  setSurface(surface: HelperSurface | null, strings?: NotchStrings): void {
     this.surface = surface;
+    if (strings) this.strings = strings;
+    // The words always go out as they are now: a cached set from an earlier
+    // surface would put the helper back on a language the app left.
+    this.strings = this.currentStrings();
     if (!surface && !this.child) return;
     if (!this.ensureRunning()) return;
-    this.write(surface ? { type: "surface", surface } : { type: "surface" });
+    this.write(this.surfaceMessage());
+  }
+
+  private surfaceMessage(): NotchSurfaceMessage {
+    const strings = this.currentStrings();
+    this.strings = strings;
+    // The helper takes these as its words, so the next state needn't resend.
+    if (this.child) this.sentStrings = JSON.stringify(strings);
+    return notchSurfaceMessage(this.surface, strings);
+  }
+
+  private currentStrings(): NotchStrings {
+    return (this.options.strings ?? notchStrings)();
   }
 
   /** Mic or playback level, 0–1. Throttled to the notch's 30Hz redraw. */
@@ -235,9 +301,12 @@ export class NotchService {
     const binaryPath = this.binaryPath();
     const child = spawn(binaryPath, [], { stdio: ["pipe", "pipe", "pipe"] });
     this.child = child;
-    // A restarted helper starts empty; give it the jobs and surface again.
+    // A restarted helper starts empty; give it its words, the jobs and the
+    // surface again.
+    this.sentStrings = null;
+    this.syncStrings();
     if (this.jobs) this.write({ type: "jobs", ...this.jobs });
-    if (this.surface) this.write({ type: "surface", surface: this.surface });
+    if (this.surface) this.write(this.surfaceMessage());
 
     createInterface({ input: child.stdout }).on("line", (line) => {
       const message = parseNotchOutput(line);

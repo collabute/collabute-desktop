@@ -235,6 +235,10 @@ const main = defineTranslations({
     fa: "این همان پیش‌نویسی نیست که روی صفحه است. دوباره از Flow بخواهید.",
     ar: "هذه ليست المسودة المعروضة. اطلب من Flow مرة أخرى.",
   },
+  "I won't press Send on an email I couldn't show you. Press Send in Gmail yourself.": {
+    fa: "ایمیلی را که نتوانستم نشانتان بدهم نمی‌فرستم. خودتان در جیمیل روی ارسال بزنید.",
+    ar: "لن أضغط إرسال لبريد لم أتمكن من عرضه عليك. اضغط إرسال في Gmail بنفسك.",
+  },
   "That didn't go through. Try again.": {
     fa: "انجام نشد. دوباره امتحان کنید.",
     ar: "لم يتم ذلك. حاول مرة أخرى.",
@@ -570,6 +574,10 @@ const main = defineTranslations({
   Watch: { fa: "تماشا", ar: "مشاهدة" },
   "Watch {title}": { fa: "تماشای {title}", ar: "مشاهدة {title}" },
   "Stop {title}": { fa: "توقف {title}", ar: "إيقاف {title}" },
+  // Mac notch letter surfaces (services/notch/notch-strings.ts)
+  To: { fa: "به", ar: "إلى" },
+  Cc: { fa: "رونوشت", ar: "نسخة" },
+  Bcc: { fa: "رونوشت مخفی", ar: "نسخة مخفية" },
 });
 
 export const MAIN_TRANSLATION_TABLES: readonly TranslationTable[] = [
