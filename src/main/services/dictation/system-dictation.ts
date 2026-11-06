@@ -105,6 +105,7 @@ import {
   parseSurfaceClick,
   surfacesEnabled,
 } from "../../../shared/surfaces";
+import { openSurfaceLink } from "../voice/open-surface-link";
 import { SurfaceController } from "../voice/surface-controller";
 import { createDictationTapDetector } from "./command-double-tap";
 import {
@@ -2024,7 +2025,7 @@ export class SystemDictationController {
         this.answerJob(action.jobId, action.kind === "approveJob");
         return;
       case "openUrl":
-        void shell.openExternal(action.url);
+        void openSurfaceLink(action.url, (url) => shell.openExternal(url));
         return;
       case "say":
         this.sayFromSurface(action.text);
