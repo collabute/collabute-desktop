@@ -20,6 +20,7 @@ import {
 import {
   createWinHookWatchdog,
   startWinKeyTap,
+  WIN_HOOK_RETRY_FIRST_MS,
   WIN_HOOK_SILENT_MS,
   WIN_HOOK_WATCHDOG_INTERVAL_MS,
   type WinHookTimings,
@@ -515,132 +516,168 @@ describe("startWinKeyTap", () => {
 });
 
 describe("createWinHookWatchdog", () => {
-  function setup() {
+  const STEP = WIN_HOOK_WATCHDOG_INTERVAL_MS;
+
+  function setup(targetVks: number[] = [VK.CONTROL, VK.LCONTROL, VK.RCONTROL]) {
     const clock = { now: 0 };
     const down = new Set<number>();
     let deaths = 0;
     const watchdog = createWinHookWatchdog(
-      [VK.CONTROL, VK.LCONTROL, VK.RCONTROL],
+      targetVks,
       { isKeyDown: (vk) => down.has(vk), now: () => clock.now },
       () => {
         deaths += 1;
       }
     );
-    return { clock, down, watchdog, deaths: () => deaths };
+    /** Samples on schedule for this long; true if any sample restarted. */
+    const run = (ms: number): boolean => {
+      let restarted = false;
+      for (let t = 0; t < ms; t += STEP) {
+        clock.now += STEP;
+        if (watchdog.check()) restarted = true;
+      }
+      return restarted;
+    };
+    return { clock, down, watchdog, run, deaths: () => deaths };
   }
 
   it("does nothing while the key is up", () => {
-    const { clock, watchdog, deaths } = setup();
-    clock.now = 60_000;
-    expect(watchdog.check()).toBe(false);
+    const { run, deaths } = setup();
+    expect(run(60_000)).toBe(false);
     expect(deaths()).toBe(0);
   });
 
   it("leaves a long hold alone when the hook saw the press", () => {
-    const { clock, down, watchdog, deaths } = setup();
-    watchdog.sawKey(true);
+    const { down, watchdog, run, deaths } = setup();
+    run(STEP);
     down.add(VK.LCONTROL);
-    clock.now = 30_000;
-    expect(watchdog.check()).toBe(false);
+    watchdog.sawKey(true);
+    expect(run(30_000)).toBe(false);
     expect(deaths()).toBe(0);
   });
 
   it("restarts when its own samples see the key held, unheard, for long enough", () => {
-    const { clock, down, watchdog, deaths } = setup();
-    watchdog.sawKey(true);
-    clock.now = 100;
-    watchdog.sawKey(false);
+    const { down, run, deaths } = setup();
+    run(10_000);
     down.add(VK.RCONTROL);
-    // The first sample of a press only starts the clock.
-    clock.now = 2000;
-    expect(watchdog.check()).toBe(false);
-    clock.now = 2000 + WIN_HOOK_SILENT_MS - 1;
-    expect(watchdog.check()).toBe(false);
-    clock.now = 2000 + WIN_HOOK_SILENT_MS;
-    expect(watchdog.check()).toBe(true);
+    // The first sample starts the clock; quiet for less than the limit is fine.
+    expect(run(WIN_HOOK_SILENT_MS)).toBe(false);
+    expect(run(STEP)).toBe(true);
     expect(deaths()).toBe(1);
   });
 
-  it("never restarts on the first sample of a press, however long the hook was idle", () => {
-    const { clock, down, watchdog, deaths } = setup();
-    // Ten idle minutes, then a press the hook hasn't delivered yet.
-    clock.now = 10 * 60_000;
+  it("never acts on the first sample of a press, however long the hook was idle", () => {
+    const { down, watchdog, run, deaths } = setup();
+    run(10 * 60_000);
     down.add(VK.LCONTROL);
-    expect(watchdog.check()).toBe(false);
-    // The hook's "down" arrives before the next tick: a healthy hook.
-    clock.now += 50;
+    expect(run(STEP)).toBe(false);
+    // The hook's "down" arrives before the next sample: a healthy hook.
     watchdog.sawKey(true);
-    clock.now += WIN_HOOK_WATCHDOG_INTERVAL_MS;
-    expect(watchdog.check()).toBe(false);
+    expect(run(10_000)).toBe(false);
     expect(deaths()).toBe(0);
   });
 
-  it("restarts once until the new hook proves itself, across holds", () => {
-    const { clock, down, watchdog, deaths } = setup();
+  it("doesn't judge on a late sample after the main thread stalled", () => {
+    const { clock, down, watchdog, run, deaths } = setup();
+    run(10_000);
     down.add(VK.LCONTROL);
-    clock.now = 2000;
+    run(STEP);
+    // A 3 s stall: the timer runs before the hook's queued "down".
+    clock.now += 3000;
     expect(watchdog.check()).toBe(false);
-    clock.now = 4000;
-    expect(watchdog.check()).toBe(true);
+    watchdog.sawKey(true);
+    expect(run(10_000)).toBe(false);
+    expect(deaths()).toBe(0);
+  });
+
+  it("restarts once, then waits for the new hook or a backoff, across holds", () => {
+    const { down, watchdog, run, deaths } = setup();
+    down.add(VK.LCONTROL);
+    expect(run(2 * STEP + WIN_HOOK_SILENT_MS)).toBe(true);
     watchdog.reset();
-    // An elevated app in front: the new hook can't see the key either,
-    // hold after hold. No more restarts.
+    // An elevated app in front: the new hook can't see the key either.
     for (let hold = 0; hold < 5; hold += 1) {
       down.clear();
-      clock.now += 2000;
-      expect(watchdog.check()).toBe(false);
+      run(2000);
       down.add(VK.LCONTROL);
-      clock.now += 2000;
-      expect(watchdog.check()).toBe(false);
-      clock.now += 2000;
-      expect(watchdog.check()).toBe(false);
+      expect(run(3000)).toBe(false);
     }
     expect(deaths()).toBe(1);
-    // The new hook reports a press: it works, so a later death counts again.
+    // A hook that reports the key resets the wait: a later death recovers.
     down.clear();
-    clock.now += 2000;
-    watchdog.check();
+    run(2000);
     watchdog.sawKey(true);
     watchdog.sawKey(false);
-    clock.now += 2000;
-    expect(watchdog.check()).toBe(false);
     down.add(VK.LCONTROL);
-    clock.now += 2000;
-    expect(watchdog.check()).toBe(false);
-    clock.now += 2000;
-    expect(watchdog.check()).toBe(true);
+    expect(run(3000)).toBe(true);
     expect(deaths()).toBe(2);
   });
 
+  it("recovers from a second death even if the key was never seen in between", () => {
+    const { down, watchdog, run, deaths } = setup();
+    down.add(VK.LCONTROL);
+    expect(run(3000)).toBe(true);
+    watchdog.reset();
+    down.clear();
+    // The user types for a while without the shortcut; the new hook dies.
+    run(WIN_HOOK_RETRY_FIRST_MS);
+    down.add(VK.LCONTROL);
+    expect(run(3000)).toBe(true);
+    expect(deaths()).toBe(2);
+    // The next wait is longer.
+    watchdog.reset();
+    down.clear();
+    run(WIN_HOOK_RETRY_FIRST_MS);
+    down.add(VK.LCONTROL);
+    expect(run(3000)).toBe(false);
+    down.clear();
+    run(WIN_HOOK_RETRY_FIRST_MS);
+    down.add(VK.LCONTROL);
+    expect(run(3000)).toBe(true);
+    expect(deaths()).toBe(3);
+  });
+
   it("catches a hook that died with the key down once the key is pressed again", () => {
-    const { clock, down, watchdog, deaths } = setup();
+    const { down, watchdog, run, deaths } = setup();
     watchdog.sawKey(true);
     // The hook is removed; the release never arrives.
-    clock.now = 2000;
-    expect(watchdog.check()).toBe(false);
+    run(3000);
     down.add(VK.LCONTROL);
-    clock.now = 4000;
-    expect(watchdog.check()).toBe(false);
-    clock.now = 6000;
-    expect(watchdog.check()).toBe(true);
+    expect(run(3000)).toBe(true);
+    expect(deaths()).toBe(1);
+  });
+
+  it("ignores AltGr's fake left Ctrl", () => {
+    const { down, run, deaths } = setup();
+    run(10_000);
+    down.add(VK.RMENU);
+    down.add(VK.LCONTROL);
+    expect(run(10_000)).toBe(false);
+    // A real right Ctrl with right Alt still counts.
+    down.add(VK.RCONTROL);
+    expect(run(3000)).toBe(true);
     expect(deaths()).toBe(1);
   });
 
   it("treats a failing key-state probe as key up", () => {
     let deaths = 0;
+    const clock = { now: 0 };
     const watchdog = createWinHookWatchdog(
       [VK.LCONTROL],
       {
         isKeyDown: () => {
           throw new Error("GetAsyncKeyState failed");
         },
-        now: () => 60_000,
+        now: () => clock.now,
       },
       () => {
         deaths += 1;
       }
     );
-    expect(watchdog.check()).toBe(false);
+    for (let i = 0; i < 20; i += 1) {
+      clock.now += STEP;
+      expect(watchdog.check()).toBe(false);
+    }
     expect(deaths).toBe(0);
   });
 });
@@ -697,12 +734,14 @@ describe("startWinKeyTap watchdog", () => {
       await waitUntil(() => events.length >= 3);
       expect(events).toEqual(["ready", "command:true", "command:false"]);
 
-      // The key is held, and two samples 2 s apart see it while the hook
-      // says nothing.
+      // The key is held, and the watchdog's own samples see it for longer
+      // than the limit while the hook says nothing.
       keyDown = true;
-      clock.now += WIN_HOOK_WATCHDOG_INTERVAL_MS;
-      tick!();
-      expect(exits).toEqual([]);
+      for (let i = 0; i < 4; i += 1) {
+        clock.now += WIN_HOOK_WATCHDOG_INTERVAL_MS;
+        tick!();
+        expect(exits).toEqual([]);
+      }
       clock.now += WIN_HOOK_WATCHDOG_INTERVAL_MS;
       tick!();
       await waitUntil(() => events.length >= 5 && exits.length >= 1);

@@ -9,6 +9,7 @@ import {
 import {
   createWinKeyState,
   forwardWinTapSignal,
+  VK,
   WIN_ALL_MODIFIER_VKS,
   WIN_MISSED_RELEASE_GAP_MS,
   WIN_MODIFIER_VKS,
@@ -42,10 +43,23 @@ export interface WinKeyTapTesting {
   watchdog?: WinHookWatchdogDeps;
 }
 
-/** How often the watchdog compares the physical key with what the hook saw. */
-export const WIN_HOOK_WATCHDOG_INTERVAL_MS = 2000;
+/**
+ * How often the watchdog compares the physical key with what the hook saw.
+ * GetAsyncKeyState costs next to nothing, and sampling often makes the
+ * silence threshold below the real one.
+ */
+export const WIN_HOOK_WATCHDOG_INTERVAL_MS = 500;
 /** How long the hook may stay quiet about a key that is physically down. */
 export const WIN_HOOK_SILENT_MS = 1500;
+/** A sample this late means the main thread stalled; don't judge on it. */
+export const WIN_HOOK_STALL_MS = WIN_HOOK_WATCHDOG_INTERVAL_MS + 1000;
+/**
+ * After a restart, how long to wait for the new hook to report the key
+ * before another restart is allowed; doubles each time, up to the cap, and
+ * resets once a hook reports the key.
+ */
+export const WIN_HOOK_RETRY_FIRST_MS = 60_000;
+export const WIN_HOOK_RETRY_MAX_MS = 10 * 60_000;
 
 /** Everything the watchdog touches, so tests can drive it without Windows. */
 export interface WinHookWatchdogDeps {
@@ -72,11 +86,16 @@ export interface WinHookWatchdog {
  * for WIN_HOOK_SILENT_MS, by its own samples, while the hook has said
  * nothing since the press began, and asks for a restart.
  *
- * It never acts on its first sample of a press: a busy main thread can run
- * the timer before the hook's "down" arrives, and restarting then would drop
- * that press. After a restart it waits for the new hook to report the key
- * once before it may restart again, so a key the hook can't see (an elevated
- * app in front, an injected remap) costs one restart, not one per hold.
+ * - It never acts on its first sample of a press, nor on a sample that came
+ *   late: the watchdog runs on the thread it judges, and after a stall its
+ *   timer can run before the hook's queued "down".
+ * - After a restart it waits for the new hook to report the key before it
+ *   restarts again, so a key the hook can't see (an elevated app in front,
+ *   an injected remap) doesn't cost a restart per hold. That wait expires
+ *   on a backoff (1 min, doubling to 10 min), so a hook that dies again
+ *   before the key is next used still recovers.
+ * - AltGr sends a fake left Ctrl the hook deliberately ignores; with right
+ *   Alt down and right Ctrl up, a Ctrl reading proves nothing.
  */
 export function createWinHookWatchdog(
   targetVks: readonly number[],
@@ -85,25 +104,40 @@ export function createWinHookWatchdog(
 ): WinHookWatchdog {
   const now = deps.now ?? Date.now;
   let lastSeenAt = now();
+  let lastCheckAt: number | null = null;
   let hookHeld = false;
   /** When the watchdog first sampled the current press; null while up. */
   let downSince: number | null = null;
-  /** A restart happened and the new hook hasn't reported the key yet. */
-  let awaitingProof = false;
+  /** Until when a restart waits for the new hook to report the key. */
+  let retryAfter = 0;
+  let retryDelay = WIN_HOOK_RETRY_FIRST_MS;
+  const watchesLeftControl = targetVks.includes(VK.LCONTROL);
 
-  const physicallyDown = (): boolean => {
+  const keyDown = (vk: number): boolean => {
     try {
-      return targetVks.some((vk) => deps.isKeyDown(vk));
+      return deps.isKeyDown(vk);
     } catch {
       return false;
     }
+  };
+  const physicallyDown = (): boolean => {
+    if (
+      watchesLeftControl &&
+      keyDown(VK.RMENU) &&
+      !keyDown(VK.RCONTROL)
+    ) {
+      // AltGr: its left Ctrl is synthetic and the hook ignores it on purpose.
+      return false;
+    }
+    return targetVks.some((vk) => keyDown(vk));
   };
 
   return {
     sawKey(down) {
       lastSeenAt = now();
       hookHeld = down;
-      awaitingProof = false;
+      retryAfter = 0;
+      retryDelay = WIN_HOOK_RETRY_FIRST_MS;
     },
     reset() {
       lastSeenAt = now();
@@ -111,6 +145,8 @@ export function createWinHookWatchdog(
     },
     check() {
       const at = now();
+      const late = lastCheckAt !== null && at - lastCheckAt > WIN_HOOK_STALL_MS;
+      lastCheckAt = at;
       if (!physicallyDown()) {
         downSince = null;
         // The hook missed a release (the secure desktop, or it died while
@@ -118,14 +154,16 @@ export function createWinHookWatchdog(
         if (at - lastSeenAt > WIN_HOOK_SILENT_MS) hookHeld = false;
         return false;
       }
-      if (downSince === null) {
+      if (downSince === null || late) {
+        // A first sample, or one after a stall: start the clock again.
         downSince = at;
         return false;
       }
       const heardThisPress = lastSeenAt >= downSince;
-      if (hookHeld || heardThisPress || awaitingProof) return false;
+      if (hookHeld || heardThisPress || at < retryAfter) return false;
       if (at - downSince < WIN_HOOK_SILENT_MS) return false;
-      awaitingProof = true;
+      retryAfter = at + retryDelay;
+      retryDelay = Math.min(retryDelay * 2, WIN_HOOK_RETRY_MAX_MS);
       onDead();
       return true;
     },
