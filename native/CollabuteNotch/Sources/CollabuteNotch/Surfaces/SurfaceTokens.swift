@@ -137,7 +137,9 @@ enum SurfaceImages {
             brightness: max(colour.brightnessComponent, 0.92),
             alpha: 1
         )
-        return (lifted.redComponent, lifted.greenComponent, lifted.blueComponent)
+        // Spelled out: older Swift (the release runners) won't convert a
+        // tuple of CGFloat to a tuple of Double.
+        return (Double(lifted.redComponent), Double(lifted.greenComponent), Double(lifted.blueComponent))
     }
 }
 
