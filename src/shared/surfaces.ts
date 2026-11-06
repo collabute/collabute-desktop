@@ -127,11 +127,28 @@ const base = {
   expiresAt: z.string().max(40).optional(),
 };
 
-const FlowSurfaceSchema = z.discriminatedUnion("template", [
-  z.strictObject({ ...base, template: z.literal("letter"), data: LetterData }),
-  z.strictObject({ ...base, template: z.literal("receipt"), data: ReceiptData }),
-  z.strictObject({ ...base, template: z.literal("ledger"), data: LedgerData }),
-]);
+const FlowSurfaceSchema = z
+  .discriminatedUnion("template", [
+    z.strictObject({ ...base, template: z.literal("letter"), data: LetterData }),
+    z.strictObject({ ...base, template: z.literal("receipt"), data: ReceiptData }),
+    z.strictObject({ ...base, template: z.literal("ledger"), data: LedgerData }),
+  ])
+  // A click names its button by id, so two buttons sharing one would let one
+  // run the other's action. Same rule as meeting-service's schema.
+  .superRefine((surface, ctx) => {
+    const ids = new Set<string>();
+    for (const action of surface.actions) {
+      if (ids.has(action.id)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Action ids must be unique",
+          path: ["actions"],
+        });
+        return;
+      }
+      ids.add(action.id);
+    }
+  });
 
 export type FlowSurface = z.infer<typeof FlowSurfaceSchema>;
 export type SurfaceAction = z.infer<typeof SurfaceActionSchema>;
@@ -160,7 +177,7 @@ export type HelperSurface = Omit<FlowSurface, "actions"> & {
  */
 export function helperSurface(surface: FlowSurface): HelperSurface {
   return {
-    ...surface,
+    ...withoutLocalImage(surface),
     actions: surface.actions.map((action) => ({
       id: action.id,
       label: action.kind === "openUrl" ? labelWithHost(action.label, action.url) : action.label,
@@ -171,8 +188,34 @@ export function helperSurface(surface: FlowSurface): HelperSurface {
 }
 
 /**
+ * A Receipt's imagePath comes from the server, and the helper would read
+ * whatever local path it names, on its main thread. Until Electron fetches
+ * and caches receipt images itself, the helper never gets one: a Receipt
+ * draws without its image.
+ */
+function withoutLocalImage(surface: FlowSurface): FlowSurface {
+  if (surface.template !== "receipt" || surface.data.imagePath === undefined) {
+    return surface;
+  }
+  const { imagePath: _imagePath, ...data } = surface.data;
+  return { ...surface, data };
+}
+
+/**
+ * The longest link label the helper gets, in characters. A notch card is
+ * 420pt wide with 20pt insets and draws buttons in 12pt semibold with 14pt
+ * padding each side, so 36 characters (about 250pt) still leaves room for a
+ * second button beside it. Past that the notch cuts the end of the label,
+ * which is where the host is, so the label is shortened here instead.
+ */
+export const LINK_LABEL_MAX = 36;
+
+const HOST_SEPARATOR = " · ";
+
+/**
  * A link button always shows where it goes: the helper never sees the URL,
- * so the host goes in the label unless it's already there.
+ * so the host goes in the label unless it's already there. The host is never
+ * cut: a label too long for the button loses its own end instead.
  */
 export function labelWithHost(label: string, url: string): string {
   let host = "";
@@ -187,7 +230,16 @@ export function labelWithHost(label: string, url: string): string {
   const named = new RegExp(`(^|[^a-z0-9.-])${escaped}($|[^a-z0-9.-]|\\.(?![a-z0-9]))`).test(
     label.toLowerCase()
   );
-  return named ? label : `${label} · ${host}`;
+  // A long label naming the host could still lose it to the notch's cut,
+  // so only a label that fits stands alone.
+  if (named && [...label].length <= LINK_LABEL_MAX) return label;
+  const full = `${label}${HOST_SEPARATOR}${host}`;
+  if ([...full].length <= LINK_LABEL_MAX) return full;
+  // Room left for the label, less one for the ellipsis. Counted in code
+  // points so an emoji is never split.
+  const room = LINK_LABEL_MAX - [...host].length - HOST_SEPARATOR.length - 1;
+  const short = room > 0 ? [...label].slice(0, room).join("").trimEnd() : "";
+  return `${short}…${HOST_SEPARATOR}${host}`;
 }
 
 const CLICK_PREFIX = "surface:";
