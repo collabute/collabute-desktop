@@ -7,8 +7,16 @@ import {
 
 /** How long a finished surface stays before it clears. */
 export const SURFACE_DONE_HOLD_MS = 5_000;
-/** How long an expired draft stays to read. */
+/** How long an expired or failed draft stays to read. */
 export const SURFACE_EXPIRED_HOLD_MS = 60_000;
+/**
+ * How long a surface's action stays valid when its own expiry can't be
+ * trusted. Matches meeting-service's PENDING_ACTION_TTL_SECONDS (5 minutes);
+ * a surface arrives right after the server creates its pending action.
+ */
+export const SURFACE_PENDING_TTL_MS = 5 * 60_000;
+/** Longest wait an expiresAt may ask for before it counts as a clock skew. */
+export const SURFACE_MAX_EXPIRY_MS = 6 * 60_000;
 
 export interface SurfaceControllerDeps {
   /** Draws a surface, or clears the notch with null. */
@@ -159,8 +167,9 @@ export class SurfaceController {
   }
 
   /**
-   * The action failed: the draft stays, so nothing is lost, without Send.
-   * It still stands for the action, so closing it cancels it.
+   * The action failed, or its outcome is unknown: the draft stays to read,
+   * so nothing is lost, without Send, then clears by itself. Until then it
+   * still stands for the action, so closing it cancels it.
    */
   failed(pendingId: string, title?: string): void {
     const surface = this.surface;
@@ -171,6 +180,9 @@ export class SurfaceController {
       actions: [],
       fallback: { title: title ?? this.deps.copy().failed },
     });
+    // working() stopped the expiry; without this the card would stay up,
+    // taking clicks and keeping the job tray shut.
+    this.clearAfter(SURFACE_EXPIRED_HOLD_MS);
   }
 
   /** Clears the surface holding this action, or whatever is showing. */
@@ -212,14 +224,21 @@ export class SurfaceController {
     this.deps.send(next);
   }
 
+  /**
+   * expiresAt is the server's clock and now() is the Mac's. A Mac running
+   * ahead would expire the surface at once (and drop its confirmation); one
+   * running behind would keep it past the server's own expiry. Anything
+   * outside (0, SURFACE_MAX_EXPIRY_MS] counts as skew, and the surface gets
+   * the pending action's usual life from when it arrived.
+   */
   private scheduleExpiry(surface: FlowSurface): void {
     if (!surface.expiresAt) return;
-    const at = Date.parse(surface.expiresAt);
-    if (Number.isNaN(at)) return;
-    this.cancelTimer = this.deps.schedule(
-      () => this.expire(),
-      Math.max(0, at - this.deps.now())
-    );
+    const left = Date.parse(surface.expiresAt) - this.deps.now();
+    const ms =
+      Number.isFinite(left) && left > 0 && left <= SURFACE_MAX_EXPIRY_MS
+        ? left
+        : SURFACE_PENDING_TTL_MS;
+    this.cancelTimer = this.deps.schedule(() => this.expire(), ms);
   }
 
   /**

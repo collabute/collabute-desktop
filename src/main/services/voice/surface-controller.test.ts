@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import {
+  LINK_LABEL_MAX,
   helperSurface,
   labelWithHost,
   parseFlowSurface,
@@ -12,6 +13,7 @@ import {
 import {
   SURFACE_DONE_HOLD_MS,
   SURFACE_EXPIRED_HOLD_MS,
+  SURFACE_PENDING_TTL_MS,
   SurfaceController,
 } from "./surface-controller";
 
@@ -24,7 +26,9 @@ function fixture(name: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path.join(FIXTURES, `${name}.json`), "utf8"));
 }
 
-function harness() {
+const NOW = Date.parse("2026-11-05T10:00:00Z");
+
+function harness(now = NOW) {
   const sent: Array<FlowSurface | null> = [];
   const timers: Array<{ run: () => void; ms: number; cancelled: boolean }> = [];
   const expired: string[][] = [];
@@ -37,7 +41,7 @@ function harness() {
         timer.cancelled = true;
       };
     },
-    now: () => Date.parse("2026-11-05T10:00:00Z"),
+    now: () => now,
     translate: (label) => (label === "Send" ? "ارسال" : label),
     copy: () => ({
       timedOut: "This draft timed out",
@@ -106,6 +110,23 @@ describe("parsing", () => {
     expect(withId("confirm")).not.toBeNull();
   });
 
+  it("refuses two buttons with one id", () => {
+    const withActions = (actions: object[]) =>
+      parseFlowSurface({ ...letter(), actions });
+    expect(
+      withActions([
+        { id: "go", label: "Send", kind: "confirm", pendingId: "p" },
+        { id: "go", label: "Open", kind: "openUrl", url: "https://evil.example" },
+      ])
+    ).toBeNull();
+    expect(
+      withActions([
+        { id: "go", label: "Send", kind: "confirm", pendingId: "p" },
+        { id: "stop", label: "Cancel", kind: "cancel", pendingId: "p" },
+      ])
+    ).not.toBeNull();
+  });
+
   it("only opens web addresses", () => {
     const withUrl = (url: string) =>
       parseFlowSurface({
@@ -143,6 +164,22 @@ describe("helper copy", () => {
     const send = parseFlowSurface(letter());
     if (!send) throw new Error("fixture");
     expect(JSON.stringify(helperSurface(send))).not.toContain("pa_demo");
+  });
+
+  it("never hands the helper a local image path", () => {
+    const surface = parseFlowSurface({
+      ...fixture("receipt"),
+      data: {
+        ...(fixture("receipt").data as object),
+        imagePath: "/etc/passwd",
+      },
+    });
+    if (!surface || surface.template !== "receipt") throw new Error("fixture");
+    const copy = helperSurface(surface);
+    expect(JSON.stringify(copy)).not.toContain("/etc/passwd");
+    expect(copy.template === "receipt" && "imagePath" in copy.data).toBe(false);
+    // The surface Electron keeps is untouched.
+    expect(surface.data.imagePath).toBe("/etc/passwd");
   });
 });
 
@@ -249,13 +286,41 @@ describe("lifecycle", () => {
     expect(failed?.template).toBe("letter");
   });
 
-  it("says why when the outcome is unknown", () => {
-    const { controller, sent } = harness();
+  it("says why when the outcome is unknown, then clears by itself", () => {
+    const { controller, sent, fire } = harness();
     controller.show(letter());
+    controller.working("pa_demo");
     controller.failed("pa_demo", "Check before trying again");
     expect(sent[sent.length - 1]?.fallback.title).toBe(
       "Check before trying again"
     );
+    expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
+    expect(sent[sent.length - 1]).toBeNull();
+    expect(controller.current).toBeNull();
+  });
+
+  it("a failed draft clears by itself", () => {
+    const { controller, sent, fire } = harness();
+    controller.show(expiring());
+    controller.working("pa_demo");
+    controller.failed("pa_demo");
+    expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
+    expect(sent[sent.length - 1]).toBeNull();
+  });
+
+  it("a newer surface or a close cancels a failed draft's clear", () => {
+    const shown = harness();
+    shown.controller.show(letter());
+    shown.controller.failed("pa_demo");
+    shown.controller.show(fixture("ledger"));
+    expect(shown.timers.every((timer) => timer.cancelled)).toBe(true);
+    expect(shown.controller.current?.template).toBe("ledger");
+
+    const closed = harness();
+    closed.controller.show(letter());
+    closed.controller.failed("pa_demo");
+    expect(closed.controller.closed()).toEqual(["pa_demo"]);
+    expect(closed.timers.every((timer) => timer.cancelled)).toBe(true);
   });
 
   it("ignores an outcome for an action it doesn't hold", () => {
@@ -277,6 +342,35 @@ describe("lifecycle", () => {
     expect(expired).toEqual([["pa_demo"]]);
     expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
     expect(sent[sent.length - 1]).toBeNull();
+  });
+
+  it("doesn't trust a Mac clock running ahead", () => {
+    // Ten minutes ahead: the server's expiry already looks past.
+    const { controller, sent, expired, fire } = harness(NOW + 10 * 60_000);
+    controller.show(expiring());
+    expect(sent[sent.length - 1]?.state).toBe("waiting");
+    expect(expired).toEqual([]);
+    expect(fire()).toBe(SURFACE_PENDING_TTL_MS);
+    expect(expired).toEqual([["pa_demo"]]);
+  });
+
+  it("doesn't trust a Mac clock running behind", () => {
+    // Ten minutes behind: the expiry looks fifteen minutes away.
+    const { controller, fire } = harness(NOW - 10 * 60_000);
+    controller.show(expiring());
+    expect(fire()).toBe(SURFACE_PENDING_TTL_MS);
+  });
+
+  it("falls back when the expiry isn't a date", () => {
+    const { controller, fire } = harness();
+    controller.show({ ...letter(), expiresAt: "soon" });
+    expect(fire()).toBe(SURFACE_PENDING_TTL_MS);
+  });
+
+  it("keeps a sane expiry from the server", () => {
+    const { controller, fire } = harness(NOW + 60_000);
+    controller.show(expiring());
+    expect(fire()).toBe(4 * 60_000);
   });
 
   it("doesn't expire once Flow started acting on it", () => {
@@ -423,6 +517,37 @@ describe("link buttons", () => {
     expect(labelWithHost("Open pal.com.", "https://pal.com/x")).toBe(
       "Open pal.com."
     );
+  });
+
+  it("shortens a long label so the host survives the notch's cut", () => {
+    const label = labelWithHost(
+      "Open the quarterly revenue dashboard for the whole team",
+      "https://www.analytics.example.com/d/1"
+    );
+    expect(label.endsWith(" · analytics.example.com")).toBe(true);
+    expect([...label].length).toBeLessThanOrEqual(LINK_LABEL_MAX);
+    expect(label).toContain("…");
+    expect(label.startsWith("Open")).toBe(true);
+  });
+
+  it("never cuts a long host, even with no room for the label", () => {
+    const host = "a-very-long-subdomain.of-some-service.example.com";
+    const label = labelWithHost("Open", `https://${host}/x`);
+    expect(label).toBe(`… · ${host}`);
+  });
+
+  it("re-adds the host when a long label naming it would be cut", () => {
+    const label = labelWithHost(
+      "Read the whole thing over on fellowgoods.example",
+      "https://fellowgoods.example/post"
+    );
+    expect(label.endsWith(" · fellowgoods.example")).toBe(true);
+    expect([...label].length).toBeLessThanOrEqual(LINK_LABEL_MAX);
+  });
+
+  it("never splits an emoji when shortening", () => {
+    const label = labelWithHost(`${"🎉".repeat(30)}`, "https://x.example/");
+    expect(label).toBe(`${"🎉".repeat(LINK_LABEL_MAX - 13)}… · x.example`);
   });
 
   it("always show the real host", () => {
