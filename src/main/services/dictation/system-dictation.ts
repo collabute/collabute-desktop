@@ -105,6 +105,7 @@ import {
   parseSurfaceClick,
   surfacesEnabled,
 } from "../../../shared/surfaces";
+import { openSurfaceLink } from "../voice/open-surface-link";
 import { SurfaceController } from "../voice/surface-controller";
 import { createDictationTapDetector } from "./command-double-tap";
 import {
@@ -252,7 +253,7 @@ export class SystemDictationController {
   /** What's on the notch as a surface, with its real actions. */
   private readonly surfaces = new SurfaceController({
     send: (surface) =>
-      notchService.setSurface(surface ? helperSurface(surface) : null),
+      notchService.setSurface(surface ? helperSurface(surface, tMain("Open")) : null),
     schedule: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref?.();
@@ -2024,7 +2025,9 @@ export class SystemDictationController {
         this.answerJob(action.jobId, action.kind === "approveJob");
         return;
       case "openUrl":
-        void shell.openExternal(action.url);
+        // The parsed URL is what the button's host was read from, so it's
+        // what opens. The schema only lets http(s) through.
+        void openSurfaceLink(new URL(action.url).href, (url) => shell.openExternal(url));
         return;
       case "say":
         this.sayFromSurface(action.text);

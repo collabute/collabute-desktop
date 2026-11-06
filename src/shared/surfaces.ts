@@ -127,11 +127,28 @@ const base = {
   expiresAt: z.string().max(40).optional(),
 };
 
-const FlowSurfaceSchema = z.discriminatedUnion("template", [
-  z.strictObject({ ...base, template: z.literal("letter"), data: LetterData }),
-  z.strictObject({ ...base, template: z.literal("receipt"), data: ReceiptData }),
-  z.strictObject({ ...base, template: z.literal("ledger"), data: LedgerData }),
-]);
+const FlowSurfaceSchema = z
+  .discriminatedUnion("template", [
+    z.strictObject({ ...base, template: z.literal("letter"), data: LetterData }),
+    z.strictObject({ ...base, template: z.literal("receipt"), data: ReceiptData }),
+    z.strictObject({ ...base, template: z.literal("ledger"), data: LedgerData }),
+  ])
+  // A click names its button by id, so two buttons sharing one would let one
+  // run the other's action. Same rule as meeting-service's schema.
+  .superRefine((surface, ctx) => {
+    const ids = new Set<string>();
+    for (const action of surface.actions) {
+      if (ids.has(action.id)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Action ids must be unique",
+          path: ["actions"],
+        });
+        return;
+      }
+      ids.add(action.id);
+    }
+  });
 
 export type FlowSurface = z.infer<typeof FlowSurfaceSchema>;
 export type SurfaceAction = z.infer<typeof SurfaceActionSchema>;
@@ -157,13 +174,22 @@ export type HelperSurface = Omit<FlowSurface, "actions"> & {
 /**
  * The surface as sent to the helper. Pending ids, job ids, URLs and spoken
  * text stay in Electron: the helper only ever reports which button was clicked.
+ *
+ * A link button never shows the agent's label: that text can be steered by
+ * whatever the agent read (an email, a page), and anything it says about
+ * where the link goes could be a lie. The helper gets the app's own "Open"
+ * (`openWord`, already translated) and the real host; the agent's label stays
+ * in Electron's copy.
  */
-export function helperSurface(surface: FlowSurface): HelperSurface {
+export function helperSurface(surface: FlowSurface, openWord = "Open"): HelperSurface {
   return {
-    ...surface,
+    ...withoutLocalImage(surface),
     actions: surface.actions.map((action) => ({
       id: action.id,
-      label: action.kind === "openUrl" ? labelWithHost(action.label, action.url) : action.label,
+      label:
+        action.kind === "openUrl"
+          ? linkLabel(openWord, action.url)
+          : helperLabel(action.label),
       kind: action.kind,
       ...(action.style ? { style: action.style } : {}),
     })),
@@ -171,23 +197,155 @@ export function helperSurface(surface: FlowSurface): HelperSurface {
 }
 
 /**
- * A link button always shows where it goes: the helper never sees the URL,
- * so the host goes in the label unless it's already there.
+ * A Receipt's imagePath comes from the server, and the helper would read
+ * whatever local path it names, on its main thread. Until Electron fetches
+ * and caches receipt images itself, the helper never gets one: a Receipt
+ * draws without its image.
  */
-export function labelWithHost(label: string, url: string): string {
-  let host = "";
-  try {
-    host = new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return label;
+function withoutLocalImage(surface: FlowSurface): FlowSurface {
+  if (surface.template !== "receipt" || surface.data.imagePath === undefined) {
+    return surface;
   }
-  // The host must stand on its own in the label: "paypal.com" doesn't name
-  // "pal.com", and "pal.com.evil" doesn't either.
-  const escaped = host.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const named = new RegExp(`(^|[^a-z0-9.-])${escaped}($|[^a-z0-9.-]|\\.(?![a-z0-9]))`).test(
-    label.toLowerCase()
-  );
-  return named ? label : `${label} · ${host}`;
+  const { imagePath: _imagePath, ...data } = surface.data;
+  return { ...surface, data };
+}
+
+/**
+ * The longest link label the helper gets, in columns: a wide character (CJK,
+ * emoji) counts two. A notch card is 420pt wide with 20pt insets and draws
+ * buttons in 12pt semibold with 14pt padding each side, so 36 columns (about
+ * 250pt) still leaves room for a second button beside it. Past that the
+ * notch cuts the end of the label, which is where the host is, so a long
+ * host is shortened here instead.
+ */
+export const LINK_LABEL_MAX = 36;
+
+const ELLIPSIS = "…";
+/** Left-to-right mark: the button reads left to right, whatever the word. */
+const LRM = "\u200E";
+/** Left-to-right isolate and its end: nothing outside can reorder the host. */
+const LRI = "\u2066";
+const PDI = "\u2069";
+
+/**
+ * Embeddings, overrides, isolates and direction marks. Any of them can make
+ * text draw in another order than it reads, e.g. a reversed "moc.lapyap".
+ */
+const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+/** Line and paragraph breaks and tabs: a button is one line. */
+const BREAKS = /[\r\n\t\u0085\u2028\u2029]/g;
+
+/** A button label with every bidi control taken out. */
+export function withoutBidiControls(label: string): string {
+  return label.replace(BIDI_CONTROLS, "");
+}
+
+/**
+ * A button label as the helper gets it: no bidi controls, and on one line,
+ * so a break can't push anything off the button.
+ */
+export function helperLabel(label: string): string {
+  return withoutBidiControls(label).replace(BREAKS, " ").replace(/\s+/g, " ").trim();
+}
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The text's user-perceived characters, so an emoji or flag is never split. */
+function splitGraphemes(text: string): string[] {
+  return Array.from(graphemes.segment(text), (part) => part.segment);
+}
+
+/** Emoji drawn as emoji: presentation emoji, flags, and VS16 or ZWJ sequences. */
+const WIDE_EMOJI = /\p{Emoji_Presentation}|\p{Regional_Indicator}|\uFE0F|\p{Extended_Pictographic}\u200D/u;
+
+/** East Asian Wide and Fullwidth blocks. */
+const WIDE_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x1100, 0x115f], // Hangul Jamo initials
+  [0x2e80, 0x303e], // CJK radicals, symbols and punctuation
+  [0x3041, 0x33ff], // Kana, Bopomofo, CJK compatibility
+  [0x3400, 0x4dbf], // CJK extension A
+  [0x4e00, 0x9fff], // CJK unified ideographs
+  [0xa000, 0xa4cf], // Yi
+  [0xa960, 0xa97f], // Hangul Jamo extended A
+  [0xac00, 0xd7a3], // Hangul syllables
+  [0xf900, 0xfaff], // CJK compatibility ideographs
+  [0xfe10, 0xfe19], // Vertical forms
+  [0xfe30, 0xfe6f], // CJK compatibility and small forms
+  [0xff00, 0xff60], // Fullwidth forms
+  [0xffe0, 0xffe6], // Fullwidth signs
+  [0x20000, 0x3fffd], // CJK extensions B and up
+];
+
+/** Invisible format characters, such as the isolate around the host. */
+const INVISIBLE = /^\p{Cf}+$/u;
+
+/** How many columns a grapheme takes: two for wide characters and emoji. */
+function graphemeWidth(grapheme: string): number {
+  if (INVISIBLE.test(grapheme)) return 0;
+  if (WIDE_EMOJI.test(grapheme)) return 2;
+  const code = grapheme.codePointAt(0) ?? 0;
+  return WIDE_RANGES.some(([from, to]) => code >= from && code <= to) ? 2 : 1;
+}
+
+/** The text's width in columns, as LINK_LABEL_MAX counts it. */
+export function labelWidth(text: string): number {
+  return splitGraphemes(text).reduce((sum, part) => sum + graphemeWidth(part), 0);
+}
+
+/** Columns a link's host always keeps, however long the word before it. */
+export const LINK_HOST_MIN = 16;
+
+/** The longest start of the text that fits in this many columns. */
+function headToWidth(text: string, columns: number): string {
+  let used = 0;
+  let kept = "";
+  for (const part of splitGraphemes(text)) {
+    used += graphemeWidth(part);
+    if (used > columns) break;
+    kept += part;
+  }
+  return kept;
+}
+
+/** The longest end of the text that fits in this many columns. */
+function tailToWidth(text: string, columns: number): string {
+  let used = 0;
+  let kept = "";
+  for (const part of splitGraphemes(text).reverse()) {
+    used += graphemeWidth(part);
+    if (used > columns) break;
+    kept = part + kept;
+  }
+  return kept;
+}
+
+/**
+ * A link button's label: "Open" and the real host, nothing the agent wrote.
+ * The host drops a leading "www."; one too long for the button loses its
+ * start, never its end, since the end says whose it is. The host is
+ * isolated left-to-right, so nothing beside it can reorder it.
+ */
+export function linkLabel(openWord: string, url: string): string {
+  let host: string;
+  try {
+    // Exactly as parsed: dropping "www." can name another site (www.github.io
+    // belongs to whoever owns that site, not GitHub) or leave nothing.
+    host = new URL(url).hostname;
+  } catch {
+    // The schema only lets web addresses through.
+    return `${LRM}${helperLabel(openWord) || "Open"}`;
+  }
+  // The host always keeps room; a long translated word gives way first.
+  const wordRoom = LINK_LABEL_MAX - LINK_HOST_MIN - 1;
+  const fullWord = helperLabel(openWord) || "Open";
+  const word =
+    labelWidth(fullWord) > wordRoom
+      ? `${headToWidth(fullWord, wordRoom - labelWidth(ELLIPSIS))}${ELLIPSIS}`
+      : fullWord;
+  const budget = LINK_LABEL_MAX - labelWidth(`${word} `) - labelWidth(ELLIPSIS);
+  const shown =
+    labelWidth(host) > budget ? `${ELLIPSIS}${tailToWidth(host, budget)}` : host;
+  return `${LRM}${word} ${LRI}${shown}${PDI}`;
 }
 
 const CLICK_PREFIX = "surface:";

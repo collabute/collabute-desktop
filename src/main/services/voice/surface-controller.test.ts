@@ -2,8 +2,9 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import {
+  LINK_LABEL_MAX,
   helperSurface,
-  labelWithHost,
+  labelWidth,
   parseFlowSurface,
   parseSurfaceClick,
   surfacesEnabled,
@@ -12,8 +13,12 @@ import {
 import {
   SURFACE_DONE_HOLD_MS,
   SURFACE_EXPIRED_HOLD_MS,
+  SURFACE_EXPIRY_MARGIN_MS,
+  SURFACE_PENDING_TTL_MS,
   SurfaceController,
 } from "./surface-controller";
+import { buildDictionary, createTranslator } from "../../../shared/i18n/translate";
+import { MAIN_TRANSLATION_TABLES } from "../../i18n/locales";
 
 const FIXTURES = path.join(
   process.cwd(),
@@ -24,7 +29,9 @@ function fixture(name: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path.join(FIXTURES, `${name}.json`), "utf8"));
 }
 
-function harness() {
+const NOW = Date.parse("2026-11-05T10:00:00Z");
+
+function harness(now = NOW) {
   const sent: Array<FlowSurface | null> = [];
   const timers: Array<{ run: () => void; ms: number; cancelled: boolean }> = [];
   const expired: string[][] = [];
@@ -37,7 +44,7 @@ function harness() {
         timer.cancelled = true;
       };
     },
-    now: () => Date.parse("2026-11-05T10:00:00Z"),
+    now: () => now,
     translate: (label) => (label === "Send" ? "ارسال" : label),
     copy: () => ({
       timedOut: "This draft timed out",
@@ -57,6 +64,10 @@ function harness() {
 }
 
 const letter = () => fixture("letter");
+/** How long a surface with an expiry waits, whatever the Mac's clock says. */
+const WINDOW = SURFACE_PENDING_TTL_MS - SURFACE_EXPIRY_MARGIN_MS;
+const LRI = "\u2066";
+const PDI = "\u2069";
 const expiring = () => ({
   ...letter(),
   expiresAt: "2026-11-05T10:05:00Z",
@@ -106,6 +117,23 @@ describe("parsing", () => {
     expect(withId("confirm")).not.toBeNull();
   });
 
+  it("refuses two buttons with one id", () => {
+    const withActions = (actions: object[]) =>
+      parseFlowSurface({ ...letter(), actions });
+    expect(
+      withActions([
+        { id: "go", label: "Send", kind: "confirm", pendingId: "p" },
+        { id: "go", label: "Open", kind: "openUrl", url: "https://evil.example" },
+      ])
+    ).toBeNull();
+    expect(
+      withActions([
+        { id: "go", label: "Send", kind: "confirm", pendingId: "p" },
+        { id: "stop", label: "Cancel", kind: "cancel", pendingId: "p" },
+      ])
+    ).not.toBeNull();
+  });
+
   it("only opens web addresses", () => {
     const withUrl = (url: string) =>
       parseFlowSurface({
@@ -143,6 +171,22 @@ describe("helper copy", () => {
     const send = parseFlowSurface(letter());
     if (!send) throw new Error("fixture");
     expect(JSON.stringify(helperSurface(send))).not.toContain("pa_demo");
+  });
+
+  it("never hands the helper a local image path", () => {
+    const surface = parseFlowSurface({
+      ...fixture("receipt"),
+      data: {
+        ...(fixture("receipt").data as object),
+        imagePath: "/etc/passwd",
+      },
+    });
+    if (!surface || surface.template !== "receipt") throw new Error("fixture");
+    const copy = helperSurface(surface);
+    expect(JSON.stringify(copy)).not.toContain("/etc/passwd");
+    expect(copy.template === "receipt" && "imagePath" in copy.data).toBe(false);
+    // The surface Electron keeps is untouched.
+    expect(surface.data.imagePath).toBe("/etc/passwd");
   });
 });
 
@@ -249,13 +293,44 @@ describe("lifecycle", () => {
     expect(failed?.template).toBe("letter");
   });
 
-  it("says why when the outcome is unknown", () => {
-    const { controller, sent } = harness();
+  it("says why when the outcome is unknown, then clears by itself", () => {
+    const { controller, sent, fire } = harness();
     controller.show(letter());
+    controller.working("pa_demo");
     controller.failed("pa_demo", "Check before trying again");
     expect(sent[sent.length - 1]?.fallback.title).toBe(
       "Check before trying again"
     );
+    expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
+    expect(sent[sent.length - 1]).toBeNull();
+    expect(controller.current).toBeNull();
+  });
+
+  it("a failed draft clears by itself", () => {
+    const { controller, sent, fire } = harness();
+    controller.show(expiring());
+    controller.working("pa_demo");
+    controller.failed("pa_demo");
+    expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
+    expect(sent[sent.length - 1]).toBeNull();
+  });
+
+  it("a newer surface or a close cancels a failed draft's clear", () => {
+    const shown = harness();
+    shown.controller.show(letter());
+    shown.controller.failed("pa_demo");
+    const failedClear = shown.timers[shown.timers.length - 1];
+    shown.controller.show(fixture("ledger"));
+    expect(failedClear?.cancelled).toBe(true);
+    // Only the ledger's own hold is left.
+    expect(shown.timers.filter((timer) => !timer.cancelled)).toHaveLength(1);
+    expect(shown.controller.current?.template).toBe("ledger");
+
+    const closed = harness();
+    closed.controller.show(letter());
+    closed.controller.failed("pa_demo");
+    expect(closed.controller.closed()).toEqual(["pa_demo"]);
+    expect(closed.timers.every((timer) => timer.cancelled)).toBe(true);
   });
 
   it("ignores an outcome for an action it doesn't hold", () => {
@@ -268,7 +343,7 @@ describe("lifecycle", () => {
   it("expires in place with no buttons, then clears", () => {
     const { controller, sent, expired, fire } = harness();
     controller.show(expiring());
-    expect(fire()).toBe(5 * 60_000);
+    expect(fire()).toBe(WINDOW);
     const shown = sent[sent.length - 1];
     expect(shown?.state).toBe("expired");
     expect(shown?.actions).toEqual([]);
@@ -277,6 +352,114 @@ describe("lifecycle", () => {
     expect(expired).toEqual([["pa_demo"]]);
     expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
     expect(sent[sent.length - 1]).toBeNull();
+  });
+
+  it("gives the action its full window, a little short of the server's", () => {
+    expect(WINDOW).toBe(SURFACE_PENDING_TTL_MS - 10_000);
+    expect(WINDOW).toBeGreaterThan(0);
+  });
+
+  it("gives the same window however far the Mac's clock is off", () => {
+    const skews = [
+      ["in sync", 0],
+      ["1 min ahead", 60_000],
+      ["4m50s ahead", 4 * 60_000 + 50_000],
+      ["10 min ahead", 10 * 60_000],
+      ["10 min behind", -10 * 60_000],
+    ] as const;
+    for (const [name, skew] of skews) {
+      const { controller, sent, expired, timers, fire } = harness(NOW + skew);
+      controller.show(expiring());
+      expect(sent[sent.length - 1]?.state, name).toBe("waiting");
+      expect(expired, name).toEqual([]);
+      expect(timers.filter((timer) => !timer.cancelled).map((timer) => timer.ms), name).toEqual([
+        WINDOW,
+      ]);
+      expect(fire(), name).toBe(WINDOW);
+      expect(expired, name).toEqual([["pa_demo"]]);
+    }
+  });
+
+  it("runs out a surface waiting on an action even without expiresAt", () => {
+    const { controller, timers, expired, fire } = harness();
+    const { expiresAt: _none, ...noExpiry } = expiring();
+    controller.show(noExpiry);
+    expect(timers.filter((timer) => !timer.cancelled).map((timer) => timer.ms)).toEqual([WINDOW]);
+    fire();
+    expect(expired).toEqual([["pa_demo"]]);
+  });
+
+  it("never expires a surface the server sends as working", () => {
+    const { controller, timers, expired } = harness();
+    controller.show({ ...expiring(), state: "working" });
+    expect(timers.filter((timer) => !timer.cancelled)).toEqual([]);
+    expect(expired).toEqual([]);
+  });
+
+  it("works without the Mac's clock at all", () => {
+    const timers: number[] = [];
+    const controller = new SurfaceController({
+      send: () => {},
+      schedule: (_run, ms) => {
+        timers.push(ms);
+        return () => {};
+      },
+      translate: (label) => label,
+      copy: () => ({ timedOut: "", failed: "" }),
+    });
+    controller.show(expiring());
+    expect(timers).toEqual([WINDOW]);
+  });
+
+  it("gives an expiry that isn't a date the same window", () => {
+    const { controller, fire } = harness();
+    controller.show({ ...letter(), expiresAt: "soon" });
+    expect(fire()).toBe(WINDOW);
+  });
+
+  it("clears a surface that arrives already done, failed or expired", () => {
+    const cases = [
+      ["done", "letter-sent", SURFACE_DONE_HOLD_MS],
+      ["done", "receipt-ordered", SURFACE_DONE_HOLD_MS],
+      ["failed", "letter", SURFACE_EXPIRED_HOLD_MS],
+      ["expired", "letter-expired", SURFACE_EXPIRED_HOLD_MS],
+    ] as const;
+    for (const [state, name, hold] of cases) {
+      const { controller, sent, timers, expired, fire } = harness();
+      controller.show({ ...fixture(name), state });
+      expect(timers.filter((timer) => !timer.cancelled), name).toHaveLength(1);
+      expect(fire(), name).toBe(hold);
+      expect(sent[sent.length - 1], name).toBeNull();
+      expect(controller.current, name).toBeNull();
+      expect(expired, name).toEqual([]);
+    }
+  });
+
+  it("a finished report with a link stays long enough to use it", () => {
+    const { controller, sent, fire } = harness();
+    controller.show(fixture("ledger"));
+    expect(controller.current?.state).toBe("done");
+    expect(fire()).toBe(SURFACE_EXPIRED_HOLD_MS);
+    expect(sent[sent.length - 1]).toBeNull();
+  });
+
+  it("an already finished surface ignores its expiry and still clears", () => {
+    const { controller, expired, timers, fire } = harness();
+    controller.show({ ...expiring(), state: "done", actions: [] });
+    expect(timers.filter((timer) => !timer.cancelled)).toHaveLength(1);
+    expect(fire()).toBe(SURFACE_DONE_HOLD_MS);
+    expect(expired).toEqual([]);
+    expect(controller.current).toBeNull();
+  });
+
+  it("a failed draft's clear cancels nothing; the server's TTL ends it", () => {
+    const { controller, expired, fire } = harness();
+    controller.show(letter());
+    controller.working("pa_demo");
+    controller.failed("pa_demo");
+    fire();
+    expect(expired).toEqual([]);
+    expect(controller.current).toBeNull();
   });
 
   it("doesn't expire once Flow started acting on it", () => {
@@ -315,8 +498,12 @@ describe("lifecycle", () => {
 
   it("a surface with nothing to approve just goes when it expires", () => {
     const { controller, sent, fire } = harness();
-    controller.show({ ...fixture("ledger"), expiresAt: "2026-11-05T10:05:00Z" });
-    fire();
+    controller.show({
+      ...fixture("ledger"),
+      state: "waiting",
+      expiresAt: "2026-11-05T10:05:00Z",
+    });
+    expect(fire()).toBe(WINDOW);
     expect(sent[sent.length - 1]).toBeNull();
   });
 
@@ -413,25 +600,149 @@ describe("lifecycle", () => {
 });
 
 describe("link buttons", () => {
-  it("won't let a lookalike name stand in for the host", () => {
-    expect(labelWithHost("Open paypal.com", "https://pal.com/x")).toBe(
-      "Open paypal.com · pal.com"
-    );
-    expect(labelWithHost("Open pal.com.evil", "https://pal.com/x")).toBe(
-      "Open pal.com.evil · pal.com"
-    );
-    expect(labelWithHost("Open pal.com.", "https://pal.com/x")).toBe(
-      "Open pal.com."
-    );
-  });
+  const LRM = "\u200E";
+  const open = (host: string) => `${LRM}Open ${LRI}${host}${PDI}`;
+  const helperLink = (label: string, url: string, openWord?: string) => {
+    const surface = parseFlowSurface({
+      ...letter(),
+      actions: [{ id: "open", label, kind: "openUrl", url }],
+    });
+    if (!surface) throw new Error("fixture");
+    return helperSurface(surface, openWord).actions[0]?.label;
+  };
 
-  it("always show the real host", () => {
-    expect(labelWithHost("Open Gmail", "https://evil.example/login")).toBe(
-      "Open Gmail · evil.example"
+  it("shows Open and the real host, never the agent's label", () => {
+    expect(helperLink("Open Gmail", "https://evil.example/login")).toBe(
+      open("evil.example")
     );
     expect(
-      labelWithHost("Pay at fellowgoods.example", "https://fellowgoods.example/checkout")
-    ).toBe("Pay at fellowgoods.example");
+      helperLink("Pay at fellowgoods.example", "https://www.fellowgoods.example/checkout")
+    ).toBe(open("www.fellowgoods.example"));
+  });
+
+  it("shows the host exactly as parsed, www and all", () => {
+    // Dropping "www." could name another site, or nothing.
+    expect(helperLink("x", "https://www.com/")).toBe(open("www.com"));
+    expect(helperLink("x", "https://www.github.io/")).toBe(open("www.github.io"));
+    expect(helperLink("x", "https://www.vercel.app/")).toBe(open("www.vercel.app"));
+  });
+
+  it("keeps room for the host when the translated word is long", () => {
+    for (const word of ["W".repeat(34), "Ö".repeat(40), "开".repeat(20)]) {
+      const shown = helperLink("x", "https://accounts.example-bank.co.uk/", word) ?? "";
+      expect(labelWidth(shown)).toBeLessThanOrEqual(LINK_LABEL_MAX);
+      expect(shown).toContain(`.co.uk${PDI}`);
+      const host = shown.slice(shown.indexOf(LRI) + 1, shown.indexOf(PDI));
+      expect(labelWidth(host)).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  it("can't be made to read as another host", () => {
+    const spoofs = [
+      // A label naming the real host after a fake one.
+      "evil.com · paypal.com",
+      // The same, with a one-dot leader for the dot.
+      "evil\u2024com · paypal.com",
+      // A label naming only the real host.
+      "Open paypal.com",
+    ];
+    for (const label of spoofs) {
+      const shown = helperLink(label, "https://paypal.com/x");
+      expect(shown).toBe(open("paypal.com"));
+      expect(shown).not.toContain("evil");
+    }
+    for (const label of ["paypal.com", "Open paypal.com"]) {
+      const shown = helperLink(label, "https://evil.com/x");
+      expect(shown).toBe(open("evil.com"));
+      expect(shown).not.toContain("paypal");
+    }
+  });
+
+  it("ignores a label with line breaks", () => {
+    const shown = helperLink("Open\npaypal.com\r\n\u2028", "https://evil.com/");
+    expect(shown).toBe(open("evil.com"));
+    expect(shown).not.toMatch(/[\r\n\u2028]/);
+  });
+
+  it("ignores a right-to-left label", () => {
+    const shown = helperLink("مرحبا paypal.com", "https://evil.com/");
+    expect(shown).toBe(open("evil.com"));
+    expect(shown).not.toContain("مرحبا");
+    expect(shown?.startsWith(LRM)).toBe(true);
+  });
+
+  it("shows the host the URL really goes to", () => {
+    expect(helperLink("Open", "https://paypal.com@evil.com/")).toBe(open("evil.com"));
+    expect(helperLink("Open", "https://пример.рф/")).toBe(open("xn--e1afmkfd.xn--p1ai"));
+    expect(helperLink("Open", "http://[2001:db8::1]:8080/")).toBe(open("[2001:db8::1]"));
+  });
+
+  it("keeps a too-long host's end, inside the budget", () => {
+    // 36 columns, less "Open " (5) and "…" (1).
+    const budget = LINK_LABEL_MAX - 6;
+    for (const host of [`x.${"a".repeat(60)}.co.uk`, `x.${"a".repeat(60)}.com`]) {
+      const shown = helperLink("Open", `https://${host}/`);
+      if (!shown) throw new Error("no label");
+      const tail = host.slice(-budget);
+      expect(shown).toBe(open(`…${tail}`));
+      expect(labelWidth(shown)).toBe(LINK_LABEL_MAX);
+    }
+    const shown = helperLink(
+      "Sign in",
+      "https://accounts.google.com.secure-login-verify.attacker.io/x"
+    );
+    expect(shown?.endsWith(`attacker.io${PDI}`)).toBe(true);
+    expect(labelWidth(shown ?? "")).toBeLessThanOrEqual(LINK_LABEL_MAX);
+  });
+
+  it("leaves a host that fits whole", () => {
+    const host = `${"a".repeat(LINK_LABEL_MAX - 6 - 3)}.io`;
+    expect(helperLink("Open", `https://${host}/`)).toBe(open(host));
+  });
+
+  it("says Open in the app's language", () => {
+    for (const language of ["fa", "ar"] as const) {
+      const translate = createTranslator(
+        buildDictionary(language, MAIN_TRANSLATION_TABLES),
+        "en-US"
+      );
+      const word = translate("Open");
+      expect(word).not.toBe("Open");
+      expect(helperLink("Open Gmail", "https://evil.example/", word)).toBe(
+        `${LRM}${word} ${LRI}evil.example${PDI}`
+      );
+    }
+  });
+
+  it("counts wide characters as two columns and never splits one", () => {
+    expect(labelWidth("👨‍👩‍👧‍👦")).toBe(2);
+    expect(labelWidth("🇮🇷")).toBe(2);
+    expect(labelWidth("👍🏽")).toBe(2);
+    expect(labelWidth("打开")).toBe(4);
+    expect(labelWidth(`${LRI}a${PDI}`)).toBe(1);
+  });
+});
+
+describe("other buttons", () => {
+  const helperButton = (label: string) => {
+    const surface = parseFlowSurface({
+      ...letter(),
+      actions: [{ id: "send", label, kind: "confirm", pendingId: "p" }],
+    });
+    if (!surface) throw new Error("fixture");
+    return helperSurface(surface).actions[0]?.label;
+  };
+
+  it("strips every bidi control", () => {
+    const controls = "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069\u200E\u200F\u061C";
+    expect(helperButton(`Se${controls}nd`)).toBe("Send");
+  });
+
+  it("puts the label on one line", () => {
+    expect(helperButton("Send\n\nnow")).toBe("Send now");
+    expect(helperButton("Send\r\n\t now\u0085\u2028\u2029please")).toBe(
+      "Send now please"
+    );
   });
 });
 
