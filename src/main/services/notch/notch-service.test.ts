@@ -202,3 +202,38 @@ describe("NotchService helper words", () => {
     expect(lines[3]?.strings).toEqual(words);
   });
 });
+
+describe("NotchService helper words after a language change", () => {
+  test("closing a surface sends today's words, not the surface's old ones", () => {
+    const english = {
+      to: "To",
+      cc: "Cc",
+      bcc: "Bcc",
+      listening: "Listening…",
+      working: "Working…",
+    };
+    const persian = { ...english, listening: "در حال گوش دادن…" };
+    let words = english;
+    const lines: Array<{ type: string; strings?: unknown }> = [];
+    const service = new NotchService({
+      platform: "darwin",
+      env: {},
+      strings: () => words,
+    });
+    (service as unknown as { child: unknown }).child = {
+      stdin: {
+        destroyed: false,
+        write: (line: string) => lines.push(JSON.parse(line)),
+      },
+    };
+    service.setSurface({ id: "s" } as never, english);
+    words = persian;
+    service.setSurface(null);
+    const last = lines[lines.length - 1];
+    expect(last?.type).toBe("surface");
+    expect(last?.strings).toEqual(persian);
+    // The helper already has them: the next state doesn't resend.
+    service.setState({ kind: "listening" } as never);
+    expect(lines.filter((line) => line.type === "strings")).toHaveLength(0);
+  });
+});

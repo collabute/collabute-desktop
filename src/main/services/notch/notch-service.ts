@@ -143,7 +143,7 @@ export class NotchService {
   /** Sends the helper its words when they differ from what it last got. */
   private syncStrings(): void {
     if (!this.child) return;
-    const strings = (this.options.strings ?? notchStrings)();
+    const strings = this.currentStrings();
     const key = JSON.stringify(strings);
     if (key === this.sentStrings) return;
     this.sentStrings = key;
@@ -171,13 +171,24 @@ export class NotchService {
   setSurface(surface: HelperSurface | null, strings?: NotchStrings): void {
     this.surface = surface;
     if (strings) this.strings = strings;
+    // The words always go out as they are now: a cached set from an earlier
+    // surface would put the helper back on a language the app left.
+    this.strings = this.currentStrings();
     if (!surface && !this.child) return;
     if (!this.ensureRunning()) return;
     this.write(this.surfaceMessage());
   }
 
   private surfaceMessage(): NotchSurfaceMessage {
-    return notchSurfaceMessage(this.surface, this.strings);
+    const strings = this.currentStrings();
+    this.strings = strings;
+    // The helper takes these as its words, so the next state needn't resend.
+    if (this.child) this.sentStrings = JSON.stringify(strings);
+    return notchSurfaceMessage(this.surface, strings);
+  }
+
+  private currentStrings(): NotchStrings {
+    return (this.options.strings ?? notchStrings)();
   }
 
   /** Mic or playback level, 0–1. Throttled to the notch's 30Hz redraw. */
