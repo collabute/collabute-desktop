@@ -69,9 +69,14 @@ export interface WinHookWatchdog {
  * Windows silently removes a low-level hook whose callback takes too long.
  * The worker keeps pumping, so nothing reports it and the shortcut is dead
  * until the app restarts. The watchdog notices the dictation key held down
- * while the hook has said nothing about it for WIN_HOOK_SILENT_MS, and asks
- * for a restart. It asks at most once per hold, so a key the hook can't see
- * (an elevated app in front) doesn't restart it over and over.
+ * for WIN_HOOK_SILENT_MS, by its own samples, while the hook has said
+ * nothing since the press began, and asks for a restart.
+ *
+ * It never acts on its first sample of a press: a busy main thread can run
+ * the timer before the hook's "down" arrives, and restarting then would drop
+ * that press. After a restart it waits for the new hook to report the key
+ * once before it may restart again, so a key the hook can't see (an elevated
+ * app in front, an injected remap) costs one restart, not one per hold.
  */
 export function createWinHookWatchdog(
   targetVks: readonly number[],
@@ -81,7 +86,10 @@ export function createWinHookWatchdog(
   const now = deps.now ?? Date.now;
   let lastSeenAt = now();
   let hookHeld = false;
-  let restartedThisHold = false;
+  /** When the watchdog first sampled the current press; null while up. */
+  let downSince: number | null = null;
+  /** A restart happened and the new hook hasn't reported the key yet. */
+  let awaitingProof = false;
 
   const physicallyDown = (): boolean => {
     try {
@@ -95,22 +103,29 @@ export function createWinHookWatchdog(
     sawKey(down) {
       lastSeenAt = now();
       hookHeld = down;
+      awaitingProof = false;
     },
     reset() {
       lastSeenAt = now();
       hookHeld = false;
     },
     check() {
-      const quiet = now() - lastSeenAt > WIN_HOOK_SILENT_MS;
+      const at = now();
       if (!physicallyDown()) {
-        restartedThisHold = false;
+        downSince = null;
         // The hook missed a release (the secure desktop, or it died while
         // the key was down); judge the next press afresh.
-        if (quiet) hookHeld = false;
+        if (at - lastSeenAt > WIN_HOOK_SILENT_MS) hookHeld = false;
         return false;
       }
-      if (hookHeld || !quiet || restartedThisHold) return false;
-      restartedThisHold = true;
+      if (downSince === null) {
+        downSince = at;
+        return false;
+      }
+      const heardThisPress = lastSeenAt >= downSince;
+      if (hookHeld || heardThisPress || awaitingProof) return false;
+      if (at - downSince < WIN_HOOK_SILENT_MS) return false;
+      awaitingProof = true;
       onDead();
       return true;
     },
@@ -177,13 +192,17 @@ export function startWinKeyTap(
 
   let stopped = false;
   let restarts = 0;
+  let readyDelivered = false;
   let watchdog: WinHookWatchdog | null = null;
   // The hook's own reports go through here, so the watchdog sees them too.
   const tapHandlers: CommandTapHandlers = {
     ...handlers,
     onReady: () => {
-      // A restart is internal; the caller heard "ready" once already.
-      if (restarts === 0) handlers.onReady?.();
+      // A restart is internal: the caller hears "ready" once, from whichever
+      // hook gets there first.
+      if (readyDelivered) return;
+      readyDelivered = true;
+      handlers.onReady?.();
     },
     onCommandFlag: (down) => {
       watchdog?.sawKey(down);
@@ -203,11 +222,9 @@ export function startWinKeyTap(
   watchdog = createWinHookWatchdog(stateConfig.targetVks, watchdogDeps, () => {
     if (stopped) return;
     restarts += 1;
-    if (restarts === 1) {
-      console.warn(
-        "[Dictation] the shortcut key is down but the keyboard hook is silent; restarting it"
-      );
-    }
+    console.warn(
+      `[Dictation] the shortcut key is down but the keyboard hook is silent; restarting it (restart ${restarts})`
+    );
     stopWorker();
     watchdog?.reset();
     stopWorker = spawnTapWorker(koffiPath, stateConfig, tapHandlers, testing);
