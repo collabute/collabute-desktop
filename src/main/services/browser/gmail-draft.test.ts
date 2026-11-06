@@ -614,20 +614,21 @@ describe("gmailDraft: link targets in the body", () => {
   });
 });
 
+// The dialog Gmail opens from "Schedule send". Its real markup isn't
+// known; this one has nothing Gmail-specific but being a dialog.
+const SCHEDULE_DIALOG = `
+  <div class="Kj-JD" role="dialog" aria-label="Zeitplan">
+    <div role="heading">Senden planen</div>
+    <div role="menuitem" data-collabute-ref="e81">Morgen früh</div>
+    <div role="menuitem" data-collabute-ref="e82">Datum und Uhrzeit auswählen</div>
+    <button data-collabute-ref="e83">Abbrechen</button>
+  </div>`;
+
 describe("Schedule send", () => {
   type Described = RawElement & { visible: boolean };
   const describeRef = (win: Window, ref: string): Described | null =>
     (runOp(win, "describe", { refs: [ref] }) as (Described | null)[])[0];
   const MENU = `<div class="J-M" role="menu"><div class="J-N" role="menuitem" selector="scheduledSend" data-collabute-ref="e95"><div class="J-N-Jz">Schedule send</div></div></div>`;
-  // The dialog Gmail opens from "Schedule send". Its real markup isn't
-  // known; this one has nothing Gmail-specific but being a dialog.
-  const DIALOG = `
-    <div class="Kj-JD" role="dialog" aria-label="Zeitplan">
-      <div role="heading">Senden planen</div>
-      <div role="menuitem" data-collabute-ref="e81">Morgen früh</div>
-      <div role="menuitem" data-collabute-ref="e82">Datum und Uhrzeit auswählen</div>
-      <button data-collabute-ref="e83">Abbrechen</button>
-    </div>`;
 
   it("the arrow and the menu item are never read or pressed as a Send", () => {
     const win = gmail({ composes: [DRAFT_A], extra: MENU });
@@ -644,7 +645,7 @@ describe("Schedule send", () => {
   });
 
   it("the dialog's choices count as send-like, whatever their language", () => {
-    const win = gmail({ composes: [DRAFT_A], extra: DIALOG });
+    const win = gmail({ composes: [DRAFT_A], extra: SCHEDULE_DIALOG });
     for (const ref of ["e81", "e82", "e83"]) {
       const el = describeRef(win, ref);
       // Which dialog it is can't be told: a compose dialog, not Schedule send.
@@ -654,11 +655,11 @@ describe("Schedule send", () => {
       expect(analyzeElement(el as RawElement).submitLike).toBe(true);
     }
     // Without an open compose, a dialog is just a dialog.
-    const alone = describeRef(gmail({ extra: DIALOG }), "e81");
+    const alone = describeRef(gmail({ extra: SCHEDULE_DIALOG }), "e81");
     expect(alone?.gmailDialog).toBeUndefined();
     expect(alone?.gmailSend).toBeUndefined();
     // Off mail.google.com, nothing is flagged.
-    const off = gmail({ composes: [DRAFT_A], extra: DIALOG, url: "https://example.com/mail" });
+    const off = gmail({ composes: [DRAFT_A], extra: SCHEDULE_DIALOG, url: "https://example.com/mail" });
     expect(describeRef(off, "e81")?.gmailDialog).toBeUndefined();
     expect(describeRef(off, "e81")?.gmailSend).toBeUndefined();
   });
@@ -691,8 +692,9 @@ const NO_SUBJECT_DIALOG = `
   </div>`;
 
 // DRAFT_A with Gmail's send hooks renamed and a German Send ("Senden").
-const renamedHooks = (url?: string) => {
-  const win = gmail({ composes: [DRAFT_A], url });
+// `extra` is raw HTML outside the compose (a dialog); `spec` overrides DRAFT_A.
+const renamedHooks = (url?: string, extra = "", spec: Partial<ComposeSpec> = {}) => {
+  const win = gmail({ composes: [{ ...DRAFT_A, ...spec }], url, extra });
   const toolbar = win.document.querySelector(".IZ .Up");
   if (toolbar) toolbar.className = "gU Xy";
   for (const ref of ["e41", "e411"]) {
@@ -708,8 +710,40 @@ const renamedHooks = (url?: string) => {
     `<td><div class="J-Z-I J-J5-Ji" command="+bold" role="button" aria-label="Fett" data-collabute-ref="e60"></div>
       <div class="a1 aaA aMZ" role="button" aria-label="Dateien anhängen" data-collabute-ref="e61"></div></td>`,
   );
+  // Hand-written, as Gmail's markup looks (not built from the page script's
+  // selector strings): the attach paperclip, whose icon sits in nested divs,
+  // and a title bar with minimize/full screen/close.
+  win.document.querySelector(".IZ .btC")?.insertAdjacentHTML(
+    "beforeend",
+    `<td class="gU a0z"><div class="wG J-Z-I" command="Files" role="button" tabindex="1" aria-label="Dateien anhängen"
+        data-tooltip="Dateien anhängen" data-collabute-ref="e64"><div class="J-J5-Ji J-Z-I-Kv-H"><div class="J-J5-Ji J-Z-I-J6-H">
+        <div class="aA7 aaA aMZ"><div class="a1 aaA aMZ"></div></div></div></div></div></td>`,
+  );
+  win.document
+    .querySelector('[data-collabute-ref="e41"]')
+    ?.closest("[role=region]")
+    ?.insertAdjacentHTML(
+      "afterbegin",
+      `<table class="cf Ht"><tbody><tr><td class="Hp"><h2 class="a3E"><div class="aYF">Neue Nachricht</div></h2></td>
+        <td class="Hm"><img class="Hl" src="images/cleardot.gif" alt="Minimieren" aria-label="Minimieren" role="button" data-collabute-ref="e65"
+        ><img class="Hq aUG" src="images/cleardot.gif" alt="Vollbild" aria-label="Vollbild" role="button" data-collabute-ref="e66"
+        ><img class="Ha" src="images/cleardot.gif" alt="Schließen" aria-label="Speichern und schließen" role="button" data-collabute-ref="e67"></td>
+      </tr></tbody></table>`,
+    );
   return win;
 };
+
+// Every element under `root` a ref could name: its buttons, links,
+// checkboxes and menu items. Unnamed ones get a ref of their own.
+const pressables = (win: Window, root: string): string[] =>
+  Array.from(
+    win.document
+      .querySelector(root)
+      ?.querySelectorAll("button, a[href], [role=button], [role=menuitem], [role=checkbox], [role=radio]") ?? [],
+  ).map((el, i) => {
+    if (!el.getAttribute("data-collabute-ref")) el.setAttribute("data-collabute-ref", `p${i}`);
+    return el.getAttribute("data-collabute-ref") as string;
+  });
 
 describe("Gmail controls the built-in browser hands to the user", () => {
   type Described = RawElement & { visible: boolean };
@@ -775,6 +809,146 @@ describe("Gmail controls the built-in browser hands to the user", () => {
     expect(read(withCover(all), "e41")).toEqual({ draft: DRAFT_A_READ });
     // A summary that names someone the chips don't hold still fails.
     expect(skipped(withCover([...all.slice(0, 2), ["mallory@evil.example", "M"]]), "e41")).toBe("recipient-count");
+  });
+
+  // Without the send hooks, a compose is still a compose.
+  it("with Gmail's send hooks renamed, every control of a dialog opened while composing is flagged", () => {
+    for (const [name, dialog] of [
+      ["no subject", NO_SUBJECT_DIALOG],
+      ["schedule", SCHEDULE_DIALOG],
+    ] as const) {
+      for (const spec of [{}, { subject: null }, { kind: "popup" }] as Partial<ComposeSpec>[]) {
+        const win = renamedHooks(undefined, dialog, spec);
+        expect(win.document.querySelector(".IZ .Up")).toBeNull();
+        const seen = clicks(win);
+        const refs = pressables(win, ".Kj-JD");
+        expect(refs.length, name).toBeGreaterThanOrEqual(3);
+        for (const ref of refs) {
+          const el = describeRef(win, ref);
+          const at = `${name} ${JSON.stringify(spec)} ${ref}`;
+          expect(el?.gmailDialog, at).toBe(true);
+          expect(el?.gmailSend, at).toBe(true);
+          expect(analyzeElement(el as RawElement).submitLike, at).toBe(true);
+          expect(runOp(win, "pressIfDraft", { ref, expected: draftJson(DRAFT_A_READ) })).toEqual({
+            pressed: false,
+            skipped: "not-send",
+          });
+        }
+        expect(seen).toEqual([]);
+      }
+    }
+    // No compose open (no form with a subject or editor): a dialog is just a dialog.
+    const alone = gmail({ extra: NO_SUBJECT_DIALOG });
+    alone.document.body.insertAdjacentHTML("beforeend", `<div role="region"><form><input name="q"></form></div>`);
+    expect(describeRef(alone, "e84")?.gmailDialog).toBeUndefined();
+  });
+
+  it('a safe hook on an ancestor of the compose doesn\'t make a renamed "Senden" safe', () => {
+    const hooks: [string, (node: Element) => void][] = [
+      ["command", (node) => node.setAttribute("command", "x")],
+      ...[".GS", ".Ap", ".Hm", ".J-Z-I", ".J-Z-M-I", ".aaA", ".wG", ".og"].map(
+        (c): [string, (node: Element) => void] => [c, (node) => node.classList.add(c.slice(1))],
+      ),
+    ];
+    for (const [hook, apply] of hooks) {
+      for (const ancestor of ["body", ".nH", "[role=main]"]) {
+        const win = renamedHooks();
+        const node = win.document.querySelector(ancestor);
+        if (!node) throw new Error(`no ${ancestor}`);
+        apply(node as unknown as Element);
+        for (const ref of ["e41", "e411", "e412"]) {
+          const el = describeRef(win, ref);
+          expect(el?.gmailUnknownControl, `${hook} on ${ancestor}: ${ref}`).toBe(true);
+          expect(el?.gmailSend, `${hook} on ${ancestor}: ${ref}`).toBeUndefined();
+        }
+        // The real safe controls stay safe.
+        for (const ref of ["e413", "e64", "e65"]) {
+          expect(describeRef(win, ref)?.gmailUnknownControl, `${hook} on ${ancestor}: ${ref}`).toBeUndefined();
+        }
+      }
+    }
+  });
+
+  it('a safe hook on the compose root, or around the send buttons, doesn\'t make "Senden" safe', () => {
+    const send = (win: Window) => win.document.querySelector('[data-collabute-ref="e41"]');
+    const around: Record<string, (win: Window) => unknown> = {
+      root: (win) => send(win)?.closest("[role=region]"),
+      toolbar: (win) => send(win)?.closest(".IZ"),
+      row: (win) => send(win)?.closest("tr"),
+      cell: (win) => send(win)?.closest("td"),
+      group: (win) => send(win)?.parentElement,
+    };
+    for (const [where, find] of Object.entries(around)) {
+      for (const hook of ["command", "og", "wG", "J-Z-I", "Hm", "Ap", "GS"]) {
+        const win = renamedHooks();
+        const node = find(win) as Element | null;
+        if (!node) throw new Error(`no ${where}`);
+        if (hook === "command") node.setAttribute("command", "x");
+        else node.classList.add(hook);
+        expect(describeRef(win, "e41")?.gmailUnknownControl, `${hook} on ${where}`).toBe(true);
+      }
+    }
+    // With the send cluster's hook in place, nothing in it is safe either.
+    const win = one(DRAFT_A);
+    win.document
+      .querySelector(".IZ .Up")
+      ?.insertAdjacentHTML("beforeend", `<div class="og" role="button" data-collabute-ref="e69">x</div>`);
+    expect(describeRef(win, "e69")?.gmailUnknownControl).toBe(true);
+  });
+
+  it("hand-written Gmail controls (formatting, paperclip, title bar, Discard) are safe with the send hooks renamed", () => {
+    const win = renamedHooks();
+    for (const ref of ["e60", "e61", "e64", "e65", "e66", "e67", "e413"]) {
+      expect(describeRef(win, ref)?.gmailUnknownControl, ref).toBeUndefined();
+    }
+  });
+
+  it("links, checkboxes and radios in a compose are checked like buttons", () => {
+    const win = renamedHooks();
+    win.document.querySelector(".IZ .btC")?.insertAdjacentHTML(
+      "beforeend",
+      `<td><a href="#send" data-collabute-ref="e70">Senden</a>
+        <div role="checkbox" aria-checked="false" tabindex="0" data-collabute-ref="e71">Senden</div>
+        <input type="radio" name="when" value="now" data-collabute-ref="e72"></td>`,
+    );
+    const kinds = { e70: "link", e71: "checkbox", e72: "radio" } as const;
+    for (const [ref, kind] of Object.entries(kinds)) {
+      const el = describeRef(win, ref);
+      expect(el?.kind, ref).toBe(kind);
+      expect(el?.gmailUnknownControl, ref).toBe(true);
+    }
+    // A link in the body is the user's text, not a control: safe.
+    win.document
+      .querySelector(".Ap [g_editable=true]")
+      ?.insertAdjacentHTML("beforeend", `<div><a href="https://docs.example/" data-collabute-ref="e73">docs</a></div>`);
+    expect(describeRef(win, "e73")?.gmailUnknownControl).toBeUndefined();
+    // The page's own links outside a compose aren't flagged.
+    expect(describeRef(win, "e50")?.gmailUnknownControl).toBeUndefined();
+  });
+
+  it("a collapsed summary counts only inside its recipient area and without rows: else its tokens are unread chips", () => {
+    const evil = `<span data-hovercard-id="mallory@evil.example">M</span>`;
+    // A "summary" class around the whole recipient area.
+    const wrapped = one(DRAFT_A);
+    const gs = wrapped.document.querySelector(".GS");
+    if (gs?.parentElement) gs.parentElement.className = "aoD hl";
+    wrapped.document.querySelector(".GS .eV > div > div")?.insertAdjacentHTML("beforeend", `<div>${evil}</div>`);
+    expect(skipped(wrapped, "e41")).toBe("recipient-row");
+    // A summary in the area that holds a listbox of its own.
+    const listbox = one(DRAFT_A);
+    listbox.document
+      .querySelector(".GS .eV > div > div")
+      ?.insertAdjacentHTML(
+        "afterbegin",
+        `<div class="aoD hl"><div role="listbox"><div role="option" data-name="M" data-hovercard-id="mallory@evil.example">M</div></div></div>`,
+      );
+    expect(skipped(listbox, "e41")).toBe("recipient-row");
+    // A summary that wraps a field's row.
+    const row = one(DRAFT_A);
+    const to = row.document.querySelector('.GS .anm[name="to"]');
+    if (!to) throw new Error("no to row");
+    to.outerHTML = `<div class="aoD hl">${to.outerHTML}${evil}</div>`;
+    expect(skipped(row, "e41")).toBe("recipient-row");
   });
 
   it("pressIfDraft and domClick never click once the deadline has passed", () => {

@@ -202,6 +202,26 @@ describe("ClientToolExecutor policy", () => {
     expect(clicks).toEqual([]);
   });
 
+  it("hands an unknown link, checkbox or radio in a Gmail compose to the user, like a button", async () => {
+    const { executor, clicks } = setup(
+      [
+        // A link the page flags is handed off even when it would navigate
+        // (links skip the site approval otherwise).
+        field("e70", { kind: "link", tag: "a", labels: { text: "Senden" }, href: "#send", gmailUnknownControl: true }),
+        field("e74", { kind: "link", tag: "a", labels: { text: "Senden" }, href: "https://apply.example.com/send", gmailUnknownControl: true }),
+        field("e71", { kind: "checkbox", tag: "div", checked: false, labels: { text: "Senden" }, gmailUnknownControl: true }),
+        field("e72", { kind: "radio", tag: "input", inputType: "radio", labels: { ariaLabel: "Wann" }, gmailUnknownControl: true }),
+      ],
+      { allowed: true }
+    );
+    for (const ref of ["e70", "e74", "e71", "e72"]) {
+      const result = await executor.execute(call("browserClick", { ref }), { conversationId: "c1" });
+      expect(result).toMatchObject({ ok: false, error: { code: "SUBMIT_REQUIRES_USER" } });
+      expect(!result.ok && result.error.message, ref).toContain("(reason: gmail-unknown-control)");
+    }
+    expect(clicks).toEqual([]);
+  });
+
   it("hands a Gmail dialog's button to the user as gmail-dialog, with its own message", async () => {
     const { executor, clicks } = setup(
       [field("e84", { kind: "button", tag: "button", labels: { text: "OK" }, gmailSend: true, gmailDialog: true })],
@@ -423,6 +443,9 @@ describe("ClientToolExecutor policy", () => {
       field("e87", { kind: "radio", tag: "div", labels: { ariaLabel: "When" }, options: ["Tomorrow morning"], gmailSend: true, gmailSchedule: true }),
       box("e88", { gmailSend: true }),
       box("e89", {}),
+      // A compose's checkbox or radio the page doesn't know (renamed hooks).
+      box("e71", { gmailUnknownControl: true }),
+      field("e72", { kind: "radio", tag: "div", labels: { ariaLabel: "Wann" }, options: ["Jetzt"], gmailUnknownControl: true }),
     ]);
     env.respondWith((r) =>
       env.executor.respondFillReview({
@@ -438,6 +461,8 @@ describe("ClientToolExecutor policy", () => {
           { ref: "e87", value: "Tomorrow morning" },
           { ref: "e88", value: "true" },
           { ref: "e89", value: "true" },
+          { ref: "e71", value: "true" },
+          { ref: "e72", value: "Jetzt" },
         ],
       }, 600_000),
       { conversationId: "c1" }
@@ -447,6 +472,8 @@ describe("ClientToolExecutor policy", () => {
     expect(reasons.get("e86")).toContain("(reason: gmail-dialog)");
     expect(reasons.get("e87")).toContain("(reason: schedule-send)");
     expect(reasons.get("e88")).toMatch(/send or submit/);
+    expect(reasons.get("e71")).toContain("(reason: gmail-unknown-control)");
+    expect(reasons.get("e72")).toContain("(reason: gmail-unknown-control)");
     // Only the ordinary checkbox is reviewed and clicked, with the deadline.
     expect(env.reviews[0].fields.map((f) => f.ref)).toEqual(["e89"]);
     expect(env.writes).toEqual([{ ref: "e89", value: "true" }]);
