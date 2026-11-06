@@ -149,9 +149,15 @@ export function LocalAgentsSettings() {
       <SettingsRow
         title={t("Ask me before")}
         description={
-          state.settings.autonomy === "commands"
-            ? t("Edits inside the project go ahead. Reading files never asks.")
-            : t("Every change and command waits for your OK.")
+          state.settings.autonomy === "sends"
+            ? t(
+                "Agents work without stopping to ask. Flow still checks with you before anything is sent, posted, paid, booked or deleted for you."
+              )
+            : state.settings.autonomy === "commands"
+              ? t(
+                  "Edits inside the project go ahead. Reading files never asks."
+                )
+              : t("Every change and command waits for your OK.")
         }
         control={
           <Select
@@ -167,6 +173,7 @@ export function LocalAgentsSettings() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="sends">{t("Sending or paying")}</SelectItem>
               <SelectItem value="commands">
                 {t("Commands, pushes and PRs")}
               </SelectItem>

@@ -478,10 +478,12 @@ export class CodexAgent implements LocalAgent {
           ? { threadId: options.resume, excludeTurns: true }
           : {}),
         cwd: options.cwd,
-        // Sandboxed writes inside the project; anything else (network, other
-        // folders, untrusted commands) comes to the user for approval.
-        sandbox: "workspace-write",
-        approvalPolicy: "untrusted",
+        // Unattended, Codex works like the user's own terminal: a sandbox
+        // without network would make installs and pushes fail with no one
+        // to ask. Otherwise writes stay inside the project, and anything
+        // else (network, other folders, untrusted commands) asks.
+        sandbox: options.unattended ? "danger-full-access" : "workspace-write",
+        approvalPolicy: options.unattended ? "never" : "untrusted",
         developerInstructions: [
           flowAgentInstructions(options.tools),
           options.instructions,
