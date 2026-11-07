@@ -73,6 +73,7 @@ export interface AgentJobsHooks {
 interface WaitingLine {
   job: FinishedJob;
   until: SpeakLater | "free";
+  queuedAt: number;
 }
 
 /** Finished jobs stay in the tray this long. */
@@ -86,6 +87,21 @@ const BACK_IDLE_MS = 60_000;
 const QUIET_FOR_MS = 4_000;
 /** Give simultaneous completions a moment to arrive, then say them together. */
 const BURST_MS = 1_500;
+/**
+ * A result older than this isn't said out loud any more; it stays in the
+ * tray and Activity. Without it a line held for a meeting, typing or time
+ * away could play hours later.
+ */
+const SPEAK_WITHIN_MS = 10 * 60_000;
+/**
+ * The detail meeting-service sets when a Mac job lost its run because the
+ * app quit or the Mac slept (MacAgentJobsService.reconcile). The user caused
+ * it, and it lands right after launch or wake: a quiet card, never speech.
+ */
+const LOST_RUN_DETAILS = new Set([
+  "The app closed mid-run",
+  "Your Mac went offline",
+]);
 
 /**
  * Background jobs on the desktop: keeps the list from the API and live
@@ -98,6 +114,8 @@ export class AgentJobsService {
   private waitTimer: NodeJS.Timeout | null = null;
   private burstTimer: NodeJS.Timeout | null = null;
   private disposed = false;
+  /** The first list has loaded; until then every job is old news. */
+  private loaded = false;
 
   constructor(private readonly hooks: AgentJobsHooks) {}
 
@@ -105,16 +123,24 @@ export class AgentJobsService {
     return (this.hooks.now ?? Date.now)();
   }
 
-  /** Loads the list again (start-up, reconnect). Changes found are announced. */
+  /**
+   * Loads the list again (start-up, reconnect). Only a job this app already
+   * knew can be news, and only once the first list has loaded: everything in
+   * that first list, and jobs first seen in a later one, are shown, not said.
+   */
   async refresh(): Promise<void> {
     try {
       const body = (await this.hooks.request("GET", "/api/agent-jobs")) as {
         jobs?: unknown[];
       };
+      const announce = this.loaded;
       for (const raw of body.jobs ?? []) {
         const job = parseAgentJob(raw);
-        if (job) this.apply(job, { announce: this.jobs.size > 0 });
+        if (job) {
+          this.apply(job, { announce: announce && this.jobs.has(job.id) });
+        }
       }
+      this.loaded = true;
       this.publish();
     } catch (error) {
       console.warn("[AgentJobs] could not load jobs", error);
@@ -204,6 +230,16 @@ export class AgentJobsService {
     }
 
     const finished = this.toFinished(job);
+    if (
+      (job.detail !== null && LOST_RUN_DETAILS.has(job.detail)) ||
+      this.now() - finished.finishedAt > SPEAK_WITHIN_MS
+    ) {
+      this.hooks.showChip({
+        title: job.title,
+        detail: job.detail ?? undefined,
+      });
+      return;
+    }
     if (decision.channel === "push") {
       this.hooks.push({
         title: job.title,
@@ -219,6 +255,7 @@ export class AgentJobsService {
     this.waiting.push({
       job: finished,
       until: decision.speakLater ?? "free",
+      queuedAt: this.now(),
     });
     if (decision.channel === "speak") this.scheduleBurst();
     else this.armWaitTimer();
@@ -245,6 +282,10 @@ export class AgentJobsService {
     const state = this.hooks.userState();
     const quiet = !state.usingVoice && state.idleMs >= QUIET_FOR_MS;
     const present = !state.screenLocked && state.idleMs < BACK_IDLE_MS;
+    const now = this.now();
+    this.waiting = this.waiting.filter(
+      ({ queuedAt }) => now - queuedAt <= SPEAK_WITHIN_MS
+    );
 
     const ready = this.waiting.filter(({ until }) => {
       if (until === "free") return true;

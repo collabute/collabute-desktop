@@ -45,10 +45,12 @@ function setup(state: Partial<UserState> = {}, canSpeak = true) {
   let chimes = 0;
   let notch: NotchJobsMessage | null = null;
   let user: UserState = { ...idle, ...state };
+  let listed: AgentJob[] = [];
+  let clock = Date.parse("2026-10-23T10:05:00.000Z");
   const hooks: AgentJobsHooks = {
     request: async (method, path) => {
       requests.push(`${method} ${path}`);
-      return method === "GET" ? { jobs: [] } : job({ status: "running" });
+      return method === "GET" ? { jobs: listed } : job({ status: "running" });
     },
     userState: () => user,
     announce: ({ text }) => {
@@ -69,7 +71,7 @@ function setup(state: Partial<UserState> = {}, canSpeak = true) {
     setNotchJobs: (message) => {
       notch = message;
     },
-    now: () => Date.parse("2026-10-23T10:05:00.000Z"),
+    now: () => clock,
   };
   const service = new AgentJobsService(hooks);
   return {
@@ -84,6 +86,12 @@ function setup(state: Partial<UserState> = {}, canSpeak = true) {
     notch: () => notch,
     setUser: (next: Partial<UserState>) => {
       user = { ...user, ...next };
+    },
+    setListed: (jobs: AgentJob[]) => {
+      listed = jobs;
+    },
+    advanceClock: (ms: number) => {
+      clock += ms;
     },
   };
 }
@@ -188,6 +196,76 @@ describe("agent jobs on the desktop", () => {
     expect(t.said).toEqual([]);
   });
 
+  it("says nothing about the jobs in the first list after launch", async () => {
+    const t = setup();
+    t.setListed([
+      job({ id: "a", status: "done", spokenSummary: "Helium has your data." }),
+      job({
+        id: "b",
+        status: "failed",
+        finishedAt: "2026-10-23T10:04:00.000Z",
+      }),
+      job({
+        id: "c",
+        status: "needs_you",
+        approval: { kind: "terminal", question: "Run the import?" },
+      }),
+    ]);
+    await t.service.refresh();
+    jest.advanceTimersByTime(10_000);
+    expect(t.said).toEqual([]);
+    expect(t.pushes).toEqual([]);
+    expect(t.notch()?.items.map((item) => item.id)).toContain("c");
+  });
+
+  it("on reconnect, says only what changed for a job it already knew", async () => {
+    const t = setup();
+    t.setListed([job({ id: "a", title: "Draft replies" })]);
+    await t.service.refresh();
+    t.setListed([
+      job({ id: "a", title: "Draft replies", status: "done" }),
+      job({ id: "z", title: "Old import", status: "done" }),
+    ]);
+    await t.service.refresh();
+    jest.advanceTimersByTime(1_600);
+    expect(t.said).toEqual(["Draft replies is done."]);
+  });
+
+  it("shows a run lost to an app restart quietly", () => {
+    const t = setup();
+    t.service.update(job());
+    t.service.update(
+      job({
+        status: "failed",
+        detail: "The app closed mid-run",
+        spokenSummary: "The Collabute app closed while Codex was working.",
+      })
+    );
+    jest.advanceTimersByTime(10_000);
+    expect(t.said).toEqual([]);
+    expect(t.chips).toEqual(["Draft replies"]);
+  });
+
+  it("does not read out a result that finished long ago", () => {
+    const t = setup();
+    t.service.update(job());
+    t.service.update(
+      job({ status: "done", finishedAt: "2026-10-23T08:00:00.000Z" })
+    );
+    jest.advanceTimersByTime(10_000);
+    expect(t.said).toEqual([]);
+  });
+
+  it("drops a held line once it is too old to say", () => {
+    const t = setup({ inMeeting: true });
+    t.service.update(job());
+    t.service.update(job({ status: "done", spokenSummary: "Done drafting." }));
+    t.advanceClock(45 * 60_000);
+    t.setUser({ inMeeting: false });
+    jest.advanceTimersByTime(2_100);
+    expect(t.said).toEqual([]);
+  });
+
   it("puts questions first in the tray and counts active jobs", () => {
     const t = setup();
     t.service.update(job({ id: "a", createdAt: "2026-10-23T10:03:00.000Z" }));
@@ -202,7 +280,11 @@ describe("agent jobs on the desktop", () => {
       job({ id: "c", status: "done", finishedAt: "2026-10-23T10:04:00.000Z" })
     );
     t.service.update(
-      job({ id: "old", status: "done", finishedAt: "2026-10-23T08:00:00.000Z" })
+      job({
+        id: "old",
+        status: "done",
+        finishedAt: "2026-10-23T08:00:00.000Z",
+      })
     );
     const message = t.notch();
     expect(message?.running).toBe(2);
@@ -223,7 +305,10 @@ describe("agent jobs on the desktop", () => {
       action: "approve",
       jobId: "j1",
     });
-    expect(parseJobAction("watch:j1")).toEqual({ action: "watch", jobId: "j1" });
+    expect(parseJobAction("watch:j1")).toEqual({
+      action: "watch",
+      jobId: "j1",
+    });
     expect(parseJobAction("connect")).toBeNull();
   });
 
@@ -241,8 +326,20 @@ describe("agent jobs on the desktop", () => {
 
   it("leaves nothing on the notch once results are older than the tray keeps", () => {
     const t = setup({ idleMs: 500 });
-    t.service.update(job({ id: "old", status: "done", finishedAt: "2026-10-23T09:00:00.000Z" }));
-    t.service.update(job({ id: "new", status: "done", finishedAt: "2026-10-23T10:04:00.000Z" }));
+    t.service.update(
+      job({
+        id: "old",
+        status: "done",
+        finishedAt: "2026-10-23T09:00:00.000Z",
+      })
+    );
+    t.service.update(
+      job({
+        id: "new",
+        status: "done",
+        finishedAt: "2026-10-23T10:04:00.000Z",
+      })
+    );
     expect(t.notch()).toEqual({
       running: 0,
       progress: 0,
