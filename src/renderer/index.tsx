@@ -3,7 +3,6 @@ import { MotionConfig } from "framer-motion";
 import { createRoot } from "react-dom/client";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
-import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { App } from "./App";
 import { RecordingPillOverlay } from "@renderer/features/recording/components/recording-pill-overlay";
 import { MeetingDetectedOverlay } from "@renderer/features/recording/components/meeting-detected-overlay";
@@ -27,6 +26,10 @@ import {
 } from "@renderer/lib/i18n";
 import { NetworkOfflineError } from "@renderer/lib/api";
 import { QUERY_CACHE_STORAGE_KEY } from "@renderer/lib/cache-keys";
+import {
+  createThrottledStoragePersister,
+  flushPersisterOnPageHide,
+} from "@renderer/lib/throttled-storage-persister";
 import "streamdown/styles.css";
 import "./fonts";
 import "./index.css";
@@ -202,11 +205,14 @@ const queryClient = new QueryClient({
   },
 });
 
-// Persist React Query cache to localStorage so app restarts are instant
-const persister = createSyncStoragePersister({
+// Persist React Query cache to localStorage so app restarts are instant.
+// Writes are throttled to one every 5s and flushed when the page is hidden or
+// unloads, so the latest state is still saved.
+const persister = createThrottledStoragePersister({
   storage: localStorage,
   key: QUERY_CACHE_STORAGE_KEY,
 });
+flushPersisterOnPageHide(persister);
 
 const container = document.getElementById("root");
 
