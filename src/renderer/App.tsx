@@ -137,6 +137,10 @@ import {
   type ActiveRecordingNavigationState,
 } from "@renderer/features/recording/lib/active-recording-navigation";
 import { isLiveRecordingForMeeting } from "@renderer/features/recording/lib/is-live-recording-session";
+import {
+  isOnlyPerSecondRecordingChange,
+  publishLiveRecordingState,
+} from "@renderer/features/recording/lib/live-recording-state";
 import { seedOptimisticLiveMeeting } from "@renderer/features/meetings/lib/optimistic-live-meeting";
 import { isMacPlatform } from "@renderer/lib/platform";
 import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
@@ -265,6 +269,15 @@ export function App() {
   }, []);
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
+  // `recording` keeps its identity across per-second ticks (elapsedSeconds,
+  // audioLevel) so the tree doesn't re-render every second. Live values are
+  // in the live recording store and `recordingStateRef`.
+  const applyRecordingState = useCallback((state: RecordingState) => {
+    publishLiveRecordingState(state);
+    setRecording((prev) =>
+      isOnlyPerSecondRecordingChange(prev, state) ? prev : state
+    );
+  }, []);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -540,13 +553,13 @@ export function App() {
   const hydrateRecordingState = useCallback(async () => {
     try {
       const currentState = await window.collabute.recording.getState();
-      setRecording(currentState);
+      applyRecordingState(currentState);
       recordingStateRef.current = currentState;
       prevRecordingStatus.current = currentState.status;
     } catch (error) {
       console.error("[App] Failed to hydrate recording state:", error);
     }
-  }, []);
+  }, [applyRecordingState]);
 
   const buildRecordingConflictPayload = useCallback(
     (result?: RecordingStartResponse) => {
@@ -1034,7 +1047,9 @@ export function App() {
           );
         }
 
-        setRecording(state);
+        // Per-second ticks only update the live store (timers subscribe to it);
+        // App re-renders only when something else changed.
+        applyRecordingState(state);
         // Update ref so next state change can access previous state
         recordingStateRef.current = state;
 
@@ -1340,8 +1355,8 @@ export function App() {
       }
     );
 
-    // Keep permissions state current via monitoring
-    window.collabute.permissions.startMonitoring();
+    // Main re-checks permissions when a window gains focus (and polls every
+    // 2s while a permissions screen is open) and broadcasts changes here.
     const unsubPermissions = window.collabute.permissions.onChanged((state) => {
       setPermissions(state);
     });
@@ -1365,7 +1380,6 @@ export function App() {
       unsubAccountSwitched();
       unsubAuthError();
       unsubPermissions();
-      window.collabute.permissions.stopMonitoring();
     };
   }, [
     checkSubscriptionRequired,
@@ -1373,6 +1387,7 @@ export function App() {
     queryClient,
     resetRendererSessionState,
     applyAuthenticatedUser,
+    applyRecordingState,
   ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
@@ -1464,7 +1479,8 @@ export function App() {
         return false;
       }
 
-      // Use cached permissions (updated every 2s by monitoring service).
+      // Use cached permissions (refreshed on window focus, and every 2s while a
+      // permissions screen is open).
       const requiresScreenPermission = isMacPlatform();
       const missingRequired =
         permissions?.microphone !== "granted" ||
@@ -1592,7 +1608,9 @@ export function App() {
 
   const stopRecordingIntent = useCallback(async () => {
     setRecordingError(null);
-    const recordingDuration = recording?.elapsedSeconds;
+    // App's `recording` skips per-second ticks; read the live duration.
+    const recordingDuration =
+      recordingStateRef.current?.elapsedSeconds ?? recording?.elapsedSeconds;
     trackRecordingAction("STOPPED_MANUAL", {
       meetingId: recording?.meetingId ?? undefined,
       recordingDuration,
@@ -1607,7 +1625,7 @@ export function App() {
 
     try {
       const currentState = await window.collabute.recording.getState();
-      setRecording(currentState);
+      applyRecordingState(currentState);
       recordingStateRef.current = currentState;
     } catch (error) {
       console.error(
@@ -1617,7 +1635,7 @@ export function App() {
     }
 
     return true;
-  }, [recording]);
+  }, [recording, applyRecordingState]);
 
   const pauseRecordingIntent = useCallback(async () => {
     setRecordingError(null);

@@ -413,13 +413,10 @@ export const HomeViewMinimal = memo(
   },
   (prevProps, nextProps) => {
     // Custom comparison - only re-render if key props change
-    // Include elapsedSeconds so the recording timer updates every second
     return (
       prevProps.user?.id === nextProps.user?.id &&
       prevProps.recording?.status === nextProps.recording?.status &&
       prevProps.recording?.meetingId === nextProps.recording?.meetingId &&
-      prevProps.recording?.elapsedSeconds ===
-        nextProps.recording?.elapsedSeconds &&
       prevProps.messages === nextProps.messages &&
       prevProps.isLoading === nextProps.isLoading &&
       prevProps.messageQueue === nextProps.messageQueue &&

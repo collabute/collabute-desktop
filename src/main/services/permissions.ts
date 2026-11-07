@@ -1,4 +1,5 @@
 import {
+  app,
   dialog,
   shell,
   systemPreferences,
@@ -14,6 +15,7 @@ import type {
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
+import { PermissionMonitor } from "./permission-monitor";
 import { readMacNotificationPermissionStatus } from "../lib/get-mac-notification-auth-status";
 import { requestMacNotificationPermission } from "../lib/request-mac-notification-permission";
 import { requestMacAccessibility } from "../lib/request-mac-accessibility";
@@ -55,9 +57,33 @@ function getMacBundleId(): string | null {
   return cachedMacBundleId;
 }
 
+const PERMISSIONS_POLL_INTERVAL_MS = 2000;
+
+function hasPermissionStateChanged(
+  previous: PermissionState,
+  current: PermissionState
+): boolean {
+  return (
+    previous.microphone !== current.microphone ||
+    previous.screen !== current.screen ||
+    previous.camera !== current.camera ||
+    previous.notifications !== current.notifications ||
+    previous.accessibility !== current.accessibility
+  );
+}
+
 export class PermissionsService {
-  private monitoringInterval: ReturnType<typeof setInterval> | null = null;
-  private lastState: PermissionState | null = null;
+  private readonly monitor = new PermissionMonitor<PermissionState>({
+    check: () => this.checkAll(),
+    hasChanged: hasPermissionStateChanged,
+    onChange: (state) => this.broadcastPermissionChange(state),
+    intervalMs: PERMISSIONS_POLL_INTERVAL_MS,
+  });
+
+  constructor() {
+    this.watchWindowFocus();
+  }
+
   async checkAll(): Promise<PermissionState> {
     const [microphone, screen, camera, notifications] = await Promise.all([
       this.checkPermission("microphone"),
@@ -392,56 +418,33 @@ export class PermissionsService {
   }
 
   /**
-   * Start monitoring permission changes.
-   * Polls every 2 seconds and broadcasts changes via IPC.
+   * Start monitoring permission changes (polls every 2 seconds and broadcasts
+   * changes via IPC). Reference-counted: each call must be paired with a
+   * `stopMonitoring()`, and polling stops only when every caller has stopped.
    */
   startMonitoring(): void {
-    if (this.monitoringInterval) {
-      return; // Already monitoring
-    }
-
-    this.monitoringInterval = setInterval(async () => {
-      const currentState = await this.checkAll();
-
-      // Check if state changed
-      if (this.hasStateChanged(currentState)) {
-        this.lastState = currentState;
-        this.broadcastPermissionChange(currentState);
-      }
-    }, 2000);
+    this.monitor.start();
   }
 
   /**
-   * Stop monitoring permission changes.
+   * Release one monitoring reference. Polling stops when none remain.
    */
   stopMonitoring(): void {
-    if (this.monitoringInterval) {
-      clearInterval(this.monitoringInterval);
-      this.monitoringInterval = null;
-    }
+    this.monitor.stop();
   }
 
   /**
-   * Check if permission state has changed from last known state.
+   * Re-check permissions whenever one of our windows gains focus (e.g. the
+   * user comes back from System Settings) and broadcast any change. This
+   * replaces an app-lifetime 2s poll; screens that need updates while the
+   * user is elsewhere hold a monitoring reference instead.
    */
-  private hasStateChanged(currentState: PermissionState): boolean {
-    if (!this.lastState) {
-      this.lastState = currentState;
-      return false;
-    }
-
-    return (
-      this.lastState.microphone !== currentState.microphone ||
-      this.lastState.screen !== currentState.screen ||
-      this.lastState.camera !== currentState.camera ||
-      this.lastState.notifications !== currentState.notifications ||
-      this.lastState.accessibility !== currentState.accessibility
-    );
+  private watchWindowFocus(): void {
+    app.on("browser-window-focus", () => {
+      void this.monitor.checkNow();
+    });
   }
 
-  /**
-   * Broadcast permission change to all renderer windows.
-   */
   private broadcastPermissionChange(state: PermissionState): void {
     const windows = BrowserWindow.getAllWindows();
     for (const win of windows) {

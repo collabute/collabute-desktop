@@ -27,6 +27,7 @@ import {
 } from "@renderer/lib/i18n";
 import { NetworkOfflineError } from "@renderer/lib/api";
 import { QUERY_CACHE_STORAGE_KEY } from "@renderer/lib/cache-keys";
+import { shouldPersistQuery } from "@renderer/lib/query-persistence";
 import "streamdown/styles.css";
 import "./fonts";
 import "./index.css";
@@ -274,9 +275,9 @@ if (isRecordingPillOverlay) {
             persister,
             maxAge: 1000 * 60 * 60 * 12, // 12 hours
             dehydrateOptions: {
-              shouldDehydrateQuery: (query) =>
-                // Only persist successful queries with positive gcTime
-                query.state.status === "success" && query.gcTime > 0,
+              // Successful queries with positive gcTime, minus transcripts
+              // and meeting chat (refetched on open; too big to rewrite often).
+              shouldDehydrateQuery: shouldPersistQuery,
             },
           }}
         >
