@@ -16,18 +16,51 @@ export interface Translator {
   (source: string, values?: TranslationValues): string;
 }
 
+const ARABIC_LOCALE = /^ar(?:-|$)/i;
+const NUMBERING_EXTENSION = /-u(?:-[a-z0-9]{2,8})*-nu-/i;
+
+/**
+ * Numbering system to force for a locale, or undefined to keep its own.
+ * Arabic shows Western digits ("3", not "٣"), as most Arabic apps do. ICU
+ * builds disagree on the `ar` default (Electron's picks "latn", Bun's picks
+ * "arab"), so the choice is made here instead. A locale that names its
+ * numbering system (`ar-EG-u-nu-arab`) keeps it. Persian keeps its digits.
+ */
+export function numberingSystemFor(intlLocale: string): string | undefined {
+  if (!ARABIC_LOCALE.test(intlLocale)) return undefined;
+  if (NUMBERING_EXTENSION.test(intlLocale)) return undefined;
+  return "latn";
+}
+
+/**
+ * `new Intl.NumberFormat` with the app's digit choice applied. Use this for
+ * every number users see instead of calling `Intl.NumberFormat` directly.
+ */
+export function createNumberFormat(
+  intlLocale: string,
+  options: Intl.NumberFormatOptions = {}
+): Intl.NumberFormat {
+  const numberingSystem = numberingSystemFor(intlLocale);
+  return new Intl.NumberFormat(
+    intlLocale,
+    numberingSystem && !options.numberingSystem
+      ? { ...options, numberingSystem }
+      : options
+  );
+}
+
 /**
  * Build a `t()` for one language. Missing phrases fall back to the English
  * source so an untranslated string still reads, never shows a key.
- * Numbers in `values` are formatted for the locale (Persian and Arabic
- * digits), strings are inserted as-is.
+ * Numbers in `values` are formatted for the locale (Persian digits for
+ * Persian, Western digits for Arabic), strings are inserted as-is.
  */
 export function createTranslator(
   dictionary: TranslationDictionary,
   intlLocale: string
 ): Translator {
   // "min2" only groups numbers of 5+ digits, so years and small counts stay plain.
-  const numberFormat = new Intl.NumberFormat(intlLocale, {
+  const numberFormat = createNumberFormat(intlLocale, {
     useGrouping: "min2" as unknown as boolean,
   });
 

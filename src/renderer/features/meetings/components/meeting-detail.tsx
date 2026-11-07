@@ -8,13 +8,21 @@ import {
   SquareArrowUp01Icon,
   User02Icon,
 } from "@hugeicons/core-free-icons";
-import { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+  useReducer,
+  memo,
+} from "react";
 import { flushSync } from "react-dom";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
 import { cn } from "@renderer/lib/utils";
-import { getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
+import { formatNumber, getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
 import {
   buildTranscriptFocusFromSuggestion,
   type TranscriptFocus,
@@ -62,7 +70,9 @@ import {
 } from "./meeting-detail-notes-mode";
 import {
   hasImmediateMeetingResult,
+  overviewPresentationChangesWithClock,
   resolveMeetingOverviewPresentation,
+  type MeetingOverviewPresentationInput,
 } from "../lib/meeting-overview-state";
 import {
   useFolders,
@@ -477,7 +487,16 @@ export const MeetingDetail = memo(
     const [streamedBrief, setStreamedBrief] = useState<string | null>(null);
     const [isOverviewStreaming, setIsOverviewStreaming] = useState(false);
     const [overviewError, setOverviewError] = useState<string | null>(null);
-    const [nowMs, setNowMs] = useState(() => Date.now());
+    // Clock for the processing overview. Ticks every second while waiting for
+    // a result but lives in a ref: the page re-renders only when the tick
+    // changes what the overview shows (spinner → retry), not every second.
+    const overviewNowRef = useRef<number>(Date.now());
+    const overviewPresentationInputRef =
+      useRef<MeetingOverviewPresentationInput | null>(null);
+    const [, rerenderForOverviewClock] = useReducer(
+      (count: number) => count + 1,
+      0
+    );
     const [internalShareFeedback, setInternalShareFeedback] = useState<{
       tone: "success" | "error";
       message: string;
@@ -519,7 +538,18 @@ export const MeetingDetail = memo(
           meeting?.status === "TRANSCRIPT_READY") &&
         !(streamedBrief ?? localBrief ?? meeting?.brief);
       if (!waitingForResult) return;
-      const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
+      const id = window.setInterval(() => {
+        const previousNow = overviewNowRef.current;
+        const now = Date.now();
+        overviewNowRef.current = now;
+        const input = overviewPresentationInputRef.current;
+        if (
+          input &&
+          overviewPresentationChangesWithClock(input, previousNow, now)
+        ) {
+          rerenderForOverviewClock();
+        }
+      }, 1_000);
       return () => window.clearInterval(id);
     }, [meeting?.brief, meeting?.status, localBrief, streamedBrief]);
 
@@ -1788,14 +1818,19 @@ export const MeetingDetail = memo(
     const hasReadyBrief = Boolean(
       displayBrief && displayBrief !== t("Summary generation failed.")
     );
-    const overviewPresentation = resolveMeetingOverviewPresentation({
+    const overviewPresentationInput: MeetingOverviewPresentationInput = {
       status: meeting.status,
       hasBrief: hasReadyBrief,
       isOverviewStreaming,
       isRegenerating,
       hasImmediateResult,
       processingStartedAt: meeting.actualEnd,
-      now: nowMs,
+    };
+    // Read by the processing clock above to decide whether a tick needs a render.
+    overviewPresentationInputRef.current = overviewPresentationInput;
+    const overviewPresentation = resolveMeetingOverviewPresentation({
+      ...overviewPresentationInput,
+      now: overviewNowRef.current,
     });
     const meetingStartAt =
       meeting.actualStart ??
@@ -2950,7 +2985,7 @@ function MeetingDetailTabInlineMeta({
       ? transcriptStats.wordCount === 1
         ? t("1 word")
         : t("{count} words", {
-            count: transcriptStats.wordCount.toLocaleString(getIntlLocale()),
+            count: formatNumber(transcriptStats.wordCount),
           })
       : null,
     transcriptStats != null && transcriptStats.speakerCount > 0

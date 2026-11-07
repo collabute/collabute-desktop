@@ -4,7 +4,7 @@ import profileArt from "@renderer/assets/onboarding/profile.webp";
 import permissionsArt from "@renderer/assets/onboarding/permissions.webp";
 import planArt from "@renderer/assets/onboarding/plan.webp";
 import { cn } from "@renderer/lib/utils";
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { createNumberFormat, t } from "@renderer/lib/i18n";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { EASE_IN, EASE_OUT, ENTER, GLIDE, LEAVE } from "../lib/motion";
 
@@ -23,7 +23,7 @@ const FIRST_RUN_STEPS = [
   { id: "first-ask", label: t("First ask") },
 ] as const;
 
-const STEP_NUMBER = new Intl.NumberFormat(getIntlLocale(), {
+const STEP_NUMBER = createNumberFormat({
   minimumIntegerDigits: 2,
 });
 

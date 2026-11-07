@@ -52,7 +52,7 @@ import {
   type SettingsNavItem,
 } from "@renderer/features/settings/lib/settings-nav";
 import { AccountMenu } from "./account-menu";
-import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
+import { RecordingElapsedTime } from "@renderer/features/recording/components/recording-elapsed-time";
 import {
   type AuthUser,
   type ChatHistoryItem,
@@ -763,7 +763,9 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   </span>
                 </div>
                 <span className="text-small text-foreground/90 tabular-nums">
-                  {formatRecordingDuration(recording?.elapsedSeconds ?? 0)}
+                  <RecordingElapsedTime
+                    fallbackSeconds={recording?.elapsedSeconds ?? 0}
+                  />
                 </span>
               </div>
 

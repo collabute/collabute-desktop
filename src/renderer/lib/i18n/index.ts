@@ -7,6 +7,7 @@ import {
 } from "@shared/i18n/languages";
 import {
   buildDictionary,
+  createNumberFormat as createLocaleNumberFormat,
   createTranslator,
   type TranslationValues,
 } from "@shared/i18n/translate";
@@ -71,9 +72,20 @@ export function getIntlLocale(): string {
   return currentInfo.intlLocale;
 }
 
-const numberFormat = new Intl.NumberFormat(currentInfo.intlLocale);
+/**
+ * `Intl.NumberFormat` for the app language. Use it instead of
+ * `new Intl.NumberFormat(getIntlLocale())` so Arabic gets Western digits in
+ * every runtime.
+ */
+export function createNumberFormat(
+  options?: Intl.NumberFormatOptions
+): Intl.NumberFormat {
+  return createLocaleNumberFormat(currentInfo.intlLocale, options);
+}
 
-/** A count or amount in the app language's digits: "۱۲" in Persian. */
+const numberFormat = createNumberFormat();
+
+/** A count or amount in the app language's digits: "۱۲" in Persian, "3" in Arabic. */
 export function formatNumber(value: number): string {
   return numberFormat.format(value);
 }

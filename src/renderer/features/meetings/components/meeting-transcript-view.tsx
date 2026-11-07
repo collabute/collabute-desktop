@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
@@ -431,31 +439,78 @@ interface TranscriptTimelineViewProps {
   onActionDismiss?: (action: DetectedAction) => void;
 }
 
-function buildTimelineBlock(input: {
-  id: string;
-  speaker: string;
-  colorClass: SpeakerColorClass;
+function resolveTimelineBlockTiming(input: {
   rawStartTime: number;
   meetingStartAt?: string | null;
   durationSeconds?: number | null;
-  content: ReactNode;
-}): TimelineBlock {
+}): { startTime: number; timestampLabel: string } {
   const startTime = normalizeTranscriptOffsetSeconds(input.rawStartTime, {
     meetingStartAt: input.meetingStartAt,
     durationSeconds: input.durationSeconds,
   });
 
   return {
-    id: input.id,
-    speaker: input.speaker,
-    colorClass: input.colorClass,
     startTime,
     timestampLabel: formatTranscriptBlockTimestamp(
       startTime,
       input.meetingStartAt
     ),
-    content: input.content,
   };
+}
+
+interface TimelineBlockSource {
+  id: string;
+  /**
+   * Everything the block's rendered output depends on. When these are equal
+   * (Object.is, element by element) to the previous render's, the previous
+   * TimelineBlock object is reused so its memoized card skips re-rendering.
+   */
+  deps: readonly unknown[];
+  build: () => TimelineBlock;
+}
+
+function areDepsEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (!Object.is(a[index], b[index])) return false;
+  }
+  return true;
+}
+
+/**
+ * Builds timeline blocks, reusing the previous render's block object for every
+ * block whose inputs didn't change (and the previous array when none did).
+ * During a live meeting only the block that received a segment re-renders.
+ */
+function useStableTimelineBlocks(
+  sources: TimelineBlockSource[]
+): TimelineBlock[] {
+  const cacheRef = useRef<{
+    entries: Map<string, { deps: readonly unknown[]; block: TimelineBlock }>;
+    blocks: TimelineBlock[];
+  }>({ entries: new Map(), blocks: [] });
+
+  const previous = cacheRef.current;
+  const entries = new Map<
+    string,
+    { deps: readonly unknown[]; block: TimelineBlock }
+  >();
+  const blocks = sources.map((source) => {
+    const cached = previous.entries.get(source.id);
+    const block =
+      cached && areDepsEqual(cached.deps, source.deps)
+        ? cached.block
+        : source.build();
+    entries.set(source.id, { deps: source.deps, block });
+    return block;
+  });
+
+  const unchanged =
+    blocks.length === previous.blocks.length &&
+    blocks.every((block, index) => block === previous.blocks[index]);
+  const result = unchanged ? previous.blocks : blocks;
+  cacheRef.current = { entries, blocks: result };
+  return result;
 }
 
 export function formatTranscriptTimestamp(seconds: number): string {
@@ -597,7 +652,7 @@ function SpeakerLegendBar({
   );
 }
 
-function TranscriptTimelineCard({
+const TranscriptTimelineCard = memo(function TranscriptTimelineCard({
   block,
   blockRef,
   animateEntry,
@@ -716,7 +771,7 @@ function TranscriptTimelineCard({
       {card}
     </motion.div>
   );
-}
+});
 
 function TranscriptJumpSidebar({
   markers,
@@ -839,12 +894,30 @@ function TranscriptTimelineView({
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const setBlockRef = (id: string) => (node: HTMLDivElement | null) => {
-    if (node) {
-      blockRefs.current.set(id, node);
-    } else {
-      blockRefs.current.delete(id);
+  // One stable ref callback per block id, so memoized cards aren't re-rendered
+  // (and their refs detached/re-attached) just because this view rendered.
+  const blockRefCallbacks = useRef(
+    new Map<string, (node: HTMLDivElement | null) => void>()
+  );
+  const setBlockRef = (id: string) => {
+    let callback = blockRefCallbacks.current.get(id);
+    if (!callback) {
+      callback = (node: HTMLDivElement | null) => {
+        if (node) {
+          blockRefs.current.set(id, node);
+        } else {
+          // Block unmounted: forget its callback too so the map can't grow
+          // without bound (a remount gets a fresh one). Only if it's still
+          // this callback, so a detached older one can't drop its replacement.
+          blockRefs.current.delete(id);
+          if (blockRefCallbacks.current.get(id) === callback) {
+            blockRefCallbacks.current.delete(id);
+          }
+        }
+      };
+      blockRefCallbacks.current.set(id, callback);
     }
+    return callback;
   };
 
   return (
@@ -938,21 +1011,35 @@ export function TranscriptContent({
   const setActionStatus = useSetMeetingActionStatus(meetingId ?? null);
   const dispatchAction = useDispatchMeetingAction(meetingId ?? null);
   const detectedActions = actionData?.actions;
-  const handleActionApprove = (action: DetectedAction) =>
-    dispatchAction.mutate(action, {
-      onSuccess: (result) =>
-        setActionFeedback(notifyDispatchResult(action, result, onAskAI)),
-      onError: (error) =>
-        setActionFeedback({
-          tone: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : t("Couldn't complete the action"),
-        }),
-    });
-  const handleActionDismiss = (action: DetectedAction) =>
-    setActionStatus.mutate({ actionId: action.id, status: "DISMISSED" });
+  // Stable handlers keep the memoized transcript cards from re-rendering on
+  // every parent render. The latest onAskAI is read at call time.
+  const onAskAIRef = useRef(onAskAI);
+  onAskAIRef.current = onAskAI;
+  const dispatchActionMutate = dispatchAction.mutate;
+  const setActionStatusMutate = setActionStatus.mutate;
+  const handleActionApprove = useCallback(
+    (action: DetectedAction) =>
+      dispatchActionMutate(action, {
+        onSuccess: (result) =>
+          setActionFeedback(
+            notifyDispatchResult(action, result, onAskAIRef.current)
+          ),
+        onError: (error) =>
+          setActionFeedback({
+            tone: "error",
+            message:
+              error instanceof Error
+                ? error.message
+                : t("Couldn't complete the action"),
+          }),
+      }),
+    [dispatchActionMutate]
+  );
+  const handleActionDismiss = useCallback(
+    (action: DetectedAction) =>
+      setActionStatusMutate({ actionId: action.id, status: "DISMISSED" }),
+    [setActionStatusMutate]
+  );
   const hasSegments = transcript.segments && transcript.segments.length > 0;
   const isContextMode = Boolean(transcriptFocus) && !showFullTranscript;
 
@@ -1021,26 +1108,49 @@ export function TranscriptContent({
   const scrollToBlockId = highlightedBlockId;
 
   const durationSeconds = hasSegments ? transcript.durationSeconds : null;
-  const timelineBlocks: TimelineBlock[] = blocks.map((block) =>
-    buildTimelineBlock({
-      id: block.firstSegId,
-      speaker: block.speaker,
-      colorClass: block.colorClass,
-      rawStartTime: block.startTime,
+  const focusHighlightText = transcriptFocus?.highlightText;
+  const timelineBlockSources = useMemo(
+    () =>
+      blocks.map((block): TimelineBlockSource => {
+        const { startTime, timestampLabel } = resolveTimelineBlockTiming({
+          rawStartTime: block.startTime,
+          meetingStartAt,
+          durationSeconds,
+        });
+        const text = block.texts.join(" ");
+        const highlightText =
+          block.firstSegId === highlightedBlockId ? focusHighlightText : null;
+        return {
+          id: block.firstSegId,
+          deps: [
+            block.speaker,
+            block.colorClass,
+            startTime,
+            timestampLabel,
+            text,
+            highlightText,
+          ],
+          build: () => ({
+            id: block.firstSegId,
+            speaker: block.speaker,
+            colorClass: block.colorClass,
+            startTime,
+            timestampLabel,
+            content: (
+              <TranscriptBlockBody text={text} highlightText={highlightText} />
+            ),
+          }),
+        };
+      }),
+    [
+      blocks,
       meetingStartAt,
       durationSeconds,
-      content: (
-        <TranscriptBlockBody
-          text={block.texts.join(" ")}
-          highlightText={
-            block.firstSegId === highlightedBlockId
-              ? transcriptFocus?.highlightText
-              : null
-          }
-        />
-      ),
-    })
+      highlightedBlockId,
+      focusHighlightText,
+    ]
   );
+  const timelineBlocks = useStableTimelineBlocks(timelineBlockSources);
 
   return (
     <div ref={transcriptRootRef} className="w-full min-w-0">
@@ -1103,6 +1213,43 @@ function AnimatedWords({
   );
 }
 
+function LiveTranscriptBlockText({
+  segments,
+  isLatestBlock,
+}: {
+  segments: SpeakerBlock["segments"];
+  isLatestBlock: boolean;
+}) {
+  return (
+    <p dir="auto" className="break-words">
+      {segments.map((seg, segIdx) => {
+        const isLastSegInBlock =
+          isLatestBlock && segIdx === segments.length - 1;
+
+        if (isLastSegInBlock && !seg.isFinal) {
+          return (
+            <AnimatedWords
+              key={seg.id}
+              text={seg.text}
+              className="text-foreground/50"
+            />
+          );
+        }
+
+        return (
+          <span
+            key={seg.id}
+            className={cn(!seg.isFinal && "text-foreground/50")}
+          >
+            {seg.text}
+            {segIdx < segments.length - 1 ? " " : ""}
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
 function LiveWaveformIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -1145,6 +1292,51 @@ export function LiveTranscriptContent({
     () => groupConsecutiveSegments(segments, selfName),
     [segments, selfName]
   );
+  const durationSeconds = useMemo(
+    () => estimateDurationSeconds(segments, meetingStartAt),
+    [segments, meetingStartAt]
+  );
+  const timelineBlockSources = useMemo(() => {
+    const lastBlockIdx = blocks.length - 1;
+    return blocks.map((block, blockIdx): TimelineBlockSource => {
+      const isLatestBlock = blockIdx === lastBlockIdx;
+      const id = block.segments[0]?.id ?? `block-${blockIdx}`;
+      const { startTime, timestampLabel } = resolveTimelineBlockTiming({
+        rawStartTime: block.segments[0]?.startTime ?? 0,
+        meetingStartAt,
+        durationSeconds,
+      });
+      const segmentDeps: unknown[] = [];
+      for (const seg of block.segments) {
+        segmentDeps.push(seg.id, seg.text, seg.isFinal);
+      }
+      return {
+        id,
+        deps: [
+          block.speaker,
+          block.colorClass,
+          startTime,
+          timestampLabel,
+          isLatestBlock,
+          ...segmentDeps,
+        ],
+        build: () => ({
+          id,
+          speaker: block.speaker,
+          colorClass: block.colorClass,
+          startTime,
+          timestampLabel,
+          content: (
+            <LiveTranscriptBlockText
+              segments={block.segments}
+              isLatestBlock={isLatestBlock}
+            />
+          ),
+        }),
+      };
+    });
+  }, [blocks, meetingStartAt, durationSeconds]);
+  const timelineBlocks = useStableTimelineBlocks(timelineBlockSources);
 
   if (segments.length === 0) {
     return (
@@ -1175,50 +1367,6 @@ export function LiveTranscriptContent({
       </div>
     );
   }
-
-  const lastBlockIdx = blocks.length - 1;
-  const durationSeconds = estimateDurationSeconds(segments, meetingStartAt);
-  const timelineBlocks: TimelineBlock[] = blocks.map((block, blockIdx) => {
-    const isLatestBlock = blockIdx === lastBlockIdx;
-    const rawStartTime = block.segments[0]?.startTime ?? 0;
-
-    return buildTimelineBlock({
-      id: block.segments[0]?.id ?? `block-${blockIdx}`,
-      speaker: block.speaker,
-      colorClass: block.colorClass,
-      rawStartTime,
-      meetingStartAt,
-      durationSeconds,
-      content: (
-        <p dir="auto" className="break-words">
-          {block.segments.map((seg, segIdx) => {
-            const isLastSegInBlock =
-              isLatestBlock && segIdx === block.segments.length - 1;
-
-            if (isLastSegInBlock && !seg.isFinal) {
-              return (
-                <AnimatedWords
-                  key={seg.id}
-                  text={seg.text}
-                  className="text-foreground/50"
-                />
-              );
-            }
-
-            return (
-              <span
-                key={seg.id}
-                className={cn(!seg.isFinal && "text-foreground/50")}
-              >
-                {seg.text}
-                {segIdx < block.segments.length - 1 ? " " : ""}
-              </span>
-            );
-          })}
-        </p>
-      ),
-    });
-  });
 
   return (
     <div className="w-full min-w-0">
