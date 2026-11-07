@@ -302,7 +302,7 @@ export function registerIpcHandlers(
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
-    voiceLanguage: "app",
+    voiceLanguage: "auto",
     dictationCleanLive: true,
   };
   const getResponseErrorMessage = async (

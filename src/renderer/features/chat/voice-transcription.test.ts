@@ -3,6 +3,7 @@ import {
   isNoTranscriptError,
   isRecoverableStreamError,
   joinTranscript,
+  transcriptionLanguageOptions,
 } from "./voice-transcription";
 
 describe("voice transcription reconnects", () => {
@@ -45,5 +46,15 @@ describe("voice transcription reconnects", () => {
     expect(
       isNoTranscriptError(new Error("Transcription provider stream error"))
     ).toBe(false);
+  });
+});
+
+describe("transcriptionLanguageOptions", () => {
+  it("sends no language when it should be detected", () => {
+    expect(transcriptionLanguageOptions(undefined)).toBeUndefined();
+  });
+
+  it("locks the speech model only to a picked language", () => {
+    expect(transcriptionLanguageOptions("fa")).toEqual({ azure: { language: "fa" } });
   });
 });

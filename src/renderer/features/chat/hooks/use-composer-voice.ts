@@ -10,7 +10,7 @@ import {
   VOICE_TRANSCRIPTION_SAMPLE_RATE,
   type VoiceTranscriptionTokenResponse,
 } from "@renderer/features/chat/voice-transcription";
-import { getAppLanguage, t } from "@renderer/lib/i18n";
+import { t } from "@renderer/lib/i18n";
 
 import {
   createPcmChunker,
@@ -424,7 +424,7 @@ export function useComposerVoice() {
     // them. Audio buffers in the stream until transcription connects, so
     // nothing said in the first second is lost.
     const setupPromise = fetchTranscriptionToken(abortController.signal);
-    const languagePromise = speechLanguage(getAppLanguage());
+    const languagePromise = speechLanguage();
     const sdkPromise = Promise.all([import("@ai-sdk/gateway"), import("ai")]);
     setupPromise.catch(() => {});
     sdkPromise.catch(() => {});

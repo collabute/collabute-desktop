@@ -217,6 +217,9 @@ if (userDataSuffix) {
   );
 }
 
+// Only now is `userData` final; the updater writes its runtime config there.
+updaterService.initialize();
+
 // Register custom protocol BEFORE app.ready so the renderer can load via a proper
 // origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
 protocol.registerSchemesAsPrivileged([
@@ -251,7 +254,7 @@ class CollabuteApp {
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
-    voiceLanguage: "app",
+    voiceLanguage: "auto",
     dictationCleanLive: true,
   };
 
@@ -482,11 +485,7 @@ class CollabuteApp {
       connectCloudBrowser: () => this.cloudBrowser.connect(),
       connectChrome: () => this.flowChrome.connect(),
       voiceReplies: () => this.uiPreferences.voiceReplies,
-      voiceLanguage: () =>
-        resolveVoiceLanguage(
-          this.uiPreferences.voiceLanguage,
-          this.uiPreferences.language
-        ),
+      voiceLanguage: () => resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
       headphonesConnected: () => this.headphonesConnected,
     });
     this.agentJobs = new AgentJobsService({

@@ -44,6 +44,14 @@ const PRESENCE_PATH = "/api/chat/browser-status";
  */
 const RECONNECT_WAIT_MS = 45_000;
 const PAIRING_PATH = "/api/browser-companion/agent/pairings";
+/**
+ * Just paired, the browser's live connection shows up in presence a moment
+ * after the API says paired. Polls to wait for it (about 16s) before calling
+ * the connect done.
+ */
+export const SETTLE_POLLS = 8;
+/** Still not online after that: look again once its keepalive has had a go. */
+const LATE_CHECKS_MS = [30_000, 30_000];
 
 export const PAIRED_BUT_OFFLINE_ERROR =
   "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If it still doesn't connect, click the Flow button in its toolbar and press Connect.";
@@ -131,9 +139,9 @@ export class FlowChromeService {
     }
     // Installed from the Store on its own: track the pairing like a connect.
     this.connecting ??= this.waitFor((status) => status.connected, CONNECT_TIMEOUT_MS)
-      .then((paired): FlowChromeConnectResult =>
+      .then((paired): Promise<FlowChromeConnectResult> | FlowChromeConnectResult =>
         paired
-          ? { status: "connected" }
+          ? this.settle(paired)
           : { status: "failed", error: "Chrome didn't connect in time. Try again." }
       )
       .finally(() => {
@@ -167,7 +175,7 @@ export class FlowChromeService {
       if (knownId) {
         await this.hooks.openInBrowser(pairPageUrl(knownId, pairing.code));
         const paired = await this.waitFor((status) => status.connected, CONNECT_TIMEOUT_MS);
-        if (paired) return { status: "connected" };
+        if (paired) return this.settle(paired);
         // Probably removed, or in another browser: next time, the Store.
         this.hooks.extensionId?.set(null);
         return { status: "failed", error: PAIR_PAGE_TIMEOUT_ERROR };
@@ -189,7 +197,7 @@ export class FlowChromeService {
       }
       const paired = await this.waitFor((status) => status.connected, CONNECT_TIMEOUT_MS);
       return paired
-        ? { status: "connected" }
+        ? this.settle(paired)
         : { status: "failed", error: "Chrome didn't connect in time. Try again." };
     } catch (error) {
       console.warn("[FlowChrome] connect failed", error);
@@ -212,16 +220,52 @@ export class FlowChromeService {
     return this.pairing;
   }
 
-  /** Polls the status until `done` holds or time runs out. */
-  private async waitFor(done: (status: FlowChromeStatus) => boolean, timeoutMs: number): Promise<boolean> {
-    const sleep = this.hooks.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  /**
+   * Polls the status until `done` holds or time runs out; resolves the status
+   * that did it, or null.
+   */
+  private async waitFor(
+    done: (status: FlowChromeStatus) => boolean,
+    timeoutMs: number
+  ): Promise<FlowChromeStatus | null> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      await sleep(POLL_MS);
+      await this.sleep(POLL_MS);
       const status = await this.status().catch(() => null);
-      if (status && done(status)) return true;
+      if (status && done(status)) return status;
     }
-    return false;
+    return null;
+  }
+
+  /**
+   * Paired: waits a little for the browser to show as online, publishing each
+   * status, so the app doesn't end on "paired but offline" (which offers
+   * Reconnect). The app reads the status once per screen, so if it's still
+   * not online, a couple of later checks publish it when it is. Connected
+   * either way.
+   */
+  private async settle(status: FlowChromeStatus | null): Promise<FlowChromeConnectResult> {
+    // Paired: a pairing link from now on is not part of this connect.
+    this.userConnecting = false;
+    this.pairing = null;
+    for (let poll = 0; !status?.online && poll < SETTLE_POLLS; poll += 1) {
+      await this.sleep(POLL_MS);
+      status = await this.status().catch(() => null);
+    }
+    if (!status?.online) void this.lateChecks();
+    return { status: "connected" };
+  }
+
+  private async lateChecks(): Promise<void> {
+    for (const wait of LATE_CHECKS_MS) {
+      await this.sleep(wait);
+      const status = await this.status().catch(() => null);
+      if (status?.online) return;
+    }
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return (this.hooks.sleep ?? ((wait: number) => new Promise<void>((r) => setTimeout(r, wait))))(ms);
   }
 }
 

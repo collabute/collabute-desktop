@@ -4,6 +4,7 @@ import {
   PAIR_PAGE_TIMEOUT_ERROR,
   PAIRED_BUT_GONE_ERROR,
   PAIRED_BUT_OFFLINE_ERROR,
+  SETTLE_POLLS,
   type FlowChromeHooks,
 } from "./flow-chrome-service";
 
@@ -26,6 +27,7 @@ function setup(options: {
   const remembered = { id: options.knownId ?? null };
   const asked = { count: 0 };
   const calls: string[] = [];
+  const published: { connected: boolean; online: boolean }[] = [];
   let companionIndex = 0;
   let onlineIndex = 0;
   const hooks: FlowChromeHooks = {
@@ -46,6 +48,9 @@ function setup(options: {
     openInBrowser: async (url) => {
       opened.push(url);
     },
+    onStatus: (status) => {
+      published.push({ connected: status.connected, online: status.online });
+    },
     extensionId: {
       get: () => remembered.id,
       set: (id) => {
@@ -60,7 +65,7 @@ function setup(options: {
       ? () => new Promise<void>((resolve) => setTimeout(resolve, 0))
       : async () => undefined,
   };
-  return { service: new FlowChromeService(hooks), opened, calls, remembered, asked };
+  return { service: new FlowChromeService(hooks), opened, calls, remembered, asked, published };
 }
 
 describe("FlowChromeService.connect", () => {
@@ -180,6 +185,68 @@ describe("FlowChromeService reconnect and pair pages", () => {
     });
     expect(opened).toEqual([`chrome-extension://${KNOWN}/pair.html?code=CODE`]);
     expect(remembered.id).toBeNull();
+  });
+});
+
+describe("FlowChromeService after pairing", () => {
+  it("waits for the browser to show as online, so the app doesn't offer Reconnect", async () => {
+    // Paired on the 2nd read; presence catches up two reads later.
+    const { service, published } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      online: [false, false, false, true],
+      knownId: KNOWN,
+    });
+    expect(await service.connect()).toEqual({ status: "connected" });
+    expect(published.at(-1)).toEqual({ connected: true, online: true });
+    expect(published.filter((s) => s.connected && s.online)).toHaveLength(1);
+  });
+
+  it("does the same when the extension asks to be paired on its own (Store install)", async () => {
+    const { service, published, asked } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      online: [false, false, true],
+    });
+    // No Connect running: the extension's link starts the tracking itself.
+    await service.installedFrom(KNOWN, "N".repeat(43));
+    expect(asked.count).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Saw it paired while offline, then kept checking until online.
+    expect(published).toEqual([
+      { connected: false, online: false },
+      { connected: true, online: false },
+      { connected: true, online: true },
+    ]);
+  });
+
+  it("stops waiting after a bounded number of checks, then looks again later", async () => {
+    const { service, published } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      online: [false],
+      knownId: KNOWN,
+    });
+    expect(await service.connect()).toEqual({ status: "connected" });
+    // 1 read before pairing, 1 that saw it paired, then the settle checks.
+    expect(published).toHaveLength(2 + SETTLE_POLLS);
+    expect(published.at(-1)).toEqual({ connected: true, online: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(published).toHaveLength(2 + SETTLE_POLLS + 2);
+  });
+
+  it("asks before pairing from a link once the connect has paired", async () => {
+    const { service, asked, published } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      // Presence lags well behind the pairing.
+      online: [false, false, false, false, false, false, false, true],
+      knownId: KNOWN,
+      yieldingSleep: true,
+    });
+    const result = service.connect();
+    // Wait until it has seen the pairing and is waiting for presence.
+    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(published.at(-1)).toEqual({ connected: true, online: false });
+    await service.installedFrom(KNOWN, "N".repeat(43));
+    expect(asked.count).toBe(1);
+    expect(await result).toEqual({ status: "connected" });
   });
 });
 

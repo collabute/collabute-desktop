@@ -46,9 +46,18 @@ export class UpdaterService extends EventEmitter {
   private availableVersion: string | null = null;
   private lastProgressEmitAt = 0;
   private isInstallBlocked: () => boolean = () => false;
+  private initialized = false;
 
-  constructor() {
-    super();
+  /**
+   * Resolves the feed, writes the runtime update config and wires up
+   * autoUpdater. Call it once `userData` is final: index.ts switches it per
+   * environment after its imports run, so doing this at import time wrote
+   * into the production app's folder from every other build. Safe to call
+   * more than once.
+   */
+  initialize(): void {
+    if (this.initialized) return;
+    this.initialized = true;
     this.setupAutoUpdater();
   }
 
@@ -299,6 +308,11 @@ export class UpdaterService extends EventEmitter {
   }
 
   private applyUpdateUrl(updateUrl: string): void {
+    if (!app.isPackaged) {
+      // Updates are disabled in development builds; leave the disk alone.
+      this.configuredUpdateUrl = updateUrl;
+      return;
+    }
     this.writeRuntimeUpdateConfig(updateUrl);
     autoUpdater.setFeedURL({
       provider: "generic",
@@ -347,13 +361,19 @@ export class UpdaterService extends EventEmitter {
       return this.status;
     }
 
+    if (!this.initialized) {
+      console.warn("[Updater] Check skipped: updater is not initialized yet");
+      return this.status;
+    }
+
     this.activeAction = "check";
     let updateUrl: string | null;
     try {
       updateUrl = this.resolveUpdateUrl();
       if (
         updateUrl &&
-        (updateUrl !== this.configuredUpdateUrl || !this.hasRuntimeUpdateConfig)
+        (updateUrl !== this.configuredUpdateUrl ||
+          (app.isPackaged && !this.hasRuntimeUpdateConfig))
       ) {
         this.applyUpdateUrl(updateUrl);
       }
@@ -564,5 +584,5 @@ export class UpdaterService extends EventEmitter {
   }
 }
 
-// Singleton instance
+// Singleton instance. Does nothing until index.ts calls initialize().
 export const updaterService = new UpdaterService();

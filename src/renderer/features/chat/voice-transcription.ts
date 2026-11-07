@@ -70,26 +70,27 @@ export function isNoTranscriptError(error: unknown): boolean {
 }
 
 /**
- * Tells the speech model which language to expect: the app's language.
- * Without it, short or unclear turns came back in the wrong language
- * ("Tá aberto?", "Ja."). It's a hint, not a lock: speech in another
- * language still comes through (AI Gateway `azure.language`).
+ * Speech-model options for the user's voice language (AI Gateway
+ * `azure.language`). Setting it is a lock, not a hint: MAI-Transcribe then
+ * writes every language as that one. So it's only sent when the user picked
+ * a language in Settings; otherwise the model auto-detects, per utterance.
  */
-export function transcriptionLanguageOptions(language: string): {
-  azure: { language: string };
-} {
-  return { azure: { language } };
+export function transcriptionLanguageOptions(
+  language: string | undefined
+): { azure: { language: string } } | undefined {
+  return language ? { azure: { language } } : undefined;
 }
 
 /**
- * The language to tell the speech model to expect: the user's voice
- * language from Settings, or the app's language when it follows the app.
+ * The language to lock the speech model to: only one the user picked in
+ * Settings. Undefined (the default) lets the model detect the language, so
+ * people who switch between languages are transcribed in each of them.
  */
-export async function speechLanguage(appLanguage: AppLanguage): Promise<AppLanguage> {
+export async function speechLanguage(): Promise<AppLanguage | undefined> {
   try {
     const preferences = await window.collabute.ui.getPreferences();
-    return resolveVoiceLanguage(normalizeVoiceLanguage(preferences.voiceLanguage), appLanguage);
+    return resolveVoiceLanguage(normalizeVoiceLanguage(preferences.voiceLanguage));
   } catch {
-    return appLanguage;
+    return undefined;
   }
 }
