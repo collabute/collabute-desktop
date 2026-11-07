@@ -347,6 +347,18 @@ export default defineTranslations({
     fa: "اتصال Chrome ممکن نشد. دوباره امتحان کنید.",
     ar: "تعذّر ربط Chrome. حاول مرة أخرى.",
   },
+  "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If it still doesn't connect, click the Flow button in its toolbar and press Connect.": {
+    fa: "Flow متصل شده، اما مرورگر شما پاسخ نمی‌دهد. مرورگری را که Flow در آن است باز کنید. اگر باز هم وصل نشد، روی دکمه Flow در نوار ابزار آن کلیک کنید و Connect را بزنید.",
+    ar: "Flow مقترن، لكن متصفحك لا يستجيب. افتح المتصفح الذي يوجد فيه Flow. إذا لم يتصل بعد ذلك، فانقر على زر Flow في شريط أدواته واضغط Connect.",
+  },
+  "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If you removed Flow, add it again from the Chrome Web Store page that just opened; it connects by itself.": {
+    fa: "Flow متصل شده، اما مرورگر شما پاسخ نمی‌دهد. مرورگری را که Flow در آن است باز کنید. اگر Flow را حذف کرده‌اید، آن را دوباره از صفحه Chrome Web Store که الان باز شد اضافه کنید؛ خودش وصل می‌شود.",
+    ar: "Flow مقترن، لكن متصفحك لا يستجيب. افتح المتصفح الذي يوجد فيه Flow. إذا أزلت Flow، فأضفه مجددًا من صفحة Chrome Web Store التي فُتحت للتو؛ وسيتصل تلقائيًا.",
+  },
+  "Your browser didn't connect. Click the Flow button in your browser's toolbar and press Connect, or add Flow from the Chrome Web Store.": {
+    fa: "مرورگر شما وصل نشد. روی دکمه Flow در نوار ابزار مرورگر کلیک کنید و Connect را بزنید، یا Flow را از Chrome Web Store اضافه کنید.",
+    ar: "لم يتصل متصفحك. انقر على زر Flow في شريط أدوات المتصفح واضغط Connect، أو أضف Flow من Chrome Web Store.",
+  },
   "Flow in Chrome isn't in the Chrome Web Store yet.": {
     fa: "Flow در Chrome هنوز در Chrome Web Store نیست.",
     ar: "Flow في Chrome غير متوفر في Chrome Web Store بعد.",

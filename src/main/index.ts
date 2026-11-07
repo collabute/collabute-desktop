@@ -589,9 +589,37 @@ class CollabuteApp {
         }
       },
     });
+    // The extension's own ID, per API environment (DEV and PROD builds differ).
+    const flowChromeExtensionKey = () =>
+      `flow_chrome_extension_id:${this.storageService.getResolvedApiUrl()}`;
     this.flowChrome = new FlowChromeService({
       request: (method, path, body) => this.requestApi(method, path, body),
       openInBrowser,
+      confirmPairing: async () => {
+        const options: Electron.MessageBoxOptions = {
+          type: "question",
+          buttons: ["Connect", "Cancel"],
+          defaultId: 0,
+          cancelId: 1,
+          title: "Connect Flow in Chrome?",
+          message: "Connect Flow to this browser?",
+          detail:
+            "A browser asked to connect Flow in Chrome to your Collabute account. Continue only if you just added Flow or pressed Connect in its toolbar button.",
+        };
+        const window = this.mainWindow;
+        const { response } =
+          window && !window.isDestroyed()
+            ? await dialog.showMessageBox(window, options)
+            : await dialog.showMessageBox(options);
+        return response === 0;
+      },
+      extensionId: {
+        get: () => this.storageService.getSecure(flowChromeExtensionKey()),
+        set: (id) =>
+          id
+            ? this.storageService.setSecure(flowChromeExtensionKey(), id)
+            : this.storageService.remove(flowChromeExtensionKey()),
+      },
       showUnpackedExtension: async () => {
         if (app.isPackaged) return false;
         const dir =
