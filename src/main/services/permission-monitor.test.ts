@@ -66,7 +66,7 @@ describe("PermissionMonitor", () => {
     expect(changes).toEqual([{ microphone: "granted" }]);
   });
 
-  it("shares one in-flight check between overlapping callers", async () => {
+  it("queues one follow-up check for callers that overlap an in-flight check", async () => {
     let calls = 0;
     const monitor = new PermissionMonitor<State>({
       check: async () => {
@@ -77,7 +77,119 @@ describe("PermissionMonitor", () => {
       onChange: () => undefined,
       intervalMs: 2000,
     });
-    await Promise.all([monitor.checkNow(), monitor.checkNow()]);
-    expect(calls).toBe(1);
+    await Promise.all([
+      monitor.checkNow(),
+      monitor.checkNow(),
+      monitor.checkNow(),
+    ]);
+    // The in-flight check may have read state before the later calls, so one
+    // follow-up check runs for both of them.
+    expect(calls).toBe(2);
+  });
+
+  it("does not miss a change made while a check is in flight", async () => {
+    let microphone = "denied";
+    let releaseFirst: () => void = () => undefined;
+    let markEntered: () => void = () => undefined;
+    const entered = new Promise<void>((resolve) => {
+      markEntered = resolve;
+    });
+    let calls = 0;
+    const changes: State[] = [];
+    const monitor = new PermissionMonitor<State>({
+      check: async () => {
+        calls += 1;
+        const snapshot = { microphone };
+        if (calls === 2) {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+            markEntered();
+          });
+        }
+        return snapshot;
+      },
+      hasChanged: (previous, current) =>
+        previous.microphone !== current.microphone,
+      onChange: (state) => changes.push(state),
+      intervalMs: 2000,
+    });
+    await monitor.checkNow(); // baseline: denied
+
+    const focusCheck = monitor.checkNow(); // reads "denied", then stalls
+    await entered;
+    microphone = "granted";
+    const afterGrant = monitor.checkNow();
+    releaseFirst();
+    await Promise.all([focusCheck, afterGrant]);
+
+    expect(changes).toEqual([{ microphone: "granted" }]);
+  });
+
+  it("takes the baseline eagerly so a change before the first checkNow is broadcast", async () => {
+    let microphone = "denied";
+    const changes: State[] = [];
+    let markReady: () => void = () => undefined;
+    const ready = new Promise<void>((resolve) => {
+      markReady = resolve;
+    });
+    const monitor = new PermissionMonitor<State>({
+      check: async () => ({ microphone }),
+      hasChanged: (previous, current) =>
+        previous.microphone !== current.microphone,
+      onChange: (state) => changes.push(state),
+      intervalMs: 2000,
+      baselineWhen: ready,
+    });
+
+    // App ready: baseline is recorded without any window focus or poll.
+    markReady();
+    await ready;
+    await monitor.checkNow(); // waits for the baseline check
+    expect(changes).toEqual([]);
+
+    // e.g. mic granted from dictation before the main window is focused.
+    microphone = "granted";
+    await monitor.checkNow(); // first main-window focus
+    expect(changes).toEqual([{ microphone: "granted" }]);
+  });
+
+  it("checkAfter broadcasts the result of a request right away", async () => {
+    let microphone = "not-determined";
+    const changes: State[] = [];
+    const monitor = new PermissionMonitor<State>({
+      check: async () => ({ microphone }),
+      hasChanged: (previous, current) =>
+        previous.microphone !== current.microphone,
+      onChange: (state) => changes.push(state),
+      intervalMs: 2000,
+    });
+    await monitor.checkNow(); // baseline
+
+    const result = await monitor.checkAfter(async () => {
+      microphone = "granted"; // user clicks Allow in the system prompt
+      return "granted";
+    });
+
+    expect(result).toBe("granted");
+    expect(changes).toEqual([{ microphone: "granted" }]);
+  });
+
+  it("checkAfter still checks when the request throws", async () => {
+    let checks = 0;
+    const monitor = new PermissionMonitor<State>({
+      check: async () => {
+        checks += 1;
+        return { microphone: "denied" };
+      },
+      hasChanged: () => false,
+      onChange: () => undefined,
+      intervalMs: 2000,
+    });
+    await expect(
+      monitor.checkAfter(async () => {
+        throw new Error("prompt failed");
+      })
+    ).rejects.toThrow("prompt failed");
+    expect(checks).toBe(1);
   });
 });

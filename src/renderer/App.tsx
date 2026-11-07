@@ -1480,12 +1480,20 @@ export function App() {
         return false;
       }
 
-      // Use cached permissions (refreshed on window focus, and every 2s while a
-      // permissions screen is open).
+      // Check permissions fresh: the cached state is only refreshed on window
+      // focus, permission requests and while a permissions screen is open, so
+      // it can miss a change made while the app was in the background.
+      let currentPermissions = permissions;
+      try {
+        currentPermissions = await window.collabute.permissions.check();
+        setPermissions(currentPermissions);
+      } catch (error) {
+        console.error("[App] Failed to check permissions:", error);
+      }
       const requiresScreenPermission = isMacPlatform();
       const missingRequired =
-        permissions?.microphone !== "granted" ||
-        (requiresScreenPermission && permissions?.screen !== "granted");
+        currentPermissions?.microphone !== "granted" ||
+        (requiresScreenPermission && currentPermissions?.screen !== "granted");
 
       if (missingRequired) {
         setPermissionsContext("recording");

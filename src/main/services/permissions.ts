@@ -78,6 +78,9 @@ export class PermissionsService {
     hasChanged: hasPermissionStateChanged,
     onChange: (state) => this.broadcastPermissionChange(state),
     intervalMs: PERMISSIONS_POLL_INTERVAL_MS,
+    // Record the launch-time baseline right away, so a change made before the
+    // first window focus (e.g. mic granted from dictation) is still broadcast.
+    baselineWhen: app.whenReady(),
   });
 
   constructor() {
@@ -131,7 +134,17 @@ export class PermissionsService {
     return this.mapMediaAccessStatus(status);
   }
 
-  async requestPermission(type: PermissionType): Promise<PermissionStatus> {
+  /**
+   * Request a permission, then re-check so a grant or deny is broadcast to
+   * every window right away, whichever window asked.
+   */
+  requestPermission(type: PermissionType): Promise<PermissionStatus> {
+    return this.monitor.checkAfter(() => this.requestPermissionOnce(type));
+  }
+
+  private async requestPermissionOnce(
+    type: PermissionType
+  ): Promise<PermissionStatus> {
     console.log("[Permissions] Requesting permission for:", type);
 
     if (type === "notifications") {

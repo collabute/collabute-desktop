@@ -906,7 +906,13 @@ function TranscriptTimelineView({
         if (node) {
           blockRefs.current.set(id, node);
         } else {
+          // Block unmounted: forget its callback too so the map can't grow
+          // without bound (a remount gets a fresh one). Only if it's still
+          // this callback, so a detached older one can't drop its replacement.
           blockRefs.current.delete(id);
+          if (blockRefCallbacks.current.get(id) === callback) {
+            blockRefCallbacks.current.delete(id);
+          }
         }
       };
       blockRefCallbacks.current.set(id, callback);
