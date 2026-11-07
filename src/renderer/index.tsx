@@ -256,7 +256,9 @@ if (isRecordingPillOverlay) {
       );
     })
     .catch((error: unknown) => {
-      // Show the error screen rather than a blank window.
+      // Show the error screen rather than a blank window. App never mounted,
+      // so take down the boot composer from index.html here.
+      document.getElementById("boot-composer")?.remove();
       const failure =
         error instanceof Error ? error : new Error(String(error));
       root.render(

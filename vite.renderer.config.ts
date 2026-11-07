@@ -1,6 +1,7 @@
 import { build, defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
+import { includesModule } from "./scripts/vite/module-id";
 
 const bundleDir = process.env.MAIN_WINDOW_VITE_BUNDLE_DIR ?? ".vite";
 const outDir = path.resolve(__dirname, bundleDir, "renderer", "main_window");
@@ -78,14 +79,14 @@ function mainWindowPreload(): Plugin {
     generateBundle(_options, bundle) {
       const html = bundle["index.html"];
       if (!html || html.type !== "asset") {
-        return;
+        this.error("index.html is missing from the main window bundle");
       }
       const chunks = Object.values(bundle).filter(
         (item) => item.type === "chunk"
       );
       const entry = chunks.find((chunk) => chunk.isEntry);
       const mainChunk = chunks.find((chunk) =>
-        Object.keys(chunk.modules).includes(MAIN_WINDOW_ROOT)
+        includesModule(Object.keys(chunk.modules), MAIN_WINDOW_ROOT)
       );
       if (!entry || !mainChunk || mainChunk === entry) {
         this.error(
@@ -173,7 +174,7 @@ export default defineConfig({
         // Rollup would name the App chunk after its first module (a streamdown
         // file); give it a name that says what it is.
         chunkFileNames: (chunk) =>
-          chunk.moduleIds.includes(MAIN_WINDOW_ROOT)
+          includesModule(chunk.moduleIds, MAIN_WINDOW_ROOT)
             ? "assets/main-window-[hash].js"
             : "assets/[name]-[hash].js",
       },

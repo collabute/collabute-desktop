@@ -14,6 +14,22 @@ import {
 // so the overlay windows (which share index.html) never download or parse
 // App and everything it pulls in.
 
+// Dev only. React Refresh would re-run this module in place on an edit here
+// (or one that bubbles up to it), creating a second QueryClient (an empty
+// cache) and a second set of flush listeners. Reload the page instead, as
+// before App moved out of index.tsx. Holding the update keeps Vite from
+// running the new module before the reload.
+if (import.meta.hot) {
+  const modulePath = new URL(import.meta.url).pathname;
+  import.meta.hot.on("vite:beforeUpdate", (payload) => {
+    if (!payload.updates.some((update) => update.path === modulePath)) {
+      return;
+    }
+    window.location.reload();
+    return new Promise<never>(() => undefined);
+  });
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

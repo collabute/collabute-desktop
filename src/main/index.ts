@@ -138,6 +138,7 @@ import {
 } from "./lib/integration-oauth-completion";
 import { completeMcpConnectorOAuth } from "./ipc/mcp-connectors";
 import { createReadinessGate } from "./lib/readiness-gate";
+import { createRendererReadyQueue } from "./lib/renderer-ready-queue";
 import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
@@ -261,6 +262,13 @@ class CollabuteApp {
     "auth",
     "window",
   ] as const);
+  /**
+   * Messages for the main window's App wait here until App says it has
+   * subscribed (WINDOW_RENDERER_READY), and again after each reload. The
+   * preload doesn't buffer, and App loads in its own chunk after the page
+   * has finished loading, so did-finish-load is too early.
+   */
+  private readonly mainWindowMessages = createRendererReadyQueue();
   private recordingPillWindow: BrowserWindow | null = null;
   private meetingPromptWindow: BrowserWindow | null = null;
   private meetingEndPromptWindow: BrowserWindow | null = null;
@@ -504,6 +512,16 @@ class CollabuteApp {
       },
     });
     ipcMain.handle(IPC_CHANNELS.AGENT_JOBS_LIST, () => this.agentJobs.list());
+    ipcMain.on(IPC_CHANNELS.WINDOW_RENDERER_READY, (event) => {
+      const window = this.mainWindow;
+      if (
+        window &&
+        !window.isDestroyed() &&
+        event.sender === window.webContents
+      ) {
+        this.mainWindowMessages.markReady();
+      }
+    });
     // A collabute:// link in an agent's inbox message.
     ipcMain.handle(IPC_CHANNELS.INBOX_OPEN_DEEP_LINK, (_event, url: unknown) =>
       typeof url === "string"
@@ -1642,16 +1660,20 @@ class CollabuteApp {
 
     const window = this.mainWindow;
     if (!window || window.isDestroyed()) return;
-    const send = () => {
-      if (!window.isDestroyed()) {
-        window.webContents.send(IPC_CHANNELS.MCP_CONNECTORS_CALLBACK, result);
+    this.sendToMainWindow(IPC_CHANNELS.MCP_CONNECTORS_CALLBACK, result);
+  }
+
+  /**
+   * Sends a message to the main window's App: right away once App has
+   * subscribed, otherwise when it does (see mainWindowMessages).
+   */
+  private sendToMainWindow(channel: string, ...args: unknown[]): void {
+    this.mainWindowMessages.send(() => {
+      const window = this.mainWindow;
+      if (window && !window.isDestroyed()) {
+        window.webContents.send(channel, ...args);
       }
-    };
-    if (window.webContents.isLoadingMainFrame()) {
-      window.webContents.once("did-finish-load", send);
-    } else {
-      send();
-    }
+    });
   }
 
   private normalizeProtocolArg(value?: string | null): string | null {
@@ -3710,6 +3732,18 @@ class CollabuteApp {
       },
     });
 
+    // A new page: hold App's messages until it subscribes, and again whenever
+    // the page reloads, navigates or its renderer dies.
+    this.mainWindowMessages.reset();
+    this.mainWindow.webContents.on("did-start-navigation", (details) => {
+      if (details.isMainFrame && !details.isSameDocument) {
+        this.mainWindowMessages.reset();
+      }
+    });
+    this.mainWindow.webContents.on("render-process-gone", () => {
+      this.mainWindowMessages.reset();
+    });
+
     updaterService.setMainWindow(this.mainWindow);
     // Browser tabs attach to this window lazily, on first use.
     browserService.setMainWindow(this.mainWindow);
@@ -3783,6 +3817,9 @@ class CollabuteApp {
     });
 
     this.mainWindow.on("closed", () => {
+      // Nothing waiting is for a window that's gone.
+      this.mainWindowMessages.reset();
+      this.mainWindowMessages.clear();
       // Cleanup IPC handlers associated with this window
       if (this.mainWindow) {
         ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
@@ -3907,18 +3944,7 @@ class CollabuteApp {
       return;
     }
 
-    const sendEvent = () => {
-      if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-        this.mainWindow.webContents.send(IPC_CHANNELS.TRAY_NAVIGATE, event);
-      }
-    };
-
-    if (this.mainWindow.webContents.isLoadingMainFrame()) {
-      this.mainWindow.webContents.once("did-finish-load", sendEvent);
-      return;
-    }
-
-    sendEvent();
+    this.sendToMainWindow(IPC_CHANNELS.TRAY_NAVIGATE, event);
   }
 
   private isMeetingRecordingActive(): boolean {

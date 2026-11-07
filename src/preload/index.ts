@@ -1268,6 +1268,9 @@ const collabuteAPI = {
     toggle: (): void => {
       void ipcRenderer.invoke(IPC_CHANNELS.WINDOW_TOGGLE);
     },
+    rendererReady: (): void => {
+      ipcRenderer.send(IPC_CHANNELS.WINDOW_RENDERER_READY);
+    },
   },
 
   app: {
