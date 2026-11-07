@@ -23,6 +23,10 @@ import {
   evaluateGranolaEnd,
   type GranolaPowerState,
 } from "./granola-end-policy";
+import {
+  createWindowsWindowQueries,
+  type WindowsWindowQueries,
+} from "./meeting-detector-windows";
 
 const execFileAsync = promisify(execFile);
 
@@ -139,6 +143,8 @@ export interface MeetingDetectorOptions {
    * (Screen Recording–backed system audio + mic).
    */
   getCallAudioSnapshot?: () => MeetingDetectorAudioSnapshot;
+  /** Windows window queries; tests inject fakes. */
+  windowsWindowQueries?: WindowsWindowQueries;
 }
 
 export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> {
@@ -158,10 +164,13 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   private readonly getCallAudioSnapshot:
     | (() => MeetingDetectorAudioSnapshot)
     | null;
+  private readonly windowsWindowQueries: WindowsWindowQueries;
 
   constructor(options: MeetingDetectorOptions = {}) {
     super();
     this.getCallAudioSnapshot = options.getCallAudioSnapshot ?? null;
+    this.windowsWindowQueries =
+      options.windowsWindowQueries ?? createWindowsWindowQueries();
   }
 
   start(): void {
@@ -564,7 +573,7 @@ end tell
   }
 
   private async getWindowsFrontmostContext(): Promise<FrontmostContext | null> {
-    const raw = await this.runWindowsForegroundWindowQuery();
+    const raw = await this.windowsWindowQueries.foregroundWindow();
     if (!raw) {
       return null;
     }
@@ -838,7 +847,7 @@ end tell
       processNames.push(appName.toLowerCase().replace(/\s+/g, ""));
     }
 
-    const result = await this.runWindowsProcessWindowsQuery(processNames);
+    const result = await this.windowsWindowQueries.processWindows(processNames);
     if (!result.ok) {
       return { ok: false };
     }
@@ -887,130 +896,6 @@ end tell
         "osascript",
         backgroundOsascriptArgs(script),
         { timeout: timeoutMs }
-      );
-      return { ok: true, value: stdout.trim() };
-    } catch {
-      return { ok: false };
-    }
-  }
-
-  private async runWindowsForegroundWindowQuery(): Promise<string | null> {
-    if (process.platform !== "win32") {
-      return null;
-    }
-
-    const script = `
-$signature = @"
-using System;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class Win32 {
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
-  public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
-  [DllImport("user32.dll", SetLastError=true)]
-  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
-}
-"@
-Add-Type -TypeDefinition $signature | Out-Null
-$hwnd = [Win32]::GetForegroundWindow()
-if ($hwnd -eq [IntPtr]::Zero) { return }
-$builder = New-Object System.Text.StringBuilder 2048
-[void][Win32]::GetWindowText($hwnd, $builder, $builder.Capacity)
-$title = $builder.ToString()
-[uint32]$processId = 0
-[void][Win32]::GetWindowThreadProcessId($hwnd, [ref]$processId)
-$processName = ""
-try {
-  $proc = Get-Process -Id $processId -ErrorAction Stop
-  $processName = $proc.ProcessName
-} catch {}
-Write-Output ("{0}||{1}" -f $processName, $title)
-`;
-
-    try {
-      const { stdout } = await execFileAsync(
-        "powershell.exe",
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-Command",
-          script,
-        ],
-        { timeout: SCRIPT_TIMEOUT_MS }
-      );
-      const value = stdout.trim();
-      return value.length > 0 ? value : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private async runWindowsProcessWindowsQuery(
-    processNames: string[]
-  ): Promise<ScriptProbeResult> {
-    if (process.platform !== "win32" || processNames.length === 0) {
-      return { ok: false };
-    }
-
-    const namesLiteral = processNames
-      .map((name) => `"${name.replace(/"/g, '`"')}"`)
-      .join(",");
-
-    const script = `
-$targetNames = @(${namesLiteral}) | ForEach-Object { $_.ToLowerInvariant() }
-$signature = @"
-using System;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Collections.Generic;
-public static class Win32Enum {
-  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
-  [DllImport("user32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
-  public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
-  [DllImport("user32.dll", SetLastError=true)]
-  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
-}
-"@
-Add-Type -TypeDefinition $signature | Out-Null
-$titles = New-Object System.Collections.Generic.List[string]
-$callback = [Win32Enum+EnumWindowsProc]{
-  param([IntPtr]$hWnd, [IntPtr]$lParam)
-  if (-not [Win32Enum]::IsWindowVisible($hWnd)) { return $true }
-  $builder = New-Object System.Text.StringBuilder 2048
-  [void][Win32Enum]::GetWindowText($hWnd, $builder, $builder.Capacity)
-  $title = $builder.ToString()
-  if ([string]::IsNullOrWhiteSpace($title)) { return $true }
-  [uint32]$processId = 0
-  [void][Win32Enum]::GetWindowThreadProcessId($hWnd, [ref]$processId)
-  try {
-    $proc = Get-Process -Id $processId -ErrorAction Stop
-    if ($targetNames -contains $proc.ProcessName.ToLowerInvariant()) {
-      $titles.Add($title) | Out-Null
-    }
-  } catch {}
-  return $true
-}
-[void][Win32Enum]::EnumWindows($callback, [IntPtr]::Zero)
-$titles | ForEach-Object { Write-Output $_ }
-`;
-
-    try {
-      const { stdout } = await execFileAsync(
-        "powershell.exe",
-        [
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-Command",
-          script,
-        ],
-        { timeout: TAB_ENUM_SCRIPT_TIMEOUT_MS }
       );
       return { ok: true, value: stdout.trim() };
     } catch {

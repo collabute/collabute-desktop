@@ -39,6 +39,11 @@ interface StorageData {
 export class StorageService {
   private storagePath: string;
   private cache: StorageData = {};
+  // Parsed account vault, rebuilt lazily after any write. Reading it used to
+  // cost a safeStorage decrypt + JSON.parse per getTokens()/getUser() call.
+  // Every write path (setSecure, remove, clear, saveToDisk, loadFromDisk)
+  // drops it, so reads always reflect what was last written.
+  private vaultCache: AccountVaultState | null = null;
 
   constructor() {
     const userDataPath = app.getPath("userData");
@@ -55,9 +60,11 @@ export class StorageService {
     } catch {
       this.cache = {};
     }
+    this.vaultCache = null;
   }
 
   private saveToDisk(): void {
+    this.vaultCache = null;
     try {
       const dir = app.getPath("userData");
       if (!existsSync(dir)) {
@@ -82,6 +89,7 @@ export class StorageService {
   }
 
   setSecure(key: string, value: string): void {
+    this.vaultCache = null;
     this.cache[key] = this.encrypt(value);
     this.saveToDisk();
   }
@@ -99,11 +107,13 @@ export class StorageService {
   }
 
   remove(key: string): void {
+    this.vaultCache = null;
     delete this.cache[key];
     this.saveToDisk();
   }
 
   clear(): void {
+    this.vaultCache = null;
     this.cache = {};
     this.saveToDisk();
   }
@@ -129,7 +139,15 @@ export class StorageService {
     }
   }
 
+  /**
+   * Returns the parsed account vault. The result is cached until the next
+   * write and is shared between calls, so it must never be mutated or handed
+   * to callers directly: public getters return copies.
+   */
   private getVault(): AccountVaultState {
+    if (this.vaultCache) {
+      return this.vaultCache;
+    }
     const parsed = parseAccountVault(
       this.readJsonSecure<unknown>(ACCOUNT_VAULT_KEY)
     );
@@ -144,7 +162,18 @@ export class StorageService {
     ) {
       this.persistVault(migrated);
     }
+    // Only cache when every stored entry decrypted. A transient decrypt
+    // failure (keychain locked) keeps today's behavior: retry on next read.
+    if (this.storedVaultEntriesReadable()) {
+      this.vaultCache = migrated;
+    }
     return migrated;
+  }
+
+  private storedVaultEntriesReadable(): boolean {
+    return [ACCOUNT_VAULT_KEY, TOKEN_KEY, USER_KEY].every(
+      (key) => !this.cache[key] || this.getSecure(key) !== null
+    );
   }
 
   setTokens(tokens: AuthTokens): void {
@@ -156,7 +185,8 @@ export class StorageService {
   }
 
   getTokens(): AuthTokens | null {
-    return getActiveAccount(this.getVault())?.tokens ?? null;
+    const tokens = getActiveAccount(this.getVault())?.tokens;
+    return tokens ? structuredClone(tokens) : null;
   }
 
   clearTokens(): void {
@@ -177,7 +207,8 @@ export class StorageService {
   }
 
   getUser(): AuthUser | null {
-    return getActiveAccount(this.getVault())?.user ?? null;
+    const user = getActiveAccount(this.getVault())?.user;
+    return user ? structuredClone(user) : null;
   }
 
   clearUser(): void {
