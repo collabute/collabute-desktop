@@ -3,7 +3,7 @@ import { CheckmarkCircle01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { createNumberFormat, getIntlLocale, t } from "@renderer/lib/i18n";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
@@ -671,7 +671,7 @@ export function McpSettings() {
               <li key={step.id} className="space-y-2.5">
                 <div className="flex gap-3">
                   <span className="mt-px grid size-5 shrink-0 place-items-center rounded-full bg-lavender/15 font-mono text-caption text-lavender">
-                    {new Intl.NumberFormat(getIntlLocale()).format(index + 1)}
+                    {createNumberFormat().format(index + 1)}
                   </span>
                   <p className="text-[14px] leading-relaxed text-foreground">
                     {step.text}
