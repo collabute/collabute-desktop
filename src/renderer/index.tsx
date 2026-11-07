@@ -1,9 +1,6 @@
 import { Component, StrictMode, type ReactNode } from "react";
 import { MotionConfig } from "framer-motion";
 import { createRoot } from "react-dom/client";
-import { QueryClient } from "@tanstack/react-query";
-import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
-import { App } from "./App";
 import { RecordingPillOverlay } from "@renderer/features/recording/components/recording-pill-overlay";
 import { MeetingDetectedOverlay } from "@renderer/features/recording/components/meeting-detected-overlay";
 import { MeetingEndedOverlay } from "@renderer/features/recording/components/meeting-ended-overlay";
@@ -24,12 +21,6 @@ import {
   syncLanguageWithMain,
   t,
 } from "@renderer/lib/i18n";
-import { NetworkOfflineError } from "@renderer/lib/api";
-import { QUERY_CACHE_STORAGE_KEY } from "@renderer/lib/cache-keys";
-import {
-  createThrottledStoragePersister,
-  flushPersisterOnPageHide,
-} from "@renderer/lib/throttled-storage-persister";
 import "streamdown/styles.css";
 import "./fonts";
 import "./index.css";
@@ -127,6 +118,10 @@ class RootErrorBoundary extends Component<
   }
 }
 
+function RethrowError({ error }: { error: Error }): never {
+  throw error;
+}
+
 // Global error handler - captures unhandled errors with fatal severity
 window.addEventListener("error", (event) => {
   trackFatalError(event.error || new Error(event.message), {
@@ -189,31 +184,6 @@ if (!isOverlayMode) {
   }
 }
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 60, // 1 minute
-      gcTime: 1000 * 60 * 60 * 24, // 24 hours — required for cache persistence
-      networkMode: "online",
-      retry: (failureCount, error) => {
-        if (error instanceof NetworkOfflineError) {
-          return false;
-        }
-        return failureCount < 1;
-      },
-    },
-  },
-});
-
-// Persist React Query cache to localStorage so app restarts are instant.
-// Writes are throttled to one every 5s and flushed when the page is hidden or
-// unloads, so the latest state is still saved.
-const persister = createThrottledStoragePersister({
-  storage: localStorage,
-  key: QUERY_CACHE_STORAGE_KEY,
-});
-flushPersisterOnPageHide(persister);
-
 const container = document.getElementById("root");
 
 if (!container) {
@@ -271,28 +241,32 @@ if (isRecordingPillOverlay) {
     </StrictMode>
   );
 } else {
-  root.render(
-    <StrictMode>
-      <RootErrorBoundary>
-        <PersistQueryClientProvider
-          client={queryClient}
-          persistOptions={{
-            persister,
-            maxAge: 1000 * 60 * 60 * 12, // 12 hours
-            dehydrateOptions: {
-              shouldDehydrateQuery: (query) =>
-                // Only persist successful queries with positive gcTime
-                query.state.status === "success" && query.gcTime > 0,
-            },
-          }}
-        >
-          <MotionConfig reducedMotion="user">
-            <ThemeProvider>
-              <App />
-            </ThemeProvider>
-          </MotionConfig>
-        </PersistQueryClientProvider>
-      </RootErrorBoundary>
-    </StrictMode>
-  );
+  // The main window loads App in its own chunk, so the overlay windows above
+  // never fetch it. The boot composer from index.html stays on screen until
+  // App mounts, and the chunk is preloaded from index.html in builds (see
+  // mainWindowPreload in vite.renderer.config.ts), so nothing waits on it.
+  import("./main-window")
+    .then(({ MainWindowRoot }) => {
+      root.render(
+        <StrictMode>
+          <RootErrorBoundary>
+            <MainWindowRoot />
+          </RootErrorBoundary>
+        </StrictMode>
+      );
+    })
+    .catch((error: unknown) => {
+      // Show the error screen rather than a blank window. App never mounted,
+      // so take down the boot composer from index.html here.
+      document.getElementById("boot-composer")?.remove();
+      const failure =
+        error instanceof Error ? error : new Error(String(error));
+      root.render(
+        <StrictMode>
+          <RootErrorBoundary>
+            <RethrowError error={failure} />
+          </RootErrorBoundary>
+        </StrictMode>
+      );
+    });
 }

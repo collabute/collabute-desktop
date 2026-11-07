@@ -2490,6 +2490,14 @@ export function App() {
     activeView,
   ]);
 
+  // Keep this after every effect above that subscribes to main's messages:
+  // effects run in order, so by now App listens for tray navigation and
+  // connector callbacks. Main holds those until this signal (the page has
+  // already loaded by then, since App comes in its own chunk).
+  useEffect(() => {
+    window.collabute.window.rendererReady();
+  }, []);
+
   const withOfflineOverlay = (content: React.ReactNode) => (
     <div
       className={cn(

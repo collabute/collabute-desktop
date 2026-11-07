@@ -1694,6 +1694,8 @@ export const IPC_CHANNELS = {
   WINDOW_SHOW: "window:show",
   WINDOW_HIDE: "window:hide",
   WINDOW_TOGGLE: "window:toggle",
+  // Main window renderer → main: App has subscribed to main's messages.
+  WINDOW_RENDERER_READY: "window:renderer-ready",
 
   // App
   APP_VERSION: "app:version",
