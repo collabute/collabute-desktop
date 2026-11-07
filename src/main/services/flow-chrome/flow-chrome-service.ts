@@ -49,7 +49,9 @@ const PAIRING_PATH = "/api/browser-companion/agent/pairings";
  * after the API says paired. Polls to wait for it (about 16s) before calling
  * the connect done.
  */
-const SETTLE_POLLS = 8;
+export const SETTLE_POLLS = 8;
+/** Still not online after that: look again once its keepalive has had a go. */
+const LATE_CHECKS_MS = [30_000, 30_000];
 
 export const PAIRED_BUT_OFFLINE_ERROR =
   "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If it still doesn't connect, click the Flow button in its toolbar and press Connect.";
@@ -238,15 +240,28 @@ export class FlowChromeService {
   /**
    * Paired: waits a little for the browser to show as online, publishing each
    * status, so the app doesn't end on "paired but offline" (which offers
-   * Reconnect) and then sit there until its next background check. Connected
+   * Reconnect). The app reads the status once per screen, so if it's still
+   * not online, a couple of later checks publish it when it is. Connected
    * either way.
    */
   private async settle(status: FlowChromeStatus | null): Promise<FlowChromeConnectResult> {
+    // Paired: a pairing link from now on is not part of this connect.
+    this.userConnecting = false;
+    this.pairing = null;
     for (let poll = 0; !status?.online && poll < SETTLE_POLLS; poll += 1) {
       await this.sleep(POLL_MS);
       status = await this.status().catch(() => null);
     }
+    if (!status?.online) void this.lateChecks();
     return { status: "connected" };
+  }
+
+  private async lateChecks(): Promise<void> {
+    for (const wait of LATE_CHECKS_MS) {
+      await this.sleep(wait);
+      const status = await this.status().catch(() => null);
+      if (status?.online) return;
+    }
   }
 
   private sleep(ms: number): Promise<void> {

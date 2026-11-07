@@ -4,6 +4,7 @@ import {
   PAIR_PAGE_TIMEOUT_ERROR,
   PAIRED_BUT_GONE_ERROR,
   PAIRED_BUT_OFFLINE_ERROR,
+  SETTLE_POLLS,
   type FlowChromeHooks,
 } from "./flow-chrome-service";
 
@@ -200,27 +201,52 @@ describe("FlowChromeService after pairing", () => {
     expect(published.filter((s) => s.connected && s.online)).toHaveLength(1);
   });
 
-  it("does the same when the extension asked to be paired from the Store install", async () => {
-    const { service, published } = setup({
-      companion: [{ connected: false }, { connected: false }, { connected: true }],
-      online: [false, false, false, true],
+  it("does the same when the extension asks to be paired on its own (Store install)", async () => {
+    const { service, published, asked } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      online: [false, false, true],
     });
-    const result = service.connect();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // No Connect running: the extension's link starts the tracking itself.
     await service.installedFrom(KNOWN, "N".repeat(43));
-    expect(await result).toEqual({ status: "connected" });
-    expect(published.at(-1)).toEqual({ connected: true, online: true });
+    expect(asked.count).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Saw it paired while offline, then kept checking until online.
+    expect(published).toEqual([
+      { connected: false, online: false },
+      { connected: true, online: false },
+      { connected: true, online: true },
+    ]);
   });
 
-  it("is still connected when the browser takes longer to show up", async () => {
+  it("stops waiting after a bounded number of checks, then looks again later", async () => {
     const { service, published } = setup({
       companion: [{ connected: false }, { connected: true }],
       online: [false],
       knownId: KNOWN,
     });
     expect(await service.connect()).toEqual({ status: "connected" });
-    // Gave up after a bounded number of checks.
-    expect(published.length).toBeLessThan(15);
+    // 1 read before pairing, 1 that saw it paired, then the settle checks.
+    expect(published).toHaveLength(2 + SETTLE_POLLS);
+    expect(published.at(-1)).toEqual({ connected: true, online: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(published).toHaveLength(2 + SETTLE_POLLS + 2);
+  });
+
+  it("asks before pairing from a link once the connect has paired", async () => {
+    const { service, asked, published } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      // Presence lags well behind the pairing.
+      online: [false, false, false, false, false, false, false, true],
+      knownId: KNOWN,
+      yieldingSleep: true,
+    });
+    const result = service.connect();
+    // Wait until it has seen the pairing and is waiting for presence.
+    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(published.at(-1)).toEqual({ connected: true, online: false });
+    await service.installedFrom(KNOWN, "N".repeat(43));
+    expect(asked.count).toBe(1);
+    expect(await result).toEqual({ status: "connected" });
   });
 });
 
