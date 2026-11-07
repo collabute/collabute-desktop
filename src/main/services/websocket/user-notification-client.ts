@@ -30,6 +30,7 @@ import {
   type SocketConnectError,
   type SocketGetToken,
 } from "./socket-auth";
+import { briefForLog } from "../../lib/log-line";
 
 type UserNotificationEvents = {
   connected: [];
@@ -153,8 +154,9 @@ export class UserNotificationClient extends EventEmitter<UserNotificationEvents>
           console.error("[UserNotificationClient] Connection error:", {
             message: error.message,
             type: error.type,
-            description: error.description,
-            context: error.context,
+            // Whole objects (a WebSocket error event, a request): log the gist.
+            description: briefForLog(error.description),
+            context: briefForLog(error.context),
             attempt: this.reconnectAttempts,
             maxAttempts: this.maxReconnectAttempts,
           });
