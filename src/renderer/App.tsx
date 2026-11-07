@@ -791,34 +791,57 @@ export function App() {
         // can trigger a fresh reload attempt.
         sessionStorage.removeItem(AUTH_BRIDGE_RELOAD_FLAG);
 
-        const [permState] = await Promise.all([
-          window.collabute.permissions.check(),
-        ]);
-        setPermissions(permState);
-        await hydrateRecordingState();
+        const applySessionUser = (sessionUser: AuthUser) => {
+          setUser(sessionUser);
+          setIsAuthenticated(true);
+          setNeedsOnboarding(sessionUser.needsOnboarding ?? false);
+          setNeedsPersonalOnboarding(
+            sessionUser.needsPersonalOnboarding ?? false
+          );
+          setProductOnboardingTourState(
+            readProductOnboardingTourState(localStorage, sessionUser.id)
+          );
+          // Permissions are requested contextually (recording/onboarding
+          // checklist click), not as an app-entry blocker.
+          setNeedsPermissions(false);
+        };
 
-        // Always validate session on startup - this ensures we check with WorkOS and database
-        // even if tokens exist in storage, they might be expired or invalid
+        // Permission checks can be slow and never gate entry.
+        void window.collabute.permissions
+          .check()
+          .then(setPermissions)
+          .catch((error) => {
+            console.error("[App] Failed to check permissions:", error);
+          });
+
+        // Only local reads before the first paint. The network session
+        // check runs behind the open workspace; a session the gateway
+        // rejects ends in the auth service's logout broadcast.
+        const [storedUser, storedTokens] = await Promise.all([
+          window.collabute.auth.getUser(),
+          window.collabute.auth.getToken(),
+          hydrateRecordingState(),
+        ]);
+
+        if (!storedTokens?.accessToken) {
+          // No network without a token; this only clears a stale stored user.
+          void window.collabute.auth.validateSession();
+          setIsAuthenticated(false);
+          setUser(null);
+          return;
+        }
+
+        if (storedUser) {
+          applySessionUser(storedUser);
+          setLoading(false);
+        }
+
         const hasValidSession = await window.collabute.auth.validateSession();
 
         if (hasValidSession) {
           const freshUser = await window.collabute.auth.getUser();
           if (freshUser) {
-            setUser(freshUser);
-            setIsAuthenticated(true);
-            setNeedsOnboarding(freshUser?.needsOnboarding ?? false);
-            setNeedsPersonalOnboarding(
-              freshUser?.needsPersonalOnboarding ?? false
-            );
-            const persistedProductTourState = readProductOnboardingTourState(
-              localStorage,
-              freshUser.id
-            );
-            setProductOnboardingTourState(persistedProductTourState);
-
-            // Permissions are requested contextually (recording/onboarding checklist click),
-            // not as an app-entry blocker.
-            setNeedsPermissions(false);
+            applySessionUser(freshUser);
 
             // Prefetch org permissions so settings tab renders instantly.
             // Runs only after subscription check passes.
@@ -860,7 +883,7 @@ export function App() {
             };
 
             const onboardingRequired =
-              freshUser?.needsOnboarding || freshUser?.needsPersonalOnboarding;
+              freshUser.needsOnboarding || freshUser.needsPersonalOnboarding;
             if (!onboardingRequired) {
               const subscriptionRequired = await checkSubscriptionRequired();
               if (!subscriptionRequired) {
@@ -879,33 +902,14 @@ export function App() {
             setIsAuthenticated(false);
             setUser(null);
           }
+        } else if (storedUser) {
+          console.warn(
+            "[App] Session validation deferred; keeping stored auth state until auth service emits logout."
+          );
         } else {
-          const [storedUser, storedTokens] = await Promise.all([
-            window.collabute.auth.getUser(),
-            window.collabute.auth.getToken(),
-          ]);
-
-          if (storedUser && storedTokens?.accessToken) {
-            console.warn(
-              "[App] Session validation deferred; keeping stored auth state until auth service emits logout."
-            );
-            setUser(storedUser);
-            setIsAuthenticated(true);
-            setNeedsOnboarding(storedUser?.needsOnboarding ?? false);
-            setNeedsPersonalOnboarding(
-              storedUser?.needsPersonalOnboarding ?? false
-            );
-            const persistedProductTourState = readProductOnboardingTourState(
-              localStorage,
-              storedUser.id
-            );
-            setProductOnboardingTourState(persistedProductTourState);
-            setNeedsPermissions(false);
-          } else {
-            // No stored session remains - clear auth state
-            setIsAuthenticated(false);
-            setUser(null);
-          }
+          // Tokens without a stored user, and the gateway did not confirm them.
+          setIsAuthenticated(false);
+          setUser(null);
         }
       } catch (error) {
         console.error("Failed to initialize:", error);
@@ -2477,10 +2481,10 @@ export function App() {
     </div>
   );
 
+  // Startup only waits on local reads, so paint nothing rather than flash a
+  // loading screen; the boot composer from index.html stays in place.
   if (loading) {
-    return withOfflineOverlay(
-      <LoadingFallback message={t("Opening your workspace…")} />
-    );
+    return withOfflineOverlay(<div className="h-full w-full" />);
   }
 
   if (!isAuthenticated) {

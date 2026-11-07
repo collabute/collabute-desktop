@@ -430,10 +430,6 @@ export default defineTranslations({
     fa: "در حال آماده کردن جلسه…",
     ar: "جارٍ تجهيز اجتماعك…",
   },
-  "Opening your workspace…": {
-    fa: "در حال باز کردن فضای کاری…",
-    ar: "جارٍ فتح مساحة عملك…",
-  },
   "How it listens": { fa: "چطور گوش می‌دهد", ar: "كيف يستمع" },
   "No bot joins your calls.": {
     fa: "هیچ رباتی به تماس‌هایتان نمی‌پیوندد.",
