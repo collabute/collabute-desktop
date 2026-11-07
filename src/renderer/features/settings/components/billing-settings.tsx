@@ -34,7 +34,7 @@ import {
 import { useBillingIntervalPreference } from "@renderer/features/settings/hooks/use-billing-interval-preference";
 import { userFacingBillingError } from "@renderer/lib/ipc-error";
 import { cn } from "@renderer/lib/utils";
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { createNumberFormat, getIntlLocale, t } from "@renderer/lib/i18n";
 import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
 import { PersonalBillingSettings } from "./personal-billing-settings";
 
@@ -47,7 +47,7 @@ function formatDate(dateStr: string): string {
 }
 
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat(getIntlLocale()).format(value);
+  return createNumberFormat().format(value);
 }
 
 // "Pro" and "Business" are product tier names and stay as they are; "Free" is a plain word.
@@ -58,7 +58,7 @@ function getBillingPageTierLabel(tier: BillingTier): string {
 
 function formatUsd(amount: number): string {
   const fractionDigits = Number.isInteger(amount) ? 0 : 2;
-  return new Intl.NumberFormat(getIntlLocale(), {
+  return createNumberFormat({
     style: "currency",
     currency: "USD",
     minimumFractionDigits: fractionDigits,

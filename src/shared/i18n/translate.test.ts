@@ -6,8 +6,10 @@ import {
 } from "./languages";
 import {
   buildDictionary,
+  createNumberFormat,
   createTranslator,
   defineTranslations,
+  numberingSystemFor,
 } from "./translate";
 
 const table = defineTranslations({
@@ -27,6 +29,20 @@ describe("createTranslator", () => {
     expect(fa("{count} meetings", { count: 12 })).toBe("۱۲ جلسه");
     // CLDR's "ar" defaults to Western digits, as most Arabic apps show.
     expect(ar("{count} meetings", { count: 3 })).toBe("3 اجتماعات");
+  });
+
+  it("uses Western digits for Arabic sub-locales too", () => {
+    const arEG = createTranslator(buildDictionary("ar", [table]), "ar-EG");
+    expect(arEG("{count} meetings", { count: 3 })).toBe("3 اجتماعات");
+  });
+
+  it("keeps a numbering system the locale names", () => {
+    expect(numberingSystemFor("ar")).toBe("latn");
+    expect(numberingSystemFor("ar-EG")).toBe("latn");
+    expect(numberingSystemFor("ar-EG-u-nu-arab")).toBeUndefined();
+    expect(createNumberFormat("ar-u-nu-arab").format(3)).toBe("٣");
+    expect(numberingSystemFor("fa-IR")).toBeUndefined();
+    expect(numberingSystemFor("en-US")).toBeUndefined();
   });
 
   it("falls back to English for missing phrases", () => {

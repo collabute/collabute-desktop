@@ -22,7 +22,7 @@ import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
 import { cn } from "@renderer/lib/utils";
-import { getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
+import { formatNumber, getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
 import {
   buildTranscriptFocusFromSuggestion,
   type TranscriptFocus,
@@ -2985,7 +2985,7 @@ function MeetingDetailTabInlineMeta({
       ? transcriptStats.wordCount === 1
         ? t("1 word")
         : t("{count} words", {
-            count: transcriptStats.wordCount.toLocaleString(getIntlLocale()),
+            count: formatNumber(transcriptStats.wordCount),
           })
       : null,
     transcriptStats != null && transcriptStats.speakerCount > 0

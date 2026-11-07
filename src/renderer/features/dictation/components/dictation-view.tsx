@@ -4,7 +4,7 @@ import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { createNumberFormat, t } from "@renderer/lib/i18n";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { cn } from "@renderer/lib/utils";
 import type { DictationReplacement } from "@shared/dictation-dictionary";
@@ -124,7 +124,7 @@ function DictationStatsCard({ stats }: { stats: DictationStats }) {
   useEffect(() => setNow(new Date()), [stats]);
 
   const summary = summarizeDictationStats(stats, now);
-  const number = useMemo(() => new Intl.NumberFormat(getIntlLocale()), []);
+  const number = useMemo(() => createNumberFormat(), []);
 
   return (
     <section className="space-y-3" aria-labelledby="dictation-stats-heading">
