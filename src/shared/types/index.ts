@@ -2324,9 +2324,9 @@ export function normalizeVoiceRepliesMode(value: unknown): VoiceRepliesMode {
 /**
  * The language the user talks to Flow (and dictates) in. "auto" (the
  * default) lets the speech model detect it, so people can speak any
- * language and switch between them. Naming a language locks the speech model to it: speech in
- * any other language comes out wrong. The old "app" value (lock to the
- * interface language) reads as "auto".
+ * language and switch between them. Naming a language locks the speech
+ * model to it: speech in any other language comes out wrong. The old "app"
+ * value (lock to the interface language) reads as "auto".
  */
 export type VoiceLanguage = "auto" | AppLanguage;
 
