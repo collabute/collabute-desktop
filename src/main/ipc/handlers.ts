@@ -304,6 +304,8 @@ export function registerIpcHandlers(
     voiceReplies: "always",
     voiceLanguage: "auto",
     dictationCleanLive: true,
+    // A fresh install never had ⌘ as the dictation default.
+    dictationShortcutMigratedForAgent: true,
   };
   const getResponseErrorMessage = async (
     response: Response,
