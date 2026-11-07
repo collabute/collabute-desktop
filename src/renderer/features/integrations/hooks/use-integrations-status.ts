@@ -97,16 +97,55 @@ export async function fetchIntegrationsStatus(): Promise<IntegrationsStatusSnaps
   );
 }
 
-export function useIntegrationsStatus() {
-  return useQuery({
+export const INTEGRATIONS_STATUS_LIVE_POLL_MS = 15 * 1000;
+export const INTEGRATIONS_STATUS_PASSIVE_STALE_MS = 5 * 60 * 1000;
+
+export type IntegrationsStatusMode = {
+  /**
+   * `true` for screens that show live connection state (Integrations and
+   * Agents settings): refetch every 15s while mounted. `false` for
+   * always-mounted consumers like the chat @mention list: no timer, rely on
+   * the connect/disconnect flows invalidating `integrationsStatusKeys`, plus
+   * a refetch on window focus once the data is 5 minutes old.
+   */
+  poll: boolean;
+};
+
+/** Settings screens that display live integration status. */
+export const LIVE_INTEGRATIONS_STATUS: IntegrationsStatusMode = { poll: true };
+/** Always-mounted consumers that only need to know what's connected. */
+export const PASSIVE_INTEGRATIONS_STATUS: IntegrationsStatusMode = {
+  poll: false,
+};
+
+/**
+ * Query options per mode. Both modes share one query key, so a mounted
+ * settings screen polls the same cache entry the chat input reads.
+ */
+export function getIntegrationsStatusQueryOptions({
+  poll,
+}: IntegrationsStatusMode) {
+  return {
     queryKey: integrationsStatusKeys.snapshot(),
     queryFn: fetchIntegrationsStatus,
     select: normalizeIntegrationsStatusSnapshot,
-    staleTime: 15 * 1000,
+    staleTime: poll
+      ? INTEGRATIONS_STATUS_LIVE_POLL_MS
+      : INTEGRATIONS_STATUS_PASSIVE_STALE_MS,
     gcTime: 15 * 60 * 1000, // 15 minutes
-    refetchInterval: 15 * 1000,
+    refetchInterval: poll ? INTEGRATIONS_STATUS_LIVE_POLL_MS : (false as const),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-  });
+  };
+}
+
+/**
+ * Defaults to live polling (the settings screens). Always-mounted consumers
+ * must pass `PASSIVE_INTEGRATIONS_STATUS`.
+ */
+export function useIntegrationsStatus(
+  mode: IntegrationsStatusMode = LIVE_INTEGRATIONS_STATUS
+) {
+  return useQuery(getIntegrationsStatusQueryOptions(mode));
 }

@@ -1,6 +1,7 @@
 /**
  * Windows smoke test for the dictation input layer: the WH_KEYBOARD_LL tap,
- * Ctrl+V through SendInput, the front-app lookup, and Koffi packaging.
+ * Ctrl+V through SendInput, the front-app lookup, and Koffi packaging, plus
+ * the meeting detector's foreground-window and window-list probe.
  *
  * It runs the real modules on a real Windows desktop, under Node like
  * Electron's main process, so it is bundled first:
@@ -61,6 +62,11 @@ import {
   type WinKeyTapTesting,
 } from "../src/main/services/dictation/win-key-tap";
 import { loadWinUser32 } from "../src/main/services/dictation/win-user32";
+import {
+  createWindowsWindowProbe,
+  loadWinWindowBinding,
+  runPowerShellProcessWindowsQuery,
+} from "../src/main/services/meeting-detector-windows";
 import { captureWindowsVoiceContext } from "../src/main/services/voice/context-snapshot";
 import type { DictationModifier } from "../src/shared/dictation-shortcut";
 
@@ -1575,6 +1581,41 @@ async function runLive() {
     return `${front.imagePath} (pid ${front.pid}); captureVoiceContext → {}`;
   });
 
+  await step("meeting detector: foreground window and window list (Koffi)", async () => {
+    const win = needFocus();
+    const title = `Collabute meeting probe ${process.pid}`;
+    win.setWindowText(hwnd, title);
+    win.focus(hwnd);
+    const binding = loadWinWindowBinding();
+    check(binding, "loadWinWindowBinding() returned null");
+    const probe = createWindowsWindowProbe(binding);
+
+    const startedAt = performance.now();
+    const foreground = probe.foregroundWindow();
+    const foregroundMs = performance.now() - startedAt;
+    check(foreground, "foregroundWindow() returned null");
+    const [processName = "", windowTitle = ""] = foreground.split("||");
+    check(
+      processName.toLowerCase() === "node",
+      `foreground process name ${JSON.stringify(processName)}, expected node`
+    );
+    check(
+      windowTitle === title,
+      `foreground title ${JSON.stringify(windowTitle)}, expected ${JSON.stringify(title)}`
+    );
+
+    const listStartedAt = performance.now();
+    const listed = probe.processWindows(["NODE"]);
+    const listMs = performance.now() - listStartedAt;
+    const titles = listed.split("\n").map((line) => line.trim());
+    check(
+      titles.includes(title),
+      `window list for node is ${JSON.stringify(listed)}, expected it to include ${JSON.stringify(title)}`
+    );
+
+    return `${JSON.stringify(foreground)} in ${foregroundMs.toFixed(2)} ms; node windows ${JSON.stringify(titles)} in ${listMs.toFixed(2)} ms`;
+  });
+
   let ownLevel: number | null = null;
   await step("integrity levels read from real tokens", () => {
     const win = needFocus();
@@ -1692,6 +1733,53 @@ async function runLive() {
         );
       }
       return `captureVoiceContext → ${JSON.stringify(context)}`;
+    } finally {
+      child.kill();
+      try {
+        execFileSync("taskkill.exe", ["/F", "/IM", "notepad.exe"], {
+          stdio: "ignore",
+        });
+      } catch {
+        // Already gone.
+      }
+    }
+  });
+
+  await step("meeting detector: another process's windows match PowerShell", async () => {
+    needDesktop();
+    const binding = loadWinWindowBinding();
+    check(binding, "loadWinWindowBinding() returned null");
+    const probe = createWindowsWindowProbe(binding);
+    const child = spawn("notepad.exe", [], {
+      detached: false,
+      stdio: "ignore",
+    });
+    try {
+      let listed = "";
+      const appeared = await waitFor(() => {
+        listed = probe.processWindows(["notepad"]);
+        return listed.length > 0;
+      }, 8000);
+      if (!appeared) skip("no visible Notepad window appeared");
+      // Let the title settle before comparing with the slower PowerShell run.
+      await sleep(500);
+      listed = probe.processWindows(["notepad"]);
+      const koffiTitles = listed
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      const powershell = await runPowerShellProcessWindowsQuery(["notepad"]);
+      check(powershell.ok, "PowerShell window query failed");
+      const powershellTitles = powershell.value
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      check(
+        JSON.stringify(koffiTitles) === JSON.stringify(powershellTitles),
+        `Koffi ${JSON.stringify(koffiTitles)} != PowerShell ${JSON.stringify(powershellTitles)}`
+      );
+      const foreground = probe.foregroundWindow();
+      return `notepad windows ${JSON.stringify(koffiTitles)} match PowerShell; foreground ${JSON.stringify(foreground)}`;
     } finally {
       child.kill();
       try {
