@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   FlowChromeService,
   PAIR_PAGE_TIMEOUT_ERROR,
+  PAIRED_BUT_GONE_ERROR,
   PAIRED_BUT_OFFLINE_ERROR,
   type FlowChromeHooks,
 } from "./flow-chrome-service";
@@ -17,9 +18,13 @@ function setup(options: {
   online: boolean[];
   pairing?: Record<string, unknown>;
   knownId?: string | null;
+  confirm?: boolean;
+  /** Each poll waits a macrotask, so a test can act mid-connect. */
+  yieldingSleep?: boolean;
 }) {
   const opened: (string | undefined)[] = [];
   const remembered = { id: options.knownId ?? null };
+  const asked = { count: 0 };
   const calls: string[] = [];
   let companionIndex = 0;
   let onlineIndex = 0;
@@ -47,9 +52,15 @@ function setup(options: {
         remembered.id = id;
       },
     },
-    sleep: async () => undefined,
+    confirmPairing: async () => {
+      asked.count += 1;
+      return options.confirm ?? true;
+    },
+    sleep: options.yieldingSleep
+      ? () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+      : async () => undefined,
   };
-  return { service: new FlowChromeService(hooks), opened, calls, remembered };
+  return { service: new FlowChromeService(hooks), opened, calls, remembered, asked };
 }
 
 describe("FlowChromeService.connect", () => {
@@ -169,5 +180,48 @@ describe("FlowChromeService reconnect and pair pages", () => {
     });
     expect(opened).toEqual([`chrome-extension://${KNOWN}/pair.html?code=CODE`]);
     expect(remembered.id).toBeNull();
+  });
+});
+
+describe("FlowChromeService safety", () => {
+  const PAIRINGS = "POST /api/browser-companion/agent/pairings";
+
+  it("sends a paired browser that never comes back to the Store, still without pairing", async () => {
+    const { service, opened, calls } = setup({
+      companion: [{ connected: true, installUrl: STORE }],
+      online: [false],
+    });
+    expect(await withFastClock(() => service.connect())).toEqual({
+      status: "failed",
+      error: PAIRED_BUT_GONE_ERROR,
+    });
+    expect(opened).toEqual([undefined, STORE]);
+    expect(calls.some((call) => call.startsWith(PAIRINGS))).toBe(false);
+  });
+
+  it("ignores a pairing link the user didn't confirm (any web page can open one)", async () => {
+    const { service, calls, remembered, asked } = setup({
+      companion: [{ connected: false }],
+      online: [false],
+      confirm: false,
+    });
+    await service.installedFrom(KNOWN, "N".repeat(43));
+    expect(asked.count).toBe(1);
+    expect(calls.some((call) => call.startsWith(PAIRINGS))).toBe(false);
+    expect(remembered.id).toBeNull();
+  });
+
+  it("doesn't ask while the user is connecting from the app", async () => {
+    const { service, asked } = setup({
+      companion: [{ connected: false }, { connected: false }, { connected: false }, { connected: true }],
+      online: [false],
+      confirm: false,
+      yieldingSleep: true,
+    });
+    const result = service.connect();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await service.installedFrom(KNOWN, "N".repeat(43));
+    expect(await result).toEqual({ status: "connected" });
+    expect(asked.count).toBe(0);
   });
 });

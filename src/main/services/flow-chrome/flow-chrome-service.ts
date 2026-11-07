@@ -24,6 +24,12 @@ export interface FlowChromeHooks {
     get: () => string | null;
     set: (id: string | null) => void;
   };
+  /**
+   * A pairing link arrived while the user wasn't connecting from the app
+   * (any web page can open a collabute:// link): ask before pairing. No hook
+   * means no.
+   */
+  confirmPairing?: () => Promise<boolean>;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -41,6 +47,8 @@ const PAIRING_PATH = "/api/browser-companion/agent/pairings";
 
 export const PAIRED_BUT_OFFLINE_ERROR =
   "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If it still doesn't connect, click the Flow button in its toolbar and press Connect.";
+export const PAIRED_BUT_GONE_ERROR =
+  "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If you removed Flow, add it again from the Chrome Web Store page that just opened; it connects by itself.";
 export const PAIR_PAGE_TIMEOUT_ERROR =
   "Your browser didn't connect. Click the Flow button in your browser's toolbar and press Connect, or add Flow from the Chrome Web Store.";
 
@@ -73,6 +81,8 @@ interface Pairing {
  */
 export class FlowChromeService {
   private connecting: Promise<FlowChromeConnectResult> | null = null;
+  /** The user pressed Connect in the app (not a pairing link on its own). */
+  private userConnecting = false;
   private pairing: Pairing | null = null;
 
   constructor(private readonly hooks: FlowChromeHooks) {}
@@ -89,10 +99,14 @@ export class FlowChromeService {
 
   /** The whole Connect Chrome flow; a second call joins the one running. */
   connect(): Promise<FlowChromeConnectResult> {
-    this.connecting ??= this.runConnect().finally(() => {
-      this.connecting = null;
-      this.pairing = null;
-    });
+    if (!this.connecting) {
+      this.userConnecting = true;
+      this.connecting = this.runConnect().finally(() => {
+        this.connecting = null;
+        this.pairing = null;
+        this.userConnecting = false;
+      });
+    }
     return this.connecting;
   }
 
@@ -102,6 +116,12 @@ export class FlowChromeService {
    * (older builds) the desktop opens its pair page in the default browser.
    */
   async installedFrom(extensionId: string, nonce: string | null): Promise<void> {
+    // Any web page can open this link. Without a Connect in progress, a code
+    // made for its nonce would pair whoever holds the nonce: ask first.
+    if (!this.userConnecting && !((await this.hooks.confirmPairing?.()) ?? false)) {
+      console.warn("[FlowChrome] pairing link ignored (not confirmed)");
+      return;
+    }
     this.hooks.extensionId?.set(extensionId);
     if (nonce) {
       await this.createPairing(nonce);
@@ -131,7 +151,15 @@ export class FlowChromeService {
         // opening the browser brings it back without pairing again.
         await this.hooks.openInBrowser();
         const back = await this.waitFor((status) => status.online, RECONNECT_WAIT_MS);
-        return back ? { status: "connected" } : { status: "failed", error: PAIRED_BUT_OFFLINE_ERROR };
+        if (back) return { status: "connected" };
+        // Maybe it was removed: the Store page is the way back (a new
+        // install pairs itself and replaces this pairing).
+        const installUrl = before.installUrl;
+        if (installUrl) await this.hooks.openInBrowser(installUrl);
+        return {
+          status: "failed",
+          error: installUrl ? PAIRED_BUT_GONE_ERROR : PAIRED_BUT_OFFLINE_ERROR,
+        };
       }
 
       const pairing = await this.createPairing();
