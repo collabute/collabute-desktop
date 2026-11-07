@@ -2322,21 +2322,21 @@ export function normalizeVoiceRepliesMode(value: unknown): VoiceRepliesMode {
 }
 
 /**
- * The language the user talks to Flow (and dictates) in: "app" follows the
- * interface language. Separate because the speech model takes one language:
- * told to expect English, it writes Persian speech out in Latin letters.
+ * The language the user talks to Flow (and dictates) in. "auto" (the
+ * default) lets the speech model detect it, so people can speak any
+ * language and switch between them. Naming a language locks the speech model to it: speech in
+ * any other language comes out wrong. The old "app" value (lock to the
+ * interface language) reads as "auto".
  */
-export type VoiceLanguage = "app" | AppLanguage;
+export type VoiceLanguage = "auto" | AppLanguage;
 
 export function normalizeVoiceLanguage(value: unknown): VoiceLanguage {
-  return isAppLanguage(value) ? value : "app";
+  return isAppLanguage(value) ? value : "auto";
 }
 
-export function resolveVoiceLanguage(
-  voice: VoiceLanguage,
-  app: AppLanguage
-): AppLanguage {
-  return voice === "app" ? app : voice;
+/** The language to lock the speech model to, or undefined to detect it. */
+export function resolveVoiceLanguage(voice: VoiceLanguage): AppLanguage | undefined {
+  return voice === "auto" ? undefined : voice;
 }
 
 export interface UiPreferences {
