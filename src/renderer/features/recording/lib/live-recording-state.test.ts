@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { RecordingState } from "@shared/types";
 import {
   getLiveRecordingElapsedSeconds,
-  isOnlyPerSecondRecordingChange,
+  isOnlyVolatileRecordingChange,
   publishLiveRecordingState,
   subscribeLiveRecordingElapsed,
 } from "./live-recording-state";
@@ -24,17 +24,49 @@ const base: RecordingState = {
   twoAttendeeSpeakerAttribution: false,
 };
 
-describe("isOnlyPerSecondRecordingChange", () => {
+describe("isOnlyVolatileRecordingChange", () => {
   it("is true when only elapsedSeconds and audioLevel changed", () => {
     expect(
-      isOnlyPerSecondRecordingChange(base, {
+      isOnlyVolatileRecordingChange(base, {
         ...base,
         elapsedSeconds: 11,
         audioLevel: 0.7,
       })
     ).toBe(true);
-    expect(isOnlyPerSecondRecordingChange(base, { ...base })).toBe(true);
-    expect(isOnlyPerSecondRecordingChange(base, base)).toBe(true);
+    expect(isOnlyVolatileRecordingChange(base, { ...base })).toBe(true);
+    expect(isOnlyVolatileRecordingChange(base, base)).toBe(true);
+  });
+
+  it("ignores speech-activity and mode-confidence ticks", () => {
+    expect(
+      isOnlyVolatileRecordingChange(base, {
+        ...base,
+        elapsedSeconds: 11,
+        lastMicSpeechAt: 10_500,
+        lastSystemSpeechAt: 10_800,
+        modeConfidence: 0.95,
+      })
+    ).toBe(true);
+    expect(
+      isOnlyVolatileRecordingChange(base, { ...base, lastMicSpeechAt: 5 })
+    ).toBe(true);
+    expect(
+      isOnlyVolatileRecordingChange(base, { ...base, lastSystemSpeechAt: 5 })
+    ).toBe(true);
+    expect(
+      isOnlyVolatileRecordingChange(base, { ...base, modeConfidence: 0.5 })
+    ).toBe(true);
+  });
+
+  it("does not ignore a mode change alongside volatile fields", () => {
+    expect(
+      isOnlyVolatileRecordingChange(base, {
+        ...base,
+        mode: "MEETING_ROOM",
+        modeConfidence: 0.6,
+        lastSystemSpeechAt: 10_800,
+      })
+    ).toBe(false);
   });
 
   it("is false when any other field changed", () => {
@@ -44,14 +76,12 @@ describe("isOnlyPerSecondRecordingChange", () => {
       { meetingName: "Retro" },
       { startTime: 2_000 },
       { mode: "MEETING_ROOM" },
-      { modeConfidence: 0.5 },
-      { lastMicSpeechAt: 5 },
       { scheduledEnd: "2026-01-01T00:00:00Z" },
       { twoAttendeeSpeakerAttribution: true },
     ];
     for (const change of changes) {
       expect(
-        isOnlyPerSecondRecordingChange(base, {
+        isOnlyVolatileRecordingChange(base, {
           ...base,
           elapsedSeconds: 11,
           ...change,
@@ -61,9 +91,9 @@ describe("isOnlyPerSecondRecordingChange", () => {
   });
 
   it("is false when either side is missing", () => {
-    expect(isOnlyPerSecondRecordingChange(null, base)).toBe(false);
-    expect(isOnlyPerSecondRecordingChange(base, null)).toBe(false);
-    expect(isOnlyPerSecondRecordingChange(null, null)).toBe(true);
+    expect(isOnlyVolatileRecordingChange(null, base)).toBe(false);
+    expect(isOnlyVolatileRecordingChange(base, null)).toBe(false);
+    expect(isOnlyVolatileRecordingChange(null, null)).toBe(true);
   });
 });
 

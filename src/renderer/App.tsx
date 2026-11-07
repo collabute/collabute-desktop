@@ -138,7 +138,7 @@ import {
 } from "@renderer/features/recording/lib/active-recording-navigation";
 import { isLiveRecordingForMeeting } from "@renderer/features/recording/lib/is-live-recording-session";
 import {
-  isOnlyPerSecondRecordingChange,
+  isOnlyVolatileRecordingChange,
   publishLiveRecordingState,
 } from "@renderer/features/recording/lib/live-recording-state";
 import { seedOptimisticLiveMeeting } from "@renderer/features/meetings/lib/optimistic-live-meeting";
@@ -269,13 +269,14 @@ export function App() {
   }, []);
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
-  // `recording` keeps its identity across per-second ticks (elapsedSeconds,
-  // audioLevel) so the tree doesn't re-render every second. Live values are
+  // `recording` keeps its identity across volatile-only ticks (elapsedSeconds,
+  // audioLevel, speech timestamps, modeConfidence) so the tree doesn't
+  // re-render every second. Live values are
   // in the live recording store and `recordingStateRef`.
   const applyRecordingState = useCallback((state: RecordingState) => {
     publishLiveRecordingState(state);
     setRecording((prev) =>
-      isOnlyPerSecondRecordingChange(prev, state) ? prev : state
+      isOnlyVolatileRecordingChange(prev, state) ? prev : state
     );
   }, []);
   const [loading, setLoading] = useState(true);

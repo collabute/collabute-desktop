@@ -15,7 +15,7 @@ function query(
 }
 
 describe("shouldPersistQuery", () => {
-  it("does not persist transcripts or meeting chat", () => {
+  it("does not persist live transcripts", () => {
     expect(shouldPersistQuery(query(meetingKeys.liveTranscript("m1")))).toBe(
       false
     );
@@ -24,8 +24,9 @@ describe("shouldPersistQuery", () => {
         query(meetingKeys.liveTranscript("m1"), "success", Infinity)
       )
     ).toBe(false);
-    expect(shouldPersistQuery(query(meetingKeys.transcript("m1")))).toBe(false);
-    expect(shouldPersistQuery(query(meetingKeys.messages("m1")))).toBe(false);
+    expect(shouldPersistQuery(query(meetingKeys.liveTranscripts()))).toBe(
+      false
+    );
   });
 
   it("keeps persisting other successful queries", () => {
@@ -33,9 +34,14 @@ describe("shouldPersistQuery", () => {
     expect(shouldPersistQuery(query(meetingKeys.list({ page: 1 })))).toBe(true);
     expect(shouldPersistQuery(query(meetingKeys.detail("m1")))).toBe(true);
     expect(shouldPersistQuery(query(meetingKeys.notes("m1")))).toBe(true);
+    // Saved meeting transcripts and meeting chat persist as on develop.
+    expect(shouldPersistQuery(query(meetingKeys.transcript("m1")))).toBe(true);
+    expect(shouldPersistQuery(query(meetingKeys.messages("m1")))).toBe(true);
     expect(shouldPersistQuery(query(calendarKeys.all))).toBe(true);
-    // Only meeting keys are filtered, not other features' "transcript" keys.
-    expect(shouldPersistQuery(query(["tasks", "transcript", "t1"]))).toBe(true);
+    // Only meeting keys are filtered, not other features' keys.
+    expect(
+      shouldPersistQuery(query(["tasks", meetingKeys.liveTranscripts()[1]]))
+    ).toBe(true);
   });
 
   it("still skips failed, pending, and zero-gcTime queries", () => {

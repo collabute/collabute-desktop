@@ -1,21 +1,26 @@
 import type { RecordingState } from "@shared/types";
 
 /**
- * Fields the main process changes on its own schedule (the 1s timer, the
- * level meter). Anything that renders them subscribes to the live store below
+ * Fields the main process changes on its own schedule while recording: the 1s
+ * timer, the level meter, and the speech-activity / mode-detection signals
+ * (updated about every second while anyone speaks). No renderer UI reads the
+ * last three; anything that renders these subscribes to the live store below
  * instead of re-rendering the whole App on every tick.
  */
-const PER_SECOND_FIELDS = new Set<keyof RecordingState>([
+const VOLATILE_FIELDS = new Set<keyof RecordingState>([
   "elapsedSeconds",
   "audioLevel",
+  "lastMicSpeechAt",
+  "lastSystemSpeechAt",
+  "modeConfidence",
 ]);
 
 /**
- * True when `next` differs from `prev` only in per-second fields
- * (elapsedSeconds, audioLevel), so App can keep its current `recording`
- * object and skip a full re-render.
+ * True when `next` differs from `prev` only in volatile fields (see
+ * VOLATILE_FIELDS), so App can keep its current `recording` object and skip a
+ * full re-render. The live store still receives every update.
  */
-export function isOnlyPerSecondRecordingChange(
+export function isOnlyVolatileRecordingChange(
   prev: RecordingState | null,
   next: RecordingState | null
 ): boolean {
@@ -25,14 +30,14 @@ export function isOnlyPerSecondRecordingChange(
     keyof RecordingState
   >;
   for (const key of keys) {
-    if (PER_SECOND_FIELDS.has(key)) continue;
+    if (VOLATILE_FIELDS.has(key)) continue;
     if (!Object.is(prev[key], next[key])) return false;
   }
   return true;
 }
 
 // Latest recording state as seen by the renderer, updated on every event
-// (including per-second ticks). App publishes into it; small components read
+// (including volatile-only ticks). App publishes into it; small components read
 // the live elapsed time from it.
 let liveState: RecordingState | null = null;
 const listeners = new Set<() => void>();

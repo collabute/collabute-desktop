@@ -275,8 +275,8 @@ if (isRecordingPillOverlay) {
             persister,
             maxAge: 1000 * 60 * 60 * 12, // 12 hours
             dehydrateOptions: {
-              // Successful queries with positive gcTime, minus transcripts
-              // and meeting chat (refetched on open; too big to rewrite often).
+              // Successful queries with positive gcTime, minus live
+              // transcripts (re-streamed while recording; change constantly).
               shouldDehydrateQuery: shouldPersistQuery,
             },
           }}
