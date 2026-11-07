@@ -138,7 +138,11 @@ import {
 } from "./lib/integration-oauth-completion";
 import { completeMcpConnectorOAuth } from "./ipc/mcp-connectors";
 import { createReadinessGate } from "./lib/readiness-gate";
-import { createRendererReadyQueue } from "./lib/renderer-ready-queue";
+import {
+  attachRendererReadyQueue,
+  createRendererReadyQueue,
+  isReadySignalFromMainFrame,
+} from "./lib/renderer-ready-queue";
 import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
@@ -517,7 +521,7 @@ class CollabuteApp {
       if (
         window &&
         !window.isDestroyed() &&
-        event.sender === window.webContents
+        isReadySignalFromMainFrame(event, window.webContents)
       ) {
         this.mainWindowMessages.markReady();
       }
@@ -3733,16 +3737,11 @@ class CollabuteApp {
     });
 
     // A new page: hold App's messages until it subscribes, and again whenever
-    // the page reloads, navigates or its renderer dies.
-    this.mainWindowMessages.reset();
-    this.mainWindow.webContents.on("did-start-navigation", (details) => {
-      if (details.isMainFrame && !details.isSameDocument) {
-        this.mainWindowMessages.reset();
-      }
-    });
-    this.mainWindow.webContents.on("render-process-gone", () => {
-      this.mainWindowMessages.reset();
-    });
+    // a new document commits or the renderer dies.
+    attachRendererReadyQueue(
+      this.mainWindowMessages,
+      this.mainWindow.webContents
+    );
 
     updaterService.setMainWindow(this.mainWindow);
     // Browser tabs attach to this window lazily, on first use.
