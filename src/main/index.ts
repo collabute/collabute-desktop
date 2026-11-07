@@ -217,6 +217,9 @@ if (userDataSuffix) {
   );
 }
 
+// Only now is `userData` final; the updater writes its runtime config there.
+updaterService.initialize();
+
 // Register custom protocol BEFORE app.ready so the renderer can load via a proper
 // origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
 protocol.registerSchemesAsPrivileged([
