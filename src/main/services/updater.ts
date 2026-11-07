@@ -14,6 +14,7 @@ import {
   getPublicUpdateError,
 } from "../lib/get-public-update-error";
 import { tMain } from "../i18n";
+import { destroyUnclosableWindows } from "../lib/destroy-unclosable-windows";
 
 /** Where an update action was started; native sources get native dialogs. */
 export type UpdateSource = "app" | "native";
@@ -483,6 +484,14 @@ export class UpdaterService extends EventEmitter {
       this.activeAction = "install";
       this.isInstallInProgress = true;
       console.log("[Updater] Quitting and installing update...");
+      // A window that can't be closed would cancel the close-all that comes
+      // before the quit, leaving the app running without relaunching.
+      const destroyed = destroyUnclosableWindows(BrowserWindow.getAllWindows());
+      if (destroyed > 0) {
+        console.log(
+          `[Updater] Destroyed ${destroyed} unclosable window(s) before quitting`
+        );
+      }
       autoUpdater.quitAndInstall(false, true);
       return { success: true };
     } catch (error) {
