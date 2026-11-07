@@ -151,22 +151,20 @@ export function dictationFinishHint(shortcut: DictationShortcut): string {
 }
 
 /**
- * One-time move for the voice agent: dictation used to default to a ⌘
- * double-tap, which is now the agent's gesture. A stored ⌘ shortcut becomes
- * the default the first time; after that, whatever the user picks stays.
+ * Stored dictation shortcut on load. It never replaces the user's choice:
+ * a stored ⌘ double-tap stays (Settings explains that Talk to Flow is off
+ * while dictation uses ⌘). It used to move ⌘ to the default once, for the
+ * voice agent, but preferences saved without the "done" marker (fresh
+ * installs, and the pre-Oct 31 load-before-ready bug) ran that move again
+ * after the next restart, usually an update, and users lost their shortcut.
  * Hold fn is gone: a stored fn shortcut normalizes to the default.
- * `changed` means the preference should be saved (shortcut or marker).
+ * `changed` means the marker should be saved.
  */
 export function migrateDictationShortcutForAgent(
   stored: unknown,
   alreadyMigrated: boolean
 ): { shortcut: DictationShortcut; changed: boolean } {
-  const shortcut = normalizeDictationShortcut(stored);
-  if (alreadyMigrated) return { shortcut, changed: false };
-  if (shortcut.kind === "modifier" && shortcut.modifier === "command") {
-    return { shortcut: DEFAULT_DICTATION_SHORTCUT, changed: true };
-  }
-  return { shortcut, changed: true };
+  return { shortcut: normalizeDictationShortcut(stored), changed: !alreadyMigrated };
 }
 
 export function dictationShortcutsMatch(

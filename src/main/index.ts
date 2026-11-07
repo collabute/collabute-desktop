@@ -257,6 +257,8 @@ class CollabuteApp {
     voiceReplies: "always",
     voiceLanguage: "auto",
     dictationCleanLive: true,
+    // A fresh install never had ⌘ as the dictation default.
+    dictationShortcutMigratedForAgent: true,
   };
 
   private mainWindow: BrowserWindow | null = null;
