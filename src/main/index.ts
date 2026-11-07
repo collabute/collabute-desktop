@@ -137,6 +137,7 @@ import {
   type McpConnectorOAuthCompletion,
 } from "./lib/integration-oauth-completion";
 import { completeMcpConnectorOAuth } from "./ipc/mcp-connectors";
+import { formatLogArgs } from "./lib/log-line";
 import { createReadinessGate } from "./lib/readiness-gate";
 import {
   attachRendererReadyQueue,
@@ -3894,11 +3895,7 @@ class CollabuteApp {
       console.log("[Collabute] Log file:", logFile);
 
       const write = (level: string, args: unknown[]) => {
-        const line = `[${new Date().toISOString()}] [${level}] ${args
-          .map((arg) =>
-            typeof arg === "string" ? arg : JSON.stringify(arg, null, 2)
-          )
-          .join(" ")}\n`;
+        const line = `[${new Date().toISOString()}] [${level}] ${formatLogArgs(args)}\n`;
         this.logStream?.write(line);
       };
 
