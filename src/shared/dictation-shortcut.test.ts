@@ -86,14 +86,18 @@ describe("dictation shortcut", () => {
     ).toEqual(DEFAULT_DICTATION_SHORTCUT);
   });
 
-  it("moves a stored ⌘ shortcut to the default once, for the voice agent", () => {
+  it("keeps a stored ⌘ shortcut, even without the migration marker", () => {
+    // Prefs saved without the marker (fresh installs) used to lose ⌘ to the
+    // default on the next restart, usually an update.
     expect(
       migrateDictationShortcutForAgent(
         { kind: "modifier", modifier: "command" },
         false
       )
-    ).toEqual({ shortcut: DEFAULT_DICTATION_SHORTCUT, changed: true });
-    // After the one-time move, a ⌘ choice is the user's and stays.
+    ).toEqual({
+      shortcut: { kind: "modifier", modifier: "command" },
+      changed: true,
+    });
     expect(
       migrateDictationShortcutForAgent(
         { kind: "modifier", modifier: "command" },
