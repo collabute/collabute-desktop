@@ -137,6 +137,10 @@ import {
   type ActiveRecordingNavigationState,
 } from "@renderer/features/recording/lib/active-recording-navigation";
 import { isLiveRecordingForMeeting } from "@renderer/features/recording/lib/is-live-recording-session";
+import {
+  isOnlyVolatileRecordingChange,
+  publishLiveRecordingState,
+} from "@renderer/features/recording/lib/live-recording-state";
 import { seedOptimisticLiveMeeting } from "@renderer/features/meetings/lib/optimistic-live-meeting";
 import { isMacPlatform } from "@renderer/lib/platform";
 import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
@@ -265,6 +269,16 @@ export function App() {
   }, []);
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
+  // `recording` keeps its identity across volatile-only ticks (elapsedSeconds,
+  // audioLevel, speech timestamps, modeConfidence) so the tree doesn't
+  // re-render every second. Live values are
+  // in the live recording store and `recordingStateRef`.
+  const applyRecordingState = useCallback((state: RecordingState) => {
+    publishLiveRecordingState(state);
+    setRecording((prev) =>
+      isOnlyVolatileRecordingChange(prev, state) ? prev : state
+    );
+  }, []);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -540,13 +554,13 @@ export function App() {
   const hydrateRecordingState = useCallback(async () => {
     try {
       const currentState = await window.collabute.recording.getState();
-      setRecording(currentState);
+      applyRecordingState(currentState);
       recordingStateRef.current = currentState;
       prevRecordingStatus.current = currentState.status;
     } catch (error) {
       console.error("[App] Failed to hydrate recording state:", error);
     }
-  }, []);
+  }, [applyRecordingState]);
 
   const buildRecordingConflictPayload = useCallback(
     (result?: RecordingStartResponse) => {
@@ -1034,7 +1048,9 @@ export function App() {
           );
         }
 
-        setRecording(state);
+        // Per-second ticks only update the live store (timers subscribe to it);
+        // App re-renders only when something else changed.
+        applyRecordingState(state);
         // Update ref so next state change can access previous state
         recordingStateRef.current = state;
 
@@ -1340,8 +1356,8 @@ export function App() {
       }
     );
 
-    // Keep permissions state current via monitoring
-    window.collabute.permissions.startMonitoring();
+    // Main re-checks permissions when a window gains focus (and polls every
+    // 2s while a permissions screen is open) and broadcasts changes here.
     const unsubPermissions = window.collabute.permissions.onChanged((state) => {
       setPermissions(state);
     });
@@ -1365,7 +1381,6 @@ export function App() {
       unsubAccountSwitched();
       unsubAuthError();
       unsubPermissions();
-      window.collabute.permissions.stopMonitoring();
     };
   }, [
     checkSubscriptionRequired,
@@ -1373,6 +1388,7 @@ export function App() {
     queryClient,
     resetRendererSessionState,
     applyAuthenticatedUser,
+    applyRecordingState,
   ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
@@ -1464,11 +1480,20 @@ export function App() {
         return false;
       }
 
-      // Use cached permissions (updated every 2s by monitoring service).
+      // Check permissions fresh: the cached state is only refreshed on window
+      // focus, permission requests and while a permissions screen is open, so
+      // it can miss a change made while the app was in the background.
+      let currentPermissions = permissions;
+      try {
+        currentPermissions = await window.collabute.permissions.check();
+        setPermissions(currentPermissions);
+      } catch (error) {
+        console.error("[App] Failed to check permissions:", error);
+      }
       const requiresScreenPermission = isMacPlatform();
       const missingRequired =
-        permissions?.microphone !== "granted" ||
-        (requiresScreenPermission && permissions?.screen !== "granted");
+        currentPermissions?.microphone !== "granted" ||
+        (requiresScreenPermission && currentPermissions?.screen !== "granted");
 
       if (missingRequired) {
         setPermissionsContext("recording");
@@ -1592,7 +1617,9 @@ export function App() {
 
   const stopRecordingIntent = useCallback(async () => {
     setRecordingError(null);
-    const recordingDuration = recording?.elapsedSeconds;
+    // App's `recording` skips per-second ticks; read the live duration.
+    const recordingDuration =
+      recordingStateRef.current?.elapsedSeconds ?? recording?.elapsedSeconds;
     trackRecordingAction("STOPPED_MANUAL", {
       meetingId: recording?.meetingId ?? undefined,
       recordingDuration,
@@ -1607,7 +1634,7 @@ export function App() {
 
     try {
       const currentState = await window.collabute.recording.getState();
-      setRecording(currentState);
+      applyRecordingState(currentState);
       recordingStateRef.current = currentState;
     } catch (error) {
       console.error(
@@ -1617,7 +1644,7 @@ export function App() {
     }
 
     return true;
-  }, [recording]);
+  }, [recording, applyRecordingState]);
 
   const pauseRecordingIntent = useCallback(async () => {
     setRecordingError(null);
@@ -2462,6 +2489,14 @@ export function App() {
     needsPersonalOnboarding,
     activeView,
   ]);
+
+  // Keep this after every effect above that subscribes to main's messages:
+  // effects run in order, so by now App listens for tray navigation and
+  // connector callbacks. Main holds those until this signal (the page has
+  // already loaded by then, since App comes in its own chunk).
+  useEffect(() => {
+    window.collabute.window.rendererReady();
+  }, []);
 
   const withOfflineOverlay = (content: React.ReactNode) => (
     <div

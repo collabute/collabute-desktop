@@ -1,4 +1,4 @@
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { createNumberFormat, t } from "@renderer/lib/i18n";
 
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
 
@@ -10,7 +10,7 @@ interface ByteParts {
 }
 
 function formatNumber(value: number, fractionDigits: number): string {
-  return new Intl.NumberFormat(getIntlLocale(), {
+  return createNumberFormat({
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
     useGrouping: false,

@@ -1,8 +1,9 @@
 name: Windows input smoke
 
 # Runs the Windows dictation input layer (keyboard hook, Ctrl+V, front app,
-# Koffi packaging) on a real Windows machine. Each smoke step reports PASS,
-# FAIL or SKIPPED with its reason; see scripts/windows-input-smoke.ts.
+# Koffi packaging) and the meeting detector's window probe on a real Windows
+# machine. Each smoke step reports PASS, FAIL or SKIPPED with its reason; see
+# scripts/windows-input-smoke.ts.
 # --require-interactive makes any SKIPPED step fail the job.
 
 on:
@@ -10,6 +11,8 @@ on:
   pull_request:
     paths:
       - "src/main/services/dictation/**"
+      - "src/main/services/meeting-detector.service.ts"
+      - "src/main/services/meeting-detector-windows*.ts"
       - "src/main/services/voice/context-snapshot*.ts"
       - "src/shared/dictation-shortcut.ts"
       - "scripts/windows-input-smoke.ts"
@@ -56,8 +59,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Dictation and voice unit tests
-        run: bun test src/main/services/dictation src/main/services/voice
+      - name: Dictation, voice and meeting detector unit tests
+        run: bun test src/main/services/dictation src/main/services/voice src/main/services/meeting-detector
 
       # The smoke steps run even if a unit test failed, so a run always has
       # evidence from the real desktop; the job still fails.

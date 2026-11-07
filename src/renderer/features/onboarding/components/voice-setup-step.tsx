@@ -74,6 +74,8 @@ export function VoiceSetupStep({
         if (active) setVoice(next);
       })
       .catch(() => {});
+    // Keep main's 2s permission poll running while this step is open.
+    void window.collabute.permissions.startMonitoring();
     const unsubscribePermissions = window.collabute.permissions.onChanged(
       (next) => {
         if (active) setPermissions(next);
@@ -92,6 +94,7 @@ export function VoiceSetupStep({
     return () => {
       active = false;
       unsubscribePermissions();
+      void window.collabute.permissions.stopMonitoring();
       unsubscribeVoice();
       window.removeEventListener("focus", read);
     };

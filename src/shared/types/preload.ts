@@ -576,6 +576,11 @@ export interface CollabuteAPI {
     show: () => void;
     hide: () => void;
     toggle: () => void;
+    /**
+     * The main window's App calls this once its listeners for main's
+     * messages are registered; main holds those messages until then.
+     */
+    rendererReady: () => void;
   };
 
   app: {

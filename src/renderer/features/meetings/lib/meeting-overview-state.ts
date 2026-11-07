@@ -46,3 +46,24 @@ export function resolveMeetingOverviewPresentation(input: {
   if (elapsedMs >= MEETING_RESULT_VISIBLE_WITHIN_MS) return "brief-retry";
   return "brief-spinner";
 }
+
+export type MeetingOverviewPresentationInput = Omit<
+  Parameters<typeof resolveMeetingOverviewPresentation>[0],
+  "now"
+>;
+
+/**
+ * Whether moving the clock from `previousNow` to `now` changes what the
+ * overview shows. Lets the meeting page tick a clock every second while
+ * processing but only re-render when the presentation actually flips.
+ */
+export function overviewPresentationChangesWithClock(
+  input: MeetingOverviewPresentationInput,
+  previousNow: number,
+  now: number
+): boolean {
+  return (
+    resolveMeetingOverviewPresentation({ ...input, now: previousNow }) !==
+    resolveMeetingOverviewPresentation({ ...input, now })
+  );
+}

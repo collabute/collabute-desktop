@@ -1,7 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "@renderer/hooks/query-keys";
 import type { TranscriptSegment } from "@shared/types";
-import { cacheLiveTranscriptSegment } from "./live-transcript-cache";
+import {
+  cacheLiveTranscriptSegment,
+  upsertLiveTranscriptSegment,
+} from "./live-transcript-cache";
 
 function createSegment(
   id: string,
@@ -69,5 +72,38 @@ describe("live transcript cache", () => {
         isFinal: true,
       }),
     ]);
+  });
+
+  it("upserts like a forward scan: replaces in place or appends", () => {
+    const segments = ["a", "b", "c", "d"].map((id) => createSegment(id, id));
+
+    const updatedLast = upsertLiveTranscriptSegment(
+      segments,
+      createSegment("d", "d2")
+    );
+    expect(updatedLast.map((item) => item.text)).toEqual(["a", "b", "c", "d2"]);
+
+    const updatedFirst = upsertLiveTranscriptSegment(
+      segments,
+      createSegment("a", "a2")
+    );
+    expect(updatedFirst.map((item) => item.text)).toEqual([
+      "a2",
+      "b",
+      "c",
+      "d",
+    ]);
+
+    const appended = upsertLiveTranscriptSegment(
+      segments,
+      createSegment("e", "e")
+    );
+    expect(appended.map((item) => item.id)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(upsertLiveTranscriptSegment([], createSegment("x", "x"))).toEqual([
+      createSegment("x", "x"),
+    ]);
+
+    // Never mutates the input array.
+    expect(segments.map((item) => item.text)).toEqual(["a", "b", "c", "d"]);
   });
 });
