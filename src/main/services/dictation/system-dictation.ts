@@ -181,8 +181,8 @@ interface SystemDictationOptions {
   connectChrome?: () => Promise<FlowChromeConnectResult>;
   /** A background job was approved, denied, stopped or opened from the notch. */
   onJobAction?: (action: JobAction, jobId: string) => void;
-  /** The language the user talks to Flow in (Settings, or the app's). */
-  voiceLanguage?: () => AppLanguage;
+  /** The language the user locked voice to in Settings; undefined detects it. */
+  voiceLanguage?: () => AppLanguage | undefined;
   /** When replies are spoken; notch only otherwise. */
   voiceReplies?: () => VoiceRepliesMode;
   /** Headphones or AirPods are the current output; null when unknown. */

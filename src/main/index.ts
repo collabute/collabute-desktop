@@ -254,7 +254,7 @@ class CollabuteApp {
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
-    voiceLanguage: "app",
+    voiceLanguage: "auto",
     dictationCleanLive: true,
   };
 
@@ -485,11 +485,7 @@ class CollabuteApp {
       connectCloudBrowser: () => this.cloudBrowser.connect(),
       connectChrome: () => this.flowChrome.connect(),
       voiceReplies: () => this.uiPreferences.voiceReplies,
-      voiceLanguage: () =>
-        resolveVoiceLanguage(
-          this.uiPreferences.voiceLanguage,
-          this.uiPreferences.language
-        ),
+      voiceLanguage: () => resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
       headphonesConnected: () => this.headphonesConnected,
     });
     this.agentJobs = new AgentJobsService({
