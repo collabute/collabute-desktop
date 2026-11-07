@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
   createWindowsWindowProbe,
   createWindowsWindowQueries,
+  enumWindowsWithCallback,
+  type NativeEnumWindows,
   processNameFromImagePath,
   type WinWindowBinding,
   type WindowsProcessWindowsResult,
@@ -12,6 +14,27 @@ interface FakeWindow {
   title: string;
   pid: number;
   visible?: boolean;
+}
+
+/**
+ * EnumWindows as the real stack behaves: Win32 stops when the callback
+ * returns 0, and Koffi turns a callback that throws into a 0 return.
+ */
+function fakeNativeEnumWindows(handles: number[], visited: number[] = []) {
+  const native: NativeEnumWindows = (callback) => {
+    for (const hwnd of handles) {
+      visited.push(hwnd);
+      let keepGoing: number;
+      try {
+        keepGoing = callback(hwnd);
+      } catch {
+        keepGoing = 0;
+      }
+      if (!keepGoing) return 0;
+    }
+    return 1;
+  };
+  return native;
 }
 
 function fakeBinding(options: {
@@ -26,9 +49,11 @@ function fakeBinding(options: {
     getWindowText: (hwnd) => byHandle.get(hwnd as number)?.title ?? "",
     getWindowProcessId: (hwnd) => byHandle.get(hwnd as number)?.pid ?? 0,
     isWindowVisible: (hwnd) => byHandle.get(hwnd as number)?.visible ?? true,
-    enumWindows: (visit) => {
-      for (const w of options.windows) visit(w.hwnd);
-    },
+    enumWindows: (visit) =>
+      enumWindowsWithCallback(
+        fakeNativeEnumWindows(options.windows.map((w) => w.hwnd)),
+        visit
+      ),
     processImagePath: (pid) => {
       opened.push(pid);
       return options.images[pid] ?? null;
@@ -125,6 +150,27 @@ describe("Windows process windows probe", () => {
   });
 });
 
+describe("enumWindowsWithCallback", () => {
+  it("visits every window", () => {
+    const seen: unknown[] = [];
+    enumWindowsWithCallback(fakeNativeEnumWindows([1, 2, 3]), (hwnd) =>
+      seen.push(hwnd)
+    );
+    expect(seen).toEqual([1, 2, 3]);
+  });
+
+  it("stops enumerating and rethrows when visit throws, instead of a partial list", () => {
+    const visited: number[] = [];
+    const error = new Error("GetWindowTextW failed");
+    expect(() =>
+      enumWindowsWithCallback(fakeNativeEnumWindows([1, 2, 3], visited), (hwnd) => {
+        if (hwnd === 2) throw error;
+      })
+    ).toThrow(error);
+    expect(visited).toEqual([1, 2]);
+  });
+});
+
 describe("createWindowsWindowQueries", () => {
   const powershellCalls: string[] = [];
   const powershell = {
@@ -203,6 +249,34 @@ describe("createWindowsWindowQueries", () => {
     });
     expect(await queries.foregroundWindow()).toBe("ps||title");
     expect(await queries.foregroundWindow()).toBe("ps||title");
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("falls back to PowerShell when a window fails mid-enumeration", async () => {
+    powershellCalls.length = 0;
+    const { binding } = fakeBinding({
+      windows: [
+        { hwnd: 1, title: "Zoom Meeting", pid: 42 },
+        { hwnd: 2, title: "Zoom Webinar", pid: 42 },
+      ],
+      images: { 42: "C:\\Zoom\\Zoom.exe" },
+    });
+    const getWindowText = binding.getWindowText;
+    binding.getWindowText = (hwnd) => {
+      if (hwnd === 2) throw new Error("boom");
+      return getWindowText(hwnd);
+    };
+    const warnings: string[] = [];
+    const queries = createWindowsWindowQueries({
+      loadBinding: () => binding,
+      powershell,
+      warn: (message) => warnings.push(message),
+    });
+    expect(await queries.processWindows(["zoom"])).toEqual({
+      ok: true,
+      value: "ps title",
+    });
+    expect(powershellCalls).toEqual(["windows:zoom"]);
     expect(warnings).toHaveLength(1);
   });
 

@@ -97,6 +97,35 @@ const WINDOW_TEXT_CHARS = 2048;
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 const MAX_IMAGE_PATH = 32_768;
 
+/** EnumWindows as Koffi exposes it: the callback returns a Win32 BOOL. */
+export type NativeEnumWindows = (
+  callback: (hwnd: unknown) => number,
+  lParam: number
+) => unknown;
+
+/**
+ * Runs `visit` for each window through EnumWindows. If `visit` throws, Koffi
+ * would hand 0 back to Win32 and the enumeration would end quietly with a
+ * partial list, so stop enumerating ourselves and rethrow once EnumWindows
+ * returns. The caller then falls back to PowerShell for that poll.
+ */
+export function enumWindowsWithCallback(
+  nativeEnumWindows: NativeEnumWindows,
+  visit: (hwnd: unknown) => void
+): void {
+  let failure: { error: unknown } | null = null;
+  nativeEnumWindows((hwnd) => {
+    try {
+      visit(hwnd);
+      return 1;
+    } catch (error) {
+      failure = { error };
+      return 0;
+    }
+  }, 0);
+  if (failure) throw (failure as { error: unknown }).error;
+}
+
 let cachedBinding: WinWindowBinding | null | undefined;
 
 /** Loads the user32/kernel32 binding once; null off Windows or without Koffi. */
@@ -164,13 +193,8 @@ export function loadWinWindowBinding(): WinWindowBinding | null {
         return Number(pidOut[0]);
       },
       isWindowVisible: (hwnd) => Number(IsWindowVisible(hwnd)) !== 0,
-      enumWindows: (visit) => {
-        // A transient callback: EnumWindows calls it only while it runs.
-        EnumWindows((hwnd: unknown) => {
-          visit(hwnd);
-          return 1;
-        }, 0);
-      },
+      // A transient callback: EnumWindows calls it only while it runs.
+      enumWindows: (visit) => enumWindowsWithCallback(EnumWindows, visit),
       processImagePath: (pid) => {
         const handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if (isNullPointer(handle)) return null;

@@ -1,4 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import {
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { IntegrationsStatusSnapshot } from "@shared/types";
 import { DISCONNECTED_LINEAR_STATUS } from "@shared/lib/linear-connector-status";
 
@@ -98,7 +103,7 @@ export async function fetchIntegrationsStatus(): Promise<IntegrationsStatusSnaps
 }
 
 export const INTEGRATIONS_STATUS_LIVE_POLL_MS = 15 * 1000;
-export const INTEGRATIONS_STATUS_PASSIVE_STALE_MS = 5 * 60 * 1000;
+export const INTEGRATIONS_STATUS_PASSIVE_STALE_MS = 15 * 1000;
 
 export type IntegrationsStatusMode = {
   /**
@@ -106,7 +111,7 @@ export type IntegrationsStatusMode = {
    * Agents settings): refetch every 15s while mounted. `false` for
    * always-mounted consumers like the chat @mention list: no timer, rely on
    * the connect/disconnect flows invalidating `integrationsStatusKeys`, plus
-   * a refetch on window focus once the data is 5 minutes old.
+   * a refetch when the user comes back to the app and the data is 15s old.
    */
   poll: boolean;
 };
@@ -141,11 +146,48 @@ export function getIntegrationsStatusQueryOptions({
 }
 
 /**
+ * Refetches the snapshot when it's older than the passive stale time (or was
+ * invalidated). Reuses a fetch already in flight instead of restarting it.
+ */
+export function refetchIntegrationsStatusIfStale(
+  queryClient: QueryClient
+): Promise<void> {
+  const queryKey = integrationsStatusKeys.snapshot();
+  const query = queryClient.getQueryCache().find({ queryKey, exact: true });
+  if (query && !query.isStaleByTime(INTEGRATIONS_STATUS_PASSIVE_STALE_MS)) {
+    return Promise.resolve();
+  }
+  return queryClient.refetchQueries(
+    { queryKey, exact: true, type: "active" },
+    { cancelRefetch: false }
+  );
+}
+
+/**
+ * React Query's refetchOnWindowFocus only follows `visibilitychange`, which
+ * Electron fires on minimize/restore but not when the user switches back to
+ * the app. Passive consumers have no timer, so they also listen to the
+ * window's own `focus` event.
+ */
+function useRefetchIntegrationsStatusOnWindowFocus(enabled: boolean) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
+    const onFocus = () => {
+      void refetchIntegrationsStatusIfStale(queryClient);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [enabled, queryClient]);
+}
+
+/**
  * Defaults to live polling (the settings screens). Always-mounted consumers
  * must pass `PASSIVE_INTEGRATIONS_STATUS`.
  */
 export function useIntegrationsStatus(
   mode: IntegrationsStatusMode = LIVE_INTEGRATIONS_STATUS
 ) {
+  useRefetchIntegrationsStatusOnWindowFocus(!mode.poll);
   return useQuery(getIntegrationsStatusQueryOptions(mode));
 }
