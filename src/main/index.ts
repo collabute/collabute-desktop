@@ -589,9 +589,19 @@ class CollabuteApp {
         }
       },
     });
+    // The extension's own ID, per API environment (DEV and PROD builds differ).
+    const flowChromeExtensionKey = () =>
+      `flow_chrome_extension_id:${this.storageService.getResolvedApiUrl()}`;
     this.flowChrome = new FlowChromeService({
       request: (method, path, body) => this.requestApi(method, path, body),
       openInBrowser,
+      extensionId: {
+        get: () => this.storageService.getSecure(flowChromeExtensionKey()),
+        set: (id) =>
+          id
+            ? this.storageService.setSecure(flowChromeExtensionKey(), id)
+            : this.storageService.remove(flowChromeExtensionKey()),
+      },
       showUnpackedExtension: async () => {
         if (app.isPackaged) return false;
         const dir =

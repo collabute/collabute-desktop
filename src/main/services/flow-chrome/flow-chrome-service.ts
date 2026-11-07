@@ -15,6 +15,15 @@ export interface FlowChromeHooks {
    * it can be loaded unpacked. Resolves false when there's none.
    */
   showUnpackedExtension?: () => Promise<boolean>;
+  /**
+   * The ID of the extension the user actually has, as it reported itself in
+   * its `installed` link (a Store install, an unpacked build, any Chromium
+   * browser). Kept across launches.
+   */
+  extensionId?: {
+    get: () => string | null;
+    set: (id: string | null) => void;
+  };
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -23,9 +32,17 @@ const POLL_MS = 2_000;
 const CONNECT_TIMEOUT_MS = 5 * 60_000;
 const STATUS_PATH = "/api/browser-companion";
 const PRESENCE_PATH = "/api/chat/browser-status";
-/** A paired extension in a Chrome that was closed comes back within this. */
-const RELAUNCH_WAIT_MS = 20_000;
+/**
+ * A paired extension comes back within this once its browser runs: at
+ * startup at once, otherwise on its 30s keepalive alarm.
+ */
+const RECONNECT_WAIT_MS = 45_000;
 const PAIRING_PATH = "/api/browser-companion/agent/pairings";
+
+export const PAIRED_BUT_OFFLINE_ERROR =
+  "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If it still doesn't connect, click the Flow button in its toolbar and press Connect.";
+export const PAIR_PAGE_TIMEOUT_ERROR =
+  "Your browser didn't connect. Click the Flow button in your browser's toolbar and press Connect, or add Flow from the Chrome Web Store.";
 
 interface Pairing {
   code: string;
@@ -37,12 +54,20 @@ interface Pairing {
  * Connect Chrome: gets Flow in Chrome installed and paired with as few clicks
  * as possible.
  *
- * - Installed before (the Store listing's extension): open its pair page with
- *   a fresh code. One click: "Let Flow work on websites".
- * - Not installed: open its Chrome Web Store page. After "Add to Chrome", the
+ * - Paired but offline: bring the browser up and wait for the extension to
+ *   reconnect. Never pair again here: that can't fix a closed browser, and a
+ *   pair page for an extension ID the browser doesn't have is blocked
+ *   (ERR_BLOCKED_BY_CLIENT).
+ * - Not paired, and the extension told us its ID before: open its own pair
+ *   page with a fresh code. One click: "Let Flow work on websites".
+ * - Otherwise: open its Chrome Web Store page. After "Add to Chrome", the
  *   extension opens `collabute://flow-chrome/installed?ext=<id>`; the desktop
  *   makes the pairing code for the nonce in that link, and the extension's
  *   own page collects it (installedFrom). Works in any Chromium browser.
+ *
+ * The pair page is only ever built from the ID the extension reported, never
+ * from the Store listing's ID: an unpacked build, or the extension in a
+ * browser other than the default one, has a different ID or isn't there.
  *
  * Done once the API reports it connected.
  */
@@ -77,6 +102,7 @@ export class FlowChromeService {
    * (older builds) the desktop opens its pair page in the default browser.
    */
   async installedFrom(extensionId: string, nonce: string | null): Promise<void> {
+    this.hooks.extensionId?.set(extensionId);
     if (nonce) {
       await this.createPairing(nonce);
     } else {
@@ -101,18 +127,24 @@ export class FlowChromeService {
       const before = await this.status();
       if (before.connected && before.online) return { status: "connected" };
       if (before.connected) {
-        // Paired, but Chrome is closed (or the extension is asleep): opening
-        // Chrome brings it back without pairing again.
+        // Paired, but the browser is closed (or the extension is asleep):
+        // opening the browser brings it back without pairing again.
         await this.hooks.openInBrowser();
-        const back = await this.waitFor((status) => status.online, RELAUNCH_WAIT_MS);
-        if (back) return { status: "connected" };
+        const back = await this.waitFor((status) => status.online, RECONNECT_WAIT_MS);
+        return back ? { status: "connected" } : { status: "failed", error: PAIRED_BUT_OFFLINE_ERROR };
       }
 
       const pairing = await this.createPairing();
-      if (before.connected && pairing.extensionId) {
-        // Installed and paired before: just pair again.
-        await this.hooks.openInBrowser(pairPageUrl(pairing.extensionId, pairing.code));
-      } else if (pairing.installUrl) {
+      const knownId = this.hooks.extensionId?.get() ?? null;
+      if (knownId) {
+        await this.hooks.openInBrowser(pairPageUrl(knownId, pairing.code));
+        const paired = await this.waitFor((status) => status.connected, CONNECT_TIMEOUT_MS);
+        if (paired) return { status: "connected" };
+        // Probably removed, or in another browser: next time, the Store.
+        this.hooks.extensionId?.set(null);
+        return { status: "failed", error: PAIR_PAGE_TIMEOUT_ERROR };
+      }
+      if (pairing.installUrl) {
         await this.hooks.openInBrowser(pairing.installUrl);
       } else if (await this.hooks.showUnpackedExtension?.()) {
         // Loading it unpacked fires the same "installed" link as the Store.

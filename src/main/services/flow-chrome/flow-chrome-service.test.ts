@@ -1,10 +1,25 @@
 import { describe, expect, it } from "bun:test";
-import { FlowChromeService, type FlowChromeHooks } from "./flow-chrome-service";
+import {
+  FlowChromeService,
+  PAIR_PAGE_TIMEOUT_ERROR,
+  PAIRED_BUT_OFFLINE_ERROR,
+  type FlowChromeHooks,
+} from "./flow-chrome-service";
 
 type Companion = { connected: boolean; installUrl?: string | null };
 
-function setup(options: { companion: Companion[]; online: boolean[]; pairing?: Record<string, unknown> }) {
+const STORE = "https://chromewebstore.google.com/detail/flow/x";
+const KNOWN = "emiepmnpobfnmgcggnnfhbneioibabln";
+const STORE_ID = "mlhflfahkfehdbnlmpdfpimfcomiamfk";
+
+function setup(options: {
+  companion: Companion[];
+  online: boolean[];
+  pairing?: Record<string, unknown>;
+  knownId?: string | null;
+}) {
   const opened: (string | undefined)[] = [];
+  const remembered = { id: options.knownId ?? null };
   const calls: string[] = [];
   let companionIndex = 0;
   let onlineIndex = 0;
@@ -21,14 +36,20 @@ function setup(options: { companion: Companion[]; online: boolean[]; pairing?: R
         onlineIndex += 1;
         return { chrome: { online } };
       }
-      return options.pairing ?? { code: "CODE", installUrl: "https://chromewebstore.google.com/detail/flow/x", extensionId: null };
+      return options.pairing ?? { code: "CODE", installUrl: STORE, extensionId: STORE_ID };
     },
     openInBrowser: async (url) => {
       opened.push(url);
     },
+    extensionId: {
+      get: () => remembered.id,
+      set: (id) => {
+        remembered.id = id;
+      },
+    },
     sleep: async () => undefined,
   };
-  return { service: new FlowChromeService(hooks), opened, calls };
+  return { service: new FlowChromeService(hooks), opened, calls, remembered };
 }
 
 describe("FlowChromeService.connect", () => {
@@ -53,7 +74,7 @@ describe("FlowChromeService.connect", () => {
     });
     const result = service.connect();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(opened[0]).toBe("https://chromewebstore.google.com/detail/flow/x");
+    expect(opened[0]).toBe(STORE);
 
     await service.installedFrom("abcdefghijklmnopabcdefghijklmnop", null);
     expect(opened[1]).toBe("chrome-extension://abcdefghijklmnopabcdefghijklmnop/pair.html?code=CODE");
@@ -78,5 +99,75 @@ describe("FlowChromeService.connect", () => {
     await service.installedFrom("abcdefghijklmnopabcdefghijklmnop", "N".repeat(43));
     expect(opened).toEqual([]);
     expect(calls).toContain(`POST /api/browser-companion/agent/pairings {"nonce":"${"N".repeat(43)}"}`);
+  });
+});
+
+/** Runs `run` with a clock that jumps 10s per read, so waits time out at once. */
+async function withFastClock<T>(run: () => Promise<T>): Promise<T> {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => (now += 10_000);
+  try {
+    return await run();
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+describe("FlowChromeService reconnect and pair pages", () => {
+  const PAIRINGS = "POST /api/browser-companion/agent/pairings";
+
+  it("never pairs again when a paired browser doesn't come back", async () => {
+    const { service, opened, calls } = setup({ companion: [{ connected: true }], online: [false] });
+    expect(await withFastClock(() => service.connect())).toEqual({
+      status: "failed",
+      error: PAIRED_BUT_OFFLINE_ERROR,
+    });
+    // Only the bare browser bring-up: no pair page, no new pairing code.
+    expect(opened).toEqual([undefined]);
+    expect(calls).not.toContain(PAIRINGS);
+  });
+
+  it("opens the pair page of the extension the user actually has, never the Store ID", async () => {
+    const { service, opened } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      online: [false],
+      knownId: KNOWN,
+    });
+    expect(await service.connect()).toEqual({ status: "connected" });
+    expect(opened).toEqual([`chrome-extension://${KNOWN}/pair.html?code=CODE`]);
+    expect(opened.join(" ")).not.toContain(STORE_ID);
+  });
+
+  it("sends a browser it has never heard from to the Store, not to a guessed pair page", async () => {
+    const { service, opened } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      online: [false],
+    });
+    expect(await service.connect()).toEqual({ status: "connected" });
+    expect(opened).toEqual([STORE]);
+  });
+
+  it("remembers the ID the extension reports when it asks to be paired", async () => {
+    const { service, remembered } = setup({
+      companion: [{ connected: false }, { connected: true }],
+      online: [false],
+    });
+    await service.installedFrom(KNOWN, "N".repeat(43));
+    expect(remembered.id).toBe(KNOWN);
+  });
+
+  it("forgets a remembered ID whose pair page never connects, so next time is the Store", async () => {
+    const { service, opened, remembered } = setup({
+      companion: [{ connected: false }],
+      online: [false],
+      knownId: KNOWN,
+    });
+    expect(await withFastClock(() => service.connect())).toEqual({
+      status: "failed",
+      error: PAIR_PAGE_TIMEOUT_ERROR,
+    });
+    expect(opened).toEqual([`chrome-extension://${KNOWN}/pair.html?code=CODE`]);
+    expect(remembered.id).toBeNull();
   });
 });
