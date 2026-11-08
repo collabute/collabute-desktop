@@ -17,6 +17,11 @@ export type VoiceTurnEvent =
   | { type: "say"; text: string }
   /** A surface to draw. Checked on arrival; a bad one falls back to the reply. */
   | { type: "ui"; surface: unknown }
+  /**
+   * The agent's written answer, as soon as it's in, when nothing waits on the
+   * user. Comes before `reply` (newer servers only); live sessions speak it.
+   */
+  | { type: "answer"; conversationId: string; text: string }
   | {
       type: "reply";
       conversationId: string;

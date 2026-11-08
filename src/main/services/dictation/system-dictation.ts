@@ -142,7 +142,7 @@ const TRUST_POLL_MS = 2_000;
  * Flow Live couldn't start (no token, socket never opened): double-tap ⌘
  * uses the text-reply path this long before trying live again.
  */
-const LIVE_RETRY_AFTER_MS = 5 * 60_000;
+const LIVE_RETRY_AFTER_MS = 60_000;
 
 interface SystemDictationOptions {
   isMeetingRecordingActive: () => boolean;
@@ -328,6 +328,8 @@ export class SystemDictationController {
   private liveWorking = false;
   /** Tool calls run one at a time; a request split in two waits its turn. */
   private liveQueue: Promise<unknown> = Promise.resolve();
+  /** The live request still working toward its answer; null once answered. */
+  private liveRequest: AbortController | null = null;
   /** Cleans the open Flow dictation while it's spoken. */
   private dictationCleaner: LiveDictationCleaner | null = null;
   /** When the finish tap was seen, for commit latency. */
@@ -1301,6 +1303,7 @@ export class SystemDictationController {
     if (!auth) return;
     const abort = new AbortController();
     this.agentTurn = abort;
+    const startedAt = Date.now();
     this.setAgentState({ kind: "working", status: tMain("Thinking…") });
     void this.ackVoice()?.prepare();
     void this.holdVoice()?.prepare();
@@ -1348,6 +1351,7 @@ export class SystemDictationController {
           return;
         } else if (event.type === "reply") {
           replied = true;
+          console.log(`[VoiceAgent] turn answered in ${Date.now() - startedAt}ms`);
           this.clearAckTimer();
           this.agentConversation = { id: event.conversationId, at: Date.now() };
           const now = Date.now();
@@ -1806,6 +1810,8 @@ export class SystemDictationController {
     >;
     if (!this.live)
       return flowLiveToolOutput({ error: "The conversation has ended." });
+    // Stopping must not wait behind the request it stops.
+    if (name === "cancel_request") return this.cancelLiveRequest();
     const run = async (): Promise<string> => {
       if (!this.live)
         return flowLiveToolOutput({ error: "The conversation has ended." });
@@ -1841,13 +1847,21 @@ export class SystemDictationController {
     return flowLiveToolOutput(result);
   }
 
+  /**
+   * One request to Flow's agent for the live model. A plain answer is handed
+   * back as soon as the server sends it (`answer`), before the spoken line is
+   * condensed: the live model words it itself. The rest of the stream still
+   * lands, for the conversation and any card.
+   */
   private async runLiveTurn(request: string): Promise<Record<string, unknown>> {
     const auth = this.options.voiceAgent;
     if (!auth) return { error: "Not signed in to Collabute." };
     this.agentTurn?.abort();
     const abort = new AbortController();
     this.agentTurn = abort;
+    this.liveRequest = abort;
     this.liveWorking = true;
+    const startedAt = Date.now();
     this.setAgentState({ kind: "working", status: tMain("Thinking…") });
     const recent =
       this.agentConversation &&
@@ -1855,72 +1869,125 @@ export class SystemDictationController {
         ? this.agentConversation.id
         : undefined;
     const context = await withTimeout(this.agentContext, 400, {});
-    try {
-      for await (const event of runVoiceTurn(
-        auth,
-        // Flow Live's audio is metered per session (realtime-voice-usage).
-        {
-          transcript: request,
-          conversationId: recent,
-          context,
-          audioDurationMs: 0,
-          surfaces: this.canShowSurfaces(),
-        },
-        abort.signal
-      )) {
-        if (abort.signal.aborted) return { error: "Cancelled." };
-        if (event.type === "status") {
-          this.setAgentState({ kind: "working", status: event.text });
-        } else if (event.type === "ui") {
-          this.showSurface(event.surface);
-        } else if (event.type === "error") {
-          return { error: event.error };
-        } else if (event.type === "reply") {
-          const now = Date.now();
-          this.agentConversation = { id: event.conversationId, at: now };
-          this.pendingConfirmation = event.confirmation
-            ? { ...event.confirmation, at: now }
-            : null;
-          this.pendingConnect =
-            event.connect && canConnectFromNotch(event.connect)
-              ? {
-                  ...event.connect,
-                  transcript: request,
-                  conversationId: event.conversationId,
-                  at: now,
-                }
+
+    let settled = false;
+    let resolveOutput: (value: Record<string, unknown>) => void = () => {};
+    const output = new Promise<Record<string, unknown>>((resolve) => {
+      resolveOutput = resolve;
+    });
+    const settle = (value: Record<string, unknown>, how: string): void => {
+      if (settled) return;
+      settled = true;
+      if (this.liveRequest === abort) this.liveRequest = null;
+      console.log(`[FlowLive] ask_flow ${how} in ${Date.now() - startedAt}ms`);
+      if (this.agentTurn === abort) this.liveWorking = false;
+      resolveOutput(value);
+    };
+
+    void (async () => {
+      try {
+        for await (const event of runVoiceTurn(
+          auth,
+          // Flow Live's audio is metered per session (realtime-voice-usage).
+          {
+            transcript: request,
+            conversationId: recent,
+            context,
+            audioDurationMs: 0,
+            surfaces: this.canShowSurfaces(),
+          },
+          abort.signal
+        )) {
+          if (abort.signal.aborted) {
+            settle({ error: "Cancelled." }, "cancelled");
+            return;
+          }
+          if (event.type === "status") {
+            if (!settled) this.setAgentState({ kind: "working", status: event.text });
+          } else if (event.type === "ui") {
+            this.showSurface(event.surface);
+          } else if (event.type === "answer") {
+            // Nothing waits on a yes: the live model can speak it now.
+            this.agentConversation = { id: event.conversationId, at: Date.now() };
+            settle({ answer: event.text.slice(0, 2_000) }, "answered early");
+          } else if (event.type === "error") {
+            settle({ error: event.error }, "failed");
+            return;
+          } else if (event.type === "reply") {
+            const now = Date.now();
+            this.agentConversation = { id: event.conversationId, at: now };
+            if (settled) {
+              // Already spoken from `answer`; the notch shows what is said.
+              return;
+            }
+            this.pendingConfirmation = event.confirmation
+              ? { ...event.confirmation, at: now }
               : null;
-          const state = this.cardFor(event);
-          this.card = state.actions?.length ? { state, at: now } : null;
-          this.decisionQuestion =
-            event.confirmation || this.pendingConnect ? event.spoken : null;
-          this.setAgentState(state);
-          return {
-            say: event.spoken,
-            details: event.text.slice(0, 2_000),
-            ...(event.confirmation || this.pendingConnect
-              ? { needs_yes_or_no: true }
-              : {}),
-          };
+            this.pendingConnect =
+              event.connect && canConnectFromNotch(event.connect)
+                ? {
+                    ...event.connect,
+                    transcript: request,
+                    conversationId: event.conversationId,
+                    at: now,
+                  }
+                : null;
+            const state = this.cardFor(event);
+            this.card = state.actions?.length ? { state, at: now } : null;
+            this.decisionQuestion =
+              event.confirmation || this.pendingConnect ? event.spoken : null;
+            this.setAgentState(state);
+            settle(
+              {
+                say: event.spoken,
+                details: event.text.slice(0, 2_000),
+                ...(event.confirmation || this.pendingConnect
+                  ? { needs_yes_or_no: true }
+                  : {}),
+              },
+              "replied"
+            );
+            return;
+          }
+        }
+        settle({ error: "Collabute didn't answer." }, "got no answer");
+      } catch (error) {
+        if (abort.signal.aborted) {
+          settle({ error: "Cancelled." }, "cancelled");
+          return;
+        }
+        const gate = getVoiceTurnGate(getAttachedGatewayErrorInfo(error)?.code);
+        if (gate) {
+          if (!settled) this.options.requestPaywall(gate);
+          settle({ error: obveeGateLine(gate) }, "hit a billing gate");
+          return;
+        }
+        if (settled) return;
+        console.warn("[FlowLive] turn failed", error);
+        settle({ error: "Couldn't reach Collabute." }, "failed");
+      } finally {
+        if (this.agentTurn === abort) {
+          this.agentTurn = null;
+          this.liveWorking = false;
         }
       }
-      return { error: "Flow didn't answer." };
-    } catch (error) {
-      if (abort.signal.aborted) return { error: "Cancelled." };
-      const gate = getVoiceTurnGate(getAttachedGatewayErrorInfo(error)?.code);
-      if (gate) {
-        this.options.requestPaywall(gate);
-        return { error: obveeGateLine(gate) };
-      }
-      console.warn("[FlowLive] turn failed", error);
-      return { error: "Couldn't reach Collabute." };
-    } finally {
-      if (this.agentTurn === abort) this.agentTurn = null;
-      this.liveWorking = false;
-    }
+    })();
+    return output;
   }
 
-  /** The user's yes or no to what Flow asked, passed on by the live model. */
+  /** The user said "never mind" while Flow worked: stop that request. */
+  private cancelLiveRequest(): string {
+    // Only a request still working counts: one already answered (its spoken
+    // line may still be condensing) has nothing left to stop.
+    const request = this.liveRequest;
+    if (!request || !this.live) {
+      return flowLiveToolOutput({ stopped: false, note: "Nothing was running." });
+    }
+    request.abort();
+    this.setAgentState(this.decisionCard() ?? { kind: "agentListening" });
+    return flowLiveToolOutput({ stopped: true });
+  }
+
   private async liveAnswer(approve: boolean): Promise<string> {
     const auth = this.options.voiceAgent;
     const fresh = (at: number | undefined) =>
