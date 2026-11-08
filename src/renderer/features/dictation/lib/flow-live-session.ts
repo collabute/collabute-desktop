@@ -124,6 +124,8 @@ export class FlowLiveSession {
   /** Time Flow's agent took this turn, and when its answer went to the model. */
   private toolMs = 0;
   private toolDoneAt = 0;
+  /** The reply whose first audio was last timed. */
+  private timedResponse = "";
   /**
    * Mic frames taken during a tick, through speakers. If the user is still
    * talking once it's over, they were speech and go to the model; otherwise
@@ -321,14 +323,12 @@ export class FlowLiveSession {
       return;
     }
     if (this.tickHeld.length > 0) {
-      const held = this.tickHeld;
-      this.tickHeld = [];
       // Still loud after the tick, or far louder than a quiet tick during it
       // (a short "stop" can fit inside one): they were talking.
-      const talking =
+      this.releaseTickHeld(
         level >= VOICE_LEVEL_THRESHOLD ||
-        held.some((part) => pcmLevel(part) >= VOICE_LEVEL_THRESHOLD * 1.5);
-      for (const part of held) this.forward(talking ? part : new Uint8Array(part.length));
+          this.tickHeld.some((part) => pcmLevel(part) >= VOICE_LEVEL_THRESHOLD * 1.5)
+      );
     }
     const flowTalking = this.player.isPlaying;
     if (!flowTalking) {
@@ -380,6 +380,17 @@ export class FlowLiveSession {
     this.options.onEvent({ type: "listening", transcript: "" });
     // Cut off while the agent still works: tick again once they pause.
     if (this.asksRunning > 0) this.startThinking();
+  }
+
+  /**
+   * Sends what the mic heard during a tick: as is if the user was talking,
+   * else as silence. Never while Obvee talks: then it's Obvee's own voice.
+   */
+  private releaseTickHeld(talking: boolean): void {
+    const held = this.tickHeld;
+    this.tickHeld = [];
+    const real = talking && !this.player.isPlaying;
+    for (const part of held) this.forward(real ? part : new Uint8Array(part.length));
   }
 
   /** A tuning line in the dev terminal (main logs it). */
@@ -434,9 +445,16 @@ export class FlowLiveSession {
         const responseId = String(event.responseId ?? "");
         if (responseId && responseId === this.droppedResponse) return;
         this.currentResponse = responseId || this.currentResponse;
+        // Each reply's first audio, even one that follows another still playing.
+        if (responseId ? responseId !== this.timedResponse : !this.player.isPlaying) {
+          this.timedResponse = responseId;
+          this.logTiming();
+        }
         if (!this.player.isPlaying) {
           this.stopThinking();
-          this.logTiming();
+          // Obvee talks now: the mic hears it, not a tick.
+          this.thinkingTickUntil = 0;
+          this.releaseTickHeld(false);
           this.userText = "";
           this.flowText = "";
           this.bargeInDetector.reset();
@@ -522,7 +540,7 @@ export class FlowLiveSession {
     } finally {
       this.toolsRunning -= 1;
       this.lastActivityAt = Date.now();
-      if (name !== "cancel_request") this.toolMs += Date.now() - startedAt;
+      if (ask) this.toolMs += Date.now() - startedAt;
       if (ask) this.asksRunning -= 1;
       if (this.asksRunning === 0) this.stopThinking();
     }
@@ -536,7 +554,8 @@ export class FlowLiveSession {
       item: { type: "function-call-output", callId, name, output },
     });
     if (respond) {
-      this.toolDoneAt = Date.now();
+      // Only the agent's answer is timed; a yes or a cancel isn't agent work.
+      if (name === "ask_flow") this.toolDoneAt = Date.now();
       this.send({ type: "response-create" });
     }
   }
