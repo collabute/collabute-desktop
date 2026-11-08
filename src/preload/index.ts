@@ -479,8 +479,12 @@ const collabuteAPI = {
     liveToken: (): Promise<FlowLiveToken> =>
       ipcRenderer.invoke(IPC_CHANNELS.VOICE_LIVE_TOKEN),
 
-    liveTool: (name: string, args: unknown): Promise<string> =>
-      ipcRenderer.invoke(IPC_CHANNELS.VOICE_LIVE_TOOL, name, args),
+    liveTool: (
+      name: string,
+      args: unknown,
+      responseId?: string
+    ): Promise<string> =>
+      ipcRenderer.invoke(IPC_CHANNELS.VOICE_LIVE_TOOL, name, args, responseId),
 
     liveEvent: (event: FlowLiveEvent): void => {
       ipcRenderer.send(IPC_CHANNELS.VOICE_LIVE_EVENT, event);
