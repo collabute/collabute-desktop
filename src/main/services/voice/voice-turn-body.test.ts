@@ -34,6 +34,11 @@ describe("voice turn body", () => {
     }
   });
 
+  it("tells the server a live session is asking, and nothing otherwise", () => {
+    expect(voiceTurnBody({ ...input, live: true }, "en").live).toBe(true);
+    expect("live" in voiceTurnBody(input, "en")).toBe(false);
+  });
+
   it("never sends negative or fractional audio", () => {
     expect(voiceTurnBody({ ...input, audioDurationMs: -5 }, "en").audioDurationMs).toBe(0);
   });

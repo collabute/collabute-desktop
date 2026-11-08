@@ -20,10 +20,11 @@ describe("flowLiveInstructions", () => {
 });
 
 describe("FLOW_LIVE_TOOLS", () => {
-  it("offers ask_flow, answer_flow and end_conversation", () => {
+  it("offers ask_flow, answer_flow, cancel_request and end_conversation", () => {
     expect(FLOW_LIVE_TOOLS.map((tool) => tool.name)).toEqual([
       "ask_flow",
       "answer_flow",
+      "cancel_request",
       "end_conversation",
     ]);
   });

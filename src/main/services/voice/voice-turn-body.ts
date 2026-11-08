@@ -12,6 +12,11 @@ export interface VoiceTurnInput {
   audioDurationMs: number;
   /** This app can draw surfaces; without it the server sends none. */
   surfaces?: boolean;
+  /**
+   * A live voice session speaks the early `answer` itself, so the server
+   * skips condensing a spoken line for it. Older servers ignore it.
+   */
+  live?: boolean;
 }
 
 /** The languages the server writes its own words in (surfaces, buttons). */
