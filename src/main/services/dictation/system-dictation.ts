@@ -328,6 +328,10 @@ export class SystemDictationController {
   private liveWorking = false;
   /** Tool calls run one at a time; a request split in two waits its turn. */
   private liveQueue: Promise<unknown> = Promise.resolve();
+  /** The live request still working toward its answer; null once answered. */
+  private liveRequest: AbortController | null = null;
+  /** Bumped by cancel_request: tool calls queued before it don't run. */
+  private liveCancels = 0;
   /** Cleans the open Flow dictation while it's spoken. */
   private dictationCleaner: LiveDictationCleaner | null = null;
   /** When the finish tap was seen, for commit latency. */
@@ -1810,9 +1814,13 @@ export class SystemDictationController {
       return flowLiveToolOutput({ error: "The conversation has ended." });
     // Stopping must not wait behind the request it stops.
     if (name === "cancel_request") return this.cancelLiveRequest();
+    const cancels = this.liveCancels;
     const run = async (): Promise<string> => {
       if (!this.live)
         return flowLiveToolOutput({ error: "The conversation has ended." });
+      // The user said never mind after this was asked for.
+      if (this.liveCancels !== cancels)
+        return flowLiveToolOutput({ error: "Cancelled." });
       if (name === "ask_flow") {
         const request =
           typeof input.request === "string"
@@ -1857,6 +1865,7 @@ export class SystemDictationController {
     this.agentTurn?.abort();
     const abort = new AbortController();
     this.agentTurn = abort;
+    this.liveRequest = abort;
     this.liveWorking = true;
     const startedAt = Date.now();
     this.setAgentState({ kind: "working", status: tMain("Thinking…") });
@@ -1875,6 +1884,7 @@ export class SystemDictationController {
     const settle = (value: Record<string, unknown>, how: string): void => {
       if (settled) return;
       settled = true;
+      if (this.liveRequest === abort) this.liveRequest = null;
       console.log(`[FlowLive] ask_flow ${how} in ${Date.now() - startedAt}ms`);
       if (this.agentTurn === abort) this.liveWorking = false;
       resolveOutput(value);
@@ -1973,11 +1983,14 @@ export class SystemDictationController {
 
   /** The user said "never mind" while Flow worked: stop that request. */
   private cancelLiveRequest(): string {
-    const turn = this.agentTurn;
-    if (!turn || !this.live) {
+    this.liveCancels += 1;
+    // Only a request still working counts: one already answered (its spoken
+    // line may still be condensing) has nothing left to stop.
+    const request = this.liveRequest;
+    if (!request || !this.live) {
       return flowLiveToolOutput({ stopped: false, note: "Nothing was running." });
     }
-    turn.abort();
+    request.abort();
     this.setAgentState(this.decisionCard() ?? { kind: "agentListening" });
     return flowLiveToolOutput({ stopped: true });
   }

@@ -120,6 +120,8 @@ export class FlowLiveSession {
   /** Time Flow's agent took since the user stopped, for the timing line. */
   private toolMs = 0;
   private thinkingTimer = 0;
+  /** ask_flow calls in flight: only the agent's work ticks. */
+  private asksRunning = 0;
   private thinkingTickUntil = 0;
 
   constructor(private readonly options: FlowLiveSessionOptions) {
@@ -300,15 +302,14 @@ export class FlowLiveSession {
     if (this.closed) return;
     const level = pcmLevel(frame);
     const now = Date.now();
+    // The working tick through speakers isn't the user talking.
+    if (!this.options.headphones && now < this.thinkingTickUntil) {
+      return this.forward(new Uint8Array(frame.length));
+    }
     const flowTalking = this.player.isPlaying;
     if (!flowTalking) {
       this.options.onLevel(level);
       if (level >= VOICE_LEVEL_THRESHOLD) this.lastActivityAt = now;
-    }
-
-    // The working tick through speakers isn't the user talking.
-    if (!this.options.headphones && now < this.thinkingTickUntil) {
-      return this.forward(new Uint8Array(frame.length));
     }
 
     // Through speakers Flow's own voice reaches the mic; the model would hear
@@ -368,6 +369,8 @@ export class FlowLiveSession {
     this.lastActivityAt = Date.now();
     this.options.onEvent({ type: "spoken" });
     if (this.endAfterSpeech) this.end("goodbye");
+    // It spoke while the agent still worked: carry on ticking.
+    else if (this.asksRunning > 0) this.startThinking();
   }
 
   private onServerEvent(event: ServerEvent): void {
@@ -478,7 +481,12 @@ export class FlowLiveSession {
     }
     this.toolsRunning += 1;
     const startedAt = Date.now();
-    if (name !== "cancel_request") this.startThinking();
+    // Only the agent's work ticks; a yes can wait minutes on a browser sign-in.
+    const ask = name === "ask_flow";
+    if (ask) {
+      this.asksRunning += 1;
+      this.startThinking();
+    }
     let output: string;
     try {
       output = await window.collabute.dictation.liveTool(name, args);
@@ -489,7 +497,8 @@ export class FlowLiveSession {
       this.toolsRunning -= 1;
       this.lastActivityAt = Date.now();
       if (name !== "cancel_request") this.toolMs += Date.now() - startedAt;
-      if (this.toolsRunning === 0) this.stopThinking();
+      if (ask) this.asksRunning -= 1;
+      if (this.asksRunning === 0) this.stopThinking();
     }
     // A request split into several calls gets one answer, after the last.
     this.reply(callId, name, output, this.toolsRunning === 0);
@@ -510,7 +519,7 @@ export class FlowLiveSession {
   private startThinking(): void {
     if (this.thinkingTimer) return;
     const tick = () => {
-      if (this.closed || this.toolsRunning === 0 || this.player.isPlaying) return;
+      if (this.closed || this.asksRunning === 0 || this.player.isPlaying) return;
       // Not over the user while they talk.
       if (Date.now() - this.lastActivityAt < 700) return;
       this.playTick();
@@ -532,7 +541,9 @@ export class FlowLiveSession {
   private playTick(): void {
     const context = this.context;
     if (!context || context.state !== "running") return;
-    this.thinkingTickUntil = Date.now() + THINKING_TICK_MUTE_MS;
+    // Bluetooth and external speakers play late: mute through their delay too.
+    const deviceDelayMs = ((context.outputLatency || 0) + (context.baseLatency || 0)) * 1000;
+    this.thinkingTickUntil = Date.now() + THINKING_TICK_MUTE_MS + deviceDelayMs;
     const start = context.currentTime + 0.01;
     [660, 880].forEach((frequency, index) => {
       const at = start + index * 0.07;
