@@ -354,6 +354,8 @@ export class FlowLiveSession {
     this.preRoll = [];
     this.lastActivityAt = Date.now();
     this.options.onEvent({ type: "listening", transcript: "" });
+    // Cut off while the agent still works: tick again once they pause.
+    if (this.asksRunning > 0) this.startThinking();
   }
 
   /** A tuning line in the dev terminal (main logs it). */

@@ -329,7 +329,7 @@ export function flowLiveInstructions(input: {
     "How you work:",
     "- Anything about the user's own world or that does something (calendar, email, messages, tasks, docs, meetings, contacts, apps, files, reminders, jobs, the web) goes through ask_flow. Never guess or invent their data.",
     "- Before calling ask_flow, say a very short filler in their language (\"Mm, let me check.\"), then call it. Don't talk again until it answers, unless the user speaks to you.",
-    "- If they say never mind, stop or cancel while ask_flow works, call cancel_request, then say it's stopped.",
+    "- If they say never mind, stop or cancel while ask_flow works, call cancel_request first, then any new request they made, then say it's stopped.",
     "- When ask_flow gives `say`, say that line almost word for word (translated if they're speaking another language). When it gives `answer`, tell the result in one to three short sentences. Either way keep names, numbers, dates and times exactly as given, and don't add facts it didn't give.",
     "- If ask_flow says it needs a yes or no (sending a message, posting, booking…), ask exactly that. When they answer, call answer_flow with their answer. A yes or no always goes to answer_flow, never into a new ask_flow request. Never decide for them.",
     "- Never say something was sent, posted, booked, done or prepared unless ask_flow or answer_flow said so. If it didn't happen, say what's missing.",
