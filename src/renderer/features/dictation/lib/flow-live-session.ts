@@ -21,6 +21,11 @@ const OPEN_WINDOW_MS = 12_000;
 const FOLLOW_UP_WINDOW_MS = 30_000;
 /** A goodbye that never plays still ends the call. */
 const GOODBYE_GRACE_MS = 4_000;
+/** Flow's agent working this long gets a soft tick, so the quiet isn't dead air. */
+const THINKING_TICK_AFTER_MS = 1_500;
+const THINKING_TICK_EVERY_MS = 1_400;
+/** Through speakers the mic hears the tick; the model gets silence meanwhile. */
+const THINKING_TICK_MUTE_MS = 220;
 
 const WORKLET_NAME = "flow-live-capture";
 const WORKLET_SOURCE = `
@@ -110,6 +115,12 @@ export class FlowLiveSession {
   private toolsRunning = 0;
   private endAfterSpeech = false;
   private idleTimer = 0;
+  /** When the model last heard the user stop talking, for the timing line. */
+  private speechStoppedAt = 0;
+  /** Time Flow's agent took since the user stopped, for the timing line. */
+  private toolMs = 0;
+  private thinkingTimer = 0;
+  private thinkingTickUntil = 0;
 
   constructor(private readonly options: FlowLiveSessionOptions) {
     this.bargeInDetector = new BargeInDetector({ headphones: options.headphones });
@@ -207,6 +218,7 @@ export class FlowLiveSession {
     if (this.closed) return;
     this.closed = true;
     window.clearInterval(this.idleTimer);
+    this.stopThinking();
     this.player.stop();
     try {
       this.socket?.close(1000, "done");
@@ -294,6 +306,11 @@ export class FlowLiveSession {
       if (level >= VOICE_LEVEL_THRESHOLD) this.lastActivityAt = now;
     }
 
+    // The working tick through speakers isn't the user talking.
+    if (!this.options.headphones && now < this.thinkingTickUntil) {
+      return this.forward(new Uint8Array(frame.length));
+    }
+
     // Through speakers Flow's own voice reaches the mic; the model would hear
     // itself and stop. Until the user clearly talks over it, it hears silence.
     if (flowTalking) {
@@ -356,6 +373,11 @@ export class FlowLiveSession {
   private onServerEvent(event: ServerEvent): void {
     if (this.closed) return;
     switch (event.type) {
+      case "speech-stopped": {
+        this.speechStoppedAt = Date.now();
+        this.toolMs = 0;
+        return;
+      }
       case "speech-started": {
         // The model heard the user start; with headphones that's the barge-in.
         if (this.player.isPlaying) this.bargeIn();
@@ -382,6 +404,16 @@ export class FlowLiveSession {
         if (responseId && responseId === this.droppedResponse) return;
         this.currentResponse = responseId || this.currentResponse;
         if (!this.player.isPlaying) {
+          this.stopThinking();
+          if (this.speechStoppedAt) {
+            const waited = Date.now() - this.speechStoppedAt;
+            this.debug(
+              `timing: you stopped → Obvee spoke in ${waited}ms` +
+                (this.toolMs ? ` (agent ${this.toolMs}ms)` : "")
+            );
+            this.speechStoppedAt = 0;
+            this.toolMs = 0;
+          }
           this.userText = "";
           this.flowText = "";
           this.bargeInDetector.reset();
@@ -445,6 +477,8 @@ export class FlowLiveSession {
       return;
     }
     this.toolsRunning += 1;
+    const startedAt = Date.now();
+    if (name !== "cancel_request") this.startThinking();
     let output: string;
     try {
       output = await window.collabute.dictation.liveTool(name, args);
@@ -454,6 +488,8 @@ export class FlowLiveSession {
     } finally {
       this.toolsRunning -= 1;
       this.lastActivityAt = Date.now();
+      if (name !== "cancel_request") this.toolMs += Date.now() - startedAt;
+      if (this.toolsRunning === 0) this.stopThinking();
     }
     // A request split into several calls gets one answer, after the last.
     this.reply(callId, name, output, this.toolsRunning === 0);
@@ -465,6 +501,52 @@ export class FlowLiveSession {
       item: { type: "function-call-output", callId, name, output },
     });
     if (respond) this.send({ type: "response-create" });
+  }
+
+  /**
+   * A soft two-note tick every ~1.4s while Flow's agent works, after a short
+   * wait: a quick answer stays silent, a slow one doesn't sound dead.
+   */
+  private startThinking(): void {
+    if (this.thinkingTimer) return;
+    const tick = () => {
+      if (this.closed || this.toolsRunning === 0 || this.player.isPlaying) return;
+      // Not over the user while they talk.
+      if (Date.now() - this.lastActivityAt < 700) return;
+      this.playTick();
+    };
+    this.thinkingTimer = window.setTimeout(() => {
+      tick();
+      this.thinkingTimer = window.setInterval(tick, THINKING_TICK_EVERY_MS);
+    }, THINKING_TICK_AFTER_MS);
+  }
+
+  private stopThinking(): void {
+    if (!this.thinkingTimer) return;
+    // Same id space: clears whichever of the two is pending.
+    window.clearTimeout(this.thinkingTimer);
+    window.clearInterval(this.thinkingTimer);
+    this.thinkingTimer = 0;
+  }
+
+  private playTick(): void {
+    const context = this.context;
+    if (!context || context.state !== "running") return;
+    this.thinkingTickUntil = Date.now() + THINKING_TICK_MUTE_MS;
+    const start = context.currentTime + 0.01;
+    [660, 880].forEach((frequency, index) => {
+      const at = start + index * 0.07;
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      tone.type = "sine";
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(0.035, at + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+      tone.connect(gain).connect(context.destination);
+      tone.start(at);
+      tone.stop(at + 0.1);
+    });
   }
 
   /** Closes the conversation when nobody has spoken for a while. */
