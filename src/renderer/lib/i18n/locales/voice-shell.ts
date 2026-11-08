@@ -7,9 +7,9 @@ export default defineTranslations({
   "Waiting to start": { fa: "در انتظار شروع", ar: "بانتظار البدء" },
   Deny: { fa: "رد کردن", ar: "رفض" },
   Watch: { fa: "تماشا", ar: "مشاهدة" },
-  "Loading Flow’s jobs…": {
-    fa: "در حال بارگذاری کارهای Flow…",
-    ar: "جارٍ تحميل مهام Flow…",
+  "Loading Obvee’s jobs…": {
+    fa: "در حال بارگذاری کارهای Obvee…",
+    ar: "جارٍ تحميل مهام Obvee…",
   },
   "Nothing running": { fa: "کاری در جریان نیست", ar: "لا شيء قيد التشغيل" },
   "Ask Flow for something that takes a while, like research or a coding task. It runs here while you keep working.":
@@ -25,7 +25,7 @@ export default defineTranslations({
       fa: "بگویید تا Flow انجامش دهد: یک پیش‌نویس، یک کار برنامه‌نویسی، یک تیکت یا خلاصه‌ای از آنچه از دست داده‌اید.",
       ar: "قلها وسينجزها Flow: مسودة، أو مهمة برمجية، أو تذكرة، أو ملخص لما فاتك.",
     },
-  "Flow is on it": { fa: "Flow مشغول است", ar: "Flow يعمل عليها" },
+  "Obvee is on it": { fa: "Obvee مشغول است", ar: "Obvee يعمل عليها" },
   "Nothing running.": { fa: "کاری در جریان نیست.", ar: "لا شيء قيد التشغيل." },
   "Longer asks, like research or a coding task, run here while you keep working.":
     {
@@ -37,9 +37,9 @@ export default defineTranslations({
     fa: "از همه‌چیز باخبرید.",
     ar: "أنت على اطلاع بكل شيء.",
   },
-  "Ask Flow “what did I miss?” any time.": {
-    fa: "هر وقت خواستید از Flow بپرسید «چه چیزی را از دست دادم؟»",
-    ar: "اسأل Flow «ماذا فاتني؟» في أي وقت.",
+  "Ask Obvee “what did I miss?” any time.": {
+    fa: "هر وقت خواستید از Obvee بپرسید «چه چیزی را از دست دادم؟»",
+    ar: "اسأل Obvee «ماذا فاتني؟» في أي وقت.",
   },
   "{count} unread in your inbox": {
     fa: "{count} مورد خوانده‌نشده در صندوق ورودی",
@@ -47,17 +47,17 @@ export default defineTranslations({
   },
   "Listening…": { fa: "در حال گوش دادن…", ar: "جارٍ الاستماع…" },
   "Speaking…": { fa: "در حال صحبت…", ar: "يتحدث…" },
-  "Flow pauses while a meeting is recording.": {
-    fa: "Flow هنگام ضبط جلسه متوقف می‌شود.",
-    ar: "يتوقف Flow مؤقتًا أثناء تسجيل اجتماع.",
+  "Obvee pauses while a meeting is recording.": {
+    fa: "Obvee هنگام ضبط جلسه متوقف می‌شود.",
+    ar: "يتوقف Obvee مؤقتًا أثناء تسجيل اجتماع.",
   },
   "Finish dictating first.": {
     fa: "اول دیکته را تمام کنید.",
     ar: "أنهِ الإملاء أولًا.",
   },
-  "Flow isn’t available on this computer yet.": {
-    fa: "Flow هنوز روی این رایانه در دسترس نیست.",
-    ar: "Flow غير متاح على هذا الكمبيوتر بعد.",
+  "Obvee isn’t available on this computer yet.": {
+    fa: "Obvee هنوز روی این رایانه در دسترس نیست.",
+    ar: "Obvee غير متاح على هذا الكمبيوتر بعد.",
   },
   "Double-tap {keys} to dictate anywhere": {
     fa: "برای دیکته در هر جا دو بار {keys} را بزنید",
@@ -67,9 +67,9 @@ export default defineTranslations({
     fa: "برای دیکته در هر جا {keys} را بزنید",
     ar: "اضغط {keys} للإملاء في أي مكان",
   },
-  "Double-tap {keys} to talk to Flow": {
-    fa: "برای صحبت با Flow دو بار {keys} را بزنید",
-    ar: "انقر {keys} مرتين للتحدث إلى Flow",
+  "Double-tap {keys} to talk to Obvee": {
+    fa: "برای صحبت با Obvee دو بار {keys} را بزنید",
+    ar: "انقر {keys} مرتين للتحدث إلى Obvee",
   },
   Now: { fa: "اکنون", ar: "الآن" },
   "See all": { fa: "مشاهده همه", ar: "عرض الكل" },

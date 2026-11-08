@@ -1,16 +1,21 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { t } from "@renderer/lib/i18n";
 import type { SettingsTabId } from "@shared/types";
-import type { DictationShortcut } from "@shared/dictation-shortcut";
-import { SettingsRow, SettingsSection } from "./settings-ui";
+import {
+  DEFAULT_AGENT_SHORTCUT,
+  dictationShortcutsMatch,
+  type DictationShortcut,
+} from "@shared/dictation-shortcut";
+import { SettingsSection } from "./settings-ui";
+import { ShortcutSettingRow, shownShortcutKeys } from "./shortcut-setting-row";
 import { VoiceRepliesSetting } from "./voice-replies-setting";
 import { VoiceLanguageSetting } from "./voice-language-setting";
 
 /**
- * Settings → Voice: how you talk to Flow and how it answers. Dictation has
- * its own tab; the ⌘ double-tap only works while dictation isn't on ⌘.
+ * Settings → Voice → Obvee: how you talk to Obvee, the voice agent, and how
+ * it answers. Dictation has its own tab; the two can't share a shortcut.
  */
 export function VoiceSettings({
   onOpenTab,
@@ -22,10 +27,10 @@ export function VoiceSettings({
   return (
     <div className="space-y-10">
       <SettingsSection
-        label={t("Flow")}
-        description={t("Say what you need. Flow does it and tells you.")}
+        label={t("Obvee")}
+        description={t("Say what you need. Obvee does it and tells you.")}
       >
-        {isMac ? <FlowShortcutRow onOpenTab={onOpenTab} /> : null}
+        {isMac ? <ObveeShortcutRow onOpenTab={onOpenTab} /> : null}
         <VoiceRepliesSetting />
         <VoiceLanguageSetting />
       </SettingsSection>
@@ -33,67 +38,84 @@ export function VoiceSettings({
   );
 }
 
-function FlowShortcutRow({
+function ObveeShortcutRow({
   onOpenTab,
 }: {
   onOpenTab?: (tab: SettingsTabId) => void;
 }) {
-  const [shortcut, setShortcut] = useState<DictationShortcut | null>(null);
+  const [shortcut, setShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
+  const [dictation, setDictation] = useState<DictationShortcut | null>(null);
 
   useEffect(() => {
     let active = true;
     void window.collabute.dictation
-      .getShortcut()
+      .getAgentShortcut()
       .then((stored) => {
         if (active) setShortcut(stored);
       })
       .catch(() => {
-        // The row reads as available until the shortcut loads.
+        // Shows the default until it loads.
+      });
+    void window.collabute.dictation
+      .getShortcut()
+      .then((stored) => {
+        if (active) setDictation(stored);
+      })
+      .catch(() => {
+        // The row reads as available until dictation's shortcut loads.
       });
     return () => {
       active = false;
     };
   }, []);
 
-  const blocked =
-    shortcut?.kind === "modifier" && shortcut.modifier === "command";
+  const save = useCallback(
+    (next: DictationShortcut) =>
+      window.collabute.dictation.setAgentShortcut(next),
+    []
+  );
+
+  const keys = shownShortcutKeys(shortcut).join(" ");
+  const blocked = dictation
+    ? dictationShortcutsMatch(dictation, shortcut)
+    : false;
+  const description = blocked
+    ? t(
+        "Off while dictation uses {keys} too. Change Obvee’s shortcut or dictation’s to use both.",
+        { keys }
+      )
+    : shortcut.kind === "modifier"
+      ? t(
+          "Double-tap {key} and say what you need. Obvee does it and answers out loud.",
+          { key: shownShortcutKeys(shortcut)[0] }
+        )
+      : t(
+          "Press {keys} and say what you need. Obvee does it and answers out loud.",
+          { keys }
+        );
 
   return (
-    <SettingsRow
-      title={t("Talk to Flow")}
-      description={
-        blocked
-          ? t(
-              "Off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ to use a ⌘ double-tap for the agent."
-            )
-          : t(
-              "Double-tap ⌘ and say what you need. Flow does it and answers out loud."
-            )
-      }
-      control={
-        blocked && onOpenTab ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            onClick={() => onOpenTab("dictation")}
-          >
-            {t("Change dictation")}
-          </Button>
-        ) : (
-          <div dir="ltr" className="flex gap-1.5" aria-hidden="true">
-            {["⌘", "⌘"].map((key, index) => (
-              <kbd
-                key={`agent-${index}`}
-                className="grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-small text-foreground"
-              >
-                {key}
-              </kbd>
-            ))}
-          </div>
-        )
-      }
-    />
+    <ShortcutSettingRow
+      title={t("Talk to Obvee")}
+      description={description}
+      shortcut={shortcut}
+      defaultShortcut={DEFAULT_AGENT_SHORTCUT}
+      save={save}
+      onSaved={setShortcut}
+    >
+      {blocked && onOpenTab ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-3 rounded-full"
+          onClick={() => onOpenTab("dictation")}
+        >
+          {t("Change dictation")}
+        </Button>
+      ) : null}
+    </ShortcutSettingRow>
   );
 }

@@ -44,11 +44,16 @@ export function VoiceLanguageSetting() {
 
   return (
     <SettingsRow
-      title={t("Talk to Flow in")}
-      description={t("Flow understands any language you speak. Pick one only if you always speak it.")}
+      title={t("Talk to Obvee in")}
+      description={t(
+        "Obvee understands any language you speak. Pick one only if you always speak it."
+      )}
       control={
         <Select value={language} onValueChange={(value) => void change(value)}>
-          <SelectTrigger className="h-9 w-[190px] rounded-full" aria-label={t("Talk to Flow in")}>
+          <SelectTrigger
+            className="h-9 w-[190px] rounded-full"
+            aria-label={t("Talk to Obvee in")}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

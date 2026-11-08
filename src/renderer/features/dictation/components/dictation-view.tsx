@@ -10,8 +10,10 @@ import { cn } from "@renderer/lib/utils";
 import type { DictationReplacement } from "@shared/dictation-dictionary";
 import type { DictationHistoryEntry } from "@shared/dictation-history";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
+  dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
 import {
@@ -41,9 +43,11 @@ function Keys({ keys }: { keys: string[] }) {
 
 function HowToDictate({
   shortcut,
+  agentShortcut,
   onOpenSettings,
 }: {
   shortcut: DictationShortcut | null;
+  agentShortcut: DictationShortcut;
   onOpenSettings: () => void;
 }) {
   const current = shortcut ?? DEFAULT_DICTATION_SHORTCUT;
@@ -55,8 +59,8 @@ function HowToDictate({
     current.kind === "modifier"
       ? t("Double-tap {key} and talk. Tap it once to paste.", { key: label })
       : t("Press {key} and talk. Press it again to paste.", { key: label });
-  const agentOff =
-    current.kind === "modifier" && current.modifier === "command";
+  const agentOff = dictationShortcutsMatch(current, agentShortcut);
+  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
 
   return (
     <div className="rounded-2xl border border-border bg-card p-5">
@@ -73,9 +77,13 @@ function HowToDictate({
             <p className="mt-0.5 text-meta text-muted-foreground">
               {agentOff
                 ? t(
-                    "Talking to Flow is off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ in Settings."
+                    "Obvee is off while it has the same shortcut as dictation. Change one of them in Settings."
                   )
-                : t("Double-tap ⌘ to talk to Flow.")}
+                : agentShortcut.kind === "modifier"
+                  ? t("Double-tap {keys} to talk to Obvee.", {
+                      keys: agentKeys,
+                    })
+                  : t("Press {keys} to talk to Obvee.", { keys: agentKeys })}
             </p>
           </div>
         </div>
@@ -166,6 +174,9 @@ export function DictationView({
 }) {
   const isMac = isMacPlatform();
   const [shortcut, setShortcut] = useState<DictationShortcut | null>(null);
+  const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
   const [history, setHistory] = useState<DictationHistoryEntry[] | null>(null);
   const [stats, setStats] = useState<DictationStats | null>(null);
   const [dictionary, setDictionary] = useState<DictationReplacement[] | null>(
@@ -186,6 +197,12 @@ export function DictationView({
       .then((value) => {
         if (active) setShortcut(value);
       });
+    void api
+      .getAgentShortcut()
+      .then((value) => {
+        if (active) setAgentShortcut(value);
+      })
+      .catch(() => {});
     void api.getHistory().then((value) => {
       if (active) setHistory(value);
     }, fail);
@@ -253,6 +270,7 @@ export function DictationView({
     <PageScrollLayout contentClassName="max-w-3xl space-y-10 pb-20 pt-10 sm:pt-12">
       {header}
       <HowToDictate
+        agentShortcut={agentShortcut}
         shortcut={shortcut}
         onOpenSettings={() => onOpenSettings("dictation")}
       />

@@ -525,6 +525,19 @@ const collabuteAPI = {
       error?: string;
     }> => ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SET_SHORTCUT, shortcut),
 
+    /** Obvee's shortcut (the voice agent); a ⌘ double-tap by default. */
+    getAgentShortcut: (): Promise<DictationShortcut> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_AGENT_SHORTCUT),
+
+    setAgentShortcut: (
+      shortcut: DictationShortcut
+    ): Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SET_AGENT_SHORTCUT, shortcut),
+
     beginCapture: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_BEGIN_CAPTURE),
 

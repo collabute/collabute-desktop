@@ -1562,6 +1562,8 @@ export const IPC_CHANNELS = {
   DICTATION_FAILED: "dictation:failed",
   DICTATION_GET_SHORTCUT: "dictation:get-shortcut",
   DICTATION_SET_SHORTCUT: "dictation:set-shortcut",
+  DICTATION_GET_AGENT_SHORTCUT: "dictation:get-agent-shortcut",
+  DICTATION_SET_AGENT_SHORTCUT: "dictation:set-agent-shortcut",
   DICTATION_BEGIN_CAPTURE: "dictation:begin-capture",
   DICTATION_END_CAPTURE: "dictation:end-capture",
   DICTATION_GET_HISTORY: "dictation:get-history",
@@ -2348,6 +2350,8 @@ export interface UiPreferences {
   dictationShortcut: DictationShortcut;
   /** Set once the ⌘ double-tap was handed from dictation to the voice agent. */
   dictationShortcutMigratedForAgent?: boolean;
+  /** Talk to Obvee, the voice agent. Defaults to a ⌘ double-tap. */
+  agentShortcut: DictationShortcut;
   // Beta: built-in browser the chat agent can read and fill.
   browserAgentEnabled: boolean;
   /** Interface language. The renderer keeps a copy in localStorage for boot. */
