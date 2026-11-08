@@ -13,6 +13,9 @@ import { applyInitialLanguage } from "../../src/renderer/lib/i18n";
 import { ThemeProvider } from "../../src/renderer/lib/theme/theme-provider";
 import { installIpcMock } from "../home-redesign/mock-ipc";
 import type { CaldavAccount, CaldavCalendar } from "../../src/shared/types";
+import { VoiceSettings } from "../../src/renderer/features/settings/components/voice-settings";
+import { ObveePreview } from "../../src/renderer/features/onboarding/components/product-previews";
+import { WelcomeTourStep } from "../../src/renderer/features/onboarding/components/welcome-tour-step";
 import "../../src/renderer/fonts";
 import "../../src/renderer/index.css";
 
@@ -31,7 +34,18 @@ localStorage.setItem(
   params.get("theme") === "dark" ? "dark" : "light"
 );
 applyInitialLanguage();
-installIpcMock({});
+installIpcMock({
+  dictation: {
+    getShortcut: async () => ({ kind: "modifier", modifier: "control" }),
+    getAgentShortcut: async () => ({ kind: "modifier", modifier: "command" }),
+  },
+  ui: {
+    getPreferences: async () => ({
+      voiceReplies: "always",
+      voiceLanguage: "auto",
+    }),
+  },
+});
 
 const noop = () => {};
 const hoursAgo = (hours: number) =>
@@ -215,11 +229,42 @@ function BookFromChat() {
   );
 }
 
+function ObveeAnswer() {
+  return (
+    <ObveePreview
+      className="rounded-[24px] border-t"
+      line="“Drafted the reply to Sam and moved your 3pm. Want me to send it?”"
+      actions
+    />
+  );
+}
+
+function ObveeShortcut() {
+  return (
+    <div className="w-[620px] rounded-2xl bg-background p-6 text-foreground ring-1 ring-border">
+      <VoiceSettings />
+    </div>
+  );
+}
+
+function SetupTour() {
+  return (
+    <div className="w-[440px] rounded-2xl bg-background p-8 text-foreground ring-1 ring-border">
+      <WelcomeTourStep slide={2} onSlide={noop} onDone={noop} />
+    </div>
+  );
+}
+
 /** Slides by catalog id; the order matches the intro's items. */
 const INTROS: Record<
   string,
   Array<{ render: () => ReactNode; dialog?: boolean; expand?: string }>
 > = {
+  "2027.18-obvee": [
+    { render: () => <ObveeAnswer /> },
+    { render: () => <ObveeShortcut /> },
+    { render: () => <SetupTour /> },
+  ],
   "2026.43-calendars": [
     { render: () => <ICloudCalendars /> },
     { render: () => <OtherCalendarAccounts />, dialog: true },
@@ -243,7 +288,9 @@ function Slide() {
           .querySelector('[role="dialog"]')
           ?.setAttribute("data-intro-capture", "");
         document
-          .querySelectorAll<HTMLElement>("[data-radix-portal] > div, [data-state='open'][data-slot='dialog-overlay']")
+          .querySelectorAll<HTMLElement>(
+            "[data-radix-portal] > div, [data-state='open'][data-slot='dialog-overlay']"
+          )
           .forEach((element) => {
             if (element.getAttribute("role") !== "dialog") {
               element.style.background = "transparent";

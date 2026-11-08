@@ -14,9 +14,11 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
   dictationShortcutsMatch,
+  normalizeAgentShortcut,
   normalizeDictationShortcut,
   parseDictationShortcutUpdate,
   type DictationShortcut,
@@ -147,6 +149,9 @@ interface SystemDictationOptions {
   subscribeRecording: (handler: (state: RecordingState) => void) => () => void;
   getShortcut: () => DictationShortcut;
   saveShortcut: (shortcut: DictationShortcut) => void;
+  /** Talk to Obvee (the voice agent); a ⌘ double-tap by default. */
+  getAgentShortcut?: () => DictationShortcut;
+  saveAgentShortcut?: (shortcut: DictationShortcut) => void;
   loadHistory: () => DictationHistoryEntry[];
   saveHistory: (entries: DictationHistoryEntry[]) => void;
   /** Word counts that outlive the history; seeded from it on first load. */
@@ -171,7 +176,7 @@ interface SystemDictationOptions {
   cleanLive?: () => boolean;
   /** A dictation was pasted: timing and clean-up counts, never text. */
   onCommitted?: (metrics: DictationCommitMetrics) => void;
-  /** Enables the voice agent (double-tap ⌘). */
+  /** Enables the voice agent, Obvee (double-tap ⌘ by default). */
   voiceAgent?: VoiceAgentAuth;
   /** Opens Settings › Integrations, for sign-ins the notch can't run. */
   openIntegrationSettings?: () => void;
@@ -266,7 +271,7 @@ export class SystemDictationController {
     now: () => Date.now(),
     translate: (label) => tMain(label),
     copy: () => ({
-      timedOut: tMain("This timed out. Ask Flow again."),
+      timedOut: tMain("This timed out. Ask Obvee again."),
       failed: tMain("That didn't go through. Try again."),
     }),
     onExpired: (pendingIds) => {
@@ -297,6 +302,9 @@ export class SystemDictationController {
   private stats: DictationStats = emptyDictationStats();
   private dictionary: DictationReplacement[] = [];
   private comboAccelerator: string | null = null;
+  private agentShortcut: DictationShortcut = DEFAULT_AGENT_SHORTCUT;
+  /** Obvee's shortcut when it's a key combination, while registered. */
+  private agentComboAccelerator: string | null = null;
   private capturing = false;
   /** Last allowance the gateway returned; checked again on every dictation. */
   private allowance: DictationAllowance | null = null;
@@ -333,6 +341,9 @@ export class SystemDictationController {
     if (this.disposed || process.platform !== "darwin") return;
 
     this.shortcut = normalizeDictationShortcut(this.options.getShortcut());
+    this.agentShortcut = normalizeAgentShortcut(
+      this.options.getAgentShortcut?.()
+    );
     this.history = this.options.loadHistory();
     this.stats = this.options.loadStats();
     this.dictionary = this.options.loadDictionary();
@@ -552,10 +563,23 @@ export class SystemDictationController {
     );
 
     ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_AGENT_SHORTCUT,
+      () => this.agentShortcut
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_SET_AGENT_SHORTCUT,
+      (_event, value: unknown) => this.setAgentShortcut(value)
+    );
+
+    // While Settings records a new shortcut, neither global shortcut fires,
+    // so pressing the current one is recorded instead of starting a session.
+    ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_BEGIN_CAPTURE,
       () => {
         this.capturing = true;
         this.clearCombo();
+        this.clearAgentCombo();
         return { success: true };
       }
     );
@@ -732,6 +756,16 @@ export class SystemDictationController {
     if (this.bindShortcut()) return;
     this.shortcut = previous;
     this.bindShortcut();
+  }
+
+  useAgentShortcut(shortcut: DictationShortcut | undefined): void {
+    const next = normalizeAgentShortcut(shortcut);
+    if (dictationShortcutsMatch(this.agentShortcut, next)) return;
+    const previous = this.agentShortcut;
+    this.agentShortcut = next;
+    if (this.rebindAgent()) return;
+    this.agentShortcut = previous;
+    this.rebindAgent();
   }
 
   private ensureListening(): void {
@@ -930,6 +964,17 @@ export class SystemDictationController {
         error: "Choose a modifier, or a modifier with another key.",
       };
     }
+    if (
+      this.options.voiceAgent &&
+      !dictationShortcutsMatch(next, this.shortcut) &&
+      dictationShortcutsMatch(next, this.agentShortcut)
+    ) {
+      return {
+        success: false,
+        shortcut: this.shortcut,
+        error: "Obvee already uses that shortcut. Pick another one.",
+      };
+    }
 
     const previous = this.shortcut;
     const wasCapturing = this.capturing;
@@ -944,6 +989,53 @@ export class SystemDictationController {
     this.capturing = wasCapturing;
     if (wasCapturing) this.clearCombo();
     else this.bindShortcut();
+    return {
+      success: false,
+      shortcut: previous,
+      error: "That shortcut is already used by another app.",
+    };
+  }
+
+  private setAgentShortcut(value: unknown): {
+    success: boolean;
+    shortcut: DictationShortcut;
+    error?: string;
+  } {
+    const next = parseDictationShortcutUpdate(value);
+    if (!next) {
+      return {
+        success: false,
+        shortcut: this.agentShortcut,
+        error: "Choose a modifier, or a modifier with another key.",
+      };
+    }
+    if (dictationShortcutsMatch(next, this.shortcut)) {
+      return {
+        success: false,
+        shortcut: this.agentShortcut,
+        error: "Dictation already uses that shortcut. Pick another one.",
+      };
+    }
+
+    const previous = this.agentShortcut;
+    const wasCapturing = this.capturing;
+    this.capturing = false;
+    // Recording a shortcut unregistered dictation's combination; put it back.
+    if (wasCapturing) this.bindShortcut();
+    this.agentShortcut = next;
+    if (this.rebindAgent()) {
+      this.options.saveAgentShortcut?.(next);
+      return { success: true, shortcut: next };
+    }
+
+    this.agentShortcut = previous;
+    this.capturing = wasCapturing;
+    if (wasCapturing) {
+      this.clearCombo();
+      this.releaseAgentTap();
+    } else {
+      this.rebindAgent();
+    }
     return {
       success: false,
       shortcut: previous,
@@ -977,43 +1069,96 @@ export class SystemDictationController {
     return true;
   }
 
-  // ---- Voice agent (double-tap ⌘) ----------------------------------------
+  // ---- Voice agent: Obvee (double-tap ⌘ by default) ----------------------
 
   /**
-   * Listens for ⌘ double-taps for the agent. Off when dictation itself uses
-   * ⌘, when not signed in to an API, or until Accessibility is granted.
+   * Listens for Obvee's shortcut: a modifier double-tap through its own event
+   * tap, or a key combination through a global shortcut. Off while dictation
+   * has the same shortcut, when not signed in to an API, and (for a
+   * double-tap) until Accessibility is granted. False only when the
+   * combination is taken by another app.
    */
-  private startAgentTap(): void {
-    if (this.disposed || this.stopAgentTap || !this.options.voiceAgent) return;
-    if (process.platform !== "darwin") return;
-    if (
-      this.shortcut.kind === "modifier" &&
-      this.shortcut.modifier === "command"
-    ) {
-      console.log("[VoiceAgent] Off: dictation uses the ⌘ double-tap");
-      return;
+  private startAgentTap(): boolean {
+    if (this.disposed || !this.options.voiceAgent) return true;
+    if (this.stopAgentTap || this.agentComboAccelerator) return true;
+    if (process.platform !== "darwin") return true;
+    const shortcut = this.agentShortcut;
+    const label = dictationShortcutParts(shortcut).join(" ");
+    if (dictationShortcutsMatch(this.shortcut, shortcut)) {
+      console.log(`[VoiceAgent] Off: dictation uses ${label} too`);
+      return true;
     }
-    if (!systemPreferences.isTrustedAccessibilityClient(false)) return;
+    if (shortcut.kind === "combo") {
+      if (this.capturing) return true;
+      const registered = globalShortcut.register(shortcut.accelerator, () =>
+        this.onAgentCombo()
+      );
+      if (!registered) {
+        console.warn(`[VoiceAgent] ${shortcut.accelerator} is taken`);
+        return false;
+      }
+      this.agentComboAccelerator = shortcut.accelerator;
+      console.log(`[VoiceAgent] Listening for ${shortcut.accelerator}`);
+      return true;
+    }
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) return true;
     this.stopAgentTap = startMacCommandTap(
       {
-        onReady: () => console.log("[VoiceAgent] Listening for a ⌘ double-tap"),
+        onReady: () =>
+          console.log(`[VoiceAgent] Listening for a ${label} double-tap`),
         onCommandFlag: (down) =>
           this.onAgentSample({ commandDown: down, otherKey: false }),
         onOtherKeyDown: () =>
           this.onAgentSample({ commandDown: true, otherKey: true }),
         onFailed: (error) => {
-          console.warn("[VoiceAgent] ⌘ listener failed", error);
+          console.warn(`[VoiceAgent] ${label} listener failed`, error);
           this.releaseAgentTap();
         },
       },
-      "command"
+      shortcut.modifier
     );
+    return true;
+  }
+
+  /** Drops Obvee's listener (tap or combination) and starts it again. */
+  private rebindAgent(): boolean {
+    this.releaseAgentTap();
+    return this.startAgentTap();
   }
 
   private releaseAgentTap(): void {
+    this.clearAgentCombo();
     const stop = this.stopAgentTap;
     this.stopAgentTap = null;
     stop?.();
+  }
+
+  private clearAgentCombo(): void {
+    if (!this.agentComboAccelerator) return;
+    globalShortcut.unregister(this.agentComboAccelerator);
+    this.agentComboAccelerator = null;
+  }
+
+  /**
+   * Obvee's key combination: what a double-tap starts and a single tap ends,
+   * one press does here.
+   */
+  private onAgentCombo(): void {
+    if (this.disposed || this.capturing) return;
+    if (this.live) {
+      this.stopLive();
+      return;
+    }
+    if (this.overSpeech) {
+      this.sendNow({ type: "speak-stop" });
+      this.stopAgent();
+      return;
+    }
+    if (this.session === "open") {
+      if (this.mode === "agent") this.publish({ type: "stop" });
+      return;
+    }
+    this.beginAgent(false);
   }
 
   private onAgentSample(sample: {
@@ -1021,14 +1166,14 @@ export class SystemDictationController {
     otherKey: boolean;
   }): void {
     if (this.disposed || this.capturing) return;
-    // In a live conversation one tap of ⌘ hangs up.
+    // In a live conversation one tap hangs up.
     if (this.live) {
       if (this.agentDetector.push({ ...sample, at: Date.now() }, true)) {
         this.stopLive();
       }
       return;
     }
-    // While Sarah talks, one tap of ⌘ ends the conversation (talking over
+    // While Sarah talks, one tap ends the conversation (talking over
     // her is how to cut in).
     if (this.overSpeech) {
       const tap = this.agentDetector.push({ ...sample, at: Date.now() }, true);
@@ -1081,7 +1226,7 @@ export class SystemDictationController {
       mode: "agent",
       followUp,
       headphones: this.options.headphonesConnected?.() === true,
-      finishHint: tMain("Tap ⌘ to finish"),
+      finishHint: localizedAgentFinishHint(this.agentShortcut),
     });
   }
 
@@ -1258,7 +1403,7 @@ export class SystemDictationController {
     this.card = null;
     // A no is always safe; only a yes must match what's on screen.
     if (yes && this.surfaces.blocks(pendingId)) {
-      const line = tMain("That's not the draft on screen. Ask Flow again.");
+      const line = tMain("That's not the draft on screen. Ask Obvee again.");
       this.showNotchNotice(line, "error");
       this.say(line, "idle");
       return;
@@ -2129,7 +2274,7 @@ export class SystemDictationController {
   // ---- Background jobs ----------------------------------------------------
 
   /** True while the agent is listening, working or talking. */
-  /** The main window's Talk to Flow button: the same as a ⌘ double-tap. */
+  /** The main window's Talk to Obvee button: the same as its shortcut. */
   startFlow(): {
     success: boolean;
     reason?: "unavailable" | "busy" | "meeting";
@@ -2155,7 +2300,7 @@ export class SystemDictationController {
   /** Ends Flow's conversation from the main window: listening, working or talking. */
   stopFlow(): { success: boolean } {
     if (this.disposed) return { success: false };
-    // Same as a ⌘ tap over her reply; stopAgent() cancels an open listen.
+    // Same as a tap over her reply; stopAgent() cancels an open listen.
     if (this.overSpeech || this.speech?.busy)
       this.sendNow({ type: "speak-stop" });
     this.stopAgent();
@@ -2383,11 +2528,11 @@ export class SystemDictationController {
       overSpeech: true,
       spokenText,
       headphones: this.options.headphonesConnected?.() === true,
-      finishHint: tMain("Tap ⌘ to finish"),
+      finishHint: localizedAgentFinishHint(this.agentShortcut),
     });
   }
 
-  /** The user talked over Sarah (or double-tapped ⌘): she stops, the agent listens. */
+  /** The user talked over Sarah (or used Obvee's shortcut): she stops, the agent listens. */
   private onBargeIn(): void {
     if (this.disposed) return;
     this.overSpeech = false;
@@ -2758,6 +2903,14 @@ function placeDictationWindow(overlay: BrowserWindow): void {
     },
     false
   );
+}
+
+/** Obvee's listen ends on one tap of its modifier, or its combination again. */
+function localizedAgentFinishHint(shortcut: DictationShortcut): string {
+  const key = dictationShortcutParts(shortcut).join(" ");
+  return shortcut.kind === "modifier"
+    ? tMain("Tap {key} to finish", { key })
+    : tMain("Press {key} to finish", { key });
 }
 
 function localizedFinishHint(shortcut: DictationShortcut): string {

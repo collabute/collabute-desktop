@@ -183,9 +183,9 @@ const main = defineTranslations({
     fa: "دستیار در زمان ضبط جلسه متوقف می‌شود.",
     ar: "يتوقف المساعد أثناء تسجيل اجتماع.",
   },
-  "Tap ⌘ to finish": {
-    fa: "برای پایان ⌘ را بزنید",
-    ar: "انقر ⌘ للإنهاء",
+  "Tap {key} to finish": {
+    fa: "برای پایان {key} را بزنید",
+    ar: "انقر {key} للإنهاء",
   },
   "Thinking…": {
     fa: "در حال فکر کردن…",
@@ -227,13 +227,13 @@ const main = defineTranslations({
     fa: "نتوانستم مطمئن شوم انجام شد. قبل از تلاش دوباره بررسی کنید.",
     ar: "لم أتمكن من التأكد من إتمام ذلك. تحقق قبل المحاولة مرة أخرى.",
   },
-  "This timed out. Ask Flow again.": {
-    fa: "زمانش تمام شد. دوباره از Flow بخواهید.",
-    ar: "انتهت المهلة. اطلب من Flow مرة أخرى.",
+  "This timed out. Ask Obvee again.": {
+    fa: "زمانش تمام شد. دوباره از Obvee بخواهید.",
+    ar: "انتهت المهلة. اطلب من Obvee مرة أخرى.",
   },
-  "That's not the draft on screen. Ask Flow again.": {
-    fa: "این همان پیش‌نویسی نیست که روی صفحه است. دوباره از Flow بخواهید.",
-    ar: "هذه ليست المسودة المعروضة. اطلب من Flow مرة أخرى.",
+  "That's not the draft on screen. Ask Obvee again.": {
+    fa: "این همان پیش‌نویسی نیست که روی صفحه است. دوباره از Obvee بخواهید.",
+    ar: "هذه ليست المسودة المعروضة. اطلب من Obvee مرة أخرى.",
   },
   "I won't press Send on an email I couldn't show you. Press Send in Gmail yourself.": {
     fa: "ایمیلی را که نتوانستم نشانتان بدهم نمی‌فرستم. خودتان در جیمیل روی ارسال بزنید.",
@@ -556,7 +556,7 @@ const main = defineTranslations({
     fa: "در حال پایان دیکته",
     ar: "جارٍ إنهاء الإملاء",
   },
-  "Flow is listening": { fa: "Flow گوش می‌دهد", ar: "Flow يستمع" },
+  "Obvee is listening": { fa: "Obvee گوش می‌دهد", ar: "Obvee يستمع" },
   "Listening…": { fa: "در حال گوش دادن…", ar: "جارٍ الاستماع…" },
   Listening: { fa: "در حال گوش دادن", ar: "جارٍ الاستماع" },
   "Say what you need": {

@@ -27,8 +27,10 @@ import { isLiveRecordingSession } from "@renderer/features/recording/lib/is-live
 import type { CalendarEvent, RecordingState } from "@shared/types";
 import type { FlowVoiceState } from "@shared/types/notch";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
+  dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
 import { getDayPhase, getGreeting } from "../lib/day-phase";
@@ -123,7 +125,7 @@ export function FlowHome({
           </h1>
           <p className="headline-arrive-sub mt-3.5 max-w-xl text-[14.5px] font-[450] leading-6 text-[var(--hero-ink-muted)]">
             {t(
-              "Say it and Flow gets it done: a draft, a coding task, a ticket, or a catch-up on what you missed."
+              "Say it and Obvee gets it done: a draft, a coding task, a ticket, or a catch-up on what you missed."
             )}
           </p>
           <FlowVoiceControl />
@@ -144,7 +146,7 @@ export function FlowHome({
           style={{ "--home-rise-delay": "440ms" } as CSSProperties}
         >
           <HomeCard
-            title={t("Flow is on it")}
+            title={t("Obvee is on it")}
             action={
               onOpenActivity && jobs.length > 0 ? (
                 <SeeAllButton onClick={onOpenActivity} />
@@ -177,7 +179,7 @@ export function FlowHome({
               {finishedWhileAway.length === 0 && unreadCount === 0 ? (
                 <EmptyLine
                   title={t("You’re all caught up.")}
-                  detail={t("Ask Flow “what did I miss?” any time.")}
+                  detail={t("Ask Obvee “what did I miss?” any time.")}
                 />
               ) : (
                 <div className="space-y-0.5 px-1.5 pb-2">
@@ -238,6 +240,9 @@ function FlowVoiceControl() {
   const [shortcut, setShortcut] = useState<DictationShortcut>(
     DEFAULT_DICTATION_SHORTCUT
   );
+  const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -259,6 +264,12 @@ function FlowVoiceControl() {
         if (!cancelled) setShortcut(next);
       })
       .catch(() => {});
+    void window.collabute.dictation
+      .getAgentShortcut()
+      .then((next) => {
+        if (!cancelled) setAgentShortcut(next);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
       unsubscribe();
@@ -276,7 +287,7 @@ function FlowVoiceControl() {
         ? t("Working on it…")
         : state.kind === "speaking"
           ? t("Speaking…")
-          : t("Talk to Flow");
+          : t("Talk to Obvee");
 
   const handleClick = async () => {
     setNotice(null);
@@ -288,10 +299,10 @@ function FlowVoiceControl() {
     if (result.success) return;
     setNotice(
       result.reason === "meeting"
-        ? t("Flow pauses while a meeting is recording.")
+        ? t("Obvee pauses while a meeting is recording.")
         : result.reason === "busy"
           ? t("Finish dictating first.")
-          : t("Flow isn’t available on this computer yet.")
+          : t("Obvee isn’t available on this computer yet.")
     );
   };
 
@@ -300,10 +311,13 @@ function FlowVoiceControl() {
     shortcut.kind === "modifier"
       ? t("Double-tap {keys} to dictate anywhere", { keys })
       : t("Press {keys} to dictate anywhere", { keys });
-  // The ⌘ double-tap is Flow's gesture unless dictation took it.
-  const flowOnCommand = !(
-    shortcut.kind === "modifier" && shortcut.modifier === "command"
-  );
+  // Obvee's shortcut is off while dictation has the same one.
+  const agentOn = !dictationShortcutsMatch(shortcut, agentShortcut);
+  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
+  const agentHint =
+    agentShortcut.kind === "modifier"
+      ? t("Double-tap {keys} to talk to Obvee", { keys: agentKeys })
+      : t("Press {keys} to talk to Obvee", { keys: agentKeys });
   const caption = busy && state.text ? state.text : null;
 
   return (
@@ -337,11 +351,7 @@ function FlowVoiceControl() {
           {label}
         </button>
         <div className="flex flex-wrap items-center gap-2 text-small text-white">
-          {flowOnCommand && (
-            <span className={HERO_HINT_CLASS}>
-              {t("Double-tap {keys} to talk to Flow", { keys: "⌘" })}
-            </span>
-          )}
+          {agentOn && <span className={HERO_HINT_CLASS}>{agentHint}</span>}
           <span className={HERO_HINT_CLASS}>{dictationHint}</span>
         </div>
       </div>

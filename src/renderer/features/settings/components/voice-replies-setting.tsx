@@ -50,7 +50,7 @@ export function VoiceRepliesSetting() {
     <SettingsRow
       title={t("Speak replies")}
       description={t(
-        "You can always talk to Flow. When replies aren’t spoken, they show on the notch."
+        "You can always talk to Obvee. When replies aren’t spoken, they show on the notch."
       )}
       control={
         <Select value={mode} onValueChange={(value) => void change(value)}>

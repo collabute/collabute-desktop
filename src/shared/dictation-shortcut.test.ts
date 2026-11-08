@@ -1,12 +1,52 @@
 import { describe, expect, it } from "bun:test";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   dictationFinishHint,
   dictationShortcutParts,
   migrateDictationShortcutForAgent,
+  normalizeAgentShortcut,
   normalizeDictationShortcut,
+  parseDictationShortcutUpdate,
   shortcutFromCapture,
 } from "./dictation-shortcut";
+
+describe("Obvee shortcut", () => {
+  it("defaults to a ⌘ double-tap", () => {
+    expect(normalizeAgentShortcut(undefined)).toEqual(DEFAULT_AGENT_SHORTCUT);
+    expect(DEFAULT_AGENT_SHORTCUT).toEqual({
+      kind: "modifier",
+      modifier: "command",
+    });
+  });
+
+  it("keeps a stored choice", () => {
+    expect(
+      normalizeAgentShortcut({ kind: "combo", accelerator: "alt+space" })
+    ).toEqual({ kind: "combo", accelerator: "Alt+Space" });
+    expect(
+      normalizeAgentShortcut({ kind: "modifier", modifier: "option" })
+    ).toEqual({ kind: "modifier", modifier: "option" });
+  });
+});
+
+describe("shortcut updates", () => {
+  it("rejects a bad value instead of swapping in a default", () => {
+    expect(
+      parseDictationShortcutUpdate({ kind: "modifier", modifier: "fn" })
+    ).toBeNull();
+    expect(
+      parseDictationShortcutUpdate({ kind: "combo", accelerator: "Command+Q" })
+    ).toBeNull();
+    expect(parseDictationShortcutUpdate(null)).toBeNull();
+  });
+
+  it("accepts a valid one", () => {
+    expect(
+      parseDictationShortcutUpdate({ kind: "modifier", modifier: "shift" })
+    ).toEqual({ kind: "modifier", modifier: "shift" });
+  });
+});
 
 describe("dictation shortcut", () => {
   it("keeps a double-tap modifier", () => {
