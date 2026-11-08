@@ -9,37 +9,54 @@ import { isMacPlatform } from "@renderer/lib/platform";
 import { EASE_IN, EASE_OUT, ENTER, GLIDE, LEAVE } from "../lib/motion";
 
 export type OnboardingStep =
+  | "welcome"
   | "voice"
   | "profile"
+  | "obvee"
   | "chrome"
   | "permissions"
   | "plan";
 
-/** First-run setup. The first ask happens on Home, so it only shows as next. */
+/**
+ * First-run setup on the Mac: what Collabute is, then Flow (dictation), the
+ * profile, a first try of Obvee (the voice assistant), and Chrome.
+ */
 const FIRST_RUN_STEPS = [
-  { id: "voice", label: t("Voice") },
+  { id: "welcome", label: t("Welcome") },
+  { id: "voice", label: t("Flow") },
   { id: "profile", label: t("You") },
+  { id: "obvee", label: t("Obvee") },
   { id: "chrome", label: t("Chrome") },
-  { id: "first-ask", label: t("First ask") },
 ] as const;
 
 const STEP_NUMBER = createNumberFormat({
   minimumIntegerDigits: 2,
 });
 
+/** The scenes from collabute.ai (About, Flow, Pricing). */
+export type OnboardingScene = "permissions" | "profile" | "plan";
+
+const SCENE_ART: Record<OnboardingScene, { src: string; position: string }> = {
+  permissions: { src: permissionsArt, position: "45% 50%" },
+  profile: { src: profileArt, position: "50% 55%" },
+  plan: { src: planArt, position: "55% 60%" },
+};
+
 /** Each step borrows a scene from collabute.ai (About, Flow, Pricing). */
 const STEP_ART: Record<OnboardingStep, { src: string; position: string }> = {
+  welcome: SCENE_ART.permissions,
   voice: { src: permissionsArt, position: "45% 50%" },
   profile: { src: profileArt, position: "50% 55%" },
+  obvee: { src: planArt, position: "40% 45%" },
   chrome: { src: planArt, position: "40% 50%" },
   permissions: { src: permissionsArt, position: "45% 50%" },
   plan: { src: planArt, position: "55% 60%" },
 };
 
 function StepRail({ current }: { current: OnboardingStep }) {
-  // Voice and the first ask need the Mac's dictation key; elsewhere setup is
-  // the profile and Chrome, which need no rail. Plan and the recording permissions
-  // show up later, on their own.
+  // Flow and Obvee need the Mac's keys; elsewhere setup is the profile and
+  // Chrome, which need no rail. Plan and the recording permissions show up
+  // later, on their own.
   const steps = isMacPlatform()
     ? FIRST_RUN_STEPS
     : FIRST_RUN_STEPS.filter((step) => step.id === "profile");
@@ -101,6 +118,10 @@ interface OnboardingShellProps {
   aside?: ReactNode;
   /** Plays the hand-off to Home: the whole screen settles back and fades. */
   leaving?: boolean;
+  /** Another scene than the step's own (the welcome tour changes it per slide). */
+  scene?: OnboardingScene;
+  /** Changes when the aside should arrive again, within one step. */
+  asideKey?: string;
   children: ReactNode;
 }
 
@@ -116,9 +137,11 @@ export function OnboardingShell({
   step,
   aside,
   leaving = false,
+  scene,
+  asideKey,
   children,
 }: OnboardingShellProps) {
-  const art = STEP_ART[step];
+  const art = scene ? SCENE_ART[scene] : STEP_ART[step];
   return (
     <motion.div
       className="relative flex h-screen w-full select-none bg-background"
@@ -174,7 +197,7 @@ export function OnboardingShell({
           <AnimatePresence initial={false}>
             {aside ? (
               <motion.div
-                key={step}
+                key={asideKey ? `${step}:${asideKey}` : step}
                 className="absolute inset-x-8 bottom-8 top-8 flex flex-col justify-between"
                 initial={{ y: 16 }}
                 animate={{ y: 0 }}

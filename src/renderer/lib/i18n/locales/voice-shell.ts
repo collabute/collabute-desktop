@@ -20,10 +20,10 @@ export default defineTranslations({
 
   // Flow home
   "What do you need?": { fa: "چه لازم دارید؟", ar: "ماذا تحتاج؟" },
-  "Say it and Flow gets it done: a draft, a coding task, a ticket, or a catch-up on what you missed.":
+  "Say it and Obvee gets it done: a draft, a coding task, a ticket, or a catch-up on what you missed.":
     {
-      fa: "بگویید تا Flow انجامش دهد: یک پیش‌نویس، یک کار برنامه‌نویسی، یک تیکت یا خلاصه‌ای از آنچه از دست داده‌اید.",
-      ar: "قلها وسينجزها Flow: مسودة، أو مهمة برمجية، أو تذكرة، أو ملخص لما فاتك.",
+      fa: "بگویید تا Obvee انجامش دهد: یک پیش‌نویس، یک کار برنامه‌نویسی، یک تیکت یا خلاصه‌ای از آنچه از دست داده‌اید.",
+      ar: "قلها وسينجزها Obvee: مسودة، أو مهمة برمجية، أو تذكرة، أو ملخص لما فاتك.",
     },
   "Obvee is on it": { fa: "Obvee مشغول است", ar: "Obvee يعمل عليها" },
   "Nothing running.": { fa: "کاری در جریان نیست.", ar: "لا شيء قيد التشغيل." },

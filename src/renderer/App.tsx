@@ -77,6 +77,7 @@ import {
   OnboardingView,
   PermissionsSetupStep,
   ChromeSetupStep,
+  ObveeSetupScreen,
   SceneNote,
 } from "@renderer/features/onboarding/components";
 import { FirstAskCard } from "@renderer/features/onboarding/components/first-ask-card";
@@ -286,6 +287,10 @@ export function App() {
   const [needsPermissions, setNeedsPermissions] = useState(false);
   // Connect Chrome: shown once, right after the profile step finishes.
   const [needsChromeSetup, setNeedsChromeSetup] = useState(false);
+  /** Setup's first try of Obvee, between the profile and Chrome (Mac only). */
+  const [needsObveeSetup, setNeedsObveeSetup] = useState(false);
+  /** The role just given in setup, for Obvee's suggestions. */
+  const [onboardingRole, setOnboardingRole] = useState<string | null>(null);
   const [entitlement, setEntitlement] = useState<BillingEntitlement | null>(
     null
   );
@@ -661,6 +666,7 @@ export function App() {
         setNeedsPersonalOnboarding(false);
         setNeedsPermissions(false);
         setNeedsChromeSetup(false);
+        setNeedsObveeSetup(false);
       }
     },
     [queryClient]
@@ -1430,7 +1436,7 @@ export function App() {
     isLoading: loading,
     needsOnboarding,
     needsPersonalOnboarding,
-    needsPermissions: needsPermissions || needsChromeSetup,
+    needsPermissions: needsPermissions || needsObveeSetup || needsChromeSetup,
     isConnected,
     tourStatus: productOnboardingTourState?.status,
     activeView,
@@ -2017,6 +2023,8 @@ export function App() {
           setNeedsPersonalOnboarding(false);
         }
         setNeedsChromeSetup(true);
+        setNeedsObveeSetup(isMacPlatform());
+        setOnboardingRole(data.role || null);
 
         if (nextUser) {
           setUser(nextUser);
@@ -2581,6 +2589,20 @@ export function App() {
           }}
         />
       </OnboardingShell>
+    );
+  }
+
+  if (needsObveeSetup) {
+    return withOfflineOverlay(
+      <ObveeSetupScreen
+        role={onboardingRole ?? user?.jobTitle}
+        onDone={(asked) => {
+          // Tried here, so Home doesn't ask again. Skipped: Home's card
+          // offers it once more.
+          if (asked) completeFirstAsk();
+          setNeedsObveeSetup(false);
+        }}
+      />
     );
   }
 

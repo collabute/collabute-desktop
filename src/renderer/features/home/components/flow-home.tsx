@@ -125,7 +125,7 @@ export function FlowHome({
           </h1>
           <p className="headline-arrive-sub mt-3.5 max-w-xl text-[14.5px] font-[450] leading-6 text-[var(--hero-ink-muted)]">
             {t(
-              "Say it and Flow gets it done: a draft, a coding task, a ticket, or a catch-up on what you missed."
+              "Say it and Obvee gets it done: a draft, a coding task, a ticket, or a catch-up on what you missed."
             )}
           </p>
           <FlowVoiceControl />
