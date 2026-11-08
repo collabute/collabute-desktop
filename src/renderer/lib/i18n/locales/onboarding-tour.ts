@@ -115,4 +115,29 @@ export default defineTranslations({
     fa: "«امروز سه جلسه دارید. بعدی ساعت ۲ است.»",
     ar: "«لديك ثلاثة اجتماعات اليوم. التالي في الثانية.»",
   },
+
+  // 2027.18 feature intro
+  "Meet Obvee": { fa: "با Obvee آشنا شوید", ar: "تعرّف على Obvee" },
+  "Your voice assistant has a name, and a shortcut you pick.": {
+    fa: "دستیار صوتی‌تان حالا یک نام دارد و میان‌بری که خودتان انتخاب می‌کنید.",
+    ar: "لمساعدك الصوتي الآن اسم، واختصار تختاره بنفسك.",
+  },
+  "Ask Obvee": { fa: "از Obvee بخواهید", ar: "اطلب من Obvee" },
+  "Double-tap ⌘, ask out loud, and it gets it done.": {
+    fa: "⌘ را دو بار بزنید، بلند بخواهید، و انجامش می‌دهد.",
+    ar: "انقر ⌘ مرتين، واطلب بصوت عالٍ، فينجزه.",
+  },
+  "Your own shortcut": { fa: "میان‌بر خودتان", ar: "اختصارك الخاص" },
+  "Pick any double-tap or key combination in Settings › Voice.": {
+    fa: "هر دو بار زدن یا ترکیب کلیدی را در تنظیمات › صدا انتخاب کنید.",
+    ar: "اختر أي نقر مزدوج أو تركيبة مفاتيح من الإعدادات › الصوت.",
+  },
+  "A tour for new teammates": {
+    fa: "معرفی برای هم‌تیمی‌های تازه",
+    ar: "جولة لزملاء الفريق الجدد",
+  },
+  "Setup explains meetings, Flow and Obvee, then lets them try Obvee.": {
+    fa: "راه‌اندازی، جلسه‌ها، Flow و Obvee را توضیح می‌دهد و بعد امتحان Obvee را ممکن می‌کند.",
+    ar: "يشرح الإعداد الاجتماعات وFlow وObvee، ثم يتيح لهم تجربة Obvee.",
+  },
 });

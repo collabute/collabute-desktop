@@ -409,10 +409,10 @@ export default defineTranslations({
     fa: "پاسخ‌ها با صدا",
     ar: "قراءة الردود بصوت",
   },
-  "You can always talk to Flow. When replies aren’t spoken, they show on the notch.":
+  "You can always talk to Obvee. When replies aren’t spoken, they show on the notch.":
     {
-      fa: "همیشه می‌توانید با Flow حرف بزنید. وقتی پاسخ‌ها با صدا خوانده نمی‌شوند، روی ناچ نمایش داده می‌شوند.",
-      ar: "يمكنك دائمًا التحدث إلى Flow. عندما لا تُقرأ الردود بصوت، تظهر على النتوء.",
+      fa: "همیشه می‌توانید با Obvee حرف بزنید. وقتی پاسخ‌ها با صدا خوانده نمی‌شوند، روی ناچ نمایش داده می‌شوند.",
+      ar: "يمكنك دائمًا التحدث إلى Obvee. عندما لا تُقرأ الردود بصوت، تظهر على النتوء.",
     },
   Always: {
     fa: "همیشه",
