@@ -135,4 +135,33 @@ export const FEATURE_INTROS: FeatureIntro[] = [
       },
     ],
   },
+  {
+    id: "2027.18-obvee",
+    version: "2027.18.0",
+    title: t("Meet Obvee"),
+    description: t("Your voice assistant has a name, and a shortcut you pick."),
+    railStyle: "numbered-features",
+    eyebrow: t("Key features"),
+    items: [
+      {
+        title: t("Ask Obvee"),
+        description: t("Double-tap ⌘, ask out loud, and it gets it done."),
+        image: "2027.18-obvee-1.png",
+      },
+      {
+        title: t("Your own shortcut"),
+        description: t(
+          "Pick any double-tap or key combination in Settings › Voice."
+        ),
+        image: "2027.18-obvee-2.png",
+      },
+      {
+        title: t("A tour for new teammates"),
+        description: t(
+          "Setup explains meetings, Flow and Obvee, then lets them try Obvee."
+        ),
+        image: "2027.18-obvee-3.png",
+      },
+    ],
+  },
 ];
