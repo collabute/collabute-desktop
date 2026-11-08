@@ -55,7 +55,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         headline: { title: t("Voice."), turn: t("Talk, don’t type.") },
         icon: AiVoiceIcon,
         tabs: [
-          { id: "voice", label: t("Voice") },
+          { id: "voice", label: t("Obvee") },
           { id: "dictation", label: t("Dictation") },
         ],
       },

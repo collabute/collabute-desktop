@@ -41,8 +41,10 @@ import {
 } from "../shared/lib/live-cues";
 import { SpeechInputService } from "./services/speech-input";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   migrateDictationShortcutForAgent,
+  normalizeAgentShortcut,
 } from "../shared/dictation-shortcut";
 import { parseDictationHistory } from "../shared/dictation-history";
 import {
@@ -252,6 +254,7 @@ class CollabuteApp {
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
+    agentShortcut: DEFAULT_AGENT_SHORTCUT,
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
@@ -441,6 +444,14 @@ class CollabuteApp {
         this.uiPreferences = {
           ...this.uiPreferences,
           dictationShortcut: shortcut,
+        };
+        this.persistUiPreferences();
+      },
+      getAgentShortcut: () => this.uiPreferences.agentShortcut,
+      saveAgentShortcut: (shortcut) => {
+        this.uiPreferences = {
+          ...this.uiPreferences,
+          agentShortcut: shortcut,
         };
         this.persistUiPreferences();
       },
@@ -2462,6 +2473,7 @@ class CollabuteApp {
           parsed.hideToTrayOnClose ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
         ...this.migrateDictationShortcut(parsed),
+        agentShortcut: normalizeAgentShortcut(parsed.agentShortcut),
         browserAgentEnabled:
           parsed.browserAgentEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.browserAgentEnabled,
@@ -3424,6 +3436,7 @@ class CollabuteApp {
           const wasEnabled = this.uiPreferences.recordingPillEnabled;
           this.uiPreferences = preferences;
           this.systemDictation.useShortcut(preferences.dictationShortcut);
+          this.systemDictation.useAgentShortcut(preferences.agentShortcut);
           if (!wasEnabled && preferences.recordingPillEnabled) {
             this.recordingPillDismissed = false;
           }

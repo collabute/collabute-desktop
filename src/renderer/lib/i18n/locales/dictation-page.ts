@@ -21,9 +21,9 @@ export default defineTranslations({
     fa: "{key} را بزنید و حرف بزنید. برای چسباندن دوباره بزنید.",
     ar: "اضغط {key} وتحدّث. اضغطه مرة أخرى للّصق.",
   },
-  "Double-tap ⌘ to talk to Flow.": {
-    fa: "برای حرف زدن با Flow دو بار ⌘ را بزنید.",
-    ar: "اضغط ⌘ مرتين للتحدث إلى Flow.",
+  "Double-tap {keys} to talk to Obvee.": {
+    fa: "برای حرف زدن با Obvee دو بار {keys} را بزنید.",
+    ar: "اضغط {keys} مرتين للتحدث إلى Obvee.",
   },
   "Dictation history couldn't load": {
     fa: "تاریخچه دیکته بارگذاری نشد",
@@ -113,11 +113,6 @@ export default defineTranslations({
   },
   "Edit {word}": { fa: "ویرایش {word}", ar: "تعديل {word}" },
   "Delete {word}": { fa: "حذف {word}", ar: "حذف {word}" },
-  "Talking to Flow is off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ in Settings.":
-    {
-      fa: "تا وقتی دیکته از ⌘ استفاده می‌کند، صحبت با Flow خاموش است. در تنظیمات، دیکته را به ⌃ ⌃ برگردانید.",
-      ar: "التحدث إلى Flow متوقف ما دام الإملاء يستخدم ⌘. أعد الإملاء إلى ⌃ ⌃ من الإعدادات.",
-    },
   "Dictation settings": {
     fa: "تنظیمات دیکته",
     ar: "إعدادات الإملاء",

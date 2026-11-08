@@ -251,7 +251,7 @@ export function buildHudView(input: HudViewInput): HudView {
     case "agentListening": {
       const heard = (state.transcript ?? "").trim();
       return card({
-        label: t("Flow is listening"),
+        label: t("Obvee is listening"),
         glow: "listening",
         icon: "orb-listening",
         listening: {

@@ -78,7 +78,7 @@ function JobsTab({
   if (!loaded) {
     return (
       <PageScrollLayout>
-        <LoadingState label={t("Loading Flow’s jobs…")} />
+        <LoadingState label={t("Loading Obvee’s jobs…")} />
       </PageScrollLayout>
     );
   }

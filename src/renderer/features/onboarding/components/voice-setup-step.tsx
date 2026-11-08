@@ -8,6 +8,7 @@ import { cn } from "@renderer/lib/utils";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutParts,
   type DictationShortcut,
@@ -45,6 +46,9 @@ export function VoiceSetupStep({
   const [shortcut, setShortcut] = useState<DictationShortcut>(
     DEFAULT_DICTATION_SHORTCUT
   );
+  const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
   const [systemKey, setSystemKey] = useState<SystemDictationKey>("unknown");
   const [voice, setVoice] = useState<FlowVoiceState>({ kind: "idle" });
   const [practiceText, setPracticeText] = useState("");
@@ -68,6 +72,12 @@ export function VoiceSetupStep({
     void window.collabute.dictation.getShortcut().then((next) => {
       if (active) setShortcut(next);
     });
+    void window.collabute.dictation
+      .getAgentShortcut()
+      .then((next) => {
+        if (active) setAgentShortcut(next);
+      })
+      .catch(() => {});
     void window.collabute.voice
       .getState()
       .then((next) => {
@@ -161,7 +171,8 @@ export function VoiceSetupStep({
     : t("Click here, press {keys} and talk. Press {keys} again to finish.", {
         keys,
       });
-  const clash = systemDictationClash(systemKey, shortcut);
+  const clash = systemDictationClash(systemKey, shortcut, agentShortcut);
+  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
   const continueHint = !micGranted
     ? t("Allow the microphone to continue")
     : !axGranted
@@ -221,7 +232,10 @@ export function VoiceSetupStep({
               <div>
                 <p className="text-[13px] font-medium text-foreground">
                   {t("macOS Dictation also starts on {keys}", {
-                    keys: clash === "dictation" ? `${keys} ${keys}` : "⌘ ⌘",
+                    keys:
+                      clash === "dictation"
+                        ? `${keys} ${keys}`
+                        : `${agentKeys} ${agentKeys}`,
                   })}
                 </p>
                 <p className="mt-0.5 text-xs leading-5 text-muted-foreground">

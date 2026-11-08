@@ -310,6 +310,13 @@ export interface CollabuteAPI {
       shortcut: DictationShortcut;
       error?: string;
     }>;
+    /** Obvee's shortcut (the voice agent); a ⌘ double-tap by default. */
+    getAgentShortcut: () => Promise<DictationShortcut>;
+    setAgentShortcut: (shortcut: DictationShortcut) => Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }>;
     beginCapture: () => Promise<{ success: boolean }>;
     endCapture: () => Promise<{ success: boolean }>;
     getHistory: () => Promise<DictationHistoryEntry[]>;

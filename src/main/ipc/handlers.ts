@@ -19,7 +19,9 @@ import { fetchMeetingTrail, recordMeetingShare } from "./meeting-trail-fetch";
 import { app, BrowserWindow, clipboard, Menu, net } from "electron";
 import { join } from "node:path";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
+  normalizeAgentShortcut,
   normalizeDictationShortcut,
 } from "../../shared/dictation-shortcut";
 import {
@@ -299,6 +301,7 @@ export function registerIpcHandlers(
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
+    agentShortcut: DEFAULT_AGENT_SHORTCUT,
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
@@ -370,6 +373,7 @@ export function registerIpcHandlers(
         ...(parsed.dictationShortcutMigratedForAgent === true
           ? { dictationShortcutMigratedForAgent: true }
           : {}),
+        agentShortcut: normalizeAgentShortcut(parsed.agentShortcut),
         browserAgentEnabled:
           parsed.browserAgentEnabled ??
           DEFAULT_UI_PREFERENCES.browserAgentEnabled,
@@ -916,6 +920,10 @@ export function registerIpcHandlers(
           updates.dictationCleanLive === undefined
             ? current.dictationCleanLive
             : updates.dictationCleanLive !== false,
+        agentShortcut:
+          updates.agentShortcut === undefined
+            ? current.agentShortcut
+            : normalizeAgentShortcut(updates.agentShortcut),
       };
       storageService.setSecure(UI_PREFERENCES_KEY, JSON.stringify(next));
       options?.onUiPreferencesChanged?.(next);

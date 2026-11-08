@@ -56,9 +56,14 @@ describe("systemDictationClash", () => {
     expect(systemDictationClash("command", command)).toBe("dictation");
   });
 
-  it("flags macOS Dictation on ⌘ while Flow has it", () => {
-    expect(systemDictationClash("command", control)).toBe("flow");
-    expect(systemDictationClash("command", combo)).toBe("flow");
+  it("flags macOS Dictation on ⌘ while Obvee has it", () => {
+    expect(systemDictationClash("command", control)).toBe("agent");
+    expect(systemDictationClash("command", combo)).toBe("agent");
+  });
+
+  it("follows Obvee's own shortcut", () => {
+    expect(systemDictationClash("control", combo, control)).toBe("agent");
+    expect(systemDictationClash("command", control, combo)).toBeNull();
   });
 
   it("is quiet otherwise", () => {

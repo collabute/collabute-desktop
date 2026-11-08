@@ -13,31 +13,15 @@ import {
   type SystemDictationKey,
 } from "@shared/system-dictation-key";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
-  dictationShortcutParts,
-  isModifierKey,
-  modifierFromKey,
-  shortcutFromCapture,
+  dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
+import { ShortcutSettingRow, shownShortcutKeys } from "./shortcut-setting-row";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
-
-/**
- * Shortcut errors are English strings from src/shared and the main process.
- * Known ones are listed so `t()` can translate them; anything else (or an
- * already-translated message) falls through unchanged.
- */
-const SHORTCUT_ERRORS = [
-  t("That key can't be a dictation shortcut."),
-  t(
-    "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating."
-  ),
-  t("That shortcut belongs to the system. Try another combination."),
-  t("That shortcut is already used by another app."),
-];
-void SHORTCUT_ERRORS;
 
 function formatDictationTime(iso: string): string {
   const date = new Date(iso);
@@ -55,9 +39,9 @@ export function DictationSettings() {
   const [shortcut, setShortcut] = useState<DictationShortcut>(
     DEFAULT_DICTATION_SHORTCUT
   );
-  const [capturing, setCapturing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [systemKey, setSystemKey] = useState<SystemDictationKey>("unknown");
@@ -102,6 +86,14 @@ export function DictationSettings() {
     void window.collabute.dictation.getShortcut().then((stored) => {
       if (active) setShortcut(stored);
     });
+    void window.collabute.dictation
+      .getAgentShortcut()
+      .then((stored) => {
+        if (active) setAgentShortcut(stored);
+      })
+      .catch(() => {
+        // Keeps the default until it loads.
+      });
     void window.collabute.dictation.getHistory().then((entries) => {
       if (active) setHistory(parseDictationHistory(entries));
     });
@@ -140,68 +132,10 @@ export function DictationSettings() {
     copiedTimer.current = window.setTimeout(() => setCopiedId(null), 1500);
   }, []);
 
-  const save = useCallback(async (next: DictationShortcut) => {
-    setSaving(true);
-    setError(null);
-    const result = await window.collabute.dictation.setShortcut(next);
-    setShortcut(result.shortcut);
-    setSaving(false);
-    if (!result.success) {
-      setError(
-        result.error ? t(result.error) : t("That shortcut could not be used.")
-      );
-      return;
-    }
-    setCapturing(false);
-  }, []);
-
-  useEffect(() => {
-    if (!capturing) return;
-
-    void window.collabute.dictation.beginCapture();
-    let committed = false;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.repeat) return;
-      if (event.key === "Escape") {
-        setCapturing(false);
-        setError(null);
-        return;
-      }
-      if (isModifierKey(event.key)) return;
-
-      const result = shortcutFromCapture({
-        key: event.key,
-        metaKey: event.metaKey,
-        ctrlKey: event.ctrlKey,
-        altKey: event.altKey,
-        shiftKey: event.shiftKey,
-      });
-      if ("error" in result) {
-        setError(t(result.error));
-        return;
-      }
-      committed = true;
-      void save(result.shortcut);
-    };
-
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (committed || !isModifierKey(event.key)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
-        return;
-      void save({ kind: "modifier", modifier: modifierFromKey(event.key) });
-    };
-
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-      void window.collabute.dictation.endCapture();
-    };
-  }, [capturing, save]);
+  const saveShortcut = useCallback(
+    (next: DictationShortcut) => window.collabute.dictation.setShortcut(next),
+    []
+  );
 
   if (!isMac) {
     return (
@@ -216,16 +150,15 @@ export function DictationSettings() {
     );
   }
 
-  const keys = dictationShortcutParts(shortcut);
-  // Modifier shortcuts are a double-tap, so show the key twice.
-  const shownKeys = shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
-  const detail = capturing
-    ? t("Press a shortcut. Escape cancels.")
-    : shortcut.kind === "modifier"
+  const detail =
+    shortcut.kind === "modifier"
       ? t("Double-tap to start talking. Tap once to finish.")
       : t("Press to start talking. Press again to finish.");
-  const clash = systemDictationClash(systemKey, shortcut);
-  const clashKeys = clash === "dictation" ? shownKeys.join(" ") : "⌘ ⌘";
+  const clash = systemDictationClash(systemKey, shortcut, agentShortcut);
+  const clashKeys = shownShortcutKeys(
+    clash === "dictation" ? shortcut : agentShortcut
+  ).join(" ");
+  const agentOff = dictationShortcutsMatch(shortcut, agentShortcut);
 
   return (
     <div className="space-y-10">
@@ -233,69 +166,19 @@ export function DictationSettings() {
         label={t("Shortcut")}
         description={t("Speak into whatever field your cursor is in.")}
       >
-        <SettingsRow
+        <ShortcutSettingRow
           title={t("Start and finish")}
-          description={<span role="status">{detail}</span>}
-          control={
-            <>
-              <div
-                dir="ltr"
-                className="flex gap-1.5"
-                aria-label={t("Current shortcut {keys}", {
-                  keys: keys.join(" "),
-                })}
-              >
-                {shownKeys.map((key, index) => (
-                  <kbd
-                    key={`${key}-${index}`}
-                    className={cn(
-                      "grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-small text-foreground shadow-[inset_0_-1px_0_color-mix(in_srgb,var(--foreground)_8%,transparent)]",
-                      capturing && "border-lavender/60 text-lavender"
-                    )}
-                  >
-                    {key}
-                  </kbd>
-                ))}
-              </div>
-              <Button
-                type="button"
-                variant={capturing ? "secondary" : "outline"}
-                size="sm"
-                className="rounded-full"
-                disabled={saving}
-                onClick={() => {
-                  setError(null);
-                  setCapturing((current) => !current);
-                }}
-              >
-                {capturing ? t("Cancel") : t("Change")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="rounded-full text-muted-foreground"
-                disabled={saving || capturing}
-                onClick={() => {
-                  void save(DEFAULT_DICTATION_SHORTCUT);
-                }}
-              >
-                {t("Reset")}
-              </Button>
-            </>
-          }
-        >
-          {error ? (
-            <p className="mt-2 text-small text-destructive" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </SettingsRow>
-        {shortcut.kind === "modifier" && shortcut.modifier === "command" ? (
+          description={detail}
+          shortcut={shortcut}
+          defaultShortcut={DEFAULT_DICTATION_SHORTCUT}
+          save={saveShortcut}
+          onSaved={setShortcut}
+        />
+        {agentOff ? (
           <SettingsRow
-            title={t("Talk to Flow is off")}
+            title={t("Obvee is off")}
             description={t(
-              "Flow uses a ⌘ double-tap too. Reset dictation to get it back."
+              "Obvee has the same shortcut. Change one of them to use both."
             )}
           />
         ) : null}

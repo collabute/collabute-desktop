@@ -248,14 +248,14 @@ export default defineTranslations({
     },
 
   // Dictation
-  "That key can't be a dictation shortcut.": {
-    fa: "این کلید نمی‌تواند میان‌بر دیکته باشد.",
-    ar: "لا يمكن استخدام هذا المفتاح كاختصار للإملاء.",
+  "That key can't be a shortcut.": {
+    fa: "این کلید نمی‌تواند میان‌بر باشد.",
+    ar: "لا يمكن استخدام هذا المفتاح كاختصار.",
   },
-  "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating.":
+  "Hold Command, Control, Option, or Shift with that key. A bare letter would just type.":
     {
-      fa: "این کلید را همراه Command، Control، Option یا Shift نگه دارید. یک حرف تنها به‌جای دیکته تایپ می‌شود.",
-      ar: "اضغط Command أو Control أو Option أو Shift مع هذا المفتاح. الحرف وحده سيكتب بدلًا من الإملاء.",
+      fa: "این کلید را همراه Command، Control، Option یا Shift نگه دارید. یک حرف تنها فقط تایپ می‌شود.",
+      ar: "اضغط Command أو Control أو Option أو Shift مع هذا المفتاح. الحرف وحده سيُكتب فقط.",
     },
   "That shortcut belongs to the system. Try another combination.": {
     fa: "این میان‌بر متعلق به سیستم است. ترکیب دیگری امتحان کنید.",
@@ -284,11 +284,12 @@ export default defineTranslations({
   },
   "Cloud browser": { fa: "مرورگر ابری", ar: "المتصفح السحابي" },
   "Flow in Chrome": { fa: "Flow در Chrome", ar: "Flow في Chrome" },
-  "Talk to Flow in": { fa: "صحبت با Flow به زبان", ar: "تحدّث مع Flow بلغة" },
-  "Flow understands any language you speak. Pick one only if you always speak it.": {
-    fa: "Flow هر زبانی که صحبت کنید را می‌فهمد. فقط اگر همیشه به یک زبان صحبت می‌کنید، آن را انتخاب کنید.",
-    ar: "يفهم Flow أي لغة تتحدث بها. اختر لغة فقط إذا كنت تتحدث بها دائمًا.",
-  },
+  "Talk to Obvee in": { fa: "صحبت با Obvee به زبان", ar: "تحدّث مع Obvee بلغة" },
+  "Obvee understands any language you speak. Pick one only if you always speak it.":
+    {
+      fa: "Obvee هر زبانی که صحبت کنید را می‌فهمد. فقط اگر همیشه به یک زبان صحبت می‌کنید، آن را انتخاب کنید.",
+      ar: "يفهم Obvee أي لغة تتحدث بها. اختر لغة فقط إذا كنت تتحدث بها دائمًا.",
+    },
   "Any language": { fa: "هر زبانی", ar: "أي لغة" },
   "Add Flow to Chrome, then press Let Flow work on websites.": {
     fa: "Flow را به Chrome اضافه کنید، بعد «Let Flow work on websites» را بزنید.",
@@ -425,14 +426,15 @@ export default defineTranslations({
     fa: "هرگز، فقط روی ناچ",
     ar: "أبدًا، على النتوء فقط",
   },
-  "Talk to Flow": {
-    fa: "صحبت با Flow",
-    ar: "تحدث إلى Flow",
+  "Talk to Obvee": {
+    fa: "صحبت با Obvee",
+    ar: "تحدث إلى Obvee",
   },
-  "Double-tap ⌘ and say what you need. Flow does it and answers out loud.": {
-    fa: "دو بار ⌘ را بزنید و بگویید چه می‌خواهید. Flow انجامش می‌دهد و با صدا جواب می‌دهد.",
-    ar: "انقر ⌘ مرتين وقل ما تحتاجه. ينفّذه Flow ويجيب بصوت مسموع.",
-  },
+  "Double-tap {key} and say what you need. Obvee does it and answers out loud.":
+    {
+      fa: "دو بار {key} را بزنید و بگویید چه می‌خواهید. Obvee انجامش می‌دهد و با صدا جواب می‌دهد.",
+      ar: "انقر {key} مرتين وقل ما تحتاجه. ينفّذه Obvee ويجيب بصوت مسموع.",
+    },
   "Open Keyboard settings": {
     fa: "باز کردن تنظیمات Keyboard",
     ar: "فتح إعدادات Keyboard",

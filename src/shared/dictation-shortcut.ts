@@ -10,6 +10,12 @@ export const DEFAULT_DICTATION_SHORTCUT: DictationShortcut = {
   modifier: "control",
 };
 
+/** Double-tap ⌘ to talk to Obvee, the voice agent. */
+export const DEFAULT_AGENT_SHORTCUT: DictationShortcut = {
+  kind: "modifier",
+  modifier: "command",
+};
+
 const MODIFIER_ORDER = ["Command", "Control", "Alt", "Shift"] as const;
 
 const MODIFIER_ALIASES = new Map<string, (typeof MODIFIER_ORDER)[number]>([
@@ -57,18 +63,26 @@ export interface ShortcutCapture {
   shiftKey: boolean;
 }
 
+/**
+ * A shortcut sent from Settings, or null when it isn't a valid one. Unlike
+ * the normalizers it never swaps a bad value for a default.
+ */
 export function parseDictationShortcutUpdate(
   value: unknown
 ): DictationShortcut | null {
-  const shortcut = normalizeDictationShortcut(value);
-  if (!value || typeof value !== "object") return null;
-  const kind = (value as { kind?: unknown }).kind;
-  if (kind !== shortcut.kind) return null;
-  return shortcut;
+  return readShortcut(value);
 }
 
 export function normalizeDictationShortcut(value: unknown): DictationShortcut {
-  if (!value || typeof value !== "object") return DEFAULT_DICTATION_SHORTCUT;
+  return readShortcut(value) ?? DEFAULT_DICTATION_SHORTCUT;
+}
+
+export function normalizeAgentShortcut(value: unknown): DictationShortcut {
+  return readShortcut(value) ?? DEFAULT_AGENT_SHORTCUT;
+}
+
+function readShortcut(value: unknown): DictationShortcut | null {
+  if (!value || typeof value !== "object") return null;
   const record = value as {
     kind?: unknown;
     modifier?: unknown;
@@ -86,7 +100,7 @@ export function normalizeDictationShortcut(value: unknown): DictationShortcut {
     }
   }
 
-  return DEFAULT_DICTATION_SHORTCUT;
+  return null;
 }
 
 export function shortcutFromCapture(
@@ -103,7 +117,7 @@ export function shortcutFromCapture(
 
   const key = canonicalKey(input.key === " " ? "Space" : input.key);
   if (!key || BLOCKED_KEYS.has(key)) {
-    return { error: "That key can't be a dictation shortcut." };
+    return { error: "That key can't be a shortcut." };
   }
 
   const modifiers: string[] = [];
@@ -115,7 +129,7 @@ export function shortcutFromCapture(
   if (modifiers.length === 0 && !isFunctionKey(key)) {
     return {
       error:
-        "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating.",
+        "Hold Command, Control, Option, or Shift with that key. A bare letter would just type.",
     };
   }
 
