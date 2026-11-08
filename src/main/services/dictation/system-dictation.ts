@@ -330,6 +330,10 @@ export class SystemDictationController {
   private liveQueue: Promise<unknown> = Promise.resolve();
   /** The live request still working toward its answer; null once answered. */
   private liveRequest: AbortController | null = null;
+  /** The model response that asked for liveRequest. */
+  private liveRequestResponse = "";
+  /** A response the user cancelled: its other ask_flow calls don't run. */
+  private cancelledResponse = "";
   /** Cleans the open Flow dictation while it's spoken. */
   private dictationCleaner: LiveDictationCleaner | null = null;
   /** When the finish tap was seen, for commit latency. */
@@ -443,8 +447,12 @@ export class SystemDictationController {
 
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.VOICE_LIVE_TOOL,
-      (_event, name: unknown, args: unknown) =>
-        this.runLiveTool(typeof name === "string" ? name : "", args)
+      (_event, name: unknown, args: unknown, responseId: unknown) =>
+        this.runLiveTool(
+          typeof name === "string" ? name : "",
+          args,
+          typeof responseId === "string" ? responseId : ""
+        )
     );
 
     ipcMain.on(
@@ -1803,7 +1811,11 @@ export class SystemDictationController {
   }
 
   /** A tool the live model called; resolves the JSON it reads back. */
-  private async runLiveTool(name: string, args: unknown): Promise<string> {
+  private async runLiveTool(
+    name: string,
+    args: unknown,
+    responseId = ""
+  ): Promise<string> {
     const input = (args && typeof args === "object" ? args : {}) as Record<
       string,
       unknown
@@ -1821,7 +1833,10 @@ export class SystemDictationController {
             ? fixSpokenNames(input.request.trim())
             : "";
         if (!request) return flowLiveToolOutput({ error: "No request given." });
-        return this.liveAsk(request);
+        // The rest of a request the user just cancelled (the model split it).
+        if (responseId && responseId === this.cancelledResponse)
+          return flowLiveToolOutput({ error: "Cancelled." });
+        return this.liveAsk(request, responseId);
       }
       if (name === "answer_flow")
         return this.liveAnswer(input.approve === true);
@@ -1833,7 +1848,7 @@ export class SystemDictationController {
   }
 
   /** One request to Flow's agent; its answer goes back to the live model. */
-  private async liveAsk(request: string): Promise<string> {
+  private async liveAsk(request: string, responseId = ""): Promise<string> {
     const auth = this.options.voiceAgent;
     if (!auth)
       return flowLiveToolOutput({ error: "Not signed in to Collabute." });
@@ -1843,7 +1858,7 @@ export class SystemDictationController {
     this.pendingJobDecision = null;
     this.decisionQuestion = null;
     this.card = null;
-    const result = await this.runLiveTurn(request);
+    const result = await this.runLiveTurn(request, responseId);
     return flowLiveToolOutput(result);
   }
 
@@ -1853,13 +1868,17 @@ export class SystemDictationController {
    * condensed: the live model words it itself. The rest of the stream still
    * lands, for the conversation and any card.
    */
-  private async runLiveTurn(request: string): Promise<Record<string, unknown>> {
+  private async runLiveTurn(
+    request: string,
+    responseId = ""
+  ): Promise<Record<string, unknown>> {
     const auth = this.options.voiceAgent;
     if (!auth) return { error: "Not signed in to Collabute." };
     this.agentTurn?.abort();
     const abort = new AbortController();
     this.agentTurn = abort;
     this.liveRequest = abort;
+    this.liveRequestResponse = responseId;
     this.liveWorking = true;
     const startedAt = Date.now();
     this.setAgentState({ kind: "working", status: tMain("Thinking…") });
@@ -1895,6 +1914,7 @@ export class SystemDictationController {
             context,
             audioDurationMs: 0,
             surfaces: this.canShowSurfaces(),
+            live: true,
           },
           abort.signal
         )) {
@@ -1917,7 +1937,9 @@ export class SystemDictationController {
             const now = Date.now();
             this.agentConversation = { id: event.conversationId, at: now };
             if (settled) {
-              // Already spoken from `answer`; the notch shows what is said.
+              // Spoken from `answer` already; the reply (straight after it,
+              // with no model call) only brings the notch its card.
+              if (this.agentTurn === abort) this.setAgentState(this.cardFor(event));
               return;
             }
             this.pendingConfirmation = event.confirmation
@@ -1983,11 +2005,17 @@ export class SystemDictationController {
     if (!request || !this.live) {
       return flowLiveToolOutput({ stopped: false, note: "Nothing was running." });
     }
+    this.cancelledResponse = this.liveRequestResponse;
     request.abort();
     this.setAgentState(this.decisionCard() ?? { kind: "agentListening" });
-    return flowLiveToolOutput({ stopped: true });
+    // It stops where it is: a step already done (a lookup, a draft) stays done.
+    return flowLiveToolOutput({
+      stopped: true,
+      note: "Stopped where it was. Say it's stopped; don't promise that nothing at all happened.",
+    });
   }
 
+  /** The user's yes or no to what Flow asked, passed on by the live model. */
   private async liveAnswer(approve: boolean): Promise<string> {
     const auth = this.options.voiceAgent;
     const fresh = (at: number | undefined) =>

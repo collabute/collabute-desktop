@@ -302,7 +302,12 @@ export interface CollabuteAPI {
     /** Flow Live: the open session's short-lived token, model and voice. */
     liveToken: () => Promise<FlowLiveToken>;
     /** Flow Live: runs a tool the model called; resolves the output it reads. */
-    liveTool: (name: string, args: unknown) => Promise<string>;
+    /** responseId: the model response that made the call (one request may be split across calls). */
+    liveTool: (
+      name: string,
+      args: unknown,
+      responseId?: string
+    ) => Promise<string>;
     liveEvent: (event: FlowLiveEvent) => void;
     getShortcut: () => Promise<DictationShortcut>;
     setShortcut: (shortcut: DictationShortcut) => Promise<{
