@@ -1,9 +1,11 @@
 import { net } from "electron";
 
 const REPORT_TIMEOUT_MS = 5_000;
+/** The gateway rejects longer takes; it caps words by talk time anyway. */
+const MAX_DURATION_MS = 60 * 60 * 1000;
 
 export interface FlowTake {
-  /** Words in what was pasted. */
+  /** Words in the cleaned transcript (pasted, or saved to memory). */
   words: number;
   /** From the start of the take to the stop tap. */
   durationMs: number;
@@ -31,7 +33,7 @@ export async function reportFlowTake(input: {
       },
       body: JSON.stringify({
         words: Math.round(take.words),
-        durationMs: Math.max(0, Math.round(take.durationMs)),
+        durationMs: Math.min(MAX_DURATION_MS, Math.max(0, Math.round(take.durationMs))),
       }),
       signal: AbortSignal.timeout(REPORT_TIMEOUT_MS),
     });

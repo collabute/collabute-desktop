@@ -510,7 +510,7 @@ export class SystemDictationController {
         const cleanMs = Date.now() - committedAt;
         const transcript = outcome.text;
         this.remember(transcript);
-        this.reportFlowTake(transcript, stoppedAt);
+        this.reportFlowTake(transcript, stoppedAt, committedAt);
         const action = transcript.trim()
           ? await this.options
               .routeTranscript(heard, transcript)
@@ -734,13 +734,16 @@ export class SystemDictationController {
     }
   }
 
-  private reportFlowTake(transcript: string, stoppedAt: number): void {
+  private reportFlowTake(transcript: string, stoppedAt: number, committedAt: number): void {
     const words = countDictationWords(transcript);
     const startedAt = this.dictateStartedAt;
     this.dictateStartedAt = 0;
     if (words === 0 || startedAt === 0) return;
+    // A stop tap left over from an earlier, discarded take is older than this
+    // take's start (Finish in the HUD never records one). Use the commit then.
+    const endedAt = stoppedAt >= startedAt ? stoppedAt : committedAt;
     try {
-      this.options.onFlowTake?.({ words, durationMs: Math.max(0, stoppedAt - startedAt) });
+      this.options.onFlowTake?.({ words, durationMs: Math.max(0, endedAt - startedAt) });
     } catch {
       // Referral progress never gets in the way of dictation.
     }
