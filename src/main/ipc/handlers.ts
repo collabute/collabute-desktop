@@ -31,6 +31,11 @@ import {
   normalizeVoiceLanguage,
 } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
+import {
+  parseObveeShareUrl,
+  type ObveeShareRequest,
+  type ObveeShareResult,
+} from "../../shared/obvee-share";
 import { parseReferralGiftState } from "../../shared/referral-gift";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { getPublicUpdateError } from "../lib/get-public-update-error";
@@ -7269,6 +7274,49 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Obvee share links
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.OBVEE_SHARE,
+    async (_, request: unknown): Promise<ObveeShareResult> => {
+      const body = readObveeShareRequest(request);
+      if (!body) return { ok: false, error: "" };
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) return { ok: false, error: "" };
+      if (isOffline()) {
+        return { ok: false, error: tMain("You're offline. Try again when you're back online.") };
+      }
+      try {
+        const response = await fetch(`${serverUrl}/api/obvee-shares`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+        if (response.status === 404) {
+          return {
+            ok: false,
+            error:
+              body.kind === "task"
+                ? tMain("This task has no result to share.")
+                : tMain("That isn't saved yet. Try again in a moment."),
+          };
+        }
+        if (!response.ok) return { ok: false, error: "" };
+        const url = parseObveeShareUrl(await response.json());
+        return url ? { ok: true, url } : { ok: false, error: "" };
+      } catch (error) {
+        console.error("[ObveeShare] Error:", error);
+        return { ok: false, error: "" };
+      }
+    }
+  );
+
+  // ============================================
   // Referral handlers
   // ============================================
 
@@ -9536,4 +9584,27 @@ export function registerIpcHandlers(
       return { success: true };
     }
   );
+}
+
+/** Only the two shapes the gateway accepts, with sane sizes. */
+function readObveeShareRequest(value: unknown): ObveeShareRequest | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (
+    record.kind === "answer" &&
+    typeof record.conversationId === "string" &&
+    record.conversationId &&
+    typeof record.text === "string" &&
+    record.text.trim()
+  ) {
+    return {
+      kind: "answer",
+      conversationId: record.conversationId.slice(0, 128),
+      text: record.text.slice(0, 40_000),
+    };
+  }
+  if (record.kind === "task" && typeof record.sourceId === "string" && record.sourceId) {
+    return { kind: "task", sourceId: record.sourceId.slice(0, 64) };
+  }
+  return null;
 }

@@ -6,6 +6,7 @@ import {
   Cancel01Icon,
 } from "@hugeicons/core-free-icons";
 import type { AgentJob, AgentJobAction } from "@shared/agent-jobs";
+import { ObveeShareButton } from "@renderer/features/chat/components/obvee-share-button";
 import { Button } from "@renderer/components/ui/button";
 import { HugeiconsIcon, type IconSvgElement } from "@renderer/lib/hugeicons";
 import { t } from "@renderer/lib/i18n";
@@ -156,6 +157,9 @@ export function AgentJobRow({
           >
             {t("Stop")}
           </Button>
+        )}
+        {job.status === "done" && !compact && (
+          <ObveeShareButton request={{ kind: "task", sourceId: job.id }} />
         )}
       </div>
     </div>

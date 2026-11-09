@@ -9,6 +9,7 @@ import type {
   LocalAgentsState,
 } from "../shared/local-agents";
 import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
+import type { ObveeShareRequest, ObveeShareResult } from "../shared/obvee-share";
 import type {
   FlowChromeConnectResult,
   FlowChromeStatus,
@@ -2361,6 +2362,11 @@ const collabuteAPI = {
       keyId: string
     ): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_ACCESS_REVOKE_API_KEY, keyId),
+  },
+
+  obvee: {
+    share: (request: ObveeShareRequest): Promise<ObveeShareResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.OBVEE_SHARE, request),
   },
 
   referral: {

@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { Copy01Icon } from "@hugeicons/core-free-icons";
+import { ObveeShareButton } from "./obvee-share-button";
 import {
   useCallback,
   useEffect,
@@ -169,10 +170,13 @@ export function AssistantGeneration({
   message,
   artifactRendererProps,
   footer,
+  shareConversationId,
 }: {
   message: AssistantGenerationMessage;
   artifactRendererProps: ArtifactRendererProps;
   footer?: ReactNode;
+  /** Home chat: lets the answer be shared by link. */
+  shareConversationId?: string | null;
 }) {
   const [copied, setCopied] = useState(false);
   const copiedResetRef = useRef<number | null>(null);
@@ -368,6 +372,15 @@ export function AssistantGeneration({
             >
               <HugeiconsIcon icon={Copy01Icon} size={15} />
             </button>
+            {shareConversationId && visibleText ? (
+              <ObveeShareButton
+                request={{
+                  kind: "answer",
+                  conversationId: shareConversationId,
+                  text: visibleText,
+                }}
+              />
+            ) : null}
             {copied || typeof message.timestamp === "number" ? (
               <span className="px-1 text-xs tabular-nums leading-4 text-chat-faint">
                 {copied

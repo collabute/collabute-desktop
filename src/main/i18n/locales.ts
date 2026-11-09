@@ -6,6 +6,19 @@ import shared from "../../shared/i18n/shared-translations";
 
 /** Main-process phrases: tray, menus, notifications, native dialogs. */
 const main = defineTranslations({
+  // Obvee share links
+  "You're offline. Try again when you're back online.": {
+    fa: "آفلاین هستید. وقتی دوباره آنلاین شدید امتحان کنید.",
+    ar: "أنت غير متصل. حاول مرة أخرى عند عودة الاتصال.",
+  },
+  "This task has no result to share.": {
+    fa: "این کار نتیجه‌ای برای اشتراک‌گذاری ندارد.",
+    ar: "لا توجد نتيجة لهذه المهمة لمشاركتها.",
+  },
+  "That isn't saved yet. Try again in a moment.": {
+    fa: "هنوز ذخیره نشده است. چند لحظهٔ دیگر امتحان کنید.",
+    ar: "لم يُحفظ بعد. حاول مرة أخرى بعد قليل.",
+  },
   // Tray
   "Open Collabute": { fa: "باز کردن Collabute", ar: "فتح Collabute" },
   Quit: { fa: "خروج", ar: "إنهاء" },

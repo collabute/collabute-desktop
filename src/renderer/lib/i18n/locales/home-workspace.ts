@@ -388,6 +388,29 @@ export default defineTranslations({
   "Open integrations": { fa: "باز کردن یکپارچه‌سازی‌ها", ar: "فتح التكاملات" },
   "Draft follow-up": { fa: "پیش‌نویس پیگیری", ar: "صياغة متابعة" },
   "Create follow-up": { fa: "ایجاد پیگیری", ar: "إنشاء متابعة" },
+  // Obvee share links
+  "Share a link": { fa: "اشتراک‌گذاری با پیوند", ar: "مشاركة رابط" },
+  "Link copied. Anyone with it can read this, without signing in.": {
+    fa: "پیوند کپی شد. هر کسی که آن را داشته باشد بدون ورود می‌تواند این را بخواند.",
+    ar: "تم نسخ الرابط. يمكن لأي شخص لديه الرابط قراءة هذا دون تسجيل الدخول.",
+  },
+  "Anyone with the link can read this answer and your question, without signing in.": {
+    fa: "هر کسی که پیوند را داشته باشد بدون ورود می‌تواند این پاسخ و سؤال شما را بخواند.",
+    ar: "يمكن لأي شخص لديه الرابط قراءة هذه الإجابة وسؤالك دون تسجيل الدخول.",
+  },
+  "Anyone with the link can read this task's result, without signing in.": {
+    fa: "هر کسی که پیوند را داشته باشد بدون ورود می‌تواند نتیجهٔ این کار را بخواند.",
+    ar: "يمكن لأي شخص لديه الرابط قراءة نتيجة هذه المهمة دون تسجيل الدخول.",
+  },
+  "The link couldn't be made. Try again in a moment.": {
+    fa: "پیوند ساخته نشد. چند لحظهٔ دیگر امتحان کنید.",
+    ar: "تعذّر إنشاء الرابط. حاول مرة أخرى بعد قليل.",
+  },
+  "The link was made but couldn't be copied.": {
+    fa: "پیوند ساخته شد اما کپی نشد.",
+    ar: "تم إنشاء الرابط لكن تعذّر نسخه.",
+  },
+  "Making link…": { fa: "در حال ساختن پیوند…", ar: "جارٍ إنشاء الرابط…" },
   // Referral gift (a free month of Pro once a friend dictates 2,000 words)
   "A gift": { fa: "یک هدیه", ar: "هدية" },
   "You unlocked a free month of Pro": {
