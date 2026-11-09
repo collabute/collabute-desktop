@@ -174,6 +174,7 @@ import type {
   ActivityLogEntry,
   IntegrationSettings,
   ReferralInfo,
+  ReferralGiftState,
   ReferralHistoryItem,
   CreditBalance,
   McpConnection,
@@ -1093,6 +1094,9 @@ export interface CollabuteAPI {
       limit?: number;
       offset?: number;
     }) => Promise<CreditTransactionsResponse | null>;
+    /** Unseen referral gifts and, for a referred person, their 2,000-word progress. */
+    getGift: () => Promise<ReferralGiftState | null>;
+    markGiftSeen: (id: string) => Promise<{ success: boolean }>;
   };
 
   billing: {
