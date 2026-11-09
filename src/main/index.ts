@@ -50,6 +50,7 @@ import { parseDictationHistory } from "../shared/dictation-history";
 import {
   readDictationAllowance,
 } from "./services/dictation/dictation-quota-client";
+import { reportFlowTake } from "./services/dictation/flow-words-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { DictationStore } from "./services/dictation/dictation-store";
 import {
@@ -481,6 +482,18 @@ class CollabuteApp {
           request
         ),
       cleanLive: () => this.uiPreferences.dictationCleanLive,
+      onFlowTake: (take) => {
+        void this.authService
+          .getFreshAccessToken()
+          .then((accessToken) =>
+            reportFlowTake({
+              apiUrl: this.storageService.getResolvedApiUrl(),
+              accessToken: accessToken ?? "",
+              take,
+            })
+          )
+          .catch(() => undefined);
+      },
       onCommitted: (metrics) => {
         if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
         this.mainWindow.webContents.send(

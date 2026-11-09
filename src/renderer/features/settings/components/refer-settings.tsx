@@ -19,10 +19,6 @@ import { REFERRAL_EVENTS } from "@renderer/lib/analytics/events";
 import type { ReferralHistoryItem } from "@shared/types";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 
-function formatCents(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
 function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString(getIntlLocale(), {
     month: "short",
@@ -113,7 +109,7 @@ function ReferralLinkSection() {
     <SettingsSection
       label={t("Your link")}
       description={t(
-        "When someone signs up with it and starts using Collabute, you both get $10 in credits."
+        "When someone signs up with it and dictates their first 2,000 words with Flow, you both get a month of Pro free."
       )}
     >
       <SettingsRow
@@ -172,8 +168,8 @@ function CreditsSection() {
     { label: t("Referrals"), value: info?.stats.totalReferrals ?? 0 },
     { label: t("Signed up"), value: info?.stats.completedOnboarding ?? 0 },
     {
-      label: t("Earned"),
-      value: formatCents(info?.stats.totalCreditsEarnedCents ?? 0),
+      label: t("Unlocked Pro"),
+      value: info?.stats.activatedReferrals ?? 0,
     },
   ];
 

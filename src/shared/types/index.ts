@@ -1932,6 +1932,8 @@ export const IPC_CHANNELS = {
   REFERRAL_GET_HISTORY: "referral:get-history",
   REFERRAL_CREDITS_BALANCE: "referral:credits-balance",
   REFERRAL_CREDITS_TRANSACTIONS: "referral:credits-transactions",
+  REFERRAL_GET_GIFT: "referral:get-gift",
+  REFERRAL_MARK_GIFT_SEEN: "referral:mark-gift-seen",
 
   // Agent access (MCP apps and API keys)
   AGENT_ACCESS_LIST_MCP_CONNECTIONS: "agent-access:list-mcp-connections",
@@ -4052,8 +4054,26 @@ export interface ReferralInfo {
     pendingReferrals: number;
     completedOnboarding: number;
     convertedPaying: number;
+    /** Friends who dictated their first 2,000 words (both got a month of Pro). */
+    activatedReferrals?: number;
     totalCreditsEarnedCents: number;
   };
+}
+
+/** A free month of Pro from a referral, shown once on Home. */
+export interface ReferralGift {
+  /** The referral id; send it back to mark the gift seen. */
+  id: string;
+  /** "referrer": your friend dictated 2,000 words. "referred": you did. */
+  role: "referrer" | "referred";
+  friendName: string | null;
+  grantedAt: string;
+}
+
+export interface ReferralGiftState {
+  gifts: ReferralGift[];
+  /** While you, a referred person, work toward 2,000 words. */
+  progress: { wordsTotal: number; goal: number; friendName: string | null } | null;
 }
 
 export interface ReferralHistoryItem {

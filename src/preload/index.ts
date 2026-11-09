@@ -202,6 +202,7 @@ import type {
   BlockerEscalationSlackDraftRequest,
   BlockerEscalationSlackDraftResponse,
   ReferralInfo,
+  ReferralGiftState,
   ReferralHistoryItem,
   CreditBalance,
   McpConnection,
@@ -2386,6 +2387,12 @@ const collabuteAPI = {
       offset?: number;
     }): Promise<CreditTransactionsResponse | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_CREDITS_TRANSACTIONS, options),
+
+    getGift: (): Promise<ReferralGiftState | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_GET_GIFT),
+
+    markGiftSeen: (id: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_MARK_GIFT_SEEN, id),
   },
 
   billing: {

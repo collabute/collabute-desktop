@@ -28,6 +28,7 @@ import {
   type DictationHistoryEntry,
 } from "../../../shared/dictation-history";
 import {
+  countDictationWords,
   emptyDictationStats,
   recordDictationStats,
   type DictationStats,
@@ -176,6 +177,8 @@ interface SystemDictationOptions {
   cleanLive?: () => boolean;
   /** A dictation was pasted: timing and clean-up counts, never text. */
   onCommitted?: (metrics: DictationCommitMetrics) => void;
+  /** A Flow take finished: its word count and length, never text (referral progress). */
+  onFlowTake?: (take: { words: number; durationMs: number }) => void;
   /** Enables the voice agent, Obvee (double-tap ⌘ by default). */
   voiceAgent?: VoiceAgentAuth;
   /** Opens Settings › Integrations, for sign-ins the notch can't run. */
@@ -338,6 +341,8 @@ export class SystemDictationController {
   private dictationCleaner: LiveDictationCleaner | null = null;
   /** When the finish tap was seen, for commit latency. */
   private stopRequestedAt = 0;
+  /** When the current dictation take started listening. */
+  private dictateStartedAt = 0;
   /** dictation-clean isn't deployed: don't ask again before this. */
   private cleanUnavailableUntil = 0;
 
@@ -505,6 +510,7 @@ export class SystemDictationController {
         const cleanMs = Date.now() - committedAt;
         const transcript = outcome.text;
         this.remember(transcript);
+        this.reportFlowTake(transcript, stoppedAt, committedAt);
         const action = transcript.trim()
           ? await this.options
               .routeTranscript(heard, transcript)
@@ -728,6 +734,21 @@ export class SystemDictationController {
     }
   }
 
+  private reportFlowTake(transcript: string, stoppedAt: number, committedAt: number): void {
+    const words = countDictationWords(transcript);
+    const startedAt = this.dictateStartedAt;
+    this.dictateStartedAt = 0;
+    if (words === 0 || startedAt === 0) return;
+    // A stop tap left over from an earlier, discarded take is older than this
+    // take's start (Finish in the HUD never records one). Use the commit then.
+    const endedAt = stoppedAt >= startedAt ? stoppedAt : committedAt;
+    try {
+      this.options.onFlowTake?.({ words, durationMs: Math.max(0, endedAt - startedAt) });
+    } catch {
+      // Referral progress never gets in the way of dictation.
+    }
+  }
+
   private reportCommit(metrics: DictationCommitMetrics): void {
     try {
       this.options.onCommitted?.(metrics);
@@ -907,6 +928,7 @@ export class SystemDictationController {
 
     this.mode = "dictate";
     this.session = "open";
+    this.dictateStartedAt = Date.now();
     this.startDictationCleaner();
     this.reveal();
     if (this.notchMode) notchService.setState({ kind: "dictating" });
