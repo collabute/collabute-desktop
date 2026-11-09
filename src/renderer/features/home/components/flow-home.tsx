@@ -36,6 +36,7 @@ import {
 import { getDayPhase, getGreeting } from "../lib/day-phase";
 import { useMinuteClock } from "../hooks/use-minute-clock";
 import { DayTimeline } from "./day-timeline";
+import { ReferralGiftCard } from "./referral-gift-card";
 import { HomeLandscape, landscapeInkStyle } from "./home-landscape";
 
 /** Shortcut hints sit on the landscape; a dark pill keeps them readable. */
@@ -132,6 +133,8 @@ export function FlowHome({
         </header>
 
         {notice ? <div className="mt-6">{notice}</div> : null}
+
+        <ReferralGiftCard className="home-rise mt-8" />
 
         <DayTimeline
           events={events}

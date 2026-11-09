@@ -31,6 +31,7 @@ import {
   normalizeVoiceLanguage,
 } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
+import { parseReferralGiftState } from "../../shared/referral-gift";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { getPublicUpdateError } from "../lib/get-public-update-error";
 import type {
@@ -7293,6 +7294,47 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Referral] Error getting info:", error);
         return null;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.REFERRAL_GET_GIFT, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken || isOffline()) return null;
+    try {
+      const response = await fetch(`${serverUrl}/api/referral/gift`, {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      if (!response.ok) return null;
+      return parseReferralGiftState(await response.json());
+    } catch (error) {
+      console.error("[Referral] Error getting gift:", error);
+      return null;
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REFERRAL_MARK_GIFT_SEEN,
+    async (_, id: unknown) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (typeof id !== "string" || !id || !tokens?.accessToken || isOffline()) {
+        return { success: false };
+      }
+      try {
+        const response = await fetch(`${serverUrl}/api/referral/gift/seen`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ id }),
+        });
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Referral] Error marking gift seen:", error);
+        return { success: false };
       }
     }
   );
