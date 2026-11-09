@@ -53,7 +53,10 @@ export function ObveeShareButton({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setState("idle");
+        if (!next) {
+          setState("idle");
+          setError(null);
+        }
       }}
     >
       <PopoverTrigger asChild>

@@ -7297,7 +7297,13 @@ export function registerIpcHandlers(
           body: JSON.stringify(body),
         });
         if (response.status === 404) {
-          return { ok: false, error: tMain("That isn't saved yet. Try again in a moment.") };
+          return {
+            ok: false,
+            error:
+              body.kind === "task"
+                ? tMain("This task has no result to share.")
+                : tMain("That isn't saved yet. Try again in a moment."),
+          };
         }
         if (!response.ok) return { ok: false, error: "" };
         const url = parseObveeShareUrl(await response.json());
