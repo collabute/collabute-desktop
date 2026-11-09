@@ -9,6 +9,7 @@ import type {
 } from "../local-agents";
 import type { SystemDictationKey } from "../system-dictation-key";
 import type { DictationStats } from "../dictation-stats";
+import type { ObveeShareRequest, ObveeShareResult } from "../obvee-share";
 import type { DictationReplacement } from "../dictation-dictionary";
 import type { DictationCommitMetrics } from "../dictation-commit-metrics";
 import type {
@@ -1080,6 +1081,11 @@ export interface CollabuteAPI {
     revokeApiKey: (
       keyId: string
     ) => Promise<{ success: boolean; error?: string }>;
+  };
+
+  obvee: {
+    /** Makes a public collabute.ai/s/<token> link to an answer or finished task. */
+    share: (request: ObveeShareRequest) => Promise<ObveeShareResult>;
   };
 
   referral: {

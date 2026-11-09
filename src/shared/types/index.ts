@@ -1924,6 +1924,9 @@ export const IPC_CHANNELS = {
   ONBOARDING_COMPLETE_PERSONAL: "onboarding:complete-personal",
   ONBOARDING_SKIP: "onboarding:skip",
 
+  // Obvee share links
+  OBVEE_SHARE: "obvee:share",
+
   // Referral
   REFERRAL_GET_INFO: "referral:get-info",
   REFERRAL_GET_HISTORY: "referral:get-history",
