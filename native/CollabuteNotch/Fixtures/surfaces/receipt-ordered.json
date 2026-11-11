@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "id": "srf_receipt",
+  "revision": 2,
+  "template": "receipt",
+  "size": "card",
+  "state": "done",
+  "accent": "auto",
+  "data": {
+    "merchant": "Fellow Goods",
+    "title": "Everyday Insulated Bottle, 750 ml",
+    "variant": "Cherry red · Qty 1",
+    "imagePath": "fixture://product-bottle.jpg",
+    "delivery": "Arrives Thu, Nov 12",
+    "lines": [
+      {
+        "label": "Subtotal",
+        "value": "$38.00"
+      },
+      {
+        "label": "Shipping",
+        "value": "Free"
+      },
+      {
+        "label": "Tax",
+        "value": "$3.14"
+      }
+    ],
+    "total": {
+      "label": "Total",
+      "value": "$41.14"
+    },
+    "stamp": "Ordered"
+  },
+  "actions": [],
+  "source": {
+    "label": "Read from fellowgoods.example/order/4417"
+  },
+  "fallback": {
+    "title": "Order placed",
+    "detail": "$41.14 at Fellow Goods"
+  }
+}

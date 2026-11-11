@@ -27,6 +27,8 @@ export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
 # (saved to the keychain so later runs don't need `aws login`), and stays in
 # the main process.
 KEYCHAIN_SERVICE="collabute-dev-ai-gateway"
+# Surfaces are on by default here (SURFACES=0 bun run dev:develop turns them off).
+export COLLABUTE_SURFACES="${SURFACES:-1}"
 if [ "${FLOW_LIVE:-1}" = "1" ]; then
   export COLLABUTE_FLOW_LIVE=1
   if [ "${FLOW_LIVE_TOKEN:-gateway}" = "local" ]; then

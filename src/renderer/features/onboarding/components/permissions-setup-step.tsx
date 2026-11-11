@@ -274,13 +274,18 @@ export function PermissionsSetupStep({
     return () => clearInterval(interval);
   }, [isPolling]);
 
-  // Listen for permission changes from main process
+  // Listen for permission changes from main process. Holding a monitoring
+  // reference keeps main's 2s poll running while this step is open.
   useEffect(() => {
+    void window.collabute.permissions.startMonitoring();
     const unsubscribe = window.collabute.permissions.onChanged((state) => {
       setPermissions(state);
     });
 
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      void window.collabute.permissions.stopMonitoring();
+    };
   }, []);
 
   const handleRequestMicrophone = useCallback(async () => {

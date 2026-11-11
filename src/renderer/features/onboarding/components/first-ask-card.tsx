@@ -16,7 +16,10 @@ import {
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
+  dictationShortcutParts,
+  dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
 import type { FlowVoiceState } from "@shared/types/notch";
@@ -47,8 +50,8 @@ interface FirstAskCardProps {
 }
 
 /**
- * The last setup step, on Home: one spoken request to Flow. It finishes when
- * Flow starts working on something the person said.
+ * The last setup step, on Home: one spoken request to Obvee. It finishes when
+ * Obvee starts working on something the person said.
  */
 export function FirstAskCard({ run, ...props }: FirstAskCardProps) {
   return (
@@ -84,6 +87,9 @@ function FirstAskPanel({
   const [shortcut, setShortcut] = useState<DictationShortcut>(
     DEFAULT_DICTATION_SHORTCUT
   );
+  const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
   const [asked, setAsked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [contentRef, height] = useMeasuredHeight();
@@ -106,6 +112,12 @@ function FirstAskPanel({
         if (active) setShortcut(next);
       })
       .catch(() => {});
+    void window.collabute.dictation
+      .getAgentShortcut()
+      .then((next) => {
+        if (active) setAgentShortcut(next);
+      })
+      .catch(() => {});
     return () => {
       active = false;
       unsubscribe();
@@ -118,13 +130,17 @@ function FirstAskPanel({
     return () => window.clearTimeout(timer);
   }, [asked, onAsked]);
 
-  // Flow's gesture (⌘ double-tap, Ctrl+Alt+Space on Windows) unless dictation
-  // took it, or (Windows) another app holds it and it couldn't be set up.
-  const keyPlatform = voiceKeyPlatform();
+  // Obvee's shortcut is off while dictation has the same one. On Windows
+  // Obvee is Ctrl+Alt+Space, and a shortcut that failed to register is off too.
+  const windows = voiceKeyPlatform() === "windows";
   const health = useVoiceShortcutHealth();
-  const flowOnCommand =
-    !flowBlockedByDictation(shortcut, keyPlatform) &&
-    !shortcutFailed(health, "flow");
+  const agentOn = windows
+    ? !flowBlockedByDictation(shortcut, "windows") &&
+      !shortcutFailed(health, "flow")
+    : !dictationShortcutsMatch(shortcut, agentShortcut);
+  const agentKeys = windows
+    ? flowShortcutLabel("windows")
+    : dictationShortcutParts(agentShortcut).join(" ");
   const listening = voice.kind === "listening";
 
   const talk = async () => {
@@ -133,10 +149,10 @@ function FirstAskPanel({
     if (result.success) return;
     setNotice(
       result.reason === "meeting"
-        ? t("Flow pauses while a meeting is recording.")
+        ? t("Obvee pauses while a meeting is recording.")
         : result.reason === "busy"
           ? t("Finish dictating first.")
-          : t("Flow isn’t available on this computer yet.")
+          : t("Obvee isn’t available on this computer yet.")
     );
   };
 
@@ -196,7 +212,7 @@ function FirstAskPanel({
                   {t("First ask")}
                 </p>
                 <h2 className="mt-2 font-display text-[24px] leading-[1.1] tracking-[-0.02em]">
-                  {t("Flow is on it.")}
+                  {t("Obvee is on it.")}
                   <em className="block font-light italic">
                     {t("Keep working.")}
                   </em>
@@ -227,18 +243,16 @@ function FirstAskPanel({
                 <h2 className="mt-2 font-display text-[24px] leading-[1.1] tracking-[-0.02em]">
                   {t("Now ask for something.")}
                   <em className="block font-light italic">
-                    {flowOnCommand
-                      ? keyPlatform === "windows"
-                        ? t("Press {keys}.", {
-                            keys: flowShortcutLabel(keyPlatform),
-                          })
-                        : t("Double-tap ⌘.")
-                      : t("Click Talk to Flow.")}
+                    {!agentOn
+                      ? t("Click Talk to Obvee.")
+                      : windows || agentShortcut.kind === "combo"
+                        ? t("Press {keys}.", { keys: agentKeys })
+                        : t("Double-tap {keys}.", { keys: agentKeys })}
                   </em>
                 </h2>
                 <p className="mt-3 text-small leading-5 text-muted-foreground">
                   {t(
-                    "Say it the way you’d ask a teammate. If it needs Slack or Linear, Flow asks to connect them."
+                    "Say it the way you’d ask a teammate. If it needs Slack or Linear, Obvee asks to connect them."
                   )}
                 </p>
                 <ul className="mt-4 space-y-2">
@@ -293,7 +307,7 @@ function FirstAskPanel({
                     disabled={listening}
                   >
                     <HugeiconsIcon icon={AiVoiceIcon} className="h-3.5 w-3.5" />
-                    {t("Talk to Flow")}
+                    {t("Talk to Obvee")}
                   </Button>
                   <Button
                     type="button"

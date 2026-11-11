@@ -6,6 +6,8 @@ import SwiftUI
 struct NotchShape: Shape {
     var bottomRadius: CGFloat
     var topFlare: CGFloat
+    /// A plain rounded card, for screens without a notch.
+    var floating = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(bottomRadius, topFlare) }
@@ -16,6 +18,13 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if floating {
+            return Path(
+                roundedRect: rect,
+                cornerRadius: min(bottomRadius, rect.height / 2),
+                style: .continuous
+            )
+        }
         let f = min(topFlare, rect.width / 4)
         let r = min(bottomRadius, (rect.width - 2 * f) / 2, rect.height - f)
         var p = Path()
@@ -56,17 +65,18 @@ struct NotchRootView: View {
             for: model.state,
             geometry: model.geometry,
             runningJobs: model.runningJobs,
-            tray: model.showsTray
+            tray: model.showsTray,
+            surface: model.showsSurface ? model.surface?.size : nil
         )
     }
 
     var body: some View {
         let l = layout
-        let shape = NotchShape(bottomRadius: l.bottomRadius, topFlare: NotchLayout.topFlare)
+        let shape = NotchShape(bottomRadius: l.bottomRadius, topFlare: l.flare, floating: !l.attached)
         NotchContent(model: model, layout: l)
-            .frame(width: l.width - 2 * NotchLayout.topFlare, alignment: .top)
+            .frame(width: l.width - 2 * l.flare, alignment: .top)
             .frame(minHeight: model.geometry.height + strip(l), alignment: .top)
-            .padding(.horizontal, NotchLayout.topFlare)
+            .padding(.horizontal, l.flare)
             .background(
                 // Voice Glow rises from the bottom edge, under the text.
                 NotchGlow(
@@ -78,15 +88,22 @@ struct NotchRootView: View {
                     shape
                         .fill(Color.black)
                         .overlay(
-                            // Without a hardware notch the shape sits on app content; a
-                            // hairline keeps its edge readable on dark windows.
-                            shape.stroke(Color.white.opacity(model.geometry.isHardware ? 0 : 0.14), lineWidth: 1)
+                            // A floating card sits on app content; a hairline keeps
+                            // its edge readable on dark windows.
+                            shape.stroke(Color.white.opacity(l.attached ? 0 : 0.14), lineWidth: 1)
                         )
+                        .overlay {
+                            if model.showsSurface, let surface = model.surface,
+                               let tint = SurfaceColor.contentTint(of: surface) {
+                                SurfaceAmbient(tint: tint).clipShape(shape)
+                            }
+                        }
                 }
                 .clipShape(shape)
                 .shadow(color: .black.opacity(l.hasBody ? 0.35 : 0), radius: 14, y: 6)
             )
             .clipShape(shape)
+            .shadow(color: .black.opacity(l.attached ? 0 : 0.35), radius: 14, y: 6)
             .background(
                 // Where the shape is on screen, so clicks outside it fall through.
                 GeometryReader { geo in
@@ -100,6 +117,7 @@ struct NotchRootView: View {
                 MainActor.assumeIsolated { model.actionFrames = frames }
             }
             .environmentObject(model)
+            .padding(.top, l.attached ? 0 : NotchLayout.floatingGap)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .opacity(l.visible ? 1 : 0)
             .environment(\.colorScheme, .dark)
@@ -116,6 +134,9 @@ struct NotchRootView: View {
 
     private var accessibilityText: String {
         let s = model.state
+        if model.showsSurface, let surface = model.surface {
+            return [surface.fallback.title, surface.fallback.detail].compactMap { $0 }.joined(separator: ". ")
+        }
         switch s.kind {
         case .idle: return "Collabute"
         case .dictating: return "Dictating"
@@ -162,7 +183,7 @@ enum Notch {
 /// What fills the area below the top row. Each kind swaps in with a blur
 /// crossfade while the shape springs to its new size.
 private enum BodyKind: Hashable {
-    case none, caption, listening, working, answer, tray
+    case none, caption, listening, working, answer, tray, surface
 }
 
 /// Everything drawn inside the black shape for the current state.
@@ -175,14 +196,23 @@ struct NotchContent: View {
         let g = model.geometry
         VStack(alignment: .leading, spacing: 0) {
             // Top row: only the ears are visible beside a hardware notch.
+            // A capsule without a notch has no sides to fill: the left ear
+            // takes the row and centres. Only sizes change here, because a
+            // branch in this row stopped the card's buttons from reporting
+            // their frames on a hardware notch.
             HStack(spacing: 0) {
                 leftEar(s)
-                    .frame(width: earSlot, alignment: .leading)
+                    .frame(width: capsule ? 2 * earSlot : earSlot, alignment: capsule ? .center : .leading)
+                    .overlay(alignment: .leading) {
+                        if model.showsSurface, let surface = model.surface {
+                            SurfaceFlowMark(surface: surface)
+                        }
+                    }
                 Spacer(minLength: g.width)
                 rightEar(s)
-                    .frame(width: earSlot, alignment: .trailing)
+                    .frame(width: capsule ? 0 : earSlot, alignment: .trailing)
             }
-            .padding(.horizontal, layout.inset - NotchLayout.topFlare)
+            .padding(.horizontal, layout.inset - layout.flare)
             .frame(height: g.height)
 
             // Old and new bodies overlap while they crossfade, so the shape
@@ -190,9 +220,9 @@ struct NotchContent: View {
             ZStack(alignment: .topLeading) {
                 if bodyKind != .none {
                     lower(s)
-                        .padding(.horizontal, layout.inset - NotchLayout.topFlare)
-                        .padding(.top, Notch.bodyTop)
-                        .padding(.bottom, Notch.bodyBottom)
+                        .padding(.horizontal, layout.inset - layout.flare)
+                        .padding(.top, bodyKind == .surface ? SurfaceSpace.top : Notch.bodyTop)
+                        .padding(.bottom, bodyKind == .surface ? SurfaceSpace.bottom : Notch.bodyBottom)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id(bodyKind)
                         .transition(.notchBody)
@@ -204,6 +234,7 @@ struct NotchContent: View {
 
     private var bodyKind: BodyKind {
         guard layout.hasBody else { return .none }
+        if model.showsSurface { return .surface }
         switch model.state.kind {
         case .idle: return model.showsTray ? .tray : .none
         case .dictating, .finishing: return .caption
@@ -212,6 +243,8 @@ struct NotchContent: View {
         case .speaking, .notice: return .answer
         }
     }
+
+    private var capsule: Bool { !layout.attached && !layout.hasBody }
 
     private var earSlot: CGFloat {
         max(0, layout.earWidth - layout.inset)
@@ -226,6 +259,8 @@ struct NotchContent: View {
                 Text("Jobs").font(.system(size: 12, weight: .semibold))
             } else if model.needsYou {
                 AttentionDot().frame(width: 9, height: 9)
+            } else if model.showsSurface, let surface = model.surface {
+                SurfaceGlyph(surface: surface)
             } else if model.runningJobs > 0 {
                 ProgressRing(progress: model.jobProgress).frame(width: 11, height: 11)
             }
@@ -259,7 +294,9 @@ struct NotchContent: View {
     private func rightEar(_ s: NotchState) -> some View {
         switch s.kind {
         case .idle:
-            if model.showsTray {
+            if model.showsSurface, let surface = model.surface {
+                SurfaceCloseButton(surface: surface)
+            } else if model.showsTray {
                 if model.runningJobs > 0 {
                     Text("\(model.runningJobs) running").font(.system(size: 11)).foregroundStyle(Notch.faint)
                 }
@@ -271,7 +308,11 @@ struct NotchContent: View {
         case .dictating, .agentListening, .notice:
             EmptyView()
         case .speaking, .working:
-            if s.canStop { StopButton() }
+            if s.canStop {
+                StopButton()
+            } else if s.kind == .speaking, model.showsSurface, let surface = model.surface {
+                SurfaceCloseButton(surface: surface)
+            }
         }
     }
 
@@ -282,6 +323,23 @@ struct NotchContent: View {
             EmptyView()
         case .tray:
             JobTray(jobs: model.jobs)
+        case .surface:
+            if let surface = model.surface {
+                SurfaceHost(
+                    surface: surface,
+                    changes: model.surfaceChanges,
+                    state: s,
+                    maxBodyHeight: min(
+                        surface.size == .sheet ? SurfaceSpace.sheetBody : SurfaceSpace.cardBody,
+                        model.availableHeight - 120
+                    ),
+                    scrolls: model.animates,
+                    inset: layout.inset,
+                    strings: model.strings
+                )
+                // A different surface starts at its own top, not at this one's scroll.
+                .id(surface.id)
+            }
         case .caption:
             Text(cleanCaption(s.caption))
                 .font(Notch.caption)
@@ -290,9 +348,9 @@ struct NotchContent: View {
                 .truncationMode(.head)
                 .frame(maxWidth: .infinity, alignment: .center)
         case .listening:
-            ListeningBody(transcript: s.transcript ?? "")
+            ListeningBody(transcript: s.transcript ?? "", placeholder: model.strings.listening)
         case .working:
-            WorkingBody(request: model.request, done: model.doneSteps, current: s.status ?? "Working…")
+            WorkingBody(request: model.request, done: model.doneSteps, current: s.status ?? model.strings.working)
         case .answer:
             AnswerBody(state: s)
         }
@@ -327,11 +385,13 @@ struct NotchContent: View {
 /// The live transcript, straight on the notch's black.
 struct ListeningBody: View {
     let transcript: String
+    /// Shown until something is heard, in the app's language.
+    var placeholder: String = NotchStrings.english.listening
 
     var body: some View {
         let heard = !transcript.isEmpty
         VStack(alignment: .leading, spacing: 10) {
-            Text(heard ? transcript : "Listening…")
+            Text(heard ? transcript : placeholder)
                 .font(Notch.body)
                 .foregroundStyle(heard ? Color.white.opacity(0.94) : Notch.faint)
                 .lineLimit(3)
@@ -673,6 +733,11 @@ struct ActionRow: View {
                 NotchPill(id: action.id, primary: action.style == .primary) {
                     Text(action.label)
                         .font(.system(size: 12, weight: .semibold))
+                        // One line: a wrapped second line would be clipped.
+                        // A link's host is at the end, so a link label that
+                        // still doesn't fit loses its start, never its host.
+                        .lineLimit(1)
+                        .truncationMode(Self.isLink(action) ? .head : .tail)
                         .padding(.horizontal, 14)
                         .frame(height: 26)
                 }
@@ -682,6 +747,11 @@ struct ActionRow: View {
 
     private var ordered: [NotchAction] {
         actions.filter { $0.style != .primary } + actions.filter { $0.style == .primary }
+    }
+
+    /// Electron wraps a link button's host in a left-to-right isolate (U+2066).
+    static func isLink(_ action: NotchAction) -> Bool {
+        action.label.unicodeScalars.contains("\u{2066}")
     }
 }
 

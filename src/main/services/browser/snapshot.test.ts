@@ -117,6 +117,23 @@ describe("isSubmitLike", () => {
     expect(isSubmitLike(button("Go", { isFormDefault: true }), "Go")).toBe(true);
   });
 
+  it("refuses Gmail's send controls in any language", () => {
+    for (const text of ["Senden", "ارسال", "送信"]) {
+      expect(isSubmitLike(button(text), text)).toBe(false);
+      expect(isSubmitLike(button(text, { gmailSend: true }), text)).toBe(true);
+    }
+  });
+
+  it("counts a Gmail compose dialog's controls, which are also gmailSend; unknown compose buttons go to the click guard", () => {
+    // The page reports a dialog's control as gmailSend and gmailDialog.
+    const ok = button("OK", { gmailSend: true, gmailDialog: true });
+    expect(isSubmitLike(ok, "OK")).toBe(true);
+    // gmailUnknownControl alone isn't submit-like here (the vendored rule is
+    // the extension's): the built-in browser's click guard hands it off.
+    const unknown = button("Senden", { gmailUnknownControl: true });
+    expect(isSubmitLike(unknown, "Senden")).toBe(false);
+  });
+
   it("allows paging buttons even when they are type=submit", () => {
     for (const text of ["Next", "Continue", "Save draft", "Save and continue", "Back"]) {
       expect(isSubmitLike(button(text, { buttonType: "submit", isFormDefault: true }), text)).toBe(false);

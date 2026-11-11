@@ -19,7 +19,8 @@ export const WIN_CLIPBOARD_RETRY_MS = 30;
  * - "empty": nothing to paste.
  * - "failed": Windows only. The clipboard never took the text (another app,
  *   such as a clipboard manager or remote-desktop client, held it), so no
- *   keystroke was sent and nothing claims the text was copied.
+ *   keystroke was sent, nothing claims the text was copied, and the user is
+ *   told the paste failed (the transcript is still in dictation history).
  */
 export type DictationPasteResult = "pasted" | "copied" | "empty" | "failed";
 
@@ -45,11 +46,8 @@ export interface DictationPasteDeps {
   sendPasteKeystroke: () => boolean | Promise<boolean>;
   /** Tells the user the text is on the clipboard to paste by hand. */
   notifyCopied: () => void;
-  /**
-   * Windows: tells the user nothing was pasted or copied, and where to find
-   * the words instead. Called once, when the result is "failed".
-   */
-  notifyFailed?: () => void;
+  /** Tells the user nothing was pasted; the text is only in history. */
+  notifyFailed: () => void;
   sleep?: (ms: number) => Promise<void>;
   setTimer?: (callback: () => void, ms: number) => unknown;
 }
@@ -83,7 +81,7 @@ export async function runDictationPaste(
       console.warn(
         "[Dictation] paste skipped: the clipboard did not take the text"
       );
-      deps.notifyFailed?.();
+      deps.notifyFailed();
       return "failed";
     }
   } else {

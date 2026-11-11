@@ -1,4 +1,4 @@
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { createNumberFormat, getIntlLocale, t } from "@renderer/lib/i18n";
 import { ClockIcon } from "@renderer/lib/hugeicons";
 import * as React from "react";
 import { cn } from "@renderer/lib/utils";
@@ -66,7 +66,7 @@ function periodLabel(period: Period): string {
   );
 }
 
-const NUMBER_FORMAT = new Intl.NumberFormat(getIntlLocale(), {
+const NUMBER_FORMAT = createNumberFormat({
   useGrouping: false,
 });
 

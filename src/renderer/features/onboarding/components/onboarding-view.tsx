@@ -3,6 +3,11 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { OnboardingForm } from "./onboarding-form";
 import { MemoryPreviewCard } from "./memory-preview-card";
 import { VoiceSetupStep } from "./voice-setup-step";
+import {
+  WelcomeTourAside,
+  WelcomeTourStep,
+  welcomeSlideScene,
+} from "./welcome-tour-step";
 import { REVEAL } from "../lib/motion";
 import {
   OnboardingHeadline,
@@ -13,7 +18,7 @@ import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import type { OnboardingCompletionResult } from "@shared/lib/onboarding";
 import { t } from "@renderer/lib/i18n";
-import { isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
+import { isMacPlatform, isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
 import {
   dictationShortcutLabel,
   type DictationShortcut,
@@ -43,11 +48,12 @@ export function OnboardingView({
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Voice comes first on macOS and Windows, so the profile can be said
-  // instead of typed.
-  const [stage, setStage] = useState<"voice" | "profile">(() =>
-    isVoicePlatform() ? "voice" : "profile"
+  // Mac: what Collabute is, then voice. Windows: voice, so the profile
+  // can be said. Everywhere else: the profile only.
+  const [stage, setStage] = useState<"welcome" | "voice" | "profile">(() =>
+    isMacPlatform() ? "welcome" : isVoicePlatform() ? "voice" : "profile"
   );
+  const [welcomeSlide, setWelcomeSlide] = useState(0);
   const [shortcut, setShortcut] = useState<DictationShortcut | null>(null);
   const [leaving, setLeaving] = useState(false);
   const reduceMotion = useReducedMotion();
@@ -154,6 +160,23 @@ export function OnboardingView({
         })
       : t("Click a field and use {keys} to say it. Typing works too.", { keys })
     : null;
+
+  if (stage === "welcome") {
+    return (
+      <OnboardingShell
+        step="welcome"
+        scene={welcomeSlideScene(welcomeSlide)}
+        asideKey={String(welcomeSlide)}
+        aside={<WelcomeTourAside slide={welcomeSlide} />}
+      >
+        <WelcomeTourStep
+          slide={welcomeSlide}
+          onSlide={setWelcomeSlide}
+          onDone={() => setStage("voice")}
+        />
+      </OnboardingShell>
+    );
+  }
 
   if (stage === "voice") {
     return (

@@ -1,4 +1,9 @@
-import { formatNumber, getIntlLocale, t } from "@renderer/lib/i18n";
+import {
+  createNumberFormat,
+  formatNumber,
+  getIntlLocale,
+  t,
+} from "@renderer/lib/i18n";
 import { voiceKeyPlatform } from "@renderer/lib/platform";
 import { flowShortcutLabel } from "@shared/flow-shortcut";
 import {
@@ -21,7 +26,7 @@ export function getPersonalPlanName(tier: PersonalBillingTier): string {
 
 export function formatUsd(amount: number): string {
   const fractionDigits = Number.isInteger(amount) ? 0 : 2;
-  return new Intl.NumberFormat(getIntlLocale(), {
+  return createNumberFormat({
     style: "currency",
     currency: "USD",
     minimumFractionDigits: fractionDigits,

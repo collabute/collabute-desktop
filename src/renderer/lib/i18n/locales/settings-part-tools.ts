@@ -248,14 +248,14 @@ export default defineTranslations({
     },
 
   // Dictation
-  "That key can't be a dictation shortcut.": {
-    fa: "این کلید نمی‌تواند میان‌بر دیکته باشد.",
-    ar: "لا يمكن استخدام هذا المفتاح كاختصار للإملاء.",
+  "That key can't be a shortcut.": {
+    fa: "این کلید نمی‌تواند میان‌بر باشد.",
+    ar: "لا يمكن استخدام هذا المفتاح كاختصار.",
   },
-  "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating.":
+  "Hold Command, Control, Option, or Shift with that key. A bare letter would just type.":
     {
-      fa: "این کلید را همراه Command، Control، Option یا Shift نگه دارید. یک حرف تنها به‌جای دیکته تایپ می‌شود.",
-      ar: "اضغط Command أو Control أو Option أو Shift مع هذا المفتاح. الحرف وحده سيكتب بدلًا من الإملاء.",
+      fa: "این کلید را همراه Command، Control، Option یا Shift نگه دارید. یک حرف تنها فقط تایپ می‌شود.",
+      ar: "اضغط Command أو Control أو Option أو Shift مع هذا المفتاح. الحرف وحده سيُكتب فقط.",
     },
   "That shortcut belongs to the system. Try another combination.": {
     fa: "این میان‌بر متعلق به سیستم است. ترکیب دیگری امتحان کنید.",
@@ -282,14 +282,29 @@ export default defineTranslations({
     fa: "برای شروع صحبت دو بار بزنید. برای پایان یک بار بزنید.",
     ar: "انقر مرتين لبدء الكلام. انقر مرة للإنهاء.",
   },
+  "Hold {key} to talk, let go to finish. Double-tap for hands-free.": {
+    fa: "برای صحبت {key} را نگه دارید و برای پایان رها کنید. برای صحبت بدون نگه داشتن، دو بار بزنید.",
+    ar: "اضغط مطولًا على {key} لتتكلم، واتركه للإنهاء. انقر مرتين للتحدث دون الضغط.",
+  },
+  "Hold to talk": { fa: "نگه دار و صحبت کن", ar: "اضغط مطولًا وتكلّم" },
+  "Works with a single key like ⌃. A key combination starts and finishes with a press.":
+    {
+      fa: "با یک کلید تنها مثل ⌃ کار می‌کند. ترکیب کلیدها با یک بار فشار شروع و تمام می‌شود.",
+      ar: "يعمل مع مفتاح واحد مثل ⌃. تبدأ مجموعة المفاتيح وتنتهي بضغطة.",
+    },
+  "Off: double-tap {key} to start, tap once to finish.": {
+    fa: "خاموش: برای شروع دو بار {key} را بزنید و برای پایان یک بار.",
+    ar: "عند الإيقاف: انقر {key} مرتين للبدء، ومرة للإنهاء.",
+  },
   "Cloud browser": { fa: "مرورگر ابری", ar: "المتصفح السحابي" },
   "Flow in Chrome": { fa: "Flow در Chrome", ar: "Flow في Chrome" },
-  "Talk to Flow in": { fa: "صحبت با Flow به زبان", ar: "تحدّث مع Flow بلغة" },
-  "The language you speak to Flow and dictate in.": {
-    fa: "زبانی که با Flow حرف می‌زنید و دیکته می‌کنید.",
-    ar: "اللغة التي تتحدث بها مع Flow وتُملي بها.",
-  },
-  "Same as the app": { fa: "همان زبان برنامه", ar: "نفس لغة التطبيق" },
+  "Talk to Obvee in": { fa: "صحبت با Obvee به زبان", ar: "تحدّث مع Obvee بلغة" },
+  "Obvee understands any language you speak. Pick one only if you always speak it.":
+    {
+      fa: "Obvee هر زبانی که صحبت کنید را می‌فهمد. فقط اگر همیشه به یک زبان صحبت می‌کنید، آن را انتخاب کنید.",
+      ar: "يفهم Obvee أي لغة تتحدث بها. اختر لغة فقط إذا كنت تتحدث بها دائمًا.",
+    },
+  "Any language": { fa: "هر زبانی", ar: "أي لغة" },
   "Add Flow to Chrome, then press Let Flow work on websites.": {
     fa: "Flow را به Chrome اضافه کنید، بعد «Let Flow work on websites» را بزنید.",
     ar: "أضف Flow إلى Chrome، ثم اضغط «Let Flow work on websites».",
@@ -308,7 +323,7 @@ export default defineTranslations({
   },
   "Open Chrome": { fa: "باز کردن Chrome", ar: "افتح Chrome" },
   "Connect Chrome": { fa: "اتصال Chrome", ar: "اربط Chrome" },
-  "Chrome": { fa: "Chrome", ar: "Chrome" },
+  Chrome: { fa: "Chrome", ar: "Chrome" },
   "Chrome closed": { fa: "Chrome بسته است", ar: "Chrome مغلق" },
   "Chrome extension": { fa: "افزونهٔ Chrome", ar: "إضافة Chrome" },
   "Bring Flow to Chrome.": {
@@ -346,6 +361,18 @@ export default defineTranslations({
   "Couldn't connect Chrome. Try again.": {
     fa: "اتصال Chrome ممکن نشد. دوباره امتحان کنید.",
     ar: "تعذّر ربط Chrome. حاول مرة أخرى.",
+  },
+  "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If it still doesn't connect, click the Flow button in its toolbar and press Connect.": {
+    fa: "Flow متصل شده، اما مرورگر شما پاسخ نمی‌دهد. مرورگری را که Flow در آن است باز کنید. اگر باز هم وصل نشد، روی دکمه Flow در نوار ابزار آن کلیک کنید و Connect را بزنید.",
+    ar: "Flow مقترن، لكن متصفحك لا يستجيب. افتح المتصفح الذي يوجد فيه Flow. إذا لم يتصل بعد ذلك، فانقر على زر Flow في شريط أدواته واضغط Connect.",
+  },
+  "Flow is paired, but your browser isn't answering. Open the browser Flow is in. If you removed Flow, add it again from the Chrome Web Store page that just opened; it connects by itself.": {
+    fa: "Flow متصل شده، اما مرورگر شما پاسخ نمی‌دهد. مرورگری را که Flow در آن است باز کنید. اگر Flow را حذف کرده‌اید، آن را دوباره از صفحه Chrome Web Store که الان باز شد اضافه کنید؛ خودش وصل می‌شود.",
+    ar: "Flow مقترن، لكن متصفحك لا يستجيب. افتح المتصفح الذي يوجد فيه Flow. إذا أزلت Flow، فأضفه مجددًا من صفحة Chrome Web Store التي فُتحت للتو؛ وسيتصل تلقائيًا.",
+  },
+  "Your browser didn't connect. Click the Flow button in your browser's toolbar and press Connect, or add Flow from the Chrome Web Store.": {
+    fa: "مرورگر شما وصل نشد. روی دکمه Flow در نوار ابزار مرورگر کلیک کنید و Connect را بزنید، یا Flow را از Chrome Web Store اضافه کنید.",
+    ar: "لم يتصل متصفحك. انقر على زر Flow في شريط أدوات المتصفح واضغط Connect، أو أضف Flow من Chrome Web Store.",
   },
   "Flow in Chrome isn't in the Chrome Web Store yet.": {
     fa: "Flow در Chrome هنوز در Chrome Web Store نیست.",
@@ -396,10 +423,10 @@ export default defineTranslations({
     fa: "پاسخ‌ها با صدا",
     ar: "قراءة الردود بصوت",
   },
-  "You can always talk to Flow. When replies aren’t spoken, they show on the notch.":
+  "You can always talk to Obvee. When replies aren’t spoken, they show on the notch.":
     {
-      fa: "همیشه می‌توانید با Flow حرف بزنید. وقتی پاسخ‌ها با صدا خوانده نمی‌شوند، روی ناچ نمایش داده می‌شوند.",
-      ar: "يمكنك دائمًا التحدث إلى Flow. عندما لا تُقرأ الردود بصوت، تظهر على النتوء.",
+      fa: "همیشه می‌توانید با Obvee حرف بزنید. وقتی پاسخ‌ها با صدا خوانده نمی‌شوند، روی ناچ نمایش داده می‌شوند.",
+      ar: "يمكنك دائمًا التحدث إلى Obvee. عندما لا تُقرأ الردود بصوت، تظهر على النتوء.",
     },
   Always: {
     fa: "همیشه",
@@ -413,14 +440,15 @@ export default defineTranslations({
     fa: "هرگز، فقط روی ناچ",
     ar: "أبدًا، على النتوء فقط",
   },
-  "Talk to Flow": {
-    fa: "صحبت با Flow",
-    ar: "تحدث إلى Flow",
+  "Talk to Obvee": {
+    fa: "صحبت با Obvee",
+    ar: "تحدث إلى Obvee",
   },
-  "Double-tap ⌘ and say what you need. Flow does it and answers out loud.": {
-    fa: "دو بار ⌘ را بزنید و بگویید چه می‌خواهید. Flow انجامش می‌دهد و با صدا جواب می‌دهد.",
-    ar: "انقر ⌘ مرتين وقل ما تحتاجه. ينفّذه Flow ويجيب بصوت مسموع.",
-  },
+  "Double-tap {key} and say what you need. Obvee does it and answers out loud.":
+    {
+      fa: "دو بار {key} را بزنید و بگویید چه می‌خواهید. Obvee انجامش می‌دهد و با صدا جواب می‌دهد.",
+      ar: "انقر {key} مرتين وقل ما تحتاجه. ينفّذه Obvee ويجيب بصوت مسموع.",
+    },
   "Open Keyboard settings": {
     fa: "باز کردن تنظیمات Keyboard",
     ar: "فتح إعدادات Keyboard",
@@ -444,6 +472,15 @@ export default defineTranslations({
     {
       fa: "هوش مصنوعی هم‌زمان با صحبت شما کلمه‌های اضافه را حذف و نشانه‌گذاری را درست می‌کند تا چسباندن فوری بماند. خاموش: فقط اصلاح‌های سریع روی همین مک.",
       ar: "يحذف الذكاء الاصطناعي كلمات الحشو ويصحّح علامات الترقيم أثناء كلامك، فيبقى اللصق فوريًا. عند الإيقاف: تصحيحات سريعة على هذا الماك فقط.",
+    },
+  "Learn from my corrections": {
+    fa: "یادگیری از اصلاح‌های من",
+    ar: "التعلّم من تصحيحاتي",
+  },
+  "When you fix a name or word right after dictating it, it's added to your dictionary. The text in the field is read only on this Mac.":
+    {
+      fa: "وقتی نام یا کلمه‌ای را درست بعد از دیکته اصلاح کنید، به واژه‌نامه‌تان اضافه می‌شود. متن داخل کادر فقط روی همین مک خوانده می‌شود.",
+      ar: "عندما تصحّح اسمًا أو كلمة مباشرة بعد إملائها، تُضاف إلى قاموسك. يُقرأ النص الموجود في الحقل على هذا الماك فقط.",
     },
   "Current shortcut {keys}": {
     fa: "میان‌بر فعلی {keys}",
@@ -670,6 +707,12 @@ export default defineTranslations({
     fa: "هر تغییر و فرمانی منتظر تأیید شما می‌ماند.",
     ar: "كل تغيير وأمر ينتظر موافقتك.",
   },
+  "Agents work without stopping to ask. Flow still checks with you before anything is sent, posted, paid, booked or deleted for you.":
+    {
+      fa: "عامل‌ها بدون توقف برای پرسیدن کار می‌کنند. Flow فقط پیش از ارسال، انتشار، پرداخت، رزرو یا حذف چیزی از طرف شما، با شما هماهنگ می‌کند.",
+      ar: "يعمل الوكلاء دون التوقف للسؤال. يتحقق Flow معك فقط قبل إرسال أو نشر أو دفع أو حجز أو حذف أي شيء نيابةً عنك.",
+    },
+  "Sending or paying": { fa: "ارسال یا پرداخت", ar: "الإرسال أو الدفع" },
   "Commands, pushes and PRs": {
     fa: "فرمان‌ها، push و PR",
     ar: "الأوامر والدفع وطلبات الدمج",
@@ -694,4 +737,38 @@ export default defineTranslations({
     fa: "اجازه به Flow برای استفاده از {name}",
     ar: "اسمح لـFlow باستخدام {name}",
   },
+  // Dictation microphone
+  "Your mic isn't picking up any sound": {
+    fa: "میکروفون شما هیچ صدایی دریافت نمی‌کند",
+    ar: "الميكروفون لا يلتقط أي صوت",
+  },
+  "Change mic": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
+  "Change microphone": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
+  "Automatic (system default)": {
+    fa: "خودکار (پیش‌فرض سیستم)",
+    ar: "تلقائي (الافتراضي للنظام)",
+  },
+  "Flow uses the highest one that's connected. Drag or use the arrows to reorder.": {
+    fa: "Flow بالاترین موردی را که وصل است استفاده می‌کند. برای تغییر ترتیب بکشید یا از پیکان‌ها استفاده کنید.",
+    ar: "يستخدم Flow أعلى جهاز متصل. اسحب أو استخدم الأسهم لإعادة الترتيب.",
+  },
+  "In use": { fa: "در حال استفاده", ar: "قيد الاستخدام" },
+  "Move up": { fa: "انتقال به بالا", ar: "نقل لأعلى" },
+  "Move down": { fa: "انتقال به پایین", ar: "نقل لأسفل" },
+  "Mic names are hidden": {
+    fa: "نام میکروفون‌ها پنهان است",
+    ar: "أسماء الميكروفونات مخفية",
+  },
+  "Allow the mic once to see which is which.": {
+    fa: "یک بار به میکروفون اجازه دهید تا ببینید کدام کدام است.",
+    ar: "اسمح بالميكروفون مرة واحدة لترى أيّها أيّ.",
+  },
+  "Show names": { fa: "نمایش نام‌ها", ar: "إظهار الأسماء" },
+  "Other devices": { fa: "دستگاه‌های دیگر", ar: "أجهزة أخرى" },
+  "BlackHole, Loopback, Zoom and Teams devices carry app audio, not your voice. Flow only uses them if you rank them.": {
+    fa: "دستگاه‌های BlackHole، Loopback، Zoom و Teams صدای برنامه‌ها را منتقل می‌کنند، نه صدای شما. Flow فقط وقتی از آن‌ها استفاده می‌کند که خودتان رتبه‌بندی‌شان کنید.",
+    ar: "أجهزة BlackHole وLoopback وZoom وTeams تنقل صوت التطبيقات لا صوتك. لا يستخدمها Flow إلا إذا رتّبتها بنفسك.",
+  },
+  "Show other devices": { fa: "نمایش دستگاه‌های دیگر", ar: "إظهار الأجهزة الأخرى" },
+  "Hide other devices": { fa: "پنهان کردن دستگاه‌های دیگر", ar: "إخفاء الأجهزة الأخرى" },
 });

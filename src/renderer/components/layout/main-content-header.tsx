@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { KeyboardIcon, StopIcon } from "@hugeicons/core-free-icons";
 import { BackButton } from "@renderer/components/ui/back-button";
-import { formatRecordingDuration } from "@renderer/features/recording/lib/recording-format";
+import { RecordingElapsedTime } from "@renderer/features/recording/components/recording-elapsed-time";
 import type { RecordingState } from "@shared/types";
 import { t } from "@renderer/lib/i18n";
 
@@ -44,9 +44,6 @@ export function MainContentHeader({
   actions,
 }: MainContentHeaderProps) {
   const isRecording = recording?.status === "recording";
-  const recordingDuration = formatRecordingDuration(
-    recording?.elapsedSeconds ?? 0
-  );
 
   return (
     // In RTL the sidebar sits on the right, so this header's left edge is the
@@ -100,7 +97,9 @@ export function MainContentHeader({
           <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-muted/70 text-xs text-muted-foreground relative">
             <LiveWaveform />
             <span className="tabular-nums text-foreground/90">
-              {recordingDuration}
+              <RecordingElapsedTime
+                fallbackSeconds={recording?.elapsedSeconds ?? 0}
+              />
             </span>
             <div className="relative group/tooltip" style={{ zIndex: 1000 }}>
               <button

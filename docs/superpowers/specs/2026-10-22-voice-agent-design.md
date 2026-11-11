@@ -175,7 +175,7 @@ Batch rule: if 2 or more completions arrive within 60s, they become one spoken d
 A native helper app `CollabuteNotch.app` (`LSUIElement`), built by `native/build.sh`.
 
 - `NSPanel` with `.nonactivatingPanel`, `.borderless`, level `.statusBar + 1`, `collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`. `ignoresMouseEvents` is on except over the live hit-rect.
-- Geometry: `NSScreen.auxiliaryTopLeftArea/RightArea` give the notch width; `safeAreaInsets.top` gives its height. On displays without a notch, a fake notch pill is drawn at the top centre with the same shape.
+- Geometry: `NSScreen.auxiliaryTopLeftArea/RightArea` give the notch width; `safeAreaInsets.top` gives its height. Displays without a notch never get a fake one: nothing is drawn at rest, cards float below the menu bar, and a menu bar indicator shows running jobs and opens the tray.
 - Shown on the screen that contains the mouse.
 - Animation: SwiftUI `.spring(response: 0.32, dampingFraction: 0.82)` and `matchedGeometryEffect` for the container. Content fades in 60ms after the shape expands. Respects Reduce Motion (crossfade only).
 - Display states: `idle`, `idleWithJobs(n, progress)`, `dictating(level, caption)`, `agentListening(level, transcript)`, `working(statusLine)`, `needsYou(card)`, `speaking(level, card)`, `followUp(card, remaining)`, `meeting(elapsed)`, `tray(jobs[])`, `error(message)`.

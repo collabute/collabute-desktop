@@ -246,9 +246,17 @@ const BROWSER_TOOLS: FlowTool[] = [
         url?: unknown;
       };
       const label = String(page.label ?? "").slice(0, 200);
+      // The server names each pause; echoing it ties this OK to the draft
+      // that was held for this pause, not a later one on the same button.
+      const pauseId =
+        typeof first.result.pauseId === "string" &&
+        /^[A-Za-z0-9_-]{1,64}$/.test(first.result.pauseId)
+          ? first.result.pauseId
+          : undefined;
       const held = {
         tabId: String(first.result.tabId ?? ""),
         ref: String(first.result.ref ?? ""),
+        ...(pauseId ? { pauseId } : {}),
       };
       if (!label || !held.tabId || !held.ref) {
         return text(

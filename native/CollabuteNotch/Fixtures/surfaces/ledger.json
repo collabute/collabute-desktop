@@ -1,0 +1,181 @@
+{
+  "v": 1,
+  "id": "srf_ledger",
+  "revision": 1,
+  "template": "ledger",
+  "size": "sheet",
+  "state": "done",
+  "accent": "positive",
+  "data": {
+    "title": "October earnings",
+    "total": "$12,480.52",
+    "delta": {
+      "label": "12.4% vs September",
+      "direction": "up"
+    },
+    "series": [
+      {
+        "label": "Oct 1",
+        "value": 237.62
+      },
+      {
+        "label": "Oct 2",
+        "value": 265.54
+      },
+      {
+        "label": "Oct 3",
+        "value": 360.29
+      },
+      {
+        "label": "Oct 4",
+        "value": 241.07
+      },
+      {
+        "label": "Oct 5",
+        "value": 252.04
+      },
+      {
+        "label": "Oct 6",
+        "value": 122.72
+      },
+      {
+        "label": "Oct 7",
+        "value": 75.61
+      },
+      {
+        "label": "Oct 8",
+        "value": 253.1
+      },
+      {
+        "label": "Oct 9",
+        "value": 283.77
+      },
+      {
+        "label": "Oct 10",
+        "value": 326.17
+      },
+      {
+        "label": "Oct 11",
+        "value": 144.47
+      },
+      {
+        "label": "Oct 12",
+        "value": 198.88
+      },
+      {
+        "label": "Oct 13",
+        "value": 64.61
+      },
+      {
+        "label": "Oct 14",
+        "value": 1460
+      },
+      {
+        "label": "Oct 15",
+        "value": 300.29
+      },
+      {
+        "label": "Oct 16",
+        "value": 130.89
+      },
+      {
+        "label": "Oct 17",
+        "value": 375.37
+      },
+      {
+        "label": "Oct 18",
+        "value": 370.84
+      },
+      {
+        "label": "Oct 19",
+        "value": 290.02
+      },
+      {
+        "label": "Oct 20",
+        "value": 126.02
+      },
+      {
+        "label": "Oct 21",
+        "value": 72.43
+      },
+      {
+        "label": "Oct 22",
+        "value": 123.9
+      },
+      {
+        "label": "Oct 23",
+        "value": 257.38
+      },
+      {
+        "label": "Oct 24",
+        "value": 135.48
+      },
+      {
+        "label": "Oct 25",
+        "value": 169.45
+      },
+      {
+        "label": "Oct 26",
+        "value": 182.91
+      },
+      {
+        "label": "Oct 27",
+        "value": 57.52
+      },
+      {
+        "label": "Oct 28",
+        "value": 905
+      },
+      {
+        "label": "Oct 29",
+        "value": 234.54
+      },
+      {
+        "label": "Oct 30",
+        "value": 339.03
+      },
+      {
+        "label": "Oct 31",
+        "value": 254.97
+      }
+    ],
+    "breakdown": [
+      {
+        "label": "Acme Corp",
+        "value": "$4,200.00",
+        "share": 0.34
+      },
+      {
+        "label": "Northwind",
+        "value": "$3,120.50",
+        "share": 0.25
+      },
+      {
+        "label": "Subscriptions",
+        "value": "$2,860.02",
+        "share": 0.23
+      },
+      {
+        "label": "Everything else",
+        "value": "$2,300.00",
+        "share": 0.18
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open dashboard",
+      "style": "secondary",
+      "kind": "openUrl",
+      "url": "https://dashboard.stripe.com"
+    }
+  ],
+  "source": {
+    "label": "Read from dashboard.stripe.com, just now"
+  },
+  "fallback": {
+    "title": "$12,480.52 in October",
+    "detail": "Up 12.4% on September"
+  }
+}

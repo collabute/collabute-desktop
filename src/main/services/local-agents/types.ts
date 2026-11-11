@@ -114,7 +114,13 @@ export type BrowserCallRequest = {
   name: BrowserToolName;
   arguments: Record<string, unknown>;
   /** Only Flow sets this, after the user OK'd a Send/Submit click. */
-  confirm?: { tabId: string; ref: string; label: string };
+  confirm?: {
+    tabId: string;
+    ref: string;
+    label: string;
+    /** The paused result's pauseId, so the OK releases only that pause. */
+    pauseId?: string;
+  };
 };
 
 export type BrowserCallResponse =
@@ -180,6 +186,11 @@ export type RunOptions = {
   ): Promise<ApprovalDecision>;
   /** Stop the run if it goes longer than this. */
   timeoutMs?: number;
+  /**
+   * The user lets runs go ahead without asking: the CLI's own sandbox and
+   * prompts are off. Flow's tools still hold a send or payment for their OK.
+   */
+  unattended?: boolean;
 };
 
 export interface LocalRun {

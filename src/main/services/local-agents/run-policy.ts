@@ -14,10 +14,12 @@ import {
  */
 
 /**
- * "edits": ask before edits and commands. "commands" (the default): edits
- * inside the project go ahead; commands, pushes and PRs still ask.
+ * "sends" (the default): everything goes ahead except a press that sends,
+ * posts, pays, books or deletes for the user. "commands": edits inside the
+ * project go ahead; commands, pushes and PRs still ask. "edits": ask before
+ * edits and commands.
  */
-export type Autonomy = "edits" | "commands";
+export type Autonomy = "sends" | "commands" | "edits";
 
 const READ_ONLY_COMMANDS = new Set([
   "cat",
@@ -130,6 +132,9 @@ export function autoDecision(
   cwd: string,
   autonomy: Autonomy
 ): "allow" | null {
+  // Acting for the user out in the world is still theirs to OK.
+  if (request.kind === "send") return null;
+  if (autonomy === "sends") return "allow";
   if (request.kind === "command" && isReadOnlyCommand(request.command))
     return "allow";
   if (

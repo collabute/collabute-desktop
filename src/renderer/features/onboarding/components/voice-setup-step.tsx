@@ -8,6 +8,7 @@ import { cn } from "@renderer/lib/utils";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutLabel,
   type DictationShortcut,
@@ -59,6 +60,9 @@ export function VoiceSetupStep({
   const [shortcut, setShortcut] = useState<DictationShortcut>(
     DEFAULT_DICTATION_SHORTCUT
   );
+  const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
   const [systemKey, setSystemKey] = useState<SystemDictationKey>("unknown");
   const [voice, setVoice] = useState<FlowVoiceState>({ kind: "idle" });
   const [practiceText, setPracticeText] = useState("");
@@ -82,12 +86,20 @@ export function VoiceSetupStep({
     void window.collabute.dictation.getShortcut().then((next) => {
       if (active) setShortcut(next);
     });
+    void window.collabute.dictation
+      .getAgentShortcut()
+      .then((next) => {
+        if (active) setAgentShortcut(next);
+      })
+      .catch(() => {});
     void window.collabute.voice
       .getState()
       .then((next) => {
         if (active) setVoice(next);
       })
       .catch(() => {});
+    // Keep main's 2s permission poll running while this step is open.
+    void window.collabute.permissions.startMonitoring();
     const unsubscribePermissions = window.collabute.permissions.onChanged(
       (next) => {
         if (active) setPermissions(next);
@@ -106,6 +118,7 @@ export function VoiceSetupStep({
     return () => {
       active = false;
       unsubscribePermissions();
+      void window.collabute.permissions.stopMonitoring();
       unsubscribeVoice();
       window.removeEventListener("focus", read);
     };
@@ -184,7 +197,8 @@ export function VoiceSetupStep({
     : t("Click here, press {keys} and talk. Press {keys} again to finish.", {
         keys,
       });
-  const clash = systemDictationClash(systemKey, shortcut);
+  const clash = systemDictationClash(systemKey, shortcut, agentShortcut);
+  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
   const continueHint = micBlocked
     ? t("Turn on the microphone in Windows Settings to continue")
     : !micGranted
@@ -267,7 +281,10 @@ export function VoiceSetupStep({
               <div>
                 <p className="text-[13px] font-medium text-foreground">
                   {t("macOS Dictation also starts on {keys}", {
-                    keys: clash === "dictation" ? `${keys} ${keys}` : "⌘ ⌘",
+                    keys:
+                      clash === "dictation"
+                        ? `${keys} ${keys}`
+                        : `${agentKeys} ${agentKeys}`,
                   })}
                 </p>
                 <p className="mt-0.5 text-xs leading-5 text-muted-foreground">

@@ -1,0 +1,46 @@
+name: macOS native helpers
+
+# Builds the Swift helpers (CollabuteAudio, CollabuteNotch) on the same
+# runner image the release uses, and runs the notch tests. A newer local
+# Swift accepts code the release runners' Swift rejects, so a helper that
+# only builds locally fails the production release after the merge to
+# master; this catches it on the PR instead.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "native/**"
+      - ".github/workflows/native-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test Swift helpers
+    runs-on: blacksmith-6vcpu-macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Build CollabuteAudio
+        working-directory: native/CollabuteAudio
+        run: swift build -c release
+
+      - name: Build CollabuteNotch
+        working-directory: native/CollabuteNotch
+        run: swift build -c release
+
+      - name: Test CollabuteNotch
+        working-directory: native/CollabuteNotch
+        run: swift test

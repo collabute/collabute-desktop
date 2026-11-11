@@ -77,6 +77,7 @@ import {
   OnboardingView,
   PermissionsSetupStep,
   ChromeSetupStep,
+  ObveeSetupScreen,
   SceneNote,
 } from "@renderer/features/onboarding/components";
 import { FirstAskCard } from "@renderer/features/onboarding/components/first-ask-card";
@@ -137,6 +138,10 @@ import {
   type ActiveRecordingNavigationState,
 } from "@renderer/features/recording/lib/active-recording-navigation";
 import { isLiveRecordingForMeeting } from "@renderer/features/recording/lib/is-live-recording-session";
+import {
+  isOnlyVolatileRecordingChange,
+  publishLiveRecordingState,
+} from "@renderer/features/recording/lib/live-recording-state";
 import { seedOptimisticLiveMeeting } from "@renderer/features/meetings/lib/optimistic-live-meeting";
 import { isMacPlatform, isWindowsPlatform } from "@renderer/lib/platform";
 import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
@@ -265,6 +270,16 @@ export function App() {
   }, []);
   const [permissions, setPermissions] = useState<PermissionState | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
+  // `recording` keeps its identity across volatile-only ticks (elapsedSeconds,
+  // audioLevel, speech timestamps, modeConfidence) so the tree doesn't
+  // re-render every second. Live values are
+  // in the live recording store and `recordingStateRef`.
+  const applyRecordingState = useCallback((state: RecordingState) => {
+    publishLiveRecordingState(state);
+    setRecording((prev) =>
+      isOnlyVolatileRecordingChange(prev, state) ? prev : state
+    );
+  }, []);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -272,6 +287,10 @@ export function App() {
   const [needsPermissions, setNeedsPermissions] = useState(false);
   // Connect Chrome: shown once, right after the profile step finishes.
   const [needsChromeSetup, setNeedsChromeSetup] = useState(false);
+  /** Setup's first try of Obvee, between the profile and Chrome (Mac only). */
+  const [needsObveeSetup, setNeedsObveeSetup] = useState(false);
+  /** The role just given in setup, for Obvee's suggestions. */
+  const [onboardingRole, setOnboardingRole] = useState<string | null>(null);
   const [entitlement, setEntitlement] = useState<BillingEntitlement | null>(
     null
   );
@@ -540,13 +559,13 @@ export function App() {
   const hydrateRecordingState = useCallback(async () => {
     try {
       const currentState = await window.collabute.recording.getState();
-      setRecording(currentState);
+      applyRecordingState(currentState);
       recordingStateRef.current = currentState;
       prevRecordingStatus.current = currentState.status;
     } catch (error) {
       console.error("[App] Failed to hydrate recording state:", error);
     }
-  }, []);
+  }, [applyRecordingState]);
 
   const buildRecordingConflictPayload = useCallback(
     (result?: RecordingStartResponse) => {
@@ -647,6 +666,7 @@ export function App() {
         setNeedsPersonalOnboarding(false);
         setNeedsPermissions(false);
         setNeedsChromeSetup(false);
+        setNeedsObveeSetup(false);
       }
     },
     [queryClient]
@@ -791,34 +811,57 @@ export function App() {
         // can trigger a fresh reload attempt.
         sessionStorage.removeItem(AUTH_BRIDGE_RELOAD_FLAG);
 
-        const [permState] = await Promise.all([
-          window.collabute.permissions.check(),
-        ]);
-        setPermissions(permState);
-        await hydrateRecordingState();
+        const applySessionUser = (sessionUser: AuthUser) => {
+          setUser(sessionUser);
+          setIsAuthenticated(true);
+          setNeedsOnboarding(sessionUser.needsOnboarding ?? false);
+          setNeedsPersonalOnboarding(
+            sessionUser.needsPersonalOnboarding ?? false
+          );
+          setProductOnboardingTourState(
+            readProductOnboardingTourState(localStorage, sessionUser.id)
+          );
+          // Permissions are requested contextually (recording/onboarding
+          // checklist click), not as an app-entry blocker.
+          setNeedsPermissions(false);
+        };
 
-        // Always validate session on startup - this ensures we check with WorkOS and database
-        // even if tokens exist in storage, they might be expired or invalid
+        // Permission checks can be slow and never gate entry.
+        void window.collabute.permissions
+          .check()
+          .then(setPermissions)
+          .catch((error) => {
+            console.error("[App] Failed to check permissions:", error);
+          });
+
+        // Only local reads before the first paint. The network session
+        // check runs behind the open workspace; a session the gateway
+        // rejects ends in the auth service's logout broadcast.
+        const [storedUser, storedTokens] = await Promise.all([
+          window.collabute.auth.getUser(),
+          window.collabute.auth.getToken(),
+          hydrateRecordingState(),
+        ]);
+
+        if (!storedTokens?.accessToken) {
+          // No network without a token; this only clears a stale stored user.
+          void window.collabute.auth.validateSession();
+          setIsAuthenticated(false);
+          setUser(null);
+          return;
+        }
+
+        if (storedUser) {
+          applySessionUser(storedUser);
+          setLoading(false);
+        }
+
         const hasValidSession = await window.collabute.auth.validateSession();
 
         if (hasValidSession) {
           const freshUser = await window.collabute.auth.getUser();
           if (freshUser) {
-            setUser(freshUser);
-            setIsAuthenticated(true);
-            setNeedsOnboarding(freshUser?.needsOnboarding ?? false);
-            setNeedsPersonalOnboarding(
-              freshUser?.needsPersonalOnboarding ?? false
-            );
-            const persistedProductTourState = readProductOnboardingTourState(
-              localStorage,
-              freshUser.id
-            );
-            setProductOnboardingTourState(persistedProductTourState);
-
-            // Permissions are requested contextually (recording/onboarding checklist click),
-            // not as an app-entry blocker.
-            setNeedsPermissions(false);
+            applySessionUser(freshUser);
 
             // Prefetch org permissions so settings tab renders instantly.
             // Runs only after subscription check passes.
@@ -860,7 +903,7 @@ export function App() {
             };
 
             const onboardingRequired =
-              freshUser?.needsOnboarding || freshUser?.needsPersonalOnboarding;
+              freshUser.needsOnboarding || freshUser.needsPersonalOnboarding;
             if (!onboardingRequired) {
               const subscriptionRequired = await checkSubscriptionRequired();
               if (!subscriptionRequired) {
@@ -879,33 +922,14 @@ export function App() {
             setIsAuthenticated(false);
             setUser(null);
           }
+        } else if (storedUser) {
+          console.warn(
+            "[App] Session validation deferred; keeping stored auth state until auth service emits logout."
+          );
         } else {
-          const [storedUser, storedTokens] = await Promise.all([
-            window.collabute.auth.getUser(),
-            window.collabute.auth.getToken(),
-          ]);
-
-          if (storedUser && storedTokens?.accessToken) {
-            console.warn(
-              "[App] Session validation deferred; keeping stored auth state until auth service emits logout."
-            );
-            setUser(storedUser);
-            setIsAuthenticated(true);
-            setNeedsOnboarding(storedUser?.needsOnboarding ?? false);
-            setNeedsPersonalOnboarding(
-              storedUser?.needsPersonalOnboarding ?? false
-            );
-            const persistedProductTourState = readProductOnboardingTourState(
-              localStorage,
-              storedUser.id
-            );
-            setProductOnboardingTourState(persistedProductTourState);
-            setNeedsPermissions(false);
-          } else {
-            // No stored session remains - clear auth state
-            setIsAuthenticated(false);
-            setUser(null);
-          }
+          // Tokens without a stored user, and the gateway did not confirm them.
+          setIsAuthenticated(false);
+          setUser(null);
         }
       } catch (error) {
         console.error("Failed to initialize:", error);
@@ -1030,7 +1054,9 @@ export function App() {
           );
         }
 
-        setRecording(state);
+        // Per-second ticks only update the live store (timers subscribe to it);
+        // App re-renders only when something else changed.
+        applyRecordingState(state);
         // Update ref so next state change can access previous state
         recordingStateRef.current = state;
 
@@ -1335,9 +1361,14 @@ export function App() {
         trackEvent(DICTATION_EVENTS.COMMITTED, { ...metrics });
       }
     );
+    const unsubDictationTransformed = window.collabute.dictation.onTransformed(
+      (metrics) => {
+        trackEvent(DICTATION_EVENTS.TRANSFORMED, { ...metrics });
+      }
+    );
 
-    // Keep permissions state current via monitoring
-    window.collabute.permissions.startMonitoring();
+    // Main re-checks permissions when a window gains focus (and polls every
+    // 2s while a permissions screen is open) and broadcasts changes here.
     const unsubPermissions = window.collabute.permissions.onChanged((state) => {
       setPermissions(state);
     });
@@ -1355,13 +1386,13 @@ export function App() {
       unsubNotificationEvent();
       unsubTrayEvent();
       unsubDictationCommitted();
+      unsubDictationTransformed();
       unsubLogin();
       unsubUserUpdated();
       unsubLogout();
       unsubAccountSwitched();
       unsubAuthError();
       unsubPermissions();
-      window.collabute.permissions.stopMonitoring();
     };
   }, [
     checkSubscriptionRequired,
@@ -1369,6 +1400,7 @@ export function App() {
     queryClient,
     resetRendererSessionState,
     applyAuthenticatedUser,
+    applyRecordingState,
   ]); // Run only on mount lifecycle; stable callback dependency
 
   useEffect(() => {
@@ -1410,7 +1442,7 @@ export function App() {
     isLoading: loading,
     needsOnboarding,
     needsPersonalOnboarding,
-    needsPermissions: needsPermissions || needsChromeSetup,
+    needsPermissions: needsPermissions || needsObveeSetup || needsChromeSetup,
     isConnected,
     tourStatus: productOnboardingTourState?.status,
     activeView,
@@ -1460,11 +1492,20 @@ export function App() {
         return false;
       }
 
-      // Use cached permissions (updated every 2s by monitoring service).
+      // Check permissions fresh: the cached state is only refreshed on window
+      // focus, permission requests and while a permissions screen is open, so
+      // it can miss a change made while the app was in the background.
+      let currentPermissions = permissions;
+      try {
+        currentPermissions = await window.collabute.permissions.check();
+        setPermissions(currentPermissions);
+      } catch (error) {
+        console.error("[App] Failed to check permissions:", error);
+      }
       const requiresScreenPermission = isMacPlatform();
       const missingRequired =
-        permissions?.microphone !== "granted" ||
-        (requiresScreenPermission && permissions?.screen !== "granted");
+        currentPermissions?.microphone !== "granted" ||
+        (requiresScreenPermission && currentPermissions?.screen !== "granted");
 
       if (missingRequired) {
         setPermissionsContext("recording");
@@ -1588,7 +1629,9 @@ export function App() {
 
   const stopRecordingIntent = useCallback(async () => {
     setRecordingError(null);
-    const recordingDuration = recording?.elapsedSeconds;
+    // App's `recording` skips per-second ticks; read the live duration.
+    const recordingDuration =
+      recordingStateRef.current?.elapsedSeconds ?? recording?.elapsedSeconds;
     trackRecordingAction("STOPPED_MANUAL", {
       meetingId: recording?.meetingId ?? undefined,
       recordingDuration,
@@ -1603,7 +1646,7 @@ export function App() {
 
     try {
       const currentState = await window.collabute.recording.getState();
-      setRecording(currentState);
+      applyRecordingState(currentState);
       recordingStateRef.current = currentState;
     } catch (error) {
       console.error(
@@ -1613,7 +1656,7 @@ export function App() {
     }
 
     return true;
-  }, [recording]);
+  }, [recording, applyRecordingState]);
 
   const pauseRecordingIntent = useCallback(async () => {
     setRecordingError(null);
@@ -1986,6 +2029,8 @@ export function App() {
           setNeedsPersonalOnboarding(false);
         }
         setNeedsChromeSetup(true);
+        setNeedsObveeSetup(isMacPlatform());
+        setOnboardingRole(data.role || null);
 
         if (nextUser) {
           setUser(nextUser);
@@ -2459,6 +2504,14 @@ export function App() {
     activeView,
   ]);
 
+  // Keep this after every effect above that subscribes to main's messages:
+  // effects run in order, so by now App listens for tray navigation and
+  // connector callbacks. Main holds those until this signal (the page has
+  // already loaded by then, since App comes in its own chunk).
+  useEffect(() => {
+    window.collabute.window.rendererReady();
+  }, []);
+
   const withOfflineOverlay = (content: React.ReactNode) => (
     <div
       className={cn(
@@ -2477,10 +2530,10 @@ export function App() {
     </div>
   );
 
+  // Startup only waits on local reads, so paint nothing rather than flash a
+  // loading screen; the boot composer from index.html stays in place.
   if (loading) {
-    return withOfflineOverlay(
-      <LoadingFallback message={t("Opening your workspace…")} />
-    );
+    return withOfflineOverlay(<div className="h-full w-full" />);
   }
 
   if (!isAuthenticated) {
@@ -2546,6 +2599,20 @@ export function App() {
           }}
         />
       </OnboardingShell>
+    );
+  }
+
+  if (needsObveeSetup) {
+    return withOfflineOverlay(
+      <ObveeSetupScreen
+        role={onboardingRole ?? user?.jobTitle}
+        onDone={(asked) => {
+          // Tried here, so Home doesn't ask again. Skipped: Home's card
+          // offers it once more.
+          if (asked) completeFirstAsk();
+          setNeedsObveeSetup(false);
+        }}
+      />
     );
   }
 

@@ -4,6 +4,11 @@ Renders the real feature UI used in the in-app feature intro images. Each slide 
 
 Open by hand with `bun x vite --config vite.renderer.config.ts --port 5184`, then `/test-results/feature-intro/index.html?intro=<catalog id>&slide=<n>`. Add `&theme=dark` for Night.
 
+- `2027.18-obvee`:
+  1. Obvee's answer card (`ObveePreview`)
+  2. Settings › Voice › Obvee, with the shortcut row
+  3. The setup welcome tour, Obvee slide
+
 - `2026.43-calendars`:
   1. iCloud calendar picker
   2. Other calendar accounts (Fastmail, Nextcloud, Zoho)

@@ -1,5 +1,11 @@
-import { useMemo, useState } from "react";
-import { Delete02Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert02Icon,
+  Delete02Icon,
+  PauseIcon,
+  PlayIcon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -19,14 +25,21 @@ import {
   DICTATION_HISTORY_LIMIT,
   type DictationHistoryEntry,
 } from "@shared/dictation-history";
+import { formatTakeLength } from "@shared/dictation-audio";
 import { dictationDayKey } from "@shared/dictation-stats";
+import { cn } from "@renderer/lib/utils";
 import { dayFromKey, groupDictationHistory } from "../lib/history-groups";
+import { retryDictationTake } from "../lib/transcribe-recording";
+import { useDictationPlayer } from "../lib/use-dictation-player";
 import { DictationCopyButton } from "./dictation-copy-button";
 
 /** Rows drawn at first; more on request, so 500 entries don't render at once. */
 const PAGE_SIZE = 100;
 /** Longer entries start clamped with a "Show all" toggle. */
 const LONG_ENTRY_CHARS = 320;
+const TOAST_MS = 6_000;
+const ICON_BUTTON =
+  "flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] duration-200 ease-out hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95";
 
 function dayLabel(day: string): string {
   const date = dayFromKey(day);
@@ -53,12 +66,80 @@ function timeLabel(iso: string): string {
   });
 }
 
-function HistoryRow({ entry }: { entry: DictationHistoryEntry }) {
+interface HistoryRowProps {
+  entry: DictationHistoryEntry;
+  playing: boolean;
+  onPlay: () => void;
+  onDelete: () => void;
+  onRetried: (text: string) => void;
+}
+
+/** A failed or recovered take: what happened, and Retry while its audio is kept. */
+function FailedTake({
+  entry,
+  onRetried,
+}: Pick<HistoryRowProps, "entry" | "onRetried">) {
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    setError(false);
+    const { text, busy } = await retryDictationTake(entry.id);
+    setRetrying(false);
+    if (text) onRetried(text);
+    else if (!busy) setError(true);
+  };
+  return (
+    <div className="mt-1.5 space-y-2">
+      <p className="flex items-center gap-1.5 text-small text-warning">
+        <HugeiconsIcon icon={Alert02Icon} size={14} />
+        {entry.status === "recovered"
+          ? t("Recovered after Collabute closed mid-dictation")
+          : t("Couldn't transcribe this dictation")}
+      </p>
+      {entry.audioMs ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="rounded-full"
+          disabled={retrying}
+          onClick={() => void retry()}
+        >
+          {retrying
+            ? t("Transcribing…")
+            : t("Retry your {length} dictation", {
+                length: formatTakeLength(entry.audioMs),
+              })}
+        </Button>
+      ) : null}
+      {error ? (
+        <InlineNotice tone="error">
+          {t("Still couldn't transcribe. Check your connection and try again.")}
+        </InlineNotice>
+      ) : null}
+    </div>
+  );
+}
+
+function HistoryRow({
+  entry,
+  playing,
+  onPlay,
+  onDelete,
+  onRetried,
+}: HistoryRowProps) {
   const [expanded, setExpanded] = useState(false);
   const long = entry.text.length > LONG_ENTRY_CHARS;
   const time = timeLabel(entry.createdAt);
+  const playLabel = playing ? t("Pause") : t("Play");
   return (
-    <li className="group flex items-start gap-4 px-4 py-3">
+    <li
+      className={cn(
+        "group flex items-start gap-4 px-4 py-3",
+        entry.status && "bg-warning/[0.06]"
+      )}
+    >
       <time
         dateTime={entry.createdAt || undefined}
         className="mt-0.5 w-16 shrink-0 text-caption tabular-nums text-muted-foreground"
@@ -66,16 +147,18 @@ function HistoryRow({ entry }: { entry: DictationHistoryEntry }) {
         {time}
       </time>
       <div className="min-w-0 flex-1">
-        <p
-          dir="auto"
-          className={
-            long && !expanded
-              ? "line-clamp-4 whitespace-pre-wrap break-words text-small leading-relaxed text-foreground"
-              : "whitespace-pre-wrap break-words text-small leading-relaxed text-foreground"
-          }
-        >
-          {entry.text}
-        </p>
+        {entry.text ? (
+          <p
+            dir="auto"
+            className={
+              long && !expanded
+                ? "line-clamp-4 whitespace-pre-wrap break-words text-small leading-relaxed text-foreground"
+                : "whitespace-pre-wrap break-words text-small leading-relaxed text-foreground"
+            }
+          >
+            {entry.text}
+          </p>
+        ) : null}
         {long ? (
           <button
             type="button"
@@ -86,8 +169,37 @@ function HistoryRow({ entry }: { entry: DictationHistoryEntry }) {
             {expanded ? t("Show less") : t("Show all")}
           </button>
         ) : null}
+        {entry.status ? (
+          <FailedTake entry={entry} onRetried={onRetried} />
+        ) : null}
       </div>
-      <DictationCopyButton text={entry.text} />
+      <div className="flex shrink-0 items-center">
+        {entry.audioMs ? (
+          <button
+            type="button"
+            aria-label={playLabel}
+            title={playLabel}
+            aria-pressed={playing}
+            className={ICON_BUTTON}
+            onClick={onPlay}
+          >
+            <HugeiconsIcon icon={playing ? PauseIcon : PlayIcon} size={14} />
+          </button>
+        ) : null}
+        {entry.text ? <DictationCopyButton text={entry.text} /> : null}
+        <button
+          type="button"
+          aria-label={t("Delete")}
+          title={t("Delete")}
+          className={cn(
+            ICON_BUTTON,
+            "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          )}
+          onClick={onDelete}
+        >
+          <HugeiconsIcon icon={Delete02Icon} size={14} />
+        </button>
+      </div>
     </li>
   );
 }
@@ -102,6 +214,30 @@ export function DictationHistorySection({
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const player = useDictationPlayer();
+  /** A retried take's words, offered to copy; `copied` once they are. */
+  const [toast, setToast] = useState<{ text: string; copied: boolean } | null>(
+    null
+  );
+  const toastTimer = useRef(0);
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  const showToast = (next: { text: string; copied: boolean }) => {
+    setToast(next);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
+  };
+
+  const copyRetried = async (text: string) => {
+    await window.collabute.clipboard.writeText(text).catch(() => {});
+    showToast({ text, copied: true });
+  };
+
+  const deleteEntry = (id: string) => {
+    player.forget(id);
+    void window.collabute.dictation.deleteEntry(id).catch(() => {});
+  };
 
   const visible = useMemo(() => {
     const groups = groupDictationHistory(history, query);
@@ -208,7 +344,14 @@ export function DictationHistorySection({
               <h3 className="text-label">{dayLabel(group.day)}</h3>
               <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
                 {group.entries.map((entry) => (
-                  <HistoryRow key={entry.id} entry={entry} />
+                  <HistoryRow
+                    key={entry.id}
+                    entry={entry}
+                    playing={player.playing === entry.id}
+                    onPlay={() => void player.toggle(entry.id)}
+                    onDelete={() => deleteEntry(entry.id)}
+                    onRetried={(text) => showToast({ text, copied: false })}
+                  />
                 ))}
               </ul>
             </div>
@@ -230,6 +373,28 @@ export function DictationHistorySection({
           ) : null}
         </div>
       )}
+
+      {toast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 start-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-border bg-popover px-4 py-2 text-small text-foreground shadow-lg rtl:translate-x-1/2"
+        >
+          {toast.copied
+            ? t("Copied. Press ⌘V where you want it.")
+            : t("Transcribed and saved to your history.")}
+          {toast.copied ? null : (
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-full"
+              onClick={() => void copyRetried(toast.text)}
+            >
+              {t("Copy")}
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       <Dialog
         open={confirming}

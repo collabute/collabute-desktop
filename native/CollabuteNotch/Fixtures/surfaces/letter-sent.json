@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "id": "srf_letter",
+  "revision": 3,
+  "template": "letter",
+  "size": "card",
+  "state": "done",
+  "accent": "auto",
+  "data": {
+    "to": [
+      {
+        "name": "Ali Rezaei",
+        "address": "ali@northwind.co"
+      }
+    ],
+    "subject": "Deck for Friday",
+    "body": "Hi Ali,\n\nThe deck is in the shared folder, with the pricing page updated as we discussed. Let me know if anything looks off before Friday.\n\nSee you then,\nSam"
+  },
+  "actions": [],
+  "source": {
+    "label": "Gmail · sam@collabute.ai"
+  },
+  "fallback": {
+    "title": "Sent to Ali",
+    "detail": "Deck for Friday"
+  }
+}

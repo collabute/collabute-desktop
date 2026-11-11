@@ -254,14 +254,18 @@ export type FlowLiveEvent =
   /** Tuning detail for the dev terminal (interruption levels). */
   | { type: "debug"; message: string };
 
-export type FlowLiveToolName = "ask_flow" | "answer_flow" | "end_conversation";
+export type FlowLiveToolName =
+  | "ask_flow"
+  | "answer_flow"
+  | "cancel_request"
+  | "end_conversation";
 
 export const FLOW_LIVE_TOOLS = [
   {
     type: "function" as const,
     name: "ask_flow",
     description:
-      "Does anything that needs the user's own world or an action: their calendar, email, messages, tasks, documents, meetings, contacts, connected apps, files, reminders, background jobs, or work on the web. Returns what to tell the user.",
+      "Does anything that needs the user's own world or an action: their calendar, email, messages, tasks, documents, meetings, contacts, connected apps, files, reminders, background jobs, or work on the web. Returns `say` (the line to say) or `answer` (the full answer to tell briefly), or `error`.",
     parameters: {
       type: "object",
       properties: {
@@ -292,6 +296,13 @@ export const FLOW_LIVE_TOOLS = [
   },
   {
     type: "function" as const,
+    name: "cancel_request",
+    description:
+      "Stops the request ask_flow is still working on. Use when, while you wait on it, the user says never mind, stop, cancel that, or asks for something else instead.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    type: "function" as const,
     name: "end_conversation",
     description:
       "Ends the voice conversation, after you've said a short goodbye. Use when the user says bye, thanks that's all, or that they're done.",
@@ -308,7 +319,7 @@ export function flowLiveInstructions(input: {
   context?: string;
 }): string {
   return [
-    "You are Flow, the voice of Collabute: a warm, quick personal assistant for work. You talk with the user out loud.",
+    "You are Obvee, the voice of Collabute: a warm, quick personal assistant for work. You talk with the user out loud. If they ask your name, you're Obvee.",
     "",
     "How you talk:",
     "- Like a person on a call: short, natural sentences with contractions. A small \"mm\", \"okay\" or \"hmm\" to start is fine. Never robotic openers like \"Certainly!\" or \"As an AI\".",
@@ -317,8 +328,9 @@ export function flowLiveInstructions(input: {
     "",
     "How you work:",
     "- Anything about the user's own world or that does something (calendar, email, messages, tasks, docs, meetings, contacts, apps, files, reminders, jobs, the web) goes through ask_flow. Never guess or invent their data.",
-    "- Before calling ask_flow, say a very short filler in their language (\"Mm, let me check.\"), then call it. Don't talk again until it answers.",
-    "- When ask_flow answers, tell them in your own words and their language. Keep names, numbers, dates and times exact. Don't add facts it didn't give.",
+    "- Before calling ask_flow, say a very short filler in their language (\"Mm, let me check.\"), then call it. Don't talk again until it answers, unless the user speaks to you.",
+    "- If they say never mind, stop or cancel while ask_flow works, call cancel_request first, then any new request they made, then say it's stopped.",
+    "- When ask_flow gives `say`, say that line almost word for word (translated if they're speaking another language). When it gives `answer`, tell the result in one to three short sentences. Either way keep names, numbers, dates and times exactly as given, and don't add facts it didn't give.",
     "- If ask_flow says it needs a yes or no (sending a message, posting, booking…), ask exactly that. When they answer, call answer_flow with their answer. A yes or no always goes to answer_flow, never into a new ask_flow request. Never decide for them.",
     "- Never say something was sent, posted, booked, done or prepared unless ask_flow or answer_flow said so. If it didn't happen, say what's missing.",
     "- Small talk and general questions you can answer yourself, briefly.",

@@ -294,6 +294,18 @@ export const DICTATION_EVENTS = {
   START_FAILED: "Dictation_Start_Failed",
   /** Flow dictation pasted: latency and AI vs local clean-up counts, no text. */
   COMMITTED: "Dictation_Committed",
+  /** A transform ran (Rewrite selection or after a dictation): counts only, no text. */
+  TRANSFORMED: "Dictation_Transformed",
+  /** Settings › Dictation › Microphone reordered: counts only, no device names. */
+  MIC_RANKING_CHANGED: "Dictation_Mic_Ranking_Changed",
+} as const;
+
+// Flow insights and team leaderboard (Dictation page): counts only
+export const FLOW_INSIGHTS_EVENTS = {
+  INSIGHTS_VIEWED: "Flow_Insights_Viewed",
+  LEADERBOARD_VIEWED: "Flow_Leaderboard_Viewed",
+  LEADERBOARD_VISIBILITY_CHANGED: "Flow_Leaderboard_Visibility_Changed",
+  SHARED: "Flow_Insights_Shared",
 } as const;
 
 export const QUICK_ACTION_EVENTS = {
@@ -689,6 +701,7 @@ export type AnalyticsEventName =
   | (typeof CHAT_EVENTS)[keyof typeof CHAT_EVENTS]
   | (typeof AI_CHAT_EVENTS)[keyof typeof AI_CHAT_EVENTS]
   | (typeof DICTATION_EVENTS)[keyof typeof DICTATION_EVENTS]
+  | (typeof FLOW_INSIGHTS_EVENTS)[keyof typeof FLOW_INSIGHTS_EVENTS]
   | (typeof QUICK_ACTION_EVENTS)[keyof typeof QUICK_ACTION_EVENTS]
   | (typeof DASHBOARD_EVENTS)[keyof typeof DASHBOARD_EVENTS]
   | (typeof MEETING_LIBRARY_EVENTS)[keyof typeof MEETING_LIBRARY_EVENTS]

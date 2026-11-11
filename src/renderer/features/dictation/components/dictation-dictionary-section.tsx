@@ -135,9 +135,10 @@ export function DictationDictionarySection({
       return;
     }
     setError(null);
+    // Edited by hand, a learned word is the user's own.
     const next = entries.map((entry) =>
       entry.id === editingId
-        ? { ...entry, from: editDraft.from.trim(), to: editDraft.to.trim() }
+        ? { id: entry.id, from: editDraft.from.trim(), to: editDraft.to.trim() }
         : entry
     );
     if (await save(next)) setEditingId(null);
@@ -269,6 +270,14 @@ export function DictationDictionarySection({
                   >
                     {entry.to}
                   </span>
+                  {entry.learned ? (
+                    <span
+                      className="shrink-0 rounded-full bg-foreground/[0.06] px-2 py-0.5 text-meta text-muted-foreground"
+                      title={t("Learned from a fix you made after dictating")}
+                    >
+                      {t("Learned")}
+                    </span>
+                  ) : null}
                   <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                     <Button
                       type="button"

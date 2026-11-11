@@ -17,6 +17,7 @@ import {
 } from "electron";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import { registerIpcHandlers } from "./ipc/handlers";
@@ -41,15 +42,23 @@ import {
 } from "../shared/lib/live-cues";
 import { SpeechInputService } from "./services/speech-input";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   migrateDictationShortcutForAgent,
+  normalizeAgentShortcut,
 } from "../shared/dictation-shortcut";
+import {
+  DEFAULT_DICTATION_MICS,
+  normalizeDictationMics,
+} from "../shared/dictation-mic";
 import { parseDictationHistory } from "../shared/dictation-history";
 import {
   readDictationAllowance,
 } from "./services/dictation/dictation-quota-client";
+import { reportFlowTake } from "./services/dictation/flow-words-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { DictationStore } from "./services/dictation/dictation-store";
+import { DictationAudioStore } from "./services/dictation/dictation-audio-store";
 import {
   AgentJobsService,
   parseJobAction,
@@ -84,6 +93,8 @@ import { playSoftChime } from "./services/voice/chime";
 import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { cleanDictationSegments } from "./services/dictation/dictation-clean-client";
+import { transformDictationText } from "./services/dictation/dictation-transform-client";
+import { DictationTransformController } from "./services/dictation/transform-controller";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
 import { MeetingApiClient } from "./services/api/meeting-api-client";
@@ -138,7 +149,13 @@ import {
   type McpConnectorOAuthCompletion,
 } from "./lib/integration-oauth-completion";
 import { completeMcpConnectorOAuth } from "./ipc/mcp-connectors";
+import { formatLogArgs } from "./lib/log-line";
 import { createReadinessGate } from "./lib/readiness-gate";
+import {
+  attachRendererReadyQueue,
+  createRendererReadyQueue,
+  isReadySignalFromMainFrame,
+} from "./lib/renderer-ready-queue";
 import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
 import { formatLogArgs } from "./lib/format-log-line";
 import {
@@ -181,6 +198,16 @@ if (debugElectron) {
   app.commandLine.appendSwitch("enable-logging");
 }
 
+// Shipped builds don't offer Inspect / DevTools. Dev runs and
+// --debug-electron keep them. Closing on open (rather than devTools: false)
+// leaves webContents.debugger working for the built-in browser agent.
+const devToolsAllowed = !app.isPackaged || debugElectron;
+if (!devToolsAllowed) {
+  app.on("web-contents-created", (_event, contents) => {
+    contents.on("devtools-opened", () => contents.closeDevTools());
+  });
+}
+
 const PRODUCT_NAME = process.env.COLLABUTE_PRODUCT_NAME ?? "Collabute";
 const APP_BUNDLE_ID =
   process.env.COLLABUTE_APP_BUNDLE_ID ?? "com.collabute.desktop";
@@ -209,6 +236,9 @@ if (userDataSuffix) {
     path.join(app.getPath("appData"), `${PRODUCT_NAME}-${userDataSuffix}`)
   );
 }
+
+// Only now is `userData` final; the updater writes its runtime config there.
+updaterService.initialize();
 
 // Register custom protocol BEFORE app.ready so the renderer can load via a proper
 // origin instead of file:// (which breaks ES module scripts in packaged Electron apps).
@@ -241,11 +271,18 @@ class CollabuteApp {
     meetingDetailSplitNotesTranscript: false,
     hideToTrayOnClose: true,
     dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
+    agentShortcut: DEFAULT_AGENT_SHORTCUT,
     browserAgentEnabled: false,
     language: DEFAULT_APP_LANGUAGE,
     voiceReplies: "always",
-    voiceLanguage: "app",
+    voiceLanguage: "auto",
     dictationCleanLive: true,
+    dictationLearn: true,
+    dictationHoldToTalk: true,
+    dictationKeepAudio: true,
+    dictationMics: DEFAULT_DICTATION_MICS,
+    // A fresh install never had ⌘ as the dictation default.
+    dictationShortcutMigratedForAgent: true,
   };
 
   private mainWindow: BrowserWindow | null = null;
@@ -259,6 +296,13 @@ class CollabuteApp {
     "auth",
     "window",
   ] as const);
+  /**
+   * Messages for the main window's App wait here until App says it has
+   * subscribed (WINDOW_RENDERER_READY), and again after each reload. The
+   * preload doesn't buffer, and App loads in its own chunk after the page
+   * has finished loading, so did-finish-load is too early.
+   */
+  private readonly mainWindowMessages = createRendererReadyQueue();
   private recordingPillWindow: BrowserWindow | null = null;
   private meetingPromptWindow: BrowserWindow | null = null;
   private meetingEndPromptWindow: BrowserWindow | null = null;
@@ -272,6 +316,7 @@ class CollabuteApp {
   private desktopCaptureOrchestrator: DesktopCaptureOrchestrator;
   private speechInputService: SpeechInputService;
   private systemDictation: SystemDictationController;
+  private dictationTransforms: DictationTransformController;
   private agentJobs!: AgentJobsService;
   /** Codex, Claude and Grok on this Mac, driven for Flow. Keeps the Mac awake while one runs. */
   private readonly localAgents = new LocalAgentsService({
@@ -426,12 +471,32 @@ class CollabuteApp {
         };
         this.persistUiPreferences();
       },
+      getAgentShortcut: () => this.uiPreferences.agentShortcut,
+      saveAgentShortcut: (shortcut) => {
+        this.uiPreferences = {
+          ...this.uiPreferences,
+          agentShortcut: shortcut,
+        };
+        this.persistUiPreferences();
+      },
       loadHistory: () => this.dictationHistory,
       saveHistory: (entries) => this.persistDictationHistory(entries),
+      audio: new DictationAudioStore(
+        path.join(app.getPath("userData"), "dictation-audio"),
+        () => randomUUID()
+      ),
+      keepAudio: () => this.uiPreferences.dictationKeepAudio,
       loadStats: () => dictationStore.loadStats(this.dictationHistory),
       saveStats: (stats) => dictationStore.saveStats(stats),
       loadDictionary: () => dictationStore.loadDictionary(),
       saveDictionary: (entries) => dictationStore.saveDictionary(entries),
+      loadSnippets: () => dictationStore.loadSnippets(),
+      saveSnippets: (snippets) => dictationStore.saveSnippets(snippets),
+      transformDictation: (text) =>
+        this.dictationTransforms.transformDictation(text),
+      transformShortcut: () => this.dictationTransforms.shortcut(),
+      onShortcutCapture: (capturing) =>
+        this.dictationTransforms.setCapturing(capturing),
       readAllowance: () => this.fetchDictationAllowance(),
       requestPaywall: (reason) => this.openDictationPaywall(reason),
       routeTranscript: (transcript, cleaned) =>
@@ -452,6 +517,23 @@ class CollabuteApp {
           request
         ),
       cleanLive: () => this.uiPreferences.dictationCleanLive,
+      learnCorrections: () => this.uiPreferences.dictationLearn,
+      holdToTalk: () => this.uiPreferences.dictationHoldToTalk,
+      dictationMics: () =>
+        this.uiPreferences.dictationMics ?? DEFAULT_DICTATION_MICS,
+      openMicSettings: () => this.openSettingsFromTray("dictation"),
+      onFlowTake: (take) => {
+        void this.authService
+          .getFreshAccessToken()
+          .then((accessToken) =>
+            reportFlowTake({
+              apiUrl: this.storageService.getResolvedApiUrl(),
+              accessToken: accessToken ?? "",
+              take,
+            })
+          )
+          .catch(() => undefined);
+      },
       onCommitted: (metrics) => {
         if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
         this.mainWindow.webContents.send(
@@ -470,12 +552,33 @@ class CollabuteApp {
       connectCloudBrowser: () => this.cloudBrowser.connect(),
       connectChrome: () => this.flowChrome.connect(),
       voiceReplies: () => this.uiPreferences.voiceReplies,
-      voiceLanguage: () =>
-        resolveVoiceLanguage(
-          this.uiPreferences.voiceLanguage,
-          this.uiPreferences.language
-        ),
+      voiceLanguage: () => resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
       headphonesConnected: () => this.headphonesConnected,
+    });
+    this.dictationTransforms = new DictationTransformController({
+      load: () => dictationStore.loadTransforms(),
+      save: (settings) => dictationStore.saveTransforms(settings),
+      transform: async (request) =>
+        transformDictationText(
+          {
+            apiUrl: this.storageService.getResolvedApiUrl(),
+            accessToken:
+              (await this.authService.getFreshAccessToken().catch(() => null)) ??
+              "",
+            fetch: (url, init) => net.fetch(url, init),
+          },
+          request
+        ),
+      shortcuts: () => this.systemDictation.currentShortcuts(),
+      voiceBusy: () => this.systemDictation.isVoiceBusy(),
+      language: () => resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
+      onMetrics: (metrics) => {
+        if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.DICTATION_TRANSFORMED,
+          metrics
+        );
+      },
     });
     this.agentJobs = new AgentJobsService({
       request: (method, path) => this.requestApi(method, path),
@@ -509,6 +612,16 @@ class CollabuteApp {
       },
     });
     ipcMain.handle(IPC_CHANNELS.AGENT_JOBS_LIST, () => this.agentJobs.list());
+    ipcMain.on(IPC_CHANNELS.WINDOW_RENDERER_READY, (event) => {
+      const window = this.mainWindow;
+      if (
+        window &&
+        !window.isDestroyed() &&
+        isReadySignalFromMainFrame(event, window.webContents)
+      ) {
+        this.mainWindowMessages.markReady();
+      }
+    });
     // A collabute:// link in an agent's inbox message.
     ipcMain.handle(IPC_CHANNELS.INBOX_OPEN_DEEP_LINK, (_event, url: unknown) =>
       typeof url === "string"
@@ -594,9 +707,37 @@ class CollabuteApp {
         }
       },
     });
+    // The extension's own ID, per API environment (DEV and PROD builds differ).
+    const flowChromeExtensionKey = () =>
+      `flow_chrome_extension_id:${this.storageService.getResolvedApiUrl()}`;
     this.flowChrome = new FlowChromeService({
       request: (method, path, body) => this.requestApi(method, path, body),
       openInBrowser,
+      confirmPairing: async () => {
+        const options: Electron.MessageBoxOptions = {
+          type: "question",
+          buttons: ["Connect", "Cancel"],
+          defaultId: 0,
+          cancelId: 1,
+          title: "Connect Flow in Chrome?",
+          message: "Connect Flow to this browser?",
+          detail:
+            "A browser asked to connect Flow in Chrome to your Collabute account. Continue only if you just added Flow or pressed Connect in its toolbar button.",
+        };
+        const window = this.mainWindow;
+        const { response } =
+          window && !window.isDestroyed()
+            ? await dialog.showMessageBox(window, options)
+            : await dialog.showMessageBox(options);
+        return response === 0;
+      },
+      extensionId: {
+        get: () => this.storageService.getSecure(flowChromeExtensionKey()),
+        set: (id) =>
+          id
+            ? this.storageService.setSecure(flowChromeExtensionKey(), id)
+            : this.storageService.remove(flowChromeExtensionKey()),
+      },
       showUnpackedExtension: async () => {
         if (app.isPackaged) return false;
         const dir =
@@ -1619,16 +1760,20 @@ class CollabuteApp {
 
     const window = this.mainWindow;
     if (!window || window.isDestroyed()) return;
-    const send = () => {
-      if (!window.isDestroyed()) {
-        window.webContents.send(IPC_CHANNELS.MCP_CONNECTORS_CALLBACK, result);
+    this.sendToMainWindow(IPC_CHANNELS.MCP_CONNECTORS_CALLBACK, result);
+  }
+
+  /**
+   * Sends a message to the main window's App: right away once App has
+   * subscribed, otherwise when it does (see mainWindowMessages).
+   */
+  private sendToMainWindow(channel: string, ...args: unknown[]): void {
+    this.mainWindowMessages.send(() => {
+      const window = this.mainWindow;
+      if (window && !window.isDestroyed()) {
+        window.webContents.send(channel, ...args);
       }
-    };
-    if (window.webContents.isLoadingMainFrame()) {
-      window.webContents.once("did-finish-load", send);
-    } else {
-      send();
-    }
+    });
   }
 
   private normalizeProtocolArg(value?: string | null): string | null {
@@ -2417,6 +2562,7 @@ class CollabuteApp {
           parsed.hideToTrayOnClose ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.hideToTrayOnClose,
         ...this.migrateDictationShortcut(parsed),
+        agentShortcut: normalizeAgentShortcut(parsed.agentShortcut),
         browserAgentEnabled:
           parsed.browserAgentEnabled ??
           CollabuteApp.DEFAULT_UI_PREFERENCES.browserAgentEnabled,
@@ -2424,6 +2570,10 @@ class CollabuteApp {
         voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
         voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
         dictationCleanLive: parsed.dictationCleanLive !== false,
+        dictationLearn: parsed.dictationLearn !== false,
+        dictationHoldToTalk: parsed.dictationHoldToTalk !== false,
+        dictationKeepAudio: parsed.dictationKeepAudio !== false,
+        dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;
@@ -3394,8 +3544,13 @@ class CollabuteApp {
       {
         onUiPreferencesChanged: (preferences) => {
           const wasEnabled = this.uiPreferences.recordingPillEnabled;
+          const keptAudio = this.uiPreferences.dictationKeepAudio;
           this.uiPreferences = preferences;
+          if (keptAudio && !preferences.dictationKeepAudio) {
+            void this.systemDictation.dropKeptAudio();
+          }
           this.systemDictation.useShortcut(preferences.dictationShortcut);
+          this.systemDictation.useAgentShortcut(preferences.agentShortcut);
           if (!wasEnabled && preferences.recordingPillEnabled) {
             this.recordingPillDismissed = false;
           }
@@ -3549,6 +3704,8 @@ class CollabuteApp {
               "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* http://127.0.0.1:* https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai https://ai-gateway.vercel.sh wss://ai-gateway.vercel.sh",
               "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com https://*.r2.dev https://*.amazonaws.com https://*.cloudflarestorage.com https://*.collabute.com https://*.collabute.ai",
               "font-src 'self' data: https://*.posthog.com",
+              // Dictation history plays its saved audio from blob: URLs.
+              "media-src 'self' blob:",
               "worker-src 'self' blob:",
               "frame-src collabute-artifact:",
             ].join("; "),
@@ -3636,6 +3793,7 @@ class CollabuteApp {
     this.syncRecordingPillVisibility();
     this.meetingDetector.start();
     this.systemDictation.start();
+    this.dictationTransforms.start();
 
     powerMonitor.on("suspend", () => {
       this.meetingDetector.notifySystemSleeping();
@@ -3716,6 +3874,13 @@ class CollabuteApp {
       },
     });
 
+    // A new page: hold App's messages until it subscribes, and again whenever
+    // a new document commits or the renderer dies.
+    attachRendererReadyQueue(
+      this.mainWindowMessages,
+      this.mainWindow.webContents
+    );
+
     updaterService.setMainWindow(this.mainWindow);
     // Browser tabs attach to this window lazily, on first use.
     browserService.setMainWindow(this.mainWindow);
@@ -3789,6 +3954,9 @@ class CollabuteApp {
     });
 
     this.mainWindow.on("closed", () => {
+      // Nothing waiting is for a window that's gone.
+      this.mainWindowMessages.reset();
+      this.mainWindowMessages.clear();
       // Cleanup IPC handlers associated with this window
       if (this.mainWindow) {
         ipcHandlerRegistry.cleanupWindow(this.mainWindow.id);
@@ -3909,18 +4077,7 @@ class CollabuteApp {
       return;
     }
 
-    const sendEvent = () => {
-      if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-        this.mainWindow.webContents.send(IPC_CHANNELS.TRAY_NAVIGATE, event);
-      }
-    };
-
-    if (this.mainWindow.webContents.isLoadingMainFrame()) {
-      this.mainWindow.webContents.once("did-finish-load", sendEvent);
-      return;
-    }
-
-    sendEvent();
+    this.sendToMainWindow(IPC_CHANNELS.TRAY_NAVIGATE, event);
   }
 
   private isMeetingRecordingActive(): boolean {
@@ -4201,7 +4358,14 @@ class CollabuteApp {
         submenu: [
           { role: "reload", label: tMain("Reload") },
           { role: "forceReload", label: tMain("Force Reload") },
-          { role: "toggleDevTools", label: tMain("Toggle Developer Tools") },
+          ...(devToolsAllowed
+            ? [
+                {
+                  role: "toggleDevTools" as const,
+                  label: tMain("Toggle Developer Tools"),
+                },
+              ]
+            : []),
           { type: "separator" },
           { role: "resetZoom", label: tMain("Actual Size") },
           { role: "zoomIn", label: tMain("Zoom In") },
@@ -4578,6 +4742,7 @@ class CollabuteApp {
 
     // Cleanup all services and resources
     this.recordingService.destroy();
+    this.dictationTransforms.destroy();
     this.systemDictation.destroy();
     this.speechInputService.destroy();
     this.authService.destroy();

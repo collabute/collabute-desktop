@@ -10,7 +10,19 @@ import type {
 import type { SystemDictationKey } from "../system-dictation-key";
 import type { VoiceShortcutHealth } from "../voice-shortcut-health";
 import type { DictationStats } from "../dictation-stats";
+import type { ObveeShareRequest, ObveeShareResult } from "../obvee-share";
+import type {
+  FlowInsights,
+  FlowLeaderboard,
+  FlowLeaderboardPeriod,
+  FlowResult,
+} from "../flow-insights";
 import type { DictationReplacement } from "../dictation-dictionary";
+import type { DictationSnippet } from "../dictation-snippets";
+import type {
+  DictationTransformMetrics,
+  DictationTransformSettings,
+} from "../dictation-transforms";
 import type { DictationCommitMetrics } from "../dictation-commit-metrics";
 import type {
   DictationHudUpdate,
@@ -175,6 +187,7 @@ import type {
   ActivityLogEntry,
   IntegrationSettings,
   ReferralInfo,
+  ReferralGiftState,
   ReferralHistoryItem,
   CreditBalance,
   McpConnection,
@@ -283,13 +296,30 @@ export interface CollabuteAPI {
 
   dictation: {
     ready: () => Promise<void>;
+    /** takeId: the take whose audio goes with the history entry. */
     commit: (
-      text: string
+      text: string,
+      takeId?: string
     ) => Promise<{ success: boolean; action: "paste" | "memory" }>;
     discard: (reason?: DictationDiscardReason) => Promise<{ success: boolean }>;
+    /** The take's audio so far (16 kHz s16le), appended on this Mac. */
+    audioChunk: (takeId: string, chunk: Uint8Array) => void;
+    /** Transcription failed: keep the take and its audio in history. */
+    saveFailed: (takeId: string, text: string) => Promise<{ saved: boolean }>;
+    /** A history entry's saved audio as WAV, or null. */
+    readAudio: (entryId: string) => Promise<Uint8Array | null>;
+    /** Claims a retry of the entry; false while one is already in flight. */
+    beginRetry: (entryId: string) => Promise<boolean>;
+    /** A retried take's transcript (null: failed again); resolves the text stored. */
+    retryResult: (
+      entryId: string,
+      text: string | null
+    ) => Promise<{ text: string | null }>;
+    deleteEntry: (entryId: string) => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
     progress: (settled: string) => void;
+    openMicSettings: () => void;
     onCommitted: (
       callback: (metrics: DictationCommitMetrics) => void
     ) => UnsubscribeFn;
@@ -304,10 +334,22 @@ export interface CollabuteAPI {
     /** Flow Live: the open session's short-lived token, model and voice. */
     liveToken: () => Promise<FlowLiveToken>;
     /** Flow Live: runs a tool the model called; resolves the output it reads. */
-    liveTool: (name: string, args: unknown) => Promise<string>;
+    /** responseId: the model response that made the call (one request may be split across calls). */
+    liveTool: (
+      name: string,
+      args: unknown,
+      responseId?: string
+    ) => Promise<string>;
     liveEvent: (event: FlowLiveEvent) => void;
     getShortcut: () => Promise<DictationShortcut>;
     setShortcut: (shortcut: DictationShortcut) => Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }>;
+    /** Obvee's shortcut (the voice agent); a ⌘ double-tap by default. */
+    getAgentShortcut: () => Promise<DictationShortcut>;
+    setAgentShortcut: (shortcut: DictationShortcut) => Promise<{
       success: boolean;
       shortcut: DictationShortcut;
       error?: string;
@@ -323,10 +365,36 @@ export interface CollabuteAPI {
     getStats: () => Promise<DictationStats>;
     onStats: (callback: (stats: DictationStats) => void) => UnsubscribeFn;
     getDictionary: () => Promise<DictationReplacement[]>;
+    /** The dictionary changed in main (a learned fix, or its undo). */
+    onDictionary: (
+      callback: (entries: DictationReplacement[]) => void
+    ) => UnsubscribeFn;
     /** Replaces the whole list; `entries` is what is stored after cleanup. */
     setDictionary: (
       entries: DictationReplacement[]
     ) => Promise<{ success: boolean; entries: DictationReplacement[] }>;
+    getSnippets: () => Promise<DictationSnippet[]>;
+    /** Replaces the whole list; `snippets` is what is stored after cleanup. */
+    setSnippets: (
+      snippets: DictationSnippet[]
+    ) => Promise<{ success: boolean; snippets: DictationSnippet[] }>;
+    /** Transforms: built-ins, custom ones, the Rewrite selection shortcut and what it runs. */
+    getTransforms: () => Promise<DictationTransformSettings>;
+    /** Replaces the list and choices; the shortcut is kept (setTransformShortcut changes it). */
+    setTransforms: (
+      settings: Omit<DictationTransformSettings, "shortcut">
+    ) => Promise<{ success: boolean; settings: DictationTransformSettings }>;
+    setTransformShortcut: (shortcut: DictationShortcut) => Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }>;
+    /** False when another app holds the Rewrite selection shortcut. */
+    getTransformShortcutStatus: () => Promise<{ bound: boolean }>;
+    /** A transform ran: counts and timing, no text. */
+    onTransformed: (
+      callback: (metrics: DictationTransformMetrics) => void
+    ) => UnsubscribeFn;
     getSystemDictationKey: () => Promise<SystemDictationKey>;
     /** Whether dictation's and Flow's shortcuts are listening (Windows). */
     getShortcutHealth: () => Promise<VoiceShortcutHealth>;
@@ -583,6 +651,11 @@ export interface CollabuteAPI {
     show: () => void;
     hide: () => void;
     toggle: () => void;
+    /**
+     * The main window's App calls this once its listeners for main's
+     * messages are registered; main holds those messages until then.
+     */
+    rendererReady: () => void;
   };
 
   app: {
@@ -1072,6 +1145,11 @@ export interface CollabuteAPI {
     ) => Promise<{ success: boolean; error?: string }>;
   };
 
+  obvee: {
+    /** Makes a public collabute.ai/s/<token> link to an answer or finished task. */
+    share: (request: ObveeShareRequest) => Promise<ObveeShareResult>;
+  };
+
   referral: {
     getInfo: () => Promise<ReferralInfo | null>;
     getHistory: (options?: {
@@ -1083,6 +1161,22 @@ export interface CollabuteAPI {
       limit?: number;
       offset?: number;
     }) => Promise<CreditTransactionsResponse | null>;
+    /** Unseen referral gifts and, for a referred person, their 2,000-word progress. */
+    getGift: () => Promise<ReferralGiftState | null>;
+    markGiftSeen: (id: string) => Promise<{ success: boolean }>;
+  };
+
+  /** Flow insights and the team leaderboard (counts only). */
+  flow: {
+    getInsights: () => Promise<FlowResult<FlowInsights>>;
+    getLeaderboard: (
+      period: FlowLeaderboardPeriod
+    ) => Promise<FlowResult<FlowLeaderboard>>;
+    setLeaderboardHidden: (
+      hidden: boolean
+    ) => Promise<FlowResult<{ flowLeaderboardHidden: boolean }>>;
+    /** Copies the share card PNG to the clipboard, or saves it via a dialog. */
+    shareCard: (png: Uint8Array, action: "copy" | "save") => Promise<boolean>;
   };
 
   billing: {

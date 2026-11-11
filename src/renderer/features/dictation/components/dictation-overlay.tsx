@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, StopIcon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Mic01Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
@@ -15,6 +15,20 @@ import { isBargeIn, stripEcho } from "../lib/barge-in";
 import { BargeInDetector } from "../lib/barge-in-detector";
 import { emptyFinishAction } from "../lib/empty-finish";
 import { FlowLiveSession } from "../lib/flow-live-session";
+import { listMics } from "../lib/mic-input";
+import { createTakeRecorder, type TakeRecorder } from "../lib/take-recorder";
+import { retryDictationTake } from "../lib/transcribe-recording";
+import { dictationTakeOutcome } from "@shared/dictation-audio";
+import {
+  AUTO_MIC_ID,
+  DEFAULT_DICTATION_MICS,
+  isVirtualMic,
+  micInputs,
+  micName,
+  rankFirst,
+  type DictationMic,
+  type MicDevice,
+} from "@shared/dictation-mic";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
 
@@ -103,6 +117,15 @@ export function DictationOverlay() {
   const micReleaseTimerRef = useRef(0);
   /** Flow Live: the realtime conversation, while one is open. */
   const liveRef = useRef<FlowLiveSession | null>(null);
+  /** Flow dictation's mic ranking, from Settings (or the switcher below). */
+  const micsRef = useRef<DictationMic[]>(DEFAULT_DICTATION_MICS);
+  const [micMenu, setMicMenu] = useState<MicDevice[] | null>(null);
+  /** This dictation's no-sound warning went to the notch. */
+  const micWarnedRef = useRef(false);
+  /** Flow dictation: this take's audio, kept on this Mac until it's committed or saved. */
+  const takeRef = useRef<TakeRecorder | null>(null);
+  /** The take went to history as failed; nothing else commits or reports it. */
+  const failedSavedRef = useRef(false);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
@@ -190,6 +213,32 @@ export function DictationOverlay() {
     setRouting(false);
   }
 
+  /**
+   * Transcription broke, or came back empty over speech: the take and its
+   * audio go to history as failed instead of being lost. False when there
+   * was no speech to keep (or it couldn't be saved).
+   */
+  async function saveFailedTake(text: string): Promise<boolean> {
+    const take = takeRef.current;
+    if (!take || modeRef.current !== "dictate") return false;
+    takeRef.current = null;
+    take.flush();
+    if (!take.hasSpeech()) return false;
+    failedSavedRef.current = true;
+    sessionRef.current += 1;
+    voiceRef.current.cancel();
+    const result = await window.collabute.dictation
+      .saveFailed(take.id, text)
+      .catch(() => ({ saved: false }));
+    if (!result.saved) {
+      failedSavedRef.current = false;
+      return false;
+    }
+    setNotice(t("Couldn't transcribe — saved to your history"));
+    holdThenLeaveRef.current();
+    return true;
+  }
+
   async function finish(): Promise<void> {
     if (finishingRef.current) return;
     finishingRef.current = true;
@@ -197,6 +246,22 @@ export function DictationOverlay() {
     const text = userText(
       current.isListening ? await current.stop() : current.transcript
     );
+    const take = modeRef.current === "dictate" ? takeRef.current : null;
+    take?.flush();
+    if (
+      failedSavedRef.current ||
+      (take &&
+        dictationTakeOutcome({
+          text,
+          failed: current.failed(),
+          speechMs: take.speechMs(),
+        }) === "failed" &&
+        (await saveFailedTake(text)))
+    ) {
+      finishingRef.current = false;
+      return;
+    }
+    takeRef.current = null;
     if (!text.trim()) {
       sessionRef.current += 1;
       // Read before cancel(): a new turn resets it.
@@ -230,13 +295,36 @@ export function DictationOverlay() {
       return;
     }
     setRouting(true);
-    const result = await window.collabute.dictation.commit(text);
+    const result = await window.collabute.dictation.commit(text, take?.id);
     finishingRef.current = false;
     setRouting(false);
     if (result.action === "memory") {
       setNotice(SAVED_TO_MEMORY);
       holdThenLeaveRef.current();
     }
+  }
+
+  /** "Change mic": keep what was said, then open Settings › Dictation. */
+  async function changeMic(): Promise<void> {
+    await finish();
+    window.collabute.dictation.openMicSettings();
+  }
+
+  async function openMicMenu(): Promise<void> {
+    if (micMenu) return setMicMenu(null);
+    const devices = micInputs(await listMics()).filter(
+      (device) => device.label && !isVirtualMic(device.label)
+    );
+    setMicMenu(devices);
+  }
+
+  /** Picked on the overlay: first in the ranking, for this and later dictations. */
+  function chooseMic(device: DictationMic): void {
+    setMicMenu(null);
+    const next = rankFirst(micsRef.current, device);
+    micsRef.current = next;
+    voiceRef.current.setMics(next);
+    void window.collabute.ui.setPreferences({ dictationMics: next }).catch(() => {});
   }
 
   useEffect(() => {
@@ -323,9 +411,30 @@ export function DictationOverlay() {
           bargeInRef.current = new BargeInDetector({ headphones: headphonesRef.current });
         }
         echoSeenRef.current = false;
+        setMicMenu(null);
+        micWarnedRef.current = false;
         const session = sessionRef.current + 1;
         sessionRef.current = session;
-        void voiceRef.current.start().then((started) => {
+        // Obvee keeps the system default; only Flow dictation follows the ranking.
+        micsRef.current = command.mics ?? DEFAULT_DICTATION_MICS;
+        failedSavedRef.current = false;
+        const take =
+          modeRef.current === "dictate"
+            ? createTakeRecorder((id, pcm) =>
+                window.collabute.dictation.audioChunk(id, pcm)
+              )
+            : null;
+        takeRef.current = take;
+        const micOptions = take
+          ? {
+              mics: micsRef.current,
+              onMicLost: () => {
+                if (sessionRef.current === session) void finish();
+              },
+              onAudio: (pcm: Uint8Array) => take.push(pcm),
+            }
+          : undefined;
+        void voiceRef.current.start(micOptions).then((started) => {
           if (sessionRef.current === session && started) return;
           voiceRef.current.cancel();
         });
@@ -335,13 +444,23 @@ export function DictationOverlay() {
         void finish();
         return;
       }
+      if (command.type === "change-mic") {
+        void changeMic();
+        return;
+      }
+      if (command.type === "retry") {
+        void retryDictationTake(command.entryId, true);
+        return;
+      }
       if (command.type === "cancel") {
         sessionRef.current += 1;
+        takeRef.current = null;
         voiceRef.current.cancel();
         void window.collabute.dictation.discard("cancelled");
         return;
       }
       sessionRef.current += 1;
+      takeRef.current = null;
       voiceRef.current.cancel();
       setNotice(command.message);
       holdThenLeaveRef.current();
@@ -454,11 +573,31 @@ export function DictationOverlay() {
     }
   }, [voice.levels, voice.isListening]);
 
+  // Flow dictation: a mic that reads digital silence gets a warning in the notch.
+  const micDevice = voice.mic ? micName(voice.mic.label) : "";
+  const micSilent = mode === "dictate" && voice.isListening && voice.micSilent;
   useEffect(() => {
-    if (!voice.error) return;
-    window.collabute.dictation.hud({ type: "error", message: voice.error });
-    void window.collabute.dictation.failed(voice.error);
-    holdThenLeaveRef.current();
+    if (!micSilent && !micWarnedRef.current) return;
+    micWarnedRef.current = micSilent;
+    window.collabute.dictation.hud({
+      type: "mic",
+      silent: micSilent,
+      device: micDevice,
+    });
+  }, [micSilent]);
+
+  useEffect(() => {
+    const message = voice.error;
+    if (!message || failedSavedRef.current) return;
+    const report = () => {
+      window.collabute.dictation.hud({ type: "error", message });
+      void window.collabute.dictation.failed(message);
+      holdThenLeaveRef.current();
+    };
+    if (!takeRef.current) return report();
+    void saveFailedTake(userText(voiceRef.current.transcript)).then((saved) => {
+      if (!saved) report();
+    });
   }, [voice.error]);
 
   const message = notice ?? voice.error;
@@ -591,9 +730,45 @@ export function DictationOverlay() {
                 >
                   {body}
                 </p>
-                <p className="mt-1 text-caption text-muted-foreground">
-                  {finishHint}
-                </p>
+                {micSilent ? (
+                  <p className="mt-1 text-caption text-destructive" role="alert">
+                    {t("Your mic isn't picking up any sound")}
+                    {micDevice ? ` · ${micDevice}` : ""}{" "}
+                    <button
+                      type="button"
+                      className="ui-button ui-focus-target font-medium text-foreground underline underline-offset-2"
+                      onClick={() => void changeMic()}
+                    >
+                      {t("Change mic")}
+                    </button>
+                  </p>
+                ) : micMenu ? (
+                  <div className="mt-2 flex flex-wrap justify-center gap-1">
+                    {[{ deviceId: AUTO_MIC_ID, label: "" }, ...micMenu].map((device) => (
+                      <button
+                        key={device.deviceId}
+                        type="button"
+                        className={cn(
+                          "ui-button ui-focus-target max-w-[180px] truncate rounded-full px-2.5 py-1 text-caption hover:bg-foreground/10",
+                          (device.deviceId === AUTO_MIC_ID
+                            ? voice.mic?.deviceId === null
+                            : voice.mic?.deviceId === device.deviceId)
+                            ? "bg-foreground/10 text-foreground"
+                            : "text-muted-foreground"
+                        )}
+                        onClick={() => chooseMic(device)}
+                      >
+                        {device.label
+                          ? micName(device.label)
+                          : t("Automatic (system default)")}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-1 text-caption text-muted-foreground">
+                    {finishHint}
+                  </p>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -615,6 +790,19 @@ export function DictationOverlay() {
               }
               transition={crossfade}
             >
+              {mode === "dictate" && micDevice ? (
+                <button
+                  type="button"
+                  className="ui-button ui-focus-target flex h-6 max-w-[140px] items-center gap-1 rounded-full px-2 text-caption text-foreground/80 hover:bg-foreground/10 hover:text-foreground"
+                  title={t("Microphone")}
+                  aria-label={t("Change microphone")}
+                  aria-expanded={micMenu !== null}
+                  onClick={() => void openMicMenu()}
+                >
+                  <HugeiconsIcon icon={Mic01Icon} className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{micDevice}</span>
+                </button>
+              ) : null}
               <Waveform levels={voice.levels} active={voice.isListening} />
               <button
                 type="button"

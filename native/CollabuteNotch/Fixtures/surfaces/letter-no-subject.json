@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "id": "srf_letter_no_subject",
+  "revision": 1,
+  "template": "letter",
+  "size": "card",
+  "state": "waiting",
+  "accent": "auto",
+  "data": {
+    "to": [
+      {
+        "name": "Ali Rezaei",
+        "address": "ali@northwind.co"
+      }
+    ],
+    "subject": "",
+    "body": "Hi Ali,\n\nRunning ten minutes late, start without me.\n\nSam"
+  },
+  "actions": [
+    {
+      "id": "cancel",
+      "label": "Cancel",
+      "style": "secondary",
+      "kind": "cancel",
+      "pendingId": "pa_demo"
+    },
+    {
+      "id": "confirm",
+      "label": "Send",
+      "style": "primary",
+      "kind": "confirm",
+      "pendingId": "pa_demo"
+    }
+  ],
+  "source": {
+    "label": "Gmail · sam@collabute.ai"
+  },
+  "fallback": {
+    "title": "Send to Ali?"
+  }
+}

@@ -10,7 +10,7 @@ import {
   VOICE_TRANSCRIPTION_SAMPLE_RATE,
   type VoiceTranscriptionTokenResponse,
 } from "@renderer/features/chat/voice-transcription";
-import { getAppLanguage, t } from "@renderer/lib/i18n";
+import { t } from "@renderer/lib/i18n";
 import { isWindowsPlatform } from "@renderer/lib/platform";
 
 import {
@@ -18,6 +18,21 @@ import {
   pcmBytesFor,
 } from "@renderer/features/chat/lib/pcm-chunker";
 import { createTranscriptAccumulator } from "@renderer/features/chat/lib/transcript-accumulator";
+import {
+  micSwap,
+  pickMic,
+  sameMic,
+  type DictationMic,
+  type PickedMic,
+} from "@shared/dictation-mic";
+import {
+  listMics,
+  openRankedMic,
+} from "@renderer/features/dictation/lib/mic-input";
+import {
+  createMicSilenceCheck,
+  pcm16Level,
+} from "@renderer/features/dictation/lib/mic-silence";
 
 const LEVEL_COUNT = 46;
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 8_000;
@@ -241,6 +256,15 @@ function withTimeout<T>(
   });
 }
 
+/** Flow dictation: the user's mic ranking, followed through unplugs. */
+export interface VoiceMicOptions {
+  mics: DictationMic[];
+  /** No usable mic is left mid-dictation: finish with what was heard. */
+  onMicLost: () => void;
+  /** Every block of captured audio (s16le, mono, 24 kHz), kept for the take. */
+  onAudio?: (pcm: Uint8Array) => void;
+}
+
 export function useComposerVoice() {
   const [isSupported, setIsSupported] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -265,6 +289,17 @@ export function useComposerVoice() {
   const completionRequestedRef = useRef(false);
   /** The provider dropped this turn's stream at least once. */
   const streamDroppedRef = useRef(false);
+  /** This take's transcription broke (or timed out) instead of finishing. */
+  const failedRef = useRef(false);
+  /** The mic in use, and the near-silence check on its first audio. */
+  const [mic, setMic] = useState<PickedMic | null>(null);
+  const [micSilent, setMicSilent] = useState(false);
+  const micOptionsRef = useRef<VoiceMicOptions | null>(null);
+  const micRef = useRef<PickedMic | null>(null);
+  const silenceRef = useRef(createMicSilenceCheck());
+  const swappingRef = useRef(false);
+  /** The overlay picked a mic since the last swap started. */
+  const micsChangedRef = useRef(false);
 
   const stopAudioCapture = useCallback(() => {
     if (animationFrameRef.current !== null) {
@@ -363,17 +398,32 @@ export function useComposerVoice() {
         URL.revokeObjectURL(moduleUrl);
       }
 
-      const processor = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
-        numberOfInputs: 1,
-        numberOfOutputs: 1,
-        outputChannelCount: [1],
-      });
+      let processor: AudioWorkletNode;
+      try {
+        processor = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+        });
+      } catch (nodeError) {
+        if (context.state !== "closed") void context.close();
+        throw nodeError;
+      }
       const silentGain = context.createGain();
       silentGain.gain.value = 0;
       processor.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+        const bytes = new Uint8Array(event.data);
+        micOptionsRef.current?.onAudio?.(bytes);
+        if (micOptionsRef.current) {
+          const heard = silenceRef.current.push(
+            pcm16Level(bytes),
+            (bytes.length / 2 / VOICE_TRANSCRIPTION_SAMPLE_RATE) * 1000
+          );
+          if (heard) setMicSilent(heard === "silent");
+        }
         const controller = audioControllerRef.current;
         if (!controller) return;
-        const chunk = audioChunkerRef.current.push(new Uint8Array(event.data));
+        const chunk = audioChunkerRef.current.push(bytes);
         if (!chunk) return;
         try {
           controller.enqueue(chunk);
@@ -401,7 +451,129 @@ export function useComposerVoice() {
     [startLevelMeter]
   );
 
-  const start = useCallback(async () => {
+  const adoptMic = useCallback(
+    (stream: MediaStream, picked: PickedMic | null, rearm = true) => {
+      micRef.current = picked;
+      setMic(picked);
+      // A mic the user picked isn't checked again; sound on it still clears a warning.
+      if (rearm) {
+        silenceRef.current.reset();
+        setMicSilent(false);
+      }
+      // Unplugged, lid closed, undocked: the next ranked mic takes over.
+      stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+        if (streamRef.current === stream) void checkMicRef.current();
+      });
+    },
+    []
+  );
+
+  /**
+   * Moves the dictation to the highest-ranked mic left (skipping `skip`).
+   * The transcription stream stays open, so nothing heard is lost.
+   */
+  const replaceMic = useCallback(
+    async (controller: AbortController, skip: PickedMic[], picked = false) => {
+      const options = micOptionsRef.current;
+      if (!options) return;
+      const live = () =>
+        !controller.signal.aborted &&
+        abortControllerRef.current === controller &&
+        !completionRequestedRef.current;
+      const opened = await openRankedMic(options.mics, skip).catch(() => null);
+      if (!live()) {
+        opened?.stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      if (!opened) return options.onMicLost();
+      stopAudioCapture();
+      streamRef.current = opened.stream;
+      try {
+        await startAudioCapture(opened.stream);
+      } catch {
+        return options.onMicLost();
+      }
+      if (!live()) {
+        if (streamRef.current === opened.stream) stopAudioCapture();
+        else opened.stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      adoptMic(opened.stream, opened.mic, !picked);
+    },
+    [adoptMic, startAudioCapture, stopAudioCapture]
+  );
+
+  const checkMic = useCallback(async () => {
+    const options = micOptionsRef.current;
+    const controller = abortControllerRef.current;
+    if (!options || !controller || swappingRef.current) return;
+    swappingRef.current = true;
+    try {
+      const inUse = micRef.current ?? { deviceId: null, label: "" };
+      const decision = micSwap({
+        inUse,
+        trackLive: streamRef.current?.getAudioTracks()[0]?.readyState === "live",
+        devices: await listMics(),
+        ranking: options.mics,
+      });
+      if (decision.kind === "finish") options.onMicLost();
+      else if (decision.kind === "switch") await replaceMic(controller, [inUse]);
+    } finally {
+      swappingRef.current = false;
+      if (micsChangedRef.current) void settleMicsRef.current();
+    }
+  }, [replaceMic]);
+  const checkMicRef = useRef(checkMic);
+  checkMicRef.current = checkMic;
+
+  /**
+   * Moves the dictation to the first mic of a ranking picked on the overlay.
+   * A pick made during a swap runs once that swap settles.
+   */
+  const settleMics = useCallback(async () => {
+    const controller = abortControllerRef.current;
+    if (!controller || swappingRef.current) return;
+    swappingRef.current = true;
+    try {
+      while (micsChangedRef.current && abortControllerRef.current === controller) {
+        micsChangedRef.current = false;
+        const options = micOptionsRef.current;
+        if (!options) break;
+        const target = pickMic(options.mics, await listMics());
+        const current = micRef.current;
+        const active =
+          target &&
+          current &&
+          sameMic({ deviceId: current.deviceId ?? "", label: current.label }, target);
+        if (!active) await replaceMic(controller, [], true);
+      }
+    } finally {
+      swappingRef.current = false;
+    }
+  }, [replaceMic]);
+  const settleMicsRef = useRef(settleMics);
+  settleMicsRef.current = settleMics;
+
+  const setMics = useCallback(
+    (mics: DictationMic[]) => {
+      const options = micOptionsRef.current;
+      if (!options) return;
+      micOptionsRef.current = { ...options, mics };
+      micsChangedRef.current = true;
+      void settleMics();
+    },
+    [settleMics]
+  );
+
+  useEffect(() => {
+    const devices = navigator.mediaDevices;
+    if (!isListening || !devices?.addEventListener) return;
+    const onChange = () => void checkMicRef.current();
+    devices.addEventListener("devicechange", onChange);
+    return () => devices.removeEventListener("devicechange", onChange);
+  }, [isListening]);
+
+  const start = useCallback(async (micOptions?: VoiceMicOptions) => {
     if (isStartingRef.current || isListening) return false;
 
     isStartingRef.current = true;
@@ -422,6 +594,7 @@ export function useComposerVoice() {
     transcriptRef.current = "";
     completionRequestedRef.current = false;
     streamDroppedRef.current = false;
+    failedRef.current = false;
     setTranscript("");
     setSettledTranscript("");
     setIsFinalizing(false);
@@ -432,21 +605,29 @@ export function useComposerVoice() {
     // them. Audio buffers in the stream until transcription connects, so
     // nothing said in the first second is lost.
     const setupPromise = fetchTranscriptionToken(abortController.signal);
-    const languagePromise = speechLanguage(getAppLanguage());
+    const languagePromise = speechLanguage();
     const sdkPromise = Promise.all([import("@ai-sdk/gateway"), import("ai")]);
     setupPromise.catch(() => {});
     sdkPromise.catch(() => {});
 
+    micOptionsRef.current = micOptions ?? null;
+    micsChangedRef.current = false;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        },
-        video: false,
-      });
+      const opened = micOptions
+        ? await openRankedMic(micOptions.mics)
+        : {
+            stream: await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+                channelCount: 1,
+              },
+              video: false,
+            }),
+            mic: null,
+          };
+      const stream = opened.stream;
 
       if (
         abortController.signal.aborted ||
@@ -484,6 +665,7 @@ export function useComposerVoice() {
         return false;
       }
 
+      if (micOptions) adoptMic(stream, opened.mic);
       setIsListening(true);
       const transcriptionTask = (async () => {
         // Words from streams that dropped; a reconnect carries on after them.
@@ -645,6 +827,7 @@ export function useComposerVoice() {
               setTranscript(capturedTranscript);
               setError(null);
             } else {
+              failedRef.current = true;
               setError(getVoiceErrorMessage(transcriptionError));
             }
           }
@@ -658,6 +841,7 @@ export function useComposerVoice() {
             transcriptionTaskRef.current = null;
             setIsFinalizing(false);
             setIsListening(false);
+            setMicSilent(false);
           }
         }
       })();
@@ -678,6 +862,7 @@ export function useComposerVoice() {
     }
   }, [
     abortActiveSession,
+    adoptMic,
     closeAudioInput,
     isListening,
     startAudioCapture,
@@ -696,6 +881,7 @@ export function useComposerVoice() {
       ? await withTimeout(task, FINAL_TRANSCRIPT_TIMEOUT_MS)
       : transcriptRef.current;
     if (finalText === null) {
+      failedRef.current = true;
       abortControllerRef.current?.abort();
       setError(
         t("The final transcript took too long. Your captured draft was kept.")
@@ -707,6 +893,7 @@ export function useComposerVoice() {
     transcriptionTaskRef.current = null;
     setIsFinalizing(false);
     setIsListening(false);
+    setMicSilent(false);
     return (finalText ?? transcriptRef.current).trim();
   }, [closeAudioInput, isListening, stopAudioCapture]);
 
@@ -717,6 +904,7 @@ export function useComposerVoice() {
     setSettledTranscript("");
     setIsFinalizing(false);
     setIsListening(false);
+    setMicSilent(false);
   }, [abortActiveSession]);
 
   const clearError = useCallback(() => {
@@ -725,6 +913,7 @@ export function useComposerVoice() {
 
   /** Whether the provider dropped the current (or last) turn's stream. */
   const streamDropped = useCallback(() => streamDroppedRef.current, []);
+  const failed = useCallback(() => failedRef.current, []);
 
   useEffect(() => {
     setIsSupported(
@@ -747,10 +936,14 @@ export function useComposerVoice() {
     settledTranscript,
     levels,
     error,
+    mic,
+    micSilent,
     start,
     stop,
     cancel,
     clearError,
     streamDropped,
+    setMics,
+    failed,
   };
 }

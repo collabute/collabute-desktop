@@ -13,14 +13,13 @@ import {
   type SystemDictationKey,
 } from "@shared/system-dictation-key";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
-  dictationShortcutError,
   dictationShortcutParts,
-  isModifierKey,
-  modifierFromKey,
-  shortcutFromCapture,
+  dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
+import { DEFAULT_TRANSFORM_SHORTCUT } from "@shared/dictation-transforms";
 import {
   flowBlockedByDictation,
   flowShortcutLabel,
@@ -36,27 +35,10 @@ import {
   useVoiceShortcutHealth,
 } from "@renderer/hooks/use-voice-shortcut-health";
 import { SettingsRow, SettingsSection } from "./settings-ui";
+import { ShortcutSettingRow, shownShortcutKeys } from "./shortcut-setting-row";
+import { DictationMicSettings } from "./dictation-mic-settings";
 import type { PermissionStatus } from "@shared/types";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
-
-/**
- * Shortcut errors are English strings from src/shared and the main process.
- * Known ones are listed so `t()` can translate them; anything else (or an
- * already-translated message) falls through unchanged.
- */
-const SHORTCUT_ERRORS = [
-  t("That key can't be a dictation shortcut."),
-  t(
-    "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating."
-  ),
-  t("That shortcut belongs to the system. Try another combination."),
-  t("That shortcut is already used by another app."),
-  t(
-    "Hold Ctrl, Alt or Shift with that key. A bare letter would type instead of dictating."
-  ),
-  t("The Windows key opens Start. Use Ctrl, Alt or Shift instead."),
-];
-void SHORTCUT_ERRORS;
 
 function formatDictationTime(iso: string): string {
   const date = new Date(iso);
@@ -69,6 +51,11 @@ function formatDictationTime(iso: string): string {
   });
 }
 
+/** Recent lists what can be copied; failed takes stay on the Dictation page. */
+function withText(entries: DictationHistoryEntry[]): DictationHistoryEntry[] {
+  return entries.filter((entry) => entry.text);
+}
+
 export function DictationSettings() {
   const isMac = isMacPlatform();
   // Dictation runs on macOS and Windows; the macOS Dictation clash is Mac-only.
@@ -77,15 +64,28 @@ export function DictationSettings() {
   const [shortcut, setShortcut] = useState<DictationShortcut>(
     DEFAULT_DICTATION_SHORTCUT
   );
-  const [capturing, setCapturing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
+  const [transformShortcut, setTransformShortcut] = useState<DictationShortcut>(
+    DEFAULT_TRANSFORM_SHORTCUT
+  );
+  const [transformTaken, setTransformTaken] = useState(false);
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [systemKey, setSystemKey] = useState<SystemDictationKey>("unknown");
   const [cleanLive, setCleanLive] = useState(true);
   const [cleanSaving, setCleanSaving] = useState(false);
   const [cleanError, setCleanError] = useState<string | null>(null);
+  const [learn, setLearn] = useState(true);
+  const [learnSaving, setLearnSaving] = useState(false);
+  const [learnError, setLearnError] = useState<string | null>(null);
+  const [hold, setHold] = useState(true);
+  const [holdSaving, setHoldSaving] = useState(false);
+  const [holdError, setHoldError] = useState<string | null>(null);
+  const [keepAudio, setKeepAudio] = useState(true);
+  const [keepAudioSaving, setKeepAudioSaving] = useState(false);
+  const [keepAudioError, setKeepAudioError] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const [micStatus, setMicStatus] = useState<PermissionStatus | undefined>();
   // Windows: whether the shortcuts actually listen (null on the Mac).
@@ -97,7 +97,11 @@ export function DictationSettings() {
     void window.collabute.ui
       .getPreferences()
       .then((preferences) => {
-        if (active) setCleanLive(preferences.dictationCleanLive !== false);
+        if (!active) return;
+        setCleanLive(preferences.dictationCleanLive !== false);
+        setLearn(preferences.dictationLearn !== false);
+        setHold(preferences.dictationHoldToTalk !== false);
+        setKeepAudio(preferences.dictationKeepAudio !== false);
       })
       .catch(() => {
         // Keeps the default until preferences load.
@@ -121,17 +125,81 @@ export function DictationSettings() {
     }
   }, []);
 
+  const changeLearn = useCallback(async (next: boolean) => {
+    setLearn(next);
+    setLearnSaving(true);
+    setLearnError(null);
+    try {
+      await window.collabute.ui.setPreferences({ dictationLearn: next });
+    } catch {
+      setLearn(!next);
+      setLearnError(t("Couldn’t save that. Try again."));
+    } finally {
+      setLearnSaving(false);
+    }
+  }, []);
+
+  const changeHold = useCallback(async (next: boolean) => {
+    setHold(next);
+    setHoldSaving(true);
+    setHoldError(null);
+    try {
+      await window.collabute.ui.setPreferences({ dictationHoldToTalk: next });
+    } catch {
+      setHold(!next);
+      setHoldError(t("Couldn’t save that. Try again."));
+    } finally {
+      setHoldSaving(false);
+    }
+  }, []);
+
+  const changeKeepAudio = useCallback(async (next: boolean) => {
+    setKeepAudio(next);
+    setKeepAudioSaving(true);
+    setKeepAudioError(null);
+    try {
+      await window.collabute.ui.setPreferences({ dictationKeepAudio: next });
+    } catch {
+      setKeepAudio(!next);
+      setKeepAudioError(t("Couldn’t save that. Try again."));
+    } finally {
+      setKeepAudioSaving(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!voiceOn) return;
     let active = true;
     void window.collabute.dictation.getShortcut().then((stored) => {
       if (active) setShortcut(stored);
     });
+    void window.collabute.dictation
+      .getAgentShortcut()
+      .then((stored) => {
+        if (active) setAgentShortcut(stored);
+      })
+      .catch(() => {
+        // Keeps the default until it loads.
+      });
+    void window.collabute.dictation
+      .getTransforms()
+      .then((settings) => {
+        if (active) setTransformShortcut(settings.shortcut);
+      })
+      .catch(() => {
+        // Keeps the default until it loads.
+      });
+    void window.collabute.dictation
+      .getTransformShortcutStatus()
+      .then((status) => {
+        if (active) setTransformTaken(!status.bound);
+      })
+      .catch(() => {});
     void window.collabute.dictation.getHistory().then((entries) => {
-      if (active) setHistory(parseDictationHistory(entries));
+      if (active) setHistory(withText(parseDictationHistory(entries)));
     });
     const unsubscribe = window.collabute.dictation.onHistory((entries) => {
-      if (active) setHistory(entries);
+      if (active) setHistory(withText(entries));
     });
     return () => {
       active = false;
@@ -189,80 +257,19 @@ export function DictationSettings() {
     copiedTimer.current = window.setTimeout(() => setCopiedId(null), 1500);
   }, []);
 
-  const save = useCallback(async (next: DictationShortcut) => {
-    setSaving(true);
-    setError(null);
-    const result = await window.collabute.dictation.setShortcut(next);
-    setShortcut(result.shortcut);
-    setSaving(false);
-    if (!result.success) {
-      setError(
-        result.error ? t(result.error) : t("That shortcut could not be used.")
-      );
-      return;
-    }
-    setCapturing(false);
-  }, []);
+  const saveShortcut = useCallback(
+    (next: DictationShortcut) => window.collabute.dictation.setShortcut(next),
+    []
+  );
 
-  useEffect(() => {
-    if (!capturing) return;
-
-    void window.collabute.dictation.beginCapture();
-    let committed = false;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.repeat) return;
-      if (event.key === "Escape") {
-        setCapturing(false);
-        setError(null);
-        return;
-      }
-      if (isModifierKey(event.key)) return;
-
-      const result = shortcutFromCapture(
-        {
-          key: event.key,
-          metaKey: event.metaKey,
-          ctrlKey: event.ctrlKey,
-          altKey: event.altKey,
-          shiftKey: event.shiftKey,
-        },
-        keyPlatform
-      );
-      if ("error" in result) {
-        setError(t(result.error));
-        return;
-      }
-      committed = true;
-      void save(result.shortcut);
-    };
-
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (committed || !isModifierKey(event.key)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
-        return;
-      const next: DictationShortcut = {
-        kind: "modifier",
-        modifier: modifierFromKey(event.key),
-      };
-      const unusable = dictationShortcutError(next, keyPlatform);
-      if (unusable) {
-        setError(t(unusable));
-        return;
-      }
-      void save(next);
-    };
-
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-      void window.collabute.dictation.endCapture();
-    };
-  }, [capturing, save, keyPlatform]);
+  const saveTransformShortcut = useCallback(
+    async (next: DictationShortcut) => {
+      const result = await window.collabute.dictation.setTransformShortcut(next);
+      if (result.success) setTransformTaken(false);
+      return result;
+    },
+    []
+  );
 
   if (!voiceOn) {
     return (
@@ -277,21 +284,26 @@ export function DictationSettings() {
     );
   }
 
-  const keys = dictationShortcutParts(shortcut, keyPlatform);
-  // Modifier shortcuts are a double-tap, so show the key twice.
-  const shownKeys = shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
   const dictationBroken = shortcutFailed(health, "dictation");
   const flowBroken = shortcutFailed(health, "flow");
-  const detail = capturing
-    ? t("Press a shortcut. Escape cancels.")
-    : dictationBroken
-      ? t("Not working right now. See below.")
-      : shortcut.kind === "modifier"
-        ? t("Double-tap to start talking. Tap once to finish.")
-        : t("Press to start talking. Press again to finish.");
-  const clash = systemDictationClash(systemKey, shortcut);
-  const clashKeys = clash === "dictation" ? shownKeys.join(" ") : "⌘ ⌘";
   const flowBlocked = flowBlockedByDictation(shortcut, keyPlatform);
+  const key = dictationShortcutParts(shortcut, keyPlatform).join(" ");
+  const detail = dictationBroken
+    ? t("Not working right now. See below.")
+    : shortcut.kind === "combo"
+      ? t("Press to start talking. Press again to finish.")
+      : hold
+        ? t(
+            "Hold {key} to talk, let go to finish. Double-tap for hands-free.",
+            { key }
+          )
+        : t("Double-tap to start talking. Tap once to finish.");
+  const clash = systemDictationClash(systemKey, shortcut, agentShortcut);
+  const clashKeys = shownShortcutKeys(
+    clash === "dictation" ? shortcut : agentShortcut,
+    keyPlatform
+  ).join(" ");
+  const agentOff = dictationShortcutsMatch(shortcut, agentShortcut);
 
   return (
     <div className="space-y-10">
@@ -299,65 +311,59 @@ export function DictationSettings() {
         label={t("Shortcut")}
         description={t("Speak into whatever field your cursor is in.")}
       >
-        <SettingsRow
+        <ShortcutSettingRow
           title={t("Start and finish")}
-          description={<span role="status">{detail}</span>}
+          description={detail}
+          shortcut={shortcut}
+          defaultShortcut={DEFAULT_DICTATION_SHORTCUT}
+          save={saveShortcut}
+          onSaved={setShortcut}
+        />
+        <ShortcutSettingRow
+          title={t("Rewrite selection")}
+          description={t(
+            "Select text in any app and press it. Pick the transform it runs on the Dictation page."
+          )}
+          shortcut={transformShortcut}
+          defaultShortcut={DEFAULT_TRANSFORM_SHORTCUT}
+          save={saveTransformShortcut}
+          onSaved={setTransformShortcut}
+        >
+          {transformTaken ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {t(
+                "Another app uses this shortcut, so Rewrite selection is off. Pick another one."
+              )}
+            </p>
+          ) : null}
+        </ShortcutSettingRow>
+        <SettingsRow
+          title={t("Hold to talk")}
+          description={
+            shortcut.kind === "combo"
+              ? t(
+                  "Works with a single key like ⌃. A key combination starts and finishes with a press."
+                )
+              : t("Off: double-tap {key} to start, tap once to finish.", {
+                  key,
+                })
+          }
           control={
-            <>
-              <div
-                dir="ltr"
-                className="flex gap-1.5"
-                aria-label={t("Current shortcut {keys}", {
-                  keys: keys.join(" "),
-                })}
-              >
-                {shownKeys.map((key, index) => (
-                  <kbd
-                    key={`${key}-${index}`}
-                    className={cn(
-                      "grid h-9 min-w-9 place-items-center rounded-[10px] border border-border bg-foreground/[0.04] px-2 font-mono text-small text-foreground shadow-[inset_0_-1px_0_color-mix(in_srgb,var(--foreground)_8%,transparent)]",
-                      capturing && "border-lavender/60 text-lavender"
-                    )}
-                  >
-                    {key}
-                  </kbd>
-                ))}
-              </div>
-              <Button
-                type="button"
-                variant={capturing ? "secondary" : "outline"}
-                size="sm"
-                className="rounded-full"
-                disabled={saving}
-                onClick={() => {
-                  setError(null);
-                  setCapturing((current) => !current);
-                }}
-              >
-                {capturing ? t("Cancel") : t("Change")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="rounded-full text-muted-foreground"
-                disabled={saving || capturing}
-                onClick={() => {
-                  void save(DEFAULT_DICTATION_SHORTCUT);
-                }}
-              >
-                {t("Reset")}
-              </Button>
-            </>
+            <Switch
+              checked={hold && shortcut.kind === "modifier"}
+              onCheckedChange={(checked) => void changeHold(checked)}
+              disabled={holdSaving || shortcut.kind === "combo"}
+              aria-label={t("Hold to talk")}
+            />
           }
         >
-          {error ? (
+          {holdError ? (
             <p className="mt-2 text-small text-destructive" role="alert">
-              {error}
+              {holdError}
             </p>
           ) : null}
         </SettingsRow>
-        {dictationBroken && !capturing ? (
+        {keyPlatform === "windows" && dictationBroken ? (
           <SettingsRow
             title={t("The dictation shortcut isn’t working")}
             description={
@@ -365,23 +371,27 @@ export function DictationSettings() {
                 {shortcut.kind === "modifier"
                   ? t(
                       "Collabute couldn’t start its keyboard listener on this PC, so double-tapping {key} won’t start dictation. Choose a key combination with Change instead, or quit Collabute from the tray icon and open it again.",
-                      { key: keys.join(" ") }
+                      { key }
                     )
                   : t(
                       "Another app is using {keys}, so it won’t start dictation. Choose a different shortcut with Change.",
-                      { keys: keys.join("+") }
+                      {
+                        keys: dictationShortcutParts(shortcut, keyPlatform).join(
+                          "+"
+                        ),
+                      }
                     )}
               </span>
             }
           />
         ) : null}
-        {flowBroken && !flowBlocked ? (
+        {keyPlatform === "windows" && flowBroken && !flowBlocked ? (
           <SettingsRow
-            title={t("The Talk to Flow shortcut isn’t working")}
+            title={t("The Talk to Obvee shortcut isn’t working")}
             description={
               <span role="alert">
                 {t(
-                  "Another app is using {keys}, so pressing it won’t reach Flow. Use the Talk to Flow button on the home screen. To get the shortcut back, close the other app, then quit Collabute from the tray icon and open it again.",
+                  "Another app is using {keys}, so pressing it won’t reach Obvee. Use the Talk to Obvee button on the home screen. To get the shortcut back, close the other app, then quit Collabute from the tray icon and open it again.",
                   { keys: flowShortcutLabel(keyPlatform) }
                 )}
               </span>
@@ -413,18 +423,21 @@ export function DictationSettings() {
             }
           />
         ) : null}
-        {flowBlocked ? (
+        {keyPlatform === "windows" && flowBlocked ? (
           <SettingsRow
-            title={t("Talk to Flow is off")}
-            description={
-              keyPlatform === "windows"
-                ? t("Flow uses {keys} too. Reset dictation to get it back.", {
-                    keys: flowShortcutLabel(keyPlatform),
-                  })
-                : t(
-                    "Flow uses a ⌘ double-tap too. Reset dictation to get it back."
-                  )
-            }
+            title={t("Obvee is off")}
+            description={t(
+              "Obvee uses {keys} too. Change the dictation shortcut to get it back.",
+              { keys: flowShortcutLabel(keyPlatform) }
+            )}
+          />
+        ) : null}
+        {agentOff && keyPlatform !== "windows" ? (
+          <SettingsRow
+            title={t("Obvee is off")}
+            description={t(
+              "Obvee has the same shortcut. Change one of them to use both."
+            )}
           />
         ) : null}
         {clash ? (
@@ -452,6 +465,8 @@ export function DictationSettings() {
         ) : null}
       </SettingsSection>
 
+      <DictationMicSettings />
+
       <SettingsSection label={t("Clean-up")}>
         <SettingsRow
           title={t("Clean up as I talk")}
@@ -476,6 +491,49 @@ export function DictationSettings() {
           {cleanError ? (
             <p className="mt-2 text-small text-destructive" role="alert">
               {cleanError}
+            </p>
+          ) : null}
+        </SettingsRow>
+        <SettingsRow
+          title={t("Learn from my corrections")}
+          description={t(
+            "When you fix a name or word right after dictating it, it's added to your dictionary. The text in the field is read only on this Mac."
+          )}
+          control={
+            <Switch
+              checked={learn}
+              onCheckedChange={(checked) => void changeLearn(checked)}
+              disabled={learnSaving}
+              aria-label={t("Learn from my corrections")}
+            />
+          }
+        >
+          {learnError ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {learnError}
+            </p>
+          ) : null}
+        </SettingsRow>
+      </SettingsSection>
+
+      <SettingsSection label={t("Audio")}>
+        <SettingsRow
+          title={t("Keep audio of my dictations for 14 days")}
+          description={t(
+            "Saved on this Mac only, up to 200 MB, so you can play your dictations back. Turning this off deletes that audio. Even when it's off, dictations that couldn't be transcribed or were cut off by a crash keep their audio until you retry or delete them. While you talk, your voice is also saved to a temporary file so a crash can't lose it. That file is deleted once the dictation is transcribed."
+          )}
+          control={
+            <Switch
+              checked={keepAudio}
+              onCheckedChange={(checked) => void changeKeepAudio(checked)}
+              disabled={keepAudioSaving}
+              aria-label={t("Keep audio of my dictations for 14 days")}
+            />
+          }
+        >
+          {keepAudioError ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {keepAudioError}
             </p>
           ) : null}
         </SettingsRow>

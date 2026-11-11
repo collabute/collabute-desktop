@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
   applyDictationDictionary,
   DICTATION_DICTIONARY_LIMIT,
+  DICTATION_VOCABULARY_LIMIT,
+  dictationVocabulary,
   parseDictationDictionary,
   type DictationReplacement,
 } from "./dictation-dictionary";
@@ -104,5 +106,37 @@ describe("parseDictationDictionary", () => {
       rule(`word${index}`, `Word${index}`, String(index))
     );
     expect(parseDictationDictionary(many)).toHaveLength(DICTATION_DICTIONARY_LIMIT);
+  });
+});
+
+describe("learned entries", () => {
+  it("keeps the learned mark and drops anything else", () => {
+    expect(
+      parseDictationDictionary([
+        { id: "a", from: "behrouz", to: "Behrooz", learned: true },
+        { id: "b", from: "collab ute", to: "Collabute", learned: "yes" },
+      ])
+    ).toEqual([
+      { id: "a", from: "behrouz", to: "Behrooz", learned: true },
+      { id: "b", from: "collab ute", to: "Collabute" },
+    ]);
+  });
+});
+
+describe("dictationVocabulary", () => {
+  it("lists each written form once, newest first, without long phrases", () => {
+    expect(
+      dictationVocabulary([
+        rule("behrouz", "Behrooz"),
+        rule("behruz", "behrooz"),
+        rule("collab ute", "Collabute"),
+        rule("sig", "x".repeat(101)),
+      ])
+    ).toEqual(["Behrooz", "Collabute"]);
+  });
+
+  it("caps the list", () => {
+    const entries = Array.from({ length: 150 }, (_, i) => rule(`w${i}`, `W${i}`));
+    expect(dictationVocabulary(entries)).toHaveLength(DICTATION_VOCABULARY_LIMIT);
   });
 });

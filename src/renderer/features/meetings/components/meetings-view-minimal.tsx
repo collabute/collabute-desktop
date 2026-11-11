@@ -1,4 +1,4 @@
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { createNumberFormat, getIntlLocale, t } from "@renderer/lib/i18n";
 import {
   useEffect,
   useMemo,
@@ -506,7 +506,7 @@ function localDayKey(meeting: MeetingListItem): string {
 }
 
 const MONTH_NAME = new Intl.DateTimeFormat(getIntlLocale(), { month: "long" });
-const COUNT_FORMAT = new Intl.NumberFormat(getIntlLocale());
+const COUNT_FORMAT = createNumberFormat();
 
 /** "142 meetings · 38 hours remembered this month", from recorded time only. */
 export function summarizeMeetings(

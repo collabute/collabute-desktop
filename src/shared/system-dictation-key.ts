@@ -1,4 +1,7 @@
-import type { DictationShortcut } from "./dictation-shortcut";
+import {
+  DEFAULT_AGENT_SHORTCUT,
+  type DictationShortcut,
+} from "./dictation-shortcut";
 
 /**
  * The modifier macOS's own Dictation starts on when double-pressed
@@ -47,14 +50,16 @@ export function parseSystemDictationHotkey(json: string): SystemDictationKey {
 
 /**
  * Which of our double-taps macOS Dictation would also start on: dictation's
- * own, or ⌘ for Talk to Flow (unless dictation took ⌘, which turns Flow off).
+ * own, or Obvee's (unless dictation has the same shortcut, which turns Obvee
+ * off).
  */
 export function systemDictationClash(
   key: SystemDictationKey,
-  shortcut: DictationShortcut
-): "dictation" | "flow" | null {
+  shortcut: DictationShortcut,
+  agent: DictationShortcut = DEFAULT_AGENT_SHORTCUT
+): "dictation" | "agent" | null {
   if (shortcut.kind === "modifier" && shortcut.modifier === key) {
     return "dictation";
   }
-  return key === "command" ? "flow" : null;
+  return agent.kind === "modifier" && agent.modifier === key ? "agent" : null;
 }

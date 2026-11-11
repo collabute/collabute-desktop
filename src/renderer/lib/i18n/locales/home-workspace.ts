@@ -388,4 +388,65 @@ export default defineTranslations({
   "Open integrations": { fa: "باز کردن یکپارچه‌سازی‌ها", ar: "فتح التكاملات" },
   "Draft follow-up": { fa: "پیش‌نویس پیگیری", ar: "صياغة متابعة" },
   "Create follow-up": { fa: "ایجاد پیگیری", ar: "إنشاء متابعة" },
+  // Obvee share links
+  "Share a link": { fa: "اشتراک‌گذاری با پیوند", ar: "مشاركة رابط" },
+  "Link copied. Anyone with it can read this, without signing in.": {
+    fa: "پیوند کپی شد. هر کسی که آن را داشته باشد بدون ورود می‌تواند این را بخواند.",
+    ar: "تم نسخ الرابط. يمكن لأي شخص لديه الرابط قراءة هذا دون تسجيل الدخول.",
+  },
+  "Anyone with the link can read this answer and your question, without signing in.": {
+    fa: "هر کسی که پیوند را داشته باشد بدون ورود می‌تواند این پاسخ و سؤال شما را بخواند.",
+    ar: "يمكن لأي شخص لديه الرابط قراءة هذه الإجابة وسؤالك دون تسجيل الدخول.",
+  },
+  "Anyone with the link can read this task's result, without signing in.": {
+    fa: "هر کسی که پیوند را داشته باشد بدون ورود می‌تواند نتیجهٔ این کار را بخواند.",
+    ar: "يمكن لأي شخص لديه الرابط قراءة نتيجة هذه المهمة دون تسجيل الدخول.",
+  },
+  "The link couldn't be made. Try again in a moment.": {
+    fa: "پیوند ساخته نشد. چند لحظهٔ دیگر امتحان کنید.",
+    ar: "تعذّر إنشاء الرابط. حاول مرة أخرى بعد قليل.",
+  },
+  "The link was made but couldn't be copied.": {
+    fa: "پیوند ساخته شد اما کپی نشد.",
+    ar: "تم إنشاء الرابط لكن تعذّر نسخه.",
+  },
+  "Making link…": { fa: "در حال ساختن پیوند…", ar: "جارٍ إنشاء الرابط…" },
+  // Referral gift (a free month of Pro once a friend dictates 2,000 words)
+  "A gift": { fa: "یک هدیه", ar: "هدية" },
+  "You unlocked a free month of Pro": {
+    fa: "یک ماه Pro رایگان باز کردید",
+    ar: "فتحت شهرًا مجانيًا من Pro",
+  },
+  "{name} unlocked a free month of Pro for you": {
+    fa: "{name} یک ماه Pro رایگان برایتان باز کرد",
+    ar: "فتح {name} لك شهرًا مجانيًا من Pro",
+  },
+  "Your friend unlocked a free month of Pro for you": {
+    fa: "دوستتان یک ماه Pro رایگان برایتان باز کرد",
+    ar: "فتح صديقك لك شهرًا مجانيًا من Pro",
+  },
+  "You dictated your first 2,000 words, so you and {name} both get a month of Pro.": {
+    fa: "اولین ۲٬۰۰۰ کلمه‌تان را دیکته کردید، پس شما و {name} هر دو یک ماه Pro می‌گیرید.",
+    ar: "أمليت أول 2,000 كلمة، لذا تحصل أنت و{name} على شهر من Pro.",
+  },
+  "You dictated your first 2,000 words, so you get a month of Pro.": {
+    fa: "اولین ۲٬۰۰۰ کلمه‌تان را دیکته کردید، پس یک ماه Pro می‌گیرید.",
+    ar: "أمليت أول 2,000 كلمة، لذا تحصل على شهر من Pro.",
+  },
+  "{name} dictated their first 2,000 words with Flow, so you both get a month of Pro.": {
+    fa: "{name} اولین ۲٬۰۰۰ کلمه‌اش را با Flow دیکته کرد، پس هر دو یک ماه Pro می‌گیرید.",
+    ar: "أملى {name} أول 2,000 كلمة باستخدام Flow، لذا يحصل كلاكما على شهر من Pro.",
+  },
+  "Your friend dictated their first 2,000 words with Flow, so you both get a month of Pro.": {
+    fa: "دوستتان اولین ۲٬۰۰۰ کلمه‌اش را با Flow دیکته کرد، پس هر دو یک ماه Pro می‌گیرید.",
+    ar: "أملى صديقك أول 2,000 كلمة باستخدام Flow، لذا يحصل كلاكما على شهر من Pro.",
+  },
+  "Dictate {count} more words and you and {name} both get a month of Pro.": {
+    fa: "{count} کلمهٔ دیگر دیکته کنید تا شما و {name} هر دو یک ماه Pro بگیرید.",
+    ar: "أملِ {count} كلمة أخرى لتحصل أنت و{name} على شهر من Pro.",
+  },
+  "Dictate {count} more words and you and your friend both get a month of Pro.": {
+    fa: "{count} کلمهٔ دیگر دیکته کنید تا شما و دوستتان هر دو یک ماه Pro بگیرید.",
+    ar: "أملِ {count} كلمة أخرى لتحصل أنت وصديقك على شهر من Pro.",
+  },
 });

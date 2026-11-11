@@ -53,10 +53,10 @@ export function VoiceRepliesSetting() {
       description={
         isWindowsPlatform()
           ? t(
-              "You can always talk to Flow. When replies aren’t spoken, they show at the top of the screen."
+              "You can always talk to Obvee. When replies aren’t spoken, they show at the top of the screen."
             )
           : t(
-              "You can always talk to Flow. When replies aren’t spoken, they show on the notch."
+              "You can always talk to Obvee. When replies aren’t spoken, they show on the notch."
             )
       }
       control={

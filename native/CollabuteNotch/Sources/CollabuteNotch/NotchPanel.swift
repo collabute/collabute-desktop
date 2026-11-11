@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Borderless panel pinned to the top centre of a screen. Click-through,
+/// Borderless panel at the top centre of a screen, at the screen's top edge
+/// with a notch and below the menu bar without one. Click-through,
 /// except over a card with buttons. It never takes focus, so the app you're
 /// typing in keeps it.
 final class NotchPanel: NSPanel {
@@ -34,11 +35,14 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> {
 @MainActor
 final class NotchController {
     /// Room for the largest state; everything outside the shape is transparent.
-    static let canvas = CGSize(width: 640, height: 340)
+    static let canvas = CGSize(width: 640, height: 720)
+    /// Kept clear under the panel on a short screen.
+    static let screenMargin: CGFloat = 40
 
     let model = NotchModel()
     private let panel: NotchPanel
     private var screen: NSScreen?
+    private let indicator = JobsStatusItem()
     /// `--screen <index>` pins the notch to one display (debugging, screenshots).
     private let pinnedScreen: Int? = {
         let args = CommandLine.arguments
@@ -66,15 +70,26 @@ final class NotchController {
         host.onMouse = { [weak self] down, point in
             MainActor.assumeIsolated { self?.handleMouse(down: down, at: point) }
         }
+        // The panel's size is ours: tall content must never stretch the window.
+        host.sizingOptions = []
         panel.contentView = host
 
         model.onWake = { [weak self] in self?.followMouse() }
+        model.onJobsChanged = { [weak self] in self?.refreshIndicator() }
+        indicator.onClick = { [weak self] screen in self?.toggleTray(on: screen) }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.place(on: self?.screen ?? NSScreen.main) }
+            MainActor.assumeIsolated { self?.screensChanged() }
+        }
+        // The tray opened from the menu bar closes on a click anywhere else.
+        // Clicks on the panel or the indicator don't come through here.
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if self?.model.trayPinned == true { self?.model.setTrayOpen(false) }
+            }
         }
 
         place(on: pinned ?? NSScreen.main)
@@ -88,6 +103,7 @@ final class NotchController {
     }
 
     private var hitTimer: Timer?
+    private var clickMonitor: Any?
 
     /// When the pointer entered or left the shape, for the tray's hover delays.
     private var hoverChangedAt = Date.distantPast
@@ -115,6 +131,36 @@ final class NotchController {
         }
     }
 
+    /// Moves the panel so the shape sits under the pointer, for the real
+    /// scroll self-test only. The pointer stays put and the card jumps to it,
+    /// which the user sees. Nothing in normal use may call this.
+    func placeShapeUnderPointer() {
+        let mouse = NSEvent.mouseLocation
+        let shape = model.shapeFrame
+        let frame = panel.frame
+        panel.setFrameOrigin(CGPoint(
+            x: mouse.x - shape.midX,
+            y: mouse.y - (frame.height - shape.midY)
+        ))
+    }
+
+    /// The scroll view inside the panel, if SwiftUI made one.
+    var scrollView: NSScrollView? {
+        func find(_ view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            for child in view.subviews {
+                if let found = find(child) { return found }
+            }
+            return nil
+        }
+        return panel.contentView.flatMap(find)
+    }
+
+    /// The menu bar indicator's click, for the self-test.
+    func clickIndicator() {
+        toggleTray(on: nil)
+    }
+
     /// A click lands on whichever target it went down and came up on.
     func handleMouse(down: Bool, at point: CGPoint) {
         let target = clickTarget(at: point, in: model.actionFrames)
@@ -124,7 +170,11 @@ final class NotchController {
         }
         let pressed = model.pressedAction
         model.pressedAction = nil
-        if let pressed, pressed == target {
+        guard let pressed, pressed == target else { return }
+        if let report = model.surface?.closingReport(for: pressed) {
+            model.closeSurface()
+            Outbound.send(["type": "action", "id": report])
+        } else {
             Outbound.send(["type": "action", "id": pressed])
         }
     }
@@ -153,8 +203,12 @@ final class NotchController {
     }
 
     private func updateMouseCapture() {
+        // Without a notch there's nothing to hover at rest: the tray only
+        // opens from the menu bar.
         let hasJobs = model.state.kind == .idle && !model.jobs.isEmpty
-        guard model.state.hasActions || hasJobs else {
+            && (model.geometry.isHardware || model.trayPinned)
+            && model.surface == nil
+        guard model.state.hasActions || hasJobs || model.showsSurface else {
             if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
             pointerInside = false
             model.setTrayOpen(false)
@@ -167,7 +221,7 @@ final class NotchController {
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         updateHover(inside: inside, at: local)
 
-        guard hasJobs else { return }
+        guard hasJobs, !model.trayPinned else { return }
         if inside != pointerInside {
             pointerInside = inside
             hoverChangedAt = Date()
@@ -189,23 +243,56 @@ final class NotchController {
     /// Moves to the screen under the pointer when the notch wakes up.
     private func followMouse() {
         if let pinned {
-            if pinned != screen { place(on: pinned) }
+            if pinned.displayID != screen?.displayID { place(on: pinned) }
             return
         }
         let mouse = NSEvent.mouseLocation
         let target = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        if target != screen { place(on: target) }
+        if target?.displayID != screen?.displayID { place(on: target) }
+    }
+
+    /// A display came or went. The old NSScreen can be gone, or still answer
+    /// with the size of a display that left, so look the screen up again.
+    private func screensChanged() {
+        let id = screen?.displayID
+        place(on: pinned ?? NSScreen.screens.first { $0.displayID == id } ?? NSScreen.main)
+        refreshIndicator()
+    }
+
+    private func toggleTray(on target: NSScreen?) {
+        // Only a tray that will open may move the panel: a live card stays
+        // on the screen it's on.
+        if !model.trayPinned && model.canOpenTray { place(on: pinned ?? target ?? NSScreen.main) }
+        model.toggleTray()
+    }
+
+    /// Any screen without a notch can't show jobs at rest, and the menu bar
+    /// reaches every screen, so one such screen is enough to need it.
+    private func refreshIndicator() {
+        indicator.show(JobsIndicator.make(
+            jobs: model.jobs,
+            runningJobs: model.runningJobs,
+            hasScreenWithoutNotch: NSScreen.screens.contains { !Self.geometry(for: $0).isHardware }
+        ))
     }
 
     private func place(on target: NSScreen?) {
         guard let target else { return }
         screen = target
-        model.geometry = Self.geometry(for: target)
-        let size = Self.canvas
+        let geometry = Self.geometry(for: target)
+        model.geometry = geometry
+        let top = geometry.isHardware ? target.frame.maxY : target.visibleFrame.maxY
+        let size = Self.canvasSize(screenHeight: top - target.visibleFrame.minY)
+        model.availableHeight = size.height - geometry.height
         panel.setFrame(
-            CGRect(x: target.frame.midX - size.width / 2, y: target.frame.maxY - size.height, width: size.width, height: size.height),
+            CGRect(x: target.frame.midX - size.width / 2, y: top - size.height, width: size.width, height: size.height),
             display: true
         )
+    }
+
+    /// The canvas on this screen: a short display gets a shorter panel.
+    static func canvasSize(screenHeight: CGFloat) -> CGSize {
+        CGSize(width: canvas.width, height: min(canvas.height, max(0, screenHeight - screenMargin)))
     }
 
     static func geometry(for screen: NSScreen) -> NotchGeometry {
@@ -217,7 +304,12 @@ final class NotchController {
                 isHardware: true
             )
         }
-        let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
-        return NotchGeometry(width: NotchGeometry.fallback.width, height: max(24, menuBar), isHardware: false)
+        return .fallback
+    }
+}
+
+private extension NSScreen {
+    var displayID: CGDirectDisplayID? {
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
     }
 }

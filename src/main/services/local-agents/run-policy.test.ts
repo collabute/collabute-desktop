@@ -60,6 +60,20 @@ describe("autoDecision", () => {
     ...over,
   });
 
+  it("by default allows everything but a send", () => {
+    for (const over of [
+      { command: "rm -rf build && git push" },
+      { kind: "edit" as const, paths: ["/etc/hosts"] },
+      { kind: "network" as const },
+      { kind: "tool" as const },
+    ])
+      expect(autoDecision(request(over), "/repo", "sends")).toBe("allow");
+    for (const autonomy of ["sends", "commands", "edits"] as const)
+      expect(
+        autoDecision(request({ kind: "send" }), "/repo", autonomy)
+      ).toBeNull();
+  });
+
   it("allows reads, and edits inside the project unless the user wants to OK edits", () => {
     expect(
       autoDecision(request({ command: "cat a.js" }), "/repo", "commands")

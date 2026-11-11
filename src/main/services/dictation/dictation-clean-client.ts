@@ -11,6 +11,8 @@ export interface DictationCleanContext {
   bundleId?: string;
   style?: DictationStyle;
   previous?: string;
+  /** Dictionary words, so the model spells names the user's way. */
+  vocabulary?: string[];
 }
 
 export interface DictationCleanRequest {

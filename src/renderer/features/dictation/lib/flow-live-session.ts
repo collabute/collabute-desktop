@@ -21,6 +21,13 @@ const OPEN_WINDOW_MS = 12_000;
 const FOLLOW_UP_WINDOW_MS = 30_000;
 /** A goodbye that never plays still ends the call. */
 const GOODBYE_GRACE_MS = 4_000;
+/** Flow's agent working this long gets a soft tick, so the quiet isn't dead air. */
+const THINKING_TICK_AFTER_MS = 1_500;
+const THINKING_TICK_EVERY_MS = 1_400;
+/** Through speakers the mic hears the tick; the model gets silence meanwhile. */
+const THINKING_TICK_MUTE_MS = 220;
+/** Mic delay and the frame being filled: the tick's tail arrives this much later. */
+const THINKING_TICK_INPUT_MARGIN_MS = FRAME_MS + 60;
 
 const WORKLET_NAME = "flow-live-capture";
 const WORKLET_SOURCE = `
@@ -110,6 +117,25 @@ export class FlowLiveSession {
   private toolsRunning = 0;
   private endAfterSpeech = false;
   private idleTimer = 0;
+  /** When the model last heard the user stop talking, for the timing lines. */
+  private speechStoppedAt = 0;
+  /** This turn's first words (often a filler like "let me check") are logged. */
+  private firstWordsLogged = false;
+  /** Time Flow's agent took this turn, and when its answer went to the model. */
+  private toolMs = 0;
+  private toolDoneAt = 0;
+  /** The reply whose first audio was last timed. */
+  private timedResponse = "";
+  /**
+   * Mic frames taken during a tick, through speakers. If the user is still
+   * talking once it's over, they were speech and go to the model; otherwise
+   * they were the tick and the model gets silence.
+   */
+  private tickHeld: Uint8Array[] = [];
+  private thinkingTimer = 0;
+  /** ask_flow calls in flight: only the agent's work ticks. */
+  private asksRunning = 0;
+  private thinkingTickUntil = 0;
 
   constructor(private readonly options: FlowLiveSessionOptions) {
     this.bargeInDetector = new BargeInDetector({ headphones: options.headphones });
@@ -207,6 +233,8 @@ export class FlowLiveSession {
     if (this.closed) return;
     this.closed = true;
     window.clearInterval(this.idleTimer);
+    this.stopThinking();
+    this.tickHeld = [];
     this.player.stop();
     try {
       this.socket?.close(1000, "done");
@@ -288,6 +316,20 @@ export class FlowLiveSession {
     if (this.closed) return;
     const level = pcmLevel(frame);
     const now = Date.now();
+    // The working tick through speakers isn't the user talking: hold what the
+    // mic hears until it's over.
+    if (!this.options.headphones && now < this.thinkingTickUntil) {
+      this.tickHeld.push(frame);
+      return;
+    }
+    if (this.tickHeld.length > 0) {
+      // Still loud after the tick, or far louder than a quiet tick during it
+      // (a short "stop" can fit inside one): they were talking.
+      this.releaseTickHeld(
+        level >= VOICE_LEVEL_THRESHOLD ||
+          this.tickHeld.some((part) => pcmLevel(part) >= VOICE_LEVEL_THRESHOLD * 1.5)
+      );
+    }
     const flowTalking = this.player.isPlaying;
     if (!flowTalking) {
       this.options.onLevel(level);
@@ -336,6 +378,19 @@ export class FlowLiveSession {
     this.preRoll = [];
     this.lastActivityAt = Date.now();
     this.options.onEvent({ type: "listening", transcript: "" });
+    // Cut off while the agent still works: tick again once they pause.
+    if (this.asksRunning > 0) this.startThinking();
+  }
+
+  /**
+   * Sends what the mic heard during a tick: as is if the user was talking,
+   * else as silence. Never while Obvee talks: then it's Obvee's own voice.
+   */
+  private releaseTickHeld(talking: boolean): void {
+    const held = this.tickHeld;
+    this.tickHeld = [];
+    const real = talking && !this.player.isPlaying;
+    for (const part of held) this.forward(real ? part : new Uint8Array(part.length));
   }
 
   /** A tuning line in the dev terminal (main logs it). */
@@ -351,11 +406,20 @@ export class FlowLiveSession {
     this.lastActivityAt = Date.now();
     this.options.onEvent({ type: "spoken" });
     if (this.endAfterSpeech) this.end("goodbye");
+    // It spoke while the agent still worked: carry on ticking.
+    else if (this.asksRunning > 0) this.startThinking();
   }
 
   private onServerEvent(event: ServerEvent): void {
     if (this.closed) return;
     switch (event.type) {
+      case "speech-stopped": {
+        this.speechStoppedAt = Date.now();
+        this.firstWordsLogged = false;
+        this.toolMs = 0;
+        this.toolDoneAt = 0;
+        return;
+      }
       case "speech-started": {
         // The model heard the user start; with headphones that's the barge-in.
         if (this.player.isPlaying) this.bargeIn();
@@ -381,7 +445,16 @@ export class FlowLiveSession {
         const responseId = String(event.responseId ?? "");
         if (responseId && responseId === this.droppedResponse) return;
         this.currentResponse = responseId || this.currentResponse;
+        // Each reply's first audio, even one that follows another still playing.
+        if (responseId ? responseId !== this.timedResponse : !this.player.isPlaying) {
+          this.timedResponse = responseId;
+          this.logTiming();
+        }
         if (!this.player.isPlaying) {
+          this.stopThinking();
+          // Obvee talks now: the mic hears it, not a tick.
+          this.thinkingTickUntil = 0;
+          this.releaseTickHeld(false);
           this.userText = "";
           this.flowText = "";
           this.bargeInDetector.reset();
@@ -411,7 +484,8 @@ export class FlowLiveSession {
         void this.runTool(
           String(event.callId ?? ""),
           String(event.name ?? ""),
-          String(event.arguments ?? "{}")
+          String(event.arguments ?? "{}"),
+          String(event.responseId ?? "")
         );
         return;
       }
@@ -428,7 +502,12 @@ export class FlowLiveSession {
     }
   }
 
-  private async runTool(callId: string, name: string, rawArgs: string): Promise<void> {
+  private async runTool(
+    callId: string,
+    name: string,
+    rawArgs: string,
+    responseId: string
+  ): Promise<void> {
     let args: unknown = {};
     try {
       args = JSON.parse(rawArgs || "{}");
@@ -445,15 +524,25 @@ export class FlowLiveSession {
       return;
     }
     this.toolsRunning += 1;
+    const startedAt = Date.now();
+    // Only the agent's work ticks; a yes can wait minutes on a browser sign-in.
+    const ask = name === "ask_flow";
+    if (ask) {
+      this.asksRunning += 1;
+      this.startThinking();
+    }
     let output: string;
     try {
-      output = await window.collabute.dictation.liveTool(name, args);
+      output = await window.collabute.dictation.liveTool(name, args, responseId);
     } catch (error) {
       console.warn("[FlowLive] tool failed", name, error);
       output = JSON.stringify({ error: "That didn't work. Tell the user to try again." });
     } finally {
       this.toolsRunning -= 1;
       this.lastActivityAt = Date.now();
+      if (ask) this.toolMs += Date.now() - startedAt;
+      if (ask) this.asksRunning -= 1;
+      if (this.asksRunning === 0) this.stopThinking();
     }
     // A request split into several calls gets one answer, after the last.
     this.reply(callId, name, output, this.toolsRunning === 0);
@@ -464,7 +553,83 @@ export class FlowLiveSession {
       type: "conversation-item-create",
       item: { type: "function-call-output", callId, name, output },
     });
-    if (respond) this.send({ type: "response-create" });
+    if (respond) {
+      // Only the agent's answer is timed; a yes or a cancel isn't agent work.
+      if (name === "ask_flow") this.toolDoneAt = Date.now();
+      this.send({ type: "response-create" });
+    }
+  }
+
+  /**
+   * Timing lines for main.log, when Obvee starts a reply: how soon the first
+   * words (usually a filler) came after the user stopped, and for an answer
+   * the agent's time and the voice model's time after it.
+   */
+  private logTiming(): void {
+    const now = Date.now();
+    const sinceStop = this.speechStoppedAt ? now - this.speechStoppedAt : 0;
+    if (this.toolDoneAt) {
+      this.debug(
+        `timing: answer spoke ${now - this.toolDoneAt}ms after the agent's ${this.toolMs}ms` +
+          (sinceStop ? `, ${sinceStop}ms after you stopped` : "")
+      );
+      this.toolDoneAt = 0;
+      this.toolMs = 0;
+      return;
+    }
+    if (sinceStop && !this.firstWordsLogged) {
+      this.firstWordsLogged = true;
+      this.debug(`timing: first words ${sinceStop}ms after you stopped`);
+    }
+  }
+
+  /**
+   * A soft two-note tick every ~1.4s while Flow's agent works, after a short
+   * wait: a quick answer stays silent, a slow one doesn't sound dead.
+   */
+  private startThinking(): void {
+    if (this.thinkingTimer) return;
+    const tick = () => {
+      if (this.closed || this.asksRunning === 0 || this.player.isPlaying) return;
+      // Not over the user while they talk.
+      if (Date.now() - this.lastActivityAt < 700) return;
+      this.playTick();
+    };
+    this.thinkingTimer = window.setTimeout(() => {
+      tick();
+      this.thinkingTimer = window.setInterval(tick, THINKING_TICK_EVERY_MS);
+    }, THINKING_TICK_AFTER_MS);
+  }
+
+  private stopThinking(): void {
+    if (!this.thinkingTimer) return;
+    // Same id space: clears whichever of the two is pending.
+    window.clearTimeout(this.thinkingTimer);
+    window.clearInterval(this.thinkingTimer);
+    this.thinkingTimer = 0;
+  }
+
+  private playTick(): void {
+    const context = this.context;
+    if (!context || context.state !== "running") return;
+    // Bluetooth and external speakers play late: mute through their delay too.
+    const deviceDelayMs = ((context.outputLatency || 0) + (context.baseLatency || 0)) * 1000;
+    this.thinkingTickUntil =
+      Date.now() + THINKING_TICK_MUTE_MS + THINKING_TICK_INPUT_MARGIN_MS + deviceDelayMs;
+    const start = context.currentTime + 0.01;
+    [660, 880].forEach((frequency, index) => {
+      const at = start + index * 0.07;
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      tone.type = "sine";
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(0.035, at + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+      tone.connect(gain).connect(context.destination);
+      tone.start(at);
+      tone.stop(at + 0.1);
+    });
   }
 
   /** Closes the conversation when nobody has spoken for a while. */

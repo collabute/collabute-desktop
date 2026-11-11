@@ -26,6 +26,7 @@ interface FakeClipboard {
 
 let board: FakeClipboard;
 let notifications: number;
+let failures: number;
 let timers: { ms: number; run: () => void }[];
 let sleeps: number[];
 const integrity: {
@@ -41,6 +42,7 @@ beforeEach(() => {
     accept: () => true,
   };
   notifications = 0;
+  failures = 0;
   timers = [];
   sleeps = [];
   integrity.foreground = INTEGRITY.MEDIUM;
@@ -78,6 +80,9 @@ function deps(
     sendPasteKeystroke: () => true,
     notifyCopied: () => {
       notifications += 1;
+    },
+    notifyFailed: () => {
+      failures += 1;
     },
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -292,7 +297,7 @@ describe("pasteDictationText on Windows", () => {
       expect(sleeps).toEqual([30, 30, 40]);
     });
 
-    it("sends no keystroke and doesn't claim it copied", async () => {
+    it("sends no keystroke, doesn't claim it copied, and says it failed", async () => {
       // A clipboard manager or remote-desktop client holds the clipboard.
       board.accept = () => false;
       const sendInput = accepted();
@@ -304,8 +309,9 @@ describe("pasteDictationText on Windows", () => {
       expect(board.writes).toHaveLength(WIN_CLIPBOARD_ATTEMPTS);
       // Ctrl+V would paste the old contents, so it isn't sent.
       expect(sendInput).not.toHaveBeenCalled();
-      // "Dictation copied" would be untrue.
+      // "Dictation copied" would be untrue; the user hears it failed instead.
       expect(notifications).toBe(0);
+      expect(failures).toBe(1);
       expect(timers).toHaveLength(0);
       expect(board.text).toBe("what was there");
     });
@@ -342,6 +348,7 @@ describe("pasteDictationText on Windows", () => {
       expect(result).toBe("failed");
       expect(sendInput).not.toHaveBeenCalled();
       expect(notifications).toBe(0);
+      expect(failures).toBe(1);
     });
   });
 });
@@ -364,6 +371,7 @@ describe("pasteDictationText on macOS", () => {
     expect(timers.map((timer) => timer.ms)).toEqual([180]);
     timers[0]!.run();
     expect(board.text).toBe("what was there");
+    expect(failures).toBe(0);
   });
 
   it("restores after exactly 180 ms with real timers", async () => {
@@ -419,6 +427,8 @@ describe("pasteDictationText on macOS", () => {
     const result = await runDictationPaste("hello there", deps("darwin"));
     expect(result).toBe("pasted");
     expect(board.writes).toEqual(["hello there"]);
+    // macOS never reports "failed", so it never says the paste failed.
+    expect(failures).toBe(0);
   });
 });
 

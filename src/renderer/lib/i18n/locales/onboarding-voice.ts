@@ -6,9 +6,9 @@ export default defineTranslations({
     fa: "اولین درخواست",
     ar: "أول طلب",
   },
-  "Flow is on it.": {
-    fa: "Flow مشغولش است.",
-    ar: "Flow يعمل عليه.",
+  "Obvee is on it.": {
+    fa: "Obvee مشغولش است.",
+    ar: "Obvee يعمل عليه.",
   },
   "Keep working.": {
     fa: "به کارتان ادامه دهید.",
@@ -22,18 +22,18 @@ export default defineTranslations({
     fa: "حالا چیزی بخواهید.",
     ar: "والآن اطلب شيئًا.",
   },
-  "Double-tap ⌘.": {
-    fa: "دو بار ⌘ را بزنید.",
-    ar: "انقر ⌘ مرتين.",
+  "Double-tap {keys}.": {
+    fa: "دو بار {keys} را بزنید.",
+    ar: "انقر {keys} مرتين.",
   },
-  "Click Talk to Flow.": {
-    fa: "روی «صحبت با Flow» کلیک کنید.",
-    ar: "انقر «تحدث إلى Flow».",
+  "Click Talk to Obvee.": {
+    fa: "روی «صحبت با Obvee» کلیک کنید.",
+    ar: "انقر «تحدث إلى Obvee».",
   },
-  "Say it the way you’d ask a teammate. If it needs Slack or Linear, Flow asks to connect them.":
+  "Say it the way you’d ask a teammate. If it needs Slack or Linear, Obvee asks to connect them.":
     {
-      fa: "همان‌طور بگویید که از یک هم‌تیمی می‌خواهید. اگر به Slack یا Linear نیاز باشد، Flow برای اتصالشان از شما می‌پرسد.",
-      ar: "قلها كما تطلبها من زميل في الفريق. إذا احتاج إلى Slack أو Linear، يطلب Flow ربطهما.",
+      fa: "همان‌طور بگویید که از یک هم‌تیمی می‌خواهید. اگر به Slack یا Linear نیاز باشد، Obvee برای اتصالشان از شما می‌پرسد.",
+      ar: "قلها كما تطلبها من زميل في الفريق. إذا احتاج إلى Slack أو Linear، يطلب Obvee ربطهما.",
     },
   "“{ask}”": {
     fa: "«{ask}»",

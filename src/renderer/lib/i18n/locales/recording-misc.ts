@@ -872,11 +872,12 @@ export default defineTranslations({
     ar: "تعذّر نسخ الرابط. حدّده وانسخه بنفسك.",
   },
   "Your link": { fa: "پیوند شما", ar: "رابطك" },
-  "When someone signs up with it and starts using Collabute, you both get $10 in credits.":
+  "When someone signs up with it and dictates their first 2,000 words with Flow, you both get a month of Pro free.":
     {
-      fa: "وقتی کسی با آن ثبت‌نام کند و از Collabute استفاده کند، هر دو ۱۰ دلار اعتبار می‌گیرید.",
-      ar: "عندما يسجّل شخص به ويبدأ استخدام Collabute، تحصلان كلاكما على رصيد بقيمة 10 دولارات.",
+      fa: "وقتی کسی با آن ثبت‌نام کند و اولین ۲٬۰۰۰ کلمه‌اش را با Flow دیکته کند، هر دو یک ماه Pro رایگان می‌گیرید.",
+      ar: "عندما يسجّل شخص به ويملي أول 2,000 كلمة باستخدام Flow، يحصل كلاكما على شهر مجاني من Pro.",
     },
+  "Unlocked Pro": { fa: "Pro باز شده", ar: "Pro مفتوح" },
   Referrals: { fa: "معرفی‌ها", ar: "الإحالات" },
   Earned: { fa: "کسب‌شده", ar: "المكتسب" },
   "{amount} earned in total": {

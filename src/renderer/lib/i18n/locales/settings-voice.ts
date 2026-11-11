@@ -18,15 +18,11 @@ export default defineTranslations({
   },
 
   // Voice
-  "Say what you need. Flow does it and tells you.": {
-    fa: "بگویید چه می‌خواهید. Flow انجامش می‌دهد و به شما خبر می‌دهد.",
-    ar: "قل ما تحتاجه. ينجزه Flow ويخبرك.",
+  "Say what you need. Obvee does it and tells you.": {
+    fa: "بگویید چه می‌خواهید. Obvee انجامش می‌دهد و به شما خبر می‌دهد.",
+    ar: "قل ما تحتاجه. ينجزه Obvee ويخبرك.",
   },
   "Change dictation": { fa: "تغییر دیکته", ar: "تغيير الإملاء" },
-  "Talk to Flow is off": {
-    fa: "صحبت با Flow خاموش است",
-    ar: "التحدث إلى Flow متوقف",
-  },
 
   // Agents
   "Coding in the cloud": {
@@ -47,10 +43,6 @@ export default defineTranslations({
     fa: "جایی که Flow برایتان صفحه باز می‌کند و فرم پر می‌کند.",
     ar: "حيث يفتح Flow الصفحات ويملأ النماذج نيابةً عنك.",
   },
-  "Flow uses a ⌘ double-tap too. Reset dictation to get it back.": {
-    fa: "Flow هم از دو بار زدن ⌘ استفاده می‌کند. برای برگرداندنش، میانبر دیکته را بازنشانی کنید.",
-    ar: "يستخدم Flow أيضًا النقر المزدوج على ⌘. أعد ضبط الإملاء لاستعادته.",
-  },
   "macOS Dictation also starts on {keys}": {
     fa: "دیکته‌ی macOS هم با {keys} شروع می‌شود",
     ar: "إملاء macOS يبدأ أيضًا عند {keys}",
@@ -60,10 +52,24 @@ export default defineTranslations({
       fa: "هر دو با هم شروع می‌شوند. در تنظیمات صفحه‌کلید، میانبر دیکته را عوض کنید یا دیکته را خاموش کنید.",
       ar: "سيبدأ كلاهما في الوقت نفسه. في إعدادات لوحة المفاتيح، غيّر اختصار الإملاء أو أوقف الإملاء.",
     },
-  "Off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ to use a ⌘ double-tap for the agent.":
+  // Obvee's shortcut
+  "Obvee is off": { fa: "Obvee خاموش است", ar: "Obvee متوقف" },
+  "Obvee has the same shortcut. Change one of them to use both.": {
+    fa: "Obvee همین میان‌بر را دارد. یکی از آن‌ها را عوض کنید تا از هر دو استفاده کنید.",
+    ar: "لدى Obvee الاختصار نفسه. غيّر أحدهما لاستخدام كليهما.",
+  },
+  "Obvee already uses that shortcut. Pick another one.": {
+    fa: "Obvee از قبل از این میان‌بر استفاده می‌کند. میان‌بر دیگری انتخاب کنید.",
+    ar: "يستخدم Obvee هذا الاختصار بالفعل. اختر اختصارًا آخر.",
+  },
+  "Dictation already uses that shortcut. Pick another one.": {
+    fa: "دیکته از قبل از این میان‌بر استفاده می‌کند. میان‌بر دیگری انتخاب کنید.",
+    ar: "يستخدم الإملاء هذا الاختصار بالفعل. اختر اختصارًا آخر.",
+  },
+  "Off while dictation uses {keys} too. Change Obvee’s shortcut or dictation’s to use both.":
     {
-      fa: "تا وقتی دیکته از ⌘ استفاده می‌کند خاموش است. دیکته را به ⌃ ⌃ برگردانید تا دو بار زدن ⌘ برای دستیار کار کند.",
-      ar: "متوقف ما دام الإملاء يستخدم ⌘. أعد الإملاء إلى ⌃ ⌃ لاستخدام النقر المزدوج على ⌘ مع المساعد.",
+      fa: "تا وقتی دیکته هم از {keys} استفاده می‌کند خاموش است. میان‌بر Obvee یا دیکته را عوض کنید تا از هر دو استفاده کنید.",
+      ar: "متوقف ما دام الإملاء يستخدم {keys} أيضًا. غيّر اختصار Obvee أو اختصار الإملاء لاستخدام كليهما.",
     },
   // Windows voice
   "Hold Ctrl, Alt or Shift with that key. A bare letter would type instead of dictating.":
@@ -151,5 +157,48 @@ export default defineTranslations({
   "The Flow shortcut isn’t working. Click Talk to Flow instead.": {
     fa: "میان‌بر Flow کار نمی‌کند. به‌جای آن روی «صحبت با Flow» کلیک کنید.",
     ar: "اختصار Flow لا يعمل. انقر على «التحدث إلى Flow» بدلًا من ذلك.",
+  },
+  "Press {keys} and say what you need. Obvee does it and answers out loud.": {
+    fa: "{keys} را بزنید و بگویید چه لازم دارید. Obvee انجامش می‌دهد و با صدای بلند جواب می‌دهد.",
+    ar: "اضغط {keys} وقل ما تحتاجه. ينجزه Obvee ويجيبك بصوت عالٍ.",
+  },
+  "Obvee is off while it has the same shortcut as dictation. Change one of them in Settings.":
+    {
+      fa: "تا وقتی Obvee همان میان‌بر دیکته را دارد خاموش است. یکی از آن‌ها را در تنظیمات عوض کنید.",
+      ar: "يتوقف Obvee ما دام اختصاره هو اختصار الإملاء نفسه. غيّر أحدهما من الإعدادات.",
+    },
+  "Press {keys} to talk to Obvee.": {
+    fa: "برای صحبت با Obvee، {keys} را بزنید.",
+    ar: "اضغط {keys} للتحدث إلى Obvee.",
+  },
+  "Press {keys} to talk to Obvee": {
+    fa: "برای صحبت با Obvee، {keys} را بزنید",
+    ar: "اضغط {keys} للتحدث إلى Obvee",
+  },
+  "Press {keys}.": { fa: "{keys} را بزنید.", ar: "اضغط {keys}." },
+
+  "You can always talk to Obvee. When replies aren’t spoken, they show at the top of the screen.": {
+    fa: "همیشه می‌توانید با Obvee حرف بزنید. وقتی پاسخ‌ها گفته نشوند، بالای صفحه نمایش داده می‌شوند.",
+    ar: "يمكنك دائمًا التحدث إلى Obvee. عندما لا تُنطق الردود، تظهر أعلى الشاشة.",
+  },
+  "The Obvee shortcut isn’t working. Use Talk to Obvee on the home screen.": {
+    fa: "میان‌بر Obvee کار نمی‌کند. از «صحبت با Obvee» در صفحه اصلی استفاده کنید.",
+    ar: "اختصار Obvee لا يعمل. استخدم «التحدث إلى Obvee» في الشاشة الرئيسية.",
+  },
+  "The Obvee shortcut isn’t working. Click Talk to Obvee instead.": {
+    fa: "میان‌بر Obvee کار نمی‌کند. به‌جای آن روی «صحبت با Obvee» کلیک کنید.",
+    ar: "اختصار Obvee لا يعمل. انقر على «التحدث إلى Obvee» بدلًا من ذلك.",
+  },
+  "The Talk to Obvee shortcut isn’t working": {
+    fa: "میان‌بر صحبت با Obvee کار نمی‌کند",
+    ar: "اختصار التحدث إلى Obvee لا يعمل",
+  },
+  "Another app is using {keys}, so pressing it won’t reach Obvee. Use the Talk to Obvee button on the home screen. To get the shortcut back, close the other app, then quit Collabute from the tray icon and open it again.": {
+    fa: "برنامه دیگری از {keys} استفاده می‌کند، پس زدن آن به Obvee نمی‌رسد. از دکمه «صحبت با Obvee» در صفحه اصلی استفاده کنید. برای برگرداندن میان‌بر، آن برنامه را ببندید، سپس Collabute را از نماد سینی سیستم ببندید و دوباره باز کنید.",
+    ar: "يستخدم تطبيق آخر {keys}، لذا لن يصل الضغط عليه إلى Obvee. استخدم زر «التحدث إلى Obvee» في الشاشة الرئيسية. لاستعادة الاختصار، أغلق التطبيق الآخر، ثم أغلق Collabute من أيقونة شريط النظام وافتحه من جديد.",
+  },
+  "Obvee uses {keys} too. Change the dictation shortcut to get it back.": {
+    fa: "Obvee هم از {keys} استفاده می‌کند. برای برگرداندنش، میان‌بر دیکته را عوض کنید.",
+    ar: "يستخدم Obvee أيضًا {keys}. غيّر اختصار الإملاء لاستعادته.",
   },
 });

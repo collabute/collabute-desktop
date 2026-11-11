@@ -12,12 +12,12 @@ import { normalizeVoiceLanguage, type VoiceLanguage } from "@shared/types";
 import { SettingsRow } from "./settings-ui";
 
 /**
- * The language the user talks to Flow and dictates in. The speech model
- * takes one language at a time, so someone with an English interface who
- * speaks Persian picks it here.
+ * The language the user talks to Flow and dictates in. "Any language" (the
+ * default) lets the speech model detect it, so people can switch languages.
+ * Picking one locks the speech model to it.
  */
 export function VoiceLanguageSetting() {
-  const [language, setLanguage] = useState<VoiceLanguage>("app");
+  const [language, setLanguage] = useState<VoiceLanguage>("auto");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,15 +44,20 @@ export function VoiceLanguageSetting() {
 
   return (
     <SettingsRow
-      title={t("Talk to Flow in")}
-      description={t("The language you speak to Flow and dictate in.")}
+      title={t("Talk to Obvee in")}
+      description={t(
+        "Obvee understands any language you speak. Pick one only if you always speak it."
+      )}
       control={
         <Select value={language} onValueChange={(value) => void change(value)}>
-          <SelectTrigger className="h-9 w-[190px] rounded-full" aria-label={t("Talk to Flow in")}>
+          <SelectTrigger
+            className="h-9 w-[190px] rounded-full"
+            aria-label={t("Talk to Obvee in")}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="app">{t("Same as the app")}</SelectItem>
+            <SelectItem value="auto">{t("Any language")}</SelectItem>
             {APP_LANGUAGES.map((id) => (
               <SelectItem key={id} value={id}>
                 {APP_LANGUAGE_INFO[id].nativeName}

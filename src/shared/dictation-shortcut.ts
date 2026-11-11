@@ -21,6 +21,12 @@ export const DEFAULT_DICTATION_SHORTCUT: DictationShortcut = {
   modifier: "control",
 };
 
+/** Double-tap ⌘ to talk to Obvee, the voice agent. */
+export const DEFAULT_AGENT_SHORTCUT: DictationShortcut = {
+  kind: "modifier",
+  modifier: "command",
+};
+
 const MODIFIER_ORDER = ["Command", "Control", "Alt", "Shift"] as const;
 
 const MODIFIER_ALIASES = new Map<string, (typeof MODIFIER_ORDER)[number]>([
@@ -114,18 +120,26 @@ export interface ShortcutCapture {
   shiftKey: boolean;
 }
 
+/**
+ * A shortcut sent from Settings, or null when it isn't a valid one. Unlike
+ * the normalizers it never swaps a bad value for a default.
+ */
 export function parseDictationShortcutUpdate(
   value: unknown
 ): DictationShortcut | null {
-  const shortcut = normalizeDictationShortcut(value);
-  if (!value || typeof value !== "object") return null;
-  const kind = (value as { kind?: unknown }).kind;
-  if (kind !== shortcut.kind) return null;
-  return shortcut;
+  return readShortcut(value);
 }
 
 export function normalizeDictationShortcut(value: unknown): DictationShortcut {
-  if (!value || typeof value !== "object") return DEFAULT_DICTATION_SHORTCUT;
+  return readShortcut(value) ?? DEFAULT_DICTATION_SHORTCUT;
+}
+
+export function normalizeAgentShortcut(value: unknown): DictationShortcut {
+  return readShortcut(value) ?? DEFAULT_AGENT_SHORTCUT;
+}
+
+function readShortcut(value: unknown): DictationShortcut | null {
+  if (!value || typeof value !== "object") return null;
   const record = value as {
     kind?: unknown;
     modifier?: unknown;
@@ -143,7 +157,7 @@ export function normalizeDictationShortcut(value: unknown): DictationShortcut {
     }
   }
 
-  return DEFAULT_DICTATION_SHORTCUT;
+  return null;
 }
 
 export function shortcutFromCapture(
@@ -164,7 +178,7 @@ export function shortcutFromCapture(
 
   const key = canonicalKey(input.key === " " ? "Space" : input.key);
   if (!key || BLOCKED_KEYS.has(key)) {
-    return { error: "That key can't be a dictation shortcut." };
+    return { error: "That key can't be a shortcut." };
   }
 
   const modifiers: string[] = [];
@@ -178,7 +192,7 @@ export function shortcutFromCapture(
       error:
         platform === "windows"
           ? "Hold Ctrl, Alt or Shift with that key. A bare letter would type instead of dictating."
-          : "Hold Command, Control, Option, or Shift with that key. A bare letter would type instead of dictating.",
+          : "Hold Command, Control, Option, or Shift with that key. A bare letter would just type.",
     };
   }
 
@@ -255,22 +269,20 @@ export function dictationFinishHint(shortcut: DictationShortcut): string {
 }
 
 /**
- * One-time move for the voice agent: dictation used to default to a ⌘
- * double-tap, which is now the agent's gesture. A stored ⌘ shortcut becomes
- * the default the first time; after that, whatever the user picks stays.
+ * Stored dictation shortcut on load. It never replaces the user's choice:
+ * a stored ⌘ double-tap stays (Settings explains that Talk to Flow is off
+ * while dictation uses ⌘). It used to move ⌘ to the default once, for the
+ * voice agent, but preferences saved without the "done" marker (fresh
+ * installs, and the pre-Oct 31 load-before-ready bug) ran that move again
+ * after the next restart, usually an update, and users lost their shortcut.
  * Hold fn is gone: a stored fn shortcut normalizes to the default.
- * `changed` means the preference should be saved (shortcut or marker).
+ * `changed` means the marker should be saved.
  */
 export function migrateDictationShortcutForAgent(
   stored: unknown,
   alreadyMigrated: boolean
 ): { shortcut: DictationShortcut; changed: boolean } {
-  const shortcut = normalizeDictationShortcut(stored);
-  if (alreadyMigrated) return { shortcut, changed: false };
-  if (shortcut.kind === "modifier" && shortcut.modifier === "command") {
-    return { shortcut: DEFAULT_DICTATION_SHORTCUT, changed: true };
-  }
-  return { shortcut, changed: true };
+  return { shortcut: normalizeDictationShortcut(stored), changed: !alreadyMigrated };
 }
 
 export function dictationShortcutsMatch(

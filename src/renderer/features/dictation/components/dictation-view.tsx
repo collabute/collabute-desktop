@@ -4,7 +4,7 @@ import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { getIntlLocale, t } from "@renderer/lib/i18n";
+import { createNumberFormat, t } from "@renderer/lib/i18n";
 import { isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
 import { cn } from "@renderer/lib/utils";
 import {
@@ -12,11 +12,15 @@ import {
   useVoiceShortcutHealth,
 } from "@renderer/hooks/use-voice-shortcut-health";
 import type { DictationReplacement } from "@shared/dictation-dictionary";
+import type { DictationSnippet } from "@shared/dictation-snippets";
+import type { DictationTransformSettings } from "@shared/dictation-transforms";
 import type { DictationHistoryEntry } from "@shared/dictation-history";
 import {
+  DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
   dictationShortcutLabel,
   dictationShortcutParts,
+  dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
 import {
@@ -31,7 +35,14 @@ import {
 } from "@shared/dictation-stats";
 import type { SettingsTabId } from "@shared/types";
 import { DictationDictionarySection } from "./dictation-dictionary-section";
+import { DictationSnippetsSection } from "./dictation-snippets-section";
+import { DictationTransformsSection } from "./dictation-transforms-section";
 import { DictationHistorySection } from "./dictation-history-section";
+import {
+  DictationInsightsSection,
+  formatTimeSaved,
+  StatTile,
+} from "./dictation-insights-section";
 
 function Keys({ keys }: { keys: string[] }) {
   return (
@@ -50,9 +61,11 @@ function Keys({ keys }: { keys: string[] }) {
 
 function HowToDictate({
   shortcut,
+  agentShortcut,
   onOpenSettings,
 }: {
   shortcut: DictationShortcut | null;
+  agentShortcut: DictationShortcut;
   onOpenSettings: () => void;
 }) {
   const current = shortcut ?? DEFAULT_DICTATION_SHORTCUT;
@@ -70,25 +83,30 @@ function HowToDictate({
     : current.kind === "modifier"
       ? t("Double-tap {key} and talk. Tap it once to paste.", { key: label })
       : t("Press {key} and talk. Press it again to paste.", { key: label });
-  const agentOff = flowBlockedByDictation(current, keyPlatform);
-  const flowKeys = flowShortcutLabel(keyPlatform);
+  const windows = keyPlatform === "windows";
+  const agentOff = windows
+    ? flowBlockedByDictation(current, "windows")
+    : dictationShortcutsMatch(current, agentShortcut);
+  const agentKeys = windows
+    ? flowShortcutLabel("windows")
+    : dictationShortcutParts(agentShortcut).join(" ");
   const agentLine =
     flowBroken && !agentOff
       ? t(
-          "The Flow shortcut isn’t working. Use Talk to Flow on the home screen."
+          "The Obvee shortcut isn’t working. Use Talk to Obvee on the home screen."
         )
-      : keyPlatform === "windows"
-        ? agentOff
+      : agentOff
+        ? windows
           ? t(
-              "Talking to Flow is off while dictation uses {keys}. Change the dictation shortcut in Settings.",
-              { keys: flowKeys }
+              "Obvee uses {keys} too. Change the dictation shortcut to get it back.",
+              { keys: agentKeys }
             )
-          : t("Press {keys} to talk to Flow.", { keys: flowKeys })
-        : agentOff
-          ? t(
-              "Talking to Flow is off while dictation uses ⌘. Switch dictation back to ⌃ ⌃ in Settings."
+          : t(
+              "Obvee is off while it has the same shortcut as dictation. Change one of them in Settings."
             )
-          : t("Double-tap ⌘ to talk to Flow.");
+        : windows || agentShortcut.kind === "combo"
+          ? t("Press {keys} to talk to Obvee.", { keys: agentKeys })
+          : t("Double-tap {keys} to talk to Obvee.", { keys: agentKeys });
 
   return (
     <div className="rounded-2xl border border-border bg-card p-5">
@@ -120,27 +138,6 @@ function HowToDictate({
   );
 }
 
-function formatTimeSaved(minutes: number): string {
-  const rounded = Math.round(minutes);
-  if (rounded < 1 && minutes > 0) return t("Under 1 min");
-  if (rounded < 60) return t("{count} min", { count: rounded });
-  const hours = Math.floor(rounded / 60);
-  const rest = rounded % 60;
-  if (hours >= 100 || rest === 0) return t("{hours} h", { hours });
-  return t("{hours} h {minutes} min", { hours, minutes: rest });
-}
-
-function StatTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 bg-card px-5 py-4">
-      <p className="text-caption text-muted-foreground">{label}</p>
-      <p className="mt-1 truncate font-display text-[28px] leading-tight tracking-[-0.02em] text-foreground tabular-nums">
-        {value}
-      </p>
-    </div>
-  );
-}
-
 function DictationStatsCard({ stats }: { stats: DictationStats }) {
   // Re-read the date on focus so "Today" rolls over if the app stays open.
   const [now, setNow] = useState(() => new Date());
@@ -152,7 +149,7 @@ function DictationStatsCard({ stats }: { stats: DictationStats }) {
   useEffect(() => setNow(new Date()), [stats]);
 
   const summary = summarizeDictationStats(stats, now);
-  const number = useMemo(() => new Intl.NumberFormat(getIntlLocale()), []);
+  const number = useMemo(() => createNumberFormat(), []);
 
   return (
     <section className="space-y-3" aria-labelledby="dictation-stats-heading">
@@ -194,11 +191,17 @@ export function DictationView({
 }) {
   const voiceOn = isVoicePlatform();
   const [shortcut, setShortcut] = useState<DictationShortcut | null>(null);
+  const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
+    DEFAULT_AGENT_SHORTCUT
+  );
   const [history, setHistory] = useState<DictationHistoryEntry[] | null>(null);
   const [stats, setStats] = useState<DictationStats | null>(null);
   const [dictionary, setDictionary] = useState<DictationReplacement[] | null>(
     null
   );
+  const [snippets, setSnippets] = useState<DictationSnippet[] | null>(null);
+  const [transforms, setTransforms] =
+    useState<DictationTransformSettings | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
@@ -214,6 +217,12 @@ export function DictationView({
       .then((value) => {
         if (active) setShortcut(value);
       });
+    void api
+      .getAgentShortcut()
+      .then((value) => {
+        if (active) setAgentShortcut(value);
+      })
+      .catch(() => {});
     void api.getHistory().then((value) => {
       if (active) setHistory(value);
     }, fail);
@@ -223,16 +232,30 @@ export function DictationView({
     void api.getDictionary().then((value) => {
       if (active) setDictionary(value);
     }, fail);
+    void api.getSnippets().then((value) => {
+      if (active) setSnippets(value);
+    }, fail);
+    // Optional: the page works without them if they don't load.
+    void api
+      .getTransforms()
+      .then((value) => {
+        if (active) setTransforms(value);
+      })
+      .catch(() => {});
     const offHistory = api.onHistory((value) => {
       if (active) setHistory(value);
     });
     const offStats = api.onStats((value) => {
       if (active) setStats(value);
     });
+    const offDictionary = api.onDictionary((value) => {
+      if (active) setDictionary(value);
+    });
     return () => {
       active = false;
       offHistory();
       offStats();
+      offDictionary();
     };
   }, [voiceOn]);
 
@@ -241,6 +264,34 @@ export function DictationView({
       try {
         const result = await window.collabute.dictation.setDictionary(next);
         setDictionary(result.entries);
+        return result.success;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
+
+  const saveSnippets = useCallback(
+    async (next: DictationSnippet[]): Promise<boolean> => {
+      try {
+        const result = await window.collabute.dictation.setSnippets(next);
+        setSnippets(result.snippets);
+        return result.success;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
+
+  const saveTransforms = useCallback(
+    async (
+      next: Omit<DictationTransformSettings, "shortcut">
+    ): Promise<boolean> => {
+      try {
+        const result = await window.collabute.dictation.setTransforms(next);
+        setTransforms(result.settings);
         return result.success;
       } catch {
         return false;
@@ -281,6 +332,7 @@ export function DictationView({
     <PageScrollLayout contentClassName="max-w-3xl space-y-10 pb-20 pt-10 sm:pt-12">
       {header}
       <HowToDictate
+        agentShortcut={agentShortcut}
         shortcut={shortcut}
         onOpenSettings={() => onOpenSettings("dictation")}
       />
@@ -289,13 +341,25 @@ export function DictationView({
           title={t("Dictation history couldn't load")}
           description={t("Restart Collabute and try again.")}
         />
-      ) : history && stats && dictionary ? (
+      ) : history && stats && dictionary && snippets ? (
         <>
-          <DictationStatsCard stats={stats} />
+          <DictationInsightsSection
+            fallback={<DictationStatsCard stats={stats} />}
+          />
           <DictationDictionarySection
             entries={dictionary}
             onChange={saveDictionary}
           />
+          <DictationSnippetsSection
+            snippets={snippets}
+            onChange={saveSnippets}
+          />
+          {transforms ? (
+            <DictationTransformsSection
+              settings={transforms}
+              onChange={saveTransforms}
+            />
+          ) : null}
           <DictationHistorySection history={history} />
         </>
       ) : (
