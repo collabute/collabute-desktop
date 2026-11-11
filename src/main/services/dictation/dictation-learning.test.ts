@@ -118,6 +118,13 @@ describe("learnDictationCorrection", () => {
     expect(undoLearnedCorrection(result!.entries, result!)).toEqual([old]);
   });
 
+  it("updates the entry that wrote the misspelling, ignoring case", () => {
+    const old = { id: "a", from: "behruz", to: "behrouz" };
+    expect(learnDictationCorrection([old], correction, "b")?.entries).toEqual([
+      { id: "a", from: "behruz", to: "Behrooz", learned: true },
+    ]);
+  });
+
   it("skips a fix it already knows", () => {
     expect(
       learnDictationCorrection(

@@ -780,30 +780,41 @@ export class SystemDictationController {
     if (text) void this.correctionWatcher?.watch(text).catch(() => {});
   }
 
+  /**
+   * Learns a fix only when the notch can say so and offer Undo: the
+   * dictionary never changes behind the user's back.
+   */
   private learnCorrection(correction: DictationCorrection): void {
     if (this.disposed || !(this.options.learnCorrections?.() ?? true)) return;
+    // Mid-dictation, the notch belongs to the dictation.
+    if (!this.notchMode || !notchService.isAvailable() || this.session === "open") {
+      return;
+    }
     const learned = learnDictationCorrection(
       this.dictionary,
       correction,
       randomUUID()
     );
     if (!learned || !this.storeDictionary(learned.entries)) return;
-    this.lastLearned = learned;
-    // Mid-dictation, the notch belongs to it; the word is in the list anyway.
-    if (!this.notchMode || this.session === "open") return;
     this.showNotchNotice(tMain("Added to your dictionary"), "success", {
       detail: `${correction.heard} → ${correction.corrected}`,
       actions: [{ id: LEARN_UNDO_ACTION, label: tMain("Undo") }],
       holdMs: LEARNED_NOTICE_MS,
+      onExpire: () => {
+        if (this.lastLearned === learned) this.lastLearned = null;
+      },
     });
+    // After the notice: replacing a notice ends the chance to undo.
+    this.lastLearned = learned;
   }
 
   private undoLearned(): void {
+    // Set only while the learned notice is up: it's cleared when the notice
+    // times out or another one replaces it.
     const learned = this.lastLearned;
-    this.lastLearned = null;
+    if (!learned) return;
     this.clearNoticeTimer();
     if (this.session !== "open") notchService.setState({ kind: "idle" });
-    if (!learned) return;
     const next = undoLearnedCorrection(this.dictionary, learned);
     if (next) this.storeDictionary(next);
   }
@@ -2907,7 +2918,12 @@ export class SystemDictationController {
   private showNotchNotice(
     message: string,
     tone: "info" | "error" | "success",
-    extra: { detail?: string; actions?: NotchAction[]; holdMs?: number } = {}
+    extra: {
+      detail?: string;
+      actions?: NotchAction[];
+      holdMs?: number;
+      onExpire?: () => void;
+    } = {}
   ): void {
     this.clearNoticeTimer();
     notchService.setState({
@@ -2919,11 +2935,13 @@ export class SystemDictationController {
     });
     this.noticeTimer = setTimeout(() => {
       this.noticeTimer = null;
+      extra.onExpire?.();
       if (this.session !== "open") notchService.setState({ kind: "idle" });
     }, extra.holdMs ?? 2_400);
   }
 
   private clearNoticeTimer(): void {
+    this.lastLearned = null;
     if (!this.noticeTimer) return;
     clearTimeout(this.noticeTimer);
     this.noticeTimer = null;

@@ -129,7 +129,9 @@ export function learnDictationCorrection(
   const to = correction.corrected.slice(0, DICTATION_REPLACEMENT_TO_CHARS);
   const key = from.toLocaleLowerCase();
   const existing = entries.find(
-    (entry) => entry.from.toLocaleLowerCase() === key || entry.to === from
+    (entry) =>
+      entry.from.toLocaleLowerCase() === key ||
+      entry.to.toLocaleLowerCase() === key
   );
   if (existing) {
     if (existing.to === to) return null;

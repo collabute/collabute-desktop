@@ -142,7 +142,9 @@ export function focusedFieldReader(): FocusedFieldReader | null {
           setTimeoutFor(element, MESSAGING_TIMEOUT_S);
           const role = text(await copy(element, ROLE), 64);
           const subrole = text(await copy(element, SUBROLE), 64);
-          if (!role || !TEXT_ROLES.has(role) || subrole === SECURE) return null;
+          if (!role || !TEXT_ROLES.has(role) || role === SECURE || subrole === SECURE) {
+            return null;
+          }
           const value = text(await copy(element, VALUE), MAX_FIELD_CHARS);
           if (value === null) return null;
           const field = { element, value };
