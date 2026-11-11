@@ -17,6 +17,7 @@ import {
 } from "electron";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import { registerIpcHandlers } from "./ipc/handlers";
@@ -57,6 +58,7 @@ import {
 import { reportFlowTake } from "./services/dictation/flow-words-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { DictationStore } from "./services/dictation/dictation-store";
+import { DictationAudioStore } from "./services/dictation/dictation-audio-store";
 import {
   AgentJobsService,
   parseJobAction,
@@ -269,6 +271,7 @@ class CollabuteApp {
     dictationCleanLive: true,
     dictationLearn: true,
     dictationHoldToTalk: true,
+    dictationKeepAudio: true,
     dictationMics: DEFAULT_DICTATION_MICS,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
@@ -468,6 +471,11 @@ class CollabuteApp {
       },
       loadHistory: () => this.dictationHistory,
       saveHistory: (entries) => this.persistDictationHistory(entries),
+      audio: new DictationAudioStore(
+        path.join(app.getPath("userData"), "dictation-audio"),
+        () => randomUUID()
+      ),
+      keepAudio: () => this.uiPreferences.dictationKeepAudio,
       loadStats: () => dictationStore.loadStats(this.dictationHistory),
       saveStats: (stats) => dictationStore.saveStats(stats),
       loadDictionary: () => dictationStore.loadDictionary(),
@@ -2543,6 +2551,7 @@ class CollabuteApp {
         dictationCleanLive: parsed.dictationCleanLive !== false,
         dictationLearn: parsed.dictationLearn !== false,
         dictationHoldToTalk: parsed.dictationHoldToTalk !== false,
+        dictationKeepAudio: parsed.dictationKeepAudio !== false,
         dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
     } catch {
@@ -3497,7 +3506,11 @@ class CollabuteApp {
       {
         onUiPreferencesChanged: (preferences) => {
           const wasEnabled = this.uiPreferences.recordingPillEnabled;
+          const keptAudio = this.uiPreferences.dictationKeepAudio;
           this.uiPreferences = preferences;
+          if (keptAudio && !preferences.dictationKeepAudio) {
+            void this.systemDictation.dropKeptAudio();
+          }
           this.systemDictation.useShortcut(preferences.dictationShortcut);
           this.systemDictation.useAgentShortcut(preferences.agentShortcut);
           if (!wasEnabled && preferences.recordingPillEnabled) {
@@ -3653,6 +3666,8 @@ class CollabuteApp {
               "connect-src 'self' https://api.workos.com https://*.workos.com https://*.posthog.com https://us.i.posthog.com wss://*.posthog.com ws://localhost:* wss://localhost:* http://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* http://127.0.0.1:* https://api.collabute.com https://*.collabute.com wss://api.collabute.com wss://*.collabute.com https://*.collabute.ai wss://*.collabute.ai https://ai-gateway.vercel.sh wss://ai-gateway.vercel.sh",
               "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com https://*.r2.dev https://*.amazonaws.com https://*.cloudflarestorage.com https://*.collabute.com https://*.collabute.ai",
               "font-src 'self' data: https://*.posthog.com",
+              // Dictation history plays its saved audio from blob: URLs.
+              "media-src 'self' data: blob:",
               "worker-src 'self' blob:",
               "frame-src collabute-artifact:",
             ].join("; "),

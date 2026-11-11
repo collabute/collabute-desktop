@@ -320,6 +320,7 @@ export function registerIpcHandlers(
     dictationCleanLive: true,
     dictationLearn: true,
     dictationHoldToTalk: true,
+    dictationKeepAudio: true,
     dictationMics: DEFAULT_DICTATION_MICS,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
@@ -397,6 +398,7 @@ export function registerIpcHandlers(
         dictationCleanLive: parsed.dictationCleanLive !== false,
         dictationLearn: parsed.dictationLearn !== false,
         dictationHoldToTalk: parsed.dictationHoldToTalk !== false,
+        dictationKeepAudio: parsed.dictationKeepAudio !== false,
         dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
     } catch {
@@ -952,6 +954,10 @@ export function registerIpcHandlers(
           updates.dictationHoldToTalk === undefined
             ? current.dictationHoldToTalk
             : updates.dictationHoldToTalk !== false,
+        dictationKeepAudio:
+          updates.dictationKeepAudio === undefined
+            ? current.dictationKeepAudio
+            : updates.dictationKeepAudio !== false,
         dictationMics:
           updates.dictationMics === undefined
             ? current.dictationMics

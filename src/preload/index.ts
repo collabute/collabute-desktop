@@ -467,12 +467,32 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READY),
 
     commit: (
-      text: string
+      text: string,
+      takeId?: string
     ): Promise<{ success: boolean; action: "paste" | "memory" }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text),
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text, takeId),
 
     discard: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD),
+
+    audioChunk: (takeId: string, chunk: Uint8Array): void => {
+      ipcRenderer.send(IPC_CHANNELS.DICTATION_AUDIO_CHUNK, takeId, chunk);
+    },
+
+    saveFailed: (takeId: string, text: string): Promise<{ saved: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SAVE_FAILED, takeId, text),
+
+    readAudio: (entryId: string): Promise<Uint8Array | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READ_AUDIO, entryId),
+
+    retryResult: (
+      entryId: string,
+      text: string | null
+    ): Promise<{ text: string | null }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_RETRY_RESULT, entryId, text),
+
+    deleteEntry: (entryId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DELETE_ENTRY, entryId),
 
     failed: (message: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),

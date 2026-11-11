@@ -15,6 +15,9 @@ import { isBargeIn, stripEcho } from "../lib/barge-in";
 import { BargeInDetector } from "../lib/barge-in-detector";
 import { FlowLiveSession } from "../lib/flow-live-session";
 import { listMics } from "../lib/mic-input";
+import { createTakeRecorder, type TakeRecorder } from "../lib/take-recorder";
+import { retryDictationTake } from "../lib/transcribe-recording";
+import { dictationTakeOutcome } from "@shared/dictation-audio";
 import {
   AUTO_MIC_ID,
   DEFAULT_DICTATION_MICS,
@@ -110,6 +113,10 @@ export function DictationOverlay() {
   const [micMenu, setMicMenu] = useState<MicDevice[] | null>(null);
   /** This dictation's no-sound warning went to the notch. */
   const micWarnedRef = useRef(false);
+  /** Flow dictation: this take's audio, kept on this Mac until it's committed or saved. */
+  const takeRef = useRef<TakeRecorder | null>(null);
+  /** The take went to history as failed; nothing else commits or reports it. */
+  const failedSavedRef = useRef(false);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
@@ -197,6 +204,32 @@ export function DictationOverlay() {
     setRouting(false);
   }
 
+  /**
+   * Transcription broke, or came back empty over speech: the take and its
+   * audio go to history as failed instead of being lost. False when there
+   * was no speech to keep (or it couldn't be saved).
+   */
+  async function saveFailedTake(text: string): Promise<boolean> {
+    const take = takeRef.current;
+    if (!take || modeRef.current !== "dictate") return false;
+    takeRef.current = null;
+    take.flush();
+    if (!take.hasSpeech()) return false;
+    failedSavedRef.current = true;
+    sessionRef.current += 1;
+    voiceRef.current.cancel();
+    const result = await window.collabute.dictation
+      .saveFailed(take.id, text)
+      .catch(() => ({ saved: false }));
+    if (!result.saved) {
+      failedSavedRef.current = false;
+      return false;
+    }
+    setNotice(t("Couldn't transcribe — saved to your history"));
+    holdThenLeaveRef.current();
+    return true;
+  }
+
   async function finish(): Promise<void> {
     if (finishingRef.current) return;
     finishingRef.current = true;
@@ -204,6 +237,22 @@ export function DictationOverlay() {
     const text = userText(
       current.isListening ? await current.stop() : current.transcript
     );
+    const take = modeRef.current === "dictate" ? takeRef.current : null;
+    take?.flush();
+    if (
+      failedSavedRef.current ||
+      (take &&
+        dictationTakeOutcome({
+          text,
+          failed: current.failed(),
+          speechMs: take.speechMs(),
+        }) === "failed" &&
+        (await saveFailedTake(text)))
+    ) {
+      finishingRef.current = false;
+      return;
+    }
+    takeRef.current = null;
     if (!text.trim()) {
       sessionRef.current += 1;
       current.cancel();
@@ -226,7 +275,7 @@ export function DictationOverlay() {
       return;
     }
     setRouting(true);
-    const result = await window.collabute.dictation.commit(text);
+    const result = await window.collabute.dictation.commit(text, take?.id);
     finishingRef.current = false;
     setRouting(false);
     if (result.action === "memory") {
@@ -348,15 +397,23 @@ export function DictationOverlay() {
         sessionRef.current = session;
         // Obvee keeps the system default; only Flow dictation follows the ranking.
         micsRef.current = command.mics ?? DEFAULT_DICTATION_MICS;
-        const micOptions =
+        failedSavedRef.current = false;
+        const take =
           modeRef.current === "dictate"
-            ? {
-                mics: micsRef.current,
-                onMicLost: () => {
-                  if (sessionRef.current === session) void finish();
-                },
-              }
-            : undefined;
+            ? createTakeRecorder((id, pcm) =>
+                window.collabute.dictation.audioChunk(id, pcm)
+              )
+            : null;
+        takeRef.current = take;
+        const micOptions = take
+          ? {
+              mics: micsRef.current,
+              onMicLost: () => {
+                if (sessionRef.current === session) void finish();
+              },
+              onAudio: (pcm: Uint8Array) => take.push(pcm),
+            }
+          : undefined;
         void voiceRef.current.start(micOptions).then((started) => {
           if (sessionRef.current === session && started) return;
           voiceRef.current.cancel();
@@ -371,13 +428,19 @@ export function DictationOverlay() {
         void changeMic();
         return;
       }
+      if (command.type === "retry") {
+        void retryDictationTake(command.entryId);
+        return;
+      }
       if (command.type === "cancel") {
         sessionRef.current += 1;
+        takeRef.current = null;
         voiceRef.current.cancel();
         void window.collabute.dictation.discard();
         return;
       }
       sessionRef.current += 1;
+      takeRef.current = null;
       voiceRef.current.cancel();
       setNotice(command.message);
       holdThenLeaveRef.current();
@@ -504,10 +567,17 @@ export function DictationOverlay() {
   }, [micSilent]);
 
   useEffect(() => {
-    if (!voice.error) return;
-    window.collabute.dictation.hud({ type: "error", message: voice.error });
-    void window.collabute.dictation.failed(voice.error);
-    holdThenLeaveRef.current();
+    const message = voice.error;
+    if (!message || failedSavedRef.current) return;
+    const report = () => {
+      window.collabute.dictation.hud({ type: "error", message });
+      void window.collabute.dictation.failed(message);
+      holdThenLeaveRef.current();
+    };
+    if (!takeRef.current) return report();
+    void saveFailedTake(userText(voiceRef.current.transcript)).then((saved) => {
+      if (!saved) report();
+    });
   }, [voice.error]);
 
   const message = notice ?? voice.error;

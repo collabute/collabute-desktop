@@ -37,6 +37,11 @@ function formatDictationTime(iso: string): string {
   });
 }
 
+/** Recent lists what can be copied; failed takes stay on the Dictation page. */
+function withText(entries: DictationHistoryEntry[]): DictationHistoryEntry[] {
+  return entries.filter((entry) => entry.text);
+}
+
 export function DictationSettings() {
   const isMac = isMacPlatform();
   const [shortcut, setShortcut] = useState<DictationShortcut>(
@@ -61,6 +66,9 @@ export function DictationSettings() {
   const [hold, setHold] = useState(true);
   const [holdSaving, setHoldSaving] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
+  const [keepAudio, setKeepAudio] = useState(true);
+  const [keepAudioSaving, setKeepAudioSaving] = useState(false);
+  const [keepAudioError, setKeepAudioError] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -73,6 +81,7 @@ export function DictationSettings() {
         setCleanLive(preferences.dictationCleanLive !== false);
         setLearn(preferences.dictationLearn !== false);
         setHold(preferences.dictationHoldToTalk !== false);
+        setKeepAudio(preferences.dictationKeepAudio !== false);
       })
       .catch(() => {
         // Keeps the default until preferences load.
@@ -124,6 +133,20 @@ export function DictationSettings() {
     }
   }, []);
 
+  const changeKeepAudio = useCallback(async (next: boolean) => {
+    setKeepAudio(next);
+    setKeepAudioSaving(true);
+    setKeepAudioError(null);
+    try {
+      await window.collabute.ui.setPreferences({ dictationKeepAudio: next });
+    } catch {
+      setKeepAudio(!next);
+      setKeepAudioError(t("Couldn’t save that. Try again."));
+    } finally {
+      setKeepAudioSaving(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isMac) return;
     let active = true;
@@ -153,10 +176,10 @@ export function DictationSettings() {
       })
       .catch(() => {});
     void window.collabute.dictation.getHistory().then((entries) => {
-      if (active) setHistory(parseDictationHistory(entries));
+      if (active) setHistory(withText(parseDictationHistory(entries)));
     });
     const unsubscribe = window.collabute.dictation.onHistory((entries) => {
-      if (active) setHistory(entries);
+      if (active) setHistory(withText(entries));
     });
     return () => {
       active = false;
@@ -364,6 +387,29 @@ export function DictationSettings() {
           {learnError ? (
             <p className="mt-2 text-small text-destructive" role="alert">
               {learnError}
+            </p>
+          ) : null}
+        </SettingsRow>
+      </SettingsSection>
+
+      <SettingsSection label={t("Audio")}>
+        <SettingsRow
+          title={t("Keep audio of my dictations for 14 days")}
+          description={t(
+            "Saved on this Mac only, up to 200 MB, so you can play a dictation back. Turning this off deletes it. Dictations that couldn't be transcribed keep their audio until you retry or delete them."
+          )}
+          control={
+            <Switch
+              checked={keepAudio}
+              onCheckedChange={(checked) => void changeKeepAudio(checked)}
+              disabled={keepAudioSaving}
+              aria-label={t("Keep audio of my dictations for 14 days")}
+            />
+          }
+        >
+          {keepAudioError ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {keepAudioError}
             </p>
           ) : null}
         </SettingsRow>

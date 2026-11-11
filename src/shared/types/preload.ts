@@ -294,10 +294,24 @@ export interface CollabuteAPI {
 
   dictation: {
     ready: () => Promise<void>;
+    /** takeId: the take whose audio goes with the history entry. */
     commit: (
-      text: string
+      text: string,
+      takeId?: string
     ) => Promise<{ success: boolean; action: "paste" | "memory" }>;
     discard: () => Promise<{ success: boolean }>;
+    /** The take's audio so far (16 kHz s16le), appended on this Mac. */
+    audioChunk: (takeId: string, chunk: Uint8Array) => void;
+    /** Transcription failed: keep the take and its audio in history. */
+    saveFailed: (takeId: string, text: string) => Promise<{ saved: boolean }>;
+    /** A history entry's saved audio as WAV, or null. */
+    readAudio: (entryId: string) => Promise<Uint8Array | null>;
+    /** A retried take's transcript (null: failed again); resolves the text stored. */
+    retryResult: (
+      entryId: string,
+      text: string | null
+    ) => Promise<{ text: string | null }>;
+    deleteEntry: (entryId: string) => Promise<{ success: boolean }>;
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
     progress: (settled: string) => void;

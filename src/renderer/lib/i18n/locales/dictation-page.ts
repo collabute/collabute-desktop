@@ -372,4 +372,44 @@ export default defineTranslations({
     fa: "حداکثر {limit} بازنویسی سفارشی می‌توانید نگه دارید.",
     ar: "يمكنك الاحتفاظ بما يصل إلى {limit} تحويل مخصص.",
   },
+  // Saved audio and failed takes
+  "Keep audio of my dictations for 14 days": {
+    fa: "صدای دیکته‌هایم را ۱۴ روز نگه دار",
+    ar: "احتفظ بصوت إملاءاتي لمدة 14 يومًا",
+  },
+  "Saved on this Mac only, up to 200 MB, so you can play a dictation back. Turning this off deletes it. Dictations that couldn't be transcribed keep their audio until you retry or delete them.":
+    {
+      fa: "فقط روی همین مک و تا ۲۰۰ مگابایت ذخیره می‌شود تا بتوانید دیکته را دوباره گوش دهید. خاموش کردن آن، صداها را حذف می‌کند. دیکته‌هایی که متنی نشدند تا وقتی دوباره امتحان یا حذفشان کنید صدایشان را نگه می‌دارند.",
+      ar: "يُحفظ على هذا الـ Mac فقط، حتى 200 ميغابايت، لتتمكن من إعادة الاستماع إلى الإملاء. إيقاف هذا الخيار يحذفه. الإملاءات التي تعذّر تحويلها إلى نص تحتفظ بصوتها حتى تعيد المحاولة أو تحذفها.",
+    },
+  "Couldn't transcribe — saved to your history": {
+    fa: "متنی نشد — در تاریخچه ذخیره شد",
+    ar: "تعذّر التحويل إلى نص — حُفظ في السجل",
+  },
+  "Recovered after Collabute closed mid-dictation": {
+    fa: "بعد از بسته شدن Collabute وسط دیکته بازیابی شد",
+    ar: "استُعيد بعد إغلاق Collabute أثناء الإملاء",
+  },
+  "Couldn't transcribe this dictation": {
+    fa: "این دیکته متنی نشد",
+    ar: "تعذّر تحويل هذا الإملاء إلى نص",
+  },
+  "Transcribing…": { fa: "در حال تبدیل به متن…", ar: "جارٍ التحويل إلى نص…" },
+  "Retry your {length} dictation": {
+    fa: "دوباره امتحان کردن دیکتهٔ {length}",
+    ar: "أعد محاولة إملائك ذي المدة {length}",
+  },
+  "Still couldn't transcribe. Check your connection and try again.": {
+    fa: "باز هم متنی نشد. اتصال خود را بررسی کنید و دوباره امتحان کنید.",
+    ar: "ما زال التحويل إلى نص متعذرًا. تحقّق من اتصالك وحاول مرة أخرى.",
+  },
+  Play: { fa: "پخش", ar: "تشغيل" },
+  "Copied. Press ⌘V where you want it.": {
+    fa: "کپی شد. هر جا خواستید ⌘V را بزنید.",
+    ar: "تم النسخ. اضغط ⌘V حيث تريد.",
+  },
+  "Transcribed and saved to your history.": {
+    fa: "به متن تبدیل و در تاریخچه ذخیره شد.",
+    ar: "حُوّل إلى نص وحُفظ في السجل.",
+  },
 });
