@@ -429,6 +429,8 @@ export type DictationOverlayCommand =
   | { type: "change-mic" }
   | { type: "cancel" }
   | { type: "notice"; message: string }
+  /** Retry on the notch: transcribe a failed take's saved audio. */
+  | { type: "retry"; entryId: string }
   // A spoken reply, streamed as PCM chunks (s16le, mono, 24 kHz).
   | { type: "speak-start" }
   | { type: "speak-chunk"; data: Uint8Array }
@@ -1595,6 +1597,16 @@ export const IPC_CHANNELS = {
   DICTATION_OPEN_MIC_SETTINGS: "dictation:open-mic-settings",
   /** Main → main window: how a dictation commit went, for analytics (no text). */
   DICTATION_COMMITTED: "dictation:committed",
+  /** Overlay → main: the take's audio as it's spoken (16 kHz PCM), kept on this Mac. */
+  DICTATION_AUDIO_CHUNK: "dictation:audio-chunk",
+  /** Overlay → main: transcription failed; keep the take as a failed history entry. */
+  DICTATION_SAVE_FAILED: "dictation:save-failed",
+  DICTATION_READ_AUDIO: "dictation:read-audio",
+  /** Claims a retry of one entry; false while it's already being retried. */
+  DICTATION_BEGIN_RETRY: "dictation:begin-retry",
+  /** A retried take's transcript (null when it failed again). */
+  DICTATION_RETRY_RESULT: "dictation:retry-result",
+  DICTATION_DELETE_ENTRY: "dictation:delete-entry",
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
   VOICE_AGENT_SPOKEN: "voice-agent:spoken",
   VOICE_AGENT_CONNECT_RESULT: "voice-agent:connect-result",
@@ -2393,6 +2405,8 @@ export interface UiPreferences {
   dictationLearn: boolean;
   /** Flow dictation: hold the modifier to talk, let go to paste. */
   dictationHoldToTalk: boolean;
+  /** Flow dictation: keep each take's audio on this Mac for 14 days. */
+  dictationKeepAudio: boolean;
   /** Flow dictation: mics in the order to use them ("auto" is the system default). */
   dictationMics?: DictationMic[];
 }

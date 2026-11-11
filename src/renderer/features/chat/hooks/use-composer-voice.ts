@@ -256,6 +256,8 @@ export interface VoiceMicOptions {
   mics: DictationMic[];
   /** No usable mic is left mid-dictation: finish with what was heard. */
   onMicLost: () => void;
+  /** Every block of captured audio (s16le, mono, 24 kHz), kept for the take. */
+  onAudio?: (pcm: Uint8Array) => void;
 }
 
 export function useComposerVoice() {
@@ -280,6 +282,8 @@ export function useComposerVoice() {
   const lastLevelFrameRef = useRef(0);
   const isStartingRef = useRef(false);
   const completionRequestedRef = useRef(false);
+  /** This take's transcription broke (or timed out) instead of finishing. */
+  const failedRef = useRef(false);
   /** The mic in use, and the near-silence check on its first audio. */
   const [mic, setMic] = useState<PickedMic | null>(null);
   const [micSilent, setMicSilent] = useState(false);
@@ -402,6 +406,7 @@ export function useComposerVoice() {
       silentGain.gain.value = 0;
       processor.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
         const bytes = new Uint8Array(event.data);
+        micOptionsRef.current?.onAudio?.(bytes);
         if (micOptionsRef.current) {
           const heard = silenceRef.current.push(
             pcm16Level(bytes),
@@ -581,6 +586,7 @@ export function useComposerVoice() {
     abortActiveSession();
     transcriptRef.current = "";
     completionRequestedRef.current = false;
+    failedRef.current = false;
     setTranscript("");
     setSettledTranscript("");
     setIsFinalizing(false);
@@ -788,6 +794,7 @@ export function useComposerVoice() {
               setTranscript(capturedTranscript);
               setError(null);
             } else {
+              failedRef.current = true;
               setError(getVoiceErrorMessage(transcriptionError));
             }
           }
@@ -841,6 +848,7 @@ export function useComposerVoice() {
       ? await withTimeout(task, FINAL_TRANSCRIPT_TIMEOUT_MS)
       : transcriptRef.current;
     if (finalText === null) {
+      failedRef.current = true;
       abortControllerRef.current?.abort();
       setError(
         t("The final transcript took too long. Your captured draft was kept.")
@@ -870,6 +878,8 @@ export function useComposerVoice() {
     setError(null);
   }, []);
 
+  const failed = useCallback(() => failedRef.current, []);
+
   useEffect(() => {
     setIsSupported(
       Boolean(
@@ -898,5 +908,6 @@ export function useComposerVoice() {
     cancel,
     clearError,
     setMics,
+    failed,
   };
 }

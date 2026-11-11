@@ -372,4 +372,44 @@ export default defineTranslations({
     fa: "حداکثر {limit} بازنویسی سفارشی می‌توانید نگه دارید.",
     ar: "يمكنك الاحتفاظ بما يصل إلى {limit} تحويل مخصص.",
   },
+  // Saved audio and failed takes
+  "Keep audio of my dictations for 14 days": {
+    fa: "صدای دیکته‌هایم را ۱۴ روز نگه دار",
+    ar: "احتفظ بصوت إملاءاتي لمدة 14 يومًا",
+  },
+  "Saved on this Mac only, up to 200 MB, so you can play your dictations back. Turning this off deletes that audio. Even when it's off, dictations that couldn't be transcribed or were cut off by a crash keep their audio until you retry or delete them. While you talk, your voice is also saved to a temporary file so a crash can't lose it. That file is deleted once the dictation is transcribed.":
+    {
+      fa: "فقط روی همین مک و تا ۲۰۰ مگابایت ذخیره می‌شود تا بتوانید دیکته‌هایتان را دوباره گوش دهید. خاموش کردن آن، این صداها را حذف می‌کند. حتی وقتی خاموش است، دیکته‌هایی که متنی نشدند یا با بسته شدن ناگهانی برنامه نیمه‌کاره ماندند صدایشان را نگه می‌دارند تا وقتی دوباره امتحان یا حذفشان کنید. وقتی حرف می‌زنید، صدایتان در یک فایل موقت هم ذخیره می‌شود تا بسته شدن ناگهانی برنامه آن را از بین نبرد. این فایل بعد از اینکه دیکته به متن تبدیل شد حذف می‌شود.",
+      ar: "يُحفظ على هذا الـ Mac فقط، حتى 200 ميغابايت، لتتمكن من إعادة الاستماع إلى إملاءاتك. إيقاف هذا الخيار يحذف ذلك الصوت. حتى عند إيقافه، تحتفظ الإملاءات التي تعذّر تحويلها إلى نص أو التي انقطعت بسبب تعطّل التطبيق بصوتها إلى أن تعيد المحاولة أو تحذفها. أثناء حديثك، يُحفظ صوتك أيضًا في ملف مؤقت حتى لا يضيع إذا تعطّل التطبيق. يُحذف هذا الملف بعد تحويل الإملاء إلى نص.",
+    },
+  "Couldn't transcribe — saved to your history": {
+    fa: "متنی نشد — در تاریخچه ذخیره شد",
+    ar: "تعذّر التحويل إلى نص — حُفظ في السجل",
+  },
+  "Recovered after Collabute closed mid-dictation": {
+    fa: "بعد از بسته شدن Collabute وسط دیکته بازیابی شد",
+    ar: "استُعيد بعد إغلاق Collabute أثناء الإملاء",
+  },
+  "Couldn't transcribe this dictation": {
+    fa: "این دیکته متنی نشد",
+    ar: "تعذّر تحويل هذا الإملاء إلى نص",
+  },
+  "Transcribing…": { fa: "در حال تبدیل به متن…", ar: "جارٍ التحويل إلى نص…" },
+  "Retry your {length} dictation": {
+    fa: "دوباره امتحان کردن دیکتهٔ {length}",
+    ar: "أعد محاولة إملائك ذي المدة {length}",
+  },
+  "Still couldn't transcribe. Check your connection and try again.": {
+    fa: "باز هم متنی نشد. اتصال خود را بررسی کنید و دوباره امتحان کنید.",
+    ar: "ما زال التحويل إلى نص متعذرًا. تحقّق من اتصالك وحاول مرة أخرى.",
+  },
+  Play: { fa: "پخش", ar: "تشغيل" },
+  "Copied. Press ⌘V where you want it.": {
+    fa: "کپی شد. هر جا خواستید ⌘V را بزنید.",
+    ar: "تم النسخ. اضغط ⌘V حيث تريد.",
+  },
+  "Transcribed and saved to your history.": {
+    fa: "به متن تبدیل و در تاریخچه ذخیره شد.",
+    ar: "حُوّل إلى نص وحُفظ في السجل.",
+  },
 });

@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   globalShortcut,
   ipcMain,
@@ -26,8 +27,11 @@ import {
 } from "../../../shared/dictation-shortcut";
 import {
   rememberDictation,
+  resolveDictationTake,
+  syncDictationAudio,
   type DictationHistoryEntry,
 } from "../../../shared/dictation-history";
+import type { DictationAudioStore } from "./dictation-audio-store";
 import {
   countDictationWords,
   emptyDictationStats,
@@ -176,6 +180,10 @@ interface SystemDictationOptions {
   saveAgentShortcut?: (shortcut: DictationShortcut) => void;
   loadHistory: () => DictationHistoryEntry[];
   saveHistory: (entries: DictationHistoryEntry[]) => void;
+  /** Flow takes' audio on this Mac, for failed takes and playback. */
+  audio?: DictationAudioStore;
+  /** Settings › Dictation › "Keep audio of my dictations for 14 days". */
+  keepAudio?: () => boolean;
   /** Word counts that outlive the history; seeded from it on first load. */
   loadStats: () => DictationStats;
   saveStats: (stats: DictationStats) => void;
@@ -257,6 +265,12 @@ const MAX_PROGRESS_CHARS = 20_000;
 const LEARNED_NOTICE_MS = 6_000;
 const LEARN_UNDO_ACTION = "learn-undo";
 const CHANGE_MIC_ACTION = "change-mic";
+const RETRY_ACTION_PREFIX = "dictation-retry:";
+const RETRY_COPY_ACTION = "dictation-retry-copy";
+/** "Couldn't transcribe" stays up this long, so Retry can be clicked. */
+const FAILED_NOTICE_MS = 12_000;
+/** The notch says "Transcribing…" at most this long. */
+const RETRY_NOTICE_MS = 3 * 60_000;
 
 export class SystemDictationController {
   private window: BrowserWindow | null = null;
@@ -395,6 +409,12 @@ export class SystemDictationController {
   private cleanUnavailableUntil = 0;
   /** Watches the field a dictation went into for a fix to learn. */
   private correctionWatcher: CorrectionWatcher | null | undefined;
+  /** A failed take being retried from the notch. */
+  private notchRetryId: string | null = null;
+  /** Retries in flight (entry id → when it started), so one entry is retried once at a time. */
+  private readonly retrying = new Map<string, number>();
+  /** A retried take's words, while the notch offers Copy. */
+  private retryCopy: string | null = null;
   /** The fix just learned, while its notice can still undo it. */
   private lastLearned: {
     entry: DictationReplacement;
@@ -415,6 +435,7 @@ export class SystemDictationController {
     this.dictionary = this.options.loadDictionary();
     this.snippets = this.options.loadSnippets();
     this.registerIpc();
+    void this.restoreAudio();
     this.unsubscribeRecording = this.options.subscribeRecording((state) => {
       this.onRecordingState(state);
     });
@@ -457,6 +478,7 @@ export class SystemDictationController {
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_OPEN_MIC_SETTINGS);
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_PROGRESS);
+    ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_AUDIO_CHUNK);
     this.dropDictationCleaner();
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_CONNECT_RESULT);
@@ -493,6 +515,13 @@ export class SystemDictationController {
     ipcMain.on(IPC_CHANNELS.DICTATION_PROGRESS, (_event, settled: unknown) => {
       this.onDictationProgress(settled);
     });
+
+    ipcMain.on(
+      IPC_CHANNELS.DICTATION_AUDIO_CHUNK,
+      (_event, takeId: unknown, chunk: unknown) => {
+        if (!this.disposed) this.options.audio?.append(takeId, chunk);
+      }
+    );
 
     ipcMain.on(IPC_CHANNELS.DICTATION_OPEN_MIC_SETTINGS, () => {
       if (!this.disposed) this.options.openMicSettings?.();
@@ -561,7 +590,7 @@ export class SystemDictationController {
 
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_COMMIT,
-      async (_event, text: unknown) => {
+      async (_event, text: unknown, takeId: unknown) => {
         if (this.disposed) return { success: false, action: "paste" as const };
         const committedAt = Date.now();
         const stoppedAt = Math.min(this.stopRequestedAt || committedAt, committedAt);
@@ -580,7 +609,8 @@ export class SystemDictationController {
               .catch(() => outcome.text)
           : outcome.text;
         const transcript = applyDictationSnippets(transformed, this.snippets);
-        this.remember(transcript, outcome.text);
+        const entryId = this.remember(transcript, outcome.text);
+        void this.storeTakeAudio(takeId, entryId);
         this.reportFlowTake(outcome.text, stoppedAt, committedAt, () =>
           countFlowFixes(raw, outcome.text) + countFlowFixes(transformed, transcript)
         );
@@ -612,6 +642,7 @@ export class SystemDictationController {
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_DISCARD, () => {
       if (this.disposed) return { success: false };
       this.dropDictationCleaner();
+      void this.options.audio?.dropOpenTakes().catch(() => {});
       const agentBusy =
         this.mode === "agent" &&
         (this.agentTurn !== null ||
@@ -633,9 +664,47 @@ export class SystemDictationController {
         if (this.disposed) return { success: false };
         this.session = "idle";
         this.dropDictationCleaner();
+        void this.options.audio?.dropOpenTakes().catch(() => {});
         if (typeof message === "string" && message.trim()) {
           console.warn("[Dictation]", message.trim());
         }
+        return { success: true };
+      }
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_SAVE_FAILED,
+      (_event, takeId: unknown, text: unknown) =>
+        this.saveFailedTake(takeId, typeof text === "string" ? text : "")
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_READ_AUDIO,
+      (_event, entryId: unknown) => this.options.audio?.read(entryId) ?? null
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_BEGIN_RETRY,
+      (_event, entryId: unknown) =>
+        typeof entryId === "string" && this.claimRetry(entryId)
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_RETRY_RESULT,
+      (_event, entryId: unknown, text: unknown) =>
+        this.resolveRetry(
+          typeof entryId === "string" ? entryId : "",
+          typeof text === "string" ? text : ""
+        )
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_DELETE_ENTRY,
+      async (_event, entryId: unknown) => {
+        if (typeof entryId !== "string") return { success: false };
+        const next = this.history.filter((entry) => entry.id !== entryId);
+        if (!this.storeHistory(next)) return { success: false };
+        await this.options.audio?.delete(entryId).catch(() => {});
         return { success: true };
       }
     );
@@ -692,6 +761,7 @@ export class SystemDictationController {
           console.warn("[Dictation] Could not clear history", error);
           return { success: false };
         }
+        void this.pruneAudio();
         return { success: true };
       }
     );
@@ -939,24 +1009,22 @@ export class SystemDictationController {
     }
   }
 
-  /** History keeps what was pasted; stats count what was spoken (`spoken`). */
-  private remember(transcript: string, spoken = transcript): void {
+  /** History keeps what was pasted; stats count what was spoken (`spoken`). Returns the entry's id. */
+  private remember(transcript: string, spoken = transcript): string | null {
     const text = normalizeDictationText(transcript);
-    if (!text) return;
-    this.history = rememberDictation(
-      this.history,
-      text,
-      new Date().toISOString(),
-      randomUUID()
+    if (!text) return null;
+    const id = randomUUID();
+    this.storeHistory(
+      rememberDictation(this.history, text, new Date().toISOString(), id)
     );
-    try {
-      this.options.saveHistory(this.history);
-    } catch (error) {
-      console.warn("[Dictation] Could not store history", error);
-    }
+    this.countSpoken(normalizeDictationText(spoken) ?? text);
+    return id;
+  }
+
+  private countSpoken(text: string): void {
     this.stats = recordDictationStats(
       this.stats,
-      normalizeDictationText(spoken) ?? text,
+      text,
       new Date()
     );
     try {
@@ -964,6 +1032,192 @@ export class SystemDictationController {
     } catch (error) {
       console.warn("[Dictation] Could not store stats", error);
     }
+  }
+
+  private storeHistory(next: DictationHistoryEntry[]): boolean {
+    this.history = next;
+    try {
+      this.options.saveHistory(next);
+      return true;
+    } catch (error) {
+      console.warn("[Dictation] Could not store history", error);
+      return false;
+    }
+  }
+
+  private keepsAudio(): boolean {
+    return this.options.keepAudio?.() ?? true;
+  }
+
+  /** The take's audio goes with its entry, or is deleted when audio isn't kept. */
+  private async storeTakeAudio(takeId: unknown, entryId: string | null): Promise<void> {
+    const audio = this.options.audio;
+    if (!audio) return;
+    if (!entryId || !this.keepsAudio()) {
+      await audio.dropTake(takeId).catch(() => {});
+      return;
+    }
+    const audioMs = await audio.keepTake(takeId, entryId);
+    if (!audioMs) return;
+    this.storeHistory(
+      this.history.map((entry) =>
+        entry.id === entryId ? { ...entry, audioMs } : entry
+      )
+    );
+    await this.pruneAudio();
+  }
+
+  /** Retention (14 days, 200 MB), then entries matched to the audio left. */
+  private async pruneAudio(): Promise<void> {
+    const audio = this.options.audio;
+    if (!audio) return;
+    try {
+      const withAudio = await audio.prune(
+        new Set(this.history.map((entry) => entry.id))
+      );
+      const next = syncDictationAudio(this.history, withAudio);
+      if (
+        next.length !== this.history.length ||
+        next.some((entry, index) => entry !== this.history[index])
+      ) {
+        this.storeHistory(next);
+      }
+    } catch (error) {
+      console.warn("[Dictation] Could not prune saved audio", error);
+    }
+  }
+
+  /** At launch: takes cut off by a quit or crash become "Recovered" entries. */
+  private async restoreAudio(): Promise<void> {
+    const audio = this.options.audio;
+    if (!audio) return;
+    try {
+      const recovered = await audio.recover();
+      if (recovered.length > 0) {
+        let next = this.history;
+        for (const take of recovered) {
+          next = rememberDictation(next, "", take.createdAt, take.entryId, {
+            status: "recovered",
+            audioMs: take.audioMs,
+          });
+        }
+        this.storeHistory(
+          next.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        );
+        console.info(`[Dictation] Recovered ${recovered.length} unfinished take(s)`);
+      }
+    } catch (error) {
+      console.warn("[Dictation] Could not recover unfinished takes", error);
+    }
+    if (this.keepsAudio()) await this.pruneAudio();
+    else await this.dropKeptAudio();
+  }
+
+  /** "Keep audio" turned off: audio of transcribed takes goes; failed ones keep theirs for Retry. */
+  async dropKeptAudio(): Promise<void> {
+    const audio = this.options.audio;
+    if (!audio) return;
+    await Promise.all(
+      this.history
+        .filter((entry) => entry.audioMs && !entry.status)
+        .map((entry) => audio.delete(entry.id).catch(() => {}))
+    );
+    await this.pruneAudio();
+  }
+
+  /** Transcription failed mid-take: the take and its audio go to history as failed. */
+  private async saveFailedTake(
+    takeId: unknown,
+    partial: string
+  ): Promise<{ saved: boolean }> {
+    const audio = this.options.audio;
+    if (this.disposed || !audio) return { saved: false };
+    this.session = "idle";
+    this.dictateStartedAt = 0;
+    this.dropDictationCleaner();
+    const entryId = randomUUID();
+    const audioMs = await audio.keepTake(takeId, entryId).catch(() => null);
+    if (!audioMs) return { saved: false };
+    this.storeHistory(
+      rememberDictation(
+        this.history,
+        normalizeDictationText(partial) ?? "",
+        new Date().toISOString(),
+        entryId,
+        { status: "failed", audioMs }
+      )
+    );
+    void this.pruneAudio();
+    if (this.notchMode && notchService.isAvailable()) {
+      this.showNotchNotice(tMain("Couldn't transcribe — saved to your history"), "error", {
+        actions: [{ id: `${RETRY_ACTION_PREFIX}${entryId}`, label: tMain("Retry") }],
+        holdMs: FAILED_NOTICE_MS,
+      });
+    }
+    return { saved: true };
+  }
+
+  /** Retry on the notch: the voice window transcribes the saved audio. */
+  private retryFromNotch(entryId: string): void {
+    if (this.session === "open" || !this.claimRetry(entryId)) return;
+    this.ensureWindow();
+    this.notchRetryId = entryId;
+    this.showNotchNotice(tMain("Transcribing your dictation…"), "info", {
+      holdMs: RETRY_NOTICE_MS,
+    });
+    // A voice window still loading gets it once it's ready.
+    this.publish({ type: "retry", entryId });
+  }
+
+  /** False while this entry is already being retried (a window that died mid-retry frees it after RETRY_NOTICE_MS). */
+  private claimRetry(entryId: string): boolean {
+    const startedAt = this.retrying.get(entryId);
+    if (startedAt !== undefined && Date.now() - startedAt < RETRY_NOTICE_MS) return false;
+    this.retrying.set(entryId, Date.now());
+    return true;
+  }
+
+  /** A retried take's transcript: cleaned like a dictation and stored on its entry. Never pasted. */
+  private async resolveRetry(
+    entryId: string,
+    text: string
+  ): Promise<{ text: string | null }> {
+    if (this.disposed) return { text: null };
+    this.retrying.delete(entryId);
+    const fromNotch = this.notchRetryId === entryId;
+    if (fromNotch) this.notchRetryId = null;
+    const heard = applyDictationDictionary(text, this.dictionary);
+    const known = this.history.some((entry) => entry.id === entryId);
+    const outcome = known ? await this.finishCleaning(null, heard) : null;
+    const stored = outcome
+      ? normalizeDictationText(applyDictationSnippets(outcome.text, this.snippets))
+      : null;
+    const notify = fromNotch && notchService.isAvailable() && this.session !== "open";
+    if (!stored || !outcome) {
+      if (notify) {
+        this.showNotchNotice(tMain("Still couldn't transcribe. It's saved in your history."), "error", {
+          holdMs: 5_000,
+        });
+      }
+      return { text: null };
+    }
+    this.storeHistory(resolveDictationTake(this.history, entryId, stored));
+    this.countSpoken(normalizeDictationText(outcome.text) ?? stored);
+    if (!this.keepsAudio()) {
+      await this.options.audio?.delete(entryId).catch(() => {});
+      void this.pruneAudio();
+    }
+    if (notify) {
+      this.retryCopy = stored;
+      this.showNotchNotice(tMain("Transcribed"), "success", {
+        actions: [{ id: RETRY_COPY_ACTION, label: tMain("Copy") }],
+        holdMs: FAILED_NOTICE_MS,
+        onExpire: () => {
+          this.retryCopy = null;
+        },
+      });
+    }
+    return { text: stored };
   }
 
   useShortcut(shortcut: DictationShortcut): void {
@@ -2485,6 +2739,16 @@ export class SystemDictationController {
       this.dismissDecision(null);
       return;
     }
+    if (id.startsWith(RETRY_ACTION_PREFIX)) {
+      this.retryFromNotch(id.slice(RETRY_ACTION_PREFIX.length));
+      return;
+    }
+    if (id === RETRY_COPY_ACTION) {
+      if (this.retryCopy) clipboard.writeText(this.retryCopy);
+      this.retryCopy = null;
+      this.showNotchNotice(tMain("Copied"), "success");
+      return;
+    }
     if (id === CHANGE_MIC_ACTION) {
       this.clearNoticeTimer();
       if (this.session === "open" && this.mode === "dictate") {
@@ -3026,6 +3290,7 @@ export class SystemDictationController {
 
   private showNotice(message: string): void {
     this.session = "idle";
+    void this.options.audio?.dropOpenTakes().catch(() => {});
     this.reveal();
     if (this.notchMode) this.showNotchNotice(message, "info");
     this.publish({ type: "notice", message });

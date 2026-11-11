@@ -25,6 +25,21 @@ const main = defineTranslations({
     ar: "الميكروفون لا يلتقط أي صوت",
   },
   "Change mic": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
+  // Dictation that couldn't be transcribed (notch)
+  "Couldn't transcribe — saved to your history": {
+    fa: "متنی نشد — در تاریخچه ذخیره شد",
+    ar: "تعذّر التحويل إلى نص — حُفظ في السجل",
+  },
+  Retry: { fa: "دوباره امتحان کنید", ar: "إعادة المحاولة" },
+  "Transcribing your dictation…": {
+    fa: "در حال تبدیل دیکتهٔ شما به متن…",
+    ar: "جارٍ تحويل إملائك إلى نص…",
+  },
+  "Still couldn't transcribe. It's saved in your history.": {
+    fa: "باز هم متنی نشد. در تاریخچه ذخیره شده است.",
+    ar: "ما زال التحويل إلى نص متعذرًا. إنه محفوظ في السجل.",
+  },
+  Transcribed: { fa: "به متن تبدیل شد", ar: "تم التحويل إلى نص" },
   // Tray
   "Open Collabute": { fa: "باز کردن Collabute", ar: "فتح Collabute" },
   Quit: { fa: "خروج", ar: "إنهاء" },
