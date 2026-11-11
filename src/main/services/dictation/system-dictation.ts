@@ -141,7 +141,10 @@ import type {
   DictationCleanRequest,
   DictationCleanResult,
 } from "./dictation-clean-client";
-import { captureFrontmostApp, styleForApp } from "./dictation-style";
+import { captureFrontmostApp, styleForApp, type FrontmostApp } from "./dictation-style";
+import { countFlowFixes, flowCategoryForApp } from "./flow-take-details";
+import type { FlowTake } from "./flow-words-client";
+import { localDateKey } from "../../../shared/flow-insights";
 import {
   LiveDictationCleaner,
   type LiveCleanOutcome,
@@ -207,8 +210,8 @@ interface SystemDictationOptions {
   learnCorrections?: () => boolean;
   /** A dictation was pasted: timing and clean-up counts, never text. */
   onCommitted?: (metrics: DictationCommitMetrics) => void;
-  /** A Flow take finished: its word count and length, never text (referral progress). */
-  onFlowTake?: (take: { words: number; durationMs: number }) => void;
+  /** A Flow take finished: its word count, length, app and fixes, never text (referral progress, insights). */
+  onFlowTake?: (take: FlowTake) => void;
   /** Enables the voice agent, Obvee (double-tap ⌘ by default). */
   voiceAgent?: VoiceAgentAuth;
   /** Opens Settings › Integrations, for sign-ins the notch can't run. */
@@ -380,6 +383,8 @@ export class SystemDictationController {
   private stopRequestedAt = 0;
   /** When the current dictation take started listening. */
   private dictateStartedAt = 0;
+  /** The app the current take goes into, for Flow insights. */
+  private takeApp: FrontmostApp = {};
   /** dictation-clean isn't deployed: don't ask again before this. */
   private cleanUnavailableUntil = 0;
   /** Watches the field a dictation went into for a fix to learn. */
@@ -551,10 +556,8 @@ export class SystemDictationController {
         const stoppedAt = Math.min(this.stopRequestedAt || committedAt, committedAt);
         this.stopRequestedAt = 0;
         this.session = "idle";
-        const heard = applyDictationDictionary(
-          typeof text === "string" ? text : "",
-          this.dictionary
-        );
+        const raw = typeof text === "string" ? text : "";
+        const heard = applyDictationDictionary(raw, this.dictionary);
         const cleaner = this.dictationCleaner;
         this.dictationCleaner = null;
         const outcome = await this.finishCleaning(cleaner, heard);
@@ -567,7 +570,9 @@ export class SystemDictationController {
           : outcome.text;
         const transcript = applyDictationSnippets(transformed, this.snippets);
         this.remember(transcript, outcome.text);
-        this.reportFlowTake(outcome.text, stoppedAt, committedAt);
+        this.reportFlowTake(outcome.text, stoppedAt, committedAt, () =>
+          countFlowFixes(raw, outcome.text) + countFlowFixes(transformed, transcript)
+        );
         const action = transcript.trim()
           ? await this.options
               .routeTranscript(heard, transcript)
@@ -765,9 +770,11 @@ export class SystemDictationController {
       vocabulary: dictationVocabulary(this.dictionary),
     });
     this.dictationCleaner = cleaner;
+    this.takeApp = {};
     void captureFrontmostApp()
       .then((app) => {
         if (this.dictationCleaner !== cleaner) return;
+        this.takeApp = app;
         cleaner.setContext({ ...app, style: styleForApp(app) });
       })
       .catch(() => {});
@@ -885,7 +892,12 @@ export class SystemDictationController {
     }
   }
 
-  private reportFlowTake(transcript: string, stoppedAt: number, committedAt: number): void {
+  private reportFlowTake(
+    transcript: string,
+    stoppedAt: number,
+    committedAt: number,
+    fixes: () => number
+  ): void {
     const words = countDictationWords(transcript);
     const startedAt = this.dictateStartedAt;
     this.dictateStartedAt = 0;
@@ -893,8 +905,16 @@ export class SystemDictationController {
     // A stop tap left over from an earlier, discarded take is older than this
     // take's start (Finish in the HUD never records one). Use the commit then.
     const endedAt = stoppedAt >= startedAt ? stoppedAt : committedAt;
+    const app = this.takeApp;
     try {
-      this.options.onFlowTake?.({ words, durationMs: Math.max(0, endedAt - startedAt) });
+      this.options.onFlowTake?.({
+        words,
+        durationMs: Math.max(0, endedAt - startedAt),
+        app: app.app,
+        category: flowCategoryForApp(app),
+        fixes: fixes(),
+        localDate: localDateKey(new Date(endedAt)),
+      });
     } catch {
       // Referral progress never gets in the way of dictation.
     }

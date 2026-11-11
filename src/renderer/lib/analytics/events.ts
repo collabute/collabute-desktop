@@ -298,6 +298,14 @@ export const DICTATION_EVENTS = {
   TRANSFORMED: "Dictation_Transformed",
 } as const;
 
+// Flow insights and team leaderboard (Dictation page): counts only
+export const FLOW_INSIGHTS_EVENTS = {
+  INSIGHTS_VIEWED: "Flow_Insights_Viewed",
+  LEADERBOARD_VIEWED: "Flow_Leaderboard_Viewed",
+  LEADERBOARD_VISIBILITY_CHANGED: "Flow_Leaderboard_Visibility_Changed",
+  SHARED: "Flow_Insights_Shared",
+} as const;
+
 export const QUICK_ACTION_EVENTS = {
   MENU_OPENED: "QuickAction_Menu_Opened",
   MENU_CLOSED: "QuickAction_Menu_Closed",
@@ -691,6 +699,7 @@ export type AnalyticsEventName =
   | (typeof CHAT_EVENTS)[keyof typeof CHAT_EVENTS]
   | (typeof AI_CHAT_EVENTS)[keyof typeof AI_CHAT_EVENTS]
   | (typeof DICTATION_EVENTS)[keyof typeof DICTATION_EVENTS]
+  | (typeof FLOW_INSIGHTS_EVENTS)[keyof typeof FLOW_INSIGHTS_EVENTS]
   | (typeof QUICK_ACTION_EVENTS)[keyof typeof QUICK_ACTION_EVENTS]
   | (typeof DASHBOARD_EVENTS)[keyof typeof DASHBOARD_EVENTS]
   | (typeof MEETING_LIBRARY_EVENTS)[keyof typeof MEETING_LIBRARY_EVENTS]
