@@ -13,8 +13,10 @@ import {
   countWords,
   dropLastClause,
   endsSentence,
+  lastListItem,
   localCleanDictation,
   splitLeadingScratch,
+  startsListItem,
   type DictationStyle,
 } from "./local-clean";
 
@@ -331,17 +333,36 @@ export class LiveDictationCleaner {
         piece = localCleanDictation(cached.text, {
           style: this.context.style,
           sentenceStart: endsSentence(text),
+          spokenLists: false,
         });
         aiSegments += 1;
       } else {
         piece = localCleanDictation(rest, {
           style: this.context.style,
           sentenceStart: endsSentence(text),
+          afterItem: lastListItem(text),
         });
         if (rest.trim()) localSegments += 1;
       }
-      if (piece) text = text ? `${text} ${piece}` : piece;
+      if (piece) text = joinPiece(text, piece);
     }
     return { text, aiSegments, localSegments };
   }
+}
+
+/**
+ * A piece that starts with a line break (the gateway's way of starting a list,
+ * or leaving one) or with a list item goes on a new line; prose after a space.
+ */
+export function joinPiece(text: string, piece: string): string {
+  const own = piece.replace(/^\s*\n/u, "");
+  if (!text) return own;
+  if (own === piece && !startsListItem(piece)) return `${text} ${piece}`;
+  const before = text.trimEnd();
+  // A lead-in before a list ends with a colon, as the gateway writes it.
+  const colon =
+    startsListItem(own) &&
+    lastListItem(before) === undefined &&
+    /[\p{L}\p{N}]$/u.test(before);
+  return `${before}${colon ? ":" : ""}\n${own}`;
 }

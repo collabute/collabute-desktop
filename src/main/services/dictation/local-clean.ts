@@ -17,7 +17,17 @@ export interface LocalCleanOptions {
    * first word isn't capitalised.
    */
   sentenceStart?: boolean;
+  /**
+   * Turn "number one … number two …" and "bullet point … bullet point …"
+   * into list lines. Off for text the gateway already cleaned.
+   */
+  spokenLists?: boolean;
+  /** The text before ends with this list item ("3." or a bullet), so a spoken marker can carry it on. */
+  afterItem?: ListItem;
 }
+
+/** A list line's number, or "-" for a bullet. */
+export type ListItem = number | "-";
 
 /** Hesitation sounds, never words with meaning of their own. */
 const FILLERS = new Set([
@@ -117,6 +127,20 @@ const ABBREVIATIONS = new Set([
 
 const SENTENCE_END = /[.!?؟…]["'”’)\]]*$/u;
 const CLAUSE_END = /[.!?؟…,،;؛:]["'”’)\]]*$/u;
+/** "1. item", "2) item", "- item" at the start of a line. */
+const LIST_ITEM = /^(?:(\d{1,2})[.)]|[-•*])[ \t]/u;
+const SPOKEN_NUMBERS = [
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+];
 
 interface Token {
   lead: string;
@@ -306,9 +330,20 @@ function isAllLowerLatin(core: string): boolean {
   return /^[a-z][a-z'’-]*$/u.test(core);
 }
 
+/** "1.", "2)" or "-" opening a list line. */
+function isMarker(token: Token | undefined): boolean {
+  return (
+    !!token &&
+    !token.lead &&
+    /^(?:\d{1,2}[.)]|[-•*])$/u.test(token.core + token.trail)
+  );
+}
+
 function capitalise(tokens: Token[], sentenceStart: boolean): void {
-  let atStart = sentenceStart;
-  for (const token of tokens) {
+  // A list item's text starts a sentence of its own.
+  let atStart = sentenceStart || isMarker(tokens[0]);
+  for (const [index, token] of tokens.entries()) {
+    if (index === 0 && isMarker(token)) continue;
     if (atStart && isAllLowerLatin(token.core)) {
       token.core = token.core[0].toUpperCase() + token.core.slice(1);
     } else if (/^i(['’](m|ll|d|ve|re))?$/u.test(token.core)) {
@@ -334,13 +369,83 @@ function fixSpacing(text: string, style: DictationStyle): string {
   return out;
 }
 
-export function localCleanDictation(
-  text: string,
-  options: LocalCleanOptions = {}
-): string {
-  const style = options.style ?? "default";
-  const spaced = fixSpacing(text, style);
-  if (!spaced) return "";
+/** The number a spoken "number three" (or "number 3") starting at `index` says, else 0. */
+function spokenNumber(tokens: readonly Token[], index: number): number {
+  const [word, next] = [tokens[index], tokens[index + 1]];
+  if (!next || word.lead || word.trail || next.lead) return 0;
+  if (keyOf(word.core) !== "number") return 0;
+  const key = keyOf(next.core);
+  return (
+    SPOKEN_NUMBERS.indexOf(key) + 1 ||
+    (/^\d{1,2}$/u.test(key) ? Number(key) : 0)
+  );
+}
+
+function isBulletPoint(tokens: readonly Token[], index: number): boolean {
+  const [word, next] = [tokens[index], tokens[index + 1]];
+  return (
+    !!next &&
+    !word.lead &&
+    !word.trail &&
+    !next.lead &&
+    keyOf(word.core) === "bullet" &&
+    keyOf(next.core) === "point"
+  );
+}
+
+/**
+ * "Number one milk number two eggs" and "bullet point milk bullet point eggs"
+ * become list lines. Only two or more items in order from one, or one that
+ * opens the text and carries on the list before it. The first marker opens
+ * the text or a clause, so numbers in ordinary sentences stay prose.
+ */
+function spokenList(tokens: Token[], afterItem?: ListItem): Token[][] {
+  for (const bullet of [false, true]) {
+    const carries = bullet ? afterItem === "-" : typeof afterItem === "number";
+    const first = !bullet && typeof afterItem === "number" ? afterItem + 1 : 1;
+    const starts: number[] = [];
+    for (let index = 0; index < tokens.length - 1; index += 1) {
+      const found = bullet
+        ? isBulletPoint(tokens, index)
+        : spokenNumber(tokens, index) === first + starts.length;
+      if (!found) continue;
+      if (!starts.length && index > 0) {
+        if (!CLAUSE_END.test(tokens[index - 1].trail)) continue;
+      }
+      starts.push(index);
+      index += 1;
+    }
+    if (starts.length < (carries && starts[0] === 0 ? 1 : 2)) continue;
+    const items = starts.map((start, at) => {
+      const item = tokens
+        .slice(start + 2, starts[at + 1] ?? tokens.length)
+        .map((token) => ({ ...token }));
+      while (item.length && !item[0].core && !item[0].lead) item.shift();
+      const last = item[item.length - 1];
+      if (last) last.trail = last.trail.replace(/[,،;؛]+$/u, "");
+      return item;
+    });
+    if (items.some((item) => !item.some((token) => token.core))) continue;
+    const lead = tokens.slice(0, starts[0]).map((token) => ({ ...token }));
+    const end = lead[lead.length - 1];
+    if (end) {
+      end.trail = end.trail.replace(/[,.;:،؛…]+$/u, "");
+      if (!/[?!؟]$/u.test(end.trail)) end.trail += ":";
+    }
+    return [
+      ...(lead.length ? [lead] : []),
+      ...items.map((item, at) => [
+        { lead: "", core: bullet ? "-" : `${first + at}.`, trail: "" },
+        ...item,
+      ]),
+    ];
+  }
+  return [tokens];
+}
+
+function cleanLine(line: string, style: DictationStyle): Token[] {
+  const spaced = fixSpacing(line, style);
+  if (!spaced) return [];
   let tokens = tokenize(spaced);
   tokens = dropFillers(tokens);
   tokens = applyScratchThat(tokens);
@@ -348,8 +453,52 @@ export function localCleanDictation(
   tokens = collapseStutters(tokens);
   // A filler or correction at the very start leaves a stray comma.
   while (tokens.length && !tokens[0].core && !tokens[0].lead) tokens.shift();
-  if (style !== "code") capitalise(tokens, options.sentenceStart ?? true);
-  return fixSpacing(render(tokens), style).replace(/^[,،;؛:]\s*/u, "");
+  return tokens;
+}
+
+/**
+ * Cleans line by line, so the gateway's list lines (and a leading line break,
+ * which puts the text on a new line) come through as they are.
+ */
+export function localCleanDictation(
+  text: string,
+  options: LocalCleanOptions = {}
+): string {
+  const style = options.style ?? "default";
+  const lists = style !== "code" && (options.spokenLists ?? true);
+  let sentenceStart = (options.sentenceStart ?? true) || /^\s*\n/u.test(text);
+  const lines: string[] = [];
+  for (const line of text.trim().split(/\r\n?|\n/u)) {
+    // A blank line only comes from the model.
+    if (!line.trim()) lines.push("");
+    const tokens = cleanLine(line, style);
+    const parts =
+      lists && tokens.length
+        ? spokenList(tokens, lines.length ? undefined : options.afterItem)
+        : [tokens];
+    for (const part of parts) {
+      if (style !== "code") capitalise(part, sentenceStart);
+      const rendered = fixSpacing(render(part), style).replace(
+        /^[,،;؛:]\s*/u,
+        ""
+      );
+      if (rendered) lines.push(rendered);
+    }
+    sentenceStart = true;
+  }
+  const out = lines.join("\n").trim();
+  return out && /^\s*\n/u.test(text) ? `\n${out}` : out;
+}
+
+/** The last line's list item, so the next text can carry the list on. */
+export function lastListItem(text: string): ListItem | undefined {
+  const match = (text.split("\n").pop() ?? "").match(LIST_ITEM);
+  if (!match) return undefined;
+  return match[1] ? Number(match[1]) : "-";
+}
+
+export function startsListItem(text: string): boolean {
+  return LIST_ITEM.test(text);
 }
 
 /** "Scratch that" opening a segment, which then drops the clause before it. */
@@ -365,18 +514,24 @@ export function splitLeadingScratch(text: string): {
 /** Drops the last clause (or sentence) of already-cleaned text. */
 export function dropLastClause(text: string): string {
   const trimmed = text.trim().replace(/[,،;؛:]+$/u, "");
-  const tokens = tokenize(trimmed);
-  if (tokens.length === 0) return "";
+  // Only the last line: the lines before keep their breaks.
+  const head = trimmed.slice(0, trimmed.lastIndexOf("\n") + 1);
+  const tokens = tokenize(trimmed.slice(head.length));
+  if (tokens.length === 0) return head.trimEnd();
   // Skip the sentence end of the last word itself.
   const start = clauseStart(tokens, tokens.length, CLAUSE_END);
   const kept = tokens.slice(0, start);
+  // A list item whose text went goes too.
+  if (kept.length === 1 && isMarker(kept[0])) kept.pop();
   const last = kept[kept.length - 1];
   if (last) last.trail = last.trail.replace(/[,،;؛:]+$/u, "");
-  return render(kept);
+  return (head + render(kept)).trimEnd();
 }
 
 /** Whether text ends a sentence, so what follows starts one. */
 export function endsSentence(text: string): boolean {
+  // A new line, or a list item with no text yet, starts one too.
+  if (/(?:^|\n)[ \t]*(?:\d{1,2}[.)]|[-•*])?[ \t]*$/u.test(text)) return true;
   const trimmed = text.trim();
   if (!trimmed) return true;
   const last = trimmed.split(/\s+/u).pop() ?? "";

@@ -50,6 +50,12 @@ describe("applyDictationSnippets", () => {
     );
   });
 
+  it("replaces a cue inside a list line", () => {
+    expect(applyDictationSnippets("Links:\n1. My calendar link\n2. Notes", [CALENDAR])).toBe(
+      "Links:\n1. https://cal.com/behrooz\n2. Notes"
+    );
+  });
+
   it("never matches inside a longer word", () => {
     const sig = snippet("sig", "— Behrooz");
     expect(applyDictationSnippets("A signal and a design, sig", [sig])).toBe(
