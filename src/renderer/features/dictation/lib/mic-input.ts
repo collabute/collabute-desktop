@@ -59,5 +59,6 @@ export async function openRankedMic(
     audio: DICTATION_AUDIO,
     video: false,
   });
-  return { stream, mic: streamMic(stream, picked) };
+  // deviceId null: on the system default, whichever device that is.
+  return { stream, mic: { ...streamMic(stream, picked), deviceId: null } };
 }

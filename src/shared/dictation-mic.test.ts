@@ -85,6 +85,12 @@ describe("pickMic", () => {
     expect(pickMic([auto], [systemDefault(blackHole), blackHole])).toBeNull();
   });
 
+  it("goes on down the ranking when Automatic is unusable", () => {
+    const devices = [systemDefault(blackHole), blackHole, builtIn, yeti];
+    expect(pickMic([auto, yeti], devices)?.deviceId).toBe("y1");
+    expect(pickMic([auto, yeti], [builtIn, yeti])?.deviceId).toBe("y1");
+  });
+
   it("skips a mic that's gone or failing", () => {
     const devices = [systemDefault(yeti), yeti, builtIn];
     expect(pickMic([auto], devices, [yeti])).toEqual({
@@ -133,6 +139,20 @@ describe("micSwap", () => {
     expect(decision).toEqual({
       kind: "switch",
       mic: { deviceId: "y1", label: yeti.label },
+    });
+  });
+
+  it("follows the system default by name when it disappears", () => {
+    expect(
+      micSwap({
+        inUse: { deviceId: null, label: yeti.label },
+        trackLive: true,
+        devices: [systemDefault(builtIn), builtIn],
+        ranking: [auto],
+      })
+    ).toEqual({
+      kind: "switch",
+      mic: { deviceId: "b1", label: builtIn.label },
     });
   });
 

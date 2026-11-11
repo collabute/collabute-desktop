@@ -108,6 +108,8 @@ export function DictationOverlay() {
   /** Flow dictation's mic ranking, from Settings (or the switcher below). */
   const micsRef = useRef<DictationMic[]>(DEFAULT_DICTATION_MICS);
   const [micMenu, setMicMenu] = useState<MicDevice[] | null>(null);
+  /** This dictation's no-sound warning went to the notch. */
+  const micWarnedRef = useRef(false);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
@@ -341,6 +343,7 @@ export function DictationOverlay() {
         }
         echoSeenRef.current = false;
         setMicMenu(null);
+        micWarnedRef.current = false;
         const session = sessionRef.current + 1;
         sessionRef.current = session;
         // Obvee keeps the system default; only Flow dictation follows the ranking.
@@ -490,7 +493,6 @@ export function DictationOverlay() {
   // Flow dictation: a mic that reads digital silence gets a warning in the notch.
   const micDevice = voice.mic ? micName(voice.mic.label) : "";
   const micSilent = mode === "dictate" && voice.isListening && voice.micSilent;
-  const micWarnedRef = useRef(false);
   useEffect(() => {
     if (!micSilent && !micWarnedRef.current) return;
     micWarnedRef.current = micSilent;
@@ -658,7 +660,9 @@ export function DictationOverlay() {
                         type="button"
                         className={cn(
                           "ui-button ui-focus-target max-w-[180px] truncate rounded-full px-2.5 py-1 text-caption hover:bg-foreground/10",
-                          voice.mic?.deviceId === device.deviceId
+                          (device.deviceId === AUTO_MIC_ID
+                            ? voice.mic?.deviceId === null
+                            : voice.mic?.deviceId === device.deviceId)
                             ? "bg-foreground/10 text-foreground"
                             : "text-muted-foreground"
                         )}

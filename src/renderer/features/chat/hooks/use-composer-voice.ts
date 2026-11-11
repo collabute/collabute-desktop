@@ -17,7 +17,13 @@ import {
   pcmBytesFor,
 } from "@renderer/features/chat/lib/pcm-chunker";
 import { createTranscriptAccumulator } from "@renderer/features/chat/lib/transcript-accumulator";
-import { micSwap, type DictationMic, type PickedMic } from "@shared/dictation-mic";
+import {
+  micSwap,
+  pickMic,
+  sameMic,
+  type DictationMic,
+  type PickedMic,
+} from "@shared/dictation-mic";
 import {
   listMics,
   openRankedMic,
@@ -281,6 +287,8 @@ export function useComposerVoice() {
   const micRef = useRef<PickedMic | null>(null);
   const silenceRef = useRef(createMicSilenceCheck());
   const swappingRef = useRef(false);
+  /** The overlay picked a mic since the last swap started. */
+  const micsChangedRef = useRef(false);
 
   const stopAudioCapture = useCallback(() => {
     if (animationFrameRef.current !== null) {
@@ -379,11 +387,17 @@ export function useComposerVoice() {
         URL.revokeObjectURL(moduleUrl);
       }
 
-      const processor = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
-        numberOfInputs: 1,
-        numberOfOutputs: 1,
-        outputChannelCount: [1],
-      });
+      let processor: AudioWorkletNode;
+      try {
+        processor = new AudioWorkletNode(context, PCM_WORKLET_NAME, {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+        });
+      } catch (nodeError) {
+        if (context.state !== "closed") void context.close();
+        throw nodeError;
+      }
       const silentGain = context.createGain();
       silentGain.gain.value = 0;
       processor.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
@@ -425,23 +439,29 @@ export function useComposerVoice() {
     [startLevelMeter]
   );
 
-  const adoptMic = useCallback((stream: MediaStream, picked: PickedMic | null) => {
-    micRef.current = picked;
-    setMic(picked);
-    silenceRef.current.reset();
-    setMicSilent(false);
-    // Unplugged, lid closed, undocked: the next ranked mic takes over.
-    stream.getAudioTracks()[0]?.addEventListener("ended", () => {
-      if (streamRef.current === stream) void checkMicRef.current();
-    });
-  }, []);
+  const adoptMic = useCallback(
+    (stream: MediaStream, picked: PickedMic | null, rearm = true) => {
+      micRef.current = picked;
+      setMic(picked);
+      // A mic the user picked isn't checked again; sound on it still clears a warning.
+      if (rearm) {
+        silenceRef.current.reset();
+        setMicSilent(false);
+      }
+      // Unplugged, lid closed, undocked: the next ranked mic takes over.
+      stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+        if (streamRef.current === stream) void checkMicRef.current();
+      });
+    },
+    []
+  );
 
   /**
    * Moves the dictation to the highest-ranked mic left (skipping `skip`).
    * The transcription stream stays open, so nothing heard is lost.
    */
   const replaceMic = useCallback(
-    async (controller: AbortController, skip: PickedMic[]) => {
+    async (controller: AbortController, skip: PickedMic[], picked = false) => {
       const options = micOptionsRef.current;
       if (!options) return;
       const live = () =>
@@ -466,7 +486,7 @@ export function useComposerVoice() {
         else opened.stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      adoptMic(opened.stream, opened.mic);
+      adoptMic(opened.stream, opened.mic, !picked);
     },
     [adoptMic, startAudioCapture, stopAudioCapture]
   );
@@ -488,25 +508,49 @@ export function useComposerVoice() {
       else if (decision.kind === "switch") await replaceMic(controller, [inUse]);
     } finally {
       swappingRef.current = false;
+      if (micsChangedRef.current) void settleMicsRef.current();
     }
   }, [replaceMic]);
   const checkMicRef = useRef(checkMic);
   checkMicRef.current = checkMic;
 
-  /** A new ranking (picked on the overlay): the dictation moves to its first mic now. */
+  /**
+   * Moves the dictation to the first mic of a ranking picked on the overlay.
+   * A pick made during a swap runs once that swap settles.
+   */
+  const settleMics = useCallback(async () => {
+    const controller = abortControllerRef.current;
+    if (!controller || swappingRef.current) return;
+    swappingRef.current = true;
+    try {
+      while (micsChangedRef.current && abortControllerRef.current === controller) {
+        micsChangedRef.current = false;
+        const options = micOptionsRef.current;
+        if (!options) break;
+        const target = pickMic(options.mics, await listMics());
+        const current = micRef.current;
+        const active =
+          target &&
+          current &&
+          sameMic({ deviceId: current.deviceId ?? "", label: current.label }, target);
+        if (!active) await replaceMic(controller, [], true);
+      }
+    } finally {
+      swappingRef.current = false;
+    }
+  }, [replaceMic]);
+  const settleMicsRef = useRef(settleMics);
+  settleMicsRef.current = settleMics;
+
   const setMics = useCallback(
     (mics: DictationMic[]) => {
       const options = micOptionsRef.current;
       if (!options) return;
       micOptionsRef.current = { ...options, mics };
-      const controller = abortControllerRef.current;
-      if (!controller || swappingRef.current) return;
-      swappingRef.current = true;
-      void replaceMic(controller, []).finally(() => {
-        swappingRef.current = false;
-      });
+      micsChangedRef.current = true;
+      void settleMics();
     },
-    [replaceMic]
+    [settleMics]
   );
 
   useEffect(() => {
@@ -553,6 +597,7 @@ export function useComposerVoice() {
     sdkPromise.catch(() => {});
 
     micOptionsRef.current = micOptions ?? null;
+    micsChangedRef.current = false;
     try {
       const opened = micOptions
         ? await openRankedMic(micOptions.mics)

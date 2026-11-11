@@ -71,7 +71,7 @@ export function micInputs(devices: readonly MicDevice[]): MicDevice[] {
   return devices.filter((device) => !ALIAS_IDS.has(device.deviceId));
 }
 
-function sameMic(
+export function sameMic(
   device: MicDevice,
   mic: { deviceId: string | null; label: string }
 ): boolean {
@@ -101,7 +101,8 @@ export function findMic(
 /**
  * The highest-ranked mic that's connected. "Automatic" is the system default,
  * unless that's a virtual device or one in `skip` (gone or failing): then the
- * first real mic. Virtual devices are only used when the user ranked them.
+ * rest of the ranking, and only after it the first real mic. Virtual devices
+ * are only used when the user ranked them.
  * Null: nothing usable is connected.
  */
 export function pickMic(
@@ -134,12 +135,11 @@ export function pickMic(
         label: systemDefault.label,
       };
     }
-    const real = micInputs(devices).find(
-      (device) => !isVirtualMic(device.label) && !skipped(device)
-    );
-    if (real) return { deviceId: real.deviceId, label: real.label };
   }
-  return null;
+  const real = micInputs(devices).find(
+    (device) => !isVirtualMic(device.label) && !skipped(device)
+  );
+  return real ? { deviceId: real.deviceId, label: real.label } : null;
 }
 
 export type MicSwap =
