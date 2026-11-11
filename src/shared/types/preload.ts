@@ -306,6 +306,8 @@ export interface CollabuteAPI {
     saveFailed: (takeId: string, text: string) => Promise<{ saved: boolean }>;
     /** A history entry's saved audio as WAV, or null. */
     readAudio: (entryId: string) => Promise<Uint8Array | null>;
+    /** Claims a retry of the entry; false while one is already in flight. */
+    beginRetry: (entryId: string) => Promise<boolean>;
     /** A retried take's transcript (null: failed again); resolves the text stored. */
     retryResult: (
       entryId: string,

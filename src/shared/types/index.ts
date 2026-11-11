@@ -1602,6 +1602,8 @@ export const IPC_CHANNELS = {
   /** Overlay → main: transcription failed; keep the take as a failed history entry. */
   DICTATION_SAVE_FAILED: "dictation:save-failed",
   DICTATION_READ_AUDIO: "dictation:read-audio",
+  /** Claims a retry of one entry; false while it's already being retried. */
+  DICTATION_BEGIN_RETRY: "dictation:begin-retry",
   /** A retried take's transcript (null when it failed again). */
   DICTATION_RETRY_RESULT: "dictation:retry-result",
   DICTATION_DELETE_ENTRY: "dictation:delete-entry",

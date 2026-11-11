@@ -35,10 +35,6 @@ const main = defineTranslations({
     fa: "در حال تبدیل دیکتهٔ شما به متن…",
     ar: "جارٍ تحويل إملائك إلى نص…",
   },
-  "Open the Dictation page to retry.": {
-    fa: "برای امتحان دوباره، صفحهٔ دیکته را باز کنید.",
-    ar: "افتح صفحة الإملاء لإعادة المحاولة.",
-  },
   "Still couldn't transcribe. It's saved in your history.": {
     fa: "باز هم متنی نشد. در تاریخچه ذخیره شده است.",
     ar: "ما زال التحويل إلى نص متعذرًا. إنه محفوظ في السجل.",

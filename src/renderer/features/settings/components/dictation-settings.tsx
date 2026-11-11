@@ -396,7 +396,7 @@ export function DictationSettings() {
         <SettingsRow
           title={t("Keep audio of my dictations for 14 days")}
           description={t(
-            "Saved on this Mac only, up to 200 MB, so you can play a dictation back. Turning this off deletes it. Dictations that couldn't be transcribed keep their audio until you retry or delete them."
+            "Saved on this Mac only, up to 200 MB, so you can play your dictations back. Turning this off deletes that audio. Even when it's off, dictations that couldn't be transcribed or were cut off by a crash keep their audio until you retry or delete them. While you talk, your voice is also saved to a temporary file so a crash can't lose it. That file is deleted once the dictation is transcribed."
           )}
           control={
             <Switch

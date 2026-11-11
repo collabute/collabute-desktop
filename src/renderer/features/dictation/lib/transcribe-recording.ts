@@ -110,12 +110,18 @@ export async function transcribeRecording(wav: Uint8Array): Promise<string> {
 
 /**
  * Retry for a failed take: transcribe its saved audio, then hand the words
- * to main, which stores them on the entry. Resolves what was stored, or null.
+ * to main, which stores them on the entry. Resolves what was stored (null if
+ * it failed again); `busy` when the entry is already being retried.
+ * `claimed`: main already claimed this retry (Retry on the notch).
  */
 export async function retryDictationTake(
-  entryId: string
-): Promise<string | null> {
+  entryId: string,
+  claimed = false
+): Promise<{ text: string | null; busy?: boolean }> {
   const api = window.collabute.dictation;
+  if (!claimed && !(await api.beginRetry(entryId).catch(() => false))) {
+    return { text: null, busy: true };
+  }
   let text: string | null = null;
   try {
     const wav = await api.readAudio(entryId);
@@ -127,5 +133,5 @@ export async function retryDictationTake(
     );
   }
   const result = await api.retryResult(entryId, text).catch(() => null);
-  return result?.text ?? null;
+  return { text: result?.text ?? null };
 }

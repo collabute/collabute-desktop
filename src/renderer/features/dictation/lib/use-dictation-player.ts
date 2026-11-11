@@ -23,15 +23,26 @@ export function useDictationPlayer() {
     URL.revokeObjectURL(current.url);
   }, []);
 
+  /** Shown as playing only once playback really started; a refused play() resets it. */
+  const start = useCallback(
+    async (audio: HTMLAudioElement, id: string, request: number) => {
+      try {
+        await audio.play();
+        if (request === requestRef.current) setPlaying(id);
+      } catch {
+        if (request === requestRef.current) setPlaying(null);
+      }
+    },
+    []
+  );
+
   const toggle = useCallback(
     async (id: string) => {
       const request = ++requestRef.current;
       const audio = audioRef.current ?? (audioRef.current = new Audio());
       if (currentRef.current?.id === id) {
-        if (audio.paused) {
-          await audio.play().catch(() => {});
-          if (request === requestRef.current) setPlaying(id);
-        } else {
+        if (audio.paused) await start(audio, id, request);
+        else {
           audio.pause();
           setPlaying(null);
         }
@@ -63,10 +74,9 @@ export function useDictationPlayer() {
         audio.currentTime = resumeAt;
       }
       if (request !== requestRef.current) return;
-      await audio.play().catch(() => {});
-      if (request === requestRef.current) setPlaying(id);
+      await start(audio, id, request);
     },
-    [release]
+    [release, start]
   );
 
   /** Its entry was deleted or lost its audio. */

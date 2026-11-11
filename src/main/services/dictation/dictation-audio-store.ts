@@ -41,13 +41,24 @@ export class DictationAudioStore {
     if (!(chunk instanceof Uint8Array) || chunk.length === 0) return;
     let stream = this.open.get(takeId);
     if (!stream) {
-      fs.mkdirSync(this.dir, { recursive: true });
-      stream = fs.createWriteStream(path.join(this.dir, takeFileName(takeId)), {
+      try {
+        fs.mkdirSync(this.dir, { recursive: true });
+      } catch {
+        this.closed.add(takeId);
+        return;
+      }
+      const opened = fs.createWriteStream(path.join(this.dir, takeFileName(takeId)), {
         flags: "a",
         mode: 0o600,
       });
-      stream.on("error", () => this.open.delete(takeId));
-      this.open.set(takeId, stream);
+      // A failed write ends this take's file; the dictation itself carries on.
+      opened.on("error", () => {
+        this.closed.add(takeId);
+        this.open.delete(takeId);
+        opened.destroy();
+      });
+      this.open.set(takeId, opened);
+      stream = opened;
     }
     stream.write(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.length));
   }
@@ -56,7 +67,12 @@ export class DictationAudioStore {
     this.closed.add(takeId);
     const stream = this.open.get(takeId);
     this.open.delete(takeId);
-    if (stream) await new Promise<void>((resolve) => stream.end(resolve));
+    if (stream) {
+      await new Promise<void>((resolve) => {
+        stream.once("error", () => resolve());
+        stream.end(() => resolve());
+      });
+    }
     return path.join(this.dir, takeFileName(takeId));
   }
 

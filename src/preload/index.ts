@@ -485,6 +485,9 @@ const collabuteAPI = {
     readAudio: (entryId: string): Promise<Uint8Array | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READ_AUDIO, entryId),
 
+    beginRetry: (entryId: string): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_BEGIN_RETRY, entryId),
+
     retryResult: (
       entryId: string,
       text: string | null

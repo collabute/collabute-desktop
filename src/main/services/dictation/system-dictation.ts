@@ -411,6 +411,8 @@ export class SystemDictationController {
   private correctionWatcher: CorrectionWatcher | null | undefined;
   /** A failed take being retried from the notch. */
   private notchRetryId: string | null = null;
+  /** Retries in flight (entry id → when it started), so one entry is retried once at a time. */
+  private readonly retrying = new Map<string, number>();
   /** A retried take's words, while the notch offers Copy. */
   private retryCopy: string | null = null;
   /** The fix just learned, while its notice can still undo it. */
@@ -679,6 +681,12 @@ export class SystemDictationController {
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_READ_AUDIO,
       (_event, entryId: unknown) => this.options.audio?.read(entryId) ?? null
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_BEGIN_RETRY,
+      (_event, entryId: unknown) =>
+        typeof entryId === "string" && this.claimRetry(entryId)
     );
 
     ipcHandlerRegistry.registerHandler(
@@ -1151,17 +1159,22 @@ export class SystemDictationController {
 
   /** Retry on the notch: the voice window transcribes the saved audio. */
   private retryFromNotch(entryId: string): void {
-    if (this.session === "open") return;
+    if (this.session === "open" || !this.claimRetry(entryId)) return;
     this.ensureWindow();
     this.notchRetryId = entryId;
     this.showNotchNotice(tMain("Transcribing your dictation…"), "info", {
       holdMs: RETRY_NOTICE_MS,
     });
-    if (this.sendNow({ type: "retry", entryId })) return;
-    this.notchRetryId = null;
-    this.showNotchNotice(tMain("Open the Dictation page to retry."), "error", {
-      holdMs: 5_000,
-    });
+    // A voice window still loading gets it once it's ready.
+    this.publish({ type: "retry", entryId });
+  }
+
+  /** False while this entry is already being retried (a window that died mid-retry frees it after RETRY_NOTICE_MS). */
+  private claimRetry(entryId: string): boolean {
+    const startedAt = this.retrying.get(entryId);
+    if (startedAt !== undefined && Date.now() - startedAt < RETRY_NOTICE_MS) return false;
+    this.retrying.set(entryId, Date.now());
+    return true;
   }
 
   /** A retried take's transcript: cleaned like a dictation and stored on its entry. Never pasted. */
@@ -1170,6 +1183,7 @@ export class SystemDictationController {
     text: string
   ): Promise<{ text: string | null }> {
     if (this.disposed) return { text: null };
+    this.retrying.delete(entryId);
     const fromNotch = this.notchRetryId === entryId;
     if (fromNotch) this.notchRetryId = null;
     const heard = applyDictationDictionary(text, this.dictionary);

@@ -83,10 +83,10 @@ function FailedTake({
   const retry = async () => {
     setRetrying(true);
     setError(false);
-    const text = await retryDictationTake(entry.id);
+    const { text, busy } = await retryDictationTake(entry.id);
     setRetrying(false);
     if (text) onRetried(text);
-    else setError(true);
+    else if (!busy) setError(true);
   };
   return (
     <div className="mt-1.5 space-y-2">

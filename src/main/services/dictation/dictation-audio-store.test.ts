@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -54,6 +54,23 @@ describe("dictation audio store", () => {
     await audio.keepTake("take0002-aaaa", "entry002-ffff");
     expect([...(await audio.prune(new Set(["entry002-ffff"])))]).toEqual(["entry002-ffff"]);
     expect(fs.readdirSync(dir)).toEqual(["entry002-ffff.wav"]);
+  });
+
+  it("stops writing a take after a write error instead of reopening per chunk", async () => {
+    const { dir, audio } = store();
+    // A folder where the take's file should be: opening it fails.
+    fs.mkdirSync(path.join(dir, `take-${TAKE}.pcm`));
+    const opens = spyOn(fs, "createWriteStream");
+    try {
+      audio.append(TAKE, speech(100));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      audio.append(TAKE, speech(100));
+      audio.append(TAKE, speech(100));
+      expect(opens).toHaveBeenCalledTimes(1);
+      expect(await audio.keepTake(TAKE, "entry001-bbbb")).toBeNull();
+    } finally {
+      opens.mockRestore();
+    }
   });
 
   it("ignores ids that could leave the folder", async () => {

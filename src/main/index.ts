@@ -3667,7 +3667,7 @@ class CollabuteApp {
               "img-src 'self' data: blob: https://*.workos.com https://*.workoscdn.com https://workoscdn.com https://*.googleusercontent.com https://cdn.workos.com https://lh3.googleusercontent.com https://*.posthog.com https://*.linear.app https://public.linear.app https://logo.clearbit.com https://*.r2.dev https://*.amazonaws.com https://*.cloudflarestorage.com https://*.collabute.com https://*.collabute.ai",
               "font-src 'self' data: https://*.posthog.com",
               // Dictation history plays its saved audio from blob: URLs.
-              "media-src 'self' data: blob:",
+              "media-src 'self' blob:",
               "worker-src 'self' blob:",
               "frame-src collabute-artifact:",
             ].join("; "),

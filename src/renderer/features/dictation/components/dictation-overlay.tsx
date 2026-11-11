@@ -429,7 +429,7 @@ export function DictationOverlay() {
         return;
       }
       if (command.type === "retry") {
-        void retryDictationTake(command.entryId);
+        void retryDictationTake(command.entryId, true);
         return;
       }
       if (command.type === "cancel") {
