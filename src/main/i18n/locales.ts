@@ -192,6 +192,10 @@ const main = defineTranslations({
     fa: "برای پایان یک بار {key} را بزنید",
     ar: "انقر {key} مرة للإنهاء",
   },
+  "Let go of {key} to finish": {
+    fa: "برای پایان {key} را رها کنید",
+    ar: "اترك {key} للإنهاء",
+  },
   "The agent pauses while a meeting is recording.": {
     fa: "دستیار در زمان ضبط جلسه متوقف می‌شود.",
     ar: "يتوقف المساعد أثناء تسجيل اجتماع.",

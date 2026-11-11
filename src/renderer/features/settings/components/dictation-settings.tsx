@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
+  dictationShortcutParts,
   dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
@@ -51,6 +52,9 @@ export function DictationSettings() {
   const [learn, setLearn] = useState(true);
   const [learnSaving, setLearnSaving] = useState(false);
   const [learnError, setLearnError] = useState<string | null>(null);
+  const [hold, setHold] = useState(true);
+  const [holdSaving, setHoldSaving] = useState(false);
+  const [holdError, setHoldError] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -62,6 +66,7 @@ export function DictationSettings() {
         if (!active) return;
         setCleanLive(preferences.dictationCleanLive !== false);
         setLearn(preferences.dictationLearn !== false);
+        setHold(preferences.dictationHoldToTalk !== false);
       })
       .catch(() => {
         // Keeps the default until preferences load.
@@ -96,6 +101,20 @@ export function DictationSettings() {
       setLearnError(t("Couldn’t save that. Try again."));
     } finally {
       setLearnSaving(false);
+    }
+  }, []);
+
+  const changeHold = useCallback(async (next: boolean) => {
+    setHold(next);
+    setHoldSaving(true);
+    setHoldError(null);
+    try {
+      await window.collabute.ui.setPreferences({ dictationHoldToTalk: next });
+    } catch {
+      setHold(!next);
+      setHoldError(t("Couldn’t save that. Try again."));
+    } finally {
+      setHoldSaving(false);
     }
   }, []);
 
@@ -169,10 +188,16 @@ export function DictationSettings() {
     );
   }
 
+  const key = dictationShortcutParts(shortcut).join(" ");
   const detail =
-    shortcut.kind === "modifier"
-      ? t("Double-tap to start talking. Tap once to finish.")
-      : t("Press to start talking. Press again to finish.");
+    shortcut.kind === "combo"
+      ? t("Press to start talking. Press again to finish.")
+      : hold
+        ? t(
+            "Hold {key} to talk, let go to finish. Double-tap for hands-free.",
+            { key }
+          )
+        : t("Double-tap to start talking. Tap once to finish.");
   const clash = systemDictationClash(systemKey, shortcut, agentShortcut);
   const clashKeys = shownShortcutKeys(
     clash === "dictation" ? shortcut : agentShortcut
@@ -193,6 +218,32 @@ export function DictationSettings() {
           save={saveShortcut}
           onSaved={setShortcut}
         />
+        <SettingsRow
+          title={t("Hold to talk")}
+          description={
+            shortcut.kind === "combo"
+              ? t(
+                  "Works with a single key like ⌃. A key combination starts and finishes with a press."
+                )
+              : t("Off: double-tap {key} to start, tap once to finish.", {
+                  key,
+                })
+          }
+          control={
+            <Switch
+              checked={hold && shortcut.kind === "modifier"}
+              onCheckedChange={(checked) => void changeHold(checked)}
+              disabled={holdSaving || shortcut.kind === "combo"}
+              aria-label={t("Hold to talk")}
+            />
+          }
+        >
+          {holdError ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {holdError}
+            </p>
+          ) : null}
+        </SettingsRow>
         {agentOff ? (
           <SettingsRow
             title={t("Obvee is off")}

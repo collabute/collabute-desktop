@@ -2372,6 +2372,8 @@ export interface UiPreferences {
   dictationCleanLive: boolean;
   /** Flow dictation: a fix to a pasted word goes into the dictionary. */
   dictationLearn: boolean;
+  /** Flow dictation: hold the modifier to talk, let go to paste. */
+  dictationHoldToTalk: boolean;
 }
 
 // Folder/Collection Types

@@ -62,6 +62,11 @@ export function startMacCommandTap(
       koffiPath,
       controlSab: control.buffer,
       modifierMask: MODIFIER_MASKS[modifier],
+      otherMask: Object.values(MODIFIER_MASKS).reduce(
+        (mask, value) =>
+          value === MODIFIER_MASKS[modifier] ? mask : mask | value,
+        0
+      ),
     },
   });
 
@@ -123,10 +128,13 @@ const kCGHeadInsertEventTap = 0;
 const kCGEventTapOptionListenOnly = 1;
 const kCGEventKeyDown = 10;
 const kCGEventFlagsChanged = 12;
+// Mouse downs: ⌃-click and the like are chords too, not a hold.
+const MOUSE_EVENTS = [1, 3, 25];
 const kCGKeyboardEventAutorepeat = 8;
 const kCGKeyboardEventKeycode = 9;
 const MODIFIER_KEYCODES = new Set([54, 55, 56, 57, 58, 59, 60, 61, 62, 63]);
 const modifierMask = BigInt(workerData.modifierMask);
+const otherMask = BigInt(workerData.otherMask);
 
 const control = new Int32Array(workerData.controlSab);
 
@@ -134,9 +142,12 @@ function post(message) {
   parentPort.postMessage(message);
 }
 
+function flagValue(flags) {
+  return typeof flags === "bigint" ? flags : BigInt(Number(flags));
+}
+
 function hasShortcut(flags) {
-  const value = typeof flags === "bigint" ? flags : BigInt(Number(flags));
-  return (value & modifierMask) !== 0n;
+  return (flagValue(flags) & modifierMask) !== 0n;
 }
 
 let koffi;
@@ -188,11 +199,16 @@ const registered = koffi.register((proxy, type, event) => {
 
   try {
     if (eventType === kCGEventFlagsChanged) {
-      const down = hasShortcut(eventFlags(event));
+      const flags = eventFlags(event);
+      const down = hasShortcut(flags);
       if (down !== commandDown) {
         commandDown = down;
         post({ type: "command", down });
       }
+      // ⌃ with ⇧ (or any other modifier) is a chord, whichever came first.
+      if (down && (flagValue(flags) & otherMask) !== 0n) post({ type: "other" });
+    } else if (MOUSE_EVENTS.includes(eventType)) {
+      if (commandDown) post({ type: "other" });
     } else if (eventType === kCGEventKeyDown && hasShortcut(eventFlags(event))) {
       if (Number(eventInteger(event, kCGKeyboardEventAutorepeat)) !== 0) return event;
       const keycode = Number(eventInteger(event, kCGKeyboardEventKeycode));
@@ -205,7 +221,10 @@ const registered = koffi.register((proxy, type, event) => {
   return event;
 }, koffi.pointer(tapCallbackType));
 
-const eventMask = (1n << BigInt(kCGEventKeyDown)) | (1n << BigInt(kCGEventFlagsChanged));
+const eventMask = [kCGEventKeyDown, kCGEventFlagsChanged, ...MOUSE_EVENTS].reduce(
+  (mask, type) => mask | (1n << BigInt(type)),
+  0n
+);
 port = createTap(
   kCGSessionEventTap,
   kCGHeadInsertEventTap,

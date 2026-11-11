@@ -119,6 +119,7 @@ import {
 import { openSurfaceLink } from "../voice/open-surface-link";
 import { SurfaceController } from "../voice/surface-controller";
 import { createDictationTapDetector } from "./command-double-tap";
+import { createDictationKeyDetector, HOLD_START_MS } from "./hold-to-talk";
 import {
   DictationTapPermissionDenied,
   DictationTapUnavailable,
@@ -192,6 +193,8 @@ interface SystemDictationOptions {
   ) => Promise<DictationCleanResult>;
   /** Settings › Dictation › "Clean up as I talk"; off = local pass only. */
   cleanLive?: () => boolean;
+  /** Settings › Dictation › "Hold to talk"; off = double-tap only. */
+  holdToTalk?: () => boolean;
   /** Settings › Dictation › "Learn from my corrections". */
   learnCorrections?: () => boolean;
   /** A dictation was pasted: timing and clean-up counts, never text. */
@@ -250,7 +253,10 @@ export class SystemDictationController {
   private awakeBlocker: number | null = null;
   private trustPoll: NodeJS.Timeout | null = null;
   private unsubscribeRecording: (() => void) | null = null;
-  private readonly detector = createDictationTapDetector();
+  private readonly detector = createDictationKeyDetector(
+    () => this.options.holdToTalk?.() ?? true
+  );
+  private holdTimer: NodeJS.Timeout | null = null;
   /** This session draws in the native notch; the overlay window stays hidden. */
   private notchMode = false;
   private noticeTimer: NodeJS.Timeout | null = null;
@@ -422,6 +428,7 @@ export class SystemDictationController {
     if (this.disposed) return;
     this.disposed = true;
     if (this.prewarmTimer) clearTimeout(this.prewarmTimer);
+    if (this.holdTimer) clearTimeout(this.holdTimer);
     void this.stopLiveMeter();
     this.correctionWatcher?.stop();
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
@@ -955,7 +962,9 @@ export class SystemDictationController {
           onReady: () => {
             this.clearTrustPoll();
             this.startAgentTap();
-            console.log(`[Dictation] Listening for a ${modifier} double-tap`);
+            console.log(
+              `[Dictation] Listening for a ${modifier} hold or double-tap`
+            );
           },
           onCommandFlag: (commandDown) => {
             this.onSample({ commandDown, otherKey: false });
@@ -1010,6 +1019,31 @@ export class SystemDictationController {
     if (this.disposed || this.capturing) return;
     const listening = this.session === "open";
     const action = this.detector.push({ ...sample, at: Date.now() }, listening);
+    if (action === "arm") {
+      if (this.holdTimer) clearTimeout(this.holdTimer);
+      this.holdTimer = setTimeout(() => {
+        this.holdTimer = null;
+        if (this.disposed || this.capturing) return;
+        if (this.detector.fire(Date.now(), this.session === "open")) {
+          this.begin(true);
+        }
+      }, HOLD_START_MS);
+      return;
+    }
+    if (action === "release" || action === "discard") {
+      // The hold's take; the agent, or a take that never opened, isn't ours.
+      if (this.session !== "open" || this.mode !== "dictate") return;
+      if (action === "release") {
+        this.stopRequestedAt = Date.now();
+        this.publish({ type: "stop" });
+        return;
+      }
+      this.session = "idle";
+      this.dictateStartedAt = 0;
+      this.dropDictationCleaner();
+      this.publish({ type: "cancel" });
+      return;
+    }
     if (action === "stop") {
       if (this.mode === "dictate") this.stopRequestedAt = Date.now();
       this.publish({ type: "stop" });
@@ -1028,7 +1062,8 @@ export class SystemDictationController {
     this.begin();
   }
 
-  private begin(): void {
+  /** `held`: the take ends when the shortcut is let go. */
+  private begin(held = false): void {
     if (this.session === "open" || this.disposed) return;
     if (this.options.isMeetingRecordingActive()) {
       this.showNotice(tMain("Dictation pauses while a meeting is recording."));
@@ -1063,7 +1098,7 @@ export class SystemDictationController {
     if (this.notchMode) notchService.setState({ kind: "dictating" });
     this.publish({
       type: "start",
-      finishHint: localizedFinishHint(this.shortcut),
+      finishHint: localizedFinishHint(this.shortcut, held),
     });
 
     const session = ++this.dictationSession;
@@ -3178,8 +3213,12 @@ function localizedAgentFinishHint(shortcut: DictationShortcut): string {
     : tMain("Press {key} to finish", { key });
 }
 
-function localizedFinishHint(shortcut: DictationShortcut): string {
+function localizedFinishHint(
+  shortcut: DictationShortcut,
+  held: boolean
+): string {
   const key = dictationShortcutParts(shortcut).join(" ");
+  if (held) return tMain("Let go of {key} to finish", { key });
   return shortcut.kind === "modifier"
     ? tMain("Tap {key} once to finish", { key })
     : tMain("Press {key} to finish", { key });
