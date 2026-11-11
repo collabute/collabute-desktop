@@ -33,7 +33,7 @@ export function parseLsappinfoPid(output: string): number | null {
   return Number.isInteger(pid) && pid > 0 ? pid : null;
 }
 
-function frontPid(): Promise<number | null> {
+export function frontPid(): Promise<number | null> {
   return new Promise((resolve) => {
     execFile(
       "/bin/sh",

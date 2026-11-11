@@ -1576,6 +1576,12 @@ export const IPC_CHANNELS = {
   DICTATION_DICTIONARY_CHANGED: "dictation:dictionary-changed",
   DICTATION_GET_SNIPPETS: "dictation:get-snippets",
   DICTATION_SET_SNIPPETS: "dictation:set-snippets",
+  DICTATION_GET_TRANSFORMS: "dictation:get-transforms",
+  DICTATION_SET_TRANSFORMS: "dictation:set-transforms",
+  DICTATION_SET_TRANSFORM_SHORTCUT: "dictation:set-transform-shortcut",
+  DICTATION_GET_TRANSFORM_SHORTCUT_STATUS: "dictation:get-transform-shortcut-status",
+  /** Main → main window: a transform ran, for analytics (counts only, no text). */
+  DICTATION_TRANSFORMED: "dictation:transformed",
   DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
   DICTATION_HUD: "dictation:hud",
   /** Overlay → main: the settled transcript so far, for live clean-up. */

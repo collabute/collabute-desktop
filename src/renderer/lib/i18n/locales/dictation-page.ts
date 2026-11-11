@@ -163,4 +163,73 @@ export default defineTranslations({
     fa: "در حال بارگذاری دیکته‌های شما…",
     ar: "جارٍ تحميل إملاءاتك…",
   },
+  // Transforms
+  Transforms: { fa: "بازنویسی‌ها", ar: "التحويلات" },
+  "Rewrite selection": { fa: "بازنویسی متن انتخاب‌شده", ar: "إعادة صياغة التحديد" },
+  "Select text in any app and press it. Pick the transform it runs on the Dictation page.":
+    {
+      fa: "در هر برنامه‌ای متنی را انتخاب کنید و آن را بزنید. بازنویسی‌ای که اجرا می‌شود را در صفحه دیکته انتخاب کنید.",
+      ar: "حدّد نصًا في أي تطبيق واضغطه. اختر التحويل الذي يُشغّله من صفحة الإملاء.",
+    },
+  "Rewrite selection already uses that shortcut. Pick another one.": {
+    fa: "بازنویسی متن انتخاب‌شده از این میان‌بر استفاده می‌کند. میان‌بر دیگری انتخاب کنید.",
+    ar: "إعادة صياغة التحديد تستخدم هذا الاختصار بالفعل. اختر اختصارًا آخر.",
+  },
+  "Rewrite selection needs a key combination, like ⌥⇧R.": {
+    fa: "بازنویسی متن انتخاب‌شده به ترکیب کلید نیاز دارد، مثل ⌥⇧R.",
+    ar: "إعادة صياغة التحديد تحتاج إلى مجموعة مفاتيح، مثل ⌥⇧R.",
+  },
+  "Another app uses this shortcut, so Rewrite selection is off. Pick another one.": {
+    fa: "برنامه دیگری از این میان‌بر استفاده می‌کند، پس بازنویسی متن انتخاب‌شده خاموش است. میان‌بر دیگری انتخاب کنید.",
+    ar: "يستخدم تطبيق آخر هذا الاختصار، لذا إعادة صياغة التحديد متوقفة. اختر اختصارًا آخر.",
+  },
+  Polish: { fa: "صیقل", ar: "تحسين" },
+  "Prompt engineer": { fa: "پرامپت‌نویس", ar: "صياغة الأوامر" },
+  "Fixes grammar and punctuation and cuts filler, in your own voice.": {
+    fa: "دستور زبان و نشانه‌گذاری را درست می‌کند و حشو را حذف می‌کند، با لحن خودتان.",
+    ar: "يصحّح القواعد وعلامات الترقيم ويحذف الحشو، بأسلوبك أنت.",
+  },
+  "Turns a rough request into a clear prompt for an AI assistant.": {
+    fa: "یک درخواست خام را به پرامپتی روشن برای دستیار هوش مصنوعی تبدیل می‌کند.",
+    ar: "يحوّل طلبًا مبدئيًا إلى أمر واضح لمساعد ذكاء اصطناعي.",
+  },
+  "Give the transform a name and an instruction.": {
+    fa: "برای بازنویسی یک نام و یک دستورالعمل وارد کنید.",
+    ar: "أدخل اسمًا وتعليمات للتحويل.",
+  },
+  "A transform with that name already exists.": {
+    fa: "بازنویسی‌ای با این نام از قبل وجود دارد.",
+    ar: "يوجد تحويل بهذا الاسم بالفعل.",
+  },
+  "Name (Formal email)": { fa: "نام (ایمیل رسمی)", ar: "الاسم (بريد رسمي)" },
+  "Transform name": { fa: "نام بازنویسی", ar: "اسم التحويل" },
+  "Instruction (Rewrite it as a short, friendly, formal email.)": {
+    fa: "دستورالعمل (آن را به یک ایمیل کوتاه، دوستانه و رسمی بازنویسی کن.)",
+    ar: "التعليمات (أعد صياغته كبريد إلكتروني قصير وودود ورسمي.)",
+  },
+  Instruction: { fa: "دستورالعمل", ar: "التعليمات" },
+  "Transforms could not be saved. Try again.": {
+    fa: "بازنویسی‌ها ذخیره نشدند. دوباره امتحان کنید.",
+    ar: "تعذّر حفظ التحويلات. حاول مرة أخرى.",
+  },
+  "Select text in any app and press {keys}. It's rewritten in place. Change the shortcut in Settings › Dictation.":
+    {
+      fa: "در هر برنامه‌ای متنی را انتخاب کنید و {keys} را بزنید. همان‌جا بازنویسی می‌شود. میان‌بر را در تنظیمات › دیکته تغییر دهید.",
+      ar: "حدّد نصًا في أي تطبيق واضغط {keys}. تُعاد صياغته في مكانه. غيّر الاختصار من الإعدادات › الإملاء.",
+    },
+  "{keys} runs": { fa: "{keys} اجرا می‌کند", ar: "{keys} يُشغّل" },
+  "Run after every dictation": {
+    fa: "اجرا پس از هر دیکته",
+    ar: "التشغيل بعد كل إملاء",
+  },
+  "Rewrites each dictation before it's pasted, before snippets. If it takes more than 4 seconds, the dictation pastes as it is.":
+    {
+      fa: "هر دیکته را پیش از چسباندن و پیش از متن‌های آماده بازنویسی می‌کند. اگر بیش از ۴ ثانیه طول بکشد، دیکته همان‌طور که هست چسبانده می‌شود.",
+      ar: "يعيد صياغة كل إملاء قبل لصقه وقبل المقتطفات. إذا استغرق أكثر من 4 ثوانٍ، يُلصق الإملاء كما هو.",
+    },
+  "Built in": { fa: "داخلی", ar: "مدمج" },
+  "You can keep up to {limit} custom transforms.": {
+    fa: "حداکثر {limit} بازنویسی سفارشی می‌توانید نگه دارید.",
+    ar: "يمكنك الاحتفاظ بما يصل إلى {limit} تحويل مخصص.",
+  },
 });

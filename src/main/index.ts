@@ -87,6 +87,8 @@ import { playSoftChime } from "./services/voice/chime";
 import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { cleanDictationSegments } from "./services/dictation/dictation-clean-client";
+import { transformDictationText } from "./services/dictation/dictation-transform-client";
+import { DictationTransformController } from "./services/dictation/transform-controller";
 import { AuthService } from "./services/auth";
 import { DesktopCaptureOrchestrator } from "./services/desktop-capture-orchestrator";
 import { MeetingApiClient } from "./services/api/meeting-api-client";
@@ -296,6 +298,7 @@ class CollabuteApp {
   private desktopCaptureOrchestrator: DesktopCaptureOrchestrator;
   private speechInputService: SpeechInputService;
   private systemDictation: SystemDictationController;
+  private dictationTransforms: DictationTransformController;
   private agentJobs!: AgentJobsService;
   /** Codex, Claude and Grok on this Mac, driven for Flow. Keeps the Mac awake while one runs. */
   private readonly localAgents = new LocalAgentsService({
@@ -466,6 +469,11 @@ class CollabuteApp {
       saveDictionary: (entries) => dictationStore.saveDictionary(entries),
       loadSnippets: () => dictationStore.loadSnippets(),
       saveSnippets: (snippets) => dictationStore.saveSnippets(snippets),
+      transformDictation: (text) =>
+        this.dictationTransforms.transformDictation(text),
+      transformShortcut: () => this.dictationTransforms.shortcut(),
+      onShortcutCapture: (capturing) =>
+        this.dictationTransforms.setCapturing(capturing),
       readAllowance: () => this.fetchDictationAllowance(),
       requestPaywall: (reason) => this.openDictationPaywall(reason),
       routeTranscript: (transcript, cleaned) =>
@@ -520,6 +528,31 @@ class CollabuteApp {
       voiceReplies: () => this.uiPreferences.voiceReplies,
       voiceLanguage: () => resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
       headphonesConnected: () => this.headphonesConnected,
+    });
+    this.dictationTransforms = new DictationTransformController({
+      load: () => dictationStore.loadTransforms(),
+      save: (settings) => dictationStore.saveTransforms(settings),
+      transform: async (request) =>
+        transformDictationText(
+          {
+            apiUrl: this.storageService.getResolvedApiUrl(),
+            accessToken:
+              (await this.authService.getFreshAccessToken().catch(() => null)) ??
+              "",
+            fetch: (url, init) => net.fetch(url, init),
+          },
+          request
+        ),
+      shortcuts: () => this.systemDictation.currentShortcuts(),
+      voiceBusy: () => this.systemDictation.isVoiceBusy(),
+      language: () => resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
+      onMetrics: (metrics) => {
+        if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+        this.mainWindow.webContents.send(
+          IPC_CHANNELS.DICTATION_TRANSFORMED,
+          metrics
+        );
+      },
     });
     this.agentJobs = new AgentJobsService({
       request: (method, path) => this.requestApi(method, path),
@@ -3688,6 +3721,7 @@ class CollabuteApp {
     this.syncRecordingPillVisibility();
     this.meetingDetector.start();
     this.systemDictation.start();
+    this.dictationTransforms.start();
 
     powerMonitor.on("suspend", () => {
       this.meetingDetector.notifySystemSleeping();
@@ -4620,6 +4654,7 @@ class CollabuteApp {
 
     // Cleanup all services and resources
     this.recordingService.destroy();
+    this.dictationTransforms.destroy();
     this.systemDictation.destroy();
     this.speechInputService.destroy();
     this.authService.destroy();

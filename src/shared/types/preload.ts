@@ -12,6 +12,10 @@ import type { DictationStats } from "../dictation-stats";
 import type { ObveeShareRequest, ObveeShareResult } from "../obvee-share";
 import type { DictationReplacement } from "../dictation-dictionary";
 import type { DictationSnippet } from "../dictation-snippets";
+import type {
+  DictationTransformMetrics,
+  DictationTransformSettings,
+} from "../dictation-transforms";
 import type { DictationCommitMetrics } from "../dictation-commit-metrics";
 import type {
   DictationHudUpdate,
@@ -349,6 +353,23 @@ export interface CollabuteAPI {
     setSnippets: (
       snippets: DictationSnippet[]
     ) => Promise<{ success: boolean; snippets: DictationSnippet[] }>;
+    /** Transforms: built-ins, custom ones, the Rewrite selection shortcut and what it runs. */
+    getTransforms: () => Promise<DictationTransformSettings>;
+    /** Replaces the list and choices; the shortcut is kept (setTransformShortcut changes it). */
+    setTransforms: (
+      settings: Omit<DictationTransformSettings, "shortcut">
+    ) => Promise<{ success: boolean; settings: DictationTransformSettings }>;
+    setTransformShortcut: (shortcut: DictationShortcut) => Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }>;
+    /** False when another app holds the Rewrite selection shortcut. */
+    getTransformShortcutStatus: () => Promise<{ bound: boolean }>;
+    /** A transform ran: counts and timing, no text. */
+    onTransformed: (
+      callback: (metrics: DictationTransformMetrics) => void
+    ) => UnsubscribeFn;
     getSystemDictationKey: () => Promise<SystemDictationKey>;
     openKeyboardSettings: () => Promise<{ success: boolean }>;
     onPaywall: (callback: (reason: string) => void) => UnsubscribeFn;

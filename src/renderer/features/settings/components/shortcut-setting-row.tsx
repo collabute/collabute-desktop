@@ -25,6 +25,8 @@ const SHORTCUT_ERRORS = [
   t("That shortcut is already used by another app."),
   t("Obvee already uses that shortcut. Pick another one."),
   t("Dictation already uses that shortcut. Pick another one."),
+  t("Rewrite selection already uses that shortcut. Pick another one."),
+  t("Rewrite selection needs a key combination, like ⌥⇧R."),
 ];
 void SHORTCUT_ERRORS;
 

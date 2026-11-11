@@ -19,6 +19,7 @@ import {
   dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
+import { DEFAULT_TRANSFORM_SHORTCUT } from "@shared/dictation-transforms";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { ShortcutSettingRow, shownShortcutKeys } from "./shortcut-setting-row";
@@ -43,6 +44,10 @@ export function DictationSettings() {
   const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
     DEFAULT_AGENT_SHORTCUT
   );
+  const [transformShortcut, setTransformShortcut] = useState<DictationShortcut>(
+    DEFAULT_TRANSFORM_SHORTCUT
+  );
+  const [transformTaken, setTransformTaken] = useState(false);
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [systemKey, setSystemKey] = useState<SystemDictationKey>("unknown");
@@ -132,6 +137,20 @@ export function DictationSettings() {
       .catch(() => {
         // Keeps the default until it loads.
       });
+    void window.collabute.dictation
+      .getTransforms()
+      .then((settings) => {
+        if (active) setTransformShortcut(settings.shortcut);
+      })
+      .catch(() => {
+        // Keeps the default until it loads.
+      });
+    void window.collabute.dictation
+      .getTransformShortcutStatus()
+      .then((status) => {
+        if (active) setTransformTaken(!status.bound);
+      })
+      .catch(() => {});
     void window.collabute.dictation.getHistory().then((entries) => {
       if (active) setHistory(parseDictationHistory(entries));
     });
@@ -172,6 +191,15 @@ export function DictationSettings() {
 
   const saveShortcut = useCallback(
     (next: DictationShortcut) => window.collabute.dictation.setShortcut(next),
+    []
+  );
+
+  const saveTransformShortcut = useCallback(
+    async (next: DictationShortcut) => {
+      const result = await window.collabute.dictation.setTransformShortcut(next);
+      if (result.success) setTransformTaken(false);
+      return result;
+    },
     []
   );
 
@@ -218,6 +246,24 @@ export function DictationSettings() {
           save={saveShortcut}
           onSaved={setShortcut}
         />
+        <ShortcutSettingRow
+          title={t("Rewrite selection")}
+          description={t(
+            "Select text in any app and press it. Pick the transform it runs on the Dictation page."
+          )}
+          shortcut={transformShortcut}
+          defaultShortcut={DEFAULT_TRANSFORM_SHORTCUT}
+          save={saveTransformShortcut}
+          onSaved={setTransformShortcut}
+        >
+          {transformTaken ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {t(
+                "Another app uses this shortcut, so Rewrite selection is off. Pick another one."
+              )}
+            </p>
+          ) : null}
+        </ShortcutSettingRow>
         <SettingsRow
           title={t("Hold to talk")}
           description={

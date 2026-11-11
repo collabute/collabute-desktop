@@ -1361,6 +1361,11 @@ export function App() {
         trackEvent(DICTATION_EVENTS.COMMITTED, { ...metrics });
       }
     );
+    const unsubDictationTransformed = window.collabute.dictation.onTransformed(
+      (metrics) => {
+        trackEvent(DICTATION_EVENTS.TRANSFORMED, { ...metrics });
+      }
+    );
 
     // Main re-checks permissions when a window gains focus (and polls every
     // 2s while a permissions screen is open) and broadcasts changes here.
@@ -1381,6 +1386,7 @@ export function App() {
       unsubNotificationEvent();
       unsubTrayEvent();
       unsubDictationCommitted();
+      unsubDictationTransformed();
       unsubLogin();
       unsubUserUpdated();
       unsubLogout();
