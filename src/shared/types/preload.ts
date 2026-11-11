@@ -17,6 +17,12 @@ import type {
   FlowLeaderboardPeriod,
   FlowResult,
 } from "../flow-insights";
+import type {
+  TeamUsage,
+  TeamUsageCsvColumn,
+  TeamUsageExportResult,
+  TeamUsageQuery,
+} from "../flow-team-usage";
 import type { DictationReplacement } from "../dictation-dictionary";
 import type { DictationSnippet } from "../dictation-snippets";
 import type {
@@ -1177,6 +1183,15 @@ export interface CollabuteAPI {
     ) => Promise<FlowResult<{ flowLeaderboardHidden: boolean }>>;
     /** Copies the share card PNG to the clipboard, or saves it via a dialog. */
     shareCard: (png: Uint8Array, action: "copy" | "save") => Promise<boolean>;
+    /** Org-wide usage for owners and admins; `forbidden` for everyone else. */
+    getTeamUsage: (query: TeamUsageQuery) => Promise<FlowResult<TeamUsage>>;
+    /** Downloads the usage CSV and saves it via a dialog. */
+    exportTeamUsage: (
+      query: TeamUsageQuery,
+      columns: TeamUsageCsvColumn[]
+    ) => Promise<TeamUsageExportResult>;
+    /** Reveals the last saved export in Finder. */
+    showTeamUsageExport: () => Promise<boolean>;
   };
 
   billing: {

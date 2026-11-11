@@ -1985,6 +1985,9 @@ export const IPC_CHANNELS = {
   FLOW_GET_LEADERBOARD: "flow:get-leaderboard",
   FLOW_SET_PREFERENCES: "flow:set-preferences",
   FLOW_SHARE_CARD: "flow:share-card",
+  FLOW_GET_TEAM_USAGE: "flow:get-team-usage",
+  FLOW_EXPORT_TEAM_USAGE: "flow:export-team-usage",
+  FLOW_SHOW_TEAM_USAGE_EXPORT: "flow:show-team-usage-export",
 
   // Agent access (MCP apps and API keys)
   AGENT_ACCESS_LIST_MCP_CONNECTIONS: "agent-access:list-mcp-connections",
