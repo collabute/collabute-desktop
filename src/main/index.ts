@@ -277,7 +277,7 @@ class CollabuteApp {
     voiceLanguage: "auto",
     dictationCleanLive: true,
     dictationLearn: true,
-    dictationHoldToTalk: true,
+    dictationHoldToTalk: false,
     dictationKeepAudio: true,
     dictationMics: DEFAULT_DICTATION_MICS,
     // A fresh install never had ⌘ as the dictation default.
@@ -2570,7 +2570,7 @@ class CollabuteApp {
         voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
         dictationCleanLive: parsed.dictationCleanLive !== false,
         dictationLearn: parsed.dictationLearn !== false,
-        dictationHoldToTalk: parsed.dictationHoldToTalk !== false,
+        dictationHoldToTalk: parsed.dictationHoldToTalk === true,
         dictationKeepAudio: parsed.dictationKeepAudio !== false,
         dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
