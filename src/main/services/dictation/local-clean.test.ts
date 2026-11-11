@@ -232,6 +232,24 @@ describe("localCleanDictation: lines and lists", () => {
     ).toBe("We need three things:\n1. Milk\n2. Eggs\n3. Bread.");
   });
 
+  it("keeps a lead-in's sentence end and colons the rest", () => {
+    expect(clean("Here's the plan. number one milk number two eggs")).toBe(
+      "Here's the plan.\n1. Milk\n2. Eggs"
+    );
+    expect(clean("Ready? number one milk number two eggs")).toBe(
+      "Ready?\n1. Milk\n2. Eggs"
+    );
+    expect(clean("we need; number one milk number two eggs")).toBe(
+      "We need:\n1. Milk\n2. Eggs"
+    );
+  });
+
+  it("lists spoken numbers even when the item starts with a word like priority", () => {
+    expect(
+      clean("number one priority is hiring number two is onboarding")
+    ).toBe("1. Priority is hiring\n2. Is onboarding");
+  });
+
   it("turns spoken bullet points into a list", () => {
     expect(
       clean("Notes: bullet point ship it bullet point tell the team")

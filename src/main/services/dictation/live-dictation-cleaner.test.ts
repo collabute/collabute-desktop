@@ -467,6 +467,23 @@ describe("joinPiece", () => {
     expect(joinPiece("", "\n1. Milk")).toBe("1. Milk");
   });
 
+  it("ends a bare lead-in with a colon, never after a sentence end", () => {
+    expect(joinPiece("We need,", "1. Milk")).toBe("We need:\n1. Milk");
+    expect(joinPiece("ما نیاز داریم،", "\n1. شیر")).toBe(
+      "ما نیاز داریم:\n1. شیر"
+    );
+    expect(joinPiece("Here's the plan.", "\n1. Milk")).toBe(
+      "Here's the plan.\n1. Milk"
+    );
+    expect(joinPiece("Ready?", "1. Milk")).toBe("Ready?\n1. Milk");
+  });
+
+  it("ignores a piece that is only whitespace", () => {
+    expect(joinPiece("1. Milk", "\n")).toBe("1. Milk");
+    expect(joinPiece("Hi", "  ")).toBe("Hi");
+    expect(joinPiece("", "\n ")).toBe("");
+  });
+
   it("joins prose with one space", () => {
     expect(joinPiece("1. Milk", "and eggs")).toBe("1. Milk and eggs");
     expect(joinPiece("Hi.", "There")).toBe("Hi. There");

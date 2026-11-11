@@ -355,14 +355,16 @@ export class LiveDictationCleaner {
  * or leaving one) or with a list item goes on a new line; prose after a space.
  */
 export function joinPiece(text: string, piece: string): string {
+  if (!piece.trim()) return text;
   const own = piece.replace(/^\s*\n/u, "");
   if (!text) return own;
   if (own === piece && !startsListItem(piece)) return `${text} ${piece}`;
-  const before = text.trimEnd();
-  // A lead-in before a list ends with a colon, as the gateway writes it.
-  const colon =
-    startsListItem(own) &&
-    lastListItem(before) === undefined &&
-    /[\p{L}\p{N}]$/u.test(before);
-  return `${before}${colon ? ":" : ""}\n${own}`;
+  let before = text.trimEnd();
+  // A lead-in before a list ends with a colon, as the gateway writes it;
+  // one that ends a sentence keeps its mark.
+  if (startsListItem(own) && lastListItem(before) === undefined) {
+    before = before.replace(/[,،;؛]+$/u, "");
+    if (/[\p{L}\p{N}]$/u.test(before)) before += ":";
+  }
+  return `${before}\n${own}`;
 }

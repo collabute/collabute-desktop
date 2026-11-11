@@ -428,9 +428,9 @@ function spokenList(tokens: Token[], afterItem?: ListItem): Token[][] {
     if (items.some((item) => !item.some((token) => token.core))) continue;
     const lead = tokens.slice(0, starts[0]).map((token) => ({ ...token }));
     const end = lead[lead.length - 1];
-    if (end) {
-      end.trail = end.trail.replace(/[,.;:،؛…]+$/u, "");
-      if (!/[?!؟]$/u.test(end.trail)) end.trail += ":";
+    // A lead-in that ends a sentence keeps its mark; otherwise it gets a colon.
+    if (end && !SENTENCE_END.test(end.trail)) {
+      end.trail = `${end.trail.replace(/[,.;:،؛]+$/u, "")}:`;
     }
     return [
       ...(lead.length ? [lead] : []),
@@ -470,7 +470,10 @@ export function localCleanDictation(
   const lines: string[] = [];
   for (const line of text.trim().split(/\r\n?|\n/u)) {
     // A blank line only comes from the model.
-    if (!line.trim()) lines.push("");
+    if (!line.trim()) {
+      lines.push("");
+      continue;
+    }
     const tokens = cleanLine(line, style);
     const parts =
       lists && tokens.length
