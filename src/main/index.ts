@@ -157,7 +157,6 @@ import {
   isReadySignalFromMainFrame,
 } from "./lib/renderer-ready-queue";
 import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
-import { formatLogArgs } from "./lib/format-log-line";
 import {
   appBackgroundColor,
   hidesMenuBars,

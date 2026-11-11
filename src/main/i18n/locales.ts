@@ -225,6 +225,10 @@ const main = defineTranslations({
     fa: "برای پایان {key} را بزنید",
     ar: "انقر {key} للإنهاء",
   },
+  "Tap ⌘ to finish": {
+    fa: "برای پایان ⌘ را بزنید",
+    ar: "انقر ⌘ للإنهاء",
+  },
   "Thinking…": {
     fa: "در حال فکر کردن…",
     ar: "جارٍ التفكير…",

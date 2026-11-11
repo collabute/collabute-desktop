@@ -198,7 +198,7 @@ export function VoiceSetupStep({
         keys,
       });
   const clash = systemDictationClash(systemKey, shortcut, agentShortcut);
-  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
+  const agentKeys = dictationShortcutLabel(agentShortcut);
   const continueHint = micBlocked
     ? t("Turn on the microphone in Windows Settings to continue")
     : !micGranted
