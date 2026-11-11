@@ -13,14 +13,19 @@ import {
   parseDictationSnippets,
   type DictationSnippet,
 } from "../../../shared/dictation-snippets";
+import {
+  parseDictationTransformSettings,
+  type DictationTransformSettings,
+} from "../../../shared/dictation-transforms";
 import { IPC_CHANNELS } from "../../../shared/types";
 
 const STATS_KEY = "dictation_stats";
 const DICTIONARY_KEY = "dictation_dictionary";
 const SNIPPETS_KEY = "dictation_snippets";
+const TRANSFORMS_KEY = "dictation_transforms";
 
 /**
- * Dictation's word counts, dictionary and snippets, kept in secure storage next to the
+ * Dictation's word counts, dictionary, snippets and transforms, kept in secure storage next to the
  * history. `send` reaches the main window, which shows them on the
  * Dictation page.
  */
@@ -69,5 +74,13 @@ export class DictationStore {
 
   saveSnippets(snippets: DictationSnippet[]): void {
     this.storage.setSecure(SNIPPETS_KEY, JSON.stringify(snippets));
+  }
+
+  loadTransforms(): DictationTransformSettings {
+    return parseDictationTransformSettings(this.read(TRANSFORMS_KEY));
+  }
+
+  saveTransforms(settings: DictationTransformSettings): void {
+    this.storage.setSecure(TRANSFORMS_KEY, JSON.stringify(settings));
   }
 }

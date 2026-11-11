@@ -4,11 +4,12 @@ const kCGEventSourceStateCombinedSessionState = 0;
 // Posting after the session tap keeps our own ⌘ listener from hearing the paste.
 const kCGAnnotatedSessionEventTap = 2;
 const kVK_ANSI_V = 9;
+const kVK_ANSI_C = 8;
 const kCGEventFlagMaskCommand = 0x00100000;
 
-type PostCommandV = () => void;
+type PostCommandKey = (keycode: number) => void;
 
-let poster: PostCommandV | null | undefined;
+let poster: PostCommandKey | null | undefined;
 
 /**
  * Sends ⌘V to the focused app through CoreGraphics. This needs only the
@@ -19,11 +20,19 @@ let poster: PostCommandV | null | undefined;
 export function postCommandV(): boolean {
   const post = resolvePoster();
   if (!post) return false;
-  post();
+  post(kVK_ANSI_V);
   return true;
 }
 
-function resolvePoster(): PostCommandV | null {
+/** ⌘C, the same way: copies the selection of the focused app (Transforms). */
+export function postCommandC(): boolean {
+  const post = resolvePoster();
+  if (!post) return false;
+  post(kVK_ANSI_C);
+  return true;
+}
+
+function resolvePoster(): PostCommandKey | null {
   if (poster !== undefined) return poster;
   poster = null;
 
@@ -49,11 +58,11 @@ function resolvePoster(): PostCommandV | null {
     const postEvent = graphics.func("void CGEventPost(uint32 tap, void* event)");
     const release = foundation.func("void CFRelease(void* value)");
 
-    poster = () => {
+    poster = (keycode) => {
       const source = createSource(kCGEventSourceStateCombinedSessionState);
       try {
         for (const keyDown of [true, false]) {
-          const event = createKeyEvent(source, kVK_ANSI_V, keyDown);
+          const event = createKeyEvent(source, keycode, keyDown);
           if (!event) throw new Error("CGEventCreateKeyboardEvent failed");
           try {
             setFlags(event, kCGEventFlagMaskCommand);

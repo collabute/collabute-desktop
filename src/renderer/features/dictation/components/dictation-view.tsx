@@ -9,6 +9,7 @@ import { isMacPlatform } from "@renderer/lib/platform";
 import { cn } from "@renderer/lib/utils";
 import type { DictationReplacement } from "@shared/dictation-dictionary";
 import type { DictationSnippet } from "@shared/dictation-snippets";
+import type { DictationTransformSettings } from "@shared/dictation-transforms";
 import type { DictationHistoryEntry } from "@shared/dictation-history";
 import {
   DEFAULT_AGENT_SHORTCUT,
@@ -26,6 +27,7 @@ import {
 import type { SettingsTabId } from "@shared/types";
 import { DictationDictionarySection } from "./dictation-dictionary-section";
 import { DictationSnippetsSection } from "./dictation-snippets-section";
+import { DictationTransformsSection } from "./dictation-transforms-section";
 import { DictationHistorySection } from "./dictation-history-section";
 
 function Keys({ keys }: { keys: string[] }) {
@@ -185,6 +187,8 @@ export function DictationView({
     null
   );
   const [snippets, setSnippets] = useState<DictationSnippet[] | null>(null);
+  const [transforms, setTransforms] =
+    useState<DictationTransformSettings | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
@@ -218,6 +222,13 @@ export function DictationView({
     void api.getSnippets().then((value) => {
       if (active) setSnippets(value);
     }, fail);
+    // Optional: the page works without them if they don't load.
+    void api
+      .getTransforms()
+      .then((value) => {
+        if (active) setTransforms(value);
+      })
+      .catch(() => {});
     const offHistory = api.onHistory((value) => {
       if (active) setHistory(value);
     });
@@ -253,6 +264,21 @@ export function DictationView({
       try {
         const result = await window.collabute.dictation.setSnippets(next);
         setSnippets(result.snippets);
+        return result.success;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
+
+  const saveTransforms = useCallback(
+    async (
+      next: Omit<DictationTransformSettings, "shortcut">
+    ): Promise<boolean> => {
+      try {
+        const result = await window.collabute.dictation.setTransforms(next);
+        setTransforms(result.settings);
         return result.success;
       } catch {
         return false;
@@ -313,6 +339,12 @@ export function DictationView({
             snippets={snippets}
             onChange={saveSnippets}
           />
+          {transforms ? (
+            <DictationTransformsSection
+              settings={transforms}
+              onChange={saveTransforms}
+            />
+          ) : null}
           <DictationHistorySection history={history} />
         </>
       ) : (

@@ -19,6 +19,7 @@ import {
   dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
+import { DEFAULT_TRANSFORM_SHORTCUT } from "@shared/dictation-transforms";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { ShortcutSettingRow, shownShortcutKeys } from "./shortcut-setting-row";
@@ -42,6 +43,9 @@ export function DictationSettings() {
   );
   const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
     DEFAULT_AGENT_SHORTCUT
+  );
+  const [transformShortcut, setTransformShortcut] = useState<DictationShortcut>(
+    DEFAULT_TRANSFORM_SHORTCUT
   );
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -132,6 +136,14 @@ export function DictationSettings() {
       .catch(() => {
         // Keeps the default until it loads.
       });
+    void window.collabute.dictation
+      .getTransforms()
+      .then((settings) => {
+        if (active) setTransformShortcut(settings.shortcut);
+      })
+      .catch(() => {
+        // Keeps the default until it loads.
+      });
     void window.collabute.dictation.getHistory().then((entries) => {
       if (active) setHistory(parseDictationHistory(entries));
     });
@@ -172,6 +184,12 @@ export function DictationSettings() {
 
   const saveShortcut = useCallback(
     (next: DictationShortcut) => window.collabute.dictation.setShortcut(next),
+    []
+  );
+
+  const saveTransformShortcut = useCallback(
+    (next: DictationShortcut) =>
+      window.collabute.dictation.setTransformShortcut(next),
     []
   );
 
@@ -217,6 +235,16 @@ export function DictationSettings() {
           defaultShortcut={DEFAULT_DICTATION_SHORTCUT}
           save={saveShortcut}
           onSaved={setShortcut}
+        />
+        <ShortcutSettingRow
+          title={t("Rewrite selection")}
+          description={t(
+            "Select text in any app and press it. Pick the transform it runs on the Dictation page."
+          )}
+          shortcut={transformShortcut}
+          defaultShortcut={DEFAULT_TRANSFORM_SHORTCUT}
+          save={saveTransformShortcut}
+          onSaved={setTransformShortcut}
         />
         <SettingsRow
           title={t("Hold to talk")}

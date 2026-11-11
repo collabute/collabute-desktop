@@ -440,6 +440,68 @@ const main = defineTranslations({
   },
   "Delete Folder…": { fa: "حذف پوشه…", ar: "حذف المجلد…" },
   "Dictation copied": { fa: "دیکته کپی شد", ar: "تم نسخ الإملاء" },
+  // Transforms (Rewrite selection)
+  "You've rewritten a lot this hour. Try again later.": {
+    fa: "این ساعت زیاد بازنویسی کرده‌اید. بعداً دوباره امتحان کنید.",
+    ar: "أعدت الصياغة كثيرًا هذه الساعة. حاول مرة أخرى لاحقًا.",
+  },
+  "You've rewritten a lot this hour. Try again in {minutes} min.": {
+    fa: "این ساعت زیاد بازنویسی کرده‌اید. {minutes} دقیقه دیگر دوباره امتحان کنید.",
+    ar: "أعدت الصياغة كثيرًا هذه الساعة. حاول مرة أخرى بعد {minutes} دقيقة.",
+  },
+  "That's too long to rewrite. Select up to {limit} characters.": {
+    fa: "این متن برای بازنویسی خیلی بلند است. حداکثر {limit} نویسه انتخاب کنید.",
+    ar: "النص أطول من أن تُعاد صياغته. حدّد حتى {limit} حرف.",
+  },
+  "Select some text to rewrite first.": {
+    fa: "اول متنی را برای بازنویسی انتخاب کنید.",
+    ar: "حدّد نصًا لإعادة صياغته أولًا.",
+  },
+  "Sign in to Collabute to rewrite text.": {
+    fa: "برای بازنویسی متن وارد Collabute شوید.",
+    ar: "سجّل الدخول إلى Collabute لإعادة صياغة النص.",
+  },
+  "Rewriting isn't available right now.": {
+    fa: "بازنویسی الان در دسترس نیست.",
+    ar: "إعادة الصياغة غير متاحة الآن.",
+  },
+  "Rewriting took too long. Try again.": {
+    fa: "بازنویسی بیش از حد طول کشید. دوباره امتحان کنید.",
+    ar: "استغرقت إعادة الصياغة وقتًا طويلًا. حاول مرة أخرى.",
+  },
+  "Rewrite cancelled": { fa: "بازنویسی لغو شد", ar: "أُلغيت إعادة الصياغة" },
+  "Couldn't rewrite that. Try again.": {
+    fa: "بازنویسی انجام نشد. دوباره امتحان کنید.",
+    ar: "تعذّرت إعادة الصياغة. حاول مرة أخرى.",
+  },
+  "Allow Accessibility to rewrite text": {
+    fa: "برای بازنویسی متن به Accessibility اجازه دهید",
+    ar: "اسمح بإمكانية الوصول لإعادة صياغة النص",
+  },
+  "Collabute reads the selection and pastes the rewrite with it.": {
+    fa: "Collabute با آن متن انتخاب‌شده را می‌خواند و بازنویسی را می‌چسباند.",
+    ar: "يقرأ Collabute التحديد بها ويلصق النص المُعاد صياغته.",
+  },
+  "Rewriting…": { fa: "در حال بازنویسی…", ar: "جارٍ إعادة الصياغة…" },
+  Rewritten: { fa: "بازنویسی شد", ar: "تمت إعادة الصياغة" },
+  "Rewrite copied": { fa: "بازنویسی کپی شد", ar: "نُسخ النص المُعاد صياغته" },
+  "Press ⌘V to paste it.": {
+    fa: "برای چسباندن ⌘V را بزنید.",
+    ar: "اضغط ⌘V للصقه.",
+  },
+  "The selection changed, so it wasn't pasted. Press ⌘V to paste it.": {
+    fa: "انتخاب تغییر کرد، پس چسبانده نشد. برای چسباندن ⌘V را بزنید.",
+    ar: "تغيّر التحديد، لذا لم يُلصق. اضغط ⌘V للصقه.",
+  },
+  "Rewritten, not pasted": {
+    fa: "بازنویسی شد، چسبانده نشد",
+    ar: "أُعيدت الصياغة ولم تُلصق",
+  },
+  "The selection changed while it was rewriting.": {
+    fa: "انتخاب در حین بازنویسی تغییر کرد.",
+    ar: "تغيّر التحديد أثناء إعادة الصياغة.",
+  },
+  Copied: { fa: "کپی شد", ar: "تم النسخ" },
   "Added to your dictionary": {
     fa: "به واژه‌نامه‌تان اضافه شد",
     ar: "أُضيفت إلى قاموسك",

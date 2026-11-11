@@ -294,6 +294,8 @@ export const DICTATION_EVENTS = {
   START_FAILED: "Dictation_Start_Failed",
   /** Flow dictation pasted: latency and AI vs local clean-up counts, no text. */
   COMMITTED: "Dictation_Committed",
+  /** A transform ran (Rewrite selection or after a dictation): counts only, no text. */
+  TRANSFORMED: "Dictation_Transformed",
 } as const;
 
 export const QUICK_ACTION_EVENTS = {

@@ -181,6 +181,12 @@ interface SystemDictationOptions {
   /** Cue → full text, applied to the cleaned transcript just before it's pasted. */
   loadSnippets: () => DictationSnippet[];
   saveSnippets: (snippets: DictationSnippet[]) => void;
+  /** The "Run after every dictation" transform; resolves the text unchanged when off or failed. */
+  transformDictation?: (text: string) => Promise<string>;
+  /** Rewrite selection's shortcut, which dictation and Obvee can't take. */
+  transformShortcut?: () => DictationShortcut | null;
+  /** Settings started or stopped recording a shortcut. */
+  onShortcutCapture?: (capturing: boolean) => void;
   readAllowance: () => Promise<DictationAllowance | null>;
   /** Opens the paywall in the main window (dictation past due, Obvee gates). */
   requestPaywall: (reason: VoicePaywallReason) => void;
@@ -553,7 +559,13 @@ export class SystemDictationController {
         this.dictationCleaner = null;
         const outcome = await this.finishCleaning(cleaner, heard);
         const cleanMs = Date.now() - committedAt;
-        const transcript = applyDictationSnippets(outcome.text, this.snippets);
+        // Transform first, then snippets, so snippet text is never rewritten.
+        const transformed = this.options.transformDictation
+          ? await this.options
+              .transformDictation(outcome.text)
+              .catch(() => outcome.text)
+          : outcome.text;
+        const transcript = applyDictationSnippets(transformed, this.snippets);
         this.remember(transcript, outcome.text);
         this.reportFlowTake(outcome.text, stoppedAt, committedAt);
         const action = transcript.trim()
@@ -642,6 +654,7 @@ export class SystemDictationController {
         this.capturing = true;
         this.clearCombo();
         this.clearAgentCombo();
+        this.options.onShortcutCapture?.(true);
         return { success: true };
       }
     );
@@ -724,6 +737,7 @@ export class SystemDictationController {
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_END_CAPTURE,
       () => {
+        this.options.onShortcutCapture?.(false);
         if (!this.capturing) return { success: true };
         this.capturing = false;
         this.bindShortcut();
@@ -1203,6 +1217,13 @@ export class SystemDictationController {
         error: "Obvee already uses that shortcut. Pick another one.",
       };
     }
+    if (this.takenByTransforms(next)) {
+      return {
+        success: false,
+        shortcut: this.shortcut,
+        error: "Rewrite selection already uses that shortcut. Pick another one.",
+      };
+    }
 
     const previous = this.shortcut;
     const wasCapturing = this.capturing;
@@ -1244,6 +1265,13 @@ export class SystemDictationController {
         error: "Dictation already uses that shortcut. Pick another one.",
       };
     }
+    if (this.takenByTransforms(next)) {
+      return {
+        success: false,
+        shortcut: this.agentShortcut,
+        error: "Rewrite selection already uses that shortcut. Pick another one.",
+      };
+    }
 
     const previous = this.agentShortcut;
     const wasCapturing = this.capturing;
@@ -1268,6 +1296,19 @@ export class SystemDictationController {
       success: false,
       shortcut: previous,
       error: "That shortcut is already used by another app.",
+    };
+  }
+
+  private takenByTransforms(next: DictationShortcut): boolean {
+    const taken = this.options.transformShortcut?.();
+    return Boolean(taken && dictationShortcutsMatch(next, taken));
+  }
+
+  /** Dictation's and Obvee's shortcuts, for Rewrite selection's clash check. */
+  currentShortcuts(): { dictation: DictationShortcut; agent: DictationShortcut | null } {
+    return {
+      dictation: this.shortcut,
+      agent: this.options.voiceAgent ? this.agentShortcut : null,
     };
   }
 

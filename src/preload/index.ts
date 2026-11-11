@@ -28,6 +28,12 @@ import {
   parseDictationSnippets,
   type DictationSnippet,
 } from "../shared/dictation-snippets";
+import {
+  parseDictationTransformMetrics,
+  parseDictationTransformSettings,
+  type DictationTransformMetrics,
+  type DictationTransformSettings,
+} from "../shared/dictation-transforms";
 import type { SystemDictationKey } from "../shared/system-dictation-key";
 import {
   parseDictationCommitMetrics,
@@ -639,6 +645,43 @@ const collabuteAPI = {
           success: result?.success === true,
           snippets: parseDictationSnippets(result?.snippets),
         })),
+
+    getTransforms: (): Promise<DictationTransformSettings> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_TRANSFORMS)
+        .then((settings: unknown) => parseDictationTransformSettings(settings)),
+
+    setTransforms: (
+      settings: Omit<DictationTransformSettings, "shortcut">
+    ): Promise<{ success: boolean; settings: DictationTransformSettings }> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_SET_TRANSFORMS, settings)
+        .then((result: { success?: unknown; settings?: unknown } | null) => ({
+          success: result?.success === true,
+          settings: parseDictationTransformSettings(result?.settings),
+        })),
+
+    setTransformShortcut: (
+      shortcut: DictationShortcut
+    ): Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SET_TRANSFORM_SHORTCUT, shortcut),
+
+    /** A transform ran: counts and timing, no text. */
+    onTransformed: (
+      callback: (metrics: DictationTransformMetrics) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, value: unknown) => {
+        const metrics = parseDictationTransformMetrics(value);
+        if (metrics) callback(metrics);
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_TRANSFORMED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_TRANSFORMED, handler);
+    },
 
     getSystemDictationKey: (): Promise<SystemDictationKey> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_SYSTEM_KEY),
