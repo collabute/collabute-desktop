@@ -262,6 +262,7 @@ class CollabuteApp {
     voiceLanguage: "auto",
     dictationCleanLive: true,
     dictationLearn: true,
+    dictationHoldToTalk: true,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
   };
@@ -486,6 +487,7 @@ class CollabuteApp {
         ),
       cleanLive: () => this.uiPreferences.dictationCleanLive,
       learnCorrections: () => this.uiPreferences.dictationLearn,
+      holdToTalk: () => this.uiPreferences.dictationHoldToTalk,
       onFlowTake: (take) => {
         void this.authService
           .getFreshAccessToken()
@@ -2499,6 +2501,7 @@ class CollabuteApp {
         voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
         dictationCleanLive: parsed.dictationCleanLive !== false,
         dictationLearn: parsed.dictationLearn !== false,
+        dictationHoldToTalk: parsed.dictationHoldToTalk !== false,
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;

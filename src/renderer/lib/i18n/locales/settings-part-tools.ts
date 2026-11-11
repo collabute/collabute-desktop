@@ -282,6 +282,20 @@ export default defineTranslations({
     fa: "برای شروع صحبت دو بار بزنید. برای پایان یک بار بزنید.",
     ar: "انقر مرتين لبدء الكلام. انقر مرة للإنهاء.",
   },
+  "Hold {key} to talk, let go to finish. Double-tap for hands-free.": {
+    fa: "برای صحبت {key} را نگه دارید و برای پایان رها کنید. برای صحبت بدون نگه داشتن، دو بار بزنید.",
+    ar: "اضغط مطولًا على {key} لتتكلم، واتركه للإنهاء. انقر مرتين للتحدث دون الضغط.",
+  },
+  "Hold to talk": { fa: "نگه دار و صحبت کن", ar: "اضغط مطولًا وتكلّم" },
+  "Works with a single key like ⌃. A key combination starts and finishes with a press.":
+    {
+      fa: "با یک کلید تنها مثل ⌃ کار می‌کند. ترکیب کلیدها با یک بار فشار شروع و تمام می‌شود.",
+      ar: "يعمل مع مفتاح واحد مثل ⌃. تبدأ مجموعة المفاتيح وتنتهي بضغطة.",
+    },
+  "Off: double-tap {key} to start, tap once to finish.": {
+    fa: "خاموش: برای شروع دو بار {key} را بزنید و برای پایان یک بار.",
+    ar: "عند الإيقاف: انقر {key} مرتين للبدء، ومرة للإنهاء.",
+  },
   "Cloud browser": { fa: "مرورگر ابری", ar: "المتصفح السحابي" },
   "Flow in Chrome": { fa: "Flow در Chrome", ar: "Flow في Chrome" },
   "Talk to Obvee in": { fa: "صحبت با Obvee به زبان", ar: "تحدّث مع Obvee بلغة" },

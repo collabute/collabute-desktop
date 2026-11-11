@@ -5,6 +5,8 @@ export interface ShortcutKeySample {
   at: number;
   commandDown: boolean;
   otherKey: boolean;
+  /** Read from the keyboard's state after the listener missed a change. */
+  resync?: boolean;
 }
 
 export type DictationTapAction = "start" | "stop";
@@ -33,13 +35,14 @@ export function createDictationTapDetector(): {
       if (sample.commandDown) {
         held = true;
         pressedAt = sample.at;
-        chord = false;
+        // When it really went down isn't known: not a tap.
+        chord = sample.resync === true;
         return null;
       }
 
       const duration = sample.at - pressedAt;
       held = false;
-      if (chord || duration > TAP_MS || duration < 0) {
+      if (chord || sample.resync || duration > TAP_MS || duration < 0) {
         lastTapAt = 0;
         return null;
       }
