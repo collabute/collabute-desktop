@@ -47,6 +47,7 @@ export function DictationSettings() {
   const [transformShortcut, setTransformShortcut] = useState<DictationShortcut>(
     DEFAULT_TRANSFORM_SHORTCUT
   );
+  const [transformTaken, setTransformTaken] = useState(false);
   const [history, setHistory] = useState<DictationHistoryEntry[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [systemKey, setSystemKey] = useState<SystemDictationKey>("unknown");
@@ -144,6 +145,12 @@ export function DictationSettings() {
       .catch(() => {
         // Keeps the default until it loads.
       });
+    void window.collabute.dictation
+      .getTransformShortcutStatus()
+      .then((status) => {
+        if (active) setTransformTaken(!status.bound);
+      })
+      .catch(() => {});
     void window.collabute.dictation.getHistory().then((entries) => {
       if (active) setHistory(parseDictationHistory(entries));
     });
@@ -188,8 +195,11 @@ export function DictationSettings() {
   );
 
   const saveTransformShortcut = useCallback(
-    (next: DictationShortcut) =>
-      window.collabute.dictation.setTransformShortcut(next),
+    async (next: DictationShortcut) => {
+      const result = await window.collabute.dictation.setTransformShortcut(next);
+      if (result.success) setTransformTaken(false);
+      return result;
+    },
     []
   );
 
@@ -245,7 +255,15 @@ export function DictationSettings() {
           defaultShortcut={DEFAULT_TRANSFORM_SHORTCUT}
           save={saveTransformShortcut}
           onSaved={setTransformShortcut}
-        />
+        >
+          {transformTaken ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {t(
+                "Another app uses this shortcut, so Rewrite selection is off. Pick another one."
+              )}
+            </p>
+          ) : null}
+        </ShortcutSettingRow>
         <SettingsRow
           title={t("Hold to talk")}
           description={

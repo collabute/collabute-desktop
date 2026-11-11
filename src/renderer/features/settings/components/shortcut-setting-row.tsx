@@ -26,7 +26,7 @@ const SHORTCUT_ERRORS = [
   t("Obvee already uses that shortcut. Pick another one."),
   t("Dictation already uses that shortcut. Pick another one."),
   t("Rewrite selection already uses that shortcut. Pick another one."),
-  t("Rewrite selection needs a key combination, like ⌥⌘R."),
+  t("Rewrite selection needs a key combination, like ⌥⇧R."),
 ];
 void SHORTCUT_ERRORS;
 

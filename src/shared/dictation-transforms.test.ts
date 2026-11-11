@@ -47,9 +47,14 @@ describe("parseDictationTransforms", () => {
 });
 
 describe("parseDictationTransformSettings", () => {
-  it("falls back to Polish on ⌥⌘R with nothing after dictation", () => {
+  it("falls back to Polish on ⌥⇧R with nothing after dictation", () => {
     expect(parseDictationTransformSettings(undefined)).toEqual(DEFAULT_TRANSFORM_SETTINGS);
     expect(DEFAULT_TRANSFORM_SETTINGS.shortcut).toEqual(DEFAULT_TRANSFORM_SHORTCUT);
+    expect(DEFAULT_TRANSFORM_SHORTCUT).toEqual({ kind: "combo", accelerator: "Alt+Shift+R" });
+    // Already canonical, so a stored default reads back unchanged.
+    expect(
+      parseDictationTransformSettings({ shortcut: DEFAULT_TRANSFORM_SHORTCUT }).shortcut
+    ).toEqual(DEFAULT_TRANSFORM_SHORTCUT);
   });
 
   it("keeps ids that exist and drops ones that don't", () => {

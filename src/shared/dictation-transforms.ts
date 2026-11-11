@@ -42,10 +42,10 @@ export const DICTATION_TRANSFORM_INSTRUCTION_CHARS = 500;
 /** The gateway's limit on selected text, in code points. */
 export const DICTATION_TRANSFORM_TEXT_CHARS = 8_000;
 
-/** ⌥⌘R: free in Collabute; dictation and Obvee default to modifier taps. */
+/** ⌥⇧R: free in Collabute and Safari; dictation and Obvee default to modifier taps. */
 export const DEFAULT_TRANSFORM_SHORTCUT: DictationShortcut = {
   kind: "combo",
-  accelerator: "Command+Alt+R",
+  accelerator: "Alt+Shift+R",
 };
 
 export const DEFAULT_TRANSFORM_SETTINGS: DictationTransformSettings = {

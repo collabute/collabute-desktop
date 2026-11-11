@@ -364,6 +364,8 @@ export interface CollabuteAPI {
       shortcut: DictationShortcut;
       error?: string;
     }>;
+    /** False when another app holds the Rewrite selection shortcut. */
+    getTransformShortcutStatus: () => Promise<{ bound: boolean }>;
     /** A transform ran: counts and timing, no text. */
     onTransformed: (
       callback: (metrics: DictationTransformMetrics) => void

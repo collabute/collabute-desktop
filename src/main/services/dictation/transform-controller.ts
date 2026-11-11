@@ -6,6 +6,7 @@ import {
 } from "electron";
 import { randomUUID } from "node:crypto";
 import {
+  dictationShortcutParts,
   dictationShortcutsMatch,
   parseDictationShortcutUpdate,
   type DictationShortcut,
@@ -36,6 +37,7 @@ import {
   copySelection,
   pasteOverSelection,
   runSelectionTransform,
+  withDeadline,
   type SelectionTransformOutcome,
   type SnapshotClipboard,
 } from "./selection-flow";
@@ -66,6 +68,7 @@ interface RichClip {
   html: string;
   rtf: string;
   image: Electron.NativeImage;
+  bookmark: { title: string; url: string };
 }
 
 /** Every format a copy might have put on the clipboard, to put back exactly. */
@@ -77,6 +80,7 @@ const richClipboard: SnapshotClipboard<RichClip> = {
     html: clipboard.readHTML(),
     rtf: clipboard.readRTF(),
     image: clipboard.readImage(),
+    bookmark: process.platform === "darwin" ? clipboard.readBookmark() : { title: "", url: "" },
   }),
   restore: (saved) => {
     const data: Electron.Data = {};
@@ -84,13 +88,18 @@ const richClipboard: SnapshotClipboard<RichClip> = {
     if (saved.html) data.html = saved.html;
     if (saved.rtf) data.rtf = saved.rtf;
     if (!saved.image.isEmpty()) data.image = saved.image;
+    // A bookmark's URL is the clipboard text, so it comes back only with that text.
+    if (saved.bookmark.url && (!saved.text || saved.text === saved.bookmark.url)) {
+      data.text = saved.bookmark.url;
+      data.bookmark = saved.bookmark.title;
+    }
     if (Object.keys(data).length === 0) clipboard.clear();
     else clipboard.write(data);
   },
 };
 
 /**
- * Transforms, Mac only: Rewrite selection (⌥⌘R by default) rewrites the
+ * Transforms, Mac only: Rewrite selection (⌥⇧R by default) rewrites the
  * text selected in any app and pastes it back in place, and a transform can
  * run on every Flow dictation before it's pasted.
  */
@@ -105,6 +114,9 @@ export class DictationTransformController {
   private shownState: NotchHudState | null = null;
   private unsubscribeActions: (() => void) | null = null;
   private started = false;
+  /** The shortcut couldn't be registered: Settings shows it, and the user is told once. */
+  private bindFailed = false;
+  private toldBindFailed = false;
 
   constructor(private readonly options: TransformControllerOptions) {
     this.settings = parseDictationTransformSettings(undefined);
@@ -115,7 +127,7 @@ export class DictationTransformController {
     this.started = true;
     this.settings = this.options.load();
     this.registerIpc();
-    this.bind();
+    this.bindOrTell();
     this.unsubscribeActions = notchService.onAction((id) => this.onAction(id));
   }
 
@@ -138,7 +150,22 @@ export class DictationTransformController {
     if (!this.started || this.capturing === capturing) return;
     this.capturing = capturing;
     if (capturing) this.unbind();
-    else this.bind();
+    else this.bindOrTell();
+  }
+
+  /** Binds the shortcut; if another app holds it, says so once per launch. */
+  private bindOrTell(): void {
+    if (this.bind() || this.toldBindFailed) return;
+    this.toldBindFailed = true;
+    const keys = dictationShortcutParts(this.settings.shortcut).join("");
+    try {
+      new Notification({
+        title: tMain("{keys} is used by another app", { keys }),
+        body: tMain("Rewrite selection is off. Change its shortcut in Settings › Dictation."),
+      }).show();
+    } catch (error) {
+      console.warn("[Transforms] could not show shortcut notice", error);
+    }
   }
 
   /**
@@ -190,6 +217,11 @@ export class DictationTransformController {
     );
 
     ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_TRANSFORM_SHORTCUT_STATUS,
+      () => ({ bound: !this.bindFailed })
+    );
+
+    ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_SET_TRANSFORM_SHORTCUT,
       (_event, value: unknown) => this.setShortcut(value)
     );
@@ -213,7 +245,7 @@ export class DictationTransformController {
       return {
         success: false,
         shortcut: current,
-        error: "Rewrite selection needs a key combination, like ⌥⌘R.",
+        error: "Rewrite selection needs a key combination, like ⌥⇧R.",
       };
     }
     const { dictation, agent } = this.options.shortcuts();
@@ -260,8 +292,10 @@ export class DictationTransformController {
     }
     if (!registered) {
       console.warn(`[Transforms] ${accelerator} is taken`);
+      this.bindFailed = true;
       return false;
     }
+    this.bindFailed = false;
     this.accelerator = accelerator;
     console.log(`[Transforms] Listening for ${accelerator}`);
     return true;
@@ -318,6 +352,8 @@ export class DictationTransformController {
     const id = this.settings.shortcutTransformId;
     const payload = transformPayload(id, this.settings.custom) ?? "polish";
     const controller = new AbortController();
+    // Esc and the notch are let go by the deadline even if a request never answers.
+    const signal = withDeadline(controller.signal);
     this.running = controller;
     this.kept = null;
     const started = Date.now();
@@ -359,7 +395,7 @@ export class DictationTransformController {
             });
           },
         },
-        controller.signal
+        signal
       );
     } catch (error) {
       console.warn("[Transforms] Rewrite failed", error);

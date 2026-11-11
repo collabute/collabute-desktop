@@ -4,6 +4,7 @@ import {
   copySelection,
   pasteOverSelection,
   runSelectionTransform,
+  withDeadline,
   type SelectionTargetLike,
   type SnapshotClipboard,
 } from "./selection-flow";
@@ -52,6 +53,32 @@ describe("copySelection", () => {
     });
     expect(text).toBeNull();
     expect(state).toEqual({ text: "old", html: "<b>old</b>" });
+  });
+
+  it("doesn't put the old clipboard back over a copy the user made meanwhile", async () => {
+    const { state, clipboard } = fakeClipboard();
+    let reads = 0;
+    const racing: typeof clipboard = {
+      ...clipboard,
+      readText: () => {
+        reads += 1;
+        const text = state.text;
+        // The user copies something right after ⌘C answered.
+        if (reads === 1) state.text = "user copied this";
+        return text;
+      },
+    };
+    const text = await copySelection({
+      clipboard: racing,
+      sendCopy: () => {
+        state.text = "selected words";
+        return true;
+      },
+      marker: "@@",
+      sleep: noSleep,
+    });
+    expect(text).toBe("selected words");
+    expect(state.text).toBe("user copied this");
   });
 
   it("restores the clipboard when the keystroke can't be sent", async () => {
@@ -120,20 +147,23 @@ describe("pasteOverSelection", () => {
 describe("canPasteBack", () => {
   const before = { pid: 10, selected: "hello" };
   it("pastes into the same element with the same selection", () => {
-    expect(canPasteBack(before, { pid: 10, selected: "hello" }, true, "ax")).toBe(true);
+    expect(canPasteBack(before, { pid: 10, selected: "hello" }, true)).toBe(true);
+    expect(canPasteBack({ pid: 10, selected: null }, { pid: 10, selected: null }, true)).toBe(
+      true
+    );
   });
   it("doesn't paste after a switch to another app or field", () => {
-    expect(canPasteBack(before, { pid: 11, selected: "hello" }, true, "ax")).toBe(false);
-    expect(canPasteBack(before, { pid: 10, selected: "hello" }, false, "ax")).toBe(false);
-    expect(canPasteBack(before, null, true, "ax")).toBe(false);
+    expect(canPasteBack(before, { pid: 11, selected: "hello" }, true)).toBe(false);
+    expect(canPasteBack(before, { pid: 10, selected: "hello" }, false)).toBe(false);
+    expect(canPasteBack(before, null, true)).toBe(false);
   });
-  it("doesn't paste once an Accessibility selection changed", () => {
-    expect(canPasteBack(before, { pid: 10, selected: "" }, true, "ax")).toBe(false);
+  it("doesn't paste once the Accessibility selection changed", () => {
+    expect(canPasteBack(before, { pid: 10, selected: "" }, true)).toBe(false);
   });
-  it("trusts the element alone for a ⌘C selection", () => {
-    expect(
-      canPasteBack({ pid: 10, selected: null }, { pid: 10, selected: null }, true, "copy")
-    ).toBe(true);
+  it("checks the selection state for a ⌘C read too", () => {
+    expect(canPasteBack({ pid: 10, selected: null }, { pid: 10, selected: "" }, true)).toBe(
+      false
+    );
   });
 });
 
@@ -178,11 +208,58 @@ describe("runSelectionTransform", () => {
   });
 
   it("sends nothing when nothing is selected", async () => {
-    const flow = deps({ targets: [{ pid: 1, id: "a", selected: "" }], copied: null });
+    const flow = deps({ targets: [{ pid: 1, id: "a", selected: null }], copied: null });
     expect(await runSelectionTransform(flow, new AbortController().signal)).toEqual({
       kind: "empty",
     });
     expect(flow.transform).not.toHaveBeenCalled();
+  });
+
+  it("trusts an empty Accessibility selection and skips ⌘C", async () => {
+    const flow = deps({ targets: [{ pid: 1, id: "a", selected: "" }], copied: "whole line" });
+    expect(await runSelectionTransform(flow, new AbortController().signal)).toEqual({
+      kind: "empty",
+    });
+    expect(flow.copySelection).not.toHaveBeenCalled();
+    expect(flow.transform).not.toHaveBeenCalled();
+  });
+
+  it("doesn't paste a ⌘C read once the selection state changed", async () => {
+    const flow = deps({
+      targets: [
+        { pid: 1, id: "a", selected: null },
+        { pid: 1, id: "a", selected: "other" },
+      ],
+      copied: "from copy",
+    });
+    const outcome = await runSelectionTransform(flow, new AbortController().signal);
+    expect(outcome.kind).toBe("kept");
+    expect(flow.paste).not.toHaveBeenCalled();
+  });
+
+  it("times out a rewrite that never answers", async () => {
+    const flow = deps({ targets: [{ pid: 1, id: "a", selected: "text" }] });
+    flow.transform.mockImplementation(() => new Promise(() => {}));
+    const outcome = await runSelectionTransform(
+      flow,
+      withDeadline(new AbortController().signal, 20)
+    );
+    expect(outcome).toEqual({ kind: "failed", result: { status: "timeout" }, inputChars: 4 });
+    expect(flow.paste).not.toHaveBeenCalled();
+    expect(flow.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a cancel during ⌘C as cancelled, not empty", async () => {
+    const controller = new AbortController();
+    const flow = deps({ targets: [{ pid: 1, id: "a", selected: null }] });
+    flow.copySelection.mockImplementation(() => {
+      controller.abort();
+      return Promise.resolve(null);
+    });
+    expect(await runSelectionTransform(flow, controller.signal)).toEqual({
+      kind: "cancelled",
+      inputChars: 0,
+    });
   });
 
   it("keeps the rewrite when focus moved while waiting", async () => {

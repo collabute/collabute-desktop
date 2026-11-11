@@ -670,6 +670,14 @@ const collabuteAPI = {
     }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SET_TRANSFORM_SHORTCUT, shortcut),
 
+    /** False when another app holds the Rewrite selection shortcut. */
+    getTransformShortcutStatus: (): Promise<{ bound: boolean }> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_TRANSFORM_SHORTCUT_STATUS)
+        .then((status: { bound?: unknown } | null) => ({
+          bound: status?.bound !== false,
+        })),
+
     /** A transform ran: counts and timing, no text. */
     onTransformed: (
       callback: (metrics: DictationTransformMetrics) => void
