@@ -5,6 +5,7 @@ import {
   globalShortcut,
   ipcMain,
   Notification,
+  powerMonitor,
   powerSaveBlocker,
   screen,
   shell,
@@ -123,6 +124,7 @@ import { createDictationKeyDetector, HOLD_START_MS } from "./hold-to-talk";
 import {
   DictationTapPermissionDenied,
   DictationTapUnavailable,
+  isMacModifierDown,
   startMacCommandTap,
 } from "./mac-command-tap";
 import { normalizeDictationText } from "./dictation-text";
@@ -400,6 +402,8 @@ export class SystemDictationController {
       this.onRecordingState(state);
     });
     this.bindShortcut();
+    powerMonitor.on("suspend", this.resetShortcutKeys);
+    powerMonitor.on("lock-screen", this.resetShortcutKeys);
     this.unsubscribeNotchActions = notchService.onAction((id) =>
       this.onNotchAction(id)
     );
@@ -428,7 +432,9 @@ export class SystemDictationController {
     if (this.disposed) return;
     this.disposed = true;
     if (this.prewarmTimer) clearTimeout(this.prewarmTimer);
-    if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.clearHoldTimer();
+    powerMonitor.off("suspend", this.resetShortcutKeys);
+    powerMonitor.off("lock-screen", this.resetShortcutKeys);
     void this.stopLiveMeter();
     this.correctionWatcher?.stop();
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
@@ -966,8 +972,8 @@ export class SystemDictationController {
               `[Dictation] Listening for a ${modifier} hold or double-tap`
             );
           },
-          onCommandFlag: (commandDown) => {
-            this.onSample({ commandDown, otherKey: false });
+          onCommandFlag: (commandDown, resync) => {
+            this.onSample({ commandDown, otherKey: false, resync });
           },
           onOtherKeyDown: () => {
             this.onSample({ commandDown: true, otherKey: true });
@@ -1015,33 +1021,39 @@ export class SystemDictationController {
     this.releaseAwake();
   }
 
-  private onSample(sample: { commandDown: boolean; otherKey: boolean }): void {
+  private onSample(sample: {
+    commandDown: boolean;
+    otherKey: boolean;
+    resync?: boolean;
+  }): void {
     if (this.disposed || this.capturing) return;
+    if (!sample.commandDown) this.clearHoldTimer();
     const listening = this.session === "open";
     const action = this.detector.push({ ...sample, at: Date.now() }, listening);
     if (action === "arm") {
-      if (this.holdTimer) clearTimeout(this.holdTimer);
+      this.clearHoldTimer();
       this.holdTimer = setTimeout(() => {
         this.holdTimer = null;
         if (this.disposed || this.capturing) return;
+        // A missed let-go must not start a take: ask the keyboard first.
+        const modifier =
+          this.shortcut.kind === "modifier" ? this.shortcut.modifier : null;
+        if (modifier && isMacModifierDown(modifier) === false) return;
         if (this.detector.fire(Date.now(), this.session === "open")) {
           this.begin(true);
         }
       }, HOLD_START_MS);
       return;
     }
-    if (action === "release" || action === "discard") {
+    if (action === "release") {
       // The hold's take; the agent, or a take that never opened, isn't ours.
       if (this.session !== "open" || this.mode !== "dictate") return;
-      if (action === "release") {
-        this.stopRequestedAt = Date.now();
-        this.publish({ type: "stop" });
-        return;
-      }
-      this.session = "idle";
-      this.dictateStartedAt = 0;
-      this.dropDictationCleaner();
-      this.publish({ type: "cancel" });
+      this.stopRequestedAt = Date.now();
+      this.publish({ type: "stop" });
+      return;
+    }
+    if (action === "discard") {
+      this.discardHeldTake();
       return;
     }
     if (action === "stop") {
@@ -1051,6 +1063,26 @@ export class SystemDictationController {
     }
     if (action === "start") this.begin();
   }
+
+  private clearHoldTimer(): void {
+    if (!this.holdTimer) return;
+    clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+  }
+
+  private discardHeldTake(): void {
+    if (this.session !== "open" || this.mode !== "dictate") return;
+    this.session = "idle";
+    this.dictateStartedAt = 0;
+    this.dropDictationCleaner();
+    this.publish({ type: "cancel" });
+  }
+
+  /** Sleep or the lock screen: key changes are lost, so a held take ends. */
+  private resetShortcutKeys = (): void => {
+    this.clearHoldTimer();
+    if (this.detector.reset()) this.discardHeldTake();
+  };
 
   private toggle(): void {
     if (this.capturing || this.disposed) return;
@@ -1302,8 +1334,8 @@ export class SystemDictationController {
       {
         onReady: () =>
           console.log(`[VoiceAgent] Listening for a ${label} double-tap`),
-        onCommandFlag: (down) =>
-          this.onAgentSample({ commandDown: down, otherKey: false }),
+        onCommandFlag: (down, resync) =>
+          this.onAgentSample({ commandDown: down, otherKey: false, resync }),
         onOtherKeyDown: () =>
           this.onAgentSample({ commandDown: true, otherKey: true }),
         onFailed: (error) => {
@@ -1360,6 +1392,7 @@ export class SystemDictationController {
   private onAgentSample(sample: {
     commandDown: boolean;
     otherKey: boolean;
+    resync?: boolean;
   }): void {
     if (this.disposed || this.capturing) return;
     // In a live conversation one tap hangs up.

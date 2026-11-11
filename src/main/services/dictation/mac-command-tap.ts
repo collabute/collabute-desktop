@@ -1,6 +1,6 @@
 import { Worker } from "node:worker_threads";
 import type { DictationModifier } from "../../../shared/dictation-shortcut";
-import { resolveKoffiModulePath } from "./load-koffi";
+import { loadKoffi, resolveKoffiModulePath } from "./load-koffi";
 
 const MODIFIER_MASKS: Record<DictationModifier, number> = {
   command: 0x00100000,
@@ -27,7 +27,8 @@ export class DictationTapUnavailable extends Error {
 
 export interface CommandTapHandlers {
   onReady?: () => void;
-  onCommandFlag: (down: boolean) => void;
+  /** `resync`: read from the keyboard's state after a key change was missed. */
+  onCommandFlag: (down: boolean, resync: boolean) => void;
   onOtherKeyDown: () => void;
   onFailed?: (
     error: DictationTapPermissionDenied | DictationTapUnavailable
@@ -37,6 +38,7 @@ export interface CommandTapHandlers {
 interface TapWorkerMessage {
   type: "ready" | "other" | "error" | "command";
   down?: boolean;
+  resync?: boolean;
   code?: "permission" | "unavailable";
 }
 
@@ -88,7 +90,7 @@ export function startMacCommandTap(
       return;
     }
     if (message.type === "command" && typeof message.down === "boolean") {
-      handlers.onCommandFlag(message.down);
+      handlers.onCommandFlag(message.down, message.resync === true);
       return;
     }
     if (message.type === "other") {
@@ -117,6 +119,31 @@ export function startMacCommandTap(
   return stop;
 }
 
+let readFlags: (() => bigint) | null | undefined;
+
+/** Whether the modifier is down on the keyboard now; null when unknown. */
+export function isMacModifierDown(modifier: DictationModifier): boolean | null {
+  if (readFlags === undefined) {
+    readFlags = null;
+    const koffi = loadKoffi();
+    try {
+      const flagsState = koffi
+        ?.load("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        .func("uint64 CGEventSourceFlagsState(int32 stateID)");
+      // kCGEventSourceStateHIDSystemState: the physical keys.
+      if (flagsState) readFlags = () => BigInt(flagsState(1));
+    } catch (error) {
+      console.warn("[Dictation] Could not read the modifier state", error);
+    }
+  }
+  if (!readFlags) return null;
+  try {
+    return (readFlags() & BigInt(MODIFIER_MASKS[modifier])) !== 0n;
+  } catch {
+    return null;
+  }
+}
+
 const COMMAND_TAP_WORKER_SOURCE = `
 const { parentPort, workerData } = require("node:worker_threads");
 listen();
@@ -132,7 +159,8 @@ const kCGEventFlagsChanged = 12;
 const MOUSE_EVENTS = [1, 3, 25];
 const kCGKeyboardEventAutorepeat = 8;
 const kCGKeyboardEventKeycode = 9;
-const MODIFIER_KEYCODES = new Set([54, 55, 56, 57, 58, 59, 60, 61, 62, 63]);
+// Caps lock (57) and fn (63) are left out: with the shortcut held they are chords.
+const MODIFIER_KEYCODES = new Set([54, 55, 56, 58, 59, 60, 61, 62]);
 const modifierMask = BigInt(workerData.modifierMask);
 const otherMask = BigInt(workerData.otherMask);
 
@@ -171,6 +199,8 @@ const eventInteger = graphics.func(
   "int64 CGEventGetIntegerValueField(void* event, uint32 field)"
 );
 const enableTap = graphics.func("void CGEventTapEnable(void* tap, bool enable)");
+const flagsState = graphics.func("uint64 CGEventSourceFlagsState(int32 stateID)");
+const kCGEventSourceStateHIDSystemState = 1;
 const runLoopSource = foundation.func(
   "void* CFMachPortCreateRunLoopSource(void* allocator, void* port, int64 order)"
 );
@@ -190,10 +220,26 @@ const defaultMode = koffi.decode(foundation.symbol("kCFRunLoopDefaultMode"), "vo
 
 let port = null;
 let commandDown = false;
+
+// macOS turns the tap off (timeout, secure input, the lock screen) and drops
+// what happened meanwhile, so a let-go can be missed. The keyboard's own state
+// says where the modifier really is.
+function resync() {
+  try {
+    const down = hasShortcut(flagsState(kCGEventSourceStateHIDSystemState));
+    if (down === commandDown) return;
+    commandDown = down;
+    post({ type: "command", down, resync: true });
+  } catch {
+    // Keep listening; the next key change corrects it.
+  }
+}
+
 const registered = koffi.register((proxy, type, event) => {
   const eventType = Number(type) >>> 0;
   if (eventType === 0xfffffffe || eventType === 0xffffffff) {
     if (port) enableTap(port, true);
+    resync();
     return event;
   }
 
@@ -206,10 +252,17 @@ const registered = koffi.register((proxy, type, event) => {
         post({ type: "command", down });
       }
       // ⌃ with ⇧ (or any other modifier) is a chord, whichever came first.
-      if (down && (flagValue(flags) & otherMask) !== 0n) post({ type: "other" });
+      const keycode = Number(eventInteger(event, kCGKeyboardEventKeycode));
+      if (
+        down &&
+        ((flagValue(flags) & otherMask) !== 0n || !MODIFIER_KEYCODES.has(keycode))
+      ) {
+        post({ type: "other" });
+      }
     } else if (MOUSE_EVENTS.includes(eventType)) {
       if (commandDown) post({ type: "other" });
     } else if (eventType === kCGEventKeyDown && hasShortcut(eventFlags(event))) {
+      // A listen-only tap never sees keys typed into a secure field (passwords).
       if (Number(eventInteger(event, kCGKeyboardEventAutorepeat)) !== 0) return event;
       const keycode = Number(eventInteger(event, kCGKeyboardEventKeycode));
       if (!MODIFIER_KEYCODES.has(keycode)) post({ type: "other" });
@@ -248,7 +301,8 @@ post({ type: "ready" });
 
 while (Atomics.load(control, 0) === 0) {
   try {
-    runInMode(defaultMode, 0.2, true);
+    // Timed out (3): no key event is queued, so the keyboard's state is current.
+    if (runInMode(defaultMode, 0.2, true) === 3 && commandDown) resync();
   } catch {
     // A single run-loop error should not drop the shortcut.
   }

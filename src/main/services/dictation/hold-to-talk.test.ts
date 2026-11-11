@@ -4,6 +4,8 @@ import { createDictationKeyDetector } from "./hold-to-talk";
 const down = (at: number) => ({ at, commandDown: true, otherKey: false });
 const up = (at: number) => ({ at, commandDown: false, otherKey: false });
 const other = (at: number) => ({ at, commandDown: true, otherKey: true });
+const resyncUp = (at: number) => ({ ...up(at), resync: true });
+const resyncDown = (at: number) => ({ ...down(at), resync: true });
 
 describe("createDictationKeyDetector", () => {
   it("starts on a hold and pastes on release", () => {
@@ -101,5 +103,56 @@ describe("createDictationKeyDetector", () => {
     keys.push(up(2_270), false);
     keys.push(down(2_400), false);
     expect(keys.push(up(2_470), false)).toBe("start");
+  });
+
+  it("forgets an armed press after a tap", () => {
+    const keys = createDictationKeyDetector(() => true);
+    keys.push(down(0), false);
+    keys.push(up(100), false);
+    expect(keys.fire(300, false)).toBeNull();
+  });
+
+  it("cancels a pending hold when a missed let-go is read back", () => {
+    const keys = createDictationKeyDetector(() => true);
+    keys.push(down(0), false);
+    expect(keys.push(resyncUp(200), false)).toBeNull();
+    expect(keys.fire(250, false)).toBeNull();
+  });
+
+  it("discards, never pastes, a hold whose let-go was read back", () => {
+    const keys = createDictationKeyDetector(() => true);
+    keys.push(down(0), false);
+    keys.fire(250, false);
+    expect(keys.push(resyncUp(5_000), true)).toBe("discard");
+  });
+
+  it("does not count a read-back let-go as a tap", () => {
+    const keys = createDictationKeyDetector(() => true);
+    keys.push(down(0), false);
+    keys.push(up(60), false);
+    keys.push(down(150), false);
+    expect(keys.push(resyncUp(200), false)).toBeNull();
+    keys.push(down(0), true);
+    expect(keys.push(resyncUp(50), true)).toBeNull();
+  });
+
+  it("neither holds nor taps on a press it only read back", () => {
+    const keys = createDictationKeyDetector(() => true);
+    expect(keys.push(resyncDown(0), false)).toBeNull();
+    expect(keys.fire(1_000, false)).toBeNull();
+    expect(keys.push(up(1_050), false)).toBeNull();
+  });
+
+  it("reset forgets a held key and reports a talking hold", () => {
+    const keys = createDictationKeyDetector(() => true);
+    keys.push(down(0), false);
+    keys.fire(250, false);
+    expect(keys.reset()).toBe(true);
+    expect(keys.push(up(2_000), false)).toBeNull();
+    expect(keys.reset()).toBe(false);
+    keys.push(down(3_000), false);
+    expect(keys.reset()).toBe(false);
+    expect(keys.fire(3_250, false)).toBeNull();
+    expect(keys.push(down(4_000), false)).toBe("arm");
   });
 });
