@@ -28,7 +28,7 @@ export class DictationTapUnavailable extends Error {
 export interface CommandTapHandlers {
   onReady?: () => void;
   /** `resync`: read from the keyboard's state after a key change was missed. */
-  onCommandFlag: (down: boolean, resync: boolean) => void;
+  onCommandFlag: (down: boolean, resync?: boolean) => void;
   onOtherKeyDown: () => void;
   onFailed?: (
     error: DictationTapPermissionDenied | DictationTapUnavailable
