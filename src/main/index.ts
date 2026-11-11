@@ -462,6 +462,8 @@ class CollabuteApp {
       saveStats: (stats) => dictationStore.saveStats(stats),
       loadDictionary: () => dictationStore.loadDictionary(),
       saveDictionary: (entries) => dictationStore.saveDictionary(entries),
+      loadSnippets: () => dictationStore.loadSnippets(),
+      saveSnippets: (snippets) => dictationStore.saveSnippets(snippets),
       readAllowance: () => this.fetchDictationAllowance(),
       requestPaywall: (reason) => this.openDictationPaywall(reason),
       routeTranscript: (transcript, cleaned) =>

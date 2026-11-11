@@ -1573,6 +1573,8 @@ export const IPC_CHANNELS = {
   DICTATION_STATS_CHANGED: "dictation:stats-changed",
   DICTATION_GET_DICTIONARY: "dictation:get-dictionary",
   DICTATION_SET_DICTIONARY: "dictation:set-dictionary",
+  DICTATION_GET_SNIPPETS: "dictation:get-snippets",
+  DICTATION_SET_SNIPPETS: "dictation:set-snippets",
   DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
   DICTATION_HUD: "dictation:hud",
   /** Overlay → main: the settled transcript so far, for live clean-up. */

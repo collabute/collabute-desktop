@@ -11,6 +11,7 @@ import type { SystemDictationKey } from "../system-dictation-key";
 import type { DictationStats } from "../dictation-stats";
 import type { ObveeShareRequest, ObveeShareResult } from "../obvee-share";
 import type { DictationReplacement } from "../dictation-dictionary";
+import type { DictationSnippet } from "../dictation-snippets";
 import type { DictationCommitMetrics } from "../dictation-commit-metrics";
 import type {
   DictationHudUpdate,
@@ -339,6 +340,11 @@ export interface CollabuteAPI {
     setDictionary: (
       entries: DictationReplacement[]
     ) => Promise<{ success: boolean; entries: DictationReplacement[] }>;
+    getSnippets: () => Promise<DictationSnippet[]>;
+    /** Replaces the whole list; `snippets` is what is stored after cleanup. */
+    setSnippets: (
+      snippets: DictationSnippet[]
+    ) => Promise<{ success: boolean; snippets: DictationSnippet[] }>;
     getSystemDictationKey: () => Promise<SystemDictationKey>;
     openKeyboardSettings: () => Promise<{ success: boolean }>;
     onPaywall: (callback: (reason: string) => void) => UnsubscribeFn;

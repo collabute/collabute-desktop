@@ -1,6 +1,6 @@
 import { defineTranslations } from "@shared/i18n/translate";
 
-/** The Dictation page: history, stats and dictionary. */
+/** The Dictation page: history, stats, dictionary and snippets. */
 export default defineTranslations({
   // Header and how to dictate
   "Dictation.": { fa: "دیکته.", ar: "الإملاء الصوتي." },
@@ -113,6 +113,43 @@ export default defineTranslations({
   },
   "Edit {word}": { fa: "ویرایش {word}", ar: "تعديل {word}" },
   "Delete {word}": { fa: "حذف {word}", ar: "حذف {word}" },
+
+  // Snippets
+  Snippets: { fa: "متن‌های آماده", ar: "المقتطفات" },
+  "Text you type often, like a link or an intro. Say the cue and the full text is pasted in its place. Case and punctuation don't matter.":
+    {
+      fa: "متنی که زیاد تایپ می‌کنید، مثل یک لینک یا معرفی. عبارت کوتاهش را بگویید تا کل متن به جای آن چسبانده شود. بزرگی و کوچکی حروف و علائم نگارشی مهم نیست.",
+      ar: "نص تكتبه كثيرًا، مثل رابط أو تعريف بنفسك. قل العبارة المختصرة فيُلصق النص كاملًا مكانها. لا يهم حجم الأحرف ولا علامات الترقيم.",
+    },
+  "When I say… (my calendar link)": {
+    fa: "وقتی می‌گویم… (لینک تقویم من)",
+    ar: "عندما أقول… (رابط تقويمي)",
+  },
+  "Paste this instead": { fa: "به جایش این را بچسبان", ar: "الصق هذا بدلًا منه" },
+  "Paste… (https://cal.com/you)": {
+    fa: "بچسبان… (https://cal.com/you)",
+    ar: "الصق… (https://cal.com/you)",
+  },
+  "Fill in both what you say and the text to paste.": {
+    fa: "هم آنچه می‌گویید و هم متنی که باید چسبانده شود را وارد کنید.",
+    ar: "املأ ما تقوله والنص الذي سيُلصق معًا.",
+  },
+  "That cue is already a snippet.": {
+    fa: "این عبارت از قبل یک متن آماده است.",
+    ar: "هذه العبارة مستخدمة بالفعل في مقتطف.",
+  },
+  "Snippets could not be saved. Try again.": {
+    fa: "متن‌های آماده ذخیره نشدند. دوباره امتحان کنید.",
+    ar: "تعذّر حفظ المقتطفات. حاول مرة أخرى.",
+  },
+  "You can keep up to {limit} snippets.": {
+    fa: "حداکثر {limit} متن آماده می‌توانید نگه دارید.",
+    ar: "يمكنك الاحتفاظ بما يصل إلى {limit} مقتطف.",
+  },
+  "No snippets yet. Add a link, an address, or an intro you type often.": {
+    fa: "هنوز متن آماده‌ای نیست. لینک، نشانی یا معرفی‌ای را اضافه کنید که زیاد تایپ می‌کنید.",
+    ar: "لا توجد مقتطفات بعد. أضف رابطًا أو عنوانًا أو تعريفًا تكتبه كثيرًا.",
+  },
   "Dictation settings": {
     fa: "تنظیمات دیکته",
     ar: "إعدادات الإملاء",

@@ -24,6 +24,10 @@ import {
   parseDictationDictionary,
   type DictationReplacement,
 } from "../shared/dictation-dictionary";
+import {
+  parseDictationSnippets,
+  type DictationSnippet,
+} from "../shared/dictation-snippets";
 import type { SystemDictationKey } from "../shared/system-dictation-key";
 import {
   parseDictationCommitMetrics,
@@ -605,6 +609,21 @@ const collabuteAPI = {
         .then((result: { success?: unknown; entries?: unknown } | null) => ({
           success: result?.success === true,
           entries: parseDictationDictionary(result?.entries),
+        })),
+
+    getSnippets: (): Promise<DictationSnippet[]> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_SNIPPETS)
+        .then((snippets: unknown) => parseDictationSnippets(snippets)),
+
+    setSnippets: (
+      snippets: DictationSnippet[]
+    ): Promise<{ success: boolean; snippets: DictationSnippet[] }> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_SET_SNIPPETS, snippets)
+        .then((result: { success?: unknown; snippets?: unknown } | null) => ({
+          success: result?.success === true,
+          snippets: parseDictationSnippets(result?.snippets),
         })),
 
     getSystemDictationKey: (): Promise<SystemDictationKey> =>
