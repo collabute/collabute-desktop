@@ -41,6 +41,7 @@ describe("dictation audio store", () => {
     const { dir, audio } = store(["recover1-cccc"]);
     fs.writeFileSync(path.join(dir, "take-crashed1-dddd.pcm"), speech(1_000));
     fs.writeFileSync(path.join(dir, "take-silent01-eeee.pcm"), new Uint8Array(32_000));
+    fs.writeFileSync(path.join(dir, "cutoff01-gggg.wav.tmp"), new Uint8Array(100));
     const recovered = await audio.recover();
     expect(recovered.map((take) => [take.entryId, take.audioMs])).toEqual([["recover1-cccc", 1_000]]);
     expect(fs.readdirSync(dir)).toEqual(["recover1-cccc.wav"]);

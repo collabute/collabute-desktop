@@ -157,7 +157,14 @@ export class DictationAudioStore {
    */
   async recover(): Promise<RecoveredTake[]> {
     const recovered: RecoveredTake[] = [];
-    for (const take of recoverableTakes(await this.list())) {
+    const files = await this.list();
+    // A WAV write cut off by a quit or crash; its PCM is still there.
+    await Promise.all(
+      files
+        .filter((file) => file.name.endsWith(".wav.tmp"))
+        .map((file) => fs.promises.rm(path.join(this.dir, file.name), { force: true }))
+    );
+    for (const take of recoverableTakes(files)) {
       if (this.open.has(take.takeId)) continue;
       const file = path.join(this.dir, take.name);
       try {
