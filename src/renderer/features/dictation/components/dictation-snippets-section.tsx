@@ -219,7 +219,10 @@ export function DictationSnippetsSection({
                   >
                     <DraftFields
                       draft={editDraft}
-                      onChange={setEditDraft}
+                      onChange={(next) => {
+                        setEditDraft(next);
+                        if (error) setError(null);
+                      }}
                       autoFocus
                     />
                     <Button

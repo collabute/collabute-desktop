@@ -519,7 +519,7 @@ export class SystemDictationController {
         const outcome = await this.finishCleaning(cleaner, heard);
         const cleanMs = Date.now() - committedAt;
         const transcript = applyDictationSnippets(outcome.text, this.snippets);
-        this.remember(transcript);
+        this.remember(transcript, outcome.text);
         this.reportFlowTake(outcome.text, stoppedAt, committedAt);
         const action = transcript.trim()
           ? await this.options
@@ -787,7 +787,8 @@ export class SystemDictationController {
     }
   }
 
-  private remember(transcript: string): void {
+  /** History keeps what was pasted; stats count what was spoken (`spoken`). */
+  private remember(transcript: string, spoken = transcript): void {
     const text = normalizeDictationText(transcript);
     if (!text) return;
     this.history = rememberDictation(
@@ -801,7 +802,11 @@ export class SystemDictationController {
     } catch (error) {
       console.warn("[Dictation] Could not store history", error);
     }
-    this.stats = recordDictationStats(this.stats, text, new Date());
+    this.stats = recordDictationStats(
+      this.stats,
+      normalizeDictationText(spoken) ?? text,
+      new Date()
+    );
     try {
       this.options.saveStats(this.stats);
     } catch (error) {

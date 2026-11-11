@@ -58,6 +58,21 @@ describe("applyDictationSnippets", () => {
     expect(applyDictationSnippets("my calendar linkage", [CALENDAR])).toBe(
       "my calendar linkage"
     );
+    expect(applyDictationSnippets("use my_calendar_link", [CALENDAR])).toBe(
+      "use my_calendar_link"
+    );
+    const site = snippet("my site", "https://behrooz.dev");
+    expect(applyDictationSnippets("visit my.site.com", [site])).toBe("visit my.site.com");
+    expect(applyDictationSnippets("open notes.my site", [site])).toBe("open notes.my site");
+    expect(applyDictationSnippets("See my site.", [site])).toBe("See https://behrooz.dev.");
+  });
+
+  it("never matches across a sentence or line break", () => {
+    const thanks = snippet("thank you", "Thanks so much!");
+    for (const text of ["I said thank. You know", "thank! You", "thank?\nyou", "thank\nyou", "thank… you"]) {
+      expect(applyDictationSnippets(text, [thanks])).toBe(text);
+    }
+    expect(applyDictationSnippets("Thank, you.", [thanks])).toBe("Thanks so much!");
   });
 
   it("matches a Persian cue, including one with a half-space", () => {

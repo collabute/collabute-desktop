@@ -21,9 +21,16 @@ function cleanCue(value: string): string {
 
 /** Letters, marks (Arabic and Persian vowel signs), digits and `_` join words. */
 const WORD = "\\p{L}\\p{M}\\p{N}_";
-/** Clean-up may add commas, periods or a line break between a cue's words. */
-const GAP = "[\\s\\p{P}\\u200c]+";
-const SENTENCE_END = /[.!?؟…]$/u;
+const ENDERS = ".!?؟…۔";
+/**
+ * Clean-up may add commas, hyphens or half-spaces between a cue's words, but
+ * never a sentence break, a line break or `_`.
+ */
+const GAP = `(?:(?![\\p{Pc}${ENDERS}\\n\\r\\u2028\\u2029])[\\s\\p{P}\\u200c])+`;
+/** A word, or a dot inside a URL or file name ("my.site", "notes.txt"). */
+const BEFORE = `(?<![${WORD}\\u200c])(?<![${WORD}]\\.)`;
+const AFTER = `(?![${WORD}\\u200c])(?!\\.[\\p{L}\\p{N}])`;
+const SENTENCE_END = new RegExp(`[${ENDERS}]$`, "u");
 
 /** The cue's words; punctuation and Persian half-spaces only separate them. */
 export function cueWords(cue: string): string[] {
@@ -76,7 +83,7 @@ export function applyDictationSnippets(
 
   const alternatives = usable.map((snippet) => `(${snippet.words.join(GAP)})`);
   const pattern = new RegExp(
-    `(?<![${WORD}\\u200c])(?:${alternatives.join("|")})(?![${WORD}\\u200c])([.!?؟…]+)?`,
+    `${BEFORE}(?:${alternatives.join("|")})${AFTER}([${ENDERS}]+)?`,
     "giu"
   );
   return text.replace(pattern, (match, ...groups: unknown[]) => {
