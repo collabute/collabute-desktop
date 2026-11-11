@@ -296,6 +296,8 @@ export const DICTATION_EVENTS = {
   COMMITTED: "Dictation_Committed",
   /** A transform ran (Rewrite selection or after a dictation): counts only, no text. */
   TRANSFORMED: "Dictation_Transformed",
+  /** Settings › Dictation › Microphone reordered: counts only, no device names. */
+  MIC_RANKING_CHANGED: "Dictation_Mic_Ranking_Changed",
 } as const;
 
 // Flow insights and team leaderboard (Dictation page): counts only

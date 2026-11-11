@@ -19,6 +19,12 @@ const main = defineTranslations({
     fa: "هنوز ذخیره نشده است. چند لحظهٔ دیگر امتحان کنید.",
     ar: "لم يُحفظ بعد. حاول مرة أخرى بعد قليل.",
   },
+  // Dictation microphone (notch)
+  "Your mic isn't picking up any sound": {
+    fa: "میکروفون شما هیچ صدایی دریافت نمی‌کند",
+    ar: "الميكروفون لا يلتقط أي صوت",
+  },
+  "Change mic": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
   // Tray
   "Open Collabute": { fa: "باز کردن Collabute", ar: "فتح Collabute" },
   Quit: { fa: "خروج", ar: "إنهاء" },

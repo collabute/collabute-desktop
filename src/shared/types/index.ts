@@ -1,6 +1,7 @@
 import type { DictationShortcut } from "../dictation-shortcut";
 import type { DictationHistoryEntry } from "../dictation-history";
 import type { DictationAllowance } from "../dictation-allowance";
+import type { DictationMic } from "../dictation-mic";
 import { isAppLanguage, type AppLanguage } from "../i18n/languages";
 
 export type { DictationShortcut, DictationHistoryEntry, DictationAllowance };
@@ -420,8 +421,12 @@ export type DictationOverlayCommand =
       spokenText?: string;
       /** Headphones are the output: none of her voice reaches the mic. */
       headphones?: boolean;
+      /** Flow dictation: Settings › Dictation › Microphone, highest first. */
+      mics?: DictationMic[];
     }
   | { type: "stop" }
+  /** "Change mic" on the notch: finish the dictation, then open Settings. */
+  | { type: "change-mic" }
   | { type: "cancel" }
   | { type: "notice"; message: string }
   // A spoken reply, streamed as PCM chunks (s16le, mono, 24 kHz).
@@ -1586,6 +1591,8 @@ export const IPC_CHANNELS = {
   DICTATION_HUD: "dictation:hud",
   /** Overlay → main: the settled transcript so far, for live clean-up. */
   DICTATION_PROGRESS: "dictation:progress",
+  /** Overlay → main: open Settings › Dictation (its Microphone section). */
+  DICTATION_OPEN_MIC_SETTINGS: "dictation:open-mic-settings",
   /** Main → main window: how a dictation commit went, for analytics (no text). */
   DICTATION_COMMITTED: "dictation:committed",
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
@@ -2386,6 +2393,8 @@ export interface UiPreferences {
   dictationLearn: boolean;
   /** Flow dictation: hold the modifier to talk, let go to paste. */
   dictationHoldToTalk: boolean;
+  /** Flow dictation: mics in the order to use them ("auto" is the system default). */
+  dictationMics?: DictationMic[];
 }
 
 // Folder/Collection Types

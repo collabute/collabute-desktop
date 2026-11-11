@@ -46,6 +46,10 @@ import {
   migrateDictationShortcutForAgent,
   normalizeAgentShortcut,
 } from "../shared/dictation-shortcut";
+import {
+  DEFAULT_DICTATION_MICS,
+  normalizeDictationMics,
+} from "../shared/dictation-mic";
 import { parseDictationHistory } from "../shared/dictation-history";
 import {
   readDictationAllowance,
@@ -265,6 +269,7 @@ class CollabuteApp {
     dictationCleanLive: true,
     dictationLearn: true,
     dictationHoldToTalk: true,
+    dictationMics: DEFAULT_DICTATION_MICS,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
   };
@@ -496,6 +501,9 @@ class CollabuteApp {
       cleanLive: () => this.uiPreferences.dictationCleanLive,
       learnCorrections: () => this.uiPreferences.dictationLearn,
       holdToTalk: () => this.uiPreferences.dictationHoldToTalk,
+      dictationMics: () =>
+        this.uiPreferences.dictationMics ?? DEFAULT_DICTATION_MICS,
+      openMicSettings: () => this.openSettingsFromTray("dictation"),
       onFlowTake: (take) => {
         void this.authService
           .getFreshAccessToken()
@@ -2535,6 +2543,7 @@ class CollabuteApp {
         dictationCleanLive: parsed.dictationCleanLive !== false,
         dictationLearn: parsed.dictationLearn !== false,
         dictationHoldToTalk: parsed.dictationHoldToTalk !== false,
+        dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
     } catch {
       return CollabuteApp.DEFAULT_UI_PREFERENCES;

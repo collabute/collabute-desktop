@@ -301,6 +301,7 @@ export interface CollabuteAPI {
     failed: (message: string) => Promise<{ success: boolean }>;
     hud: (update: DictationHudUpdate) => void;
     progress: (settled: string) => void;
+    openMicSettings: () => void;
     onCommitted: (
       callback: (metrics: DictationCommitMetrics) => void
     ) => UnsubscribeFn;

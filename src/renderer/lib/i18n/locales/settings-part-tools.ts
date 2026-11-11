@@ -737,4 +737,38 @@ export default defineTranslations({
     fa: "اجازه به Flow برای استفاده از {name}",
     ar: "اسمح لـFlow باستخدام {name}",
   },
+  // Dictation microphone
+  "Your mic isn't picking up any sound": {
+    fa: "میکروفون شما هیچ صدایی دریافت نمی‌کند",
+    ar: "الميكروفون لا يلتقط أي صوت",
+  },
+  "Change mic": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
+  "Change microphone": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
+  "Automatic (system default)": {
+    fa: "خودکار (پیش‌فرض سیستم)",
+    ar: "تلقائي (الافتراضي للنظام)",
+  },
+  "Flow uses the highest one that's connected. Drag or use the arrows to reorder.": {
+    fa: "Flow بالاترین موردی را که وصل است استفاده می‌کند. برای تغییر ترتیب بکشید یا از پیکان‌ها استفاده کنید.",
+    ar: "يستخدم Flow أعلى جهاز متصل. اسحب أو استخدم الأسهم لإعادة الترتيب.",
+  },
+  "In use": { fa: "در حال استفاده", ar: "قيد الاستخدام" },
+  "Move up": { fa: "انتقال به بالا", ar: "نقل لأعلى" },
+  "Move down": { fa: "انتقال به پایین", ar: "نقل لأسفل" },
+  "Mic names are hidden": {
+    fa: "نام میکروفون‌ها پنهان است",
+    ar: "أسماء الميكروفونات مخفية",
+  },
+  "Allow the mic once to see which is which.": {
+    fa: "یک بار به میکروفون اجازه دهید تا ببینید کدام کدام است.",
+    ar: "اسمح بالميكروفون مرة واحدة لترى أيّها أيّ.",
+  },
+  "Show names": { fa: "نمایش نام‌ها", ar: "إظهار الأسماء" },
+  "Other devices": { fa: "دستگاه‌های دیگر", ar: "أجهزة أخرى" },
+  "BlackHole, Loopback, Zoom and Teams devices carry app audio, not your voice. Flow only uses them if you rank them.": {
+    fa: "دستگاه‌های BlackHole، Loopback، Zoom و Teams صدای برنامه‌ها را منتقل می‌کنند، نه صدای شما. Flow فقط وقتی از آن‌ها استفاده می‌کند که خودتان رتبه‌بندی‌شان کنید.",
+    ar: "أجهزة BlackHole وLoopback وZoom وTeams تنقل صوت التطبيقات لا صوتك. لا يستخدمها Flow إلا إذا رتّبتها بنفسك.",
+  },
+  "Show other devices": { fa: "نمایش دستگاه‌های دیگر", ar: "إظهار الأجهزة الأخرى" },
+  "Hide other devices": { fa: "پنهان کردن دستگاه‌های دیگر", ar: "إخفاء الأجهزة الأخرى" },
 });
