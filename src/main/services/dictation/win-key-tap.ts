@@ -497,8 +497,12 @@ const WM_MOUSEMOVE = 0x0200;
 const QS_ALLINPUT = 0x04ff;
 const MWMO_INPUTAVAILABLE = 0x0004;
 const PM_REMOVE = 0x0001;
-// Upper bound on how long stop() waits; hook calls wake the pump at once.
-const PUMP_WAIT_MS = 100;
+// Upper bound on how long stop() waits. Hook calls wake the pump at once, so
+// a tap's down edge is sampled while the key is still down. A press still
+// down this long after that, with no call, is missed too.
+const PUMP_WAIT_MS = 40;
+const PROBE_HOLD_MS = 40;
+const MOUSE_BUTTONS = [0x01, 0x02, 0x04, 0x05, 0x06];
 
 const control = new Int32Array(workerData.controlSab);
 
@@ -622,18 +626,15 @@ if (measure) {
 
 // Windows drops a hook that is slow to return, so do as little as possible:
 // read the struct, update the state, post at most one message, pass it on.
-// performance.now() of the latest call into either hook (or (re)install):
-// plain JS, no native call, so it costs the hooks nothing.
-let lastCallAt = performance.now();
-// The same for the keyboard hook alone. Only a keyboard-hook call proves the
-// keyboard hook works: the mouse hook can stay alive after Windows has
-// removed it, and dictation needs the keyboard one.
-let lastKeyboardCallAt = lastCallAt;
+// Each hook has its own clock. A mouse move must not make a dead keyboard
+// hook look alive, and a key must not make a dead mouse hook look alive.
+// Plain JS, no native call, so it costs the hooks nothing.
+let lastKeyboardCallAt = performance.now();
+let lastMouseCallAt = -Infinity;
 
 const callback = koffi.register((nCode, wParam, lParam) => {
-  lastCallAt = performance.now();
-  lastKeyboardCallAt = lastCallAt;
-  const startedAt = measure ? lastCallAt : 0;
+  lastKeyboardCallAt = performance.now();
+  const startedAt = measure ? lastKeyboardCallAt : 0;
   const tickAtStart = measure && GetTickCount ? GetTickCount() : 0;
   let eventTime = -1;
   if (nCode >= 0) {
@@ -695,64 +696,84 @@ if (hook === null) {
 
 // Every mouse event in the session comes through here, so moves go straight
 // on: no decode, no state, no message. Both hook procs share one signature.
-// If it can't be set up, the keyboard hook still runs.
+// A failed install keeps the callback so a later try can use it. The keyboard
+// hook still runs either way.
 let mouseHook = null;
 let mouseCallback = null;
-try {
-  mouseCallback = koffi.register((nCode, wParam, lParam) => {
-    lastCallAt = performance.now();
-    if (nCode >= 0) {
-      const message = Number(wParam);
-      if (message !== WM_MOUSEMOVE) {
-        try {
-          const signal = state.mouse(message);
-          if (signal) post(signal);
-        } catch {
-          // Keep the hook alive.
+// The last mouse install failed, or never succeeded. The old handle may still
+// be set; Windows may already have removed it, so it is not proof the hook
+// is in.
+let mouseNeedsRetry = false;
+let nextMouseTryAt = 0;
+
+function registerMouseCallback() {
+  if (mouseCallback !== null) return true;
+  try {
+    mouseCallback = koffi.register((nCode, wParam, lParam) => {
+      lastMouseCallAt = performance.now();
+      if (nCode >= 0) {
+        const message = Number(wParam);
+        if (message !== WM_MOUSEMOVE) {
+          try {
+            const signal = state.mouse(message);
+            if (signal) post(signal);
+          } catch {
+            // Keep the hook alive.
+          }
         }
       }
-    }
-    return CallNextHookEx(mouseHook, nCode, wParam, lParam);
-  }, koffi.pointer(LowLevelKeyboardProc));
-} catch {
-  mouseCallback = null;
-}
-if (mouseCallback !== null) {
-  mouseHook = installHook(WH_MOUSE_LL, mouseCallback);
-  if (mouseHook === null) {
-    koffi.unregister(mouseCallback);
+      return CallNextHookEx(mouseHook, nCode, wParam, lParam);
+    }, koffi.pointer(LowLevelKeyboardProc));
+  } catch {
     mouseCallback = null;
   }
+  return mouseCallback !== null;
 }
+
+// Installs a new mouse hook. False keeps whatever was there (possibly nothing).
+function tryInstallMouse() {
+  if (!registerMouseCallback()) {
+    mouseNeedsRetry = true;
+    return false;
+  }
+  const nextMouse = installHook(WH_MOUSE_LL, mouseCallback);
+  if (nextMouse === null) {
+    mouseNeedsRetry = true;
+    return false;
+  }
+  if (mouseHook !== null) unhook(mouseHook);
+  mouseHook = nextMouse;
+  lastMouseCallAt = performance.now();
+  mouseNeedsRetry = false;
+  return true;
+}
+
+const watchdog = workerData.watchdog;
+tryInstallMouse();
+if (mouseNeedsRetry) nextMouseTryAt = performance.now() + watchdog.minReinstallMs;
 
 post({ type: "ready", mouse: mouseHook !== null });
 
-// Reinstalls both hooks, the new one in before the old one goes, so no key
-// falls between them (hook calls only run while this thread pumps). False
-// when the keyboard hook can't be installed again: the old hooks stay.
-// "mouse" says whether a new mouse hook went in; the old one is kept if not,
-// but it may be as gone as the keyboard hook was.
+// Reinstalls both hooks, the new keyboard hook in before the old one goes,
+// so no key falls between them (hook calls only run while this thread pumps).
+// False when the keyboard hook can't be installed again: the old hooks stay.
+// A mouse install that fails does not fail this: the keyboard hook is in,
+// and tryInstallMouse has asked for another try.
 function reinstallHooks(repeat) {
   const nextHook = installHook(WH_KEYBOARD_LL, callback);
   if (nextHook === null) return false;
   unhook(hook);
   hook = nextHook;
-  let nextMouse = null;
-  if (mouseCallback !== null) {
-    nextMouse = installHook(WH_MOUSE_LL, mouseCallback);
-    if (nextMouse !== null) {
-      if (mouseHook !== null) unhook(mouseHook);
-      mouseHook = nextMouse;
-    }
-  }
-  post({ type: "rehooked", mouse: nextMouse !== null, repeat });
+  lastKeyboardCallAt = performance.now();
+  const mouseOk = tryInstallMouse();
+  if (!mouseOk) nextMouseTryAt = performance.now() + watchdog.minReinstallMs;
+  post({ type: "rehooked", mouse: mouseOk, repeat });
   return true;
 }
 
-// The watchdog: see shouldReinstallWinHooks. It runs between pump turns,
-// which happen at least every PUMP_WAIT_MS, and reads the last input only
-// every watchdog.checkMs.
-const watchdog = workerData.watchdog;
+// The stale check (shouldReinstallWinHooks) runs between pump turns and
+// reads the last input only every watchdog.checkMs. The press probe runs
+// every turn, so a tap the other hook is masking does not wait for that.
 let nextCheckAt = performance.now() + watchdog.checkMs;
 let lastReinstallAt = -Infinity;
 // When the last reinstall ended, and whether it worked. A keyboard-hook call
@@ -779,8 +800,35 @@ function sinceLastInputMs() {
   }
 }
 
+function keyDown(vk) {
+  try {
+    return (Number(GetAsyncKeyState(vk)) & 0x8000) !== 0;
+  } catch {
+    return false;
+  }
+}
+
+// True when a press was down and its hook never reported it. A call during
+// this pump, or any call since the press was first seen, means the hook is
+// alive. A short tap is caught when it goes back up; a hold is caught once
+// it has outlasted one sample. The first sample only records the press: it
+// can run in the moment before a healthy hook's queued call.
+function pressMissed(down, since, heardAt, now, pumpStarted) {
+  if (heardAt >= pumpStarted || (since !== null && heardAt >= since)) {
+    if (!down) return { since: null, missed: false };
+    return { since: since === null ? heardAt : since, missed: false };
+  }
+  if (!down) return { since: null, missed: since !== null };
+  if (since === null) return { since: now, missed: false };
+  return { since, missed: now - since >= PROBE_HOLD_MS };
+}
+
+const targetVks = workerData.stateConfig.targetVks;
+let shortcutSince = null;
+let buttonSince = null;
 const msg = {};
 while (Atomics.load(control, 0) === 0) {
+  const pumpStarted = performance.now();
   try {
     // Hook calls arrive as sent messages: the wait wakes for them and
     // PeekMessage runs the callback on this thread.
@@ -793,28 +841,74 @@ while (Atomics.load(control, 0) === 0) {
   }
   if (Atomics.load(control, 0) !== 0) break;
 
-  const forced = Atomics.exchange(control, 1, 0) !== 0;
   const now = performance.now();
-  if (!forced && now < nextCheckAt) continue;
-  nextCheckAt = now + watchdog.checkMs;
-  const stale =
-    forced ||
-    shouldReinstallWinHooks(
-      {
-        sinceCallbackMs: now - lastCallAt,
-        sinceInputMs: sinceLastInputMs(),
-        sinceReinstallMs: now - lastReinstallAt,
-      },
-      watchdog
-    );
-  if (!stale) continue;
+  // A mouse install that failed is tried again even while the keyboard hook
+  // is being called. The kept handle is not treated as success.
+  if (mouseNeedsRetry && now >= nextMouseTryAt) {
+    nextMouseTryAt = now + watchdog.minReinstallMs;
+    const mouseOk = tryInstallMouse();
+    post({ type: "rehooked", mouse: mouseOk, repeat: true });
+    if (mouseOk) {
+      shortcutSince = null;
+      buttonSince = null;
+    }
+  }
+
+  const shortcut = pressMissed(
+    targetVks.some((vk) => keyDown(vk)),
+    shortcutSince,
+    lastKeyboardCallAt,
+    now,
+    pumpStarted
+  );
+  shortcutSince = shortcut.since;
+  let buttonDown = false;
+  for (let i = 0; i < MOUSE_BUTTONS.length; i += 1) {
+    if (keyDown(MOUSE_BUTTONS[i])) {
+      buttonDown = true;
+      break;
+    }
+  }
+  const button = pressMissed(
+    buttonDown,
+    buttonSince,
+    lastMouseCallAt,
+    now,
+    pumpStarted
+  );
+  buttonSince = button.since;
+
+  const forced = Atomics.exchange(control, 1, 0) !== 0;
+  const cooled = now - lastReinstallAt >= watchdog.minReinstallMs;
+  let stale = false;
+  if (forced || now >= nextCheckAt) {
+    nextCheckAt = now + watchdog.checkMs;
+    // The newer clock only. A live hook must not vouch for the other one;
+    // the press probe above does that. Both quiet against fresh system input
+    // still means both hooks are gone.
+    const lastEither = Math.max(lastKeyboardCallAt, lastMouseCallAt);
+    stale =
+      forced ||
+      shouldReinstallWinHooks(
+        {
+          sinceCallbackMs: now - lastEither,
+          sinceInputMs: sinceLastInputMs(),
+          sinceReinstallMs: now - lastReinstallAt,
+        },
+        watchdog
+      );
+  }
+  const missed = cooled && (shortcut.missed || button.missed);
+  if (!stale && !missed) continue;
+
   const calledSince = lastKeyboardCallAt > lastReinstallEndedAt;
   if (calledSince) failedReinstalls = 0;
   lastReinstallAt = now;
-  lastCallAt = now;
   const worked = reinstallHooks(!calledSince && lastReinstallWorked);
   lastReinstallEndedAt = performance.now();
   lastReinstallWorked = worked;
+  shortcutSince = null;
+  buttonSince = null;
   if (worked) {
     failedReinstalls = 0;
     continue;
@@ -829,10 +923,8 @@ while (Atomics.load(control, 0) === 0) {
 
 unhook(hook);
 koffi.unregister(callback);
-if (mouseHook !== null) {
-  unhook(mouseHook);
-  koffi.unregister(mouseCallback);
-}
+if (mouseHook !== null) unhook(mouseHook);
+if (mouseCallback !== null) koffi.unregister(mouseCallback);
 
 if (measure) {
   const count = timings.count;

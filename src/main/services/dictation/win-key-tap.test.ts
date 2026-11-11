@@ -76,11 +76,22 @@ interface Scenario {
   rehookMouseFails?: boolean;
   /** koffi.register throws for the mouse callback. */
   mouseRegisterThrows?: boolean;
+  /** The first this many mouse installs fail; later ones succeed. */
+  mouseFailCount?: number;
   /**
    * What GetLastInputInfo reports (GetTickCount is 1005): "now", or a raw
    * tick. Unset: the call fails, so the watchdog has nothing to go on.
    */
   lastInputTick?: "now" | number;
+  /**
+   * Keys and mouse buttons that stay physically down, with no hook call.
+   * Virtual-key codes, including 0x01 for the left button.
+   */
+  physicalDown?: number[];
+  /** After the scripted events, every pump is a mouse move the mouse hook sees. */
+  liveMouseMove?: boolean;
+  /** After the scripted events, every pump is a key-down the keyboard hook sees. */
+  liveKey?: number;
 }
 
 interface NativeLog {
@@ -117,7 +128,8 @@ const CALLBACK_ID = 77;
 const MOUSE_CALLBACK_ID = 78;
 const HOOK = 0xabcn;
 const MOUSE_HOOK = 0xabdn;
-const log = { loaded: [], hookArgs: null, mouseHookArgs: null, callNext: [], mouseCallNext: [], returns: [], unhooked: null, mouseUnhooked: null, unregistered: [], asyncQueries: [], keyboardInstalls: 0, mouseInstalls: 0, lastInputReads: 0 };
+const log = { loaded: [], hookArgs: null, mouseHookArgs: null, callNext: [], mouseCallNext: [], returns: [], unhooked: null, mouseUnhooked: null, unregistered: [], asyncQueries: [], probeQueries: [], keyboardInstalls: 0, mouseInstalls: 0, lastInputReads: 0 };
+let inHook = false;
 // Each install gets its own handle; the latest of each kind is current.
 let keyboardHandle = null;
 let mouseHandle = null;
@@ -147,6 +159,7 @@ const impl = {
       log.mouseHookArgs = { id, sameCallback: cb === MOUSE_CALLBACK_ID, threadId };
       flush();
       if (scenario.mouseHookFails) return null;
+      if (scenario.mouseFailCount && log.mouseInstalls <= scenario.mouseFailCount) return null;
       if (scenario.rehookMouseFails && log.mouseInstalls > 1) return null;
       mouseCallback = callbacks.get(cb);
       mouseHandle = MOUSE_HOOK + BigInt(log.mouseInstalls - 1) * 0x1000n;
@@ -189,31 +202,49 @@ const impl = {
   },
   PeekMessageW() {
     if (queue[0] && (queue[0].afterInstall ?? 0) > log.keyboardInstalls) return 0;
-    let event = queue.shift();
-    while (event && event.unseen) {
-      applyToOs(event);
-      event = queue.shift();
+    // One event per pump, so a down and its up are two samples. An unseen
+    // event only changes the OS key state: the hook never hears it.
+    const next = queue.shift();
+    if (next && next.unseen) {
+      applyToOs(next);
+      flush();
+      return 0;
+    }
+    let event = next;
+    if (!event && scenario.liveMouseMove && mouseCallback) {
+      event = { message: 0x0200, vkCode: 0, mouse: true, nCode: 0 };
+    } else if (!event && scenario.liveKey) {
+      event = { message: 0x100, vkCode: scenario.liveKey, nCode: 0 };
     }
     if (event && event.mouse) {
       // A mouse hook that failed to install gets nothing.
       if (mouseCallback) {
         const pointer = nextPointer++;
         pointers.set(pointer, event);
-        mouseCallback(event.nCode ?? 0, event.message, pointer);
+        inHook = true;
+        try { mouseCallback(event.nCode ?? 0, event.message, pointer); }
+        finally { inHook = false; }
         flush();
       }
     } else if (event) {
       const pointer = nextPointer++;
       pointers.set(pointer, event);
-      log.returns.push(callback(event.nCode ?? 0, event.message, pointer));
+      inHook = true;
+      try { log.returns.push(callback(event.nCode ?? 0, event.message, pointer)); }
+      finally { inHook = false; }
       applyToOs(event);
       flush();
     }
     return 0;
   },
   GetAsyncKeyState(vk) {
-    log.asyncQueries.push(vk);
-    return osDown.has(vk) ? -32768 : 0;
+    // Queries from inside a hook callback are the hot path. The dead-hook
+    // probe runs between pumps and is counted apart, so a plain tap can
+    // still prove the callback itself asked for nothing.
+    if (inHook) log.asyncQueries.push(vk);
+    else log.probeQueries.push(vk);
+    const held = osDown.has(vk) || (scenario.physicalDown || []).indexOf(vk) !== -1;
+    return held ? -32768 : 0;
   },
   GetModuleHandleW() {
     return 0x400000n;
@@ -745,10 +776,11 @@ describe("startWinKeyTap", () => {
       const { events, log } = await runTap(
         {
           // The mouse hook still works between the failed reinstalls; the
-          // keyboard hook never sees anything.
+          // keyboard hook never sees the key that is physically down.
           events: [click(2), click(3)],
           lastInputTick: "now",
           rehookFails: true,
+          physicalDown: [VK.LCONTROL],
         },
         {
           testing: {
@@ -844,6 +876,129 @@ describe("startWinKeyTap", () => {
         "command:true",
         "command:false",
       ]);
+    });
+
+    it("leaves a held shortcut alone when the keyboard hook reported it", async () => {
+      const rehooks: boolean[] = [];
+      const { log } = await runTap(
+        {
+          // Down, and still down: one report covers the whole hold.
+          events: [{ message: WM_KEYDOWN, vkCode: VK.LCONTROL }],
+          lastInputTick: longAgo,
+        },
+        {
+          testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
+          settleMs: 250,
+        }
+      );
+      expect(rehooks).toEqual([]);
+      expect(log.keyboardInstalls).toBe(1);
+      expect(log.mouseInstalls).toBe(1);
+    });
+
+    it("reinstalls when a short tap ends without the keyboard hook reporting it", async () => {
+      const rehooks: boolean[] = [];
+      const { events, log } = await runTap(
+        {
+          // Down and up on successive pumps, never delivered. Gone before the
+          // hold sample. Mouse moves keep the other clock fresh, so only the
+          // tap itself can ask for the reinstall.
+          events: [
+            { message: WM_KEYDOWN, vkCode: VK.LCONTROL, unseen: true },
+            { message: WM_KEYUP, vkCode: VK.LCONTROL, unseen: true },
+          ],
+          lastInputTick: "now",
+          liveMouseMove: true,
+        },
+        {
+          testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
+          settleMs: 250,
+        }
+      );
+      expect(events).toEqual(["ready"]);
+      expect(rehooks).toEqual([true]);
+      expect(log.keyboardInstalls).toBe(2);
+      expect(log.mouseInstalls).toBe(2);
+    });
+
+    it("reinstalls a dead keyboard hook while the mouse hook is still seeing moves", async () => {
+      const rehooks: boolean[] = [];
+      const { events, log } = await runTap(
+        {
+          events: [],
+          // Input is fresh, and the mouse hook keeps being called, so the
+          // shared stale check has nothing to go on. The key is down anyway.
+          lastInputTick: "now",
+          liveMouseMove: true,
+          physicalDown: [VK.LCONTROL],
+        },
+        {
+          testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
+          settleMs: 250,
+        }
+      );
+      expect(events).toEqual(["ready"]);
+      expect(rehooks).toEqual([true]);
+      expect(log.keyboardInstalls).toBe(2);
+      expect(log.mouseInstalls).toBe(2);
+      expect(log.mouseCallNext.length).toBeGreaterThan(0);
+    });
+
+    it("reinstalls a dead mouse hook while the keyboard hook is still seeing the shortcut", async () => {
+      const rehooks: boolean[] = [];
+      const { log } = await runTap(
+        {
+          events: [],
+          lastInputTick: "now",
+          liveKey: VK.LCONTROL,
+          physicalDown: [0x01],
+        },
+        {
+          testing: { watchdog: fast, onRehook: (mouse) => rehooks.push(mouse) },
+          settleMs: 250,
+        }
+      );
+      expect(rehooks).toEqual([true]);
+      expect(log.keyboardInstalls).toBe(2);
+      expect(log.mouseInstalls).toBe(2);
+    });
+
+    it("tries a failed mouse install again without reporting the shortcut failed", async () => {
+      const rehooks: boolean[] = [];
+      const { events, log } = await runTap(
+        { events: [], mouseFailCount: 1 },
+        {
+          testing: {
+            watchdog: retrying,
+            onRehook: (mouse) => rehooks.push(mouse),
+          },
+          settleMs: 400,
+        }
+      );
+      expect(events).toEqual(["ready"]);
+      expect(rehooks).toEqual([true]);
+      expect(log.mouseInstalls).toBe(2);
+      expect(log.unregistered).toEqual([77, 78]);
+    });
+
+    it("keeps retrying a mouse install that never succeeds, and the keyboard hook stays", async () => {
+      const rehooks: boolean[] = [];
+      const { events, log } = await runTap(
+        { events: [], mouseHookFails: true },
+        {
+          testing: {
+            watchdog: retrying,
+            onRehook: (mouse) => rehooks.push(mouse),
+          },
+          settleMs: 450,
+        }
+      );
+      expect(events).toEqual(["ready"]);
+      expect(rehooks.length).toBeGreaterThanOrEqual(2);
+      expect(rehooks.every((mouse) => mouse === false)).toBe(true);
+      expect(log.mouseInstalls).toBeGreaterThanOrEqual(3);
+      expect(log.keyboardInstalls).toBe(1);
+      expect(log.unregistered).toEqual([77, 78]);
     });
   });
 });
