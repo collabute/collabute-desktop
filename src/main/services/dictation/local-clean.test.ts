@@ -3,6 +3,7 @@ import {
   countWords,
   dropLastClause,
   endsSentence,
+  lastListItem,
   localCleanDictation as clean,
   splitLeadingScratch,
 } from "./local-clean";
@@ -181,11 +182,112 @@ describe("localCleanDictation: spacing and case", () => {
   });
 
   it("collapses whitespace", () => {
-    expect(clean("  a   lot\nof   space ")).toBe("A lot of space");
+    expect(clean("  a   lot\tof   space ")).toBe("A lot of space");
   });
 
   it("returns empty for empty input", () => {
     expect(clean("   ")).toBe("");
+    expect(clean("\n")).toBe("");
+  });
+});
+
+describe("localCleanDictation: lines and lists", () => {
+  it("keeps a gateway list as it is", () => {
+    const list =
+      "Here's what we need:\n1. Milk\n2. Eggs, um, and bread\n- Cheese";
+    expect(clean(list, { spokenLists: false })).toBe(
+      "Here's what we need:\n1. Milk\n2. Eggs, and bread\n- Cheese"
+    );
+    expect(clean("Groceries:\n1. Milk\n2. Eggs")).toBe(
+      "Groceries:\n1. Milk\n2. Eggs"
+    );
+  });
+
+  it("keeps a leading line break and trims the spaces around lines", () => {
+    expect(clean("\n2. bread  \n  3. jam", { sentenceStart: false })).toBe(
+      "\n2. Bread\n3. Jam"
+    );
+    expect(clean("  \n\nthen we left")).toBe("\nThen we left");
+  });
+
+  it("keeps a blank line the model wrote, never adds one", () => {
+    expect(clean("one\n\ntwo")).toBe("One\n\nTwo");
+    expect(clean("ok\num\nfine")).toBe("Ok\nFine");
+  });
+
+  it("capitalises after a line break and a list marker", () => {
+    expect(
+      clean("we need\nmilk\n- eggs\n3) jam", { sentenceStart: false })
+    ).toBe("we need\nMilk\n- Eggs\n3) Jam");
+  });
+
+  it("turns spoken numbers into a list", () => {
+    expect(clean("number one buy milk number two call mom")).toBe(
+      "1. Buy milk\n2. Call mom"
+    );
+    expect(
+      clean(
+        "we need three things, number one, milk, number 2 eggs number three um bread."
+      )
+    ).toBe("We need three things:\n1. Milk\n2. Eggs\n3. Bread.");
+  });
+
+  it("keeps a lead-in's sentence end and colons the rest", () => {
+    expect(clean("Here's the plan. number one milk number two eggs")).toBe(
+      "Here's the plan.\n1. Milk\n2. Eggs"
+    );
+    expect(clean("Ready? number one milk number two eggs")).toBe(
+      "Ready?\n1. Milk\n2. Eggs"
+    );
+    expect(clean("we need; number one milk number two eggs")).toBe(
+      "We need:\n1. Milk\n2. Eggs"
+    );
+  });
+
+  it("lists spoken numbers even when the item starts with a word like priority", () => {
+    expect(
+      clean("number one priority is hiring number two is onboarding")
+    ).toBe("1. Priority is hiring\n2. Is onboarding");
+  });
+
+  it("turns spoken bullet points into a list", () => {
+    expect(
+      clean("Notes: bullet point ship it bullet point tell the team")
+    ).toBe("Notes:\n- Ship it\n- Tell the team");
+  });
+
+  it("carries a list on from the text before", () => {
+    expect(
+      clean("number three bread", { afterItem: 2, sentenceStart: false })
+    ).toBe("3. Bread");
+    expect(clean("bullet point jam", { afterItem: "-" })).toBe("- Jam");
+    expect(clean("and number three bread", { afterItem: 2 })).toBe(
+      "And number three bread"
+    );
+  });
+
+  it("leaves numbers in ordinary sentences alone", () => {
+    for (const prose of [
+      "We were number one and they were number two last year",
+      "He is number one",
+      "I have two kids and three dogs",
+      "number two then number three",
+      "number one priority",
+      "number one, number two",
+      "the bullet point is fine",
+    ]) {
+      expect(clean(prose, { sentenceStart: false })).toBe(prose);
+    }
+  });
+
+  it("makes no lists in code style or when told not to", () => {
+    expect(clean("number one foo number two bar", { style: "code" })).toBe(
+      "number one foo number two bar"
+    );
+    expect(clean("number one foo number two bar", { spokenLists: false })).toBe(
+      "Number one foo number two bar"
+    );
+    expect(clean("x = 1\n  y = 2", { style: "code" })).toBe("x = 1\ny = 2");
   });
 });
 
@@ -207,9 +309,21 @@ describe("helpers", () => {
     );
     expect(dropLastClause("Ship today")).toBe("");
     expect(dropLastClause("Ready, ship today,")).toBe("Ready");
+    expect(dropLastClause("We need:\n1. Milk\n2. Eggs")).toBe(
+      "We need:\n1. Milk"
+    );
+  });
+
+  it("finds the last list item", () => {
+    expect(lastListItem("We need:\n1. Milk\n2. Eggs")).toBe(2);
+    expect(lastListItem("Notes:\n- Ship")).toBe("-");
+    expect(lastListItem("Step 2. Done")).toBeUndefined();
   });
 
   it("knows a sentence end", () => {
+    expect(endsSentence("We need:\n")).toBe(true);
+    expect(endsSentence("We need:\n1.")).toBe(true);
+    expect(endsSentence("1. Milk")).toBe(false);
     expect(endsSentence("Done.")).toBe(true);
     expect(endsSentence("Done")).toBe(false);
     expect(endsSentence("like e.g.")).toBe(false);
