@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, StopIcon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Mic01Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
@@ -14,6 +14,17 @@ import {
 import { isBargeIn, stripEcho } from "../lib/barge-in";
 import { BargeInDetector } from "../lib/barge-in-detector";
 import { FlowLiveSession } from "../lib/flow-live-session";
+import { listMics } from "../lib/mic-input";
+import {
+  AUTO_MIC_ID,
+  DEFAULT_DICTATION_MICS,
+  isVirtualMic,
+  micInputs,
+  micName,
+  rankFirst,
+  type DictationMic,
+  type MicDevice,
+} from "@shared/dictation-mic";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
 
@@ -94,6 +105,9 @@ export function DictationOverlay() {
   const micReleaseTimerRef = useRef(0);
   /** Flow Live: the realtime conversation, while one is open. */
   const liveRef = useRef<FlowLiveSession | null>(null);
+  /** Flow dictation's mic ranking, from Settings (or the switcher below). */
+  const micsRef = useRef<DictationMic[]>(DEFAULT_DICTATION_MICS);
+  const [micMenu, setMicMenu] = useState<MicDevice[] | null>(null);
   const playerRef = useRef<SpeechPlayer | null>(null);
   if (!playerRef.current) {
     playerRef.current = new SpeechPlayer({
@@ -219,6 +233,29 @@ export function DictationOverlay() {
     }
   }
 
+  /** "Change mic": keep what was said, then open Settings › Dictation. */
+  async function changeMic(): Promise<void> {
+    await finish();
+    window.collabute.dictation.openMicSettings();
+  }
+
+  async function openMicMenu(): Promise<void> {
+    if (micMenu) return setMicMenu(null);
+    const devices = micInputs(await listMics()).filter(
+      (device) => device.label && !isVirtualMic(device.label)
+    );
+    setMicMenu(devices);
+  }
+
+  /** Picked on the overlay: first in the ranking, for this and later dictations. */
+  function chooseMic(device: DictationMic): void {
+    setMicMenu(null);
+    const next = rankFirst(micsRef.current, device);
+    micsRef.current = next;
+    voiceRef.current.setMics(next);
+    void window.collabute.ui.setPreferences({ dictationMics: next }).catch(() => {});
+  }
+
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
@@ -303,9 +340,21 @@ export function DictationOverlay() {
           bargeInRef.current = new BargeInDetector({ headphones: headphonesRef.current });
         }
         echoSeenRef.current = false;
+        setMicMenu(null);
         const session = sessionRef.current + 1;
         sessionRef.current = session;
-        void voiceRef.current.start().then((started) => {
+        // Obvee keeps the system default; only Flow dictation follows the ranking.
+        micsRef.current = command.mics ?? DEFAULT_DICTATION_MICS;
+        const micOptions =
+          modeRef.current === "dictate"
+            ? {
+                mics: micsRef.current,
+                onMicLost: () => {
+                  if (sessionRef.current === session) void finish();
+                },
+              }
+            : undefined;
+        void voiceRef.current.start(micOptions).then((started) => {
           if (sessionRef.current === session && started) return;
           voiceRef.current.cancel();
         });
@@ -313,6 +362,10 @@ export function DictationOverlay() {
       }
       if (command.type === "stop") {
         void finish();
+        return;
+      }
+      if (command.type === "change-mic") {
+        void changeMic();
         return;
       }
       if (command.type === "cancel") {
@@ -433,6 +486,20 @@ export function DictationOverlay() {
       if (bargeInRef.current.push(level)) bargeIn();
     }
   }, [voice.levels, voice.isListening]);
+
+  // Flow dictation: a mic that reads digital silence gets a warning in the notch.
+  const micDevice = voice.mic ? micName(voice.mic.label) : "";
+  const micSilent = mode === "dictate" && voice.isListening && voice.micSilent;
+  const micWarnedRef = useRef(false);
+  useEffect(() => {
+    if (!micSilent && !micWarnedRef.current) return;
+    micWarnedRef.current = micSilent;
+    window.collabute.dictation.hud({
+      type: "mic",
+      silent: micSilent,
+      device: micDevice,
+    });
+  }, [micSilent]);
 
   useEffect(() => {
     if (!voice.error) return;
@@ -571,9 +638,43 @@ export function DictationOverlay() {
                 >
                   {body}
                 </p>
-                <p className="mt-1 text-caption text-muted-foreground">
-                  {finishHint}
-                </p>
+                {micSilent ? (
+                  <p className="mt-1 text-caption text-destructive" role="alert">
+                    {t("Your mic isn't picking up any sound")}
+                    {micDevice ? ` · ${micDevice}` : ""}{" "}
+                    <button
+                      type="button"
+                      className="ui-button ui-focus-target font-medium text-foreground underline underline-offset-2"
+                      onClick={() => void changeMic()}
+                    >
+                      {t("Change mic")}
+                    </button>
+                  </p>
+                ) : micMenu ? (
+                  <div className="mt-2 flex flex-wrap justify-center gap-1">
+                    {[{ deviceId: AUTO_MIC_ID, label: "" }, ...micMenu].map((device) => (
+                      <button
+                        key={device.deviceId}
+                        type="button"
+                        className={cn(
+                          "ui-button ui-focus-target max-w-[180px] truncate rounded-full px-2.5 py-1 text-caption hover:bg-foreground/10",
+                          voice.mic?.deviceId === device.deviceId
+                            ? "bg-foreground/10 text-foreground"
+                            : "text-muted-foreground"
+                        )}
+                        onClick={() => chooseMic(device)}
+                      >
+                        {device.label
+                          ? micName(device.label)
+                          : t("Automatic (system default)")}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-1 text-caption text-muted-foreground">
+                    {finishHint}
+                  </p>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -595,6 +696,19 @@ export function DictationOverlay() {
               }
               transition={crossfade}
             >
+              {mode === "dictate" && micDevice ? (
+                <button
+                  type="button"
+                  className="ui-button ui-focus-target flex h-6 max-w-[140px] items-center gap-1 rounded-full px-2 text-caption text-foreground/80 hover:bg-foreground/10 hover:text-foreground"
+                  title={t("Microphone")}
+                  aria-label={t("Change microphone")}
+                  aria-expanded={micMenu !== null}
+                  onClick={() => void openMicMenu()}
+                >
+                  <HugeiconsIcon icon={Mic01Icon} className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{micDevice}</span>
+                </button>
+              ) : null}
               <Waveform levels={voice.levels} active={voice.isListening} />
               <button
                 type="button"

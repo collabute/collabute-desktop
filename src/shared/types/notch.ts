@@ -66,7 +66,9 @@ export function toFlowVoiceState(state: NotchHudState): FlowVoiceState {
 export type DictationHudUpdate =
   | { type: "phase"; phase: "listening" | "finishing"; caption: string }
   | { type: "level"; value: number }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  /** Flow dictation: the mic reads digital silence (silent), or came back. */
+  | { type: "mic"; silent: boolean; device: string };
 
 /** The last few words, for a one-line caption under the notch. */
 export function captionTail(text: string, words = 8): string {

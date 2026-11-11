@@ -23,6 +23,7 @@ import { DEFAULT_TRANSFORM_SHORTCUT } from "@shared/dictation-transforms";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { ShortcutSettingRow, shownShortcutKeys } from "./shortcut-setting-row";
+import { DictationMicSettings } from "./dictation-mic-settings";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 
 function formatDictationTime(iso: string): string {
@@ -322,6 +323,8 @@ export function DictationSettings() {
           />
         ) : null}
       </SettingsSection>
+
+      <DictationMicSettings />
 
       <SettingsSection label={t("Clean-up")}>
         <SettingsRow

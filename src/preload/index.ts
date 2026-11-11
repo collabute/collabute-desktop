@@ -523,6 +523,11 @@ const collabuteAPI = {
       ipcRenderer.send(IPC_CHANNELS.DICTATION_PROGRESS, settled);
     },
 
+    /** "Change mic": Settings › Dictation, where the mic ranking is. */
+    openMicSettings: (): void => {
+      ipcRenderer.send(IPC_CHANNELS.DICTATION_OPEN_MIC_SETTINGS);
+    },
+
     /** A Flow dictation was pasted: timing and clean-up counts, no text. */
     onCommitted: (
       callback: (metrics: DictationCommitMetrics) => void

@@ -26,6 +26,10 @@ import {
   normalizeDictationShortcut,
 } from "../../shared/dictation-shortcut";
 import {
+  DEFAULT_DICTATION_MICS,
+  normalizeDictationMics,
+} from "../../shared/dictation-mic";
+import {
   IMESSAGE_AGENT_TONES,
   IPC_CHANNELS,
   normalizeVoiceRepliesMode,
@@ -316,6 +320,7 @@ export function registerIpcHandlers(
     dictationCleanLive: true,
     dictationLearn: true,
     dictationHoldToTalk: true,
+    dictationMics: DEFAULT_DICTATION_MICS,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
   };
@@ -392,6 +397,7 @@ export function registerIpcHandlers(
         dictationCleanLive: parsed.dictationCleanLive !== false,
         dictationLearn: parsed.dictationLearn !== false,
         dictationHoldToTalk: parsed.dictationHoldToTalk !== false,
+        dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -946,6 +952,10 @@ export function registerIpcHandlers(
           updates.dictationHoldToTalk === undefined
             ? current.dictationHoldToTalk
             : updates.dictationHoldToTalk !== false,
+        dictationMics:
+          updates.dictationMics === undefined
+            ? current.dictationMics
+            : normalizeDictationMics(updates.dictationMics),
         agentShortcut:
           updates.agentShortcut === undefined
             ? current.agentShortcut

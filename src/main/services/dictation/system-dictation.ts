@@ -55,6 +55,7 @@ import type {
   NotchAction,
   NotchHudState,
 } from "../../../shared/types/notch";
+import type { DictationMic } from "../../../shared/dictation-mic";
 import { notchService } from "../notch/notch-service";
 import { notchStrings } from "../notch/notch-strings";
 import {
@@ -206,6 +207,10 @@ interface SystemDictationOptions {
   cleanLive?: () => boolean;
   /** Settings › Dictation › "Hold to talk"; off = double-tap only. */
   holdToTalk?: () => boolean;
+  /** Settings › Dictation › Microphone: the mics to use, highest first. */
+  dictationMics?: () => DictationMic[];
+  /** Opens Settings › Dictation, for "Change mic". */
+  openMicSettings?: () => void;
   /** Settings › Dictation › "Learn from my corrections". */
   learnCorrections?: () => boolean;
   /** A dictation was pasted: timing and clean-up counts, never text. */
@@ -251,6 +256,7 @@ const MAX_PROGRESS_CHARS = 20_000;
 /** "Added to your dictionary" stays up this long, so Undo can be clicked. */
 const LEARNED_NOTICE_MS = 6_000;
 const LEARN_UNDO_ACTION = "learn-undo";
+const CHANGE_MIC_ACTION = "change-mic";
 
 export class SystemDictationController {
   private window: BrowserWindow | null = null;
@@ -449,6 +455,7 @@ export class SystemDictationController {
     void this.stopLiveMeter();
     this.correctionWatcher?.stop();
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
+    ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_OPEN_MIC_SETTINGS);
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_PROGRESS);
     this.dropDictationCleaner();
     ipcMain.removeAllListeners(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
@@ -485,6 +492,10 @@ export class SystemDictationController {
 
     ipcMain.on(IPC_CHANNELS.DICTATION_PROGRESS, (_event, settled: unknown) => {
       this.onDictationProgress(settled);
+    });
+
+    ipcMain.on(IPC_CHANNELS.DICTATION_OPEN_MIC_SETTINGS, () => {
+      if (!this.disposed) this.options.openMicSettings?.();
     });
 
     ipcMain.on(IPC_CHANNELS.VOICE_AGENT_SPOKEN, () => {
@@ -1165,6 +1176,7 @@ export class SystemDictationController {
     this.publish({
       type: "start",
       finishHint: localizedFinishHint(this.shortcut, held),
+      mics: this.options.dictationMics?.(),
     });
 
     const session = ++this.dictationSession;
@@ -2473,6 +2485,13 @@ export class SystemDictationController {
       this.dismissDecision(null);
       return;
     }
+    if (id === CHANGE_MIC_ACTION) {
+      this.clearNoticeTimer();
+      if (this.session === "open" && this.mode === "dictate") {
+        this.publish({ type: "change-mic" });
+      } else this.options.openMicSettings?.();
+      return;
+    }
     if (id === LEARN_UNDO_ACTION) this.undoLearned();
   }
 
@@ -3022,6 +3041,21 @@ export class SystemDictationController {
     }
     if (update.type === "error") {
       this.showNotchNotice(update.message, "error");
+      return;
+    }
+    if (update.type === "mic") {
+      if (this.session !== "open" || this.mode !== "dictate") return;
+      if (!update.silent) {
+        this.clearNoticeTimer();
+        notchService.setState({ kind: "dictating" });
+        return;
+      }
+      // Stays up while the mic is silent; any sound puts the caption back.
+      this.showNotchNotice(tMain("Your mic isn't picking up any sound"), "error", {
+        detail: update.device || undefined,
+        actions: [{ id: CHANGE_MIC_ACTION, label: tMain("Change mic") }],
+        holdMs: 8_000,
+      });
       return;
     }
     if (this.session !== "open" || this.noticeTimer) return;
