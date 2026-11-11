@@ -443,7 +443,8 @@ export function registerIpcHandlers(
   });
   registerFlowInsightsHandlers({
     registry: ipcHandlerRegistry,
-    apiFetch: fetchWithAuthRetry,
+    auth: authService,
+    fetch: pooledApiFetch,
     baseUrl: () => storageService.getResolvedApiUrl(),
     isOffline,
   });

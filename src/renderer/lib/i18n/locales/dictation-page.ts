@@ -88,7 +88,13 @@ export default defineTranslations({
   },
   Streak: { fa: "روزهای پیاپی", ar: "سلسلة الأيام" },
   "1 day": { fa: "۱ روز", ar: "يوم واحد" },
+  "2 days": { fa: "۲ روز", ar: "يومان" },
   "{count} days": { fa: "{count} روز", ar: "{count} أيام" },
+  "{count} days (0 or 11+)": { fa: "{count} روز", ar: "{count} يومًا" },
+  "Your leaderboard setting couldn't be saved. Try again.": {
+    fa: "تنظیم جدول رده‌بندی شما ذخیره نشد. دوباره امتحان کنید.",
+    ar: "تعذّر حفظ إعداد لوحة المتصدرين. حاول مرة أخرى.",
+  },
   "1 word": { fa: "۱ کلمه", ar: "كلمة واحدة" },
   "{count} words": { fa: "{count} کلمه", ar: "{count} كلمة" },
   "Current {current} · Longest {longest}": {

@@ -10,7 +10,7 @@ import { Tabs } from "@renderer/components/ui/tabs";
 import { FLOW_INSIGHTS_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { createNumberFormat, getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
+import { createNumberFormat, getAppLanguage, getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
 import { cn } from "@renderer/lib/utils";
 import { SPEAKING_WORDS_PER_MINUTE, TYPING_WORDS_PER_MINUTE } from "@shared/dictation-stats";
 import {
@@ -78,7 +78,11 @@ function categoryLabel(category: FlowCategory): string {
 }
 
 function daysLabel(count: number): string {
-  return count === 1 ? t("1 day") : t("{count} days", { count });
+  if (count === 1) return t("1 day");
+  if (count === 2) return t("2 days");
+  // Arabic counts 3-10 take the plural (أيام); 0 and 11+ take the singular (يومًا).
+  if (getAppLanguage() === "ar" && (count === 0 || count > 10)) return t("{count} days (0 or 11+)", { count });
+  return t("{count} days", { count });
 }
 
 function wordsLabel(count: number): string {
@@ -131,10 +135,13 @@ function Heatmap({ insights, today }: { insights: FlowInsights; today: string })
         <p className="mt-1 text-caption text-muted-foreground">{t("Dictate today to keep your streak going.")}</p>
       ) : null}
       <div className="mt-4 overflow-x-auto">
-        <div role="img" aria-label={t("Words per day, last 26 weeks")} className="grid w-max grid-flow-col grid-rows-7 gap-[3px]">
+        <div role="list" aria-label={t("Words per day, last 26 weeks")} className="grid w-max grid-flow-col grid-rows-7 gap-[3px]">
           {grid.flat().map((cell) => (
             <span
               key={cell.date}
+              role={cell.future ? undefined : "listitem"}
+              aria-label={cell.future ? undefined : describe(cell)}
+              aria-hidden={cell.future || undefined}
               title={cell.future ? undefined : describe(cell)}
               className={cn("size-[11px] rounded-[3px]", cell.future ? "invisible" : BAND_CLASSES[cell.band])}
             />
@@ -354,6 +361,7 @@ function LeaderboardPanel() {
   const [board, setBoard] = useState<FlowResult<FlowLeaderboard> | null>(null);
   const [hidden, setHidden] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -381,6 +389,7 @@ function LeaderboardPanel() {
 
   const toggleVisible = async (visible: boolean) => {
     setSaving(true);
+    setSaveFailed(false);
     setHidden(!visible);
     const result = await window.collabute.flow
       .setLeaderboardHidden(!visible)
@@ -388,6 +397,7 @@ function LeaderboardPanel() {
     setSaving(false);
     if (!result.ok) {
       setHidden(visible);
+      setSaveFailed(true);
       return;
     }
     trackEvent(FLOW_INSIGHTS_EVENTS.LEADERBOARD_VISIBILITY_CHANGED, { hidden: result.data.flowLeaderboardHidden });
@@ -416,6 +426,9 @@ function LeaderboardPanel() {
           </label>
         ) : null}
       </div>
+      {saveFailed ? (
+        <InlineNotice tone="error">{t("Your leaderboard setting couldn't be saved. Try again.")}</InlineNotice>
+      ) : null}
       {!board ? (
         <LoadingState label={t("Loading the leaderboard…")} rows={2} />
       ) : !board.ok || !view ? (
@@ -498,6 +511,7 @@ function LeaderboardPanel() {
 export function DictationInsightsSection({ fallback }: { fallback: ReactNode }) {
   const [tab, setTab] = useState<"insights" | "leaderboard">("insights");
   const [result, setResult] = useState<FlowResult<FlowInsights> | null>(null);
+  // "Today" is this Mac's local date; the gateway dates days in the profile's timezone, so they can differ near midnight.
   const [today, setToday] = useState(() => localDateKey(new Date()));
   const viewed = useRef(false);
 

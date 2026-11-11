@@ -2492,8 +2492,6 @@ const collabuteAPI = {
       period: FlowLeaderboardPeriod
     ): Promise<FlowResult<FlowLeaderboard>> =>
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_LEADERBOARD, period),
-    getPreferences: (): Promise<FlowResult<{ flowLeaderboardHidden: boolean }>> =>
-      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_PREFERENCES),
     setLeaderboardHidden: (
       hidden: boolean
     ): Promise<FlowResult<{ flowLeaderboardHidden: boolean }>> =>

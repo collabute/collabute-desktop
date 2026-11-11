@@ -9,21 +9,29 @@ import {
 } from "../../shared/flow-insights";
 import { IPC_CHANNELS } from "../../shared/types";
 import { tMain } from "../i18n";
+import { createFetchWithAuthRetry, type ApiFetch } from "../lib/fetch-with-auth-retry";
+import type { AuthService } from "../services/auth";
 import type { IpcHandlerRegistry } from "../utils/ipc-handler-registry";
 
 interface FlowInsightsDeps {
   registry: Pick<IpcHandlerRegistry, "registerHandler">;
-  /** Authenticated gateway fetch (fetchWithAuthRetry). */
-  apiFetch: (input: string, init?: RequestInit) => Promise<Response>;
+  auth: AuthService;
+  /** Pooled fetch (Electron's net.fetch); auth and the 401 retry are added here. */
+  fetch: ApiFetch;
   baseUrl: () => string;
   isOffline: () => boolean;
 }
 
+const REQUEST_TIMEOUT_MS = 15_000;
 /** Share cards are 1200×630 PNGs; anything far bigger isn't one. */
 const MAX_CARD_BYTES = 8 * 1024 * 1024;
 
 /** Flow insights, the team leaderboard and its opt-out, and the share card (Dictation page). */
-export function registerFlowInsightsHandlers({ registry, apiFetch, baseUrl, isOffline }: FlowInsightsDeps): void {
+export function registerFlowInsightsHandlers({ registry, auth, fetch, baseUrl, isOffline }: FlowInsightsDeps): void {
+  // Each attempt (the first and the one after a 401 refresh) gets its own timeout.
+  const apiFetch = createFetchWithAuthRetry(auth, (input, init) =>
+    fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+  );
   const request = async <T>(
     route: string,
     parse: (value: unknown) => T | null,
@@ -34,7 +42,6 @@ export function registerFlowInsightsHandlers({ registry, apiFetch, baseUrl, isOf
       const response = await apiFetch(`${baseUrl()}/api/flow/${route}`, {
         ...init,
         headers: { Accept: "application/json", "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(15_000),
       });
       if (response.status === 401) return { ok: false, error: "signed_out" };
       const data = response.ok ? parse(await response.json()) : null;
@@ -53,8 +60,6 @@ export function registerFlowInsightsHandlers({ registry, apiFetch, baseUrl, isOf
   registry.registerHandler(IPC_CHANNELS.FLOW_GET_LEADERBOARD, (_, period: unknown) =>
     request(`leaderboard?period=${period === "all" ? "all" : "week"}`, parseFlowLeaderboard)
   );
-
-  registry.registerHandler(IPC_CHANNELS.FLOW_GET_PREFERENCES, () => request("preferences", parseFlowPreferences));
 
   registry.registerHandler(IPC_CHANNELS.FLOW_SET_PREFERENCES, (_, hidden: unknown) =>
     typeof hidden === "boolean"

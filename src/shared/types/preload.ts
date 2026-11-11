@@ -1148,7 +1148,6 @@ export interface CollabuteAPI {
     getLeaderboard: (
       period: FlowLeaderboardPeriod
     ) => Promise<FlowResult<FlowLeaderboard>>;
-    getPreferences: () => Promise<FlowResult<{ flowLeaderboardHidden: boolean }>>;
     setLeaderboardHidden: (
       hidden: boolean
     ) => Promise<FlowResult<{ flowLeaderboardHidden: boolean }>>;
