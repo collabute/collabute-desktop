@@ -601,6 +601,20 @@ const collabuteAPI = {
         .invoke(IPC_CHANNELS.DICTATION_GET_DICTIONARY)
         .then((entries: unknown) => parseDictationDictionary(entries)),
 
+    onDictionary: (
+      callback: (entries: DictationReplacement[]) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, entries: unknown) => {
+        callback(parseDictationDictionary(entries));
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_DICTIONARY_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.DICTATION_DICTIONARY_CHANGED,
+          handler
+        );
+    },
+
     setDictionary: (
       entries: DictationReplacement[]
     ): Promise<{ success: boolean; entries: DictationReplacement[] }> =>

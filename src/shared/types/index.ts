@@ -1573,6 +1573,7 @@ export const IPC_CHANNELS = {
   DICTATION_STATS_CHANGED: "dictation:stats-changed",
   DICTATION_GET_DICTIONARY: "dictation:get-dictionary",
   DICTATION_SET_DICTIONARY: "dictation:set-dictionary",
+  DICTATION_DICTIONARY_CHANGED: "dictation:dictionary-changed",
   DICTATION_GET_SNIPPETS: "dictation:get-snippets",
   DICTATION_SET_SNIPPETS: "dictation:set-snippets",
   DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
@@ -2369,6 +2370,8 @@ export interface UiPreferences {
   voiceLanguage: VoiceLanguage;
   /** Flow dictation: clean the transcript with AI while the user talks. */
   dictationCleanLive: boolean;
+  /** Flow dictation: a fix to a pasted word goes into the dictionary. */
+  dictationLearn: boolean;
 }
 
 // Folder/Collection Types
