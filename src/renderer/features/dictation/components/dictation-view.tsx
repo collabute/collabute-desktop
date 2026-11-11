@@ -8,6 +8,7 @@ import { createNumberFormat, t } from "@renderer/lib/i18n";
 import { isMacPlatform } from "@renderer/lib/platform";
 import { cn } from "@renderer/lib/utils";
 import type { DictationReplacement } from "@shared/dictation-dictionary";
+import type { DictationSnippet } from "@shared/dictation-snippets";
 import type { DictationHistoryEntry } from "@shared/dictation-history";
 import {
   DEFAULT_AGENT_SHORTCUT,
@@ -24,6 +25,7 @@ import {
 } from "@shared/dictation-stats";
 import type { SettingsTabId } from "@shared/types";
 import { DictationDictionarySection } from "./dictation-dictionary-section";
+import { DictationSnippetsSection } from "./dictation-snippets-section";
 import { DictationHistorySection } from "./dictation-history-section";
 
 function Keys({ keys }: { keys: string[] }) {
@@ -182,6 +184,7 @@ export function DictationView({
   const [dictionary, setDictionary] = useState<DictationReplacement[] | null>(
     null
   );
+  const [snippets, setSnippets] = useState<DictationSnippet[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
@@ -212,6 +215,9 @@ export function DictationView({
     void api.getDictionary().then((value) => {
       if (active) setDictionary(value);
     }, fail);
+    void api.getSnippets().then((value) => {
+      if (active) setSnippets(value);
+    }, fail);
     const offHistory = api.onHistory((value) => {
       if (active) setHistory(value);
     });
@@ -230,6 +236,19 @@ export function DictationView({
       try {
         const result = await window.collabute.dictation.setDictionary(next);
         setDictionary(result.entries);
+        return result.success;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
+
+  const saveSnippets = useCallback(
+    async (next: DictationSnippet[]): Promise<boolean> => {
+      try {
+        const result = await window.collabute.dictation.setSnippets(next);
+        setSnippets(result.snippets);
         return result.success;
       } catch {
         return false;
@@ -279,12 +298,16 @@ export function DictationView({
           title={t("Dictation history couldn't load")}
           description={t("Restart Collabute and try again.")}
         />
-      ) : history && stats && dictionary ? (
+      ) : history && stats && dictionary && snippets ? (
         <>
           <DictationStatsCard stats={stats} />
           <DictationDictionarySection
             entries={dictionary}
             onChange={saveDictionary}
+          />
+          <DictationSnippetsSection
+            snippets={snippets}
+            onChange={saveSnippets}
           />
           <DictationHistorySection history={history} />
         </>

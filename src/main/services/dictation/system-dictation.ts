@@ -38,6 +38,11 @@ import {
   parseDictationDictionary,
   type DictationReplacement,
 } from "../../../shared/dictation-dictionary";
+import {
+  applyDictationSnippets,
+  parseDictationSnippets,
+  type DictationSnippet,
+} from "../../../shared/dictation-snippets";
 import type { DictationAllowance } from "../../../shared/dictation-allowance";
 import {
   parseSystemDictationHotkey,
@@ -161,6 +166,9 @@ interface SystemDictationOptions {
   /** Spoken form → written form, applied before a transcript is pasted. */
   loadDictionary: () => DictationReplacement[];
   saveDictionary: (entries: DictationReplacement[]) => void;
+  /** Cue → full text, applied to the cleaned transcript just before it's pasted. */
+  loadSnippets: () => DictationSnippet[];
+  saveSnippets: (snippets: DictationSnippet[]) => void;
   readAllowance: () => Promise<DictationAllowance | null>;
   /** Opens the paywall in the main window (dictation past due, Obvee gates). */
   requestPaywall: (reason: VoicePaywallReason) => void;
@@ -304,6 +312,7 @@ export class SystemDictationController {
   private history: DictationHistoryEntry[] = [];
   private stats: DictationStats = emptyDictationStats();
   private dictionary: DictationReplacement[] = [];
+  private snippets: DictationSnippet[] = [];
   private comboAccelerator: string | null = null;
   private agentShortcut: DictationShortcut = DEFAULT_AGENT_SHORTCUT;
   /** Obvee's shortcut when it's a key combination, while registered. */
@@ -358,6 +367,7 @@ export class SystemDictationController {
     this.history = this.options.loadHistory();
     this.stats = this.options.loadStats();
     this.dictionary = this.options.loadDictionary();
+    this.snippets = this.options.loadSnippets();
     this.registerIpc();
     this.unsubscribeRecording = this.options.subscribeRecording((state) => {
       this.onRecordingState(state);
@@ -508,9 +518,9 @@ export class SystemDictationController {
         this.dictationCleaner = null;
         const outcome = await this.finishCleaning(cleaner, heard);
         const cleanMs = Date.now() - committedAt;
-        const transcript = outcome.text;
+        const transcript = applyDictationSnippets(outcome.text, this.snippets);
         this.remember(transcript);
-        this.reportFlowTake(transcript, stoppedAt, committedAt);
+        this.reportFlowTake(outcome.text, stoppedAt, committedAt);
         const action = transcript.trim()
           ? await this.options
               .routeTranscript(heard, transcript)
@@ -643,6 +653,26 @@ export class SystemDictationController {
         }
         this.dictionary = next;
         return { success: true, entries: next };
+      }
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_SNIPPETS,
+      () => this.snippets
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_SET_SNIPPETS,
+      (_event, value: unknown) => {
+        const next = parseDictationSnippets(value);
+        try {
+          this.options.saveSnippets(next);
+        } catch (error) {
+          console.warn("[Dictation] Could not store snippets", error);
+          return { success: false, snippets: this.snippets };
+        }
+        this.snippets = next;
+        return { success: true, snippets: next };
       }
     );
 
