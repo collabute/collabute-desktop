@@ -170,11 +170,11 @@ export function micSwap(input: {
 }
 
 /** Moves the mic at `from` to `to` in the ranking. */
-export function moveMic(
-  ranking: readonly DictationMic[],
+export function moveMic<T extends DictationMic>(
+  ranking: readonly T[],
   from: number,
   to: number
-): DictationMic[] {
+): T[] {
   const next = [...ranking];
   if (from < 0 || from >= next.length || to < 0 || to >= next.length)
     return next;
