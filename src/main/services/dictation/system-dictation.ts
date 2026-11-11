@@ -285,7 +285,7 @@ export class SystemDictationController {
   private trustPoll: NodeJS.Timeout | null = null;
   private unsubscribeRecording: (() => void) | null = null;
   private readonly detector = createDictationKeyDetector(
-    () => this.options.holdToTalk?.() ?? true
+    () => this.options.holdToTalk?.() ?? false
   );
   private holdTimer: NodeJS.Timeout | null = null;
   /** This session draws in the native notch; the overlay window stays hidden. */

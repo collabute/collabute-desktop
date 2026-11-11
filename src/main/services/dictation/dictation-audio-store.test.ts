@@ -73,6 +73,23 @@ describe("dictation audio store", () => {
     }
   });
 
+  it("leaves the take's PCM in place when the WAV write fails", async () => {
+    const { dir, audio } = store(["recover1-cccc"]);
+    audio.append(TAKE, speech(1_000));
+    const rename = spyOn(fs.promises, "rename").mockRejectedValue(new Error("disk full"));
+    try {
+      expect(await audio.keepTake(TAKE, "entry001-bbbb")).toBeNull();
+    } finally {
+      rename.mockRestore();
+    }
+    expect(fs.readdirSync(dir)).toEqual([`take-${TAKE}.pcm`]);
+    expect(fs.statSync(path.join(dir, `take-${TAKE}.pcm`)).size).toBe(32_000);
+    const recovered = await audio.recover();
+    expect(recovered.map((take) => take.audioMs)).toEqual([1_000]);
+    expect(fs.readdirSync(dir)).toEqual(["recover1-cccc.wav"]);
+    expect(fs.statSync(path.join(dir, "recover1-cccc.wav")).mode & 0o777).toBe(0o600);
+  });
+
   it("ignores ids that could leave the folder", async () => {
     const { dir, audio } = store();
     audio.append("../../x", speech(100));

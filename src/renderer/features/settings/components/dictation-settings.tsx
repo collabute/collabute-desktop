@@ -63,7 +63,7 @@ export function DictationSettings() {
   const [learn, setLearn] = useState(true);
   const [learnSaving, setLearnSaving] = useState(false);
   const [learnError, setLearnError] = useState<string | null>(null);
-  const [hold, setHold] = useState(true);
+  const [hold, setHold] = useState(false);
   const [holdSaving, setHoldSaving] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
   const [keepAudio, setKeepAudio] = useState(true);
@@ -80,7 +80,7 @@ export function DictationSettings() {
         if (!active) return;
         setCleanLive(preferences.dictationCleanLive !== false);
         setLearn(preferences.dictationLearn !== false);
-        setHold(preferences.dictationHoldToTalk !== false);
+        setHold(preferences.dictationHoldToTalk === true);
         setKeepAudio(preferences.dictationKeepAudio !== false);
       })
       .catch(() => {

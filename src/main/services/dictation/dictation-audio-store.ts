@@ -99,14 +99,27 @@ export class DictationAudioStore {
 
   private async toWav(file: string, entryId: string): Promise<number | null> {
     const pcm = await fs.promises.readFile(file);
-    await fs.promises.rm(file, { force: true });
     const usable = pcm.length - (pcm.length % 2);
-    if (usable === 0) return null;
-    await fs.promises.writeFile(
-      path.join(this.dir, entryAudioFileName(entryId)),
-      Buffer.concat([wavHeader(usable), pcm.subarray(0, usable)]),
-      { mode: 0o600 }
-    );
+    if (usable === 0) {
+      await fs.promises.rm(file, { force: true });
+      return null;
+    }
+    const wav = path.join(this.dir, entryAudioFileName(entryId));
+    const tmp = `${wav}.tmp`;
+    try {
+      const handle = await fs.promises.open(tmp, "w", 0o600);
+      try {
+        await handle.writeFile(Buffer.concat([wavHeader(usable), pcm.subarray(0, usable)]));
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await fs.promises.rename(tmp, wav);
+    } catch (error) {
+      await fs.promises.rm(tmp, { force: true }).catch(() => {});
+      throw error;
+    }
+    await fs.promises.rm(file, { force: true });
     return pcmDurationMs(usable);
   }
 
