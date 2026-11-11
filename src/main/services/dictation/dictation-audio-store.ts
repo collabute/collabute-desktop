@@ -99,14 +99,27 @@ export class DictationAudioStore {
 
   private async toWav(file: string, entryId: string): Promise<number | null> {
     const pcm = await fs.promises.readFile(file);
-    await fs.promises.rm(file, { force: true });
     const usable = pcm.length - (pcm.length % 2);
-    if (usable === 0) return null;
-    await fs.promises.writeFile(
-      path.join(this.dir, entryAudioFileName(entryId)),
-      Buffer.concat([wavHeader(usable), pcm.subarray(0, usable)]),
-      { mode: 0o600 }
-    );
+    if (usable === 0) {
+      await fs.promises.rm(file, { force: true });
+      return null;
+    }
+    const wav = path.join(this.dir, entryAudioFileName(entryId));
+    const tmp = `${wav}.tmp`;
+    try {
+      const handle = await fs.promises.open(tmp, "w", 0o600);
+      try {
+        await handle.writeFile(Buffer.concat([wavHeader(usable), pcm.subarray(0, usable)]));
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await fs.promises.rename(tmp, wav);
+    } catch (error) {
+      await fs.promises.rm(tmp, { force: true }).catch(() => {});
+      throw error;
+    }
+    await fs.promises.rm(file, { force: true });
     return pcmDurationMs(usable);
   }
 
@@ -144,7 +157,14 @@ export class DictationAudioStore {
    */
   async recover(): Promise<RecoveredTake[]> {
     const recovered: RecoveredTake[] = [];
-    for (const take of recoverableTakes(await this.list())) {
+    const files = await this.list();
+    // A WAV write cut off by a quit or crash; its PCM is still there.
+    await Promise.all(
+      files
+        .filter((file) => file.name.endsWith(".wav.tmp"))
+        .map((file) => fs.promises.rm(path.join(this.dir, file.name), { force: true }))
+    );
+    for (const take of recoverableTakes(files)) {
       if (this.open.has(take.takeId)) continue;
       const file = path.join(this.dir, take.name);
       try {
