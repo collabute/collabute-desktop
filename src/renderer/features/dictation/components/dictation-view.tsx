@@ -29,6 +29,11 @@ import { DictationDictionarySection } from "./dictation-dictionary-section";
 import { DictationSnippetsSection } from "./dictation-snippets-section";
 import { DictationTransformsSection } from "./dictation-transforms-section";
 import { DictationHistorySection } from "./dictation-history-section";
+import {
+  DictationInsightsSection,
+  formatTimeSaved,
+  StatTile,
+} from "./dictation-insights-section";
 
 function Keys({ keys }: { keys: string[] }) {
   return (
@@ -100,27 +105,6 @@ function HowToDictate({
           {t("Dictation settings")}
         </button>
       </div>
-    </div>
-  );
-}
-
-function formatTimeSaved(minutes: number): string {
-  const rounded = Math.round(minutes);
-  if (rounded < 1 && minutes > 0) return t("Under 1 min");
-  if (rounded < 60) return t("{count} min", { count: rounded });
-  const hours = Math.floor(rounded / 60);
-  const rest = rounded % 60;
-  if (hours >= 100 || rest === 0) return t("{hours} h", { hours });
-  return t("{hours} h {minutes} min", { hours, minutes: rest });
-}
-
-function StatTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 bg-card px-5 py-4">
-      <p className="text-caption text-muted-foreground">{label}</p>
-      <p className="mt-1 truncate font-display text-[28px] leading-tight tracking-[-0.02em] text-foreground tabular-nums">
-        {value}
-      </p>
     </div>
   );
 }
@@ -330,7 +314,9 @@ export function DictationView({
         />
       ) : history && stats && dictionary && snippets ? (
         <>
-          <DictationStatsCard stats={stats} />
+          <DictationInsightsSection
+            fallback={<DictationStatsCard stats={stats} />}
+          />
           <DictationDictionarySection
             entries={dictionary}
             onChange={saveDictionary}

@@ -10,6 +10,12 @@ import type {
 import type { SystemDictationKey } from "../system-dictation-key";
 import type { DictationStats } from "../dictation-stats";
 import type { ObveeShareRequest, ObveeShareResult } from "../obvee-share";
+import type {
+  FlowInsights,
+  FlowLeaderboard,
+  FlowLeaderboardPeriod,
+  FlowResult,
+} from "../flow-insights";
 import type { DictationReplacement } from "../dictation-dictionary";
 import type { DictationSnippet } from "../dictation-snippets";
 import type {
@@ -1134,6 +1140,19 @@ export interface CollabuteAPI {
     /** Unseen referral gifts and, for a referred person, their 2,000-word progress. */
     getGift: () => Promise<ReferralGiftState | null>;
     markGiftSeen: (id: string) => Promise<{ success: boolean }>;
+  };
+
+  /** Flow insights and the team leaderboard (counts only). */
+  flow: {
+    getInsights: () => Promise<FlowResult<FlowInsights>>;
+    getLeaderboard: (
+      period: FlowLeaderboardPeriod
+    ) => Promise<FlowResult<FlowLeaderboard>>;
+    setLeaderboardHidden: (
+      hidden: boolean
+    ) => Promise<FlowResult<{ flowLeaderboardHidden: boolean }>>;
+    /** Copies the share card PNG to the clipboard, or saves it via a dialog. */
+    shareCard: (png: Uint8Array, action: "copy" | "save") => Promise<boolean>;
   };
 
   billing: {

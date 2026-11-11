@@ -45,6 +45,146 @@ export default defineTranslations({
       ar: "يقارن الوقت الموفَّر بين الكتابة بسرعة {typing} كلمة في الدقيقة والتحدث بسرعة {speaking} كلمة تقريبًا.",
     },
 
+  // Insights and leaderboard
+  Insights: { fa: "آمار و بینش", ar: "الإحصاءات" },
+  "Your stats": { fa: "آمار شما", ar: "إحصاءاتك" },
+  Leaderboard: { fa: "جدول رده‌بندی", ar: "لوحة المتصدرين" },
+  "Loading your insights…": { fa: "در حال بارگذاری آمار شما…", ar: "جارٍ تحميل إحصاءاتك…" },
+  "You're offline. Showing what this Mac counted.": {
+    fa: "آفلاین هستید. آماری که همین مک شمرده نشان داده می‌شود.",
+    ar: "أنت غير متصل. نعرض ما أحصاه هذا الـ Mac.",
+  },
+  "Sign in to see your insights. Showing what this Mac counted.": {
+    fa: "برای دیدن آمارتان وارد شوید. آماری که همین مک شمرده نشان داده می‌شود.",
+    ar: "سجّل الدخول لترى إحصاءاتك. نعرض ما أحصاه هذا الـ Mac.",
+  },
+  "Insights couldn't load. Showing what this Mac counted.": {
+    fa: "آمار بارگذاری نشد. آماری که همین مک شمرده نشان داده می‌شود.",
+    ar: "تعذّر تحميل الإحصاءات. نعرض ما أحصاه هذا الـ Mac.",
+  },
+  "Your insights start with your first dictation": {
+    fa: "آمار شما با اولین دیکته شروع می‌شود",
+    ar: "تبدأ إحصاءاتك مع أول إملاء لك",
+  },
+  "Dictate into any app and your speed, streak and top apps show up here.": {
+    fa: "در هر برنامه‌ای دیکته کنید تا سرعت، روزهای پیاپی و برنامه‌های پرکاربردتان اینجا نشان داده شود.",
+    ar: "أملِ في أي تطبيق وستظهر هنا سرعتك وسلسلة أيامك وأكثر تطبيقاتك استخدامًا.",
+  },
+  "Words per minute": { fa: "کلمه در دقیقه", ar: "كلمة في الدقيقة" },
+  "Faster than {percent}% of Flow users": {
+    fa: "سریع‌تر از {percent}٪ کاربران Flow",
+    ar: "أسرع من {percent}٪ من مستخدمي Flow",
+  },
+  "Dictate 200 words to see it": {
+    fa: "برای دیدنش ۲۰۰ کلمه دیکته کنید",
+    ar: "أملِ ٢٠٠ كلمة لتراها",
+  },
+  "Total words": { fa: "مجموع کلمات", ar: "إجمالي الكلمات" },
+  "Fixes made": { fa: "اصلاح‌های انجام‌شده", ar: "التصحيحات المُجراة" },
+  "Words per week": { fa: "کلمات در هفته", ar: "الكلمات في الأسبوع" },
+  "Week of {date}: {words} words": {
+    fa: "هفته {date}: {words} کلمه",
+    ar: "أسبوع {date}: {words} كلمة",
+  },
+  Streak: { fa: "روزهای پیاپی", ar: "سلسلة الأيام" },
+  "1 day": { fa: "۱ روز", ar: "يوم واحد" },
+  "2 days": { fa: "۲ روز", ar: "يومان" },
+  "{count} days": { fa: "{count} روز", ar: "{count} أيام" },
+  "{count} days (0 or 11+)": { fa: "{count} روز", ar: "{count} يومًا" },
+  "Your leaderboard setting couldn't be saved. Try again.": {
+    fa: "تنظیم جدول رده‌بندی شما ذخیره نشد. دوباره امتحان کنید.",
+    ar: "تعذّر حفظ إعداد لوحة المتصدرين. حاول مرة أخرى.",
+  },
+  "1 word": { fa: "۱ کلمه", ar: "كلمة واحدة" },
+  "{count} words": { fa: "{count} کلمه", ar: "{count} كلمة" },
+  "Current {current} · Longest {longest}": {
+    fa: "فعلی {current} · بیشترین {longest}",
+    ar: "الحالية {current} · الأطول {longest}",
+  },
+  "Dictate today to keep your streak going.": {
+    fa: "امروز دیکته کنید تا روزهای پیاپی‌تان قطع نشود.",
+    ar: "أملِ اليوم لتحافظ على سلسلة أيامك.",
+  },
+  "Words per day, last 26 weeks": {
+    fa: "کلمات در روز، ۲۶ هفته اخیر",
+    ar: "الكلمات يوميًا، آخر ٢٦ أسبوعًا",
+  },
+  "{date}: {words} words in {apps} apps": {
+    fa: "{date}: {words} کلمه در {apps} برنامه",
+    ar: "{date}: {words} كلمة في {apps} تطبيقات",
+  },
+  Less: { fa: "کمتر", ar: "أقل" },
+  More: { fa: "بیشتر", ar: "أكثر" },
+  "This week": { fa: "این هفته", ar: "هذا الأسبوع" },
+  "Top apps": { fa: "برنامه‌های پرکاربرد", ar: "أكثر التطبيقات استخدامًا" },
+  "What you dictate": { fa: "چه چیزی دیکته می‌کنید", ar: "ما الذي تُمليه" },
+  "Nothing in the last 30 days yet.": {
+    fa: "هنوز چیزی در ۳۰ روز اخیر نیست.",
+    ar: "لا شيء في آخر ٣٠ يومًا بعد.",
+  },
+  "Personal messages": { fa: "پیام‌های شخصی", ar: "رسائل شخصية" },
+  "Work messages": { fa: "پیام‌های کاری", ar: "رسائل العمل" },
+  Email: { fa: "ایمیل", ar: "البريد الإلكتروني" },
+  "AI prompts": { fa: "پرامپت‌های هوش مصنوعی", ar: "أوامر الذكاء الاصطناعي" },
+  Documents: { fa: "سندها", ar: "المستندات" },
+  Code: { fa: "کد", ar: "الكود" },
+  Other: { fa: "سایر", ar: "أخرى" },
+  Share: { fa: "اشتراک‌گذاری", ar: "مشاركة" },
+  "Save image": { fa: "ذخیره تصویر", ar: "حفظ الصورة" },
+  "Image copied": { fa: "تصویر کپی شد", ar: "نُسخت الصورة" },
+  "Image saved": { fa: "تصویر ذخیره شد", ar: "حُفظت الصورة" },
+  "Couldn't make the image": { fa: "تصویر ساخته نشد", ar: "تعذّر إنشاء الصورة" },
+  "My week with Flow dictation": {
+    fa: "هفته من با دیکته Flow",
+    ar: "أسبوعي مع إملاء Flow",
+  },
+  "Words this week": { fa: "کلمات این هفته", ar: "كلمات هذا الأسبوع" },
+  "Day streak": { fa: "روز پیاپی", ar: "أيام متتالية" },
+  "Talk, and it types. collabute.ai": {
+    fa: "حرف بزنید، تایپ می‌شود. collabute.ai",
+    ar: "تحدّث، فيُكتب كلامك. collabute.ai",
+  },
+  Teammate: { fa: "هم‌تیمی", ar: "زميل في الفريق" },
+  "{name} (you)": { fa: "{name} (شما)", ar: "{name} (أنت)" },
+  "Leaderboard period": { fa: "بازه جدول رده‌بندی", ar: "فترة لوحة المتصدرين" },
+  "Show me on my team's leaderboard": {
+    fa: "من را در جدول رده‌بندی تیمم نشان بده",
+    ar: "أظهرني في لوحة متصدري فريقي",
+  },
+  "Loading the leaderboard…": {
+    fa: "در حال بارگذاری جدول رده‌بندی…",
+    ar: "جارٍ تحميل لوحة المتصدرين…",
+  },
+  "You're offline.": { fa: "آفلاین هستید.", ar: "أنت غير متصل." },
+  "The leaderboard couldn't load.": {
+    fa: "جدول رده‌بندی بارگذاری نشد.",
+    ar: "تعذّر تحميل لوحة المتصدرين.",
+  },
+  "Join or create a team to see a leaderboard": {
+    fa: "برای دیدن جدول رده‌بندی به یک تیم بپیوندید یا تیم بسازید",
+    ar: "انضم إلى فريق أو أنشئ فريقًا لترى لوحة المتصدرين",
+  },
+  "You're hidden from your team's leaderboard": {
+    fa: "شما در جدول رده‌بندی تیمتان پنهان هستید",
+    ar: "أنت مخفي من لوحة متصدري فريقك",
+  },
+  "No one on your team has dictated yet": {
+    fa: "هنوز کسی در تیم شما دیکته نکرده است",
+    ar: "لم يُملِ أحد في فريقك بعد",
+  },
+  "Turn on the switch above to see the board and appear on it.": {
+    fa: "کلید بالا را روشن کنید تا جدول را ببینید و در آن نشان داده شوید.",
+    ar: "فعّل المفتاح أعلاه لترى اللوحة وتظهر فيها.",
+  },
+  "Words dictated with Flow show up here.": {
+    fa: "کلماتی که با Flow دیکته می‌شوند اینجا نشان داده می‌شوند.",
+    ar: "تظهر هنا الكلمات المُملاة باستخدام Flow.",
+  },
+  "The week starts on Monday.": {
+    fa: "هفته از دوشنبه شروع می‌شود.",
+    ar: "يبدأ الأسبوع يوم الاثنين.",
+  },
+
   // History
   "Kept on this Mac, up to your last {limit} dictations.": {
     fa: "روی همین مک نگه داشته می‌شود، تا {limit} دیکته آخر.",

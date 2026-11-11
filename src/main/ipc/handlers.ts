@@ -2,6 +2,7 @@ import { registerDocumentHandlers } from "./documents";
 import { registerArtifactHandlers } from "./artifacts";
 import { registerBrowserHandlers } from "./browser";
 import { registerMcpConnectorHandlers } from "./mcp-connectors";
+import { registerFlowInsightsHandlers } from "./flow-insights";
 import {
   DISCONNECTED_LINEAR_STATUS,
   linearStatusFromMcpConnectors,
@@ -439,6 +440,13 @@ export function registerIpcHandlers(
       process.env.COLLABUTE_PROTOCOL_SCHEME === "collabute-dev" ? "desktop-dev" : "desktop",
     isOffline,
     warnOffline,
+  });
+  registerFlowInsightsHandlers({
+    registry: ipcHandlerRegistry,
+    auth: authService,
+    fetch: pooledApiFetch,
+    baseUrl: () => storageService.getResolvedApiUrl(),
+    isOffline,
   });
   const ensureOnlineOrThrow = (label: string) => {
     if (!networkMonitor.isOnline()) {

@@ -1944,6 +1944,12 @@ export const IPC_CHANNELS = {
   REFERRAL_GET_GIFT: "referral:get-gift",
   REFERRAL_MARK_GIFT_SEEN: "referral:mark-gift-seen",
 
+  // Flow insights and team leaderboard
+  FLOW_GET_INSIGHTS: "flow:get-insights",
+  FLOW_GET_LEADERBOARD: "flow:get-leaderboard",
+  FLOW_SET_PREFERENCES: "flow:set-preferences",
+  FLOW_SHARE_CARD: "flow:share-card",
+
   // Agent access (MCP apps and API keys)
   AGENT_ACCESS_LIST_MCP_CONNECTIONS: "agent-access:list-mcp-connections",
   AGENT_ACCESS_REVOKE_MCP_CONNECTION: "agent-access:revoke-mcp-connection",

@@ -11,6 +11,12 @@ import type {
 import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
 import type { ObveeShareRequest, ObveeShareResult } from "../shared/obvee-share";
 import type {
+  FlowInsights,
+  FlowLeaderboard,
+  FlowLeaderboardPeriod,
+  FlowResult,
+} from "../shared/flow-insights";
+import type {
   FlowChromeConnectResult,
   FlowChromeStatus,
 } from "../shared/flow-chrome";
@@ -2477,6 +2483,21 @@ const collabuteAPI = {
 
     markGiftSeen: (id: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_MARK_GIFT_SEEN, id),
+  },
+
+  flow: {
+    getInsights: (): Promise<FlowResult<FlowInsights>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_INSIGHTS),
+    getLeaderboard: (
+      period: FlowLeaderboardPeriod
+    ): Promise<FlowResult<FlowLeaderboard>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_LEADERBOARD, period),
+    setLeaderboardHidden: (
+      hidden: boolean
+    ): Promise<FlowResult<{ flowLeaderboardHidden: boolean }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_SET_PREFERENCES, hidden),
+    shareCard: (png: Uint8Array, action: "copy" | "save"): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_SHARE_CARD, png, action),
   },
 
   billing: {

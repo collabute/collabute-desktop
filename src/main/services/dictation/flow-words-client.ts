@@ -1,4 +1,5 @@
 import { net } from "electron";
+import type { FlowCategory } from "../../../shared/flow-insights";
 
 const REPORT_TIMEOUT_MS = 5_000;
 /** The gateway rejects longer takes; it caps words by talk time anyway. */
@@ -9,6 +10,13 @@ export interface FlowTake {
   words: number;
   /** From the start of the take to the stop tap. */
   durationMs: number;
+  /** Display name of the app the text went into. */
+  app?: string;
+  category?: FlowCategory;
+  /** Places clean-up, the dictionary or a snippet changed the take. */
+  fixes?: number;
+  /** The take's day in local time (`YYYY-MM-DD`). */
+  localDate?: string;
 }
 
 /**
@@ -34,6 +42,11 @@ export async function reportFlowTake(input: {
       body: JSON.stringify({
         words: Math.round(take.words),
         durationMs: Math.min(MAX_DURATION_MS, Math.max(0, Math.round(take.durationMs))),
+        ...(take.app?.trim() ? { app: take.app.trim().slice(0, 100) } : {}),
+        ...(take.category ? { category: take.category } : {}),
+        ...(take.fixes !== undefined ? { fixes: Math.min(20_000, Math.max(0, Math.round(take.fixes))) } : {}),
+        platform: "desktop",
+        ...(take.localDate ? { localDate: take.localDate } : {}),
       }),
       signal: AbortSignal.timeout(REPORT_TIMEOUT_MS),
     });
