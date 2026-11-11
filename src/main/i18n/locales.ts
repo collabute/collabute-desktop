@@ -436,6 +436,10 @@ const main = defineTranslations({
   },
   "Delete Folder…": { fa: "حذف پوشه…", ar: "حذف المجلد…" },
   "Dictation copied": { fa: "دیکته کپی شد", ar: "تم نسخ الإملاء" },
+  "Added to your dictionary": {
+    fa: "به واژه‌نامه‌تان اضافه شد",
+    ar: "أُضيفت إلى قاموسك",
+  },
   "Dictation is unavailable for the current language.": {
     fa: "دیکته برای زبان فعلی در دسترس نیست.",
     ar: "الإملاء غير متاح للغة الحالية.",

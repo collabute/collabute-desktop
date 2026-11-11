@@ -313,6 +313,7 @@ export function registerIpcHandlers(
     voiceReplies: "always",
     voiceLanguage: "auto",
     dictationCleanLive: true,
+    dictationLearn: true,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
   };
@@ -387,6 +388,7 @@ export function registerIpcHandlers(
         voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
         voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
         dictationCleanLive: parsed.dictationCleanLive !== false,
+        dictationLearn: parsed.dictationLearn !== false,
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -926,6 +928,10 @@ export function registerIpcHandlers(
           updates.dictationCleanLive === undefined
             ? current.dictationCleanLive
             : updates.dictationCleanLive !== false,
+        dictationLearn:
+          updates.dictationLearn === undefined
+            ? current.dictationLearn
+            : updates.dictationLearn !== false,
         agentShortcut:
           updates.agentShortcut === undefined
             ? current.agentShortcut

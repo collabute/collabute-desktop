@@ -48,6 +48,9 @@ export function DictationSettings() {
   const [cleanLive, setCleanLive] = useState(true);
   const [cleanSaving, setCleanSaving] = useState(false);
   const [cleanError, setCleanError] = useState<string | null>(null);
+  const [learn, setLearn] = useState(true);
+  const [learnSaving, setLearnSaving] = useState(false);
+  const [learnError, setLearnError] = useState<string | null>(null);
   const copiedTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -56,7 +59,9 @@ export function DictationSettings() {
     void window.collabute.ui
       .getPreferences()
       .then((preferences) => {
-        if (active) setCleanLive(preferences.dictationCleanLive !== false);
+        if (!active) return;
+        setCleanLive(preferences.dictationCleanLive !== false);
+        setLearn(preferences.dictationLearn !== false);
       })
       .catch(() => {
         // Keeps the default until preferences load.
@@ -77,6 +82,20 @@ export function DictationSettings() {
       setCleanError(t("Couldn’t save that. Try again."));
     } finally {
       setCleanSaving(false);
+    }
+  }, []);
+
+  const changeLearn = useCallback(async (next: boolean) => {
+    setLearn(next);
+    setLearnSaving(true);
+    setLearnError(null);
+    try {
+      await window.collabute.ui.setPreferences({ dictationLearn: next });
+    } catch {
+      setLearn(!next);
+      setLearnError(t("Couldn’t save that. Try again."));
+    } finally {
+      setLearnSaving(false);
     }
   }, []);
 
@@ -225,6 +244,26 @@ export function DictationSettings() {
           {cleanError ? (
             <p className="mt-2 text-small text-destructive" role="alert">
               {cleanError}
+            </p>
+          ) : null}
+        </SettingsRow>
+        <SettingsRow
+          title={t("Learn from my corrections")}
+          description={t(
+            "When you fix a name or word right after dictating it, it's added to your dictionary. The text in the field is read only on this Mac."
+          )}
+          control={
+            <Switch
+              checked={learn}
+              onCheckedChange={(checked) => void changeLearn(checked)}
+              disabled={learnSaving}
+              aria-label={t("Learn from my corrections")}
+            />
+          }
+        >
+          {learnError ? (
+            <p className="mt-2 text-small text-destructive" role="alert">
+              {learnError}
             </p>
           ) : null}
         </SettingsRow>

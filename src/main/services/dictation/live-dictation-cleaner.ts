@@ -67,6 +67,8 @@ export interface LiveCleanOptions {
   /** The endpoint answered 404. */
   onUnavailable?: () => void;
   language?: string;
+  /** Dictionary words sent with each request as spelling hints. */
+  vocabulary?: string[];
   timers?: LiveCleanTimers;
   pauseMs?: number;
   commitBudgetMs?: number;
@@ -223,6 +225,9 @@ export class LiveDictationCleaner {
       ...(this.context.app ? { app: this.context.app } : {}),
       ...(this.context.bundleId ? { bundleId: this.context.bundleId } : {}),
       style: this.context.style,
+      ...(this.options.vocabulary?.length
+        ? { vocabulary: this.options.vocabulary }
+        : {}),
     };
     const previous = this.previousText(batch[0].id);
     if (previous) context.previous = previous;

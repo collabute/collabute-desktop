@@ -113,6 +113,11 @@ export default defineTranslations({
   },
   "Edit {word}": { fa: "ویرایش {word}", ar: "تعديل {word}" },
   "Delete {word}": { fa: "حذف {word}", ar: "حذف {word}" },
+  Learned: { fa: "آموخته", ar: "مُتعلَّمة" },
+  "Learned from a fix you made after dictating": {
+    fa: "از اصلاحی که بعد از دیکته انجام دادید آموخته شد",
+    ar: "تم تعلّمها من تصحيح أجريته بعد الإملاء",
+  },
 
   // Snippets
   Snippets: { fa: "متن‌های آماده", ar: "المقتطفات" },

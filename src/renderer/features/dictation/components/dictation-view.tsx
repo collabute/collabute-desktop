@@ -224,10 +224,14 @@ export function DictationView({
     const offStats = api.onStats((value) => {
       if (active) setStats(value);
     });
+    const offDictionary = api.onDictionary((value) => {
+      if (active) setDictionary(value);
+    });
     return () => {
       active = false;
       offHistory();
       offStats();
+      offDictionary();
     };
   }, [isMac]);
 

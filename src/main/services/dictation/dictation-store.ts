@@ -60,6 +60,7 @@ export class DictationStore {
 
   saveDictionary(entries: DictationReplacement[]): void {
     this.storage.setSecure(DICTIONARY_KEY, JSON.stringify(entries));
+    this.send(IPC_CHANNELS.DICTATION_DICTIONARY_CHANGED, entries);
   }
 
   loadSnippets(): DictationSnippet[] {

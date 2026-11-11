@@ -35,6 +35,7 @@ import {
 } from "../../../shared/dictation-stats";
 import {
   applyDictationDictionary,
+  dictationVocabulary,
   parseDictationDictionary,
   type DictationReplacement,
 } from "../../../shared/dictation-dictionary";
@@ -50,6 +51,7 @@ import {
 } from "../../../shared/system-dictation-key";
 import type {
   DictationHudUpdate,
+  NotchAction,
   NotchHudState,
 } from "../../../shared/types/notch";
 import { notchService } from "../notch/notch-service";
@@ -124,6 +126,13 @@ import {
 } from "./mac-command-tap";
 import { normalizeDictationText } from "./dictation-text";
 import { pasteDictationText } from "./paste-text";
+import { CorrectionWatcher } from "./correction-watcher";
+import {
+  learnDictationCorrection,
+  undoLearnedCorrection,
+  type DictationCorrection,
+} from "./dictation-learning";
+import { focusedFieldReader } from "./focused-field";
 import type { DictationRouteAction } from "./route-transcript";
 import type {
   DictationCleanRequest,
@@ -183,6 +192,8 @@ interface SystemDictationOptions {
   ) => Promise<DictationCleanResult>;
   /** Settings › Dictation › "Clean up as I talk"; off = local pass only. */
   cleanLive?: () => boolean;
+  /** Settings › Dictation › "Learn from my corrections". */
+  learnCorrections?: () => boolean;
   /** A dictation was pasted: timing and clean-up counts, never text. */
   onCommitted?: (metrics: DictationCommitMetrics) => void;
   /** A Flow take finished: its word count and length, never text (referral progress). */
@@ -223,6 +234,9 @@ const PREWARM_DELAY_MS = 4_000;
 const CLEAN_RETRY_AFTER_MS = 10 * 60_000;
 /** Longest settled transcript taken from the overlay (as normalizeDictationText). */
 const MAX_PROGRESS_CHARS = 20_000;
+/** "Added to your dictionary" stays up this long, so Undo can be clicked. */
+const LEARNED_NOTICE_MS = 6_000;
+const LEARN_UNDO_ACTION = "learn-undo";
 
 export class SystemDictationController {
   private window: BrowserWindow | null = null;
@@ -354,6 +368,13 @@ export class SystemDictationController {
   private dictateStartedAt = 0;
   /** dictation-clean isn't deployed: don't ask again before this. */
   private cleanUnavailableUntil = 0;
+  /** Watches the field a dictation went into for a fix to learn. */
+  private correctionWatcher: CorrectionWatcher | null | undefined;
+  /** The fix just learned, while its notice can still undo it. */
+  private lastLearned: {
+    entry: DictationReplacement;
+    previous?: DictationReplacement;
+  } | null = null;
 
   constructor(private readonly options: SystemDictationOptions) {}
 
@@ -402,6 +423,7 @@ export class SystemDictationController {
     this.disposed = true;
     if (this.prewarmTimer) clearTimeout(this.prewarmTimer);
     void this.stopLiveMeter();
+    this.correctionWatcher?.stop();
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_HUD);
     ipcMain.removeAllListeners(IPC_CHANNELS.DICTATION_PROGRESS);
     this.dropDictationCleaner();
@@ -531,7 +553,8 @@ export class SystemDictationController {
         }
         this.hide();
         if (transcript.trim()) {
-          await pasteDictationText(transcript);
+          const pasted = await pasteDictationText(transcript);
+          if (pasted === "pasted") this.watchForCorrection(transcript);
           this.reportCommit({
             latencyMs: Date.now() - stoppedAt,
             cleanMs,
@@ -645,13 +668,9 @@ export class SystemDictationController {
       IPC_CHANNELS.DICTATION_SET_DICTIONARY,
       (_event, value: unknown) => {
         const next = parseDictationDictionary(value);
-        try {
-          this.options.saveDictionary(next);
-        } catch (error) {
-          console.warn("[Dictation] Could not store dictionary", error);
+        if (!this.storeDictionary(next)) {
           return { success: false, entries: this.dictionary };
         }
-        this.dictionary = next;
         return { success: true, entries: next };
       }
     );
@@ -703,6 +722,7 @@ export class SystemDictationController {
   /** A new Flow dictation: clean it while it's spoken, styled for the app in front. */
   private startDictationCleaner(): void {
     this.dropDictationCleaner();
+    this.correctionWatcher?.stop();
     this.stopRequestedAt = 0;
     const clean = this.options.cleanSegments;
     const cleaner = new LiveDictationCleaner({
@@ -715,6 +735,7 @@ export class SystemDictationController {
         this.cleanUnavailableUntil = Date.now() + CLEAN_RETRY_AFTER_MS;
       },
       language: this.options.voiceLanguage?.(),
+      vocabulary: dictationVocabulary(this.dictionary),
     });
     this.dictationCleaner = cleaner;
     void captureFrontmostApp()
@@ -723,6 +744,68 @@ export class SystemDictationController {
         cleaner.setContext({ ...app, style: styleForApp(app) });
       })
       .catch(() => {});
+  }
+
+  private storeDictionary(next: DictationReplacement[]): boolean {
+    try {
+      this.options.saveDictionary(next);
+    } catch (error) {
+      console.warn("[Dictation] Could not store dictionary", error);
+      return false;
+    }
+    this.dictionary = next;
+    return true;
+  }
+
+  /**
+   * After a paste, a fix the user makes to a pasted word goes into the
+   * dictionary. Mac only, with Accessibility; the field is read on this Mac
+   * and never sent anywhere.
+   */
+  private watchForCorrection(pasted: string): void {
+    this.correctionWatcher?.stop();
+    if (process.platform !== "darwin") return;
+    if (!(this.options.learnCorrections?.() ?? true)) return;
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) return;
+    if (this.correctionWatcher === undefined) {
+      const reader = focusedFieldReader();
+      this.correctionWatcher = reader
+        ? new CorrectionWatcher({
+            reader,
+            onCorrection: (correction) => this.learnCorrection(correction),
+          })
+        : null;
+    }
+    const text = normalizeDictationText(pasted);
+    if (text) void this.correctionWatcher?.watch(text).catch(() => {});
+  }
+
+  private learnCorrection(correction: DictationCorrection): void {
+    if (this.disposed || !(this.options.learnCorrections?.() ?? true)) return;
+    const learned = learnDictationCorrection(
+      this.dictionary,
+      correction,
+      randomUUID()
+    );
+    if (!learned || !this.storeDictionary(learned.entries)) return;
+    this.lastLearned = learned;
+    // Mid-dictation, the notch belongs to it; the word is in the list anyway.
+    if (!this.notchMode || this.session === "open") return;
+    this.showNotchNotice(tMain("Added to your dictionary"), "success", {
+      detail: `${correction.heard} → ${correction.corrected}`,
+      actions: [{ id: LEARN_UNDO_ACTION, label: tMain("Undo") }],
+      holdMs: LEARNED_NOTICE_MS,
+    });
+  }
+
+  private undoLearned(): void {
+    const learned = this.lastLearned;
+    this.lastLearned = null;
+    this.clearNoticeTimer();
+    if (this.session !== "open") notchService.setState({ kind: "idle" });
+    if (!learned) return;
+    const next = undoLearnedCorrection(this.dictionary, learned);
+    if (next) this.storeDictionary(next);
   }
 
   /** Discarded, failed or replaced: in-flight clean-up requests are aborted. */
@@ -2248,7 +2331,9 @@ export class SystemDictationController {
     if (id === "dismiss") {
       this.closeListening();
       this.dismissDecision(null);
+      return;
     }
+    if (id === LEARN_UNDO_ACTION) this.undoLearned();
   }
 
   /** This app can draw surfaces, so the server may send them. */
@@ -2819,13 +2904,23 @@ export class SystemDictationController {
     );
   }
 
-  private showNotchNotice(message: string, tone: "info" | "error"): void {
+  private showNotchNotice(
+    message: string,
+    tone: "info" | "error" | "success",
+    extra: { detail?: string; actions?: NotchAction[]; holdMs?: number } = {}
+  ): void {
     this.clearNoticeTimer();
-    notchService.setState({ kind: "notice", title: message, tone });
+    notchService.setState({
+      kind: "notice",
+      title: message,
+      tone,
+      ...(extra.detail ? { detail: extra.detail } : {}),
+      ...(extra.actions ? { actions: extra.actions } : {}),
+    });
     this.noticeTimer = setTimeout(() => {
       this.noticeTimer = null;
       if (this.session !== "open") notchService.setState({ kind: "idle" });
-    }, 2_400);
+    }, extra.holdMs ?? 2_400);
   }
 
   private clearNoticeTimer(): void {

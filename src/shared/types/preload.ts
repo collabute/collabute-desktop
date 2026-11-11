@@ -336,6 +336,10 @@ export interface CollabuteAPI {
     getStats: () => Promise<DictationStats>;
     onStats: (callback: (stats: DictationStats) => void) => UnsubscribeFn;
     getDictionary: () => Promise<DictationReplacement[]>;
+    /** The dictionary changed in main (a learned fix, or its undo). */
+    onDictionary: (
+      callback: (entries: DictationReplacement[]) => void
+    ) => UnsubscribeFn;
     /** Replaces the whole list; `entries` is what is stored after cleanup. */
     setDictionary: (
       entries: DictationReplacement[]

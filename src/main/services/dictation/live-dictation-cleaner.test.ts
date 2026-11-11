@@ -215,6 +215,17 @@ describe("LiveDictationCleaner", () => {
     expect(second.language).toBe("en");
   });
 
+  it("sends the dictionary words as spelling hints", async () => {
+    const clock = new FakeClock();
+    const { clean } = gateway(clock, () => 50);
+    const live = cleaner(clock, clean, { vocabulary: ["Behrooz"] });
+    live.pushSettled(FIRST);
+    expect(clean.mock.calls[0][0].context?.vocabulary).toEqual(["Behrooz"]);
+    const plain = cleaner(clock, clean, { vocabulary: [] });
+    plain.pushSettled(FIRST);
+    expect(clean.mock.calls[1][0].context).not.toHaveProperty("vocabulary");
+  });
+
   it("cuts a segment when the speaker pauses", async () => {
     const clock = new FakeClock();
     const { clean } = gateway(clock, () => 50);
