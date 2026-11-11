@@ -405,6 +405,20 @@ export interface SpeechInputState {
   startedAt: number | null;
 }
 
+/** Why the overlay dropped a dictation without pasting (for main.log). */
+export type DictationDiscardReason =
+  | "cancelled"
+  | "nothing-heard"
+  | "no-speech"
+  | "closed";
+
+export const DICTATION_DISCARD_REASONS: readonly DictationDiscardReason[] = [
+  "cancelled",
+  "nothing-heard",
+  "no-speech",
+  "closed",
+];
+
 export type DictationOverlayCommand =
   | {
       type: "start";
@@ -1590,6 +1604,9 @@ export const IPC_CHANNELS = {
   /** Main → main window: a transform ran, for analytics (counts only, no text). */
   DICTATION_TRANSFORMED: "dictation:transformed",
   DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
+  /** Whether dictation's and Flow's shortcuts are listening (Windows). */
+  DICTATION_GET_SHORTCUT_HEALTH: "dictation:get-shortcut-health",
+  DICTATION_SHORTCUT_HEALTH_CHANGED: "dictation:shortcut-health-changed",
   DICTATION_HUD: "dictation:hud",
   /** Overlay → main: the settled transcript so far, for live clean-up. */
   DICTATION_PROGRESS: "dictation:progress",

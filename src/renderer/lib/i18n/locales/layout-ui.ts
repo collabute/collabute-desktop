@@ -435,6 +435,11 @@ export default defineTranslations({
     fa: "هیچ رباتی به تماس‌هایتان نمی‌پیوندد.",
     ar: "لا ينضم أي روبوت إلى مكالماتك.",
   },
+  "Collabute listens on your PC while you record, and you can stop it any time.":
+    {
+      fa: "Collabute هنگام ضبط روی رایانه شما گوش می‌دهد و هر وقت خواستید می‌توانید متوقفش کنید.",
+      ar: "يستمع Collabute على جهاز الكمبيوتر أثناء التسجيل، ويمكنك إيقافه في أي وقت.",
+    },
   "Collabute listens on your Mac while you record, and you can stop it any time from the menu bar.":
     {
       fa: "Collabute هنگام ضبط روی مک شما گوش می‌دهد و هر وقت خواستید می‌توانید از نوار منو متوقفش کنید.",

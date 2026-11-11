@@ -8,6 +8,7 @@ import type {
   LocalAgentsState,
 } from "../local-agents";
 import type { SystemDictationKey } from "../system-dictation-key";
+import type { VoiceShortcutHealth } from "../voice-shortcut-health";
 import type { DictationStats } from "../dictation-stats";
 import type { ObveeShareRequest, ObveeShareResult } from "../obvee-share";
 import type {
@@ -201,6 +202,7 @@ import type {
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
   MeetingEndedPromptPayload,
+  DictationDiscardReason,
   DictationOverlayCommand,
   DictationShortcut,
   DictationHistoryEntry,
@@ -299,7 +301,7 @@ export interface CollabuteAPI {
       text: string,
       takeId?: string
     ) => Promise<{ success: boolean; action: "paste" | "memory" }>;
-    discard: () => Promise<{ success: boolean }>;
+    discard: (reason?: DictationDiscardReason) => Promise<{ success: boolean }>;
     /** The take's audio so far (16 kHz s16le), appended on this Mac. */
     audioChunk: (takeId: string, chunk: Uint8Array) => void;
     /** Transcription failed: keep the take and its audio in history. */
@@ -394,6 +396,11 @@ export interface CollabuteAPI {
       callback: (metrics: DictationTransformMetrics) => void
     ) => UnsubscribeFn;
     getSystemDictationKey: () => Promise<SystemDictationKey>;
+    /** Whether dictation's and Flow's shortcuts are listening (Windows). */
+    getShortcutHealth: () => Promise<VoiceShortcutHealth>;
+    onShortcutHealth: (
+      callback: (health: VoiceShortcutHealth) => void
+    ) => UnsubscribeFn;
     openKeyboardSettings: () => Promise<{ success: boolean }>;
     onPaywall: (callback: (reason: string) => void) => UnsubscribeFn;
     onCommand: (

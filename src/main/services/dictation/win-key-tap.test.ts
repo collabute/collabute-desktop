@@ -112,7 +112,10 @@ const applyToOs = (event) => {
 
 const impl = {
   SetWindowsHookExW(id, cb, _module, threadId) {
-    log.hookArgs = { id, sameCallback: cb === CALLBACK_ID, threadId };
+    // The keyboard hook is first. The mouse hook (id 14) must not overwrite it.
+    if (id === 13) {
+      log.hookArgs = { id, sameCallback: cb === CALLBACK_ID, threadId };
+    }
     flush();
     return scenario.hookFails ? null : HOOK;
   },
@@ -172,8 +175,11 @@ module.exports = {
   proto: (signature) => ({ signature }),
   pointer: (type) => type,
   register(fn) {
-    callback = fn;
-    return CALLBACK_ID;
+    if (callback === null) {
+      callback = fn;
+      return CALLBACK_ID;
+    }
+    return CALLBACK_ID + 1;
   },
   unregister(id) {
     log.unregistered.push(id);
@@ -481,10 +487,10 @@ describe("startWinKeyTap", () => {
     expect(log.loaded).toEqual(["user32.dll", "kernel32.dll"]);
   });
 
-  it("unhooks, ends the pump and unregisters the callback on stop", async () => {
+  it("unhooks, ends the pump and unregisters the callbacks on stop", async () => {
     const { log, exitCode } = await runTap({ events: realTap });
     expect(log.unhooked).toBe(true);
-    expect(log.unregistered).toEqual([77]);
+    expect(log.unregistered).toEqual([77, 78]);
     expect(exitCode).toBe(0);
   });
 

@@ -409,9 +409,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
       : "unknown";
     const hasRefresh = !!tokens.refreshToken;
     console.log(
-      "[Auth] validateSession: expiresAt=%s hasRefreshToken=%s",
-      tokenExpiresAt,
-      hasRefresh
+      `[Auth] validateSession: expiresAt=${tokenExpiresAt} hasRefreshToken=${hasRefresh}`
     );
 
     try {
@@ -424,9 +422,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
 
       if (!response.ok) {
         console.warn(
-          "[Auth] validateSession: HTTP %d | hasRefreshToken=%s",
-          response.status,
-          hasRefresh
+          `[Auth] validateSession: HTTP ${response.status} | hasRefreshToken=${hasRefresh}`
         );
         // Only clear tokens on 401 - session is definitively invalid
         // 5xx, 4xx (except 401), network issues = keep tokens, retry later
@@ -465,8 +461,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
         } else {
           this.stopRefreshTimer();
           console.warn(
-            "[Auth] Session validation failed (HTTP %d), keeping tokens for retry",
-            response.status
+            `[Auth] Session validation failed (HTTP ${response.status}), keeping tokens for retry`
           );
         }
         this.lastValidationTime = Date.now();
@@ -706,11 +701,11 @@ export class AuthService extends EventEmitter<AuthEvents> {
       this.persistBaseUrls();
       this.emit("sessionRefreshed", { tokens: newTokens, user: updatedUser });
       this.markAuthSuccess();
+      const nextExpirySeconds = expiresAt
+        ? Math.max(0, Math.round((expiresAt - Date.now()) / 1000))
+        : -1;
       console.log(
-        "[Auth] Token refreshed successfully — next expiry in %ds",
-        expiresAt
-          ? Math.max(0, Math.round((expiresAt - Date.now()) / 1000))
-          : -1
+        `[Auth] Token refreshed successfully — next expiry in ${nextExpirySeconds}s`
       );
       return true;
     } catch (error) {
@@ -1064,10 +1059,10 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
 
     const timeUntilExpiry = tokens.expiresAt - Date.now() - 60000;
+    const expiresInSeconds = Math.round((tokens.expiresAt - Date.now()) / 1000);
+    const refreshInSeconds = Math.max(0, Math.round(timeUntilExpiry / 1000));
     console.log(
-      "[Auth] Token expires in %ds, scheduling refresh in %ds",
-      Math.round((tokens.expiresAt - Date.now()) / 1000),
-      Math.max(0, Math.round(timeUntilExpiry / 1000))
+      `[Auth] Token expires in ${expiresInSeconds}s, scheduling refresh in ${refreshInSeconds}s`
     );
 
     const scheduleNextRefresh = (success: boolean): void => {

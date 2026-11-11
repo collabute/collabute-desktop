@@ -49,8 +49,11 @@ export function captureWindowsVoiceContext(
     const user32 = native === undefined ? loadWinUser32() : native;
     const front = user32?.foregroundProcess();
     if (!front || front.pid === ownPid) return {};
-    const appName = appNameFromImagePath(front.imagePath);
-    return appName && appName !== OWN_APP_NAME ? { appName } : {};
+    const exeName = appNameFromImagePath(front.imagePath);
+    if (!exeName || exeName.toLowerCase() === OWN_APP_NAME.toLowerCase()) {
+      return {};
+    }
+    return { appName: friendlyWindowsAppName(exeName) };
   } catch {
     return {};
   }
@@ -61,4 +64,49 @@ export function appNameFromImagePath(imagePath: string): string | undefined {
   const file = imagePath.split(/[\\/]/).pop()?.trim() ?? "";
   const name = file.replace(/\.exe$/i, "").trim();
   return name || undefined;
+}
+
+/**
+ * What people call common Windows apps, by exe name (lower case). Flow
+ * hears and says the app's name, and "winword" or "msedge" isn't one.
+ */
+const WINDOWS_APP_NAMES: Readonly<Record<string, string>> = {
+  chrome: "Google Chrome",
+  msedge: "Microsoft Edge",
+  firefox: "Firefox",
+  brave: "Brave",
+  opera: "Opera",
+  arc: "Arc",
+  notepad: "Notepad",
+  winword: "Microsoft Word",
+  excel: "Microsoft Excel",
+  powerpnt: "Microsoft PowerPoint",
+  outlook: "Outlook",
+  olk: "Outlook",
+  onenote: "OneNote",
+  teams: "Microsoft Teams",
+  "ms-teams": "Microsoft Teams",
+  code: "Visual Studio Code",
+  cursor: "Cursor",
+  explorer: "File Explorer",
+  windowsterminal: "Windows Terminal",
+  cmd: "Command Prompt",
+  powershell: "PowerShell",
+  pwsh: "PowerShell",
+  slack: "Slack",
+  discord: "Discord",
+  zoom: "Zoom",
+  whatsapp: "WhatsApp",
+  telegram: "Telegram",
+  notion: "Notion",
+  figma: "Figma",
+  linear: "Linear",
+  spotify: "Spotify",
+};
+
+/** `winword` → `Microsoft Word`; an unknown exe keeps its name, capitalised. */
+export function friendlyWindowsAppName(exeName: string): string {
+  const known = WINDOWS_APP_NAMES[exeName.toLowerCase()];
+  if (known) return known;
+  return exeName.charAt(0).toUpperCase() + exeName.slice(1);
 }

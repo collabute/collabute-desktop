@@ -105,8 +105,9 @@ import { MeetingDetectorService } from "./services/meeting-detector.service";
 import { MeetingEndSoftCancel } from "./services/meeting-end-soft-cancel";
 import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
 import { TrayManager } from "./tray/tray-manager";
+import { idleTrayTooltip } from "./tray/tray-tooltip";
 import { setMainLanguage, tMain } from "./i18n";
-import { updaterService } from "./services/updater";
+import { isUpdateFeedDisabled, updaterService } from "./services/updater";
 import {
   IPC_CHANNELS,
   type BookingProvider,
@@ -156,6 +157,12 @@ import {
   isReadySignalFromMainFrame,
 } from "./lib/renderer-ready-queue";
 import { createFetchWithAuthRetry } from "./lib/fetch-with-auth-retry";
+import {
+  appBackgroundColor,
+  hidesMenuBars,
+  mainWindowChrome,
+  mainWindowHasOpaqueBackground,
+} from "./lib/window-chrome";
 import { resolveUserDataSuffix } from "../shared/lib/release-environment";
 import { isRecordingActive } from "../shared/lib/is-recording-active";
 import {
@@ -299,6 +306,8 @@ class CollabuteApp {
   private meetingPromptWindow: BrowserWindow | null = null;
   private meetingEndPromptWindow: BrowserWindow | null = null;
   private trayManager: TrayManager | null = null;
+  /** Background jobs on the notch, for the Windows tray menu. */
+  private notchJobCount = 0;
   private permissionsService: PermissionsService;
   private storageService: StorageService;
   private recordingService: RecordingService;
@@ -587,7 +596,12 @@ class CollabuteApp {
         this.pushJobNotification(title, body, conversationId),
       openConversation: (conversationId) => this.openHomeChat(conversationId),
       watch: (jobId, title) => this.cloudBrowser.watch(jobId, title),
-      setNotchJobs: (message) => notchService.setJobs(message),
+      setNotchJobs: (message) => {
+        notchService.setJobs(message);
+        // Windows: the tray menu is the way into the HUD's job tray.
+        this.notchJobCount = message.items.length;
+        this.trayManager?.setJobCount(this.notchJobCount);
+      },
       onJobsChanged: (jobs) => {
         for (const window of BrowserWindow.getAllWindows()) {
           if (!window.isDestroyed()) {
@@ -1798,7 +1812,10 @@ class CollabuteApp {
     }
 
     if (this.trayManager.getState().state === "recording") {
-      this.trayManager.setState({ state: "idle", tooltip: "Collabute" });
+      this.trayManager.setState({
+        state: "idle",
+        tooltip: idleTrayTooltip(process.platform, PRODUCT_NAME),
+      });
     }
 
     this.syncTrayTitle();
@@ -1836,7 +1853,10 @@ class CollabuteApp {
         this.recordingService.getState().status === "idle" &&
         this.trayManager?.getState().state === "meeting-soon"
       ) {
-        this.trayManager.setState({ state: "idle", tooltip: "Collabute" });
+        this.trayManager.setState({
+          state: "idle",
+          tooltip: idleTrayTooltip(process.platform, PRODUCT_NAME),
+        });
         this.syncTrayTitle();
         this.rebuildTrayMenu();
       }
@@ -2569,6 +2589,23 @@ class CollabuteApp {
     ) {
       this.mainWindow.setVibrancy("sidebar");
     }
+    this.syncMainWindowBackground();
+  }
+
+  private hidesNewMenuBars = false;
+
+  /** Off the Mac the window is opaque: keep its colour on the theme's. */
+  private syncMainWindowBackground(): void {
+    if (
+      !mainWindowHasOpaqueBackground(process.platform) ||
+      !this.mainWindow ||
+      this.mainWindow.isDestroyed()
+    ) {
+      return;
+    }
+    this.mainWindow.setBackgroundColor(
+      appBackgroundColor(nativeTheme.shouldUseDarkColors)
+    );
   }
 
   private persistUiPreferences(): void {
@@ -3723,6 +3760,8 @@ class CollabuteApp {
 
     // Set up application menu with Check for Updates
     this.setupApplicationMenu();
+    // The system theme can change under "system"; the window's colour follows.
+    nativeTheme.on("updated", () => this.syncMainWindowBackground());
 
     // Initialize auto-updater (check silently on startup)
     this.initializeUpdater();
@@ -3732,7 +3771,15 @@ class CollabuteApp {
       onOpenApp: () => {
         this.showMainWindow();
       },
+      // Windows: the HUD has no hover at rest, so its job tray opens from
+      // here. Without the HUD (switched off or failed), the app opens.
+      onShowJobs: () => {
+        if (!notchService.toggleJobs() && !notchService.isAvailable()) {
+          this.showMainWindow();
+        }
+      },
     });
+    this.trayManager.setJobCount(this.notchJobCount);
     this.syncTrayTitle();
     this.rebuildTrayMenu();
     this.createMainWindow();
@@ -3816,11 +3863,7 @@ class CollabuteApp {
       y: Math.floor((screenHeight - windowHeight) / 2),
       minWidth: 800,
       minHeight: 600,
-      transparent: true,
-      titleBarStyle: "hiddenInset",
-      vibrancy: "sidebar",
-      visualEffectState: "active",
-      backgroundColor: "#00000000",
+      ...mainWindowChrome(process.platform, nativeTheme.shouldUseDarkColors),
       show: false,
       webPreferences: {
         preload: preloadPath,
@@ -4368,8 +4411,25 @@ class CollabuteApp {
       },
     ];
 
-    const menu = Menu.buildFromTemplate(template);
-    Menu.setApplicationMenu(menu);
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+    this.hideWindowMenuBars();
+  }
+
+  /**
+   * Off the Mac the menu stays for its shortcuts, but its bar doesn't show.
+   * Setting the menu shows the bar on windows that are already open, so this
+   * runs after every setApplicationMenu; later windows hide theirs on opening.
+   */
+  private hideWindowMenuBars(): void {
+    if (!hidesMenuBars(process.platform)) return;
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.setMenuBarVisibility(false);
+    }
+    if (this.hidesNewMenuBars) return;
+    this.hidesNewMenuBars = true;
+    app.on("browser-window-created", (_event, window) => {
+      window.setMenuBarVisibility(false);
+    });
   }
 
   private initializeUpdater(): void {
@@ -4397,6 +4457,9 @@ class CollabuteApp {
     updaterService.setInstallGuard(() =>
       isRecordingActive(this.recordingService.getState().status)
     );
+
+    // A build without an update feed never checks, not even in the background.
+    if (isUpdateFeedDisabled()) return;
 
     // Background checks stay silent; the sidebar surfaces available updates.
     setTimeout(() => {

@@ -13,6 +13,7 @@ import {
 } from "../lib/end-of-turn";
 import { isBargeIn, stripEcho } from "../lib/barge-in";
 import { BargeInDetector } from "../lib/barge-in-detector";
+import { emptyFinishAction } from "../lib/empty-finish";
 import { FlowLiveSession } from "../lib/flow-live-session";
 import { listMics } from "../lib/mic-input";
 import { createTakeRecorder, type TakeRecorder } from "../lib/take-recorder";
@@ -50,6 +51,7 @@ const BARGE_IN_LOUD_MS = 2_000;
 const AGENT_MAX_MS = 60_000;
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
+import { isWindowsPlatform } from "@renderer/lib/platform";
 
 const SPRING = {
   type: "spring" as const,
@@ -62,6 +64,8 @@ const NOTICE_HOLD_MS = 1_400;
 const EASE = [0.22, 1, 0.36, 1] as const;
 const SAVED_SCALE = [1, 1.02, 1];
 const SAVED_TO_MEMORY = t("Saved to memory");
+/** The provider dropped the stream and nothing came back. */
+const DROPPED_NOTICE = t("That didn't come through. Try again.");
 const CARD_SHADOW =
   "shadow-[0_10px_28px_rgb(0_0_0/0.35),inset_0_0_0_1px_rgb(255_255_255/0.07)]";
 
@@ -82,7 +86,12 @@ export function DictationOverlay() {
   const [notice, setNotice] = useState<string | null>(null);
   const [routing, setRouting] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [finishHint, setFinishHint] = useState(t("Tap ⌘ once to finish"));
+  // Main sends the real hint with each start; this only covers the first frame.
+  const [finishHint, setFinishHint] = useState(() =>
+    isWindowsPlatform()
+      ? t("Tap {key} once to finish", { key: "Ctrl" })
+      : t("Tap ⌘ once to finish")
+  );
   const reduceMotion = prefersReducedMotion();
   const leaveTimerRef = useRef(0);
   const leavingRef = useRef(false);
@@ -255,9 +264,20 @@ export function DictationOverlay() {
     takeRef.current = null;
     if (!text.trim()) {
       sessionRef.current += 1;
+      // Read before cancel(): a new turn resets it.
+      const dropped = current.streamDropped();
       current.cancel();
       finishingRef.current = false;
-      await window.collabute.dictation.discard();
+      if (emptyFinishAction(dropped) === "dropped") {
+        // The user spoke but the stream dropped and nothing came back:
+        // say so instead of closing as if nothing was said.
+        setNotice(DROPPED_NOTICE);
+        window.collabute.dictation.hud({ type: "error", message: DROPPED_NOTICE });
+        void window.collabute.dictation.failed(DROPPED_NOTICE);
+        holdThenLeaveRef.current();
+        return;
+      }
+      await window.collabute.dictation.discard("nothing-heard");
       return;
     }
     if (modeRef.current === "agent") {
@@ -436,7 +456,7 @@ export function DictationOverlay() {
         sessionRef.current += 1;
         takeRef.current = null;
         voiceRef.current.cancel();
-        void window.collabute.dictation.discard();
+        void window.collabute.dictation.discard("cancelled");
         return;
       }
       sessionRef.current += 1;
@@ -501,7 +521,7 @@ export function DictationOverlay() {
       ) {
         sessionRef.current += 1;
         voiceRef.current.cancel();
-        void window.collabute.dictation.discard();
+        void window.collabute.dictation.discard("no-speech");
       } else if (now - startedAtRef.current > AGENT_MAX_MS) {
         void finish();
       }
@@ -630,7 +650,7 @@ export function DictationOverlay() {
         onAnimationComplete={() => {
           if (!leavingRef.current || closedRef.current) return;
           closedRef.current = true;
-          void window.collabute.dictation.discard();
+          void window.collabute.dictation.discard("closed");
         }}
       >
         <div
@@ -804,7 +824,7 @@ export function DictationOverlay() {
                 disabled={voice.isFinalizing || routing}
                 onClick={() => {
                   voice.cancel();
-                  void window.collabute.dictation.discard();
+                  void window.collabute.dictation.discard("cancelled");
                 }}
               >
                 <HugeiconsIcon icon={Cancel01Icon} className="h-3 w-3" />

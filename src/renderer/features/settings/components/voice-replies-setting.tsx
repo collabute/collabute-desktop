@@ -7,6 +7,7 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import { t } from "@renderer/lib/i18n";
+import { isWindowsPlatform } from "@renderer/lib/platform";
 import {
   normalizeVoiceRepliesMode,
   type VoiceRepliesMode,
@@ -49,9 +50,15 @@ export function VoiceRepliesSetting() {
   return (
     <SettingsRow
       title={t("Speak replies")}
-      description={t(
-        "You can always talk to Obvee. When replies aren’t spoken, they show on the notch."
-      )}
+      description={
+        isWindowsPlatform()
+          ? t(
+              "You can always talk to Obvee. When replies aren’t spoken, they show at the top of the screen."
+            )
+          : t(
+              "You can always talk to Obvee. When replies aren’t spoken, they show on the notch."
+            )
+      }
       control={
         <Select value={mode} onValueChange={(value) => void change(value)}>
           <SelectTrigger
@@ -65,7 +72,11 @@ export function VoiceRepliesSetting() {
             <SelectItem value="headphones">
               {t("Only with headphones")}
             </SelectItem>
-            <SelectItem value="off">{t("Never, notch only")}</SelectItem>
+            <SelectItem value="off">
+              {isWindowsPlatform()
+                ? t("Never, on screen only")
+                : t("Never, notch only")}
+            </SelectItem>
           </SelectContent>
         </Select>
       }

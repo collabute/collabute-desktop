@@ -1,5 +1,16 @@
 export type DictationModifier = "command" | "control" | "option" | "shift";
 
+/**
+ * Which keyboard the key names are for. macOS shows ⌘ ⌥ ⌃ ⇧; Windows shows
+ * Ctrl, Alt, Shift and Win, and never a Mac glyph.
+ */
+export type ShortcutKeyPlatform = "mac" | "windows";
+
+/** The key names for a Node platform string: Windows on win32, the Mac otherwise. */
+export function shortcutKeyPlatform(platform: string): ShortcutKeyPlatform {
+  return platform === "win32" ? "windows" : "mac";
+}
+
 export type DictationShortcut =
   | { kind: "modifier"; modifier: DictationModifier }
   | { kind: "combo"; accelerator: string };
@@ -53,6 +64,52 @@ const RESERVED_ACCELERATORS = new Set([
   "Control+Z",
 ]);
 
+/**
+ * Windows and almost every Windows app use these. A global dictation shortcut
+ * takes its keys from every app while Collabute runs, so they can't be one.
+ * (Tab, Escape and Delete combos are already refused as BLOCKED_KEYS.)
+ */
+const WINDOWS_RESERVED_ACCELERATORS = new Set([
+  "Control+A",
+  "Control+C",
+  "Control+F",
+  "Control+N",
+  "Control+O",
+  "Control+P",
+  "Control+R",
+  "Control+S",
+  "Control+T",
+  "Control+V",
+  "Control+W",
+  "Control+X",
+  "Control+Y",
+  "Control+Z",
+  "Control+F4",
+  "Control+Shift+N",
+  "Control+Shift+S",
+  "Control+Shift+T",
+  "Control+Shift+Z",
+  "Alt+F4",
+  "Alt+Space",
+  "Shift+F10",
+]);
+
+export const RESERVED_SHORTCUT_ERROR =
+  "That shortcut belongs to the system. Try another combination.";
+
+/** Whether a combo belongs to the system on this keyboard. */
+function isReservedAccelerator(
+  accelerator: string,
+  platform: ShortcutKeyPlatform
+): boolean {
+  // Windows keeps the Mac's list too: its Command is the Windows key there
+  // (Win+V, Win+Tab), and its Control entries are the same keys.
+  if (RESERVED_ACCELERATORS.has(accelerator)) return true;
+  return (
+    platform === "windows" && WINDOWS_RESERVED_ACCELERATORS.has(accelerator)
+  );
+}
+
 const BLOCKED_KEYS = new Set(["Escape", "Enter", "Tab", "Backspace", "Delete"]);
 
 export interface ShortcutCapture {
@@ -104,9 +161,13 @@ function readShortcut(value: unknown): DictationShortcut | null {
 }
 
 export function shortcutFromCapture(
-  input: ShortcutCapture
+  input: ShortcutCapture,
+  platform: ShortcutKeyPlatform = "mac"
 ): { shortcut: DictationShortcut } | { error: string } {
   if (isModifierKey(input.key)) {
+    if (platform === "windows" && input.key === "Meta") {
+      return { error: WINDOWS_KEY_ERROR };
+    }
     return {
       shortcut: {
         kind: "modifier",
@@ -129,32 +190,75 @@ export function shortcutFromCapture(
   if (modifiers.length === 0 && !isFunctionKey(key)) {
     return {
       error:
-        "Hold Command, Control, Option, or Shift with that key. A bare letter would just type.",
+        platform === "windows"
+          ? "Hold Ctrl, Alt or Shift with that key. A bare letter would type instead of dictating."
+          : "Hold Command, Control, Option, or Shift with that key. A bare letter would just type.",
     };
   }
 
   const accelerator = [...modifiers, key].join("+");
-  if (RESERVED_ACCELERATORS.has(accelerator)) {
-    return {
-      error: "That shortcut belongs to the system. Try another combination.",
-    };
+  if (isReservedAccelerator(accelerator, platform)) {
+    return { error: RESERVED_SHORTCUT_ERROR };
   }
 
   return { shortcut: { kind: "combo", accelerator } };
 }
 
-export function dictationShortcutParts(shortcut: DictationShortcut): string[] {
+/** The Windows key opens Start, so it can't be a double-tap shortcut there. */
+export const WINDOWS_KEY_ERROR =
+  "The Windows key opens Start. Use Ctrl, Alt or Shift instead.";
+
+/** Whether a shortcut can be used on this platform; an error to show if not. */
+export function dictationShortcutError(
+  shortcut: DictationShortcut,
+  platform: ShortcutKeyPlatform
+): string | null {
+  if (
+    platform === "windows" &&
+    shortcut.kind === "modifier" &&
+    shortcut.modifier === "command"
+  ) {
+    return WINDOWS_KEY_ERROR;
+  }
+  // The Mac's list is checked when a shortcut is captured, as before.
+  if (
+    platform === "windows" &&
+    shortcut.kind === "combo" &&
+    isReservedAccelerator(shortcut.accelerator, platform)
+  ) {
+    return RESERVED_SHORTCUT_ERROR;
+  }
+  return null;
+}
+
+export function dictationShortcutParts(
+  shortcut: DictationShortcut,
+  platform: ShortcutKeyPlatform = "mac"
+): string[] {
   if (shortcut.kind === "modifier") {
-    return [modifierGlyph(shortcut.modifier)];
+    return [modifierName(shortcut.modifier, platform)];
   }
 
   return shortcut.accelerator.split("+").map((part) => {
-    if (part === "Command") return "⌘";
-    if (part === "Control") return "⌃";
-    if (part === "Alt") return "⌥";
-    if (part === "Shift") return "⇧";
+    if (part === "Command") return modifierName("command", platform);
+    if (part === "Control") return modifierName("control", platform);
+    if (part === "Alt") return modifierName("option", platform);
+    if (part === "Shift") return modifierName("shift", platform);
     return part;
   });
+}
+
+/**
+ * The shortcut as one label for a sentence: "⌃" or "⌘ K" on the Mac,
+ * "Ctrl" or "Ctrl+K" on Windows.
+ */
+export function dictationShortcutLabel(
+  shortcut: DictationShortcut,
+  platform: ShortcutKeyPlatform = "mac"
+): string {
+  return dictationShortcutParts(shortcut, platform).join(
+    platform === "windows" ? "+" : " "
+  );
 }
 
 export function dictationFinishHint(shortcut: DictationShortcut): string {
@@ -217,7 +321,16 @@ function isDictationModifier(value: unknown): value is DictationModifier {
   );
 }
 
-function modifierGlyph(modifier: DictationModifier): string {
+function modifierName(
+  modifier: DictationModifier,
+  platform: ShortcutKeyPlatform
+): string {
+  if (platform === "windows") {
+    if (modifier === "control") return "Ctrl";
+    if (modifier === "option") return "Alt";
+    if (modifier === "shift") return "Shift";
+    return "Win";
+  }
   if (modifier === "control") return "⌃";
   if (modifier === "option") return "⌥";
   if (modifier === "shift") return "⇧";

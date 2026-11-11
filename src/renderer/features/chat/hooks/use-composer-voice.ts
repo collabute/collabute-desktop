@@ -11,6 +11,7 @@ import {
   type VoiceTranscriptionTokenResponse,
 } from "@renderer/features/chat/voice-transcription";
 import { t } from "@renderer/lib/i18n";
+import { isWindowsPlatform } from "@renderer/lib/platform";
 
 import {
   createPcmChunker,
@@ -160,7 +161,11 @@ function getVoiceErrorMessage(rawError: unknown): string {
       error.name === "NotAllowedError" ||
       error.name === "PermissionDeniedError"
     ) {
-      return t("Microphone permission is required for voice input.");
+      return isWindowsPlatform()
+        ? t(
+            "Windows is blocking the microphone. Turn it on in Settings › Privacy & security › Microphone."
+          )
+        : t("Microphone permission is required for voice input.");
     }
     if (error.name === "NotFoundError") {
       return t("No microphone was found.");
@@ -282,6 +287,8 @@ export function useComposerVoice() {
   const lastLevelFrameRef = useRef(0);
   const isStartingRef = useRef(false);
   const completionRequestedRef = useRef(false);
+  /** The provider dropped this turn's stream at least once. */
+  const streamDroppedRef = useRef(false);
   /** This take's transcription broke (or timed out) instead of finishing. */
   const failedRef = useRef(false);
   /** The mic in use, and the near-silence check on its first audio. */
@@ -586,6 +593,7 @@ export function useComposerVoice() {
     abortActiveSession();
     transcriptRef.current = "";
     completionRequestedRef.current = false;
+    streamDroppedRef.current = false;
     failedRef.current = false;
     setTranscript("");
     setSettledTranscript("");
@@ -664,6 +672,18 @@ export function useComposerVoice() {
         let heardBefore = "";
         let reconnects = 0;
         let earlyEnds = 0;
+        /** Text arrived again after the latest reconnect. */
+        let backAfterReconnect = false;
+        // How a turn with a dropped stream ended, for the logs: counts only,
+        // never the words. (Warnings reach main.log; plain logs don't.)
+        const logReconnectOutcome = (how: string, chars: number) => {
+          if (reconnects === 0) return;
+          console.warn(
+            `[voice-transcription] after ${reconnects} reconnect(s) the turn ${how} with ${chars} chars${
+              backAfterReconnect ? "" : "; no text came after the reconnect"
+            }`
+          );
+        };
         let currentSetup = setupPromise;
         const stillListening = () =>
           !abortController.signal.aborted &&
@@ -709,6 +729,12 @@ export function useComposerVoice() {
                 ) {
                   continue;
                 }
+                if (reconnects > 0 && !backAfterReconnect) {
+                  backAfterReconnect = true;
+                  console.warn(
+                    `[voice-transcription] reconnect ${reconnects} worked: text is coming in again`
+                  );
+                }
                 const liveText = joinTranscript(
                   heardBefore,
                   accumulator.push(part)
@@ -737,6 +763,7 @@ export function useComposerVoice() {
                 continue;
               }
               const finalText = joinTranscript(heardBefore, streamText);
+              logReconnectOutcome("finished", finalText.trim().length);
               transcriptRef.current = finalText;
               setTranscript(finalText);
               setSettledTranscript(finalText);
@@ -745,7 +772,10 @@ export function useComposerVoice() {
               heardBefore = joinTranscript(heardBefore, accumulator.text());
               if (!stillListening()) {
                 // Finished with nothing (more) said: not an error.
-                if (isNoTranscriptError(streamError)) return heardBefore;
+                if (isNoTranscriptError(streamError)) {
+                  logReconnectOutcome("finished", heardBefore.trim().length);
+                  return heardBefore;
+                }
                 throw streamError;
               }
               if (
@@ -765,6 +795,8 @@ export function useComposerVoice() {
               // The provider dropped the stream mid-sentence. Keep what was
               // heard and carry on in a fresh one instead of losing it all.
               reconnects += 1;
+              streamDroppedRef.current = true;
+              backAfterReconnect = false;
               console.warn(
                 "[voice-transcription] stream dropped, reconnecting:",
                 describeVoiceError(streamError)
@@ -778,6 +810,7 @@ export function useComposerVoice() {
               "[voice-transcription] stream failed:",
               describeVoiceError(transcriptionError)
             );
+            logReconnectOutcome("failed", transcriptRef.current.trim().length);
           }
           const capturedTranscript = transcriptRef.current.trim();
           if (
@@ -878,6 +911,8 @@ export function useComposerVoice() {
     setError(null);
   }, []);
 
+  /** Whether the provider dropped the current (or last) turn's stream. */
+  const streamDropped = useCallback(() => streamDroppedRef.current, []);
   const failed = useCallback(() => failedRef.current, []);
 
   useEffect(() => {
@@ -907,6 +942,7 @@ export function useComposerVoice() {
     stop,
     cancel,
     clearError,
+    streamDropped,
     setMics,
     failed,
   };

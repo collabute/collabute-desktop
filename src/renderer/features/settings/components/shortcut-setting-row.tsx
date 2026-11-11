@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@renderer/components/ui/button";
 import { cn } from "@renderer/lib/utils";
 import { t } from "@renderer/lib/i18n";
+import { voiceKeyPlatform } from "@renderer/lib/platform";
 import {
+  dictationShortcutError,
   dictationShortcutParts,
   isModifierKey,
   modifierFromKey,
   shortcutFromCapture,
   type DictationShortcut,
+  type ShortcutKeyPlatform,
 } from "@shared/dictation-shortcut";
 import { SettingsRow } from "./settings-ui";
 
@@ -27,6 +30,10 @@ const SHORTCUT_ERRORS = [
   t("Dictation already uses that shortcut. Pick another one."),
   t("Rewrite selection already uses that shortcut. Pick another one."),
   t("Rewrite selection needs a key combination, like ⌥⇧R."),
+  t(
+    "Hold Ctrl, Alt or Shift with that key. A bare letter would type instead of dictating."
+  ),
+  t("The Windows key opens Start. Use Ctrl, Alt or Shift instead."),
 ];
 void SHORTCUT_ERRORS;
 
@@ -37,8 +44,11 @@ export type ShortcutSaveResult = {
 };
 
 /** The keys a shortcut shows: a modifier double-tap shows its key twice. */
-export function shownShortcutKeys(shortcut: DictationShortcut): string[] {
-  const keys = dictationShortcutParts(shortcut);
+export function shownShortcutKeys(
+  shortcut: DictationShortcut,
+  platform: ShortcutKeyPlatform = "mac"
+): string[] {
+  const keys = dictationShortcutParts(shortcut, platform);
   return shortcut.kind === "modifier" ? [...keys, ...keys] : keys;
 }
 
@@ -100,6 +110,7 @@ export function ShortcutSettingRow({
 
     void window.collabute.dictation.beginCapture();
     let committed = false;
+    const platform = voiceKeyPlatform();
 
     const onKeyDown = (event: KeyboardEvent) => {
       event.preventDefault();
@@ -112,13 +123,16 @@ export function ShortcutSettingRow({
       }
       if (isModifierKey(event.key)) return;
 
-      const result = shortcutFromCapture({
-        key: event.key,
-        metaKey: event.metaKey,
-        ctrlKey: event.ctrlKey,
-        altKey: event.altKey,
-        shiftKey: event.shiftKey,
-      });
+      const result = shortcutFromCapture(
+        {
+          key: event.key,
+          metaKey: event.metaKey,
+          ctrlKey: event.ctrlKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+        },
+        platform
+      );
       if ("error" in result) {
         setError(t(result.error));
         return;
@@ -131,7 +145,16 @@ export function ShortcutSettingRow({
       if (committed || !isModifierKey(event.key)) return;
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
         return;
-      void commit({ kind: "modifier", modifier: modifierFromKey(event.key) });
+      const next: DictationShortcut = {
+        kind: "modifier",
+        modifier: modifierFromKey(event.key),
+      };
+      const unusable = dictationShortcutError(next, platform);
+      if (unusable) {
+        setError(t(unusable));
+        return;
+      }
+      void commit(next);
     };
 
     window.addEventListener("keydown", onKeyDown, true);
@@ -143,8 +166,9 @@ export function ShortcutSettingRow({
     };
   }, [capturing, commit]);
 
-  const keys = dictationShortcutParts(shortcut);
-  const shownKeys = shownShortcutKeys(shortcut);
+  const platform = voiceKeyPlatform();
+  const keys = dictationShortcutParts(shortcut, platform);
+  const shownKeys = shownShortcutKeys(shortcut, platform);
 
   return (
     <SettingsRow

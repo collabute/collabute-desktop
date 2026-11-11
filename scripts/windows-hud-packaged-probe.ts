@@ -23,7 +23,8 @@
  * own session and protocol handler.
  *
  * The smoke test starts the packaged Collabute.exe with
- * COLLABUTE_HUD_PROBE_OUT set, and with or without COLLABUTE_WINDOWS_HUD=1.
+ * COLLABUTE_HUD_PROBE_OUT set, with COLLABUTE_WINDOWS_HUD unset (the default:
+ * on) and with it at 0 (off).
  * Without COLLABUTE_HUD_PROBE_OUT it exits at once.
  */
 import { existsSync, writeFileSync } from "node:fs";

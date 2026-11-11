@@ -25,14 +25,14 @@ const LEVEL_INTERVAL_MS = 1000 / 30;
  * If the helper is missing or keeps crashing, isAvailable() turns false and
  * callers fall back to their Electron overlays.
  *
- * On Windows, with COLLABUTE_WINDOWS_HUD=1, the same calls drive an Electron
- * window instead (windows-hud.ts). With the switch off nothing changes there:
- * isAvailable() is false and no window is made.
+ * On Windows the same calls drive an Electron window instead (windows-hud.ts).
+ * COLLABUTE_WINDOWS_HUD=0 turns it off: then isAvailable() is false, no window
+ * is made, and callers use their own overlay.
  */
 export interface NotchServiceOptions {
   platform?: string;
   env?: Readonly<Record<string, string | undefined>>;
-  /** Makes the Windows HUD; only called once the switch is on and it's used. */
+  /** Makes the Windows HUD; only called on Windows, the first time it's used. */
   createWindowsHud?: () => WindowsHud;
   /** The helper's own words in the app's language; read on each state. */
   strings?: () => NotchStrings;
@@ -87,10 +87,12 @@ export class NotchService {
   private axCounter = 0;
   /** undefined until first asked; null when the Windows HUD is off. */
   private windowsHudBackend: WindowsHud | null | undefined;
+  /** Windows: the key that ends a Flow turn, while Flow's chord listens. */
+  private flowEndKey: string | null = null;
 
   constructor(private readonly options: NotchServiceOptions = {}) {}
 
-  /** The Windows HUD, when this is Windows and the switch is on. */
+  /** The Windows HUD, on Windows unless its switch turns it off. */
   private windowsHud(): WindowsHud | null {
     if (this.windowsHudBackend !== undefined) return this.windowsHudBackend;
     const enabled = isWindowsHudEnabled(
@@ -101,12 +103,23 @@ export class NotchService {
       this.windowsHudBackend = null;
       return null;
     }
-    const hud = (this.options.createWindowsHud ?? createDefaultWindowsHud)();
+    const hud = this.options.createWindowsHud
+      ? this.options.createWindowsHud()
+      : createDefaultWindowsHud(() => this.flowEndKey);
     hud.onAction((id) => {
       for (const listener of this.actionListeners) listener(id);
     });
     this.windowsHudBackend = hud;
     return hud;
+  }
+
+  /**
+   * Windows: the key that ends a Flow turn, shown on the HUD's listening
+   * card ("Ctrl+Alt+Space end"); null while Flow's chord isn't listening,
+   * so the card never names a key that does nothing.
+   */
+  setFlowEndKey(key: string | null): void {
+    this.flowEndKey = key;
   }
 
   isAvailable(): boolean {
@@ -396,9 +409,9 @@ export class NotchService {
   }
 }
 
-/** Only called on Windows with the switch on, the first time the HUD is used. */
-function createDefaultWindowsHud(): WindowsHud {
-  return new WindowsHud(createElectronHudDeps());
+/** Only called on Windows (switch not off), the first time the HUD is used. */
+function createDefaultWindowsHud(endKey: () => string | null): WindowsHud {
+  return new WindowsHud(createElectronHudDeps(), { endKey });
 }
 
 export const notchService = new NotchService();

@@ -15,6 +15,7 @@ on:
       - "src/main/services/meeting-detector-windows*.ts"
       - "src/main/services/voice/context-snapshot*.ts"
       - "src/shared/dictation-shortcut.ts"
+      - "src/shared/flow-shortcut.ts"
       - "scripts/windows-input-smoke.ts"
       - "scripts/windows-koffi-probe.ts"
       - ".github/workflows/windows-input-smoke.yml"

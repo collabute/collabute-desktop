@@ -4,6 +4,15 @@ import { AiVoiceIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { t } from "@renderer/lib/i18n";
+import { voiceKeyPlatform } from "@renderer/lib/platform";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
+import {
+  flowBlockedByDictation,
+  flowShortcutLabel,
+} from "@shared/flow-shortcut";
 import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import {
@@ -121,9 +130,17 @@ function FirstAskPanel({
     return () => window.clearTimeout(timer);
   }, [asked, onAsked]);
 
-  // Obvee's shortcut is off while dictation has the same one.
-  const agentOn = !dictationShortcutsMatch(shortcut, agentShortcut);
-  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
+  // Obvee's shortcut is off while dictation has the same one. On Windows
+  // Obvee is Ctrl+Alt+Space, and a shortcut that failed to register is off too.
+  const windows = voiceKeyPlatform() === "windows";
+  const health = useVoiceShortcutHealth();
+  const agentOn = windows
+    ? !flowBlockedByDictation(shortcut, "windows") &&
+      !shortcutFailed(health, "flow")
+    : !dictationShortcutsMatch(shortcut, agentShortcut);
+  const agentKeys = windows
+    ? flowShortcutLabel("windows")
+    : dictationShortcutParts(agentShortcut).join(" ");
   const listening = voice.kind === "listening";
 
   const talk = async () => {
@@ -228,9 +245,9 @@ function FirstAskPanel({
                   <em className="block font-light italic">
                     {!agentOn
                       ? t("Click Talk to Obvee.")
-                      : agentShortcut.kind === "modifier"
-                        ? t("Double-tap {keys}.", { keys: agentKeys })
-                        : t("Press {keys}.", { keys: agentKeys })}
+                      : windows || agentShortcut.kind === "combo"
+                        ? t("Press {keys}.", { keys: agentKeys })
+                        : t("Double-tap {keys}.", { keys: agentKeys })}
                   </em>
                 </h2>
                 <p className="mt-3 text-small leading-5 text-muted-foreground">

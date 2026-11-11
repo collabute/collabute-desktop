@@ -10,17 +10,29 @@ import { ONBOARDING_EVENTS } from "@renderer/lib/analytics/events";
 import {
   DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
-  dictationShortcutParts,
+  dictationShortcutLabel,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
+import {
+  isWindowsMicBlocked,
+  isWindowsPlatform,
+  voiceKeyPlatform,
+} from "@renderer/lib/platform";
 import {
   systemDictationClash,
   type SystemDictationKey,
 } from "@shared/system-dictation-key";
 import type { PermissionState } from "@shared/types";
 import type { FlowVoiceState } from "@shared/types/notch";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
 import { OnboardingHeadline } from "./onboarding-shell";
-import { PermissionRow } from "./permissions-setup-step";
+import {
+  PermissionRow,
+  WindowsMicBlockedNotice,
+} from "./permissions-setup-step";
 import { DrawnCheck } from "./drawn-check";
 import { EASE_OUT, REVEAL, TEXT_SWAP } from "../lib/motion";
 
@@ -33,6 +45,8 @@ const LABEL_CLASS =
 /**
  * First setup step: the microphone, Accessibility (so the dictation key works
  * in every app), and one practice dictation into a field on this screen.
+ * Windows has no Accessibility grant and never asks about the microphone, so
+ * there the step only says so when Windows blocks the mic.
  */
 export function VoiceSetupStep({
   onContinue,
@@ -110,8 +124,13 @@ export function VoiceSetupStep({
     };
   }, []);
 
-  const micGranted = permissions?.microphone === "granted";
-  const axGranted = permissions?.accessibility === "granted";
+  const isWindows = isWindowsPlatform();
+  const micBlocked = isWindows && isWindowsMicBlocked(permissions?.microphone);
+  // Windows has no mic prompt: unless its privacy switch is off, the mic works.
+  const micGranted = isWindows
+    ? permissions !== null && !micBlocked
+    : permissions?.microphone === "granted";
+  const axGranted = isWindows || permissions?.accessibility === "granted";
   const ready = micGranted && axGranted;
   const listening = voice.kind === "dictating";
   const practiced = heardOnce && !listening && practiceText.trim().length > 0;
@@ -162,9 +181,16 @@ export function VoiceSetupStep({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [micGranted]);
 
-  const keys = dictationShortcutParts(shortcut).join(" ");
+  const keys = dictationShortcutLabel(shortcut, voiceKeyPlatform());
   const doubleTap = shortcut.kind === "modifier";
-  const practicePrompt = doubleTap
+  // Windows: another app holds the key, so don't tell the user to press it.
+  const shortcutBroken = shortcutFailed(useVoiceShortcutHealth(), "dictation");
+  const brokenHint = t(
+    "The dictation shortcut isn’t working. You can change it in Settings after setup."
+  );
+  const practicePrompt = shortcutBroken
+    ? brokenHint
+    : doubleTap
     ? t("Click here, double-tap {keys} and talk. Tap {keys} once to finish.", {
         keys,
       })
@@ -172,23 +198,27 @@ export function VoiceSetupStep({
         keys,
       });
   const clash = systemDictationClash(systemKey, shortcut, agentShortcut);
-  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
-  const continueHint = !micGranted
-    ? t("Allow the microphone to continue")
-    : !axGranted
-      ? t("The dictation key needs Accessibility")
-      : practiced
-        ? t("Next, tell it who you are")
-        : t("Try it once, or continue");
+  const agentKeys = dictationShortcutLabel(agentShortcut);
+  const continueHint = micBlocked
+    ? t("Turn on the microphone in Windows Settings to continue")
+    : !micGranted
+      ? t("Allow the microphone to continue")
+      : !axGranted
+        ? t("The dictation key needs Accessibility")
+        : practiced
+          ? t("Next, tell it who you are")
+          : t("Try it once, or continue");
 
   return (
     <div>
       <OnboardingHeadline
         title={t("Talk to Collabute.")}
         turn={
-          doubleTap
-            ? t("Double-tap {keys} and talk.", { keys })
-            : t("Say it with {keys}.", { keys })
+          shortcutBroken
+            ? brokenHint
+            : doubleTap
+              ? t("Double-tap {keys} and talk.", { keys })
+              : t("Say it with {keys}.", { keys })
         }
         lede={t(
           "Skip the typing and clicking. Your words land in whatever app you’re in, and Collabute does the work you ask for."
@@ -200,26 +230,45 @@ export function VoiceSetupStep({
           icon={<HugeiconsIcon icon={Mic01Icon} className="h-4 w-4" />}
           label={t("Microphone")}
           description={t("Listens only after you ask, until you tap again")}
-          status={permissions?.microphone ?? "unknown"}
+          status={
+            isWindows && micGranted
+              ? "granted"
+              : (permissions?.microphone ?? "unknown")
+          }
           required
           onRequest={() => void request("microphone")}
           actionLabel={
-            requesting === "microphone" ? t("Checking…") : t("Enable")
+            requesting === "microphone"
+              ? t("Checking…")
+              : isWindows
+                ? t("Open settings")
+                : t("Enable")
           }
           disabled={requesting !== null}
         />
-        <PermissionRow
-          icon={<HugeiconsIcon icon={KeyboardIcon} className="h-4 w-4" />}
-          label={t("Accessibility")}
-          description={t("Lets the key and your words work in any app")}
-          status={permissions?.accessibility ?? "unknown"}
-          required
-          onRequest={() => void request("accessibility")}
-          actionLabel={t("Enable")}
-          disabled={requesting !== null}
-          opensSystemPrefs
-        />
+        {isWindows ? null : (
+          <PermissionRow
+            icon={<HugeiconsIcon icon={KeyboardIcon} className="h-4 w-4" />}
+            label={t("Accessibility")}
+            description={t("Lets the key and your words work in any app")}
+            status={permissions?.accessibility ?? "unknown"}
+            required
+            onRequest={() => void request("accessibility")}
+            actionLabel={t("Enable")}
+            disabled={requesting !== null}
+            opensSystemPrefs
+          />
+        )}
       </div>
+
+      {micBlocked ? (
+        <div className="mt-4">
+          <WindowsMicBlockedNotice
+            onOpenSettings={() => void request("microphone")}
+            disabled={requesting !== null}
+          />
+        </div>
+      ) : null}
 
       <AnimatePresence initial={false}>
         {clash ? (
@@ -337,7 +386,7 @@ export function VoiceSetupStep({
                         "That’s it. It works the same in Slack, Mail and your editor."
                       )}
                     </motion.span>
-                  ) : showNoKeyHint ? (
+                  ) : showNoKeyHint && !shortcutBroken ? (
                     <motion.span key="no-key" {...TEXT_SWAP} className="block">
                       {doubleTap
                         ? t(

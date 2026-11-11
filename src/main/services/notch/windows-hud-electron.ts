@@ -196,6 +196,17 @@ function asyncKeyState(): AsyncKeyState | null {
 
 const WM_MOUSEACTIVATE = 0x0021;
 const WM_LBUTTONDOWN = 0x0201;
+/**
+ * The second press of a quick double click arrives as this instead of
+ * WM_LBUTTONDOWN (Chromium's window class asks for double clicks). It is a
+ * press like any other: two quick clicks on Approve are two clicks.
+ */
+const WM_LBUTTONDBLCLK = 0x0203;
+
+/** Whether a mouse message (or WM_MOUSEACTIVATE's high word) is a left press. */
+export function isLeftPressMessage(message: number): boolean {
+  return message === WM_LBUTTONDOWN || message === WM_LBUTTONDBLCLK;
+}
 
 /** The low 32 bits of a WPARAM/LPARAM as hookWindowMessage hands it over. */
 function messageParam(buffer: Buffer): number {
@@ -288,12 +299,14 @@ function createHudWindow(
   // WM_MOUSEACTIVATE with MA_NOACTIVATEANDEAT and Windows drops the
   // WM_LBUTTONDOWN that follows; the page sees only the release. The
   // activate message itself still arrives, with the button in its high word.
-  // WM_LBUTTONDOWN is watched too, in case it ever does get through.
+  // WM_LBUTTONDOWN is watched too, in case it ever does get through. Either
+  // can carry WM_LBUTTONDBLCLK for the second press of a double click.
   if (process.platform === "win32") {
     window.hookWindowMessage(WM_MOUSEACTIVATE, (_wParam, lParam) => {
-      if (messageParam(lParam) >>> 16 === WM_LBUTTONDOWN) events.onPress();
+      if (isLeftPressMessage(messageParam(lParam) >>> 16)) events.onPress();
     });
     window.hookWindowMessage(WM_LBUTTONDOWN, () => events.onPress());
+    window.hookWindowMessage(WM_LBUTTONDBLCLK, () => events.onPress());
   }
 
   ipcMain.on(HUD_CHANNELS.ready, onReady);
@@ -354,15 +367,36 @@ function createHudWindow(
   };
 }
 
+/**
+ * The preload and the page are where the build put them. A packaged page is
+ * served on collabute-app:// from the renderer folder (inside app.asar,
+ * which existsSync reads), so that is where hud.html must be. A dev server
+ * serves the page itself.
+ */
+export function hudAssetsAvailable(
+  assets: HudAssets,
+  exists: (file: string | URL) => boolean
+): boolean {
+  if (!exists(assets.preloadPath)) return false;
+  if (assets.pageUrl.startsWith("file:"))
+    return exists(new URL(assets.pageUrl));
+  if (assets.pageUrl.startsWith(`${HUD_ORIGIN}/`)) {
+    const name = hudFileFor(new URL(assets.pageUrl).pathname);
+    return (
+      !!assets.rendererDir &&
+      !!name &&
+      exists(path.join(assets.rendererDir, name))
+    );
+  }
+  return true;
+}
+
 /** The real dependencies. Nothing here runs until the HUD is first used. */
 export function createElectronHudDeps(
   assets: HudAssets = defaultHudAssets()
 ): WindowsHudDeps {
   return {
-    assetsAvailable: () =>
-      existsSync(assets.preloadPath) &&
-      (!assets.pageUrl.startsWith("file:") ||
-        existsSync(new URL(assets.pageUrl))),
+    assetsAvailable: () => hudAssetsAvailable(assets, existsSync),
     createWindow: (events) => createHudWindow(assets, events),
     displays: () => electron.screen.getAllDisplays().map(toHudDisplay),
     cursor: () => electron.screen.getCursorScreenPoint(),

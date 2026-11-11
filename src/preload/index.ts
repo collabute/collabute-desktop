@@ -42,6 +42,10 @@ import {
 } from "../shared/dictation-transforms";
 import type { SystemDictationKey } from "../shared/system-dictation-key";
 import {
+  parseVoiceShortcutHealth,
+  type VoiceShortcutHealth,
+} from "../shared/voice-shortcut-health";
+import {
   parseDictationCommitMetrics,
   type DictationCommitMetrics,
 } from "../shared/dictation-commit-metrics";
@@ -77,6 +81,7 @@ import type {
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
   VoiceTranscriptionTokenResponse,
+  DictationDiscardReason,
   DictationOverlayCommand,
   DictationShortcut,
   DictationHistoryEntry,
@@ -472,8 +477,8 @@ const collabuteAPI = {
     ): Promise<{ success: boolean; action: "paste" | "memory" }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text, takeId),
 
-    discard: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD),
+    discard: (reason?: DictationDiscardReason): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD, reason),
 
     audioChunk: (takeId: string, chunk: Uint8Array): void => {
       ipcRenderer.send(IPC_CHANNELS.DICTATION_AUDIO_CHUNK, takeId, chunk);
@@ -727,6 +732,25 @@ const collabuteAPI = {
 
     getSystemDictationKey: (): Promise<SystemDictationKey> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_SYSTEM_KEY),
+
+    getShortcutHealth: (): Promise<VoiceShortcutHealth> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_SHORTCUT_HEALTH)
+        .then((health: unknown) => parseVoiceShortcutHealth(health)),
+
+    onShortcutHealth: (
+      callback: (health: VoiceShortcutHealth) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, health: unknown) => {
+        callback(parseVoiceShortcutHealth(health));
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_SHORTCUT_HEALTH_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.DICTATION_SHORTCUT_HEALTH_CHANGED,
+          handler
+        );
+    },
 
     openKeyboardSettings: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS),

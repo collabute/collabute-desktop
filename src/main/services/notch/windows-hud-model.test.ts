@@ -50,23 +50,31 @@ const jobs = (count: number, running = count): NotchJobsMessage => ({
 });
 
 describe("isWindowsHudEnabled", () => {
-  test("only on Windows with the switch set to 1", () => {
+  test("on by default on Windows", () => {
+    expect(isWindowsHudEnabled("win32", {})).toBe(true);
     expect(isWindowsHudEnabled("win32", { COLLABUTE_WINDOWS_HUD: "1" })).toBe(
       true
     );
-    expect(isWindowsHudEnabled("win32", {})).toBe(false);
-    expect(isWindowsHudEnabled("win32", { COLLABUTE_WINDOWS_HUD: "0" })).toBe(
-      false
+    expect(isWindowsHudEnabled("win32", { COLLABUTE_WINDOWS_HUD: "" })).toBe(
+      true
     );
-    expect(
-      isWindowsHudEnabled("win32", { COLLABUTE_WINDOWS_HUD: "true" })
-    ).toBe(false);
-    expect(isWindowsHudEnabled("darwin", { COLLABUTE_WINDOWS_HUD: "1" })).toBe(
-      false
-    );
-    expect(isWindowsHudEnabled("linux", { COLLABUTE_WINDOWS_HUD: "1" })).toBe(
-      false
-    );
+  });
+
+  test("an explicit off switch turns it off", () => {
+    for (const value of ["0", "false", "off", "no", "FALSE", " 0 "]) {
+      expect(
+        isWindowsHudEnabled("win32", { COLLABUTE_WINDOWS_HUD: value })
+      ).toBe(false);
+    }
+  });
+
+  test("never on macOS or Linux, whatever the switch says", () => {
+    for (const platform of ["darwin", "linux"]) {
+      expect(isWindowsHudEnabled(platform, {})).toBe(false);
+      expect(
+        isWindowsHudEnabled(platform, { COLLABUTE_WINDOWS_HUD: "1" })
+      ).toBe(false);
+    }
   });
 });
 

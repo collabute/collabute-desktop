@@ -1,4 +1,9 @@
-import { BrowserWindow, WebContentsView, session } from "electron";
+import {
+  BrowserWindow,
+  WebContentsView,
+  session,
+  type BrowserWindowConstructorOptions,
+} from "electron";
 
 /** How a stream window was left: Done pressed, or closed / cancelled. */
 export type StreamWindowOutcome = "done" | "closed";
@@ -47,7 +52,13 @@ const escapeHtml = (value: string) =>
  * ACTION_URL, which the main process catches and cancels, so the page needs
  * no preload or IPC.
  */
-export function streamWindowHtml(options: StreamWindowOptions): string {
+export function streamWindowHtml(
+  options: StreamWindowOptions,
+  platform: NodeJS.Platform = process.platform
+): string {
+  // On the Mac the bar sits beside the inset traffic lights; elsewhere the
+  // window has the system's title bar above it.
+  const barStart = platform === "darwin" ? 84 : 12;
   const buttons =
     options.mode === "connect"
       ? `<a class="btn" href="${ACTION_URL}closed">Cancel</a><a class="btn primary" href="${ACTION_URL}done">Done</a>`
@@ -57,13 +68,24 @@ export function streamWindowHtml(options: StreamWindowOptions): string {
 <title>${escapeHtml(options.title)}</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0d0d0f;color:#ececf1;font:13px -apple-system,BlinkMacSystemFont,sans-serif}
-header{height:${BAR_HEIGHT}px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 12px 0 84px;-webkit-app-region:drag;border-bottom:1px solid #222}
+header{height:${BAR_HEIGHT}px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 12px 0 ${barStart}px;-webkit-app-region:drag;border-bottom:1px solid #222}
 .hint{flex:1;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btn{-webkit-app-region:no-drag;text-decoration:none;color:#ececf1;background:#26262b;border-radius:7px;padding:6px 14px;font-weight:600}
 .btn.primary{background:#ececf1;color:#0d0d0f}
 </style></head><body>
 <header><span class="hint">${escapeHtml(options.hint)}</span>${buttons}</header>
 </body></html>`;
+}
+
+/**
+ * The Mac hides the title bar behind inset traffic lights. Elsewhere that
+ * style would leave a frameless window with no window buttons, so it keeps
+ * the system's title bar.
+ */
+export function streamWindowChrome(
+  platform: NodeJS.Platform
+): Pick<BrowserWindowConstructorOptions, "titleBarStyle"> {
+  return platform === "darwin" ? { titleBarStyle: "hiddenInset" } : {};
 }
 
 /**
@@ -82,7 +104,7 @@ export function openStreamWindow(options: StreamWindowOptions): {
     minWidth: 800,
     minHeight: 520,
     title: options.title,
-    titleBarStyle: "hiddenInset",
+    ...streamWindowChrome(process.platform),
     backgroundColor: "#0d0d0f",
     show: false,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },

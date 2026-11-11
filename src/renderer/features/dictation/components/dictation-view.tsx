@@ -5,8 +5,12 @@ import { EmptyState } from "@renderer/components/ui/empty-state";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { createNumberFormat, t } from "@renderer/lib/i18n";
-import { isMacPlatform } from "@renderer/lib/platform";
+import { isVoicePlatform, voiceKeyPlatform } from "@renderer/lib/platform";
 import { cn } from "@renderer/lib/utils";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
 import type { DictationReplacement } from "@shared/dictation-dictionary";
 import type { DictationSnippet } from "@shared/dictation-snippets";
 import type { DictationTransformSettings } from "@shared/dictation-transforms";
@@ -14,10 +18,15 @@ import type { DictationHistoryEntry } from "@shared/dictation-history";
 import {
   DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
+  dictationShortcutLabel,
   dictationShortcutParts,
   dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
+import {
+  flowBlockedByDictation,
+  flowShortcutLabel,
+} from "@shared/flow-shortcut";
 import {
   SPEAKING_WORDS_PER_MINUTE,
   summarizeDictationStats,
@@ -60,16 +69,44 @@ function HowToDictate({
   onOpenSettings: () => void;
 }) {
   const current = shortcut ?? DEFAULT_DICTATION_SHORTCUT;
-  const keys = dictationShortcutParts(current);
+  const keyPlatform = voiceKeyPlatform();
+  // Windows: a shortcut that couldn't be set up isn't offered as working.
+  const health = useVoiceShortcutHealth();
+  const dictationBroken = shortcutFailed(health, "dictation");
+  const flowBroken = shortcutFailed(health, "flow");
+  const keys = dictationShortcutParts(current, keyPlatform);
   // Modifier shortcuts are a double-tap, so show the key twice.
   const shownKeys = current.kind === "modifier" ? [...keys, ...keys] : keys;
-  const label = keys.join(" ");
-  const primary =
-    current.kind === "modifier"
+  const label = dictationShortcutLabel(current, keyPlatform);
+  const primary = dictationBroken
+    ? t("The dictation shortcut isn’t working. Open Settings › Dictation.")
+    : current.kind === "modifier"
       ? t("Double-tap {key} and talk. Tap it once to paste.", { key: label })
       : t("Press {key} and talk. Press it again to paste.", { key: label });
-  const agentOff = dictationShortcutsMatch(current, agentShortcut);
-  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
+  const windows = keyPlatform === "windows";
+  const agentOff = windows
+    ? flowBlockedByDictation(current, "windows")
+    : dictationShortcutsMatch(current, agentShortcut);
+  const agentKeys = windows
+    ? flowShortcutLabel("windows")
+    : dictationShortcutParts(agentShortcut).join(" ");
+  const agentLine =
+    flowBroken && !agentOff
+      ? t(
+          "The Obvee shortcut isn’t working. Use Talk to Obvee on the home screen."
+        )
+      : agentOff
+        ? windows
+          ? t(
+              "Obvee uses {keys} too. Change the dictation shortcut to get it back.",
+              { keys: agentKeys }
+            )
+          : t(
+              "Obvee is off while it has the same shortcut as dictation. Change one of them in Settings."
+            )
+        : windows || agentShortcut.kind === "combo"
+          ? t("Press {keys} to talk to Obvee.", { keys: agentKeys })
+          : t("Double-tap {keys} to talk to Obvee.", { keys: agentKeys });
 
   return (
     <div className="rounded-2xl border border-border bg-card p-5">
@@ -84,15 +121,7 @@ function HowToDictate({
           <div className="min-w-0">
             <p className="text-small font-medium text-foreground">{primary}</p>
             <p className="mt-0.5 text-meta text-muted-foreground">
-              {agentOff
-                ? t(
-                    "Obvee is off while it has the same shortcut as dictation. Change one of them in Settings."
-                  )
-                : agentShortcut.kind === "modifier"
-                  ? t("Double-tap {keys} to talk to Obvee.", {
-                      keys: agentKeys,
-                    })
-                  : t("Press {keys} to talk to Obvee.", { keys: agentKeys })}
+              {agentLine}
             </p>
           </div>
         </div>
@@ -160,7 +189,7 @@ export function DictationView({
 }: {
   onOpenSettings: (tab: SettingsTabId) => void;
 }) {
-  const isMac = isMacPlatform();
+  const voiceOn = isVoicePlatform();
   const [shortcut, setShortcut] = useState<DictationShortcut | null>(null);
   const [agentShortcut, setAgentShortcut] = useState<DictationShortcut>(
     DEFAULT_AGENT_SHORTCUT
@@ -176,7 +205,7 @@ export function DictationView({
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    if (!isMac) return;
+    if (!voiceOn) return;
     let active = true;
     const api = window.collabute.dictation;
     const fail = () => {
@@ -228,7 +257,7 @@ export function DictationView({
       offStats();
       offDictionary();
     };
-  }, [isMac]);
+  }, [voiceOn]);
 
   const saveDictionary = useCallback(
     async (next: DictationReplacement[]): Promise<boolean> => {
@@ -285,7 +314,7 @@ export function DictationView({
     </header>
   );
 
-  if (!isMac) {
+  if (!voiceOn) {
     return (
       <PageScrollLayout contentClassName="max-w-3xl space-y-8 pt-10 sm:pt-12">
         {header}

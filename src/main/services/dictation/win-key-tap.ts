@@ -36,6 +36,8 @@ export interface WinKeyTapTesting {
    * Windows silently removes a low-level hook that is too slow to return.
    */
   onHookTimings?: (timings: WinHookTimings) => void;
+  /** Called once the hooks are in: whether the mouse hook installed too. */
+  onMouseHook?: (installed: boolean) => void;
   /**
    * Run the hook watchdog with these stand-ins (unit tests). Without it the
    * watchdog runs only on Windows with the real tap, never with a fake Koffi.
@@ -193,6 +195,8 @@ interface TapWorkerMessage {
   down?: boolean;
   missedUp?: boolean;
   vkCode?: number;
+  /** With "ready": whether the mouse hook installed. */
+  mouse?: boolean;
   code?: "permission" | "unavailable";
   timings?: WinHookTimings;
 }
@@ -330,6 +334,12 @@ function spawnTapWorker(
     }
     if (stopped) return;
     if (message.type === "ready") {
+      if (message.mouse !== true) {
+        console.warn(
+          "[Dictation] The mouse hook didn't install; a Ctrl+click can count as a tap"
+        );
+      }
+      testing?.onMouseHook?.(message.mouse === true);
       handlers.onReady?.();
       return;
     }
@@ -542,7 +552,42 @@ if (hook == null || hook === 0 || hook === 0n) {
   return;
 }
 
-post({ type: "ready" });
+// A mouse button or wheel while the shortcut is held is another key, so two
+// quick Ctrl+clicks are not a double-tap. Moves return at once. If this hook
+// can't be installed, the keyboard hook still runs.
+const WH_MOUSE_LL = 14;
+const WM_MOUSEMOVE = 0x0200;
+let mouseHook = null;
+let mouseCallback = null;
+try {
+  mouseCallback = koffi.register((nCode, wParam, lParam) => {
+    if (nCode >= 0 && Number(wParam) !== WM_MOUSEMOVE) {
+      try {
+        const signal = state.mouse(Number(wParam));
+        if (signal) post(signal);
+      } catch {
+        // Keep the hook alive.
+      }
+    }
+    return CallNextHookEx(mouseHook, nCode, wParam, lParam);
+  }, koffi.pointer(LowLevelKeyboardProc));
+} catch {
+  mouseCallback = null;
+}
+if (mouseCallback !== null) {
+  try {
+    mouseHook = SetWindowsHookExW(WH_MOUSE_LL, mouseCallback, GetModuleHandleW(null), 0);
+  } catch {
+    mouseHook = null;
+  }
+  if (mouseHook == null || mouseHook === 0 || mouseHook === 0n) {
+    try { koffi.unregister(mouseCallback); } catch { /* already gone */ }
+    mouseCallback = null;
+    mouseHook = null;
+  }
+}
+
+post({ type: "ready", mouse: mouseHook !== null });
 
 const msg = {};
 while (Atomics.load(control, 0) === 0) {
@@ -564,6 +609,10 @@ try {
   // The process is already shutting the listener down.
 }
 koffi.unregister(callback);
+if (mouseHook !== null) {
+  try { UnhookWindowsHookEx(mouseHook); } catch { /* already gone */ }
+  try { koffi.unregister(mouseCallback); } catch { /* already gone */ }
+}
 
 if (measure) {
   const count = timings.count;

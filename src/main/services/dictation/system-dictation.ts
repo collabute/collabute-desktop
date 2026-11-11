@@ -18,13 +18,16 @@ import path from "node:path";
 import {
   DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
+  dictationShortcutLabel,
   dictationShortcutParts,
   dictationShortcutsMatch,
   normalizeAgentShortcut,
   normalizeDictationShortcut,
   parseDictationShortcutUpdate,
+  shortcutKeyPlatform,
   type DictationShortcut,
 } from "../../../shared/dictation-shortcut";
+import { flowShortcutLabel } from "../../../shared/flow-shortcut";
 import {
   rememberDictation,
   resolveDictationTake,
@@ -108,12 +111,17 @@ import { AckVoice } from "../voice/ack-voice";
 import { ACK_LINES, ackTopic, allAckLines } from "../voice/ack-phrases";
 import { parseJobAction, type JobAction } from "../voice/agent-jobs-service";
 import type {
+  DictationDiscardReason,
   DictationOverlayCommand,
   RecordingState,
   VoiceConnectResult,
   VoiceRepliesMode,
 } from "../../../shared/types";
-import { IPC_CHANNELS } from "../../../shared/types";
+import { DICTATION_DISCARD_REASONS, IPC_CHANNELS } from "../../../shared/types";
+import {
+  dictationLifecycleLine,
+  type DictationLifecycleEvent,
+} from "./dictation-lifecycle-log";
 import { ipcHandlerRegistry } from "../../utils/ipc-handler-registry";
 import { requestMacAccessibility } from "../../lib/request-mac-accessibility";
 import { getMainIntlLocale, getMainLanguage, tMain } from "../../i18n";
@@ -132,6 +140,21 @@ import {
   isMacModifierDown,
   startMacCommandTap,
 } from "./mac-command-tap";
+import { keyTapFor } from "./key-tap";
+import { WindowsVoiceKeys } from "./windows-voice-keys";
+import { createWindowsVoiceKeysDeps } from "./windows-voice-keys-electron";
+import {
+  UNKNOWN_VOICE_SHORTCUT_HEALTH,
+  type VoiceShortcutHealth,
+} from "../../../shared/voice-shortcut-health";
+import {
+  flowBlockedOn,
+  flowFinishHintOn,
+  flowShortcutFor,
+  needsAccessibility,
+  shortcutErrorOn,
+  voiceSupported,
+} from "./voice-platform";
 import { normalizeDictationText } from "./dictation-text";
 import { pasteDictationText } from "./paste-text";
 import { CorrectionWatcher } from "./correction-watcher";
@@ -365,6 +388,11 @@ export class SystemDictationController {
   private dictionary: DictationReplacement[] = [];
   private snippets: DictationSnippet[] = [];
   private comboAccelerator: string | null = null;
+  /**
+   * Windows: dictation's hook or combo and Obvee's chord (windows-voice-keys.ts).
+   * The Mac keeps its shortcut tap and Accessibility flow in this file.
+   */
+  private winKeys: WindowsVoiceKeys | null = null;
   private agentShortcut: DictationShortcut = DEFAULT_AGENT_SHORTCUT;
   /** Obvee's shortcut when it's a key combination, while registered. */
   private agentComboAccelerator: string | null = null;
@@ -401,6 +429,8 @@ export class SystemDictationController {
   private dictationCleaner: LiveDictationCleaner | null = null;
   /** When the finish tap was seen, for commit latency. */
   private stopRequestedAt = 0;
+  /** When the overlay was told to start listening, for main.log. */
+  private sessionStartedAt = 0;
   /** When the current dictation take started listening. */
   private dictateStartedAt = 0;
   /** The app the current take goes into, for Flow insights. */
@@ -424,9 +454,9 @@ export class SystemDictationController {
   constructor(private readonly options: SystemDictationOptions) {}
 
   start(): void {
-    if (this.disposed || process.platform !== "darwin") return;
+    if (this.disposed || !voiceSupported(process.platform)) return;
 
-    this.shortcut = normalizeDictationShortcut(this.options.getShortcut());
+    this.shortcut = usableShortcut(this.options.getShortcut());
     this.agentShortcut = normalizeAgentShortcut(
       this.options.getAgentShortcut?.()
     );
@@ -496,6 +526,7 @@ export class SystemDictationController {
     this.clearTrustPoll();
     this.clearCombo();
     this.releaseTap();
+    this.winKeys?.release();
     this.unsubscribeRecording?.();
     this.unsubscribeRecording = null;
     if (this.window && !this.window.isDestroyed()) {
@@ -572,6 +603,14 @@ export class SystemDictationController {
         // The notch moves straight on to "Thinking…", so only the window hides.
         this.hide({ keepNotch: true });
         const transcript = typeof text === "string" ? text.trim() : "";
+        this.logLifecycle({
+          kind: "finish",
+          mode: "agent",
+          listenedMs: this.listenedMs(),
+          heardChars: transcript.length,
+          outputChars: transcript.length,
+          action: transcript ? "agent" : "nothing",
+        });
         if (transcript) {
           void this.handleAgentTranscript(
             transcript,
@@ -594,6 +633,8 @@ export class SystemDictationController {
         if (this.disposed) return { success: false, action: "paste" as const };
         const committedAt = Date.now();
         const stoppedAt = Math.min(this.stopRequestedAt || committedAt, committedAt);
+        // Now: a new dictation can start during clean-up and reset the clock.
+        const listenedMs = this.listenedMs(stoppedAt);
         this.stopRequestedAt = 0;
         this.session = "idle";
         const raw = typeof text === "string" ? text : "";
@@ -619,13 +660,27 @@ export class SystemDictationController {
               .routeTranscript(heard, transcript)
               .catch(() => "paste" as const)
           : "paste";
+        const logFinish = (outcomeAction: "paste" | "memory" | "nothing") =>
+          this.logLifecycle({
+            kind: "finish",
+            mode: "dictate",
+            listenedMs,
+            heardChars: heard.length,
+            outputChars: transcript.length,
+            action: outcomeAction,
+            stopToDoneMs: Date.now() - stoppedAt,
+            cleanMs,
+          });
         if (action === "memory") {
+          logFinish("memory");
           return { success: true, action: "memory" as const };
         }
         this.hide();
+        if (!transcript.trim()) logFinish("nothing");
         if (transcript.trim()) {
           const pasted = await pasteDictationText(transcript);
           if (pasted === "pasted") this.watchForCorrection(transcript);
+          logFinish("paste");
           this.reportCommit({
             latencyMs: Date.now() - stoppedAt,
             cleanMs,
@@ -639,29 +694,53 @@ export class SystemDictationController {
       }
     );
 
-    ipcHandlerRegistry.registerHandler(IPC_CHANNELS.DICTATION_DISCARD, () => {
-      if (this.disposed) return { success: false };
-      this.dropDictationCleaner();
-      void this.options.audio?.dropOpenTakes().catch(() => {});
-      const agentBusy =
-        this.mode === "agent" &&
-        (this.agentTurn !== null ||
-          this.connecting ||
-          this.speech?.busy === true);
-      const awaitingClick =
-        this.mode === "agent" && this.decisionCard() !== null;
-      this.session = "idle";
-      // The agent may still be working or talking, or a card may be waiting
-      // on a click: the notch stays theirs.
-      this.hide({ keepNotch: agentBusy || awaitingClick });
-      if (awaitingClick && !agentBusy) this.holdDecisionCard();
-      return { success: true };
-    });
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_DISCARD,
+      (_event, reason: unknown) => {
+        if (this.disposed) return { success: false };
+        // Only a session that was still open was cancelled; a discard after a
+        // finish or a notice just closes the window.
+        if (this.session === "open") {
+          this.logLifecycle({
+            kind: "cancel",
+            mode: this.mode,
+            listenedMs: this.listenedMs(),
+            reason: DICTATION_DISCARD_REASONS.includes(
+              reason as DictationDiscardReason
+            )
+              ? (reason as string)
+              : "discarded",
+          });
+        }
+        this.dropDictationCleaner();
+        void this.options.audio?.dropOpenTakes().catch(() => {});
+        const agentBusy =
+          this.mode === "agent" &&
+          (this.agentTurn !== null ||
+            this.connecting ||
+            this.speech?.busy === true);
+        const awaitingClick =
+          this.mode === "agent" && this.decisionCard() !== null;
+        this.session = "idle";
+        // The agent may still be working or talking, or a card may be waiting
+        // on a click: the notch stays theirs.
+        this.hide({ keepNotch: agentBusy || awaitingClick });
+        if (awaitingClick && !agentBusy) this.holdDecisionCard();
+        return { success: true };
+      }
+    );
 
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_FAILED,
       (_event, message: unknown) => {
         if (this.disposed) return { success: false };
+        if (this.session === "open") {
+          this.logLifecycle({
+            kind: "fail",
+            mode: this.mode,
+            listenedMs: this.listenedMs(),
+          });
+        }
         this.session = "idle";
         this.dropDictationCleaner();
         void this.options.audio?.dropOpenTakes().catch(() => {});
@@ -738,6 +817,7 @@ export class SystemDictationController {
       () => {
         this.capturing = true;
         this.clearCombo();
+        this.winKeys?.beginCapture();
         this.clearAgentCombo();
         this.options.onShortcutCapture?.(true);
         return { success: true };
@@ -785,6 +865,11 @@ export class SystemDictationController {
         }
         return { success: true, entries: next };
       }
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_GET_SHORTCUT_HEALTH,
+      () => this.shortcutHealth()
     );
 
     ipcHandlerRegistry.registerHandler(
@@ -969,7 +1054,12 @@ export class SystemDictationController {
       return cleaner ? await cleaner.finish(heard) : await local();
     } catch (error) {
       console.warn("[Dictation] Clean-up failed; pasting as heard", error);
-      return { text: heard.trim(), aiSegments: 0, localSegments: 0, mode: "off" };
+      return {
+        text: heard.trim(),
+        aiSegments: 0,
+        localSegments: 0,
+        mode: "off",
+      };
     }
   }
 
@@ -1221,7 +1311,7 @@ export class SystemDictationController {
   }
 
   useShortcut(shortcut: DictationShortcut): void {
-    const next = normalizeDictationShortcut(shortcut);
+    const next = usableShortcut(shortcut);
     if (dictationShortcutsMatch(this.shortcut, next)) return;
     const previous = this.shortcut;
     this.shortcut = next;
@@ -1243,7 +1333,11 @@ export class SystemDictationController {
   private ensureListening(): void {
     if (this.disposed || this.stopTap || this.tapUnavailable) return;
 
-    if (systemPreferences.isTrustedAccessibilityClient(false)) {
+    // Windows has no Accessibility grant: the keyboard hook needs none.
+    if (
+      !needsAccessibility(process.platform) ||
+      systemPreferences.isTrustedAccessibilityClient(false)
+    ) {
       this.tryStartTap();
       return;
     }
@@ -1262,7 +1356,7 @@ export class SystemDictationController {
     try {
       const modifier =
         this.shortcut.kind === "modifier" ? this.shortcut.modifier : "command";
-      this.stopTap = startMacCommandTap(
+      this.stopTap = keyTapFor(process.platform)(
         {
           onReady: () => {
             this.clearTrustPoll();
@@ -1289,11 +1383,17 @@ export class SystemDictationController {
   private onTapFailed(error: unknown): void {
     this.releaseTap();
     if (this.disposed) return;
-    if (error instanceof DictationTapPermissionDenied) {
+    if (
+      error instanceof DictationTapPermissionDenied &&
+      needsAccessibility(process.platform)
+    ) {
       this.armTrustPoll();
       return;
     }
-    if (error instanceof DictationTapUnavailable) {
+    if (
+      error instanceof DictationTapUnavailable ||
+      error instanceof DictationTapPermissionDenied
+    ) {
       this.tapUnavailable = true;
       this.clearTrustPoll();
     }
@@ -1413,6 +1513,7 @@ export class SystemDictationController {
     // A combo shortcut works without Accessibility, but pasting does not. Ask
     // before listening: a dialog mid-dictation would steal the target app's focus.
     if (
+      needsAccessibility(process.platform) &&
       !this.promptedThisLaunch &&
       !systemPreferences.isTrustedAccessibilityClient(false)
     ) {
@@ -1492,6 +1593,10 @@ export class SystemDictationController {
         error: "Choose a modifier, or a modifier with another key.",
       };
     }
+    const unusable = shortcutErrorOn(process.platform, next);
+    if (unusable) {
+      return { success: false, shortcut: this.shortcut, error: unusable };
+    }
     if (
       this.options.voiceAgent &&
       !dictationShortcutsMatch(next, this.shortcut) &&
@@ -1522,8 +1627,12 @@ export class SystemDictationController {
 
     this.shortcut = previous;
     this.capturing = wasCapturing;
-    if (wasCapturing) this.clearCombo();
-    else this.bindShortcut();
+    if (wasCapturing) {
+      this.clearCombo();
+      // Still capturing: nothing listens until END_CAPTURE binds again, and
+      // shortcut health says so.
+      this.winKeys?.suspend();
+    } else this.bindShortcut();
     return {
       success: false,
       shortcut: previous,
@@ -1599,6 +1708,7 @@ export class SystemDictationController {
   }
 
   private bindShortcut(): boolean {
+    if (process.platform === "win32") return this.bindWindowsKeys();
     this.clearCombo();
     this.releaseTap();
     this.releaseAgentTap();
@@ -1624,14 +1734,15 @@ export class SystemDictationController {
     return true;
   }
 
-  // ---- Voice agent: Obvee (double-tap ⌘ by default) ----------------------
+  // ---- Voice agent: Obvee (double-tap by default; a chord on Windows) --
 
   /**
    * Listens for Obvee's shortcut: a modifier double-tap through its own event
    * tap, or a key combination through a global shortcut. Off while dictation
    * has the same shortcut, when not signed in to an API, and (for a
    * double-tap) until Accessibility is granted. False only when the
-   * combination is taken by another app.
+   * combination is taken by another app. Windows registers its chord in
+   * bindWindowsKeys, so this returns without listening there.
    */
   private startAgentTap(): boolean {
     if (this.disposed || !this.options.voiceAgent) return true;
@@ -1679,6 +1790,86 @@ export class SystemDictationController {
   private rebindAgent(): boolean {
     this.releaseAgentTap();
     return this.startAgentTap();
+  }
+
+  /**
+   * Windows: dictation's hook or combo and Flow's chord, each on its own, so
+   * one failing leaves the other working. Returns false only when the combo
+   * is taken by another app.
+   */
+  private bindWindowsKeys(): boolean {
+    const keys = this.windowsKeys();
+    if (this.disposed) {
+      keys.release();
+      return true;
+    }
+    const flow = flowShortcutFor(process.platform);
+    const flowOn =
+      !!this.options.voiceAgent &&
+      flow.kind === "chord" &&
+      !flowBlockedOn(process.platform, this.shortcut);
+    if (!flowOn && this.options.voiceAgent) {
+      console.log("[VoiceAgent] Off: dictation uses Flow's shortcut");
+    }
+    return keys.bind({
+      shortcut: this.shortcut,
+      flowAccelerator:
+        flowOn && flow.kind === "chord" ? flow.accelerator : null,
+    });
+  }
+
+  private windowsKeys(): WindowsVoiceKeys {
+    if (this.winKeys) return this.winKeys;
+    this.winKeys = new WindowsVoiceKeys(createWindowsVoiceKeysDeps(), {
+      onSample: (sample) => this.onSample(sample),
+      onCombo: () => this.toggle(),
+      // One press of Flow's chord: the next step, as ⌘ taps are on the Mac.
+      flow: {
+        paused: () => this.disposed || this.capturing,
+        state: () => ({
+          live: this.live,
+          overSpeech: this.overSpeech,
+          speaking: this.speech?.busy === true,
+          sessionOpen: this.session === "open",
+          mode: this.mode,
+        }),
+        hangUp: () => this.stopLive(),
+        cutOff: () => {
+          this.sendNow({ type: "speak-stop" });
+          this.stopAgent();
+        },
+        finish: () => this.publish({ type: "stop" }),
+        start: () => this.beginAgent(false),
+      },
+      onHealth: (health) => this.broadcastShortcutHealth(health),
+    });
+    return this.winKeys;
+  }
+
+  /** Whether dictation's and Flow's shortcuts are listening (Windows). */
+  private shortcutHealth(): VoiceShortcutHealth {
+    return this.winKeys?.current ?? UNKNOWN_VOICE_SHORTCUT_HEALTH;
+  }
+
+  private broadcastShortcutHealth(health: VoiceShortcutHealth): void {
+    // The HUD's listening card names the key that ends a turn only while
+    // that key works.
+    notchService.setFlowEndKey(
+      health.flow === "ok"
+        ? flowShortcutLabel(shortcutKeyPlatform(process.platform))
+        : null
+    );
+    if (health.dictation === "failed" || health.flow === "failed") {
+      console.warn("[Dictation] Shortcut health", health);
+    }
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send(
+          IPC_CHANNELS.DICTATION_SHORTCUT_HEALTH_CHANGED,
+          health
+        );
+      }
+    }
   }
 
   private releaseAgentTap(): void {
@@ -1782,7 +1973,10 @@ export class SystemDictationController {
       mode: "agent",
       followUp,
       headphones: this.options.headphonesConnected?.() === true,
-      finishHint: localizedAgentFinishHint(this.agentShortcut),
+      finishHint:
+        process.platform === "win32"
+          ? flowFinishHintOn(process.platform, tMain)
+          : localizedAgentFinishHint(this.agentShortcut),
     });
   }
 
@@ -2159,6 +2353,8 @@ export class SystemDictationController {
     this.mode = "agent";
     this.session = "open";
     this.live = true;
+    this.sessionStartedAt = Date.now();
+    this.logLifecycle({ kind: "start", mode: "agent" });
     this.liveWorking = false;
     this.liveConnected = false;
     this.liveSessionId = null;
@@ -2168,9 +2364,7 @@ export class SystemDictationController {
       ? fetchFlowLiveToken(auth)
       : Promise.resolve({ ok: false, gate: null, reason: "Not signed in" });
     this.liveToken = tokenRequest;
-    void tokenRequest.then((result) =>
-      this.onLiveToken(generation, result)
-    );
+    void tokenRequest.then((result) => this.onLiveToken(generation, result));
     this.reveal();
     if (this.notchMode) {
       notchService.setState(this.decisionCard() ?? { kind: "agentListening" });
@@ -2241,6 +2435,7 @@ export class SystemDictationController {
    */
   private closeLiveQuietly(options: { hide?: boolean } = {}): void {
     if (!this.live) return;
+    this.logLifecycle({ kind: "live-end", listenedMs: this.listenedMs() });
     this.publish({ type: "live-stop" });
     this.live = false;
     this.liveWorking = false;
@@ -2296,6 +2491,7 @@ export class SystemDictationController {
   }
 
   private endLive(): void {
+    this.logLifecycle({ kind: "live-end", listenedMs: this.listenedMs() });
     this.live = false;
     this.liveWorking = false;
     this.liveToken = null;
@@ -2941,7 +3137,7 @@ export class SystemDictationController {
   } {
     if (
       this.disposed ||
-      process.platform !== "darwin" ||
+      !voiceSupported(process.platform) ||
       !this.options.voiceAgent
     ) {
       return { success: false, reason: "unavailable" };
@@ -3049,6 +3245,12 @@ export class SystemDictationController {
     this.speech?.stop();
     this.clearNoticeTimer();
     if (this.session !== "open" || this.mode !== "agent") return;
+    this.logLifecycle({
+      kind: "cancel",
+      mode: "agent",
+      listenedMs: this.listenedMs(),
+      reason: "a click answered instead",
+    });
     this.session = "idle";
     this.publish({ type: "cancel" });
   }
@@ -3188,7 +3390,10 @@ export class SystemDictationController {
       overSpeech: true,
       spokenText,
       headphones: this.options.headphonesConnected?.() === true,
-      finishHint: localizedAgentFinishHint(this.agentShortcut),
+      finishHint:
+        process.platform === "win32"
+          ? flowFinishHintOn(process.platform, tMain)
+          : localizedAgentFinishHint(this.agentShortcut),
     });
   }
 
@@ -3383,6 +3588,12 @@ export class SystemDictationController {
       state.status === "stopping";
     if (!recording || this.session !== "open") return;
 
+    this.logLifecycle({
+      kind: "cancel",
+      mode: this.mode,
+      listenedMs: this.listenedMs(),
+      reason: "a meeting recording started",
+    });
     this.session = "idle";
     this.publish({ type: "cancel" });
     try {
@@ -3395,11 +3606,33 @@ export class SystemDictationController {
     }
   }
 
+  /** Time since the overlay was told to start, up to `until`. */
+  private listenedMs(until = Date.now()): number {
+    return this.sessionStartedAt ? until - this.sessionStartedAt : NaN;
+  }
+
+  /** Durations and character counts only; never the words. */
+  private logLifecycle(event: DictationLifecycleEvent): void {
+    const line = dictationLifecycleLine(event);
+    if (event.kind === "fail") console.warn(line);
+    else console.log(line);
+  }
+
   private publish(command: DictationOverlayCommand): void {
+    if (command.type === "start") {
+      this.sessionStartedAt = Date.now();
+      this.logLifecycle({ kind: "start", mode: command.mode ?? "dictate" });
+    }
     if (
       (command.type === "stop" || command.type === "cancel") &&
       this.pending?.type === "start"
     ) {
+      this.logLifecycle({
+        kind: "cancel",
+        mode: this.pending.mode ?? "dictate",
+        listenedMs: this.listenedMs(),
+        reason: "before the overlay was ready",
+      });
       this.pending = null;
       this.session = "idle";
       this.hide();
@@ -3542,7 +3775,7 @@ export class SystemDictationController {
   }
 
   private armTrustPoll(): void {
-    if (this.trustPoll) return;
+    if (this.trustPoll || !needsAccessibility(process.platform)) return;
     this.trustPoll = setInterval(() => {
       if (!systemPreferences.isTrustedAccessibilityClient(false)) return;
       this.tryStartTap();
@@ -3598,9 +3831,21 @@ function placeDictationWindow(overlay: BrowserWindow): void {
   );
 }
 
+/** A stored shortcut this platform can't use (Windows: the Win key) is the default. */
+function usableShortcut(value: unknown): DictationShortcut {
+  const shortcut = normalizeDictationShortcut(value);
+  return shortcutErrorOn(process.platform, shortcut)
+    ? DEFAULT_DICTATION_SHORTCUT
+    : shortcut;
+}
+
+function keyLabel(shortcut: DictationShortcut): string {
+  return dictationShortcutLabel(shortcut, shortcutKeyPlatform(process.platform));
+}
+
 /** Obvee's listen ends on one tap of its modifier, or its combination again. */
 function localizedAgentFinishHint(shortcut: DictationShortcut): string {
-  const key = dictationShortcutParts(shortcut).join(" ");
+  const key = keyLabel(shortcut);
   return shortcut.kind === "modifier"
     ? tMain("Tap {key} to finish", { key })
     : tMain("Press {key} to finish", { key });
@@ -3610,7 +3855,7 @@ function localizedFinishHint(
   shortcut: DictationShortcut,
   held: boolean
 ): string {
-  const key = dictationShortcutParts(shortcut).join(" ");
+  const key = keyLabel(shortcut);
   if (held) return tMain("Let go of {key} to finish", { key });
   return shortcut.kind === "modifier"
     ? tMain("Tap {key} once to finish", { key })
@@ -3772,7 +4017,9 @@ type SayThen = "listen" | "idle" | "hold" | "none";
 /** What Obvee says when a turn hits a billing gate. */
 function obveeGateLine(gate: VoicePaywallReason): string {
   if (gate === "OBVEE_MINUTES_EXHAUSTED") {
-    return tMain("You're out of Obvee minutes this month. I've opened your plan.");
+    return tMain(
+      "You're out of Obvee minutes this month. I've opened your plan."
+    );
   }
   if (gate === "PAST_DUE") {
     return tMain("Your last payment didn't go through. I've opened billing.");

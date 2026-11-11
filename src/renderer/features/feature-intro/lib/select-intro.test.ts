@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import type { FeatureIntro } from "../catalog/schema";
-import { seedSeenIntroIds, selectPendingFeatureIntro } from "./select-intro";
+import {
+  introsForPlatform,
+  seedSeenIntroIds,
+  selectPendingFeatureIntro,
+} from "./select-intro";
 
 function intro(id: string): FeatureIntro {
   return {
@@ -14,6 +18,25 @@ function intro(id: string): FeatureIntro {
 }
 
 const catalog = [intro("a"), intro("b"), intro("c")];
+
+describe("introsForPlatform", () => {
+  const withMacOnly = [intro("a"), { ...intro("b"), macOnly: true }, intro("c")];
+
+  it("keeps every intro on the Mac", () => {
+    expect(introsForPlatform(withMacOnly, true).map((i) => i.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+  });
+
+  it("never offers a Mac-only intro anywhere else", () => {
+    const shown = introsForPlatform(withMacOnly, false);
+    expect(shown.map((i) => i.id)).toEqual(["a", "c"]);
+    // An older account that has seen nothing still can't reach it.
+    expect(selectPendingFeatureIntro(shown, ["a", "c"])).toBeNull();
+  });
+});
 
 describe("selectPendingFeatureIntro", () => {
   it("stays silent when seen state is unset", () => {

@@ -225,6 +225,10 @@ const main = defineTranslations({
     fa: "برای پایان {key} را بزنید",
     ar: "انقر {key} للإنهاء",
   },
+  "Tap ⌘ to finish": {
+    fa: "برای پایان ⌘ را بزنید",
+    ar: "انقر ⌘ للإنهاء",
+  },
   "Thinking…": {
     fa: "در حال فکر کردن…",
     ar: "جارٍ التفكير…",
@@ -584,6 +588,29 @@ const main = defineTranslations({
     ar: "اضغط Ctrl+V للصقه.",
   },
   "Restart Now": { fa: "راه‌اندازی دوباره", ar: "إعادة التشغيل الآن" },
+  "Collabute couldn't paste into that window, so your words are on the clipboard. Press Ctrl+V to paste them.":
+    {
+      fa: "Collabute نتوانست در آن پنجره بچسباند، پس متن شما در کلیپ‌بورد است. برای چسباندن Ctrl+V را بزنید.",
+      ar: "تعذّر على Collabute اللصق في تلك النافذة، لذا نصّك في الحافظة. اضغط Ctrl+V للصقه.",
+    },
+  "Dictation not pasted": {
+    fa: "دیکته چسبانده نشد",
+    ar: "لم يُلصق الإملاء",
+  },
+  "Another app was using the clipboard. Your words are saved in Collabute under Dictation, ready to copy.":
+    {
+      fa: "برنامه دیگری از کلیپ‌بورد استفاده می‌کرد. متن شما در Collabute، بخش دیکته، برای کپی ذخیره شده است.",
+      ar: "كان تطبيق آخر يستخدم الحافظة. نصّك محفوظ في Collabute ضمن الإملاء، جاهز للنسخ.",
+    },
+  "Background jobs (1)": {
+    fa: "کارهای پس‌زمینه (۱)",
+    ar: "المهام في الخلفية (1)",
+  },
+  "Background jobs ({count})": {
+    fa: "کارهای پس‌زمینه ({count})",
+    ar: "المهام في الخلفية ({count})",
+  },
+
   "Save document": { fa: "ذخیره سند", ar: "حفظ المستند" },
   "Save file": { fa: "ذخیره فایل", ar: "حفظ الملف" },
   "Speech recognition model is missing. Please restart the app.": {
