@@ -507,6 +507,8 @@ export const MeetingDetail = memo(
     const contentRef = useRef<HTMLDivElement>(null);
     const aiChatScrollRef = useRef<HTMLDivElement>(null);
     const liveTranscriptScrollRef = useRef<HTMLDivElement>(null);
+    const followLiveRef = useRef(true);
+    const [followingLive, setFollowingLive] = useState(true);
     const scrollScheduledRef = useRef(false);
     const autoScrollEnabledRef = useRef(true);
     const inFlightConfirmationsRef = useRef<
@@ -936,18 +938,36 @@ export const MeetingDetail = memo(
       };
     }, [meetingId]);
 
-    // Auto-scroll live transcript (only when user is near bottom)
+    // Follow the live transcript until the user scrolls up. Whether to follow
+    // is decided when the user scrolls, not after new words have rendered:
+    // measured afterwards, a long new line (or a check mid smooth-scroll)
+    // looked like "scrolled away" and following stopped by itself.
     useEffect(() => {
       if (!liveTranscriptScrollRef.current || !isLiveRecording) return;
+      if (!followLiveRef.current) return;
       const el = liveTranscriptScrollRef.current;
-      const isNearBottom =
-        el.scrollHeight - el.scrollTop - el.clientHeight < 150;
-      if (isNearBottom) {
-        requestAnimationFrame(() => {
-          el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-        });
-      }
+      requestAnimationFrame(() => {
+        // Instant: words arrive several times a second, and smooth scrolls
+        // would keep restarting.
+        el.scrollTop = el.scrollHeight;
+      });
     }, [liveSegments, isLiveRecording]);
+
+    const handleLiveTranscriptScroll = useCallback(() => {
+      const el = liveTranscriptScrollRef.current;
+      if (!el) return;
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+      followLiveRef.current = atBottom;
+      setFollowingLive((current) => (current === atBottom ? current : atBottom));
+    }, []);
+
+    const jumpToLatestLine = useCallback(() => {
+      const el = liveTranscriptScrollRef.current;
+      if (!el) return;
+      followLiveRef.current = true;
+      setFollowingLive(true);
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }, []);
 
     // Track summary viewed when meeting loads
     useEffect(() => {
@@ -1987,8 +2007,18 @@ export const MeetingDetail = memo(
 
     const transcriptPanel = (
       <div className="relative overflow-hidden h-[calc(100vh-320px)]">
+        {isLiveRecording && !followingLive ? (
+          <button
+            type="button"
+            onClick={jumpToLatestLine}
+            className="absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border bg-background/95 px-3 py-1 text-xs text-foreground shadow-sm transition-colors hover:bg-muted"
+          >
+            {t("Jump to latest")}
+          </button>
+        ) : null}
         <div
           ref={liveTranscriptScrollRef}
+          onScroll={isLiveRecording ? handleLiveTranscriptScroll : undefined}
           className={cn("overflow-y-auto h-full", isLiveRecording && "pb-14")}
         >
           <div className="w-full min-w-0">
