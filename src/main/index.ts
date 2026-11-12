@@ -2492,8 +2492,11 @@ class CollabuteApp {
     });
 
     this.meetingEndPromptWindow.setAlwaysOnTop(true, "floating");
+    // Without skipTransformProcessType, macOS briefly turns the app into a
+    // UI-element process, which hides the main window (and the Dock icon).
     this.meetingEndPromptWindow.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
+      skipTransformProcessType: true,
     });
     this.meetingEndPromptWindow.setContentProtection(true);
 
@@ -2983,8 +2986,11 @@ class CollabuteApp {
     });
 
     this.recordingPillWindow.setAlwaysOnTop(true, "floating");
+    // Without skipTransformProcessType, macOS briefly turns the app into a
+    // UI-element process, which hides the main window (and the Dock icon).
     this.recordingPillWindow.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
+      skipTransformProcessType: true,
     });
 
     this.recordingPillWindow.on("closed", () => {
@@ -3055,8 +3061,11 @@ class CollabuteApp {
     });
 
     this.meetingPromptWindow.setAlwaysOnTop(true, "floating");
+    // Without skipTransformProcessType, macOS briefly turns the app into a
+    // UI-element process, which hides the main window (and the Dock icon).
     this.meetingPromptWindow.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
+      skipTransformProcessType: true,
     });
     this.meetingPromptWindow.setContentProtection(true);
 
