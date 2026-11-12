@@ -217,7 +217,6 @@ import type {
   CreateMeetingInternalShareInput,
   CreateMeetingInternalShareResult,
   RevokeMeetingInternalShareInput,
-  OrgMemorySummary,
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
@@ -2713,8 +2712,6 @@ const collabuteAPI = {
   },
 
   memory: {
-    getOrgSummary: (): Promise<OrgMemorySummary | null> =>
-      ipcRenderer.invoke("memory:get-org-summary"),
     search: (request: MemorySearchRequest): Promise<MemorySearchResponse> =>
       ipcRenderer.invoke("memory:search", request),
     getMeetingConnections: (
