@@ -192,6 +192,8 @@ const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
 /** Longest a quit waits for the meeting recording to stop and end. */
 const QUIT_STOP_RECORDING_MS = 20_000;
+/** Meeting ids whose end call is still owed (offline stop, quit). */
+const PENDING_MEETING_ENDS_KEY = "pendingMeetingEnds";
 const AUTH_REFRESH_QUIT_GRACE_MS = 5000;
 
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
@@ -411,6 +413,7 @@ class CollabuteApp {
   private isQuitting = false;
   private quitWaitedForRefresh = false;
   private quitStoppedRecording = false;
+  private quitHoldingForRecording = false;
   private logStream: fs.WriteStream | null = null;
 
   constructor() {
@@ -423,6 +426,23 @@ class CollabuteApp {
     });
     this.liveCueEngine.onChange((state) => {
       this.syncRecordingPillCue(state);
+    });
+    this.recordingService.setPendingEndStore({
+      load: () => {
+        const raw = this.storageService.getSecure(PENDING_MEETING_ENDS_KEY);
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed)
+          ? parsed.filter((id): id is string => typeof id === "string")
+          : [];
+      },
+      save: (ids) => {
+        if (ids.length === 0) this.storageService.remove(PENDING_MEETING_ENDS_KEY);
+        else
+          this.storageService.setSecure(
+            PENDING_MEETING_ENDS_KEY,
+            JSON.stringify(ids)
+          );
+      },
     });
     this.recordingService.onTranscription((segment) => {
       this.liveCueEngine.ingestTranscript(segment);
@@ -1010,6 +1030,12 @@ class CollabuteApp {
     });
 
     this.authService.on("authenticated", (data) => {
+      // Meetings whose end call failed in an earlier run (offline stop, quit).
+      this.recordingService.resumePendingMeetingEnds(
+        this.storageService.getResolvedApiUrl(),
+        ({ forceRefresh }) =>
+          this.authService.getFreshAccessToken({ forceRefresh })
+      );
       const tokens = this.authService.getTokens();
       if (tokens?.accessToken) {
         void this.connectUserNotifications(data.user.id, tokens.accessToken);
@@ -4769,6 +4795,44 @@ class CollabuteApp {
   }
 
   private onBeforeQuit(event?: Electron.Event): void {
+    // Quitting mid-recording used to drop the capture without ending the
+    // meeting, so it stayed "in progress" with no summary. Stop it properly
+    // first (bounded, so a stuck stop can't block quitting). This runs before
+    // the token-refresh hold below, because ending the meeting may refresh
+    // the token and that refresh must be waited for too.
+    if (event && this.quitHoldingForRecording) {
+      // Cmd+Q again while the meeting is being saved: keep waiting.
+      event.preventDefault();
+      return;
+    }
+    const recordingStatus = this.recordingService.getState().status;
+    if (
+      event &&
+      !this.quitStoppedRecording &&
+      (recordingStatus === "recording" ||
+        recordingStatus === "paused" ||
+        recordingStatus === "stopping")
+    ) {
+      event.preventDefault();
+      this.quitStoppedRecording = true;
+      this.quitHoldingForRecording = true;
+      console.log("[Collabute] before-quit: saving the meeting recording");
+      const stopping =
+        recordingStatus === "stopping"
+          ? this.recordingService.waitForStop()
+          : this.recordingService.stop().then(() => undefined);
+      void Promise.race([
+        stopping.catch((error: unknown) => {
+          console.error("[Collabute] before-quit: stop failed:", error);
+        }),
+        new Promise((resolve) => setTimeout(resolve, QUIT_STOP_RECORDING_MS)),
+      ]).finally(() => {
+        this.quitHoldingForRecording = false;
+        app.quit();
+      });
+      return;
+    }
+
     // A token refresh that is in flight has already rotated the refresh token
     // at WorkOS. Exiting before the response is written to disk leaves a spent
     // token behind and the next launch is forced to sign in again. Hold the
@@ -4786,27 +4850,6 @@ class CollabuteApp {
       void this.authService
         .waitForPendingRefresh(AUTH_REFRESH_QUIT_GRACE_MS)
         .finally(() => app.quit());
-      return;
-    }
-
-    // Quitting mid-recording used to drop the capture without ending the
-    // meeting, so it stayed "in progress" with no summary. Stop it properly
-    // first (bounded, so a stuck stop can't block quitting).
-    const recordingStatus = this.recordingService.getState().status;
-    if (
-      event &&
-      !this.quitStoppedRecording &&
-      (recordingStatus === "recording" || recordingStatus === "paused")
-    ) {
-      event.preventDefault();
-      this.quitStoppedRecording = true;
-      console.log("[Collabute] before-quit: stopping the meeting recording");
-      void Promise.race([
-        this.recordingService.stop().catch((error: unknown) => {
-          console.error("[Collabute] before-quit: stop failed:", error);
-        }),
-        new Promise((resolve) => setTimeout(resolve, QUIT_STOP_RECORDING_MS)),
-      ]).finally(() => app.quit());
       return;
     }
 

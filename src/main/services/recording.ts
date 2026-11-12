@@ -112,6 +112,12 @@ export class RecordingService {
     displayName?: string | null;
   }> = [];
   private transcriptionHandlers = new Set<(segment: TranscriptSegment) => void>();
+  private stopInFlight: Promise<RecordingControlResponse> | null = null;
+  private pendingEndStore: {
+    load(): string[];
+    save(meetingIds: string[]): void;
+  } | null = null;
+  private resumedPendingEnds = false;
   private sourceAudioLevel: Record<AudioSource, number> = {
     microphone: 0,
     system: 0,
@@ -258,6 +264,7 @@ export class RecordingService {
     });
 
     let createdMeetingId: string | undefined;
+    let quickStartCall: Promise<Meeting> | undefined;
     try {
       let meetingId: string | undefined;
 
@@ -317,13 +324,16 @@ export class RecordingService {
 
         // Remember the meeting as soon as it exists, so a start that fails
         // later (warmup, socket, capture) can remove it again.
-        const quickStart = () =>
-          this.apiClient!.quickStart(quickStartRequest, idempotencyKey).then(
-            (created) => {
-              createdMeetingId = created.id || undefined;
-              return created;
-            }
-          );
+        const quickStart = () => {
+          quickStartCall = this.apiClient!.quickStart(
+            quickStartRequest,
+            idempotencyKey
+          ).then((created) => {
+            createdMeetingId = created.id || undefined;
+            return created;
+          });
+          return quickStartCall;
+        };
         if (this.sharedAudioBridge?.hasProcess()) {
           // Pre-warmed: only quickStart
           this.audioBridge = this.sharedAudioBridge;
@@ -405,8 +415,14 @@ export class RecordingService {
       if (normalizedError.code === "AUDIO_CAPTURE_RUNNING") {
         await this.resetAudioBridges();
       }
+      // Nothing was recorded: don't leave an empty meeting in the list. A
+      // warmup failure can beat the server's answer, so wait for it here.
+      if (!createdMeetingId && quickStartCall) {
+        await this.withDeadline(quickStartCall, 10000, "quick start").catch(
+          () => undefined
+        );
+      }
       if (createdMeetingId) {
-        // Nothing was recorded: don't leave an empty meeting in the list.
         void this.discardMeeting(createdMeetingId);
       }
 
@@ -460,6 +476,20 @@ export class RecordingService {
    * Flow: stop audio → leave WebSocket → end meeting API
    */
   async stop(): Promise<RecordingControlResponse> {
+    // A second stop (pill + quit, say) waits for the one already running.
+    if (this.stopInFlight) return this.stopInFlight;
+    this.stopInFlight = this.stopOnce().finally(() => {
+      this.stopInFlight = null;
+    });
+    return this.stopInFlight;
+  }
+
+  /** Resolves once a running stop has finished (or at once if none is). */
+  async waitForStop(): Promise<void> {
+    await this.stopInFlight;
+  }
+
+  private async stopOnce(): Promise<RecordingControlResponse> {
     if (this.state.status !== "recording" && this.state.status !== "paused") {
       if (this.hasDanglingCapture()) {
         console.warn(
@@ -1086,17 +1116,76 @@ export class RecordingService {
   }
 
   private async discardMeeting(meetingId: string): Promise<void> {
-    if (!this.apiClient) return;
+    const client = this.apiClient;
+    if (!client) return;
     try {
       await this.withDeadline(
-        this.apiClient.deleteMeeting(meetingId),
+        client.deleteMeeting(meetingId),
         10000,
         "discard unrecorded meeting"
       );
+      return;
     } catch (error) {
       console.warn(
-        "[RecordingService] Couldn't remove the meeting a failed start created:",
+        "[RecordingService] Couldn't delete the meeting a failed start created; ending it instead:",
         error instanceof Error ? error.message : String(error)
+      );
+    }
+    // Members can't delete meetings (and capture-owned ones can't be
+    // deleted at all), so at least don't leave it "in progress".
+    try {
+      await this.withDeadline(
+        client.endMeeting(meetingId),
+        10000,
+        "end unrecorded meeting"
+      );
+    } catch (error) {
+      console.warn(
+        "[RecordingService] Couldn't end the meeting a failed start created:",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+  }
+
+  /**
+   * Where meeting ids whose end call failed are kept, so a quit or crash
+   * before the retry lands is finished on the next launch.
+   */
+  setPendingEndStore(store: {
+    load(): string[];
+    save(meetingIds: string[]): void;
+  }): void {
+    this.pendingEndStore = store;
+  }
+
+  private rememberPendingEnd(meetingId: string, pending: boolean): void {
+    if (!this.pendingEndStore) return;
+    try {
+      const ids = new Set(this.pendingEndStore.load());
+      if (pending) ids.add(meetingId);
+      else ids.delete(meetingId);
+      this.pendingEndStore.save([...ids].slice(-20));
+    } catch (error) {
+      console.warn("[RecordingService] Pending meeting-end store failed:", error);
+    }
+  }
+
+  /** Retries end calls left over from an earlier run. Once per launch. */
+  resumePendingMeetingEnds(baseUrl: string, tokenProvider: SocketGetToken): void {
+    if (this.resumedPendingEnds || !this.pendingEndStore) return;
+    this.resumedPendingEnds = true;
+    let ids: string[] = [];
+    try {
+      ids = this.pendingEndStore.load();
+    } catch {
+      return;
+    }
+    for (const meetingId of ids) {
+      console.log(`[RecordingService] Resuming end of meeting ${meetingId}`);
+      this.retryEndMeeting(
+        meetingId,
+        new MeetingApiClient({ baseUrl, token: "" }),
+        tokenProvider
       );
     }
   }
@@ -1112,7 +1201,9 @@ export class RecordingService {
     tokenProvider: SocketGetToken | null,
     attempt = 1
   ): void {
+    if (attempt === 1) this.rememberPendingEnd(meetingId, true);
     if (attempt > END_MEETING_RETRY_DELAYS_MS.length) {
+      // Left in the store: the next launch tries again.
       console.error(
         `[RecordingService] Gave up ending meeting ${meetingId} after ${attempt - 1} retries`
       );
@@ -1131,6 +1222,7 @@ export class RecordingService {
           console.log(
             `[RecordingService] Ended meeting ${meetingId} on retry ${attempt}`
           );
+          this.rememberPendingEnd(meetingId, false);
         } catch (error) {
           if (
             error instanceof MeetingApiError &&
@@ -1143,6 +1235,7 @@ export class RecordingService {
             console.warn(
               `[RecordingService] Meeting ${meetingId} end retry got ${error.status}; not retrying`
             );
+            this.rememberPendingEnd(meetingId, false);
             return;
           }
           this.retryEndMeeting(meetingId, client, tokenProvider, attempt + 1);
