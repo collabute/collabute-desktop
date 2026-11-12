@@ -1061,7 +1061,6 @@ export type RetrievalItemType =
   | "insight";
 export type RetrievalItemSource =
   | "graph_memory"
-  | "neo4j_memory"
   | "meeting_transcript"
   | "task_service"
   | "feedback_store";
@@ -3757,23 +3756,6 @@ export interface MemoryTrace {
   title: string;
   date: string;
   phrase?: string;
-}
-
-export interface OrgMemorySummary {
-  terminology: string[];
-  commonTopics: string[];
-  priorityBias: string;
-  lastUpdated: string;
-  health: {
-    totalNodes: number;
-    longTerm: number;
-    shortTerm: number;
-  };
-  activeTopics: {
-    name: string;
-    mentions: number;
-    trend: "up" | "down" | "stable";
-  }[];
 }
 
 export interface MeetingConnection {

@@ -178,7 +178,6 @@ import type {
   RevokeMeetingInternalShareInput,
   TeamMember,
   TeamInvitation,
-  OrgMemorySummary,
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
@@ -1282,7 +1281,6 @@ export interface CollabuteAPI {
   };
 
   memory: {
-    getOrgSummary: () => Promise<OrgMemorySummary | null>;
     search: (request: MemorySearchRequest) => Promise<MemorySearchResponse>;
     getMeetingConnections: (
       meetingId: string
