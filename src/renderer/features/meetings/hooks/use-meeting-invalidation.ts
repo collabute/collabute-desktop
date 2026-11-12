@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "@renderer/hooks/query-keys";
-import { cacheLiveTranscriptSegment } from "@renderer/features/meetings/lib/live-transcript-cache";
+import {
+  applyLiveSpeakerNames,
+  cacheLiveTranscriptSegment,
+} from "@renderer/features/meetings/lib/live-transcript-cache";
 import type { MeetingDetail } from "@shared/types";
 
 /**
@@ -51,6 +54,9 @@ export function useMeetingInvalidation() {
     // leaving the meeting does not stop collection or discard earlier speech.
     const unsubTranscriptUpdate = window.collabute.transcription.onUpdate(
       (segment) => cacheLiveTranscriptSegment(queryClient, segment)
+    );
+    const unsubSpeakerNames = window.collabute.transcription.onSpeakerNames(
+      (event) => applyLiveSpeakerNames(queryClient, event)
     );
 
     // Listen for transcript completion
@@ -136,6 +142,7 @@ export function useMeetingInvalidation() {
     return () => {
       unsubRecording();
       unsubTranscriptUpdate();
+      unsubSpeakerNames();
       unsubTranscript();
       unsubStatus();
       unsubOverviewCompleted();

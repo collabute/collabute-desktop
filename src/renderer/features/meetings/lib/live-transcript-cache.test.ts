@@ -2,7 +2,9 @@ import { QueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "@renderer/hooks/query-keys";
 import type { TranscriptSegment } from "@shared/types";
 import {
+  applyLiveSpeakerNames,
   cacheLiveTranscriptSegment,
+  nameLiveSegment,
   upsertLiveTranscriptSegment,
 } from "./live-transcript-cache";
 
@@ -105,5 +107,63 @@ describe("live transcript cache", () => {
 
     // Never mutates the input array.
     expect(segments.map((item) => item.text)).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("live speaker names", () => {
+  function roomSegment(
+    id: string,
+    speaker: TranscriptSegment["speaker"],
+    meetingId = "room-meeting"
+  ): TranscriptSegment {
+    return { ...createSegment(id, id), meetingId, speaker };
+  }
+
+  it("names lines already on screen and later lines from the same voice", () => {
+    const queryClient = new QueryClient();
+    cacheLiveTranscriptSegment(queryClient, roomSegment("a", "them-0"));
+    cacheLiveTranscriptSegment(queryClient, roomSegment("b", "them-1"));
+
+    applyLiveSpeakerNames(queryClient, {
+      meetingId: "room-meeting",
+      names: { "them-0": "Sara" },
+    });
+    cacheLiveTranscriptSegment(queryClient, roomSegment("c", "them-0"));
+
+    const lines = queryClient.getQueryData<TranscriptSegment[]>(
+      meetingKeys.liveTranscript("room-meeting")
+    );
+    expect(lines?.map((line) => line.speakerDisplayName)).toEqual([
+      "Sara",
+      undefined,
+      "Sara",
+    ]);
+  });
+
+  it("ignores names for another meeting", () => {
+    const queryClient = new QueryClient();
+    cacheLiveTranscriptSegment(
+      queryClient,
+      roomSegment("a", "them-0", "meeting-a")
+    );
+    applyLiveSpeakerNames(queryClient, {
+      meetingId: "meeting-b",
+      names: { "them-0": "Omid" },
+    });
+
+    const lines = queryClient.getQueryData<TranscriptSegment[]>(
+      meetingKeys.liveTranscript("meeting-a")
+    );
+    expect(lines?.[0]?.speakerDisplayName).toBeUndefined();
+  });
+
+  it("keeps a name a line already has", () => {
+    const segment = {
+      ...roomSegment("a", "them-0"),
+      speakerDisplayName: "From browser",
+    };
+    expect(nameLiveSegment(segment, { "them-0": "Sara" })).toBe(segment);
+    expect(nameLiveSegment(roomSegment("b", "them-2"), { "them-0": "Sara" }))
+      .toEqual(roomSegment("b", "them-2"));
   });
 });

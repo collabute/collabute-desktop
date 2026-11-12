@@ -7,6 +7,7 @@ import type {
   MeetingStartedEvent,
   MeetingModeDetectedPayload,
   MeetingModeChangedEvent,
+  SpeakerNamesEvent,
 } from "../../../shared/types";
 import { WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
@@ -29,6 +30,7 @@ type AudioStreamEvents = {
   meetingJoined: [{ meetingId: string }];
   meetingStarted: [MeetingStartedEvent];
   meetingModeChanged: [MeetingModeChangedEvent];
+  speakerNames: [SpeakerNamesEvent];
 };
 
 type TokenProvider = SocketGetToken;
@@ -291,6 +293,14 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
           isFinal: segment.isFinal,
         });
         this.emit("transcription", segment);
+      }
+    );
+
+    // Meeting-room voices named live (full map each time)
+    this.socket.on(
+      WS_EVENTS.SERVER.TRANSCRIPT_SPEAKER_NAMES,
+      (data: SpeakerNamesEvent) => {
+        this.emit("speakerNames", data);
       }
     );
 

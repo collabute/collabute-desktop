@@ -649,6 +649,10 @@ export class RecordingService {
       }
     });
 
+    this.streamClient.on("speakerNames", (data) => {
+      ipcBroadcaster.broadcast(IPC_CHANNELS.TRANSCRIPTION_SPEAKER_NAMES, data);
+    });
+
     this.streamClient.on("meetingModeChanged", (data) => {
       // Another client or the backend confirming a mode transition — keep
       // local state in sync and broadcast so the renderer can refresh caches.
