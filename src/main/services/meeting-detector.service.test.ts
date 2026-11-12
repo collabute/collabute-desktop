@@ -12,6 +12,10 @@ type Snapshot = {
 
 function setup(snapshot: () => Snapshot) {
   const detector = new MeetingDetectorService({ getCallAudioSnapshot: snapshot });
+  // Keep the OS out of it: no real window or tab probing in tests.
+  (
+    detector as unknown as { getFrontmostContext: () => Promise<null> }
+  ).getFrontmostContext = async () => null;
   const ended: string[] = [];
   detector.on("meetingEnded", (event) => ended.push(event.reason));
   const poll = () =>
