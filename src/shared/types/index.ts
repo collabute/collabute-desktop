@@ -2358,6 +2358,10 @@ export type TrayNavigationEvent =
       tab?: SettingsTabId;
     }
   | {
+      /** The recording permission setup (mic, and screen on macOS). */
+      type: "open-recording-permissions";
+    }
+  | {
       /** A home chat session, e.g. a background job's receipt. */
       type: "open-home-chat";
       sessionId: string;

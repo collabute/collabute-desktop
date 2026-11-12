@@ -1730,6 +1730,12 @@ export function App() {
           return;
         }
 
+        if (event.type === "open-recording-permissions") {
+          setPermissionsContext("recording");
+          setNeedsPermissions(true);
+          return;
+        }
+
         if (event.type === "open-meeting") {
           selectMeeting(event.meetingId, {
             activateMeetings: true,

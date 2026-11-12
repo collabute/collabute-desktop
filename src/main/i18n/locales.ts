@@ -109,6 +109,15 @@ const main = defineTranslations({
     ar: "أوقف التسجيل الحالي قبل بدء اجتماع آخر.",
   },
   "Couldn't start recording": { fa: "ضبط شروع نشد", ar: "تعذّر بدء التسجيل" },
+  "Collabute needs access to record": {
+    fa: "Collabute برای ضبط به دسترسی نیاز دارد",
+    ar: "يحتاج Collabute إلى إذن للتسجيل",
+  },
+  "Allow microphone and screen recording access, then start the recording again.":
+    {
+      fa: "دسترسی میکروفون و ضبط صفحه را بدهید، سپس ضبط را دوباره شروع کنید.",
+      ar: "اسمح بالوصول إلى الميكروفون وتسجيل الشاشة، ثم ابدأ التسجيل مرة أخرى.",
+    },
   "Recording isn't reaching Collabute": {
     fa: "صدای ضبط‌شده به Collabute نمی‌رسد",
     ar: "التسجيل لا يصل إلى Collabute",
