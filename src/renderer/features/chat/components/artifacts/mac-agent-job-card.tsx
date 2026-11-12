@@ -1,14 +1,9 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { LaptopIcon } from "@hugeicons/core-free-icons";
 import type { AgentJobAction } from "@shared/agent-jobs";
 import { Button } from "@renderer/components/ui/button";
 import { useAgentJobs } from "@renderer/features/activity/hooks/use-agent-jobs";
+import { lookupAgentJob } from "@renderer/features/activity/lib/agent-jobs-store";
 import {
   CHAT_STATE_PILL,
   ChatCard,
@@ -27,7 +22,6 @@ import {
 } from "@renderer/features/chat/components/chat-card";
 import type { Artifact } from "@renderer/features/chat/components/types";
 import {
-  MAC_AGENT_JOB_START_GRACE_MS,
   formatJobElapsed,
   macAgentJobCardState,
   parseMacAgentJobRef,
@@ -45,7 +39,7 @@ function pillFor(
 ): { tone: ChatStatusTone; label: string } {
   switch (state.kind) {
     case "checking":
-      return { tone: "neutral", label: t("Loading") };
+      return { tone: "neutral", label: t("Checking") };
     case "starting":
     case "queued":
       return { tone: "running", label: t("Starting") };
@@ -157,6 +151,7 @@ export function MacAgentJobCardView({
           variant="ghost"
           className={cn(footerButtonClass, "text-muted-foreground")}
           disabled={busy}
+          aria-label={t("Stop {title}", { title })}
           onClick={() => act("cancel")}
         >
           {t("Stop")}
@@ -172,14 +167,14 @@ export function MacAgentJobCardView({
           </span>
         </ChatCardNotice>
       );
-      if (state.answerable) {
-        if (state.isQuestion) {
-          footerHint = (
-            <span className="text-xs text-chat-faint">
-              {t("Or reply here with your answer.")}
-            </span>
-          );
-        }
+      if (state.answerable && state.isQuestion) {
+        // The agent's own question wants words, not yes or no.
+        footerHint = (
+          <span className="text-xs text-chat-faint">
+            {t("Reply here with your answer.")}
+          </span>
+        );
+      } else if (state.answerable) {
         actions.push(
           <Button
             key="deny"
@@ -188,9 +183,10 @@ export function MacAgentJobCardView({
             variant="ghost"
             className={cn(footerButtonClass, "text-muted-foreground")}
             disabled={busy}
+            aria-label={t("Deny {title}", { title })}
             onClick={() => act("deny")}
           >
-            {state.isQuestion ? t("No") : t("Deny")}
+            {t("Deny")}
           </Button>,
           <Button
             key="approve"
@@ -198,9 +194,10 @@ export function MacAgentJobCardView({
             size="sm"
             className={footerButtonClass}
             disabled={busy}
+            aria-label={t("Approve {title}", { title })}
             onClick={() => act("approve")}
           >
-            {state.isQuestion ? t("Yes") : t("Approve")}
+            {t("Approve")}
           </Button>
         );
       } else {
@@ -279,56 +276,56 @@ function useNow(active: boolean): number {
   return now;
 }
 
+/** How long to wait before looking a job up again after an error. */
+export const MAC_AGENT_JOB_RETRY_MS = 15_000;
+
 /**
- * The live card: follows the job through the app's job list (pushed from the
- * main process on every `agent-job:updated`), so it moves on its own.
+ * The live card: follows the job through the app's shared job list (pushed
+ * from the main process on every `agent-job:updated`), so it moves on its
+ * own. A job missing from that list is looked up by id.
  */
 export function MacAgentJobCard({ artifact }: { artifact: Artifact }) {
   const jobRef = parseMacAgentJobRef(artifact.data);
+  const jobId = jobRef?.jobId ?? null;
   const restored = jobRef?.restored === true;
-  const { jobs, loaded, act } = useAgentJobs();
-  const mountedAt = useRef(Date.now());
-  const [graceOver, setGraceOver] = useState(false);
+  const { jobs, lookups, act } = useAgentJobs();
   const [busy, setBusy] = useState(false);
 
-  const job = jobRef
-    ? jobs.find((entry) => entry.id === jobRef.jobId)
-    : undefined;
+  const job = jobId ? jobs.find((entry) => entry.id === jobId) : undefined;
   const found = job !== undefined;
+  const lookup = jobId ? lookups[jobId] : undefined;
   const now = useNow(job?.status === "running");
 
-  // A job started this turn may reach the app's list a moment after the
-  // tool result; it counts as gone only once the grace period is over.
+  // Not in the list: ask the server for it. After an error (offline,
+  // signed out) try again a little later; a 404 is final.
   useEffect(() => {
-    if (found || restored || graceOver) return;
-    const left =
-      MAC_AGENT_JOB_START_GRACE_MS - (Date.now() - mountedAt.current);
+    if (!jobId || found) return;
+    if (lookup === undefined) {
+      lookupAgentJob(jobId);
+      return;
+    }
+    if (lookup !== "error") return;
     const timer = window.setTimeout(
-      () => setGraceOver(true),
-      Math.max(0, left)
+      () => lookupAgentJob(jobId),
+      MAC_AGENT_JOB_RETRY_MS
     );
     return () => window.clearTimeout(timer);
-  }, [found, restored, graceOver]);
+  }, [jobId, found, lookup]);
 
   const handleAction = useCallback(
-    (action: AgentJobAction, jobId: string) => {
+    (action: AgentJobAction, id: string) => {
       if (action === "open") {
-        void act(action, jobId);
+        void act(action, id);
         return;
       }
       setBusy(true);
-      void act(action, jobId).finally(() => setBusy(false));
+      void act(action, id).finally(() => setBusy(false));
     },
     [act]
   );
 
   if (!jobRef) return null;
-  const state = macAgentJobCardState({
-    job,
-    loaded,
-    restored,
-    missingForMs: graceOver ? MAC_AGENT_JOB_START_GRACE_MS : 0,
-  });
+  const state = macAgentJobCardState({ job, lookup, restored });
   return (
     <MacAgentJobCardView
       jobRef={jobRef}

@@ -347,3 +347,82 @@ describe("agent jobs on the desktop", () => {
     });
   });
 });
+
+describe("AgentJobsService.lookup (a chat card's job by id)", () => {
+  function lookupSetup(respond: (path: string) => Promise<unknown>): {
+    service: AgentJobsService;
+    requests: string[];
+    published: () => AgentJob[];
+    said: string[];
+  } {
+    const requests: string[] = [];
+    const said: string[] = [];
+    let published: AgentJob[] = [];
+    const service = new AgentJobsService({
+      request: async (method, path) => {
+        requests.push(`${method} ${path}`);
+        return respond(path);
+      },
+      userState: () => idle,
+      announce: ({ text }) => {
+        said.push(text);
+        return true;
+      },
+      showChip: () => {},
+      chime: () => {},
+      push: () => {},
+      openConversation: () => {},
+      setNotchJobs: () => {},
+      onJobsChanged: (jobs) => {
+        published = jobs;
+      },
+    });
+    return { service, requests, published: () => published, said };
+  }
+
+  it("fetches a job missing from the list, adds it quietly and publishes", async () => {
+    const older = job({ id: "old", status: "done", detail: "Merged" });
+    const { service, requests, published, said } = lookupSetup(
+      async () => older
+    );
+    expect(await service.lookup("old")).toEqual({
+      status: "found",
+      job: older,
+    });
+    expect(requests).toEqual(["GET /api/agent-jobs/old"]);
+    expect(published().map((entry) => entry.id)).toEqual(["old"]);
+    expect(said).toEqual([]);
+    // Later pushes keep it current.
+    service.update(job({ id: "old", status: "done", detail: "Merged #12" }));
+    expect(published()[0]?.detail).toBe("Merged #12");
+  });
+
+  it("answers from the list without a request when it has the job", async () => {
+    const { service, requests } = lookupSetup(async () => ({}));
+    service.update(job({ id: "j1" }));
+    expect((await service.lookup("j1")).status).toBe("found");
+    expect(requests).toEqual([]);
+  });
+
+  it("is not_found on 404 and error on anything else", async () => {
+    const missing = lookupSetup(async (path) => {
+      throw new Error(`GET ${path} failed (404)`);
+    });
+    expect(await missing.service.lookup("gone")).toEqual({
+      status: "not_found",
+    });
+
+    for (const failure of [
+      new Error("GET /api/agent-jobs/x failed (502)"),
+      new Error("Not signed in"),
+      new TypeError("fetch failed"),
+    ]) {
+      const offline = lookupSetup(async () => {
+        throw failure;
+      });
+      expect(await offline.service.lookup("x")).toEqual({ status: "error" });
+    }
+    const malformed = lookupSetup(async () => ({ nope: true }));
+    expect(await malformed.service.lookup("x")).toEqual({ status: "error" });
+  });
+});

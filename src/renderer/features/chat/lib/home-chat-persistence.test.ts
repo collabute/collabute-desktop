@@ -621,6 +621,50 @@ describe("Mac job cards across a reopen", () => {
     );
   });
 
+  it("puts the card on the reply that started the job, not an earlier one with the same text", () => {
+    const steer = "On it, Claude has it.";
+    const chat: ChatMessage[] = [
+      { id: "u1", role: "user", content: "also fix the lint", timestamp: 1 },
+      { id: "a1", role: "assistant", content: steer, timestamp: 2 },
+      { id: "u2", role: "user", content: "now open a PR", timestamp: 3 },
+      {
+        id: "a2",
+        role: "assistant",
+        content: steer,
+        timestamp: 4,
+        artifacts: [
+          {
+            id: "call-2",
+            type: "mac_agent_job",
+            status: "complete",
+            toolName: "followUpAgentJob",
+            data: { started: true, jobId: "job-2", agent: "Claude Code" },
+          },
+        ],
+      },
+    ];
+    const { messages: saved, macAgentJobAnchors } = buildPersistableHomeChat(
+      chat,
+      {}
+    );
+    expect(macAgentJobAnchors.map((anchor) => anchor.assistantIndex)).toEqual([
+      1,
+    ]);
+    const loaded = buildLoadedHomeChatMessages(
+      saved.map((message, index) => ({
+        id: `m${index}`,
+        role: message.role,
+        content: message.content,
+        createdAt: "2026-11-12T10:00:00.000Z",
+      })),
+      macAgentJobAnchors
+    );
+    expect(loaded[1]?.artifacts).toBeUndefined();
+    expect(loaded[3]?.artifacts?.map((artifact) => artifact.id)).toEqual([
+      "restored-mac-job-job-2",
+    ]);
+  });
+
   it("loads as before without anchors", () => {
     const loaded = buildLoadedHomeChatMessages([
       {

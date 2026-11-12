@@ -46,6 +46,8 @@ import type {
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import type { ActivityTab } from "@renderer/features/activity/lib/activity-tabs";
 import { resolveJobChatSession } from "@renderer/features/jobs/lib/job-deep-link";
+import { clearMacAgentJobAnchors } from "@renderer/features/chat/lib/mac-agent-job";
+import { resetAgentJobLookups } from "@renderer/features/activity/lib/agent-jobs-store";
 import { resolveAgentMessageAction } from "@shared/agent-message";
 import { resolveAgentMessageRoute } from "@renderer/features/inbox/lib/agent-message-route";
 import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
@@ -639,6 +641,8 @@ export function App() {
       }
       queryClient.clear();
       clearPersistedQueryCache();
+      clearMacAgentJobAnchors();
+      resetAgentJobLookups();
       resetSessionStateRef.current();
 
       setActiveView("home");

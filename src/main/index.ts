@@ -612,6 +612,11 @@ class CollabuteApp {
       },
     });
     ipcMain.handle(IPC_CHANNELS.AGENT_JOBS_LIST, () => this.agentJobs.list());
+    ipcMain.handle(IPC_CHANNELS.AGENT_JOBS_GET, (_event, jobId: unknown) =>
+      typeof jobId === "string" && jobId.trim() && jobId.length <= 128
+        ? this.agentJobs.lookup(jobId.trim())
+        : { status: "error" }
+    );
     ipcMain.on(IPC_CHANNELS.WINDOW_RENDERER_READY, (event) => {
       const window = this.mainWindow;
       if (

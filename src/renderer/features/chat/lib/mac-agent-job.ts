@@ -69,15 +69,15 @@ export function shouldHideMacAgentJobResult(
 // ---------------------------------------------------------------------------
 // Card state
 
-/** How long a job the chat just started may be missing from the app's list. */
-export const MAC_AGENT_JOB_START_GRACE_MS = 20_000;
+/** Where the card's job stands when it isn't in the app's job list. */
+export type MacAgentJobLookup = "pending" | "not_found" | "error" | undefined;
 
 export type MacAgentJobCardState =
-  /** The app's job list hasn't loaded yet. */
+  /** Looking for the job, or the app can't reach the server right now. */
   | { kind: "checking" }
-  /** Just started here; its first update hasn't reached the app yet. */
+  /** Started this turn; the job hasn't reached the app's list yet. */
   | { kind: "starting" }
-  /** The app doesn't have this job any more. */
+  /** The server says this job doesn't exist (any more). */
   | { kind: "unavailable" }
   | { kind: "queued"; job: AgentJob }
   | { kind: "running"; job: AgentJob; since: number }
@@ -85,9 +85,9 @@ export type MacAgentJobCardState =
       kind: "needs_you";
       job: AgentJob;
       question: string | null;
-      /** The job has an approval the app can answer (Approve / Deny). */
+      /** The job has an approval the app can answer. */
       answerable: boolean;
-      /** The agent asked a question rather than for permission. */
+      /** The agent asked a question: answered in words, not yes or no. */
       isQuestion: boolean;
     }
   | { kind: "done"; job: AgentJob; result: string | null }
@@ -96,22 +96,18 @@ export type MacAgentJobCardState =
 
 export function macAgentJobCardState({
   job,
-  loaded,
+  lookup,
   restored,
-  missingForMs,
 }: {
   job: AgentJob | undefined;
-  loaded: boolean;
+  /** The by-id lookup for a job missing from the list. */
+  lookup: MacAgentJobLookup;
   restored: boolean;
-  /** How long the card has looked for the job without finding it. */
-  missingForMs: number;
 }): MacAgentJobCardState {
   if (!job) {
-    if (!loaded) return { kind: "checking" };
-    if (!restored && missingForMs < MAC_AGENT_JOB_START_GRACE_MS) {
-      return { kind: "starting" };
-    }
-    return { kind: "unavailable" };
+    if (lookup === "not_found") return { kind: "unavailable" };
+    if (lookup === "error" || restored) return { kind: "checking" };
+    return { kind: "starting" };
   }
   switch (job.status) {
     case "queued":
@@ -153,11 +149,14 @@ export function formatJobElapsed(ms: number): string {
 //
 // The server keeps a home chat's text and a few display parts, and drops
 // display parts it doesn't know. So the jobs a reply started are kept on this
-// Mac, per chat, keyed by the reply's saved text, and put back as cards when
-// the chat loads.
+// Mac, per chat, and put back as cards when the chat loads. Saved messages
+// get new ids on every sync, so a reply is found by its place among the
+// chat's assistant replies and its text: both must match.
 
 export interface MacAgentJobAnchor {
-  /** Hash of the start of the assistant message's saved text. */
+  /** Which assistant reply in the saved chat: 0 for the first. */
+  assistantIndex: number;
+  /** Hash of the start of that reply's saved text. */
   textKey: string;
   jobs: MacAgentJobRef[];
 }
@@ -208,8 +207,8 @@ export function macAgentJobArtifact(ref: MacAgentJobRef): Artifact {
 }
 
 /**
- * Cards for a loaded chat's assistant messages, in order. Each anchor is used
- * once, by the first assistant message whose text matches it.
+ * Cards for a loaded chat, by message index. An anchor lands only on the
+ * assistant reply at its place whose text also matches.
  */
 export function restoreMacAgentJobArtifacts(
   messages: ReadonlyArray<{ role: string; content: string }>,
@@ -217,14 +216,16 @@ export function restoreMacAgentJobArtifacts(
 ): Map<number, Artifact[]> {
   const restored = new Map<number, Artifact[]>();
   if (anchors.length === 0) return restored;
-  const unused = [...anchors];
+  let assistantIndex = -1;
   messages.forEach((message, index) => {
     if (message.role !== "assistant") return;
-    const key = macAgentJobTextKey(message.content);
-    const at = unused.findIndex((anchor) => anchor.textKey === key);
-    if (at < 0) return;
-    const [anchor] = unused.splice(at, 1);
-    restored.set(index, anchor.jobs.map(macAgentJobArtifact));
+    assistantIndex += 1;
+    const anchor = anchors.find(
+      (entry) =>
+        entry.assistantIndex === assistantIndex &&
+        entry.textKey === macAgentJobTextKey(message.content)
+    );
+    if (anchor) restored.set(index, anchor.jobs.map(macAgentJobArtifact));
   });
   return restored;
 }
@@ -267,14 +268,23 @@ function writeAll(all: StoredAnchors): void {
 
 function isAnchor(value: unknown): value is MacAgentJobAnchor {
   if (!value || typeof value !== "object") return false;
-  const anchor = value as { textKey?: unknown; jobs?: unknown };
-  return typeof anchor.textKey === "string" && Array.isArray(anchor.jobs);
+  const anchor = value as {
+    assistantIndex?: unknown;
+    textKey?: unknown;
+    jobs?: unknown;
+  };
+  return (
+    Number.isInteger(anchor.assistantIndex) &&
+    typeof anchor.textKey === "string" &&
+    Array.isArray(anchor.jobs)
+  );
 }
 
 export function readMacAgentJobAnchors(sessionId: string): MacAgentJobAnchor[] {
   const stored = readAll()[sessionId];
   if (!Array.isArray(stored)) return [];
   return stored.filter(isAnchor).map((anchor) => ({
+    assistantIndex: anchor.assistantIndex,
     textKey: anchor.textKey,
     jobs: anchor.jobs
       .map(parseMacAgentJobRef)
@@ -304,4 +314,13 @@ export function saveMacAgentJobAnchors(
 
 export function forgetMacAgentJobAnchors(sessionId: string): void {
   saveMacAgentJobAnchors(sessionId, []);
+}
+
+/** Sign-out or account switch: the next account must not see these. */
+export function clearMacAgentJobAnchors(): void {
+  try {
+    storage()?.removeItem(MAC_AGENT_JOB_STORAGE_KEY);
+  } catch {
+    // Nothing stored to clear.
+  }
 }

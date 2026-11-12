@@ -2,7 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentJob } from "@shared/agent-jobs";
 import type { Artifact } from "@renderer/features/chat/components/types";
-import { macAgentJobCardState } from "@renderer/features/chat/lib/mac-agent-job";
+import {
+  macAgentJobCardState,
+  type MacAgentJobLookup,
+} from "@renderer/features/chat/lib/mac-agent-job";
 import { ArtifactRenderer } from "./artifact-renderer";
 import { MacAgentJobCardView } from "./mac-agent-job-card";
 
@@ -33,13 +36,12 @@ function job(overrides: Partial<AgentJob> = {}): AgentJob {
   };
 }
 
-function render(current: AgentJob | undefined, restored = false): string {
-  const state = macAgentJobCardState({
-    job: current,
-    loaded: true,
-    restored,
-    missingForMs: 0,
-  });
+function render(
+  current: AgentJob | undefined,
+  lookup: MacAgentJobLookup = undefined,
+  restored = false
+): string {
+  const state = macAgentJobCardState({ job: current, lookup, restored });
   return renderToStaticMarkup(
     <MacAgentJobCardView jobRef={jobRef} state={state} now={NOW} />
   );
@@ -76,7 +78,7 @@ describe("MacAgentJobCardView", () => {
     expect(html).toContain("Deny");
   });
 
-  it("offers Yes / No and a reply for the agent's own question", () => {
+  it("asks for a reply, not yes or no, for the agent's own question", () => {
     const html = render(
       job({
         status: "needs_you",
@@ -84,9 +86,26 @@ describe("MacAgentJobCardView", () => {
       })
     );
     expect(html).toContain("Claude asks: which branch?");
-    expect(html).toContain(">Yes<");
-    expect(html).toContain(">No<");
-    expect(html).toContain("Or reply here with your answer.");
+    expect(html).toContain("Reply here with your answer.");
+    expect(html).toContain("View job");
+    expect(html).not.toContain(">Yes<");
+    expect(html).not.toContain(">No<");
+    expect(html).not.toContain("Approve");
+    expect(html).not.toContain("Deny");
+  });
+
+  it("names the job on Approve, Deny and Stop", () => {
+    const waiting = render(
+      job({
+        status: "needs_you",
+        approval: { kind: "command", question: "Allow it?" },
+      })
+    );
+    expect(waiting).toContain('aria-label="Approve Fix the flaky upload test"');
+    expect(waiting).toContain('aria-label="Deny Fix the flaky upload test"');
+    expect(render(job())).toContain(
+      'aria-label="Stop Fix the flaky upload test"'
+    );
   });
 
   it("points to the job when there is nothing to answer here", () => {
@@ -114,13 +133,28 @@ describe("MacAgentJobCardView", () => {
     expect(stopped).toContain("You stopped this job.");
   });
 
-  it("is quietly no longer available when the app lost the job", () => {
-    const html = render(undefined, true);
+  it("is quietly no longer available when the server doesn't have it", () => {
+    const html = render(undefined, "not_found", true);
     expect(html).toContain('data-job-state="unavailable"');
     expect(html).toContain("No longer available");
     expect(html).toContain("Fix the upload test");
     expect(html).not.toContain("View job");
     expect(html).not.toContain('data-state="failed"');
+  });
+
+  it("is checking, not gone, while looking or offline", () => {
+    for (const lookup of [undefined, "pending", "error"] as const) {
+      const html = render(undefined, lookup, true);
+      expect(html).toContain('data-job-state="checking"');
+      expect(html).toContain("Checking");
+      expect(html).not.toContain("No longer available");
+    }
+    expect(render(undefined, "error", false)).toContain(
+      'data-job-state="checking"'
+    );
+    expect(render(undefined, "pending", false)).toContain(
+      'data-job-state="starting"'
+    );
   });
 });
 

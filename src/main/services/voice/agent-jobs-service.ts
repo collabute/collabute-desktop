@@ -3,6 +3,7 @@ import {
   parseAgentJob,
   type AgentJob,
   type AgentJobAction,
+  type AgentJobLookup,
 } from "../../../shared/agent-jobs";
 import {
   decideNotification,
@@ -157,6 +158,35 @@ export class AgentJobsService {
     return [...this.jobs.values()].sort(
       (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
     );
+  }
+
+  /**
+   * One job by id, for a chat card whose job isn't in the list (the list is
+   * only the newest jobs, and may not have loaded yet). A job found on the
+   * server joins the list, so later pushes keep it current.
+   */
+  async lookup(jobId: string): Promise<AgentJobLookup> {
+    const known = this.jobs.get(jobId);
+    if (known) return { status: "found", job: known };
+    try {
+      const job = parseAgentJob(
+        await this.hooks.request(
+          "GET",
+          `/api/agent-jobs/${encodeURIComponent(jobId)}`
+        )
+      );
+      if (!job) return { status: "error" };
+      // A push may have landed while this was in flight; it is newer.
+      if (!this.jobs.has(job.id)) {
+        this.apply(job, { announce: false });
+        this.publish();
+      }
+      return { status: "found", job: this.jobs.get(job.id) ?? job };
+    } catch (error) {
+      return httpStatusOf(error) === 404
+        ? { status: "not_found" }
+        : { status: "error" };
+    }
   }
 
   async act(action: JobAction, jobId: string): Promise<void> {
@@ -371,4 +401,18 @@ export function parseJobAction(
 ): { action: JobAction; jobId: string } | null {
   const match = /^(approve|deny|cancel|open|watch):(.+)$/.exec(id);
   return match ? { action: match[1] as JobAction, jobId: match[2] } : null;
+}
+
+/**
+ * The HTTP status of a failed API call: `status` on the error, or the
+ * "(404)" the main process's request helper puts at the end of its message.
+ */
+export function httpStatusOf(error: unknown): number | null {
+  if (!error || typeof error !== "object") return null;
+  const status = (error as { status?: unknown }).status;
+  if (typeof status === "number") return status;
+  const message = (error as { message?: unknown }).message;
+  const match =
+    typeof message === "string" ? /\((\d{3})\)\s*$/.exec(message) : null;
+  return match ? Number(match[1]) : null;
 }

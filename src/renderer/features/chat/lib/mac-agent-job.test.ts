@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { AgentJob } from "@shared/agent-jobs";
 import {
-  MAC_AGENT_JOB_START_GRACE_MS,
   MAC_AGENT_JOB_STORAGE_KEY,
+  clearMacAgentJobAnchors,
   forgetMacAgentJobAnchors,
   formatJobElapsed,
   macAgentJobCardState,
@@ -33,7 +33,7 @@ function job(overrides: Partial<AgentJob> = {}): AgentJob {
   };
 }
 
-const visible = { loaded: true, restored: false, missingForMs: 0 };
+const visible = { lookup: undefined, restored: false } as const;
 
 describe("which Mac job results get a card", () => {
   it("keeps a started delegateToAgent or followUpAgentJob", () => {
@@ -164,29 +164,43 @@ describe("macAgentJobCardState", () => {
     ).toBe("stopped");
   });
 
-  it("waits for the job list before deciding anything", () => {
-    expect(
-      macAgentJobCardState({ job: undefined, ...visible, loaded: false }).kind
-    ).toBe("checking");
+  it("is starting while a job from this turn is looked up", () => {
+    for (const lookup of [undefined, "pending"] as const) {
+      expect(
+        macAgentJobCardState({ job: undefined, ...visible, lookup }).kind
+      ).toBe("starting");
+    }
   });
 
-  it("gives a job started this turn a moment to arrive", () => {
-    expect(macAgentJobCardState({ job: undefined, ...visible }).kind).toBe(
-      "starting"
-    );
-    expect(
-      macAgentJobCardState({
-        job: undefined,
-        ...visible,
-        missingForMs: MAC_AGENT_JOB_START_GRACE_MS,
-      }).kind
-    ).toBe("unavailable");
+  it("is checking in a reopened chat until the lookup answers", () => {
+    for (const lookup of [undefined, "pending"] as const) {
+      expect(
+        macAgentJobCardState({ job: undefined, restored: true, lookup }).kind
+      ).toBe("checking");
+    }
   });
 
-  it("is no longer available at once in a reopened chat", () => {
+  it("is checking, not gone, when the lookup failed (offline)", () => {
+    for (const restored of [true, false]) {
+      expect(
+        macAgentJobCardState({ job: undefined, restored, lookup: "error" }).kind
+      ).toBe("checking");
+    }
+  });
+
+  it("is no longer available only when the server says not found", () => {
+    for (const restored of [true, false]) {
+      expect(
+        macAgentJobCardState({ job: undefined, restored, lookup: "not_found" })
+          .kind
+      ).toBe("unavailable");
+    }
+  });
+
+  it("follows the job once it is found, whatever the lookup said", () => {
     expect(
-      macAgentJobCardState({ job: undefined, ...visible, restored: true }).kind
-    ).toBe("unavailable");
+      macAgentJobCardState({ job: job(), restored: true, lookup: "error" }).kind
+    ).toBe("running");
   });
 
   it("formats elapsed time", () => {
@@ -199,7 +213,7 @@ describe("macAgentJobCardState", () => {
 describe("Mac job cards in a reopened chat", () => {
   const ref = { jobId: "job-1", agent: "Claude Code", title: "Fix it" };
 
-  it("puts each card back on the reply with the same saved text", () => {
+  it("puts each card back on the reply at its place with its text", () => {
     const restored = restoreMacAgentJobArtifacts(
       [
         { role: "user", content: "fix the upload test" },
@@ -209,6 +223,7 @@ describe("Mac job cards in a reopened chat", () => {
       ],
       [
         {
+          assistantIndex: 0,
           textKey: macAgentJobTextKey("  Claude is on it on your Mac.\n"),
           jobs: [ref],
         },
@@ -226,28 +241,51 @@ describe("Mac job cards in a reopened chat", () => {
     ]);
   });
 
-  it("uses each anchor once, in order, for replies with the same text", () => {
-    const key = macAgentJobTextKey("On it.");
+  it("lands on the right one of two replies with the same text", () => {
+    // Reply 1 passed words to a running job (no card); reply 2 started job-2.
     const restored = restoreMacAgentJobArtifacts(
       [
-        { role: "assistant", content: "On it." },
-        { role: "assistant", content: "On it." },
+        { role: "user", content: "also fix the lint" },
+        { role: "assistant", content: "On it, Claude has it." },
+        { role: "user", content: "now open a PR" },
+        { role: "assistant", content: "On it, Claude has it." },
       ],
       [
-        { textKey: key, jobs: [{ jobId: "a" }] },
-        { textKey: key, jobs: [{ jobId: "b" }] },
+        {
+          assistantIndex: 1,
+          textKey: macAgentJobTextKey("On it, Claude has it."),
+          jobs: [{ jobId: "job-2" }],
+        },
       ]
     );
-    expect(restored.get(0)?.[0]?.id).toBe("restored-mac-job-a");
-    expect(restored.get(1)?.[0]?.id).toBe("restored-mac-job-b");
+    expect([...restored.keys()]).toEqual([3]);
+    expect(restored.get(3)?.[0]?.id).toBe("restored-mac-job-job-2");
   });
 
-  it("restores nothing when no reply matches", () => {
+  it("restores nothing when the place or the text doesn't match", () => {
+    const messages = [
+      { role: "assistant", content: "On it." },
+      { role: "assistant", content: "Something else" },
+    ];
+    // Right text, wrong place.
     expect(
-      restoreMacAgentJobArtifacts(
-        [{ role: "assistant", content: "Something else" }],
-        [{ textKey: macAgentJobTextKey("On it."), jobs: [ref] }]
-      ).size
+      restoreMacAgentJobArtifacts(messages, [
+        {
+          assistantIndex: 1,
+          textKey: macAgentJobTextKey("On it."),
+          jobs: [ref],
+        },
+      ]).size
+    ).toBe(0);
+    // Right place, wrong text (the chat changed).
+    expect(
+      restoreMacAgentJobArtifacts(messages, [
+        {
+          assistantIndex: 0,
+          textKey: macAgentJobTextKey("Hello"),
+          jobs: [ref],
+        },
+      ]).size
     ).toBe(0);
   });
 
@@ -275,12 +313,32 @@ describe("Mac job cards in a reopened chat", () => {
     });
 
     it("saves, reads and forgets a chat's anchors", () => {
-      const anchors = [{ textKey: macAgentJobTextKey("On it."), jobs: [ref] }];
+      const anchors = [
+        {
+          assistantIndex: 0,
+          textKey: macAgentJobTextKey("On it."),
+          jobs: [ref],
+        },
+      ];
       saveMacAgentJobAnchors("session-1", anchors);
       expect(readMacAgentJobAnchors("session-1")).toEqual(anchors);
       expect(readMacAgentJobAnchors("session-2")).toEqual([]);
       forgetMacAgentJobAnchors("session-1");
       expect(readMacAgentJobAnchors("session-1")).toEqual([]);
+    });
+
+    it("drops anchors without a place and clears everything on sign-out", () => {
+      data.set(
+        MAC_AGENT_JOB_STORAGE_KEY,
+        JSON.stringify({
+          "session-1": [{ textKey: "x", jobs: [ref] }],
+          "session-2": [{ assistantIndex: 0, textKey: "x", jobs: [ref] }],
+        })
+      );
+      expect(readMacAgentJobAnchors("session-1")).toEqual([]);
+      expect(readMacAgentJobAnchors("session-2")).toHaveLength(1);
+      clearMacAgentJobAnchors();
+      expect(data.has(MAC_AGENT_JOB_STORAGE_KEY)).toBe(false);
     });
 
     it("survives a corrupt store", () => {

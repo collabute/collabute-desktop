@@ -18,7 +18,10 @@ import {
   mentionedProviderForConnect,
   skippedProviderInContext,
 } from "@renderer/features/chat/lib/connect-prompt-continue";
-import { shouldHideMacAgentJobResult } from "@renderer/features/chat/lib/mac-agent-job";
+import {
+  MAC_AGENT_JOB_ARTIFACT_TYPE,
+  shouldHideMacAgentJobResult,
+} from "@renderer/features/chat/lib/mac-agent-job";
 
 const INCIDENTAL_CONNECT_TOOLS = new Set([
   "getUpcomingCalendarEvents",
@@ -135,8 +138,13 @@ export function filterVisibleArtifacts(
       }
 
       // In a browser run, meetings and documents are sources for the page,
-      // not the answer; only cards that need the user stay.
-      if (options.browserRun && getArtifactRole(artifact.type) !== "hitl") {
+      // not the answer; only cards that need the user stay, and jobs the
+      // turn started on the Mac (a reopened chat has no parts to tell).
+      if (
+        options.browserRun &&
+        getArtifactRole(artifact.type) !== "hitl" &&
+        artifact.type !== MAC_AGENT_JOB_ARTIFACT_TYPE
+      ) {
         return false;
       }
 

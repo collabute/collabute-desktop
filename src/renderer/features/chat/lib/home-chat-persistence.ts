@@ -361,13 +361,20 @@ export function buildPersistableHomeChat(
 
   return {
     messages: entries.map(({ persisted }) => persisted),
-    macAgentJobAnchors: entries.flatMap(({ source, persisted }) => {
-      if (persisted.role !== "assistant") return [];
-      const jobs = macAgentJobRefsOf(source.artifacts);
-      return jobs.length
-        ? [{ textKey: macAgentJobTextKey(persisted.content), jobs }]
-        : [];
-    }),
+    macAgentJobAnchors: entries
+      .filter(({ persisted }) => persisted.role === "assistant")
+      .flatMap(({ source, persisted }, assistantIndex) => {
+        const jobs = macAgentJobRefsOf(source.artifacts);
+        return jobs.length
+          ? [
+              {
+                assistantIndex,
+                textKey: macAgentJobTextKey(persisted.content),
+                jobs,
+              },
+            ]
+          : [];
+      }),
   };
 }
 

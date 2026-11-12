@@ -35,7 +35,11 @@ import type {
   FlowStartResult,
   FlowVoiceState,
 } from "./notch";
-import type { AgentJob, AgentJobAction } from "../agent-jobs";
+import type {
+  AgentJob,
+  AgentJobAction,
+  AgentJobLookup,
+} from "../agent-jobs";
 import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
 import type { FlowChromeConnectResult, FlowChromeStatus } from "../flow-chrome";
 import type {
@@ -768,6 +772,8 @@ export interface CollabuteAPI {
   /** Flow's background jobs: Activity and Flow home. */
   agentJobs: {
     list: () => Promise<AgentJob[]>;
+    /** One job by id, from the server when it isn't in the list. */
+    get: (jobId: string) => Promise<AgentJobLookup>;
     act: (
       action: AgentJobAction,
       jobId: string
