@@ -44,6 +44,9 @@ interface AudioStreamConfig {
   meetingId: string;
 }
 
+/** Longest a stop waits for the server to take a drop's backlog. */
+const BACKLOG_ACK_WAIT_MS = 10_000;
+
 export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private socket: Socket | null = null;
   private config: AudioStreamConfig | null = null;
@@ -474,18 +477,29 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     if (this.isDestroyed || !this.socket) return;
 
     // Audio still queued from a drop goes out before audio:end, so stopping
-    // right after a reconnect doesn't throw the backlog away.
-    let backlog = 0;
+    // right after a reconnect doesn't throw the backlog away. The server ends
+    // the meeting on audio:end and refuses chunks after that, so wait for it
+    // to acknowledge them (capped) before ending.
     if (this.socket.connected && this.chunkQueue.length > 0) {
       if (this.batchTimer) {
         timerRegistry.clearTimeout(this.batchTimer);
         this.batchTimer = null;
       }
+      const socket = this.socket;
       const queued = this.chunkQueue.splice(0);
-      backlog = queued.length;
-      for (const { payload } of queued) {
-        this.socket.emit(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload);
-      }
+      let capTimer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        Promise.allSettled(
+          queued.map(({ payload }) =>
+            socket.emitWithAck(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload)
+          )
+        ),
+        new Promise((resolve) => {
+          capTimer = setTimeout(resolve, BACKLOG_ACK_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(capTimer);
+      if (this.isDestroyed || this.socket !== socket) return;
     }
 
     if (this.config) {
@@ -500,14 +514,11 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       });
     }
 
-    // The transport sends what's buffered before closing; give a backlog
-    // time to upload (about 20 ms a chunk, at most 15 s).
-    const closeWaitMs = Math.min(15_000, 2000 + backlog * 20);
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {
         this.forceDisconnect();
         resolve();
-      }, closeWaitMs);
+      }, 2000);
 
       this.socket?.once("disconnect", () => {
         clearTimeout(timeout);

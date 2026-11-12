@@ -35,6 +35,19 @@ class FakeSocket extends EventEmitter {
     return super.emit(event, ...args);
   }
 
+  acked: string[] = [];
+
+  emitWithAck(event: string, payload: unknown): Promise<unknown> {
+    this.emitted.push({ event, payload });
+    // The server answers each chunk a moment later.
+    return new Promise((resolve) =>
+      setTimeout(() => {
+        this.acked.push(event);
+        resolve({ success: true });
+      }, 1)
+    );
+  }
+
   serverEmit(event: string, ...args: unknown[]): void {
     super.emit(event, ...args);
   }
@@ -219,12 +232,24 @@ describe("AudioStreamClient reconnects", () => {
     socket.connected = true;
     socket.emitted = [];
 
-    const done = client.disconnect();
-    socket.serverEmit("disconnect", "io client disconnect");
-    await done;
+    let ackedBeforeEnd = -1;
+    const originalEmit = socket.emit.bind(socket);
+    socket.emit = ((event: string, ...args: unknown[]) => {
+      if (event === "audio:end") ackedBeforeEnd = socket.acked.length;
+      return originalEmit(event, ...args);
+    }) as typeof socket.emit;
+    // socket.io fires "disconnect" inside disconnect().
+    socket.disconnect = function (this: FakeSocket) {
+      this.connected = false;
+      this.serverEmit("disconnect", "io client disconnect");
+      return this;
+    };
+    await client.disconnect();
 
     const events = socket.emitted.map((entry) => entry.event);
     expect(events.filter((event) => event === "audio:chunk")).toHaveLength(30);
     expect(events.indexOf("audio:end")).toBe(30);
+    // The server took every queued chunk before being told the audio ended.
+    expect(ackedBeforeEnd).toBe(30);
   });
 });

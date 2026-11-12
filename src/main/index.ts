@@ -191,7 +191,7 @@ const UPDATE_LAUNCH_CHECK_DELAY_MS = 5_000;
 const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
 /** Longest a quit waits for the meeting recording to stop and end. */
-const QUIT_STOP_RECORDING_MS = 30_000;
+const QUIT_STOP_RECORDING_MS = 35_000;
 /** Meeting ids whose end call is still owed (offline stop, quit). */
 const PENDING_MEETING_ENDS_KEY = "pendingMeetingEnds";
 const AUTH_REFRESH_QUIT_GRACE_MS = 5000;
