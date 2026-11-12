@@ -27,6 +27,13 @@ export type DictationPasteResult = "pasted" | "copied" | "empty" | "failed";
 export interface DictationClipboard {
   readText: () => string;
   writeText: (text: string) => void;
+  /**
+   * Windows: takes what's on the clipboard that can be put back (text,
+   * HTML, RTF and an image), so a copied picture survives a dictation.
+   * Copied files can't be put back. Without these, only text comes back.
+   */
+  save?: () => unknown;
+  restore?: (saved: unknown) => void;
 }
 
 /** Everything the paste touches, so it can run without Electron in tests. */
@@ -65,6 +72,8 @@ export async function runDictationPaste(
   const setTimer = deps.setTimer ?? setTimeout;
 
   const previous = deps.clipboard.readText();
+  const saved =
+    deps.platform === "win32" ? saveClipboard(deps.clipboard) : null;
   if (deps.platform === "win32") {
     // Another app holding the clipboard makes the write fail silently, and
     // Ctrl+V would then paste the old contents while we report "pasted".
@@ -100,12 +109,30 @@ export async function runDictationPaste(
   }
 
   setTimer(() => {
-    if (deps.clipboard.readText() === text) {
-      deps.clipboard.writeText(previous);
+    if (deps.clipboard.readText() !== text) return;
+    if (saved !== null && deps.clipboard.restore) {
+      try {
+        deps.clipboard.restore(saved);
+        return;
+      } catch (error) {
+        console.warn("[Dictation] clipboard restore failed", error);
+      }
     }
+    deps.clipboard.writeText(previous);
   }, pasteSettleMs(deps.platform));
 
   return "pasted";
+}
+
+/** The clipboard's restorable contents, or null to put back its text only. */
+function saveClipboard(clipboard: DictationClipboard): unknown {
+  if (!clipboard.save) return null;
+  try {
+    return clipboard.save() ?? null;
+  } catch (error) {
+    console.warn("[Dictation] clipboard save failed", error);
+    return null;
+  }
 }
 
 /** Writes the text and reads it back, a few times, until the clipboard has it. */

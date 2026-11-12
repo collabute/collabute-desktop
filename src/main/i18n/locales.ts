@@ -6,6 +6,40 @@ import shared from "../../shared/i18n/shared-translations";
 
 /** Main-process phrases: tray, menus, notifications, native dialogs. */
 const main = defineTranslations({
+  // Obvee share links
+  "You're offline. Try again when you're back online.": {
+    fa: "آفلاین هستید. وقتی دوباره آنلاین شدید امتحان کنید.",
+    ar: "أنت غير متصل. حاول مرة أخرى عند عودة الاتصال.",
+  },
+  "This task has no result to share.": {
+    fa: "این کار نتیجه‌ای برای اشتراک‌گذاری ندارد.",
+    ar: "لا توجد نتيجة لهذه المهمة لمشاركتها.",
+  },
+  "That isn't saved yet. Try again in a moment.": {
+    fa: "هنوز ذخیره نشده است. چند لحظهٔ دیگر امتحان کنید.",
+    ar: "لم يُحفظ بعد. حاول مرة أخرى بعد قليل.",
+  },
+  // Dictation microphone (notch)
+  "Your mic isn't picking up any sound": {
+    fa: "میکروفون شما هیچ صدایی دریافت نمی‌کند",
+    ar: "الميكروفون لا يلتقط أي صوت",
+  },
+  "Change mic": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
+  // Dictation that couldn't be transcribed (notch)
+  "Couldn't transcribe — saved to your history": {
+    fa: "متنی نشد — در تاریخچه ذخیره شد",
+    ar: "تعذّر التحويل إلى نص — حُفظ في السجل",
+  },
+  Retry: { fa: "دوباره امتحان کنید", ar: "إعادة المحاولة" },
+  "Transcribing your dictation…": {
+    fa: "در حال تبدیل دیکتهٔ شما به متن…",
+    ar: "جارٍ تحويل إملائك إلى نص…",
+  },
+  "Still couldn't transcribe. It's saved in your history.": {
+    fa: "باز هم متنی نشد. در تاریخچه ذخیره شده است.",
+    ar: "ما زال التحويل إلى نص متعذرًا. إنه محفوظ في السجل.",
+  },
+  Transcribed: { fa: "به متن تبدیل شد", ar: "تم التحويل إلى نص" },
   // Tray
   "Open Collabute": { fa: "باز کردن Collabute", ar: "فتح Collabute" },
   Quit: { fa: "خروج", ar: "إنهاء" },
@@ -179,6 +213,10 @@ const main = defineTranslations({
     fa: "برای پایان یک بار {key} را بزنید",
     ar: "انقر {key} مرة للإنهاء",
   },
+  "Let go of {key} to finish": {
+    fa: "برای پایان {key} را رها کنید",
+    ar: "اترك {key} للإنهاء",
+  },
   "The agent pauses while a meeting is recording.": {
     fa: "دستیار در زمان ضبط جلسه متوقف می‌شود.",
     ar: "يتوقف المساعد أثناء تسجيل اجتماع.",
@@ -186,6 +224,10 @@ const main = defineTranslations({
   "Tap {key} to finish": {
     fa: "برای پایان {key} را بزنید",
     ar: "انقر {key} للإنهاء",
+  },
+  "Tap ⌘ to finish": {
+    fa: "برای پایان ⌘ را بزنید",
+    ar: "انقر ⌘ للإنهاء",
   },
   "Thinking…": {
     fa: "در حال فکر کردن…",
@@ -423,6 +465,80 @@ const main = defineTranslations({
   },
   "Delete Folder…": { fa: "حذف پوشه…", ar: "حذف المجلد…" },
   "Dictation copied": { fa: "دیکته کپی شد", ar: "تم نسخ الإملاء" },
+  // Transforms (Rewrite selection)
+  "You've rewritten a lot this hour. Try again later.": {
+    fa: "این ساعت زیاد بازنویسی کرده‌اید. بعداً دوباره امتحان کنید.",
+    ar: "أعدت الصياغة كثيرًا هذه الساعة. حاول مرة أخرى لاحقًا.",
+  },
+  "You've rewritten a lot this hour. Try again in {minutes} min.": {
+    fa: "این ساعت زیاد بازنویسی کرده‌اید. {minutes} دقیقه دیگر دوباره امتحان کنید.",
+    ar: "أعدت الصياغة كثيرًا هذه الساعة. حاول مرة أخرى بعد {minutes} دقيقة.",
+  },
+  "That's too long to rewrite. Select up to {limit} characters.": {
+    fa: "این متن برای بازنویسی خیلی بلند است. حداکثر {limit} نویسه انتخاب کنید.",
+    ar: "النص أطول من أن تُعاد صياغته. حدّد حتى {limit} حرف.",
+  },
+  "Select some text to rewrite first.": {
+    fa: "اول متنی را برای بازنویسی انتخاب کنید.",
+    ar: "حدّد نصًا لإعادة صياغته أولًا.",
+  },
+  "Sign in to Collabute to rewrite text.": {
+    fa: "برای بازنویسی متن وارد Collabute شوید.",
+    ar: "سجّل الدخول إلى Collabute لإعادة صياغة النص.",
+  },
+  "Rewriting isn't available right now.": {
+    fa: "بازنویسی الان در دسترس نیست.",
+    ar: "إعادة الصياغة غير متاحة الآن.",
+  },
+  "Rewriting took too long. Try again.": {
+    fa: "بازنویسی بیش از حد طول کشید. دوباره امتحان کنید.",
+    ar: "استغرقت إعادة الصياغة وقتًا طويلًا. حاول مرة أخرى.",
+  },
+  "Rewrite cancelled": { fa: "بازنویسی لغو شد", ar: "أُلغيت إعادة الصياغة" },
+  "Couldn't rewrite that. Try again.": {
+    fa: "بازنویسی انجام نشد. دوباره امتحان کنید.",
+    ar: "تعذّرت إعادة الصياغة. حاول مرة أخرى.",
+  },
+  "Allow Accessibility to rewrite text": {
+    fa: "برای بازنویسی متن به Accessibility اجازه دهید",
+    ar: "اسمح بإمكانية الوصول لإعادة صياغة النص",
+  },
+  "Collabute reads the selection and pastes the rewrite with it.": {
+    fa: "Collabute با آن متن انتخاب‌شده را می‌خواند و بازنویسی را می‌چسباند.",
+    ar: "يقرأ Collabute التحديد بها ويلصق النص المُعاد صياغته.",
+  },
+  "{keys} is used by another app": {
+    fa: "برنامه دیگری از {keys} استفاده می‌کند",
+    ar: "يستخدم تطبيق آخر {keys}",
+  },
+  "Rewrite selection is off. Change its shortcut in Settings › Dictation.": {
+    fa: "بازنویسی متن انتخاب‌شده خاموش است. میان‌بر آن را در تنظیمات › دیکته تغییر دهید.",
+    ar: "إعادة صياغة التحديد متوقفة. غيّر اختصارها من الإعدادات › الإملاء.",
+  },
+  "Rewriting…": { fa: "در حال بازنویسی…", ar: "جارٍ إعادة الصياغة…" },
+  Rewritten: { fa: "بازنویسی شد", ar: "تمت إعادة الصياغة" },
+  "Rewrite copied": { fa: "بازنویسی کپی شد", ar: "نُسخ النص المُعاد صياغته" },
+  "Press ⌘V to paste it.": {
+    fa: "برای چسباندن ⌘V را بزنید.",
+    ar: "اضغط ⌘V للصقه.",
+  },
+  "The selection changed, so it wasn't pasted. Press ⌘V to paste it.": {
+    fa: "انتخاب تغییر کرد، پس چسبانده نشد. برای چسباندن ⌘V را بزنید.",
+    ar: "تغيّر التحديد، لذا لم يُلصق. اضغط ⌘V للصقه.",
+  },
+  "Rewritten, not pasted": {
+    fa: "بازنویسی شد، چسبانده نشد",
+    ar: "أُعيدت الصياغة ولم تُلصق",
+  },
+  "The selection changed while it was rewriting.": {
+    fa: "انتخاب در حین بازنویسی تغییر کرد.",
+    ar: "تغيّر التحديد أثناء إعادة الصياغة.",
+  },
+  Copied: { fa: "کپی شد", ar: "تم النسخ" },
+  "Added to your dictionary": {
+    fa: "به واژه‌نامه‌تان اضافه شد",
+    ar: "أُضيفت إلى قاموسك",
+  },
   "Dictation is unavailable for the current language.": {
     fa: "دیکته برای زبان فعلی در دسترس نیست.",
     ar: "الإملاء غير متاح للغة الحالية.",
@@ -472,6 +588,29 @@ const main = defineTranslations({
     ar: "اضغط Ctrl+V للصقه.",
   },
   "Restart Now": { fa: "راه‌اندازی دوباره", ar: "إعادة التشغيل الآن" },
+  "Collabute couldn't paste into that window, so your words are on the clipboard. Press Ctrl+V to paste them.":
+    {
+      fa: "Collabute نتوانست در آن پنجره بچسباند، پس متن شما در کلیپ‌بورد است. برای چسباندن Ctrl+V را بزنید.",
+      ar: "تعذّر على Collabute اللصق في تلك النافذة، لذا نصّك في الحافظة. اضغط Ctrl+V للصقه.",
+    },
+  "Dictation not pasted": {
+    fa: "دیکته چسبانده نشد",
+    ar: "لم يُلصق الإملاء",
+  },
+  "Another app was using the clipboard. Your words are saved in Collabute under Dictation, ready to copy.":
+    {
+      fa: "برنامه دیگری از کلیپ‌بورد استفاده می‌کرد. متن شما در Collabute، بخش دیکته، برای کپی ذخیره شده است.",
+      ar: "كان تطبيق آخر يستخدم الحافظة. نصّك محفوظ في Collabute ضمن الإملاء، جاهز للنسخ.",
+    },
+  "Background jobs (1)": {
+    fa: "کارهای پس‌زمینه (۱)",
+    ar: "المهام في الخلفية (1)",
+  },
+  "Background jobs ({count})": {
+    fa: "کارهای پس‌زمینه ({count})",
+    ar: "المهام في الخلفية ({count})",
+  },
+
   "Save document": { fa: "ذخیره سند", ar: "حفظ المستند" },
   "Save file": { fa: "ذخیره فایل", ar: "حفظ الملف" },
   "Speech recognition model is missing. Please restart the app.": {

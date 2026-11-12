@@ -9,11 +9,16 @@ export interface DictationReplacement {
   from: string;
   /** What gets pasted instead, exactly as typed. */
   to: string;
+  /** Added on its own, from a fix the user made to a pasted word. */
+  learned?: boolean;
 }
 
 export const DICTATION_DICTIONARY_LIMIT = 200;
 export const DICTATION_REPLACEMENT_FROM_CHARS = 100;
 export const DICTATION_REPLACEMENT_TO_CHARS = 200;
+/** Written forms sent as spelling hints with each clean-up request (gateway limits). */
+export const DICTATION_VOCABULARY_LIMIT = 100;
+export const DICTATION_VOCABULARY_CHARS = 100;
 
 /** Collapses inner whitespace so "collab   ute" and "collab ute" are one form. */
 function cleanForm(value: string, limit: number): string {
@@ -28,7 +33,12 @@ export function parseDictationDictionary(
   const seen = new Set<string>();
   for (const item of value) {
     if (!item || typeof item !== "object") continue;
-    const record = item as { id?: unknown; from?: unknown; to?: unknown };
+    const record = item as {
+      id?: unknown;
+      from?: unknown;
+      to?: unknown;
+      learned?: unknown;
+    };
     if (
       typeof record.id !== "string" ||
       !record.id ||
@@ -44,10 +54,37 @@ export function parseDictationDictionary(
     const key = from.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    entries.push({ id: record.id, from, to });
+    entries.push({
+      id: record.id,
+      from,
+      to,
+      ...(record.learned === true ? { learned: true } : {}),
+    });
     if (entries.length === DICTATION_DICTIONARY_LIMIT) break;
   }
   return entries;
+}
+
+/**
+ * The written forms, newest first and each once, for the clean-up model to
+ * spell the way the user wants. Long phrases aren't names; they're left out.
+ */
+export function dictationVocabulary(
+  entries: readonly DictationReplacement[]
+): string[] {
+  const terms: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const term = entry.to.replace(/\s+/gu, " ").trim();
+    const key = term.toLocaleLowerCase();
+    if (!term || term.length > DICTATION_VOCABULARY_CHARS || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    terms.push(term);
+    if (terms.length === DICTATION_VOCABULARY_LIMIT) break;
+  }
+  return terms;
 }
 
 function escapeRegExp(value: string): string {

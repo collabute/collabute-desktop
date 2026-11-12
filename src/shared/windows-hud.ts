@@ -189,3 +189,47 @@ export function parseHudActionId(value: unknown): string | null {
     ? value
     : null;
 }
+
+/** How far the pointer must move, in DIPs, to count as a real move. */
+export const HUD_POINTER_MOVE_SLACK = 2;
+
+/**
+ * Guards the HUD's hover against a button that appears under a pointer at
+ * rest. The window only catches clicks over a hovered target, so without
+ * this a card popping up under a still pointer would take the click the
+ * user was making on the app beneath. A new target counts once the pointer
+ * really moves; a target that was already hovered stays hovered. Windows
+ * may send a mouse move when a window appears under the pointer, so a move
+ * within a couple of pixels of where it rested isn't one.
+ */
+export class HudHoverGate {
+  private restingAt: { x: number; y: number } | null = null;
+
+  /** A new view is on screen with the pointer at `point` (null: off the window). */
+  viewChanged(point: { x: number; y: number } | null): void {
+    this.restingAt = point ? { x: point.x, y: point.y } : null;
+  }
+
+  /** The pointer is at `point` now, from a mouse event. */
+  pointerMoved(point: { x: number; y: number }): void {
+    const rest = this.restingAt;
+    if (!rest) return;
+    if (
+      Math.abs(point.x - rest.x) > HUD_POINTER_MOVE_SLACK ||
+      Math.abs(point.y - rest.y) > HUD_POINTER_MOVE_SLACK
+    ) {
+      this.restingAt = null;
+    }
+  }
+
+  /** The pointer left the window. */
+  pointerLeft(): void {
+    this.restingAt = null;
+  }
+
+  /** The hover to report for the target under the pointer. */
+  hover(hit: string | null, previous: string | null): string | null {
+    if (this.restingAt === null) return hit;
+    return hit !== null && hit === previous ? hit : null;
+  }
+}

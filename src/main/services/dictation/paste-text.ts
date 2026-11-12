@@ -1,5 +1,11 @@
 import { clipboard, Notification, systemPreferences } from "electron";
-import { type DictationPasteResult, runDictationPaste } from "./paste-flow";
+import {
+  type DictationClipboard,
+  type DictationPasteResult,
+  runDictationPaste,
+} from "./paste-flow";
+import { snapshotClipboard } from "./clipboard-snapshot";
+import { pasteNotice } from "./paste-notice";
 import { postCommandV } from "./post-command-v";
 import { postControlV } from "./post-control-v";
 import { tMain } from "../../i18n";
@@ -15,14 +21,27 @@ export type { DictationPasteResult } from "./paste-flow";
 export function pasteDictationText(raw: string): Promise<DictationPasteResult> {
   return runDictationPaste(raw, {
     platform: process.platform,
-    clipboard,
+    clipboard: process.platform === "win32" ? windowsClipboard : clipboard,
     isAccessibilityTrusted: () =>
       systemPreferences.isTrustedAccessibilityClient(false),
     sendPasteKeystroke,
-    notifyCopied,
-    notifyFailed,
+    notifyCopied: () => notify("copied"),
+    notifyFailed: () => notify("failed"),
   });
 }
+
+/**
+ * Windows: the clipboard plus save/restore, so a copied image (or rich text)
+ * comes back after a dictation, not just plain text. Copied files can't be
+ * written back through Electron and are lost. macOS keeps the text-only
+ * restore it always had.
+ */
+const windowsClipboard: DictationClipboard = {
+  readText: () => clipboard.readText(),
+  writeText: (text) => clipboard.writeText(text),
+  save: (): Electron.Data => snapshotClipboard(clipboard),
+  restore: (saved) => clipboard.write(saved as Electron.Data),
+};
 
 /** ⌘V through CoreGraphics on macOS, Ctrl+V through SendInput on Windows. */
 async function sendPasteKeystroke(): Promise<boolean> {
@@ -30,29 +49,13 @@ async function sendPasteKeystroke(): Promise<boolean> {
   return postCommandV();
 }
 
-function notifyCopied(): void {
-  // Windows has no Accessibility grant to ask for, and pastes with Ctrl+V.
-  showNotification(
-    tMain("Dictation copied"),
-    process.platform === "win32"
-      ? tMain("Press Ctrl+V to paste it.")
-      : tMain(
-          "Press ⌘V to paste it. Accessibility access lets Collabute paste for you."
-        )
+function notify(result: "copied" | "failed"): void {
+  const notice = pasteNotice(result, process.platform, (source) =>
+    tMain(source)
   );
-}
-
-/** The clipboard never took the text, so nothing was pasted or copied. */
-function notifyFailed(): void {
-  showNotification(
-    tMain("Couldn't paste"),
-    tMain("Your dictation is in history.")
-  );
-}
-
-function showNotification(title: string, body: string): void {
+  if (!notice) return;
   try {
-    new Notification({ title, body }).show();
+    new Notification(notice).show();
   } catch (error) {
     console.warn("[Dictation] could not show paste notification", error);
   }

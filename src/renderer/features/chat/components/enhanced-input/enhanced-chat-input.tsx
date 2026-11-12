@@ -38,6 +38,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { useDropzone } from "react-dropzone";
 import { t } from "@renderer/lib/i18n";
+import { isWindowsPlatform } from "@renderer/lib/platform";
 import { cn } from "@renderer/lib/utils";
 import type { RecordingState } from "@shared/types";
 import {
@@ -1152,7 +1153,7 @@ export function EnhancedChatInput({
               {showRecording && onStartRecording && !isCommandMode && (
                 <span className="flex items-center gap-1.5">
                   <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
-                    ⌃
+                    {isWindowsPlatform() ? "Ctrl" : "⌃"}
                   </kbd>
                   <span>+</span>
                   <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-chat-border-strong bg-card px-1 font-sans text-caption leading-none text-muted-foreground">
@@ -1299,7 +1300,9 @@ function ExternalRecordButton({
       title={
         isRecording
           ? t("Stop recording")
-          : t("Start recording ({shortcut})", { shortcut: "⌃R" })
+          : t("Start recording ({shortcut})", {
+              shortcut: isWindowsPlatform() ? "Ctrl+R" : "⌃R",
+            })
       }
     >
       <HugeiconsIcon

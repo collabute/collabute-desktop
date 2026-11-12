@@ -11,9 +11,11 @@ import {
   LLKHF_INJECTED,
   LLKHF_LOWER_IL_INJECTED,
   PASTE_BLOCKING_VKS,
+  shouldReinstallWinHooks,
   VK,
   waitForModifiersReleased,
   WIN_ALL_MODIFIER_VKS,
+  WIN_HOOK_WATCHDOG,
   WIN_MISSED_RELEASE_GAP_MS,
   WIN_MODIFIER_VKS,
   WM_KEYDOWN,
@@ -774,6 +776,102 @@ describe("createWinKeyState", () => {
       down: false,
       missedUp: true,
     });
+  });
+});
+
+describe("shouldReinstallWinHooks", () => {
+  const config = WIN_HOOK_WATCHDOG;
+  const never = Number.POSITIVE_INFINITY;
+
+  it("leaves working hooks alone: their last call is as new as the last input", () => {
+    expect(
+      shouldReinstallWinHooks(
+        { sinceCallbackMs: 40, sinceInputMs: 40, sinceReinstallMs: never },
+        config
+      )
+    ).toBe(false);
+    // Idle: no input and no calls for a long time.
+    expect(
+      shouldReinstallWinHooks(
+        { sinceCallbackMs: 600_000, sinceInputMs: 600_000, sinceReinstallMs: never },
+        config
+      )
+    ).toBe(false);
+  });
+
+  it("reinstalls when the system saw input clearly newer than the hooks' last call", () => {
+    expect(
+      shouldReinstallWinHooks(
+        { sinceCallbackMs: 20_000, sinceInputMs: 100, sinceReinstallMs: never },
+        config
+      )
+    ).toBe(true);
+  });
+
+  it("needs a clear margin, not a few ms of delivery lag", () => {
+    const edge = config.staleMs;
+    expect(
+      shouldReinstallWinHooks(
+        { sinceCallbackMs: edge, sinceInputMs: 0, sinceReinstallMs: never },
+        config
+      )
+    ).toBe(false);
+    expect(
+      shouldReinstallWinHooks(
+        { sinceCallbackMs: edge + 1, sinceInputMs: 0, sinceReinstallMs: never },
+        config
+      )
+    ).toBe(true);
+  });
+
+  it("reinstalls at most once per minReinstallMs (an admin window in front keeps it stale)", () => {
+    const stale = { sinceCallbackMs: 20_000, sinceInputMs: 0 };
+    expect(
+      shouldReinstallWinHooks(
+        { ...stale, sinceReinstallMs: config.minReinstallMs - 1 },
+        config
+      )
+    ).toBe(false);
+    expect(
+      shouldReinstallWinHooks(
+        { ...stale, sinceReinstallMs: config.minReinstallMs },
+        config
+      )
+    ).toBe(true);
+  });
+
+  it("does nothing when the last input time can't be read", () => {
+    for (const sinceInputMs of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
+      expect(
+        shouldReinstallWinHooks(
+          { sinceCallbackMs: 20_000, sinceInputMs, sinceReinstallMs: never },
+          config
+        )
+      ).toBe(false);
+    }
+  });
+
+  it("checks no more often than every few seconds", () => {
+    expect(config.checkMs).toBeGreaterThanOrEqual(1_000);
+    expect(config.minReinstallMs).toBeGreaterThan(config.checkMs);
+  });
+
+  it("runs from its source text, as the hook worker loads it", () => {
+    const rebuilt = new Function(
+      `return (${shouldReinstallWinHooks.toString()});`
+    )() as typeof shouldReinstallWinHooks;
+    expect(
+      rebuilt(
+        { sinceCallbackMs: 20_000, sinceInputMs: 0, sinceReinstallMs: never },
+        config
+      )
+    ).toBe(true);
+    expect(
+      rebuilt(
+        { sinceCallbackMs: 10, sinceInputMs: 10, sinceReinstallMs: never },
+        config
+      )
+    ).toBe(false);
   });
 });
 

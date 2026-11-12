@@ -4,6 +4,8 @@ import {
   getIntlLocale,
   t,
 } from "@renderer/lib/i18n";
+import { voiceKeyPlatform } from "@renderer/lib/platform";
+import { flowShortcutLabel } from "@shared/flow-shortcut";
 import {
   canStartPersonalTrial,
   comparePersonalTiers,
@@ -186,14 +188,25 @@ export function getPersonalPaywallHeadline(
         eyebrow: t("Obvee"),
         title: t("Obvee is on the Pro plan."),
         turn: t("Ask out loud. Get it done."),
-        description: t(
-          "Pro includes {minutes} Obvee minutes and {count} meetings a month for {price}. Double-tap ⌘ to talk to Obvee.",
-          {
-            minutes: formatNumber(PLANS.pro.obveeMinutesPerMonth),
-            count: formatNumber(PLANS.pro.meetingsPerMonth ?? 0),
-            price: formatMonthlyPrice("pro"),
-          }
-        ),
+        description:
+          voiceKeyPlatform() === "windows"
+            ? t(
+                "Pro includes {minutes} Obvee minutes and {count} meetings a month for {price}. Press {keys} to talk to Obvee.",
+                {
+                  minutes: formatNumber(PLANS.pro.obveeMinutesPerMonth),
+                  count: formatNumber(PLANS.pro.meetingsPerMonth ?? 0),
+                  price: formatMonthlyPrice("pro"),
+                  keys: flowShortcutLabel("windows"),
+                }
+              )
+            : t(
+                "Pro includes {minutes} Obvee minutes and {count} meetings a month for {price}. Double-tap ⌘ to talk to Obvee.",
+                {
+                  minutes: formatNumber(PLANS.pro.obveeMinutesPerMonth),
+                  count: formatNumber(PLANS.pro.meetingsPerMonth ?? 0),
+                  price: formatMonthlyPrice("pro"),
+                }
+              ),
       };
     case "MEETING_LIMIT_REACHED":
       return {

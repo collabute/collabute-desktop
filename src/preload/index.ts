@@ -9,6 +9,13 @@ import type {
   LocalAgentsState,
 } from "../shared/local-agents";
 import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
+import type { ObveeShareRequest, ObveeShareResult } from "../shared/obvee-share";
+import type {
+  FlowInsights,
+  FlowLeaderboard,
+  FlowLeaderboardPeriod,
+  FlowResult,
+} from "../shared/flow-insights";
 import type {
   FlowChromeConnectResult,
   FlowChromeStatus,
@@ -23,7 +30,21 @@ import {
   parseDictationDictionary,
   type DictationReplacement,
 } from "../shared/dictation-dictionary";
+import {
+  parseDictationSnippets,
+  type DictationSnippet,
+} from "../shared/dictation-snippets";
+import {
+  parseDictationTransformMetrics,
+  parseDictationTransformSettings,
+  type DictationTransformMetrics,
+  type DictationTransformSettings,
+} from "../shared/dictation-transforms";
 import type { SystemDictationKey } from "../shared/system-dictation-key";
+import {
+  parseVoiceShortcutHealth,
+  type VoiceShortcutHealth,
+} from "../shared/voice-shortcut-health";
 import {
   parseDictationCommitMetrics,
   type DictationCommitMetrics,
@@ -60,6 +81,7 @@ import type {
   SpeechInputStartResponse,
   SpeechInputTranscriptEvent,
   VoiceTranscriptionTokenResponse,
+  DictationDiscardReason,
   DictationOverlayCommand,
   DictationShortcut,
   DictationHistoryEntry,
@@ -201,6 +223,7 @@ import type {
   BlockerEscalationSlackDraftRequest,
   BlockerEscalationSlackDraftResponse,
   ReferralInfo,
+  ReferralGiftState,
   ReferralHistoryItem,
   CreditBalance,
   McpConnection,
@@ -449,12 +472,35 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READY),
 
     commit: (
-      text: string
+      text: string,
+      takeId?: string
     ): Promise<{ success: boolean; action: "paste" | "memory" }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text),
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_COMMIT, text, takeId),
 
-    discard: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD),
+    discard: (reason?: DictationDiscardReason): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DISCARD, reason),
+
+    audioChunk: (takeId: string, chunk: Uint8Array): void => {
+      ipcRenderer.send(IPC_CHANNELS.DICTATION_AUDIO_CHUNK, takeId, chunk);
+    },
+
+    saveFailed: (takeId: string, text: string): Promise<{ saved: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SAVE_FAILED, takeId, text),
+
+    readAudio: (entryId: string): Promise<Uint8Array | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READ_AUDIO, entryId),
+
+    beginRetry: (entryId: string): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_BEGIN_RETRY, entryId),
+
+    retryResult: (
+      entryId: string,
+      text: string | null
+    ): Promise<{ text: string | null }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_RETRY_RESULT, entryId, text),
+
+    deleteEntry: (entryId: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_DELETE_ENTRY, entryId),
 
     failed: (message: string): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_FAILED, message),
@@ -503,6 +549,11 @@ const collabuteAPI = {
     /** The settled transcript so far, so main can clean it while you talk. */
     progress: (settled: string): void => {
       ipcRenderer.send(IPC_CHANNELS.DICTATION_PROGRESS, settled);
+    },
+
+    /** "Change mic": Settings › Dictation, where the mic ranking is. */
+    openMicSettings: (): void => {
+      ipcRenderer.send(IPC_CHANNELS.DICTATION_OPEN_MIC_SETTINGS);
     },
 
     /** A Flow dictation was pasted: timing and clean-up counts, no text. */
@@ -595,6 +646,20 @@ const collabuteAPI = {
         .invoke(IPC_CHANNELS.DICTATION_GET_DICTIONARY)
         .then((entries: unknown) => parseDictationDictionary(entries)),
 
+    onDictionary: (
+      callback: (entries: DictationReplacement[]) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, entries: unknown) => {
+        callback(parseDictationDictionary(entries));
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_DICTIONARY_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.DICTATION_DICTIONARY_CHANGED,
+          handler
+        );
+    },
+
     setDictionary: (
       entries: DictationReplacement[]
     ): Promise<{ success: boolean; entries: DictationReplacement[] }> =>
@@ -605,8 +670,87 @@ const collabuteAPI = {
           entries: parseDictationDictionary(result?.entries),
         })),
 
+    getSnippets: (): Promise<DictationSnippet[]> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_SNIPPETS)
+        .then((snippets: unknown) => parseDictationSnippets(snippets)),
+
+    setSnippets: (
+      snippets: DictationSnippet[]
+    ): Promise<{ success: boolean; snippets: DictationSnippet[] }> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_SET_SNIPPETS, snippets)
+        .then((result: { success?: unknown; snippets?: unknown } | null) => ({
+          success: result?.success === true,
+          snippets: parseDictationSnippets(result?.snippets),
+        })),
+
+    getTransforms: (): Promise<DictationTransformSettings> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_TRANSFORMS)
+        .then((settings: unknown) => parseDictationTransformSettings(settings)),
+
+    setTransforms: (
+      settings: Omit<DictationTransformSettings, "shortcut">
+    ): Promise<{ success: boolean; settings: DictationTransformSettings }> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_SET_TRANSFORMS, settings)
+        .then((result: { success?: unknown; settings?: unknown } | null) => ({
+          success: result?.success === true,
+          settings: parseDictationTransformSettings(result?.settings),
+        })),
+
+    setTransformShortcut: (
+      shortcut: DictationShortcut
+    ): Promise<{
+      success: boolean;
+      shortcut: DictationShortcut;
+      error?: string;
+    }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SET_TRANSFORM_SHORTCUT, shortcut),
+
+    /** False when another app holds the Rewrite selection shortcut. */
+    getTransformShortcutStatus: (): Promise<{ bound: boolean }> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_TRANSFORM_SHORTCUT_STATUS)
+        .then((status: { bound?: unknown } | null) => ({
+          bound: status?.bound !== false,
+        })),
+
+    /** A transform ran: counts and timing, no text. */
+    onTransformed: (
+      callback: (metrics: DictationTransformMetrics) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, value: unknown) => {
+        const metrics = parseDictationTransformMetrics(value);
+        if (metrics) callback(metrics);
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_TRANSFORMED, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.DICTATION_TRANSFORMED, handler);
+    },
+
     getSystemDictationKey: (): Promise<SystemDictationKey> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_GET_SYSTEM_KEY),
+
+    getShortcutHealth: (): Promise<VoiceShortcutHealth> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.DICTATION_GET_SHORTCUT_HEALTH)
+        .then((health: unknown) => parseVoiceShortcutHealth(health)),
+
+    onShortcutHealth: (
+      callback: (health: VoiceShortcutHealth) => void
+    ): UnsubscribeFn => {
+      const handler = (_: Electron.IpcRendererEvent, health: unknown) => {
+        callback(parseVoiceShortcutHealth(health));
+      };
+      ipcRenderer.on(IPC_CHANNELS.DICTATION_SHORTCUT_HEALTH_CHANGED, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.DICTATION_SHORTCUT_HEALTH_CHANGED,
+          handler
+        );
+    },
 
     openKeyboardSettings: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_OPEN_KEYBOARD_SETTINGS),
@@ -2362,6 +2506,11 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_ACCESS_REVOKE_API_KEY, keyId),
   },
 
+  obvee: {
+    share: (request: ObveeShareRequest): Promise<ObveeShareResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.OBVEE_SHARE, request),
+  },
+
   referral: {
     getInfo: (): Promise<ReferralInfo | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_GET_INFO),
@@ -2380,6 +2529,27 @@ const collabuteAPI = {
       offset?: number;
     }): Promise<CreditTransactionsResponse | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_CREDITS_TRANSACTIONS, options),
+
+    getGift: (): Promise<ReferralGiftState | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_GET_GIFT),
+
+    markGiftSeen: (id: string): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.REFERRAL_MARK_GIFT_SEEN, id),
+  },
+
+  flow: {
+    getInsights: (): Promise<FlowResult<FlowInsights>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_INSIGHTS),
+    getLeaderboard: (
+      period: FlowLeaderboardPeriod
+    ): Promise<FlowResult<FlowLeaderboard>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_LEADERBOARD, period),
+    setLeaderboardHidden: (
+      hidden: boolean
+    ): Promise<FlowResult<{ flowLeaderboardHidden: boolean }>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_SET_PREFERENCES, hidden),
+    shareCard: (png: Uint8Array, action: "copy" | "save"): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_SHARE_CARD, png, action),
   },
 
   billing: {

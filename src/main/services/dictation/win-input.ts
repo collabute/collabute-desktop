@@ -128,7 +128,23 @@ export type WinTapSignal =
 
 export interface WinKeyState {
   push: (event: WinKeyEvent) => WinTapSignal | null;
+  /**
+   * A low-level mouse hook message (WM_*). A button press or wheel turn
+   * while the shortcut is held makes that press a chord, like another key:
+   * two quick Ctrl+clicks (or Ctrl+wheel zooms) are not a double-tap.
+   */
+  mouse: (message: number) => WinTapSignal | null;
 }
+
+/** WH_MOUSE_LL messages that count as "another key" while the shortcut is held. */
+export const WIN_MOUSE_PRESS_MESSAGES: readonly number[] = [
+  0x0201, // WM_LBUTTONDOWN
+  0x0204, // WM_RBUTTONDOWN
+  0x0207, // WM_MBUTTONDOWN
+  0x020a, // WM_MOUSEWHEEL
+  0x020b, // WM_XBUTTONDOWN
+  0x020e, // WM_MOUSEHWHEEL
+];
 
 /**
  * Whether the OS says a key is down right now (GetAsyncKeyState in the hook).
@@ -168,6 +184,8 @@ export function createWinKeyState(
   const injectedMask = 0x10 | 0x02;
   const leftControl = 0xa2;
   const altGrFakeControlScan = 0x21d;
+  // WIN_MOUSE_PRESS_MESSAGES, inlined: this runs from its source text.
+  const mousePresses = new Set([0x201, 0x204, 0x207, 0x20a, 0x20b, 0x20e]);
 
   const target = new Set(config.targetVks);
   const modifiers = new Set(config.modifierVks);
@@ -258,7 +276,87 @@ export function createWinKeyState(
       }
       return { type: "other" };
     },
+
+    mouse(message) {
+      // No native calls here: the mouse hook sees every move system-wide.
+      if (held.size === 0 || !mousePresses.has(message)) return null;
+      return { type: "other" };
+    },
   };
+}
+
+/**
+ * Windows removes a low-level hook without telling anyone when its callback
+ * takes too long. The keyboard and mouse hooks can go one at a time. The
+ * hook worker checks every `checkMs` whether the system has seen input newer
+ * than the last call into a hook that is still running (GetLastInputInfo);
+ * if so it reinstalls both, at most once per `minReinstallMs`. A hook that
+ * is still being called does not prove the other one is in: the worker also
+ * reinstalls when the shortcut key or a mouse button is physically down and
+ * that hook never reported the press.
+ *
+ * Windows also gives the hooks nothing while an administrator window (or the
+ * secure desktop) has the input, so this fires there too. A reinstall is
+ * harmless then, so it never marks the shortcut as failed; only a reinstall
+ * that itself fails does.
+ */
+export interface WinHookWatchdogConfig {
+  /** How often the worker compares, in ms. */
+  checkMs: number;
+  /** Input this much newer than the hooks' last call means they missed it. */
+  staleMs: number;
+  /** At most one reinstall per this long. */
+  minReinstallMs: number;
+  /**
+   * Failed reinstalls in a row, with no hook call between them, before the
+   * shortcut is reported failed. Until then the old hooks stay in.
+   */
+  reinstallAttempts: number;
+}
+
+export const WIN_HOOK_WATCHDOG: WinHookWatchdogConfig = {
+  checkMs: 3_000,
+  staleMs: 2_000,
+  minReinstallMs: 30_000,
+  reinstallAttempts: 3,
+};
+
+export interface WinHookWatch {
+  /**
+   * Since the last hook call the worker is counting, or since that hook was
+   * (re)installed. The worker passes the newer of the two clocks, so this
+   * alone cannot see one dead hook beside a live one.
+   */
+  sinceCallbackMs: number;
+  /**
+   * Since the system's last input (GetTickCount minus GetLastInputInfo), or
+   * NaN when that couldn't be read.
+   */
+  sinceInputMs: number;
+  /** Since the last reinstall; Infinity before the first one. */
+  sinceReinstallMs: number;
+}
+
+/**
+ * Whether this clock looks removed: the system saw input clearly newer than
+ * the last call the worker is counting, and no reinstall happened too
+ * recently. The worker passes the newer of the two hook clocks, so a live
+ * hook hides a dead one here; the physical-key check in the worker covers
+ * that.
+ *
+ * This function runs inside the hook worker through its source text, so it
+ * must stay self-contained: no imports, no module constants, no helpers.
+ */
+export function shouldReinstallWinHooks(
+  watch: WinHookWatch,
+  config: WinHookWatchdogConfig
+): boolean {
+  const { sinceCallbackMs, sinceInputMs, sinceReinstallMs } = watch;
+  // An unreadable or out-of-order last-input time is no evidence.
+  if (!Number.isFinite(sinceInputMs) || sinceInputMs < 0) return false;
+  if (!Number.isFinite(sinceCallbackMs) || sinceCallbackMs < 0) return false;
+  if (!(sinceReinstallMs >= config.minReinstallMs)) return false;
+  return sinceCallbackMs - sinceInputMs > config.staleMs;
 }
 
 export interface WinTapHandlers {

@@ -143,7 +143,7 @@ import {
   publishLiveRecordingState,
 } from "@renderer/features/recording/lib/live-recording-state";
 import { seedOptimisticLiveMeeting } from "@renderer/features/meetings/lib/optimistic-live-meeting";
-import { isMacPlatform } from "@renderer/lib/platform";
+import { isMacPlatform, isWindowsPlatform } from "@renderer/lib/platform";
 import type { UpcomingMeetingContext } from "@renderer/features/meetings/lib/upcoming-meeting";
 import {
   getDefaultPaidTier,
@@ -1361,6 +1361,11 @@ export function App() {
         trackEvent(DICTATION_EVENTS.COMMITTED, { ...metrics });
       }
     );
+    const unsubDictationTransformed = window.collabute.dictation.onTransformed(
+      (metrics) => {
+        trackEvent(DICTATION_EVENTS.TRANSFORMED, { ...metrics });
+      }
+    );
 
     // Main re-checks permissions when a window gains focus (and polls every
     // 2s while a permissions screen is open) and broadcasts changes here.
@@ -1381,6 +1386,7 @@ export function App() {
       unsubNotificationEvent();
       unsubTrayEvent();
       unsubDictationCommitted();
+      unsubDictationTransformed();
       unsubLogin();
       unsubUserUpdated();
       unsubLogout();
@@ -2573,9 +2579,13 @@ export function App() {
               {t("No bot joins your calls.")}
             </p>
             <p className="mt-2 text-small leading-5 text-white/75">
-              {t(
-                "Collabute listens on your Mac while you record, and you can stop it any time from the menu bar."
-              )}
+              {isWindowsPlatform()
+                ? t(
+                    "Collabute listens on your PC while you record, and you can stop it any time."
+                  )
+                : t(
+                    "Collabute listens on your Mac while you record, and you can stop it any time from the menu bar."
+                  )}
             </p>
           </SceneNote>
         }

@@ -128,6 +128,34 @@ describe("behavior analytics mapper", () => {
     });
   });
 
+  it("records nothing in a test build with analytics off", async () => {
+    const calls: BehaviorEventInput[][] = [];
+    globalThis.window = {
+      collabute: {
+        behavior: {
+          recordEvents: async (events: BehaviorEventInput[]) => {
+            calls.push(events);
+            return { recorded: events.length };
+          },
+        },
+      },
+    } as typeof globalThis.window;
+    process.env.VITE_COLLABUTE_NO_ANALYTICS = "1";
+    try {
+      enqueueBehaviorEvent({
+        category: "navigation",
+        eventType: "page.viewed.home",
+        source: "desktop",
+        occurredAt: "2026-05-16T12:00:00.000Z",
+      });
+      await flushBehaviorEvents();
+    } finally {
+      delete process.env.VITE_COLLABUTE_NO_ANALYTICS;
+    }
+    expect(getBehaviorEventQueueLengthForTests()).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
   it("requeues failed batches and retries them", async () => {
     const calls: BehaviorEventInput[][] = [];
     let attempt = 0;

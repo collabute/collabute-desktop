@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   appNameFromImagePath,
+  friendlyWindowsAppName,
   captureWindowsVoiceContext,
   parseLsappinfoName,
 } from "./context-snapshot";
@@ -36,6 +37,19 @@ describe("appNameFromImagePath", () => {
   });
 });
 
+describe("friendlyWindowsAppName", () => {
+  it("names common apps the way people say them", () => {
+    expect(friendlyWindowsAppName("winword")).toBe("Microsoft Word");
+    expect(friendlyWindowsAppName("MSEDGE")).toBe("Microsoft Edge");
+    expect(friendlyWindowsAppName("chrome")).toBe("Google Chrome");
+  });
+
+  it("keeps an unknown exe's name, capitalised", () => {
+    expect(friendlyWindowsAppName("obsidian")).toBe("Obsidian");
+    expect(friendlyWindowsAppName("Postman")).toBe("Postman");
+  });
+});
+
 describe("captureWindowsVoiceContext", () => {
   function nativeWith(
     foregroundProcess: WinUser32["foregroundProcess"]
@@ -56,7 +70,7 @@ describe("captureWindowsVoiceContext", () => {
       imagePath: "C:\\Windows\\System32\\notepad.exe",
     }));
     expect(captureWindowsVoiceContext(native, 1)).toEqual({
-      appName: "notepad",
+      appName: "Notepad",
     });
   });
 

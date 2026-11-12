@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const TEN_MINUTES = 10 * 60 * 1000;
 
@@ -9,7 +9,26 @@ export const referralKeys = {
   creditBalance: () => [...referralKeys.all, "credit-balance"] as const,
   creditTransactions: () =>
     [...referralKeys.all, "credit-transactions"] as const,
+  gift: () => [...referralKeys.all, "gift"] as const,
 };
+
+/** Unseen referral gifts, and progress toward 2,000 words for a referred person. */
+export function useReferralGift() {
+  return useQuery({
+    queryKey: referralKeys.gift(),
+    queryFn: () => window.collabute.referral.getGift(),
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useMarkReferralGiftSeen() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => window.collabute.referral.markGiftSeen(id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: referralKeys.gift() }),
+  });
+}
 
 export function useReferralInfo() {
   return useQuery({

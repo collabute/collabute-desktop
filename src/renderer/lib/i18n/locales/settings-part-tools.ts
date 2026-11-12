@@ -282,6 +282,20 @@ export default defineTranslations({
     fa: "برای شروع صحبت دو بار بزنید. برای پایان یک بار بزنید.",
     ar: "انقر مرتين لبدء الكلام. انقر مرة للإنهاء.",
   },
+  "Hold {key} to talk, let go to finish. Double-tap for hands-free.": {
+    fa: "برای صحبت {key} را نگه دارید و برای پایان رها کنید. برای صحبت بدون نگه داشتن، دو بار بزنید.",
+    ar: "اضغط مطولًا على {key} لتتكلم، واتركه للإنهاء. انقر مرتين للتحدث دون الضغط.",
+  },
+  "Hold to talk": { fa: "نگه دار و صحبت کن", ar: "اضغط مطولًا وتكلّم" },
+  "Works with a single key like ⌃. A key combination starts and finishes with a press.":
+    {
+      fa: "با یک کلید تنها مثل ⌃ کار می‌کند. ترکیب کلیدها با یک بار فشار شروع و تمام می‌شود.",
+      ar: "يعمل مع مفتاح واحد مثل ⌃. تبدأ مجموعة المفاتيح وتنتهي بضغطة.",
+    },
+  "Off: double-tap {key} to start, tap once to finish.": {
+    fa: "خاموش: برای شروع دو بار {key} را بزنید و برای پایان یک بار.",
+    ar: "عند الإيقاف: انقر {key} مرتين للبدء، ومرة للإنهاء.",
+  },
   "Cloud browser": { fa: "مرورگر ابری", ar: "المتصفح السحابي" },
   "Flow in Chrome": { fa: "Flow در Chrome", ar: "Flow في Chrome" },
   "Talk to Obvee in": { fa: "صحبت با Obvee به زبان", ar: "تحدّث مع Obvee بلغة" },
@@ -458,6 +472,15 @@ export default defineTranslations({
     {
       fa: "هوش مصنوعی هم‌زمان با صحبت شما کلمه‌های اضافه را حذف و نشانه‌گذاری را درست می‌کند تا چسباندن فوری بماند. خاموش: فقط اصلاح‌های سریع روی همین مک.",
       ar: "يحذف الذكاء الاصطناعي كلمات الحشو ويصحّح علامات الترقيم أثناء كلامك، فيبقى اللصق فوريًا. عند الإيقاف: تصحيحات سريعة على هذا الماك فقط.",
+    },
+  "Learn from my corrections": {
+    fa: "یادگیری از اصلاح‌های من",
+    ar: "التعلّم من تصحيحاتي",
+  },
+  "When you fix a name or word right after dictating it, it's added to your dictionary. The text in the field is read only on this Mac.":
+    {
+      fa: "وقتی نام یا کلمه‌ای را درست بعد از دیکته اصلاح کنید، به واژه‌نامه‌تان اضافه می‌شود. متن داخل کادر فقط روی همین مک خوانده می‌شود.",
+      ar: "عندما تصحّح اسمًا أو كلمة مباشرة بعد إملائها، تُضاف إلى قاموسك. يُقرأ النص الموجود في الحقل على هذا الماك فقط.",
     },
   "Current shortcut {keys}": {
     fa: "میان‌بر فعلی {keys}",
@@ -714,4 +737,38 @@ export default defineTranslations({
     fa: "اجازه به Flow برای استفاده از {name}",
     ar: "اسمح لـFlow باستخدام {name}",
   },
+  // Dictation microphone
+  "Your mic isn't picking up any sound": {
+    fa: "میکروفون شما هیچ صدایی دریافت نمی‌کند",
+    ar: "الميكروفون لا يلتقط أي صوت",
+  },
+  "Change mic": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
+  "Change microphone": { fa: "تغییر میکروفون", ar: "تغيير الميكروفون" },
+  "Automatic (system default)": {
+    fa: "خودکار (پیش‌فرض سیستم)",
+    ar: "تلقائي (الافتراضي للنظام)",
+  },
+  "Flow uses the highest one that's connected. Drag or use the arrows to reorder.": {
+    fa: "Flow بالاترین موردی را که وصل است استفاده می‌کند. برای تغییر ترتیب بکشید یا از پیکان‌ها استفاده کنید.",
+    ar: "يستخدم Flow أعلى جهاز متصل. اسحب أو استخدم الأسهم لإعادة الترتيب.",
+  },
+  "In use": { fa: "در حال استفاده", ar: "قيد الاستخدام" },
+  "Move up": { fa: "انتقال به بالا", ar: "نقل لأعلى" },
+  "Move down": { fa: "انتقال به پایین", ar: "نقل لأسفل" },
+  "Mic names are hidden": {
+    fa: "نام میکروفون‌ها پنهان است",
+    ar: "أسماء الميكروفونات مخفية",
+  },
+  "Allow the mic once to see which is which.": {
+    fa: "یک بار به میکروفون اجازه دهید تا ببینید کدام کدام است.",
+    ar: "اسمح بالميكروفون مرة واحدة لترى أيّها أيّ.",
+  },
+  "Show names": { fa: "نمایش نام‌ها", ar: "إظهار الأسماء" },
+  "Other devices": { fa: "دستگاه‌های دیگر", ar: "أجهزة أخرى" },
+  "BlackHole, Loopback, Zoom and Teams devices carry app audio, not your voice. Flow only uses them if you rank them.": {
+    fa: "دستگاه‌های BlackHole، Loopback، Zoom و Teams صدای برنامه‌ها را منتقل می‌کنند، نه صدای شما. Flow فقط وقتی از آن‌ها استفاده می‌کند که خودتان رتبه‌بندی‌شان کنید.",
+    ar: "أجهزة BlackHole وLoopback وZoom وTeams تنقل صوت التطبيقات لا صوتك. لا يستخدمها Flow إلا إذا رتّبتها بنفسك.",
+  },
+  "Show other devices": { fa: "نمایش دستگاه‌های دیگر", ar: "إظهار الأجهزة الأخرى" },
+  "Hide other devices": { fa: "پنهان کردن دستگاه‌های دیگر", ar: "إخفاء الأجهزة الأخرى" },
 });

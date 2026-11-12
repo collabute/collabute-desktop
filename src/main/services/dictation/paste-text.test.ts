@@ -143,6 +143,60 @@ describe("pasteDictationText on Windows", () => {
     expect(board.text).toBe("what was there");
   });
 
+  it("puts back a copied image, not just text", async () => {
+    const saved = { text: "", image: "a picture" };
+    const restored: unknown[] = [];
+    const base = windowsDeps(fakeUser32(accepted()));
+    const result = await runDictationPaste("hello there", {
+      ...base,
+      clipboard: {
+        ...base.clipboard,
+        save: () => saved,
+        restore: (value) => {
+          restored.push(value);
+          board.text = "";
+        },
+      },
+    });
+    expect(result).toBe("pasted");
+    timers[0]!.run();
+    expect(restored).toEqual([saved]);
+    expect(board.text).toBe("");
+  });
+
+  it("falls back to the text when saving or restoring the clipboard throws", async () => {
+    const base = windowsDeps(fakeUser32(accepted()));
+    await runDictationPaste("hello there", {
+      ...base,
+      clipboard: {
+        ...base.clipboard,
+        save: () => ({ text: "what was there" }),
+        restore: () => {
+          throw new Error("clipboard busy");
+        },
+      },
+    });
+    timers[0]!.run();
+    expect(board.text).toBe("what was there");
+
+    board.text = "before";
+    timers = [];
+    await runDictationPaste("again", {
+      ...base,
+      clipboard: {
+        ...base.clipboard,
+        save: () => {
+          throw new Error("can't read");
+        },
+        restore: () => {
+          throw new Error("never called");
+        },
+      },
+    });
+    timers[0]!.run();
+    expect(board.text).toBe("before");
+  });
+
   it("doesn't restore over something the user copied meanwhile", async () => {
     await runDictationPaste("hello there", windowsDeps(fakeUser32(accepted())));
     board.text = "copied later";
@@ -262,6 +316,22 @@ describe("pasteDictationText on Windows", () => {
       expect(board.text).toBe("what was there");
     });
 
+    it("tells the user once, with its own notice", async () => {
+      board.accept = () => false;
+      let failedNotices = 0;
+      const result = await runDictationPaste(
+        "hello there",
+        windowsDeps(fakeUser32(accepted()), {
+          notifyFailed: () => {
+            failedNotices += 1;
+          },
+        })
+      );
+      expect(result).toBe("failed");
+      expect(failedNotices).toBe(1);
+      expect(notifications).toBe(0);
+    });
+
     it("treats a throwing clipboard as one that didn't take the text", async () => {
       const sendInput = accepted();
       const result = await runDictationPaste(
@@ -329,6 +399,27 @@ describe("pasteDictationText on macOS", () => {
     expect(sendPasteKeystroke).not.toHaveBeenCalled();
     expect(notifications).toBe(1);
     expect(sleeps).toEqual([]);
+  });
+
+  it("never saves or restores more than text, as before", async () => {
+    const base = deps("darwin");
+    let saves = 0;
+    await runDictationPaste("hello there", {
+      ...base,
+      clipboard: {
+        ...base.clipboard,
+        save: () => {
+          saves += 1;
+          return {};
+        },
+        restore: () => {
+          throw new Error("not on the Mac");
+        },
+      },
+    });
+    timers[0]!.run();
+    expect(saves).toBe(0);
+    expect(board.text).toBe("what was there");
   });
 
   it("doesn't verify the clipboard write, as before", async () => {

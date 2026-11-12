@@ -4,6 +4,8 @@ interface ImportMetaEnv {
   readonly VITE_API_URL?: string;
   readonly VITE_POSTHOG_API_KEY?: string;
   readonly VITE_POSTHOG_HOST?: string;
+  /** "1" in private test builds: no usage events (build-with-env.sh). */
+  readonly VITE_COLLABUTE_NO_ANALYTICS?: string;
 }
 
 interface ImportMeta {

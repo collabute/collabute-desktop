@@ -1,6 +1,7 @@
 import type { DictationShortcut } from "../dictation-shortcut";
 import type { DictationHistoryEntry } from "../dictation-history";
 import type { DictationAllowance } from "../dictation-allowance";
+import type { DictationMic } from "../dictation-mic";
 import { isAppLanguage, type AppLanguage } from "../i18n/languages";
 
 export type { DictationShortcut, DictationHistoryEntry, DictationAllowance };
@@ -404,6 +405,20 @@ export interface SpeechInputState {
   startedAt: number | null;
 }
 
+/** Why the overlay dropped a dictation without pasting (for main.log). */
+export type DictationDiscardReason =
+  | "cancelled"
+  | "nothing-heard"
+  | "no-speech"
+  | "closed";
+
+export const DICTATION_DISCARD_REASONS: readonly DictationDiscardReason[] = [
+  "cancelled",
+  "nothing-heard",
+  "no-speech",
+  "closed",
+];
+
 export type DictationOverlayCommand =
   | {
       type: "start";
@@ -420,10 +435,16 @@ export type DictationOverlayCommand =
       spokenText?: string;
       /** Headphones are the output: none of her voice reaches the mic. */
       headphones?: boolean;
+      /** Flow dictation: Settings › Dictation › Microphone, highest first. */
+      mics?: DictationMic[];
     }
   | { type: "stop" }
+  /** "Change mic" on the notch: finish the dictation, then open Settings. */
+  | { type: "change-mic" }
   | { type: "cancel" }
   | { type: "notice"; message: string }
+  /** Retry on the notch: transcribe a failed take's saved audio. */
+  | { type: "retry"; entryId: string }
   // A spoken reply, streamed as PCM chunks (s16le, mono, 24 kHz).
   | { type: "speak-start" }
   | { type: "speak-chunk"; data: Uint8Array }
@@ -1573,12 +1594,36 @@ export const IPC_CHANNELS = {
   DICTATION_STATS_CHANGED: "dictation:stats-changed",
   DICTATION_GET_DICTIONARY: "dictation:get-dictionary",
   DICTATION_SET_DICTIONARY: "dictation:set-dictionary",
+  DICTATION_DICTIONARY_CHANGED: "dictation:dictionary-changed",
+  DICTATION_GET_SNIPPETS: "dictation:get-snippets",
+  DICTATION_SET_SNIPPETS: "dictation:set-snippets",
+  DICTATION_GET_TRANSFORMS: "dictation:get-transforms",
+  DICTATION_SET_TRANSFORMS: "dictation:set-transforms",
+  DICTATION_SET_TRANSFORM_SHORTCUT: "dictation:set-transform-shortcut",
+  DICTATION_GET_TRANSFORM_SHORTCUT_STATUS: "dictation:get-transform-shortcut-status",
+  /** Main → main window: a transform ran, for analytics (counts only, no text). */
+  DICTATION_TRANSFORMED: "dictation:transformed",
   DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
+  /** Whether dictation's and Flow's shortcuts are listening (Windows). */
+  DICTATION_GET_SHORTCUT_HEALTH: "dictation:get-shortcut-health",
+  DICTATION_SHORTCUT_HEALTH_CHANGED: "dictation:shortcut-health-changed",
   DICTATION_HUD: "dictation:hud",
   /** Overlay → main: the settled transcript so far, for live clean-up. */
   DICTATION_PROGRESS: "dictation:progress",
+  /** Overlay → main: open Settings › Dictation (its Microphone section). */
+  DICTATION_OPEN_MIC_SETTINGS: "dictation:open-mic-settings",
   /** Main → main window: how a dictation commit went, for analytics (no text). */
   DICTATION_COMMITTED: "dictation:committed",
+  /** Overlay → main: the take's audio as it's spoken (16 kHz PCM), kept on this Mac. */
+  DICTATION_AUDIO_CHUNK: "dictation:audio-chunk",
+  /** Overlay → main: transcription failed; keep the take as a failed history entry. */
+  DICTATION_SAVE_FAILED: "dictation:save-failed",
+  DICTATION_READ_AUDIO: "dictation:read-audio",
+  /** Claims a retry of one entry; false while it's already being retried. */
+  DICTATION_BEGIN_RETRY: "dictation:begin-retry",
+  /** A retried take's transcript (null when it failed again). */
+  DICTATION_RETRY_RESULT: "dictation:retry-result",
+  DICTATION_DELETE_ENTRY: "dictation:delete-entry",
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
   VOICE_AGENT_SPOKEN: "voice-agent:spoken",
   VOICE_AGENT_CONNECT_RESULT: "voice-agent:connect-result",
@@ -1924,11 +1969,22 @@ export const IPC_CHANNELS = {
   ONBOARDING_COMPLETE_PERSONAL: "onboarding:complete-personal",
   ONBOARDING_SKIP: "onboarding:skip",
 
+  // Obvee share links
+  OBVEE_SHARE: "obvee:share",
+
   // Referral
   REFERRAL_GET_INFO: "referral:get-info",
   REFERRAL_GET_HISTORY: "referral:get-history",
   REFERRAL_CREDITS_BALANCE: "referral:credits-balance",
   REFERRAL_CREDITS_TRANSACTIONS: "referral:credits-transactions",
+  REFERRAL_GET_GIFT: "referral:get-gift",
+  REFERRAL_MARK_GIFT_SEEN: "referral:mark-gift-seen",
+
+  // Flow insights and team leaderboard
+  FLOW_GET_INSIGHTS: "flow:get-insights",
+  FLOW_GET_LEADERBOARD: "flow:get-leaderboard",
+  FLOW_SET_PREFERENCES: "flow:set-preferences",
+  FLOW_SHARE_CARD: "flow:share-card",
 
   // Agent access (MCP apps and API keys)
   AGENT_ACCESS_LIST_MCP_CONNECTIONS: "agent-access:list-mcp-connections",
@@ -2362,6 +2418,14 @@ export interface UiPreferences {
   voiceLanguage: VoiceLanguage;
   /** Flow dictation: clean the transcript with AI while the user talks. */
   dictationCleanLive: boolean;
+  /** Flow dictation: a fix to a pasted word goes into the dictionary. */
+  dictationLearn: boolean;
+  /** Flow dictation: hold the modifier to talk, let go to paste. */
+  dictationHoldToTalk: boolean;
+  /** Flow dictation: keep each take's audio on this Mac for 14 days. */
+  dictationKeepAudio: boolean;
+  /** Flow dictation: mics in the order to use them ("auto" is the system default). */
+  dictationMics?: DictationMic[];
 }
 
 // Folder/Collection Types
@@ -4049,8 +4113,26 @@ export interface ReferralInfo {
     pendingReferrals: number;
     completedOnboarding: number;
     convertedPaying: number;
+    /** Friends who dictated their first 2,000 words (both got a month of Pro). */
+    activatedReferrals?: number;
     totalCreditsEarnedCents: number;
   };
+}
+
+/** A free month of Pro from a referral, shown once on Home. */
+export interface ReferralGift {
+  /** The referral id; send it back to mark the gift seen. */
+  id: string;
+  /** "referrer": your friend dictated 2,000 words. "referred": you did. */
+  role: "referrer" | "referred";
+  friendName: string | null;
+  grantedAt: string;
+}
+
+export interface ReferralGiftState {
+  gifts: ReferralGift[];
+  /** While you, a referred person, work toward 2,000 words. */
+  progress: { wordsTotal: number; goal: number; friendName: string | null } | null;
 }
 
 export interface ReferralHistoryItem {

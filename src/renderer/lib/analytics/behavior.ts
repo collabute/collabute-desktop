@@ -210,8 +210,16 @@ export function sanitizeBehaviorEventMetadata(
   return Object.keys(metadata).length > 0 ? metadata : undefined;
 }
 
+/**
+ * Private test builds (COLLABUTE_NO_ANALYTICS=1 in build-with-env.sh) send
+ * no usage events to the gateway. Unset everywhere else.
+ */
+function isUsageRecordingOff(): boolean {
+  return import.meta.env.VITE_COLLABUTE_NO_ANALYTICS === "1";
+}
+
 export function enqueueBehaviorEvent(event: BehaviorEventInput): void {
-  if (!getBehaviorApi()) {
+  if (isUsageRecordingOff() || !getBehaviorApi()) {
     return;
   }
 

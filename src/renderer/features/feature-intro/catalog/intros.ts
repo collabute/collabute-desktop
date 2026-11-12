@@ -30,6 +30,7 @@ export const FEATURE_INTROS: FeatureIntro[] = [
   {
     id: "2026.41-flow",
     version: "2026.41.0",
+    macOnly: true,
     title: t("Flow, and a new look"),
     description: t(
       "Dictation anywhere on your Mac, and every meeting followed to what it shipped."

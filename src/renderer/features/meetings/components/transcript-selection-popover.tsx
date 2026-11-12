@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { SparklesIcon } from "@hugeicons/core-free-icons";
 import { useDetectSelectionAction } from "@renderer/hooks";
+import { usesMacShortcuts } from "@renderer/lib/ui/shortcuts";
 import { KIND_DISPLAY } from "@renderer/features/meetings/lib/meeting-action-display";
 import type { MeetingActionFeedback } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 
@@ -137,7 +138,7 @@ export function TranscriptSelectionPopover({
         {t("What can I do with this?")}
       </span>
       <kbd className="rounded border border-border bg-muted px-1.5 text-micro text-muted-foreground">
-        ⌘K
+        {usesMacShortcuts() ? "⌘K" : "Ctrl+K"}
       </kbd>
     </button>
   );

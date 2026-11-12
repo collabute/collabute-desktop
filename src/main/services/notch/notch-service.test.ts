@@ -47,7 +47,7 @@ describe("NotchService on Windows", () => {
     let made = 0;
     const service = new NotchService({
       platform: "win32",
-      env: {},
+      env: { COLLABUTE_WINDOWS_HUD: "0" },
       createWindowsHud: () => {
         made += 1;
         return fakeHud().hud;
@@ -73,8 +73,8 @@ describe("NotchService on Windows", () => {
     service.stop();
   });
 
-  test("any value but 1 keeps it off", () => {
-    for (const value of ["0", "", "true", "yes"]) {
+  test("0, false, off and no turn it off, in any case", () => {
+    for (const value of ["0", "false", "OFF", " no "]) {
       let made = 0;
       const service = new NotchService({
         platform: "win32",
@@ -108,11 +108,34 @@ describe("NotchService on Windows", () => {
     }
   });
 
-  test("with the switch on: drives the HUD and passes its actions on", async () => {
+  test("on by default: any other value, or none, keeps the HUD on", () => {
+    for (const env of [
+      {},
+      { COLLABUTE_WINDOWS_HUD: "1" },
+      { COLLABUTE_WINDOWS_HUD: "" },
+      { COLLABUTE_WINDOWS_HUD: "yes" },
+    ]) {
+      let made = 0;
+      const service = new NotchService({
+        platform: "win32",
+        env,
+        createWindowsHud: () => {
+          made += 1;
+          return fakeHud().hud;
+        },
+      });
+      expect(service.isAvailable()).toBe(true);
+      service.setState({ kind: "dictating" });
+      expect(made).toBe(1);
+      service.stop();
+    }
+  });
+
+  test("by default: drives the HUD and passes its actions on", async () => {
     const fake = fakeHud();
     const service = new NotchService({
       platform: "win32",
-      env: { COLLABUTE_WINDOWS_HUD: "1" },
+      env: {},
       createWindowsHud: () => fake.hud,
     });
     const actions: string[] = [];

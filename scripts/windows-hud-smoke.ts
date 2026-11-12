@@ -11,11 +11,15 @@
  *   node out/windows-hud-smoke/smoke.js --require-interactive
  *
  * Under Node this is a launcher: it starts Electron on the same bundle with
- * COLLABUTE_WINDOWS_HUD=1 (the harness), reads the results it writes, prints
- * them, and exits 1 on any FAIL (and, with --require-interactive, any
- * SKIPPED). The harness starts more Electron children for the switch-off
- * checks. Screenshots and results.json go to --out (default
+ * COLLABUTE_WINDOWS_HUD unset (the HUD's default: on), reads the results the
+ * harness writes, prints them, and exits 1 on any FAIL (and, with
+ * --require-interactive, any SKIPPED). The harness starts more Electron
+ * children for the off-switch checks. Screenshots and results.json go to --out (default
  * out/windows-hud-smoke/artifacts).
+ *
+ * It also runs the main window's frame checks (windows-main-window-smoke.ts):
+ * a real window built with mainWindowChrome("win32", …) dragged, resized,
+ * minimised, maximised and restored with SendInput, and Alt pressed.
  *
  * The target window is a WinForms form in its own PowerShell process: a real
  * app in front, which the HUD must never take focus from and which must get
@@ -43,10 +47,7 @@ import {
 } from "../src/shared/windows-hud";
 import { setMainLanguage } from "../src/main/i18n";
 import { loadKoffi } from "../src/main/services/dictation/load-koffi";
-import {
-  NotchService,
-  notchService,
-} from "../src/main/services/notch/notch-service";
+import { NotchService } from "../src/main/services/notch/notch-service";
 import { WindowsHud } from "../src/main/services/notch/windows-hud";
 import {
   createElectronHudDeps,
@@ -57,6 +58,17 @@ import {
   type HudAssets,
 } from "../src/main/services/notch/windows-hud-electron";
 import type { NotchJobsMessage } from "../src/main/services/voice/agent-jobs-service";
+import { DEFAULT_DICTATION_SHORTCUT } from "../src/shared/dictation-shortcut";
+import { WINDOWS_FLOW_ACCELERATOR } from "../src/shared/flow-shortcut";
+import {
+  encodeKeyboardInputs,
+  inputLayoutForArch,
+  VK,
+} from "../src/main/services/dictation/win-input";
+import { loadWinUser32 } from "../src/main/services/dictation/win-user32";
+import { WindowsVoiceKeys } from "../src/main/services/dictation/windows-voice-keys";
+import { createWindowsVoiceKeysDeps } from "../src/main/services/dictation/windows-voice-keys-electron";
+import { runMainWindowSteps } from "./windows-main-window-smoke";
 
 type Status = "PASS" | "FAIL" | "SKIPPED";
 
@@ -133,15 +145,13 @@ async function runLauncher(): Promise<never> {
   const script = process.argv[1];
   const args = [script, "--harness", "--out", OUT_DIR, "--build", BUILD_DIR];
   console.log(`[launcher] ${binary} ${args.join(" ")}`);
-  const child = spawn(binary, args, {
-    cwd: ROOT,
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      COLLABUTE_WINDOWS_HUD: "1",
-      ELECTRON_ENABLE_LOGGING: "1",
-    },
-  });
+  // The switch unset, as a user's machine has it: the HUD is on by default.
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    ELECTRON_ENABLE_LOGGING: "1",
+  };
+  delete env.COLLABUTE_WINDOWS_HUD;
+  const child = spawn(binary, args, { cwd: ROOT, stdio: "inherit", env });
   const timeout = setTimeout(() => child.kill(), 12 * 60_000);
   const code = await new Promise<number | null>((resolve) =>
     child.on("exit", resolve)
@@ -294,9 +304,9 @@ async function runPackaged(): Promise<never> {
     );
 
     await step(
-      "packaged: with COLLABUTE_WINDOWS_HUD=1 the HUD loads from app.asar and renders",
+      "packaged: with the switch unset (the default) the HUD loads from app.asar and renders",
       async () => {
-        const report = await runPackagedExe(exe, "1");
+        const report = await runPackagedExe(exe, undefined);
         const assets = report.assets;
         check(report.isPackaged, "app.isPackaged is false");
         check(
@@ -339,10 +349,10 @@ async function runPackaged(): Promise<never> {
     );
 
     await step(
-      "packaged: with the switch unset the HUD stays off (the negative)",
+      "packaged: with COLLABUTE_WINDOWS_HUD=0 the HUD stays off (the negative)",
       async () => {
-        const report = await runPackagedExe(exe, undefined);
-        check(!report.available, "isAvailable() is true with the switch unset");
+        const report = await runPackagedExe(exe, "0");
+        check(!report.available, "isAvailable() is true with the switch at 0");
         check(report.windows === 0, `${report.windows} window(s) were made`);
         return "isAvailable() false, 0 windows";
       }
@@ -1063,17 +1073,17 @@ async function runHarness(): Promise<void> {
   });
 
   await step(
-    "switch off: no window, isAvailable() false (unset and =0)",
+    "switch off: no window, isAvailable() false (=0 and =off)",
     async () => {
-      const unset = await runChild("--child-switch", {
-        COLLABUTE_WINDOWS_HUD: undefined,
-      });
       const zero = await runChild("--child-switch", {
         COLLABUTE_WINDOWS_HUD: "0",
       });
+      const off = await runChild("--child-switch", {
+        COLLABUTE_WINDOWS_HUD: "off",
+      });
       for (const [label, result] of [
-        ["unset", unset],
         ["=0", zero],
+        ["=off", off],
       ] as const) {
         check(
           result.available === false,
@@ -1089,30 +1099,39 @@ async function runHarness(): Promise<void> {
           `${label}: ax() answered ${String(result.ax)}`
         );
       }
-      return `unset and =0: isAvailable() false, 0 windows, ax() ${String(unset.ax)}`;
+      return `=0 and =off: isAvailable() false, 0 windows, ax() ${String(zero.ax)}`;
     }
   );
 
   await step(
-    "negative: the switch-off probe sees a window when there is one",
+    "default on (the negative): unset and =1 make a window",
     async () => {
-      const on = await runChild("--child-switch", {
+      const unset = await runChild("--child-switch", {
+        COLLABUTE_WINDOWS_HUD: undefined,
+      });
+      const one = await runChild("--child-switch", {
         COLLABUTE_WINDOWS_HUD: "1",
       });
-      check(
-        on.available === true,
-        `with the switch on isAvailable() is ${String(on.available)}`
-      );
-      check(
-        typeof on.windows === "number" && on.windows > 0,
-        `with the switch on the probe counted ${String(on.windows)} windows`
-      );
-      return `with COLLABUTE_WINDOWS_HUD=1: isAvailable() true, ${String(on.windows)} window(s)`;
+      for (const [label, result] of [
+        ["unset", unset],
+        ["=1", one],
+      ] as const) {
+        check(
+          result.available === true,
+          `${label}: isAvailable() is ${String(result.available)}`
+        );
+        check(
+          typeof result.windows === "number" && result.windows > 0,
+          `${label}: the probe counted ${String(result.windows)} windows`
+        );
+        check(result.hud === true, `${label}: no HUD backend`);
+      }
+      return `unset: ${String(unset.windows)} window(s), =1: ${String(one.windows)} window(s), isAvailable() true`;
     }
   );
 
   await step(
-    "a page that doesn't load turns the HUD off (isAvailable() false, no window)",
+    "a page that doesn't load turns the HUD off; one that never says it's ready is retried",
     async () => {
       const lines: string[] = [];
       for (const which of Object.keys(BROKEN_CASES) as BrokenCase[]) {
@@ -1149,8 +1168,36 @@ async function runHarness(): Promise<void> {
           expected.test(why),
           `${which}: off, but for another reason: ${why}`
         );
+        if (which === "page never ready") {
+          // A stall may pass: after a wait the HUD tries a new window.
+          check(
+            result.backOnAfterMs !== null && result.backOnAfterMs !== undefined,
+            `${which}: the HUD never came back on (${why})`
+          );
+          check(
+            (result.windowsAfterRetry ?? 0) > 0,
+            `${which}: no new window after the retry`
+          );
+          check(
+            /trying a new window/.test(why),
+            `${which}: no retry was logged: ${why}`
+          );
+          lines.push(
+            `${which}: off after ${String(result.offAfterMs)} ms, back with a new window after ${String(result.backOnAfterMs)} ms (${why})`
+          );
+          continue;
+        }
+        // A page that can't load stays off: no retry, no window.
+        check(
+          result.backOnAfterMs === null,
+          `${which}: came back on after ${String(result.backOnAfterMs)} ms`
+        );
+        check(
+          result.windowsAfterRetry === 0,
+          `${which}: ${String(result.windowsAfterRetry)} window(s) made later`
+        );
         lines.push(
-          `${which}: off after ${String(result.offAfterMs)} ms (${why})`
+          `${which}: off after ${String(result.offAfterMs)} ms and stayed off (${why})`
         );
       }
       return lines.join("; ");
@@ -1175,12 +1222,14 @@ async function runHarness(): Promise<void> {
   const hud = service.windowsHudForTesting();
   if (!hud) {
     await step("HUD backend", () => {
-      throw new Error("COLLABUTE_WINDOWS_HUD=1 but no Windows HUD backend");
+      throw new Error(
+        "no Windows HUD backend with the switch unset (default on)"
+      );
     });
     return;
   }
   const h: Harness = { service, hud, win, actions };
-  await step("isAvailable() with the switch on", () => {
+  await step("isAvailable() with the switch unset (default on)", () => {
     check(service.isAvailable(), "isAvailable() is false");
     return "true";
   });
@@ -1240,6 +1289,14 @@ async function runHarness(): Promise<void> {
   }
 
   await runSessionStep();
+  await runFlowChordStep();
+  // The app's main window frame on Windows (scripts/windows-main-window-smoke.ts).
+  await runMainWindowSteps({
+    step,
+    skip,
+    focus: (hwnd) => win.focus(hwnd),
+    outDir: OUT_DIR,
+  });
   await runPerfStep(h);
   service.stop();
 }
@@ -1539,6 +1596,53 @@ async function runInteractionSteps(
   );
 
   await step(
+    "a button that appears under a resting pointer lets the click through",
+    async () => {
+      check(await win.focus(front.hwnd), "couldn't put the target in front");
+      const speaking = SCENARIOS.find((s) => s.name === "speaking") as Scenario;
+      const info = SCENARIOS.find((s) => s.name === "notice-info") as Scenario;
+      await show(h, speaking);
+      const send = await buttonPoint("confirm");
+      // The pointer comes to rest where Send will appear, over a card without it.
+      await show(h, info);
+      win.cursorTo(send.x - 6, send.y);
+      await sleep(60);
+      win.cursorTo(send.x, send.y);
+      await sleep(300);
+      // Send appears under the still pointer.
+      await show(h, speaking);
+      await sleep(300);
+      check(
+        hud.hoveredAction() === null,
+        `Send took the hover without the pointer moving (${String(hud.hoveredAction())})`
+      );
+      const before = front.clicks.length;
+      const actionsBefore = h.actions.length;
+      win.buttonDown();
+      await sleep(80);
+      win.buttonUp();
+      check(
+        await waitFor(() => front.clicks.length > before, 1_500),
+        "the click meant for the app beneath didn't reach it"
+      );
+      check(
+        h.actions.length === actionsBefore,
+        `an action came through: ${String(h.actions.at(-1))}`
+      );
+      // A real move onto Send makes it a target again.
+      win.cursorTo(send.x - 6, send.y);
+      await sleep(60);
+      win.cursorTo(send.x, send.y);
+      check(
+        await waitFor(() => hud.hoveredAction() === "confirm", 2_000),
+        `moving onto Send didn't hover it (${String(hud.hoveredAction())})`
+      );
+      check(win.foreground() === front.hwnd, "the target isn't in front");
+      return "no hover until the pointer moved; the resting click reached the target";
+    }
+  );
+
+  await step(
     "job tray: toggleJobs opens it, rows act, a click elsewhere closes it",
     async () => {
       check(await win.focus(front.hwnd), "couldn't put the target in front");
@@ -1666,6 +1770,137 @@ interface ProbeOut {
   microphone: string;
   notifications: string;
   fetch: string;
+}
+
+/**
+ * Flow's chord through the app's own code (WindowsVoiceKeys, FlowChord and
+ * the real Electron/Win32 deps), driven with SendInput: one press is one
+ * step, and a held chord is one press however often Windows repeats it.
+ */
+async function runFlowChordStep(): Promise<void> {
+  await step(
+    `Flow's chord (${WINDOWS_FLOW_ACCELERATOR}): one press per hold`,
+    async () => {
+      const user32 = loadWinUser32();
+      const layout = inputLayoutForArch(process.arch);
+      check(user32 && layout, "user32 or the INPUT layout didn't load");
+      const VK_SPACE = 0x20;
+      const stroke = (vk: number, up: boolean) => ({
+        vk,
+        scan: user32.scanCodeFor(vk),
+        up,
+      });
+      const send = (vk: number, up: boolean) =>
+        check(
+          user32.sendInput(
+            encodeKeyboardInputs([stroke(vk, up)], layout),
+            1,
+            layout.size
+          ) === 1,
+          `SendInput(${vk.toString(16)} ${up ? "up" : "down"}) failed`
+        );
+      const chordDown = async () => {
+        send(VK.LCONTROL, false);
+        send(VK.LMENU, false);
+        await sleep(20);
+        send(VK_SPACE, false);
+      };
+      const chordUp = async () => {
+        send(VK_SPACE, true);
+        await sleep(20);
+        send(VK.LMENU, true);
+        send(VK.LCONTROL, true);
+      };
+
+      const calls: string[] = [];
+      let open = false;
+      const keys = new WindowsVoiceKeys(createWindowsVoiceKeysDeps(), {
+        onSample: () => {},
+        onCombo: () => {},
+        flow: {
+          paused: () => false,
+          state: () => ({
+            live: false,
+            overSpeech: false,
+            sessionOpen: open,
+            mode: "agent",
+          }),
+          hangUp: () => calls.push("hang-up"),
+          cutOff: () => calls.push("cut-off"),
+          finish: () => {
+            calls.push("finish");
+            open = false;
+          },
+          start: () => {
+            calls.push("start");
+            open = true;
+          },
+        },
+        onHealth: () => {},
+      });
+      try {
+        keys.bind({
+          shortcut: DEFAULT_DICTATION_SHORTCUT,
+          flowAccelerator: WINDOWS_FLOW_ACCELERATOR,
+        });
+        check(
+          keys.current.flow === "ok",
+          `the chord didn't register (flow ${keys.current.flow}): another app has ${WINDOWS_FLOW_ACCELERATOR}?`
+        );
+        const chord = keys.flow;
+
+        // One normal press.
+        await chordDown();
+        await sleep(60);
+        await chordUp();
+        await waitFor(() => chord.rawPresses >= 1, 2_000);
+        await sleep(300);
+        const single = chord.rawPresses;
+        check(single === 1, `one press arrived ${single} times`);
+        check(
+          calls.join(",") === "start",
+          `one press gave [${calls.join(",")}]`
+        );
+
+        // Held: the keyboard repeats Space while it's down (SendInput makes no
+        // repeats of its own, so send them as a keyboard driver does).
+        const REPEATS = 15;
+        await sleep(300);
+        await chordDown();
+        for (let index = 0; index < REPEATS; index += 1) {
+          await sleep(33);
+          send(VK_SPACE, false);
+        }
+        await sleep(300);
+        const heldRaw = chord.rawPresses - single;
+        const heldCalls = calls.slice(1);
+        await chordUp();
+        await sleep(300);
+        check(heldRaw >= 1, "the held chord never arrived");
+        check(
+          heldCalls.join(",") === "finish",
+          `holding the chord gave [${heldCalls.join(",")}] from ${heldRaw} events`
+        );
+
+        // Let go and press again: it counts.
+        await chordDown();
+        await sleep(60);
+        await chordUp();
+        await sleep(300);
+        check(
+          calls.join(",") === "start,finish,start",
+          `a press after the hold gave [${calls.join(",")}]`
+        );
+        const repeats =
+          heldRaw > 1
+            ? `Windows repeats the hotkey while held: ${heldRaw} events for 1 press + ${REPEATS} key repeats, counted once`
+            : `Windows doesn't repeat the hotkey while held: 1 event for 1 press + ${REPEATS} key repeats`;
+        return `one press arrived once (start); ${repeats} (finish); next press → start`;
+      } finally {
+        keys.release();
+      }
+    }
+  );
 }
 
 async function runSessionStep(): Promise<void> {
@@ -1864,6 +2099,10 @@ interface ChildResult {
   /** --child-broken: what the HUD logged, and how long it took to turn off. */
   logs?: string[];
   offAfterMs?: number | null;
+  /** --child-broken: when it was available again (a retry), or null. */
+  backOnAfterMs?: number | null;
+  /** --child-broken: live windows once the retry had time to make one. */
+  windowsAfterRetry?: number;
 }
 
 async function runChild(
@@ -1946,7 +2185,7 @@ async function runBrokenChild(): Promise<void> {
         log: (message, ...rest) =>
           result.logs?.push([message, ...rest.map(String)].join(" ")),
       },
-      { readyTimeoutMs: 4_000 }
+      { readyTimeoutMs: 4_000, readyRetryMs: 3_000 }
     );
     const started = Date.now();
     hud.setState({
@@ -1957,10 +2196,17 @@ async function runBrokenChild(): Promise<void> {
     const off = await waitFor(() => !hud.isAvailable(), 8_000, 50);
     result.offAfterMs = off ? Date.now() - started : null;
     await sleep(300);
+    const liveWindows = () =>
+      electron.BrowserWindow.getAllWindows().filter(
+        (window) => !window.isDestroyed()
+      ).length;
     result.available = hud.isAvailable();
-    result.windows = electron.BrowserWindow.getAllWindows().filter(
-      (window) => !window.isDestroyed()
-    ).length;
+    result.windows = liveWindows();
+    // A stuck page is retried after readyRetryMs; a broken one stays off.
+    const back = off ? await waitFor(() => hud.isAvailable(), 6_000, 50) : true;
+    result.backOnAfterMs = off && back ? Date.now() - started : null;
+    await sleep(500);
+    result.windowsAfterRetry = liveWindows();
     hud.stop();
   } catch (error) {
     result.error =
@@ -1973,15 +2219,12 @@ async function runSwitchChild(): Promise<void> {
   const out = argValue("--result", path.join(OUT_DIR, "child.json"));
   const result: ChildResult = {};
   try {
-    // The app's own singleton, unless the switch is on: then the built page,
-    // so the probe has a real window to count.
-    const service =
-      process.env.COLLABUTE_WINDOWS_HUD === "1"
-        ? new NotchService({
-            createWindowsHud: () =>
-              new WindowsHud(createElectronHudDeps(hudAssets())),
-          })
-        : notchService;
+    // The real switch, read from this child's environment; with the HUD on,
+    // the built page, so the probe has a real window to count.
+    const service = new NotchService({
+      createWindowsHud: () =>
+        new WindowsHud(createElectronHudDeps(hudAssets())),
+    });
     service.setState({ kind: "dictating" });
     service.setLevel(0.5);
     service.setState({

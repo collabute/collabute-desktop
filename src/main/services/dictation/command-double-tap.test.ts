@@ -48,4 +48,10 @@ describe("createDictationTapDetector", () => {
     expect(detector.push(down(700), true)).toBeNull();
     expect(detector.push(up(760), true)).toBe("stop");
   });
+
+  it("does not count a read-back let-go as a tap", () => {
+    const detector = createDictationTapDetector();
+    expect(detector.push(down(0), true)).toBeNull();
+    expect(detector.push({ ...up(80), resync: true }, true)).toBeNull();
+  });
 });

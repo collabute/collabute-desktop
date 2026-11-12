@@ -81,6 +81,8 @@ export interface HomeChatThreadProps {
     pendingId: string,
     optionId: string
   ) => Promise<void>;
+  /** The open chat's id, so its answers can be shared by link. */
+  conversationId?: string | null;
 }
 
 export function HomeChatThread({
@@ -96,6 +98,7 @@ export function HomeChatThread({
   onSkipConnect,
   onConfirmAction,
   onDisambiguationSelect,
+  conversationId = null,
 }: HomeChatThreadProps) {
   const fallbackConnectIntegration = useCallback(() => {
     onOpenSettings?.();
@@ -157,6 +160,7 @@ export function HomeChatThread({
                     onRetryFailed={handleRetryFailed}
                     onSendFollowUp={onSuggestionClick}
                     onDisambiguationSelect={onDisambiguationSelect}
+                    conversationId={conversationId}
                   />
                 </MessageScrollerItem>
               ))}
@@ -385,6 +389,7 @@ const HomeChatBubble = memo(
     onRetryFailed,
     onSendFollowUp,
     onDisambiguationSelect,
+    conversationId = null,
   }: {
     message: ChatMessage;
     currentUserName: string;
@@ -415,6 +420,7 @@ const HomeChatBubble = memo(
       pendingId: string,
       optionId: string
     ) => Promise<void>;
+    conversationId?: string | null;
   }) {
     const fileParts = useMemo(
       () =>
@@ -531,6 +537,7 @@ const HomeChatBubble = memo(
           <AssistantGeneration
             message={message}
             artifactRendererProps={artifactRendererProps}
+            shareConversationId={conversationId}
             footer={
               getConfirmationReceiptMetadata(message) ? null : (
                 <LlmFeedback traceId={message.traceId ?? message.id} />
@@ -552,7 +559,8 @@ const HomeChatBubble = memo(
     prev.onConfirmAction === next.onConfirmAction &&
     prev.onRetryFailed === next.onRetryFailed &&
     prev.onSendFollowUp === next.onSendFollowUp &&
-    prev.onDisambiguationSelect === next.onDisambiguationSelect
+    prev.onDisambiguationSelect === next.onDisambiguationSelect &&
+    prev.conversationId === next.conversationId
 );
 
 HomeChatBubble.displayName = "HomeChatBubble";

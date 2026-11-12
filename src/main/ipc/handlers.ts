@@ -2,6 +2,7 @@ import { registerDocumentHandlers } from "./documents";
 import { registerArtifactHandlers } from "./artifacts";
 import { registerBrowserHandlers } from "./browser";
 import { registerMcpConnectorHandlers } from "./mcp-connectors";
+import { registerFlowInsightsHandlers } from "./flow-insights";
 import {
   DISCONNECTED_LINEAR_STATUS,
   linearStatusFromMcpConnectors,
@@ -25,12 +26,22 @@ import {
   normalizeDictationShortcut,
 } from "../../shared/dictation-shortcut";
 import {
+  DEFAULT_DICTATION_MICS,
+  normalizeDictationMics,
+} from "../../shared/dictation-mic";
+import {
   IMESSAGE_AGENT_TONES,
   IPC_CHANNELS,
   normalizeVoiceRepliesMode,
   normalizeVoiceLanguage,
 } from "../../shared/types";
 import { deepLinkUrl } from "../../shared/deep-link";
+import {
+  parseObveeShareUrl,
+  type ObveeShareRequest,
+  type ObveeShareResult,
+} from "../../shared/obvee-share";
+import { parseReferralGiftState } from "../../shared/referral-gift";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { getPublicUpdateError } from "../lib/get-public-update-error";
 import type {
@@ -307,6 +318,10 @@ export function registerIpcHandlers(
     voiceReplies: "always",
     voiceLanguage: "auto",
     dictationCleanLive: true,
+    dictationLearn: true,
+    dictationHoldToTalk: false,
+    dictationKeepAudio: true,
+    dictationMics: DEFAULT_DICTATION_MICS,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
   };
@@ -381,6 +396,10 @@ export function registerIpcHandlers(
         voiceReplies: normalizeVoiceRepliesMode(parsed.voiceReplies),
         voiceLanguage: normalizeVoiceLanguage(parsed.voiceLanguage),
         dictationCleanLive: parsed.dictationCleanLive !== false,
+        dictationLearn: parsed.dictationLearn !== false,
+        dictationHoldToTalk: parsed.dictationHoldToTalk === true,
+        dictationKeepAudio: parsed.dictationKeepAudio !== false,
+        dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
     } catch {
       return DEFAULT_UI_PREFERENCES;
@@ -429,6 +448,13 @@ export function registerIpcHandlers(
       process.env.COLLABUTE_PROTOCOL_SCHEME === "collabute-dev" ? "desktop-dev" : "desktop",
     isOffline,
     warnOffline,
+  });
+  registerFlowInsightsHandlers({
+    registry: ipcHandlerRegistry,
+    auth: authService,
+    fetch: pooledApiFetch,
+    baseUrl: () => storageService.getResolvedApiUrl(),
+    isOffline,
   });
   const ensureOnlineOrThrow = (label: string) => {
     if (!networkMonitor.isOnline()) {
@@ -920,6 +946,22 @@ export function registerIpcHandlers(
           updates.dictationCleanLive === undefined
             ? current.dictationCleanLive
             : updates.dictationCleanLive !== false,
+        dictationLearn:
+          updates.dictationLearn === undefined
+            ? current.dictationLearn
+            : updates.dictationLearn !== false,
+        dictationHoldToTalk:
+          updates.dictationHoldToTalk === undefined
+            ? current.dictationHoldToTalk
+            : updates.dictationHoldToTalk === true,
+        dictationKeepAudio:
+          updates.dictationKeepAudio === undefined
+            ? current.dictationKeepAudio
+            : updates.dictationKeepAudio !== false,
+        dictationMics:
+          updates.dictationMics === undefined
+            ? current.dictationMics
+            : normalizeDictationMics(updates.dictationMics),
         agentShortcut:
           updates.agentShortcut === undefined
             ? current.agentShortcut
@@ -7268,6 +7310,49 @@ export function registerIpcHandlers(
   );
 
   // ============================================
+  // Obvee share links
+  // ============================================
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.OBVEE_SHARE,
+    async (_, request: unknown): Promise<ObveeShareResult> => {
+      const body = readObveeShareRequest(request);
+      if (!body) return { ok: false, error: "" };
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) return { ok: false, error: "" };
+      if (isOffline()) {
+        return { ok: false, error: tMain("You're offline. Try again when you're back online.") };
+      }
+      try {
+        const response = await fetch(`${serverUrl}/api/obvee-shares`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+        if (response.status === 404) {
+          return {
+            ok: false,
+            error:
+              body.kind === "task"
+                ? tMain("This task has no result to share.")
+                : tMain("That isn't saved yet. Try again in a moment."),
+          };
+        }
+        if (!response.ok) return { ok: false, error: "" };
+        const url = parseObveeShareUrl(await response.json());
+        return url ? { ok: true, url } : { ok: false, error: "" };
+      } catch (error) {
+        console.error("[ObveeShare] Error:", error);
+        return { ok: false, error: "" };
+      }
+    }
+  );
+
+  // ============================================
   // Referral handlers
   // ============================================
 
@@ -7293,6 +7378,47 @@ export function registerIpcHandlers(
       } catch (error) {
         console.error("[Referral] Error getting info:", error);
         return null;
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(IPC_CHANNELS.REFERRAL_GET_GIFT, async () => {
+    const serverUrl = storageService.getResolvedApiUrl();
+    const tokens = authService.getTokens();
+    if (!tokens?.accessToken || isOffline()) return null;
+    try {
+      const response = await fetch(`${serverUrl}/api/referral/gift`, {
+        headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      });
+      if (!response.ok) return null;
+      return parseReferralGiftState(await response.json());
+    } catch (error) {
+      console.error("[Referral] Error getting gift:", error);
+      return null;
+    }
+  });
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.REFERRAL_MARK_GIFT_SEEN,
+    async (_, id: unknown) => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (typeof id !== "string" || !id || !tokens?.accessToken || isOffline()) {
+        return { success: false };
+      }
+      try {
+        const response = await fetch(`${serverUrl}/api/referral/gift/seen`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokens.accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ id }),
+        });
+        return { success: response.ok };
+      } catch (error) {
+        console.error("[Referral] Error marking gift seen:", error);
+        return { success: false };
       }
     }
   );
@@ -9494,4 +9620,27 @@ export function registerIpcHandlers(
       return { success: true };
     }
   );
+}
+
+/** Only the two shapes the gateway accepts, with sane sizes. */
+function readObveeShareRequest(value: unknown): ObveeShareRequest | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (
+    record.kind === "answer" &&
+    typeof record.conversationId === "string" &&
+    record.conversationId &&
+    typeof record.text === "string" &&
+    record.text.trim()
+  ) {
+    return {
+      kind: "answer",
+      conversationId: record.conversationId.slice(0, 128),
+      text: record.text.slice(0, 40_000),
+    };
+  }
+  if (record.kind === "task" && typeof record.sourceId === "string" && record.sourceId) {
+    return { kind: "task", sourceId: record.sourceId.slice(0, 64) };
+  }
+  return null;
 }

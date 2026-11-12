@@ -324,6 +324,7 @@ export const HomeViewMinimal = memo(
         <div className="flex h-full flex-col bg-background">
           {threadOpen ? (
             <HomeChatThread
+              conversationId={draftKey === "new" ? null : draftKey}
               messages={messages}
               isLoading={isLoading}
               currentUserName={currentUserProfile.displayName}

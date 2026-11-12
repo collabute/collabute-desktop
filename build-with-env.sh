@@ -463,7 +463,21 @@ else
 fi
 
 export VITE_API_URL="$COLLABUTE_API_URL"
-export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
+if [ "${COLLABUTE_NO_ANALYTICS:-}" = "1" ]; then
+  # Private test builds (.github/workflows/windows-test-build.yml): no
+  # PostHog key in the main or renderer bundle, so no analytics, session
+  # replay, error reports or main-process logs are sent to PostHog. Empty
+  # values win over any .env file Vite would read.
+  export VITE_POSTHOG_API_KEY=""
+  export POSTHOG_API_KEY=""
+  # Nor the usage events the renderer posts to the gateway
+  # (src/renderer/lib/analytics/behavior.ts).
+  export VITE_COLLABUTE_NO_ANALYTICS="1"
+  ANALYTICS_SUMMARY="off (COLLABUTE_NO_ANALYTICS=1)"
+else
+  export VITE_POSTHOG_API_KEY="${VITE_POSTHOG_API_KEY:-phc_vwVfxLQmovEAV2b6HqVomFrLb57Oz2m4Sp9GdQM3zMw}"
+  ANALYTICS_SUMMARY="PostHog (${VITE_POSTHOG_HOST:-https://us.i.posthog.com})"
+fi
 export VITE_POSTHOG_HOST="${VITE_POSTHOG_HOST:-https://us.i.posthog.com}"
 export MAIN_WINDOW_VITE_NAME="main_window"
 export MAIN_WINDOW_VITE_DEV_SERVER_URL=""
@@ -523,6 +537,7 @@ echo "  Bundle ID: $COLLABUTE_APP_BUNDLE_ID"
 echo "  Protocol scheme: $COLLABUTE_PROTOCOL_SCHEME"
 echo "  Update URL: ${COLLABUTE_UPDATE_URL:-not configured}"
 echo "  PostHog host: ${VITE_POSTHOG_HOST}"
+echo "  Analytics: ${ANALYTICS_SUMMARY}"
 echo ""
 
 echo "Installing dependencies..."

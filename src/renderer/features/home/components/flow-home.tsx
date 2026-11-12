@@ -29,13 +29,24 @@ import type { FlowVoiceState } from "@shared/types/notch";
 import {
   DEFAULT_AGENT_SHORTCUT,
   DEFAULT_DICTATION_SHORTCUT,
+  dictationShortcutLabel,
   dictationShortcutParts,
   dictationShortcutsMatch,
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
+import {
+  flowBlockedByDictation,
+  flowShortcutLabel,
+} from "@shared/flow-shortcut";
+import { voiceKeyPlatform } from "@renderer/lib/platform";
+import {
+  shortcutFailed,
+  useVoiceShortcutHealth,
+} from "@renderer/hooks/use-voice-shortcut-health";
 import { getDayPhase, getGreeting } from "../lib/day-phase";
 import { useMinuteClock } from "../hooks/use-minute-clock";
 import { DayTimeline } from "./day-timeline";
+import { ReferralGiftCard } from "./referral-gift-card";
 import { HomeLandscape, landscapeInkStyle } from "./home-landscape";
 
 /** Shortcut hints sit on the landscape; a dark pill keeps them readable. */
@@ -132,6 +143,8 @@ export function FlowHome({
         </header>
 
         {notice ? <div className="mt-6">{notice}</div> : null}
+
+        <ReferralGiftCard className="home-rise mt-8" />
 
         <DayTimeline
           events={events}
@@ -244,6 +257,7 @@ function FlowVoiceControl() {
     DEFAULT_AGENT_SHORTCUT
   );
   const [notice, setNotice] = useState<string | null>(null);
+  const health = useVoiceShortcutHealth();
 
   useEffect(() => {
     const voice = window.collabute.voice;
@@ -306,18 +320,28 @@ function FlowVoiceControl() {
     );
   };
 
-  const keys = dictationShortcutParts(shortcut).join(" ");
-  const dictationHint =
-    shortcut.kind === "modifier"
+  const keyPlatform = voiceKeyPlatform();
+  const keys = dictationShortcutLabel(shortcut, keyPlatform);
+  // Windows: a shortcut that couldn't be set up isn't offered as working.
+  const dictationBroken = shortcutFailed(health, "dictation");
+  const flowBroken = shortcutFailed(health, "flow");
+  const dictationHint = dictationBroken
+    ? t("The dictation shortcut isn’t working. Open Settings › Dictation.")
+    : shortcut.kind === "modifier"
       ? t("Double-tap {keys} to dictate anywhere", { keys })
       : t("Press {keys} to dictate anywhere", { keys });
-  // Obvee's shortcut is off while dictation has the same one.
-  const agentOn = !dictationShortcutsMatch(shortcut, agentShortcut);
-  const agentKeys = dictationShortcutParts(agentShortcut).join(" ");
-  const agentHint =
-    agentShortcut.kind === "modifier"
-      ? t("Double-tap {keys} to talk to Obvee", { keys: agentKeys })
-      : t("Press {keys} to talk to Obvee", { keys: agentKeys });
+  const windows = keyPlatform === "windows";
+  const agentOn = windows
+    ? !flowBlockedByDictation(shortcut, "windows")
+    : !dictationShortcutsMatch(shortcut, agentShortcut);
+  const agentKeys = windows
+    ? flowShortcutLabel("windows")
+    : dictationShortcutParts(agentShortcut).join(" ");
+  const agentHint = !agentOn
+    ? null
+    : windows || agentShortcut.kind === "combo"
+      ? t("Press {keys} to talk to Obvee", { keys: agentKeys })
+      : t("Double-tap {keys} to talk to Obvee", { keys: agentKeys });
   const caption = busy && state.text ? state.text : null;
 
   return (
@@ -351,7 +375,15 @@ function FlowVoiceControl() {
           {label}
         </button>
         <div className="flex flex-wrap items-center gap-2 text-small text-white">
-          {agentOn && <span className={HERO_HINT_CLASS}>{agentHint}</span>}
+          {(agentOn || (windows && flowBroken)) && (
+            <span className={HERO_HINT_CLASS}>
+              {windows && flowBroken
+                ? t(
+                    "The Obvee shortcut isn’t working. Click Talk to Obvee instead."
+                  )
+                : agentHint}
+            </span>
+          )}
           <span className={HERO_HINT_CLASS}>{dictationHint}</span>
         </div>
       </div>

@@ -4,6 +4,7 @@ import type {
   DictationCleanResult,
 } from "./dictation-clean-client";
 import {
+  joinPiece,
   LiveDictationCleaner,
   type LiveCleanOptions,
   type LiveCleanTimers,
@@ -215,6 +216,17 @@ describe("LiveDictationCleaner", () => {
     expect(second.language).toBe("en");
   });
 
+  it("sends the dictionary words as spelling hints", async () => {
+    const clock = new FakeClock();
+    const { clean } = gateway(clock, () => 50);
+    const live = cleaner(clock, clean, { vocabulary: ["Behrooz"] });
+    live.pushSettled(FIRST);
+    expect(clean.mock.calls[0][0].context?.vocabulary).toEqual(["Behrooz"]);
+    const plain = cleaner(clock, clean, { vocabulary: [] });
+    plain.pushSettled(FIRST);
+    expect(clean.mock.calls[1][0].context).not.toHaveProperty("vocabulary");
+  });
+
   it("cuts a segment when the speaker pauses", async () => {
     const clock = new FakeClock();
     const { clean } = gateway(clock, () => 50);
@@ -397,5 +409,83 @@ describe("LiveDictationCleaner", () => {
     await clock.advance(700);
     const result = await live.finish("so we should probably ship it today");
     expect(result.text).toBe("So we should probably ship it today");
+  });
+
+  it("keeps the gateway's list lines and sends them on as context", async () => {
+    const clock = new FakeClock();
+    const first = "We need a few things, number one milk.";
+    const second = "Number two eggs and um bread.";
+    const lists = new Map([
+      [first, "We need a few things:\n1. Milk"],
+      [second, "\n2. Eggs and bread"],
+    ]);
+    const clean = mock(
+      (request: DictationCleanRequest): Promise<DictationCleanResult> =>
+        Promise.resolve({
+          status: "ok",
+          segments: new Map(
+            request.segments.map((segment) => [
+              segment.id,
+              lists.get(segment.text) ?? segment.text,
+            ])
+          ),
+        })
+    );
+    const live = cleaner(clock, clean);
+    live.pushSettled(first);
+    await settle();
+    live.pushSettled(`${first} ${second}`);
+    await settle();
+    expect(clean.mock.calls[1][0].context?.previous).toBe(
+      "We need a few things:\n1. Milk"
+    );
+    const result = await live.finish(`${first} ${second}`);
+    expect(result.text).toBe(
+      "We need a few things:\n1. Milk\n2. Eggs and bread"
+    );
+  });
+
+  it("makes a spoken list locally when the AI is off", async () => {
+    const clock = new FakeClock();
+    const { clean } = gateway(clock, () => 50);
+    const live = cleaner(clock, clean, { aiEnabled: false });
+    const result = await live.finish(
+      "we need a few things, number one milk number two um eggs"
+    );
+    expect(result.text).toBe("We need a few things:\n1. Milk\n2. Eggs");
+  });
+});
+
+describe("joinPiece", () => {
+  it("puts a line break or list item on a new line", () => {
+    expect(joinPiece("1. A", "\n2. B")).toBe("1. A\n2. B");
+    expect(joinPiece("2. B  ", "\nThen we left.")).toBe("2. B\nThen we left.");
+    expect(joinPiece("We need", "1. Milk\n2. Eggs")).toBe(
+      "We need:\n1. Milk\n2. Eggs"
+    );
+    expect(joinPiece("We need:", "\n1. Milk")).toBe("We need:\n1. Milk");
+    expect(joinPiece("", "\n1. Milk")).toBe("1. Milk");
+  });
+
+  it("ends a bare lead-in with a colon, never after a sentence end", () => {
+    expect(joinPiece("We need,", "1. Milk")).toBe("We need:\n1. Milk");
+    expect(joinPiece("ما نیاز داریم،", "\n1. شیر")).toBe(
+      "ما نیاز داریم:\n1. شیر"
+    );
+    expect(joinPiece("Here's the plan.", "\n1. Milk")).toBe(
+      "Here's the plan.\n1. Milk"
+    );
+    expect(joinPiece("Ready?", "1. Milk")).toBe("Ready?\n1. Milk");
+  });
+
+  it("ignores a piece that is only whitespace", () => {
+    expect(joinPiece("1. Milk", "\n")).toBe("1. Milk");
+    expect(joinPiece("Hi", "  ")).toBe("Hi");
+    expect(joinPiece("", "\n ")).toBe("");
+  });
+
+  it("joins prose with one space", () => {
+    expect(joinPiece("1. Milk", "and eggs")).toBe("1. Milk and eggs");
+    expect(joinPiece("Hi.", "There")).toBe("Hi. There");
   });
 });
