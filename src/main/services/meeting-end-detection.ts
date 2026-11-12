@@ -36,6 +36,24 @@ export const WATCH_END_GRACE_MS = 5 * 60_000;
  */
 export const DUAL_SILENCE_MS = 90_000;
 /**
+ * Window and title signals alone never end a recording (tab probing flickers
+ * mid-call). Paired with quiet audio they end it sooner than DUAL_SILENCE_MS:
+ * a confirmed leave screen needs this much quiet...
+ */
+export const LEFT_SIGNAL_SILENCE_MS = 20_000;
+/**
+ * ...and the call app/tab being gone for ABSENCE_MISS_THRESHOLD polls this
+ * much (kept long: tab probing can flicker during a quiet screen share).
+ */
+export const ABSENT_SILENCE_MS = 60_000;
+/**
+ * Recordings with no call app (rooms, hand starts): once the calendar event
+ * that started after the recording began is this far past its end...
+ */
+export const CALENDAR_END_OVERRUN_MS = 2 * 60_000;
+/** ...this much quiet ends the recording. */
+export const CALENDAR_END_SILENCE_MS = 45_000;
+/**
  * Recent mic/system speech blocks window-based end paths.
  * Screen Recording permission already powers this via system-audio capture.
  */

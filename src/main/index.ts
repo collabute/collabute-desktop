@@ -434,6 +434,7 @@ class CollabuteApp {
         lastMicSpeechAt: this.recordingService.getLastMicSpeechAt(),
         lastSystemSpeechAt: this.recordingService.getLastSystemSpeechAt(),
         hasHeardSpeech: this.recordingService.hasHeardCallAudio(),
+        isPaused: this.recordingService.getState().status === "paused",
       }),
     });
     this.networkMonitor = new NetworkMonitor();
@@ -1063,6 +1064,7 @@ class CollabuteApp {
     });
 
     this.recordingService.onStateChanged((state) => {
+      const previousStatus = this.previousRecordingStatus;
       const wasActive =
         this.previousRecordingStatus === "starting" ||
         this.previousRecordingStatus === "recording" ||
@@ -1082,6 +1084,12 @@ class CollabuteApp {
         this.liveCueEngine.stop();
       }
       this.previousRecordingStatus = state.status;
+      if (state.status === "recording" && state.meetingId) {
+        if (previousStatus === "paused") {
+          this.meetingDetector.restartGrace();
+        }
+        this.watchRecordingForEnd(state.meetingId, state.meetingName);
+      }
       if (isActive && state.meetingId) {
         if (!this.liveCueEngine.isActive()) {
           this.startLiveCueSession(state);
@@ -2289,6 +2297,30 @@ class CollabuteApp {
     });
   }
 
+  /**
+   * Every recording is watched for its end, however it started. One with no
+   * known call app (started by hand, from the tray or a calendar reminder, or
+   * a meeting room) ends on audio, calendar and sleep signals; a call app
+   * detected later is adopted by refreshWatchedMeetingIfRelated.
+   */
+  private watchRecordingForEnd(
+    meetingId: string,
+    meetingName: string | null
+  ): void {
+    if (this.meetingDetector.isWatching()) return;
+    this.meetingDetector.watchMeeting({
+      id: `recording:${meetingId}`,
+      title: meetingName?.trim() || "Meeting",
+      meetingUrl: null,
+      appName: "",
+      scheduledEnd: this.recordingService.getScheduledEnd(),
+    });
+  }
+
+  private isMeetingRoomRecording(): boolean {
+    return this.recordingService.getState().mode === "MEETING_ROOM";
+  }
+
   private refreshWatchedMeetingIfRelated(input: {
     detectionId: string;
     title: string;
@@ -2297,6 +2329,17 @@ class CollabuteApp {
   }): void {
     const watched = this.meetingDetector.getWatchedMeeting();
     if (!watched) {
+      return;
+    }
+
+    if (!watched.appName && !this.isMeetingRoomRecording()) {
+      // The recording had no call app yet; the call it's in just showed up.
+      this.meetingDetector.updateWatchedMeeting({
+        id: input.detectionId,
+        title: input.title,
+        meetingUrl: input.meetingUrl,
+        appName: input.sourceApp,
+      });
       return;
     }
 

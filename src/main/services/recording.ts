@@ -623,6 +623,10 @@ export class RecordingService {
     if (!this.streamClient) return;
 
     this.streamClient.on("transcription", (segment) => {
+      // Interim words count too: they arrive as soon as someone talks.
+      if (segment.text.trim()) {
+        this.audioActivity.noteSpeech(Date.now(), segment.source);
+      }
       this.broadcastTranscription(segment);
     });
 

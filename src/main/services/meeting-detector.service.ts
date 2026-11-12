@@ -135,6 +135,8 @@ export interface MeetingDetectorAudioSnapshot {
   lastMicSpeechAt: number | null;
   lastSystemSpeechAt: number | null;
   hasHeardSpeech: boolean;
+  /** Paused recordings drop audio, so their silence means nothing. */
+  isPaused?: boolean;
 }
 
 export interface MeetingDetectorOptions {
@@ -230,6 +232,17 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     this.powerState = "awake";
   }
 
+  /**
+   * A resumed recording starts its quiet clock and grace again: audio was
+   * dropped while paused, so the time before the pause says nothing.
+   */
+  restartGrace(): void {
+    if (!this.watchedMeeting) return;
+    this.watchStartedAt = Date.now();
+    this.missTracker.reset();
+    this.leaveTracker.reset();
+  }
+
   /** Keep watching after soft-cancel; cooldown so the popup cannot loop. */
   acknowledgeEndCanceled(): void {
     this.missTracker.reset();
@@ -289,9 +302,11 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     try {
       if (this.watchedMeeting && !this.endEmitInFlight) {
         await this.pollWatchedMeeting(this.watchedMeeting);
-        // While watching an active recording, skip join discovery so title
-        // churn cannot re-prompt a "new meeting" mid-call.
-        return;
+        // While watching a recording with a known call app, skip join
+        // discovery so title churn cannot re-prompt a "new meeting" mid-call.
+        // A recording with no call app keeps looking, so the call it's in can
+        // be adopted (the app decides; it never prompts while recording).
+        if (this.watchedMeeting?.appName || this.endEmitInFlight) return;
       }
 
       const context = await this.getFrontmostContext();
@@ -336,6 +351,14 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   }
 
   private async pollWatchedMeeting(watched: WatchedMeeting): Promise<void> {
+    if (!watched.appName) {
+      // A recording with no known call app (started by hand, from the tray or
+      // the calendar, or a meeting room): only audio, calendar and sleep apply.
+      this.evaluateAndMaybeEnd(watched, { kind: "present" }, {
+        skipTrackerUpdate: true,
+      });
+      return;
+    }
     const probe = await this.probeSourceAppContexts(watched.appName);
             if (probe.ok && probe.contexts.length === 0 && this.isSupportedBrowser(watched.appName)) {
       // Chrome/Safari reporting zero tabs is a probe miss, not "left the call".
@@ -405,6 +428,11 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     }
 
     const audio = this.readCallAudioSnapshot();
+    // A date-only end (all-day event) has no real end time.
+    const scheduledEndAt =
+      watched.scheduledEnd && watched.scheduledEnd.length > 10
+        ? Date.parse(watched.scheduledEnd)
+        : NaN;
     const decision = evaluateGranolaEnd({
       presence,
       now: Date.now(),
@@ -413,6 +441,13 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       lastMicSpeechAt: audio.lastMicSpeechAt,
       lastSystemSpeechAt: audio.lastSystemSpeechAt,
       powerState: this.powerState,
+      paused: audio.isPaused === true,
+      leaveConfirmed:
+        this.leaveTracker.getMissCount() >= LEAVE_SIGNAL_CONFIRMATIONS,
+      absenceConfirmed:
+        this.missTracker.getMissCount() >= ABSENCE_MISS_THRESHOLD,
+      scheduledEndAt: Number.isFinite(scheduledEndAt) ? scheduledEndAt : null,
+      hasCallApp: Boolean(watched.appName),
     });
 
     if (DEBUG_MEETING_DETECTOR) {
