@@ -43,7 +43,9 @@ export function MainContentHeader({
   onOpenShortcuts,
   actions,
 }: MainContentHeaderProps) {
-  const isRecording = recording?.status === "recording";
+  // A paused meeting is still being recorded: offer Stop, not a new start.
+  const isRecording =
+    recording?.status === "recording" || recording?.status === "paused";
 
   return (
     // In RTL the sidebar sits on the right, so this header's left edge is the
