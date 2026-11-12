@@ -77,6 +77,8 @@ interface WaitingLine {
   queuedAt: number;
 }
 
+/** A lookup by id that takes longer counts as an error; the card retries. */
+export const LOOKUP_TIMEOUT_MS = 10_000;
 /** Finished jobs stay in the tray this long. */
 const RECENT_MS = 30 * 60_000;
 const TRAY_ROWS = 6;
@@ -117,6 +119,13 @@ export class AgentJobsService {
   private disposed = false;
   /** The first list has loaded; until then every job is old news. */
   private loaded = false;
+  /** Goes up on sign-out and account switch; answers from before are dropped. */
+  private generation = 0;
+  /**
+   * Jobs only a chat card's lookup brought in. They may be stale, so the
+   * notch leaves them out until a push or a list confirms them.
+   */
+  private readonly lookedUp = new Set<string>();
 
   constructor(private readonly hooks: AgentJobsHooks) {}
 
@@ -130,14 +139,17 @@ export class AgentJobsService {
    * that first list, and jobs first seen in a later one, are shown, not said.
    */
   async refresh(): Promise<void> {
+    const asked = this.generation;
     try {
       const body = (await this.hooks.request("GET", "/api/agent-jobs")) as {
         jobs?: unknown[];
       };
+      if (asked !== this.generation) return;
       const announce = this.loaded;
       for (const raw of body.jobs ?? []) {
         const job = parseAgentJob(raw);
         if (job) {
+          this.lookedUp.delete(job.id);
           this.apply(job, { announce: announce && this.jobs.has(job.id) });
         }
       }
@@ -150,6 +162,7 @@ export class AgentJobsService {
 
   /** A live `agent-job:updated` push. */
   update(job: AgentJob): void {
+    this.lookedUp.delete(job.id);
     this.apply(job, { announce: true });
     this.publish();
   }
@@ -168,25 +181,48 @@ export class AgentJobsService {
   async lookup(jobId: string): Promise<AgentJobLookup> {
     const known = this.jobs.get(jobId);
     if (known) return { status: "found", job: known };
+    const asked = this.generation;
     try {
-      const job = parseAgentJob(
-        await this.hooks.request(
+      const raw = await withTimeout(
+        this.hooks.request(
           "GET",
           `/api/agent-jobs/${encodeURIComponent(jobId)}`
-        )
+        ),
+        LOOKUP_TIMEOUT_MS
       );
+      // Signed out or switched account meanwhile: not this account's job.
+      if (asked !== this.generation) return { status: "error" };
+      const job = parseAgentJob(raw);
       if (!job) return { status: "error" };
       // A push may have landed while this was in flight; it is newer.
       if (!this.jobs.has(job.id)) {
+        this.lookedUp.add(job.id);
         this.apply(job, { announce: false });
         this.publish();
       }
       return { status: "found", job: this.jobs.get(job.id) ?? job };
     } catch (error) {
-      return httpStatusOf(error) === 404
+      return asked === this.generation && httpStatusOf(error) === 404
         ? { status: "not_found" }
         : { status: "error" };
     }
+  }
+
+  /**
+   * Sign-out or account switch: drop the last account's jobs, waiting lines
+   * and lookups, and clear the notch and every window's list.
+   */
+  reset(): void {
+    this.generation += 1;
+    this.jobs.clear();
+    this.lookedUp.clear();
+    this.waiting = [];
+    if (this.waitTimer) clearInterval(this.waitTimer);
+    if (this.burstTimer) clearTimeout(this.burstTimer);
+    this.waitTimer = null;
+    this.burstTimer = null;
+    this.loaded = false;
+    this.publish();
   }
 
   async act(action: JobAction, jobId: string): Promise<void> {
@@ -362,9 +398,10 @@ export class AgentJobsService {
   private publish(): void {
     const now = this.now();
     const all = this.list();
+    const tray = all.filter((job) => !this.lookedUp.has(job.id));
     const rank = (job: AgentJob) =>
       job.status === "needs_you" ? 0 : isActiveJob(job) ? 1 : 2;
-    const visible = all
+    const visible = tray
       .filter(
         (job) =>
           isActiveJob(job) ||
@@ -373,7 +410,7 @@ export class AgentJobsService {
       )
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, TRAY_ROWS);
-    const active = all.filter(isActiveJob);
+    const active = tray.filter(isActiveJob);
     const progress =
       active.length === 0
         ? 0
@@ -415,4 +452,13 @@ export function httpStatusOf(error: unknown): number | null {
   const match =
     typeof message === "string" ? /\((\d{3})\)\s*$/.exec(message) : null;
   return match ? Number(match[1]) : null;
+}
+
+/** Rejects with a timeout error when `promise` takes longer than `ms`. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

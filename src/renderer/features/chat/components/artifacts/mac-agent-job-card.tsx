@@ -288,7 +288,7 @@ export function MacAgentJobCard({ artifact }: { artifact: Artifact }) {
   const jobRef = parseMacAgentJobRef(artifact.data);
   const jobId = jobRef?.jobId ?? null;
   const restored = jobRef?.restored === true;
-  const { jobs, lookups, act } = useAgentJobs();
+  const { jobs, loaded, lookups, act } = useAgentJobs();
   const [busy, setBusy] = useState(false);
 
   const job = jobId ? jobs.find((entry) => entry.id === jobId) : undefined;
@@ -296,10 +296,10 @@ export function MacAgentJobCard({ artifact }: { artifact: Artifact }) {
   const lookup = jobId ? lookups[jobId] : undefined;
   const now = useNow(job?.status === "running");
 
-  // Not in the list: ask the server for it. After an error (offline,
-  // signed out) try again a little later; a 404 is final.
+  // Not in the list once it has loaded: ask the server for it. After an
+  // error (offline, signed out) try again a little later; a 404 is final.
   useEffect(() => {
-    if (!jobId || found) return;
+    if (!jobId || found || !loaded) return;
     if (lookup === undefined) {
       lookupAgentJob(jobId);
       return;
@@ -310,7 +310,7 @@ export function MacAgentJobCard({ artifact }: { artifact: Artifact }) {
       MAC_AGENT_JOB_RETRY_MS
     );
     return () => window.clearTimeout(timer);
-  }, [jobId, found, lookup]);
+  }, [jobId, found, loaded, lookup]);
 
   const handleAction = useCallback(
     (action: AgentJobAction, id: string) => {

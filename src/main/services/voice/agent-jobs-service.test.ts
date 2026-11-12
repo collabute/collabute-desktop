@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
 import type { AgentJob } from "../../../shared/agent-jobs";
 import {
   AgentJobsService,
+  LOOKUP_TIMEOUT_MS,
   parseJobAction,
   type AgentJobsHooks,
   type NotchJobsMessage,
@@ -353,11 +354,13 @@ describe("AgentJobsService.lookup (a chat card's job by id)", () => {
     service: AgentJobsService;
     requests: string[];
     published: () => AgentJob[];
+    notch: () => NotchJobsMessage | null;
     said: string[];
   } {
     const requests: string[] = [];
     const said: string[] = [];
     let published: AgentJob[] = [];
+    let notch: NotchJobsMessage | null = null;
     const service = new AgentJobsService({
       request: async (method, path) => {
         requests.push(`${method} ${path}`);
@@ -372,12 +375,20 @@ describe("AgentJobsService.lookup (a chat card's job by id)", () => {
       chime: () => {},
       push: () => {},
       openConversation: () => {},
-      setNotchJobs: () => {},
+      setNotchJobs: (message) => {
+        notch = message;
+      },
       onJobsChanged: (jobs) => {
         published = jobs;
       },
     });
-    return { service, requests, published: () => published, said };
+    return {
+      service,
+      requests,
+      published: () => published,
+      notch: () => notch,
+      said,
+    };
   }
 
   it("fetches a job missing from the list, adds it quietly and publishes", async () => {
@@ -424,5 +435,97 @@ describe("AgentJobsService.lookup (a chat card's job by id)", () => {
     }
     const malformed = lookupSetup(async () => ({ nope: true }));
     expect(await malformed.service.lookup("x")).toEqual({ status: "error" });
+  });
+
+  it("counts as an error when the server doesn't answer in time", async () => {
+    const hung = lookupSetup(() => new Promise(() => {}));
+    const answer = hung.service.lookup("slow");
+    jest.advanceTimersByTime(LOOKUP_TIMEOUT_MS - 1);
+    let settled = false;
+    void answer.then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    jest.advanceTimersByTime(1);
+    expect(await answer).toEqual({ status: "error" });
+    expect(hung.published()).toEqual([]);
+  });
+
+  it("leaves a looked-up job out of the notch until a push confirms it", async () => {
+    const stale = job({ id: "old", status: "running", title: "Old run" });
+    const { service, notch, published } = lookupSetup(async () => stale);
+    await service.lookup("old");
+    expect(published().map((entry) => entry.id)).toEqual(["old"]);
+    expect(notch()).toMatchObject({ running: 0, items: [] });
+
+    service.update(job({ id: "old", status: "running", title: "Old run" }));
+    expect(notch()?.running).toBe(1);
+    expect(notch()?.items.map((item) => item.id)).toEqual(["old"]);
+  });
+});
+
+describe("AgentJobsService.reset (sign-out, account switch)", () => {
+  it("drops every job, including looked-up ones, and clears the notch", async () => {
+    let published: AgentJob[] = [];
+    let notch: NotchJobsMessage | null = null;
+    const service = new AgentJobsService({
+      request: async (_method, path) =>
+        path === "/api/agent-jobs"
+          ? { jobs: [job({ id: "a1" })] }
+          : job({ id: "a-old", status: "done" }),
+      userState: () => idle,
+      announce: () => true,
+      showChip: () => {},
+      chime: () => {},
+      push: () => {},
+      openConversation: () => {},
+      setNotchJobs: (message) => {
+        notch = message;
+      },
+      onJobsChanged: (jobs) => {
+        published = jobs;
+      },
+    });
+    await service.refresh();
+    await service.lookup("a-old");
+    expect(
+      service
+        .list()
+        .map((entry) => entry.id)
+        .sort()
+    ).toEqual(["a-old", "a1"]);
+
+    service.reset();
+    expect(service.list()).toEqual([]);
+    expect(published).toEqual([]);
+    expect(notch).toMatchObject({ running: 0, items: [] });
+  });
+
+  it("ignores a lookup or list that lands after the reset", async () => {
+    let answerLookup!: (value: unknown) => void;
+    let answerList!: (value: unknown) => void;
+    const service = new AgentJobsService({
+      request: (_method, path) =>
+        new Promise((resolve) => {
+          if (path === "/api/agent-jobs") answerList = resolve;
+          else answerLookup = resolve;
+        }),
+      userState: () => idle,
+      announce: () => true,
+      showChip: () => {},
+      chime: () => {},
+      push: () => {},
+      openConversation: () => {},
+      setNotchJobs: () => {},
+    });
+    const lookup = service.lookup("a-old");
+    const refresh = service.refresh();
+    service.reset();
+    answerLookup(job({ id: "a-old" }));
+    answerList({ jobs: [job({ id: "a1" })] });
+    expect(await lookup).toEqual({ status: "error" });
+    await refresh;
+    expect(service.list()).toEqual([]);
   });
 });

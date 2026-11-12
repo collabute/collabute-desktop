@@ -1015,6 +1015,8 @@ class CollabuteApp {
     });
 
     this.authService.on("accountSwitched", (data) => {
+      // The last account's jobs leave Activity, the sidebar and the notch.
+      this.agentJobs?.reset();
       void this.userNotificationClient.disconnect().then(() => {
         const tokens = this.authService.getTokens();
         if (tokens?.accessToken) {
@@ -1037,6 +1039,7 @@ class CollabuteApp {
     });
 
     this.authService.on("logout", () => {
+      this.agentJobs?.reset();
       void this.userNotificationClient.disconnect();
       this.trayCalendarEvents = [];
       if (this.trayCalendarRefreshTimer) {

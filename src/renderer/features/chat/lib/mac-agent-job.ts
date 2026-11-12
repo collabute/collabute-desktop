@@ -230,12 +230,19 @@ export function restoreMacAgentJobArtifacts(
   return restored;
 }
 
-// Local store: { [sessionId]: MacAgentJobAnchor[] }, newest chats last.
+// Local store, one key per signed-in user:
+// { [sessionId]: MacAgentJobAnchor[] }, newest chats last. Kept across
+// sign-out and account switches; another account never loads these chats.
 
-export const MAC_AGENT_JOB_STORAGE_KEY = "collabute.chat.macAgentJobs.v1";
+export const MAC_AGENT_JOB_STORAGE_PREFIX = "collabute.chat.macAgentJobs.v2";
+/** The first, unscoped key (dev builds only): dropped, never adopted. */
+export const LEGACY_MAC_AGENT_JOB_STORAGE_KEY =
+  "collabute.chat.macAgentJobs.v1";
 const MAX_STORED_SESSIONS = 100;
 
 type StoredAnchors = Record<string, MacAgentJobAnchor[]>;
+
+let anchorsUserId: string | null = null;
 
 function storage(): Storage | null {
   try {
@@ -245,8 +252,26 @@ function storage(): Storage | null {
   }
 }
 
+export function macAgentJobStorageKey(userId: string): string {
+  return `${MAC_AGENT_JOB_STORAGE_PREFIX}:${userId}`;
+}
+
+/**
+ * Whose cards are read and saved. Null while signed out: nothing is read
+ * or written then.
+ */
+export function setMacAgentJobAnchorsUser(userId: string | null): void {
+  anchorsUserId = userId;
+  try {
+    storage()?.removeItem(LEGACY_MAC_AGENT_JOB_STORAGE_KEY);
+  } catch {
+    // Unavailable storage: nothing to drop.
+  }
+}
+
 function readAll(): StoredAnchors {
-  const raw = storage()?.getItem(MAC_AGENT_JOB_STORAGE_KEY);
+  if (!anchorsUserId) return {};
+  const raw = storage()?.getItem(macAgentJobStorageKey(anchorsUserId));
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -259,8 +284,12 @@ function readAll(): StoredAnchors {
 }
 
 function writeAll(all: StoredAnchors): void {
+  if (!anchorsUserId) return;
   try {
-    storage()?.setItem(MAC_AGENT_JOB_STORAGE_KEY, JSON.stringify(all));
+    storage()?.setItem(
+      macAgentJobStorageKey(anchorsUserId),
+      JSON.stringify(all)
+    );
   } catch {
     // Full or unavailable storage: the cards just won't come back on reopen.
   }
@@ -297,6 +326,7 @@ export function saveMacAgentJobAnchors(
   sessionId: string,
   anchors: readonly MacAgentJobAnchor[]
 ): void {
+  if (!anchorsUserId) return;
   const all = readAll();
   const had = sessionId in all;
   if (anchors.length === 0) {
@@ -314,13 +344,4 @@ export function saveMacAgentJobAnchors(
 
 export function forgetMacAgentJobAnchors(sessionId: string): void {
   saveMacAgentJobAnchors(sessionId, []);
-}
-
-/** Sign-out or account switch: the next account must not see these. */
-export function clearMacAgentJobAnchors(): void {
-  try {
-    storage()?.removeItem(MAC_AGENT_JOB_STORAGE_KEY);
-  } catch {
-    // Nothing stored to clear.
-  }
 }

@@ -21,6 +21,8 @@ const EMPTY: AgentJobsSnapshot = { jobs: [], loaded: false, lookups: {} };
 let snapshot: AgentJobsSnapshot = EMPTY;
 const listeners = new Set<() => void>();
 let stopIpc: (() => void) | null = null;
+/** Goes up on sign-out and account switch; answers from before are dropped. */
+let generation = 0;
 
 function api() {
   return typeof window === "undefined"
@@ -40,6 +42,7 @@ function start(): void {
     return;
   }
   let live = true;
+  const started = generation;
   const unsubscribe = jobsApi.onChange((jobs) => {
     if (live) set({ jobs, loaded: true });
   });
@@ -47,11 +50,13 @@ function start(): void {
     .list()
     .then((jobs) => {
       // A push that arrived first is at least as new.
-      if (live && !snapshot.loaded) set({ jobs });
+      if (live && started === generation && !snapshot.loaded) set({ jobs });
     })
     .catch((error) => console.warn("[AgentJobs] list failed", error))
     .finally(() => {
-      if (live && !snapshot.loaded) set({ loaded: true });
+      if (live && started === generation && !snapshot.loaded) {
+        set({ loaded: true });
+      }
     });
   stopIpc = () => {
     live = false;
@@ -95,10 +100,13 @@ export function lookupAgentJob(jobId: string): void {
     return;
   }
   set({ lookups: { ...snapshot.lookups, [jobId]: "pending" } });
+  const asked = generation;
   void jobsApi
     .get(jobId)
     .catch(() => ({ status: "error" as const }))
     .then((result) => {
+      // Signed out or switched account since: not this account's answer.
+      if (asked !== generation) return;
       const lookups = { ...snapshot.lookups };
       if (result.status === "found") {
         delete lookups[jobId];
@@ -114,7 +122,12 @@ export function lookupAgentJob(jobId: string): void {
     });
 }
 
-/** Forgets lookups (sign-out): another account may see these ids. */
-export function resetAgentJobLookups(): void {
-  if (Object.keys(snapshot.lookups).length > 0) set({ lookups: {} });
+/**
+ * Sign-out or account switch: forget the last account's jobs and lookups,
+ * and ignore any answer still on its way. The main process clears its list
+ * too and pushes the new account's.
+ */
+export function resetAgentJobsStore(): void {
+  generation += 1;
+  set({ jobs: [], lookups: {}, loaded: false });
 }

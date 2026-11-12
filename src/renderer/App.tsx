@@ -46,8 +46,8 @@ import type {
 import type { RecentMeetingData } from "@renderer/features/chat/components/recent-meeting-card";
 import type { ActivityTab } from "@renderer/features/activity/lib/activity-tabs";
 import { resolveJobChatSession } from "@renderer/features/jobs/lib/job-deep-link";
-import { clearMacAgentJobAnchors } from "@renderer/features/chat/lib/mac-agent-job";
-import { resetAgentJobLookups } from "@renderer/features/activity/lib/agent-jobs-store";
+import { setMacAgentJobAnchorsUser } from "@renderer/features/chat/lib/mac-agent-job";
+import { resetAgentJobsStore } from "@renderer/features/activity/lib/agent-jobs-store";
 import { resolveAgentMessageAction } from "@shared/agent-message";
 import { resolveAgentMessageRoute } from "@renderer/features/inbox/lib/agent-message-route";
 import { resolveScheduleDeepLink } from "@renderer/features/schedules/lib/schedule-deep-link";
@@ -445,6 +445,8 @@ export function App() {
   // Keep userRef in sync with user state for use in event handlers
   useEffect(() => {
     userRef.current = user;
+    // Saved Mac job cards are kept per account, across sign-outs.
+    setMacAgentJobAnchorsUser(user?.id ?? null);
   }, [user]);
 
   // Keep entitlementRef in sync so stable callbacks can read latest value.
@@ -641,8 +643,7 @@ export function App() {
       }
       queryClient.clear();
       clearPersistedQueryCache();
-      clearMacAgentJobAnchors();
-      resetAgentJobLookups();
+      resetAgentJobsStore();
       resetSessionStateRef.current();
 
       setActiveView("home");

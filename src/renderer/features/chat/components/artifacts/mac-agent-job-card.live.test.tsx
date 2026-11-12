@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { Window } from "happy-dom";
 import type { AgentJob, AgentJobLookup } from "@shared/agent-jobs";
 import type { Artifact } from "@renderer/features/chat/components/types";
+import { resetAgentJobsStore } from "@renderer/features/activity/lib/agent-jobs-store";
 import { MAC_AGENT_JOB_RETRY_MS, MacAgentJobCard } from "./mac-agent-job-card";
 
 function job(overrides: Partial<AgentJob> = {}): AgentJob {
@@ -338,5 +339,54 @@ describe("MacAgentJobCard (live)", () => {
     await view.click("Stop Fix the flaky upload test");
     expect(view.acts[2]).toMatchObject({ action: "cancel", jobId: "job-1" });
     expect(view.button("Stop Fix the flaky upload test")?.disabled).toBe(true);
+  });
+
+  it("shows a job started this turn as Starting until a push brings it", async () => {
+    const view = await mount([artifact()]);
+    expect(view.html()).toContain('data-job-state="starting"');
+    expect(view.html()).toContain("Starting");
+
+    await view.push([job()]);
+    expect(view.html()).toContain('data-job-state="running"');
+  });
+
+  it("shows a job started this turn as Starting until the lookup finds it", async () => {
+    const view = await mount([artifact()]);
+    expect(view.html()).toContain('data-job-state="starting"');
+    await view.answerLookup(0, { status: "found", job: job() });
+    expect(view.html()).toContain('data-job-state="running"');
+  });
+
+  it("forgets the last account's jobs on sign-out and drops answers from before", async () => {
+    const view = await mount([artifact("job-1"), artifact("job-2", true)], {
+      list: [job()],
+    });
+    expect(view.html()).toContain('data-job-state="running"');
+    expect(view.lookups.map((entry) => entry.jobId)).toEqual(["job-2"]);
+
+    await view.act(async () => resetAgentJobsStore());
+    await view.flush();
+    // job-1 is gone; nothing is looked up until the new list arrives.
+    expect(view.html()).not.toContain('data-job-state="running"');
+    expect(view.lookups).toHaveLength(1);
+
+    // The main process pushes the next account's (empty) list.
+    await view.push([]);
+    await view.flush();
+    expect(view.lookups.map((entry) => entry.jobId)).toEqual([
+      "job-2",
+      "job-1",
+      "job-2",
+    ]);
+
+    // The answer to the lookup from before the reset is ignored.
+    await view.answerLookup(0, {
+      status: "found",
+      job: job({ id: "job-2", status: "done", detail: "Old account" }),
+    });
+    expect(view.html()).not.toContain("Old account");
+
+    await view.answerLookup(2, { status: "not_found" });
+    expect(view.html()).toContain('data-job-state="unavailable"');
   });
 });

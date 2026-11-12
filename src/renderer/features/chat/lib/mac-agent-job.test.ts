@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { AgentJob } from "@shared/agent-jobs";
 import {
-  MAC_AGENT_JOB_STORAGE_KEY,
-  clearMacAgentJobAnchors,
+  LEGACY_MAC_AGENT_JOB_STORAGE_KEY,
   forgetMacAgentJobAnchors,
   formatJobElapsed,
   macAgentJobCardState,
+  macAgentJobStorageKey,
   macAgentJobTextKey,
   parseMacAgentJobRef,
   readMacAgentJobAnchors,
   restoreMacAgentJobArtifacts,
   saveMacAgentJobAnchors,
+  setMacAgentJobAnchorsUser,
   shouldHideMacAgentJobResult,
 } from "./mac-agent-job";
 
@@ -292,6 +293,13 @@ describe("Mac job cards in a reopened chat", () => {
   describe("local store", () => {
     const original = globalThis.localStorage;
     let data: Map<string, string>;
+    const anchors = [
+      {
+        assistantIndex: 0,
+        textKey: macAgentJobTextKey("On it."),
+        jobs: [ref],
+      },
+    ];
 
     beforeEach(() => {
       data = new Map();
@@ -303,9 +311,11 @@ describe("Mac job cards in a reopened chat", () => {
           removeItem: (key: string) => data.delete(key),
         },
       });
+      setMacAgentJobAnchorsUser("user-a");
     });
 
     afterEach(() => {
+      setMacAgentJobAnchorsUser(null);
       Object.defineProperty(globalThis, "localStorage", {
         configurable: true,
         value: original,
@@ -313,13 +323,6 @@ describe("Mac job cards in a reopened chat", () => {
     });
 
     it("saves, reads and forgets a chat's anchors", () => {
-      const anchors = [
-        {
-          assistantIndex: 0,
-          textKey: macAgentJobTextKey("On it."),
-          jobs: [ref],
-        },
-      ];
       saveMacAgentJobAnchors("session-1", anchors);
       expect(readMacAgentJobAnchors("session-1")).toEqual(anchors);
       expect(readMacAgentJobAnchors("session-2")).toEqual([]);
@@ -327,9 +330,40 @@ describe("Mac job cards in a reopened chat", () => {
       expect(readMacAgentJobAnchors("session-1")).toEqual([]);
     });
 
-    it("drops anchors without a place and clears everything on sign-out", () => {
+    it("keeps each account's cards across a switch to another and back", () => {
+      saveMacAgentJobAnchors("session-a", anchors);
+
+      setMacAgentJobAnchorsUser("user-b");
+      expect(readMacAgentJobAnchors("session-a")).toEqual([]);
+      saveMacAgentJobAnchors("session-b", anchors);
+
+      // Signed out in between: nothing read or written.
+      setMacAgentJobAnchorsUser(null);
+      expect(readMacAgentJobAnchors("session-a")).toEqual([]);
+      saveMacAgentJobAnchors("session-a", []);
+
+      setMacAgentJobAnchorsUser("user-a");
+      expect(readMacAgentJobAnchors("session-a")).toEqual(anchors);
+      expect(readMacAgentJobAnchors("session-b")).toEqual([]);
+      expect([...data.keys()].sort()).toEqual([
+        macAgentJobStorageKey("user-a"),
+        macAgentJobStorageKey("user-b"),
+      ]);
+    });
+
+    it("drops the old unscoped key instead of adopting it", () => {
       data.set(
-        MAC_AGENT_JOB_STORAGE_KEY,
+        LEGACY_MAC_AGENT_JOB_STORAGE_KEY,
+        JSON.stringify({ "session-1": anchors })
+      );
+      setMacAgentJobAnchorsUser("user-a");
+      expect(data.has(LEGACY_MAC_AGENT_JOB_STORAGE_KEY)).toBe(false);
+      expect(readMacAgentJobAnchors("session-1")).toEqual([]);
+    });
+
+    it("drops anchors without a place", () => {
+      data.set(
+        macAgentJobStorageKey("user-a"),
         JSON.stringify({
           "session-1": [{ textKey: "x", jobs: [ref] }],
           "session-2": [{ assistantIndex: 0, textKey: "x", jobs: [ref] }],
@@ -337,12 +371,10 @@ describe("Mac job cards in a reopened chat", () => {
       );
       expect(readMacAgentJobAnchors("session-1")).toEqual([]);
       expect(readMacAgentJobAnchors("session-2")).toHaveLength(1);
-      clearMacAgentJobAnchors();
-      expect(data.has(MAC_AGENT_JOB_STORAGE_KEY)).toBe(false);
     });
 
     it("survives a corrupt store", () => {
-      data.set(MAC_AGENT_JOB_STORAGE_KEY, "{not json");
+      data.set(macAgentJobStorageKey("user-a"), "{not json");
       expect(readMacAgentJobAnchors("session-1")).toEqual([]);
     });
   });
