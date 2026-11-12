@@ -15,9 +15,17 @@ export function upsertLiveTranscriptSegment(
       break;
     }
   }
+  // A final with no text settles a line whose interim words turned out to be
+  // nothing (noise, or a socket that closed mid-word): drop the line.
+  if (segment.isFinal && !segment.text.trim()) {
+    if (existingIndex === -1) return segments;
+    return segments.filter((_, index) => index !== existingIndex);
+  }
   if (existingIndex === -1) {
     return [...segments, segment];
   }
+  // A late interim must never replace the final that settled its line.
+  if (!segment.isFinal && segments[existingIndex].isFinal) return segments;
 
   const next = [...segments];
   next[existingIndex] = segment;

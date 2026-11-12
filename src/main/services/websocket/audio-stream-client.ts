@@ -286,12 +286,14 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.socket.on(
       WS_EVENTS.SERVER.TRANSCRIPT_REALTIME,
       (segment: TranscriptSegment) => {
-        console.log("[AudioStreamClient] Received transcript:", {
-          id: segment.id,
-          text: segment.text.substring(0, 50),
-          speaker: segment.speaker,
-          isFinal: segment.isFinal,
-        });
+        // Interim words arrive several times a second; log settled lines only.
+        if (segment.isFinal) {
+          console.log("[AudioStreamClient] Received transcript:", {
+            id: segment.id,
+            text: segment.text.substring(0, 50),
+            speaker: segment.speaker,
+          });
+        }
         this.emit("transcription", segment);
       }
     );
