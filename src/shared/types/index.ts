@@ -2428,6 +2428,8 @@ export interface UiPreferences {
   dictationHoldToTalk: boolean;
   /** Flow dictation: keep each take's audio on this Mac for 14 days. */
   dictationKeepAudio: boolean;
+  /** Flow dictation: a short note on Home at word-count and streak milestones. */
+  dictationMilestones: boolean;
   /** Flow dictation: mics in the order to use them ("auto" is the system default). */
   dictationMics?: DictationMic[];
 }

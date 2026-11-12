@@ -280,6 +280,7 @@ class CollabuteApp {
     dictationLearn: true,
     dictationHoldToTalk: false,
     dictationKeepAudio: true,
+    dictationMilestones: true,
     dictationMics: DEFAULT_DICTATION_MICS,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
@@ -2575,6 +2576,7 @@ class CollabuteApp {
         dictationLearn: parsed.dictationLearn !== false,
         dictationHoldToTalk: parsed.dictationHoldToTalk === true,
         dictationKeepAudio: parsed.dictationKeepAudio !== false,
+        dictationMilestones: parsed.dictationMilestones !== false,
         dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
     } catch {

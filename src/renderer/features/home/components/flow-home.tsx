@@ -47,6 +47,7 @@ import { getDayPhase, getGreeting } from "../lib/day-phase";
 import { useMinuteClock } from "../hooks/use-minute-clock";
 import { DayTimeline } from "./day-timeline";
 import { ReferralGiftCard } from "./referral-gift-card";
+import { FlowMilestoneCard } from "./flow-milestone-card";
 import { HomeLandscape, landscapeInkStyle } from "./home-landscape";
 
 /** Shortcut hints sit on the landscape; a dark pill keeps them readable. */
@@ -72,6 +73,10 @@ interface FlowHomeProps {
   onOpenEvent: (event: CalendarEvent) => void;
   onRecordEvent: (event: CalendarEvent) => void;
   onOpenActivity?: () => void;
+  /** Signed-in user, for the Flow milestones already shown to them. */
+  userId?: string | null;
+  /** Settings › Refer & earn. */
+  onOpenReferrals?: () => void;
   /** Inline notice under the greeting (e.g. a navigation error). */
   notice?: ReactNode;
 }
@@ -88,6 +93,8 @@ export function FlowHome({
   onOpenEvent,
   onRecordEvent,
   onOpenActivity,
+  userId = null,
+  onOpenReferrals,
   notice,
 }: FlowHomeProps) {
   const now = useMinuteClock();
@@ -143,6 +150,12 @@ export function FlowHome({
         </header>
 
         {notice ? <div className="mt-6">{notice}</div> : null}
+
+        <FlowMilestoneCard
+          userId={userId}
+          onOpenReferrals={onOpenReferrals}
+          className="home-rise mt-8"
+        />
 
         <ReferralGiftCard className="home-rise mt-8" />
 

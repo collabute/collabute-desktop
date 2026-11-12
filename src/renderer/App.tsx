@@ -2817,6 +2817,7 @@ export function App() {
                       }
                       onViewUpcomingMeeting={handleViewUpcomingMeeting}
                       onOpenSettings={() => setActiveView("settings")}
+                      onOpenReferrals={() => handleSidebarSettingsClick("refer")}
                       onConnectIntegration={() => {
                         setSettingsTab("integrations");
                         setActiveView("settings");

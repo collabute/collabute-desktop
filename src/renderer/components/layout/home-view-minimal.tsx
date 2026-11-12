@@ -86,6 +86,8 @@ interface HomeViewMinimalProps {
   onOpenActivity?: () => void;
   teamMembers?: LinearTeamMember[];
   onOpenSettings?: () => void;
+  /** Settings › Refer & earn. */
+  onOpenReferrals?: () => void;
   /** Opens settings to integrations tab (e.g. for Connect Linear) */
   onConnectIntegration?: () => void;
   prefillMessage?: string;
@@ -114,6 +116,7 @@ export const HomeViewMinimal = memo(
     onOpenActivity,
     teamMembers,
     onOpenSettings,
+    onOpenReferrals,
     onConnectIntegration,
     prefillMessage,
     prefillNonce,
@@ -358,6 +361,8 @@ export const HomeViewMinimal = memo(
                   })
                 }
                 onOpenActivity={onOpenActivity}
+                userId={user?.id ?? null}
+                onOpenReferrals={onOpenReferrals}
                 notice={
                   navigationError ? (
                     <InlineNotice tone="error">{navigationError}</InlineNotice>
