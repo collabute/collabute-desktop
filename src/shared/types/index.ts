@@ -1638,6 +1638,7 @@ export const IPC_CHANNELS = {
   /** Flow's background jobs for the main window. */
   AGENT_JOBS_LIST: "agentJobs:list",
   AGENT_JOBS_ACT: "agentJobs:act",
+  AGENT_JOBS_GET: "agentJobs:get",
   AGENT_JOBS_CHANGED: "agentJobs:changed",
   CLOUD_BROWSER_STATUS: "cloud-browser:status",
   FLOW_CHROME_STATUS: "flow-chrome:status",

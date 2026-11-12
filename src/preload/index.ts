@@ -63,8 +63,10 @@ import type {
 } from "../shared/types/notch";
 import {
   parseAgentJobList,
+  parseAgentJobLookup,
   type AgentJob,
   type AgentJobAction,
+  type AgentJobLookup,
 } from "../shared/agent-jobs";
 import { IPC_CHANNELS } from "../shared/types";
 import type {
@@ -1671,6 +1673,10 @@ const collabuteAPI = {
   agentJobs: {
     list: (): Promise<AgentJob[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_JOBS_LIST).then(parseAgentJobList),
+    get: (jobId: string): Promise<AgentJobLookup> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.AGENT_JOBS_GET, jobId)
+        .then(parseAgentJobLookup),
     act: (
       action: AgentJobAction,
       jobId: string

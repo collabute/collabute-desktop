@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { ChatMessage } from "@renderer/features/chat/components/types";
 import {
   buildLoadedHomeChatMessages,
+  buildPersistableHomeChat,
   buildPersistableHomeChatMessages,
   buildPastedTextDisplayParts,
   buildUserDisplayParts,
@@ -543,5 +544,136 @@ describe("home chat display-part persistence", () => {
       "Draft a ticket",
       "Check Vercel",
     ]);
+  });
+});
+
+describe("Mac job cards across a reopen", () => {
+  const messages: ChatMessage[] = [
+    {
+      id: "user-1",
+      role: "user",
+      content: "fix the upload test",
+      timestamp: 1,
+    },
+    {
+      id: "assistant-1",
+      role: "assistant",
+      content: "Claude is on it on your Mac.",
+      timestamp: 2,
+      artifacts: [
+        {
+          id: "call-1",
+          type: "mac_agent_job",
+          status: "complete",
+          toolName: "delegateToAgent",
+          data: {
+            title: "Fix the upload test",
+            started: true,
+            jobId: "job-1",
+            agent: "Claude Code",
+            project: "desktop",
+          },
+        },
+      ],
+    },
+  ];
+
+  it("keeps the job each saved reply started, and puts it back on load", () => {
+    const { messages: saved, macAgentJobAnchors } = buildPersistableHomeChat(
+      messages,
+      {}
+    );
+    expect(saved).toEqual([
+      { role: "user", content: "fix the upload test" },
+      { role: "assistant", content: "Claude is on it on your Mac." },
+    ]);
+    expect(macAgentJobAnchors).toHaveLength(1);
+
+    const loaded = buildLoadedHomeChatMessages(
+      saved.map((message, index) => ({
+        id: `m${index}`,
+        role: message.role,
+        content: message.content,
+        createdAt: "2026-11-12T10:00:00.000Z",
+      })),
+      macAgentJobAnchors
+    );
+    expect(loaded[0]?.artifacts).toBeUndefined();
+    expect(loaded[1]?.artifacts).toEqual([
+      {
+        id: "restored-mac-job-job-1",
+        type: "mac_agent_job",
+        status: "complete",
+        toolName: "delegateToAgent",
+        data: {
+          jobId: "job-1",
+          agent: "Claude Code",
+          project: "desktop",
+          title: "Fix the upload test",
+          restored: true,
+        },
+      },
+    ]);
+
+    // Saved again after the reopen: the restored card keeps its anchor.
+    expect(buildPersistableHomeChat(loaded, {}).macAgentJobAnchors).toEqual(
+      macAgentJobAnchors
+    );
+  });
+
+  it("puts the card on the reply that started the job, not an earlier one with the same text", () => {
+    const steer = "On it, Claude has it.";
+    const chat: ChatMessage[] = [
+      { id: "u1", role: "user", content: "also fix the lint", timestamp: 1 },
+      { id: "a1", role: "assistant", content: steer, timestamp: 2 },
+      { id: "u2", role: "user", content: "now open a PR", timestamp: 3 },
+      {
+        id: "a2",
+        role: "assistant",
+        content: steer,
+        timestamp: 4,
+        artifacts: [
+          {
+            id: "call-2",
+            type: "mac_agent_job",
+            status: "complete",
+            toolName: "followUpAgentJob",
+            data: { started: true, jobId: "job-2", agent: "Claude Code" },
+          },
+        ],
+      },
+    ];
+    const { messages: saved, macAgentJobAnchors } = buildPersistableHomeChat(
+      chat,
+      {}
+    );
+    expect(macAgentJobAnchors.map((anchor) => anchor.assistantIndex)).toEqual([
+      1,
+    ]);
+    const loaded = buildLoadedHomeChatMessages(
+      saved.map((message, index) => ({
+        id: `m${index}`,
+        role: message.role,
+        content: message.content,
+        createdAt: "2026-11-12T10:00:00.000Z",
+      })),
+      macAgentJobAnchors
+    );
+    expect(loaded[1]?.artifacts).toBeUndefined();
+    expect(loaded[3]?.artifacts?.map((artifact) => artifact.id)).toEqual([
+      "restored-mac-job-job-2",
+    ]);
+  });
+
+  it("loads as before without anchors", () => {
+    const loaded = buildLoadedHomeChatMessages([
+      {
+        id: "m1",
+        role: "assistant",
+        content: "Claude is on it on your Mac.",
+        createdAt: "2026-11-12T10:00:00.000Z",
+      },
+    ]);
+    expect(loaded[0]?.artifacts).toBeUndefined();
   });
 });

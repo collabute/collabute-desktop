@@ -99,3 +99,24 @@ export function parseAgentJobList(value: unknown): AgentJob[] {
     .map(parseAgentJob)
     .filter((job): job is AgentJob => job !== null);
 }
+
+/**
+ * One job looked up by id (GET /api/agent-jobs/:id): found, gone for good
+ * (404), or unknown for now (offline, signed out, server error).
+ */
+export type AgentJobLookup =
+  | { status: "found"; job: AgentJob }
+  | { status: "not_found" }
+  | { status: "error" };
+
+/** A lookup from IPC; anything malformed counts as an error. */
+export function parseAgentJobLookup(value: unknown): AgentJobLookup {
+  if (!value || typeof value !== "object") return { status: "error" };
+  const v = value as { status?: unknown; job?: unknown };
+  if (v.status === "not_found") return { status: "not_found" };
+  if (v.status === "found") {
+    const job = parseAgentJob(v.job);
+    if (job) return { status: "found", job };
+  }
+  return { status: "error" };
+}
