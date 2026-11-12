@@ -60,6 +60,8 @@ const EXPECTED_ANSWER_TOOLS = [
   "summarizeVercelBilling",
   "findVercelBillingOptimizationGaps",
   "createArtifact",
+  "delegateToAgent",
+  "followUpAgentJob",
 ];
 
 describe("artifact-registry roles", () => {
@@ -169,5 +171,41 @@ describe("registry tools stay in sync with TOOL_TO_ARTIFACT_TYPE", () => {
       expect(meta.role === "answer" || meta.role === "hitl").toBe(true);
       expect(meta.tools ?? []).toContain(tool);
     }
+  });
+});
+
+describe("Mac job tools", () => {
+  it("map to the live job card as an answer", () => {
+    for (const tool of ["delegateToAgent", "followUpAgentJob"]) {
+      expect(getArtifactType(tool)).toBe("mac_agent_job");
+      expect(shouldCreateArtifactForTool(tool)).toBe(true);
+    }
+    expect(getArtifactRole("mac_agent_job")).toBe("answer");
+  });
+
+  it("keep their other tools as evidence", () => {
+    for (const tool of [
+      "steerAgentJob",
+      "answerAgentJob",
+      "stopAgentJob",
+      "checkAgentJob",
+    ]) {
+      expect(shouldCreateArtifactForTool(tool)).toBe(false);
+    }
+  });
+
+  it("show a card only for a result with a jobId", () => {
+    expect(
+      shouldHideArtifact("delegateToAgent", {
+        started: true,
+        jobId: "job-1",
+      } as never)
+    ).toBe(false);
+    expect(
+      shouldHideArtifact("followUpAgentJob", {
+        started: false,
+        steered: true,
+      } as never)
+    ).toBe(true);
   });
 });

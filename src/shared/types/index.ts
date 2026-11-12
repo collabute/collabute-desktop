@@ -1061,7 +1061,6 @@ export type RetrievalItemType =
   | "insight";
 export type RetrievalItemSource =
   | "graph_memory"
-  | "neo4j_memory"
   | "meeting_transcript"
   | "task_service"
   | "feedback_store";
@@ -1639,6 +1638,7 @@ export const IPC_CHANNELS = {
   /** Flow's background jobs for the main window. */
   AGENT_JOBS_LIST: "agentJobs:list",
   AGENT_JOBS_ACT: "agentJobs:act",
+  AGENT_JOBS_GET: "agentJobs:get",
   AGENT_JOBS_CHANGED: "agentJobs:changed",
   CLOUD_BROWSER_STATUS: "cloud-browser:status",
   FLOW_CHROME_STATUS: "flow-chrome:status",
@@ -1982,9 +1982,13 @@ export const IPC_CHANNELS = {
 
   // Flow insights and team leaderboard
   FLOW_GET_INSIGHTS: "flow:get-insights",
+  FLOW_GET_VOICE_PROFILE: "flow:get-voice-profile",
   FLOW_GET_LEADERBOARD: "flow:get-leaderboard",
   FLOW_SET_PREFERENCES: "flow:set-preferences",
   FLOW_SHARE_CARD: "flow:share-card",
+  FLOW_GET_TEAM_USAGE: "flow:get-team-usage",
+  FLOW_EXPORT_TEAM_USAGE: "flow:export-team-usage",
+  FLOW_SHOW_TEAM_USAGE_EXPORT: "flow:show-team-usage-export",
 
   // Agent access (MCP apps and API keys)
   AGENT_ACCESS_LIST_MCP_CONNECTIONS: "agent-access:list-mcp-connections",
@@ -2424,6 +2428,8 @@ export interface UiPreferences {
   dictationHoldToTalk: boolean;
   /** Flow dictation: keep each take's audio on this Mac for 14 days. */
   dictationKeepAudio: boolean;
+  /** Flow dictation: a short note on Home at word-count and streak milestones. */
+  dictationMilestones: boolean;
   /** Flow dictation: mics in the order to use them ("auto" is the system default). */
   dictationMics?: DictationMic[];
 }
@@ -3752,23 +3758,6 @@ export interface MemoryTrace {
   title: string;
   date: string;
   phrase?: string;
-}
-
-export interface OrgMemorySummary {
-  terminology: string[];
-  commonTopics: string[];
-  priorityBias: string;
-  lastUpdated: string;
-  health: {
-    totalNodes: number;
-    longTerm: number;
-    shortTerm: number;
-  };
-  activeTopics: {
-    name: string;
-    mentions: number;
-    trend: "up" | "down" | "stable";
-  }[];
 }
 
 export interface MeetingConnection {

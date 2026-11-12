@@ -305,7 +305,7 @@ function FieldEditor({
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
-          className="h-8 w-full appearance-none rounded-[var(--radius-control)] border border-input bg-card ps-3 pe-8 text-small text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed"
+          className="h-8 w-full appearance-none rounded-[var(--radius-control)] border border-field bg-card ps-3 pe-8 text-small text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed"
         >
           {value ? null : <option value="">{t("Choose…")}</option>}
           {choiceOptions(field, value).map((option) => (

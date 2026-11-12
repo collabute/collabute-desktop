@@ -242,3 +242,61 @@ describe("applyChatStreamEvent", () => {
     expect(next[0]?.artifacts?.[0]?.status).toBe("complete");
   });
 });
+
+describe("applyChatStreamEvent: Mac jobs", () => {
+  const call = {
+    type: "tool_call",
+    toolCall: {
+      id: "c1",
+      name: "delegateToAgent",
+      arguments: { title: "Fix the flaky upload test", task: "…" },
+    },
+  };
+
+  it("turns a started job into a card with its title, job and agent", () => {
+    const started = applyChatStreamEvent([assistant()], "assistant-1", call);
+    const next = applyChatStreamEvent(started, "assistant-1", {
+      type: "tool_result",
+      toolResult: {
+        id: "c1",
+        name: "delegateToAgent",
+        result: {
+          started: true,
+          jobId: "job-1",
+          agent: "Claude Code",
+          project: "desktop",
+        },
+      },
+    });
+
+    expect(next[0]?.artifacts).toEqual([
+      expect.objectContaining({
+        id: "c1",
+        type: "mac_agent_job",
+        status: "complete",
+        toolName: "delegateToAgent",
+        data: {
+          title: "Fix the flaky upload test",
+          started: true,
+          jobId: "job-1",
+          agent: "Claude Code",
+          project: "desktop",
+        },
+      }),
+    ]);
+  });
+
+  it("drops the card when nothing started", () => {
+    const started = applyChatStreamEvent([assistant()], "assistant-1", call);
+    const next = applyChatStreamEvent(started, "assistant-1", {
+      type: "tool_result",
+      toolResult: {
+        id: "c1",
+        name: "delegateToAgent",
+        result: { started: false, error: "No coding agent is signed in." },
+      },
+    });
+
+    expect(next[0]?.artifacts ?? []).toEqual([]);
+  });
+});

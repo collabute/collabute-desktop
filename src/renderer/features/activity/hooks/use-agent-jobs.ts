@@ -1,44 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { AgentJob, AgentJobAction } from "@shared/agent-jobs";
+import {
+  getAgentJobsSnapshot,
+  getServerAgentJobsSnapshot,
+  subscribeAgentJobs,
+  type AgentJobLookupState,
+} from "../lib/agent-jobs-store";
 
 /**
  * Flow's background jobs, live from the main process (the same list the
  * notch tray shows). `act` approves, denies, stops, opens or watches one.
+ * Every caller shares one subscription (agent-jobs-store).
  */
 export function useAgentJobs(): {
   jobs: AgentJob[];
   loaded: boolean;
+  /** Jobs looked up by id because they weren't in the list. */
+  lookups: Readonly<Record<string, AgentJobLookupState>>;
   act: (action: AgentJobAction, jobId: string) => Promise<void>;
 } {
-  const [jobs, setJobs] = useState<AgentJob[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    const api = window.collabute.agentJobs;
-    if (!api) {
-      setLoaded(true);
-      return;
-    }
-    let cancelled = false;
-    const unsubscribe = api.onChange((next) => {
-      if (cancelled) return;
-      setJobs(next);
-      setLoaded(true);
-    });
-    void api
-      .list()
-      .then((next) => {
-        if (!cancelled) setJobs(next);
-      })
-      .catch((error) => console.warn("[AgentJobs] list failed", error))
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, []);
+  const { jobs, loaded, lookups } = useSyncExternalStore(
+    subscribeAgentJobs,
+    getAgentJobsSnapshot,
+    getServerAgentJobsSnapshot
+  );
 
   const act = useCallback(async (action: AgentJobAction, jobId: string) => {
     try {
@@ -48,5 +33,5 @@ export function useAgentJobs(): {
     }
   }, []);
 
-  return { jobs, loaded, act };
+  return { jobs, loaded, lookups, act };
 }

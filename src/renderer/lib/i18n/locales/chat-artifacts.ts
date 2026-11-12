@@ -135,6 +135,45 @@ export default defineTranslations({
   Stopped: { fa: "متوقف شد", ar: "متوقف" },
   "to approve": { fa: "برای تأیید", ar: "للموافقة" },
 
+  // A job started on the user's Mac
+  "Working · {elapsed}": {
+    fa: "در حال انجام · {elapsed}",
+    ar: "قيد التنفيذ · {elapsed}",
+  },
+  "No longer available": { fa: "دیگر در دسترس نیست", ar: "لم يعد متاحًا" },
+  "Work on your Mac": { fa: "کار روی Mac شما", ar: "عمل على الـMac الخاص بك" },
+  "In {project}": { fa: "در {project}", ar: "في {project}" },
+  "Continues “{title}”": {
+    fa: "ادامهٔ «{title}»",
+    ar: "متابعة «{title}»",
+  },
+  "This job isn't in the app any more.": {
+    fa: "این کار دیگر در برنامه نیست.",
+    ar: "لم تعد هذه المهمة موجودة في التطبيق.",
+  },
+  "The agent is waiting for you.": {
+    fa: "عامل منتظر شماست.",
+    ar: "الوكيل بانتظارك.",
+  },
+  "Reply here with your answer.": {
+    fa: "پاسخ خود را همین‌جا بنویسید.",
+    ar: "اكتب إجابتك هنا.",
+  },
+  "Approve {title}": { fa: "تأیید {title}", ar: "الموافقة على {title}" },
+  "Deny {title}": { fa: "رد کردن {title}", ar: "رفض {title}" },
+  "Stop {title}": { fa: "توقف {title}", ar: "إيقاف {title}" },
+  "Open the job to answer it.": {
+    fa: "برای پاسخ دادن، کار را باز کنید.",
+    ar: "افتح المهمة للرد عليها.",
+  },
+  "You stopped this job.": {
+    fa: "این کار را متوقف کردید.",
+    ar: "لقد أوقفت هذه المهمة.",
+  },
+  Agent: { fa: "عامل", ar: "الوكيل" },
+  "on your Mac": { fa: "روی Mac شما", ar: "على الـMac الخاص بك" },
+  "View job": { fa: "مشاهدهٔ کار", ar: "عرض المهمة" },
+
   // Meeting summary
   "Unknown date": { fa: "تاریخ نامشخص", ar: "تاريخ غير معروف" },
   "Today at {time}": { fa: "امروز ساعت {time}", ar: "اليوم في {time}" },

@@ -2,6 +2,7 @@ import type {
   Artifact,
   ArtifactType,
 } from "@renderer/features/chat/components/types";
+import { MAC_AGENT_JOB_TOOLS } from "@renderer/features/chat/lib/mac-agent-job";
 
 /**
  * Text is the reply. A card exists only if:
@@ -48,6 +49,12 @@ export const ARTIFACT_TYPE_REGISTRY: Record<ArtifactType, ArtifactTypeMeta> = {
     tools: ["getVercelRuntimeLogs"],
   },
   generated_file: { role: "answer", tools: ["createArtifact"] },
+  // A job the turn started on the user's Mac, followed live until it ends.
+  // Results without a jobId are hidden (artifact-filter).
+  mac_agent_job: {
+    role: "answer",
+    tools: MAC_AGENT_JOB_TOOLS,
+  },
   vercel_billing_summary: {
     role: "answer",
     tools: [

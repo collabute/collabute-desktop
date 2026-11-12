@@ -94,7 +94,7 @@ export function CaldavCalendarPicker({
                       "flex size-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors duration-[var(--motion-fast)]",
                       checked
                         ? "border-primary bg-primary text-primary-foreground"
-                        : "border-input bg-background"
+                        : "border-field bg-background"
                     )}
                   >
                     {checked ? (

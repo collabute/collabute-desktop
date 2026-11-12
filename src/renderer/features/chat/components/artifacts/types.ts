@@ -332,6 +332,7 @@ const TOOL_LABEL_TRANSFORMS: Array<{
   { active: "Creating", complete: "Created", error: "Couldn't create" },
   { active: "Removing", complete: "Removed", error: "Couldn't remove" },
   { active: "Confirming", complete: "Confirmed", error: "Couldn't confirm" },
+  { active: "Delegating", complete: "Delegated", error: "Couldn't delegate" },
 ];
 
 function applyToolLabelState(label: string, state: ToolLabelState): string {
@@ -350,6 +351,19 @@ function applyToolLabelState(label: string, state: ToolLabelState): string {
   }
 
   return label;
+}
+
+/**
+ * "delegate" → "delegating", "stop" → "stopping", "steer" → "steering".
+ * Drops a silent final "e" (not "ee": "seeing") and doubles the last
+ * consonant of a one-vowel verb like "stop", "plan" or "run".
+ */
+export function toGerund(verb: string): string {
+  if (/[^e]e$/.test(verb)) return `${verb.slice(0, -1)}ing`;
+  if (/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(verb)) {
+    return `${verb}${verb.slice(-1)}ing`;
+  }
+  return `${verb}ing`;
 }
 
 /** Convert camelCase tool name to a natural active-voice label */
@@ -377,8 +391,8 @@ function humanizeToolName(toolName: string): string {
   if (!match) return "Working on it";
 
   const [, prefix, rest] = match;
-  const verb =
-    verbMap[prefix] ?? `${prefix.charAt(0).toUpperCase()}${prefix.slice(1)}ing`;
+  const gerund = verbMap[prefix] ?? toGerund(prefix);
+  const verb = `${gerund.charAt(0).toUpperCase()}${gerund.slice(1)}`;
   const noun = rest
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")

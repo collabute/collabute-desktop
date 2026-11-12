@@ -16,6 +16,13 @@ import type {
   FlowLeaderboardPeriod,
   FlowResult,
 } from "../shared/flow-insights";
+import type { VoiceProfileState } from "../shared/flow-voice-profile";
+import type {
+  TeamUsage,
+  TeamUsageCsvColumn,
+  TeamUsageExportResult,
+  TeamUsageQuery,
+} from "../shared/flow-team-usage";
 import type {
   FlowChromeConnectResult,
   FlowChromeStatus,
@@ -56,8 +63,10 @@ import type {
 } from "../shared/types/notch";
 import {
   parseAgentJobList,
+  parseAgentJobLookup,
   type AgentJob,
   type AgentJobAction,
+  type AgentJobLookup,
 } from "../shared/agent-jobs";
 import { IPC_CHANNELS } from "../shared/types";
 import type {
@@ -211,7 +220,6 @@ import type {
   CreateMeetingInternalShareInput,
   CreateMeetingInternalShareResult,
   RevokeMeetingInternalShareInput,
-  OrgMemorySummary,
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
@@ -1665,6 +1673,10 @@ const collabuteAPI = {
   agentJobs: {
     list: (): Promise<AgentJob[]> =>
       ipcRenderer.invoke(IPC_CHANNELS.AGENT_JOBS_LIST).then(parseAgentJobList),
+    get: (jobId: string): Promise<AgentJobLookup> =>
+      ipcRenderer
+        .invoke(IPC_CHANNELS.AGENT_JOBS_GET, jobId)
+        .then(parseAgentJobLookup),
     act: (
       action: AgentJobAction,
       jobId: string
@@ -2540,6 +2552,8 @@ const collabuteAPI = {
   flow: {
     getInsights: (): Promise<FlowResult<FlowInsights>> =>
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_INSIGHTS),
+    getVoiceProfile: (retry = false): Promise<VoiceProfileState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_VOICE_PROFILE, retry),
     getLeaderboard: (
       period: FlowLeaderboardPeriod
     ): Promise<FlowResult<FlowLeaderboard>> =>
@@ -2550,6 +2564,15 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_SET_PREFERENCES, hidden),
     shareCard: (png: Uint8Array, action: "copy" | "save"): Promise<boolean> =>
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_SHARE_CARD, png, action),
+    getTeamUsage: (query: TeamUsageQuery): Promise<FlowResult<TeamUsage>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_TEAM_USAGE, query),
+    exportTeamUsage: (
+      query: TeamUsageQuery,
+      columns: TeamUsageCsvColumn[]
+    ): Promise<TeamUsageExportResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_EXPORT_TEAM_USAGE, query, columns),
+    showTeamUsageExport: (): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_SHOW_TEAM_USAGE_EXPORT),
   },
 
   billing: {
@@ -2698,8 +2721,6 @@ const collabuteAPI = {
   },
 
   memory: {
-    getOrgSummary: (): Promise<OrgMemorySummary | null> =>
-      ipcRenderer.invoke("memory:get-org-summary"),
     search: (request: MemorySearchRequest): Promise<MemorySearchResponse> =>
       ipcRenderer.invoke("memory:search", request),
     getMeetingConnections: (

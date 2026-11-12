@@ -18,6 +18,7 @@ import {
   generatedFileDataFromToolCall,
   mergeGeneratedFileResult,
 } from "@renderer/features/chat/lib/generated-file-artifacts";
+import { isMacAgentJobTool } from "@renderer/features/chat/lib/mac-agent-job";
 
 export interface ChatStreamApplyMessage {
   id: string;
@@ -83,7 +84,9 @@ function applyToolCall<T extends ChatStreamApplyMessage>(
   const seed =
     toolCall.name === GENERATED_FILE_TOOL
       ? generatedFileDataFromToolCall(toolCall.id, toolCall.arguments)
-      : undefined;
+      : isMacAgentJobTool(toolCall.name)
+        ? macAgentJobSeed(toolCall.arguments)
+        : undefined;
   const newArtifact: Artifact = {
     id: toolCall.id,
     type: getArtifactType(toolCall.name),
@@ -102,6 +105,14 @@ function applyToolCall<T extends ChatStreamApplyMessage>(
       artifacts: [...(msg.artifacts || []), newArtifact],
     };
   });
+}
+
+/** A Mac job card keeps the title the agent gave it, for when the job is gone. */
+function macAgentJobSeed(
+  args: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  const title = typeof args?.title === "string" ? args.title.trim() : "";
+  return title ? { title } : undefined;
 }
 
 function applyToolResult<T extends ChatStreamApplyMessage>(
@@ -133,10 +144,18 @@ function applyToolResult<T extends ChatStreamApplyMessage>(
     );
   }
   const toolName = existingArtifact?.toolName ?? toolResult.name;
-  const normalizedResult = normalizeConnectPromptResult(toolResult.result, {
-    toolName,
-    resume,
-  });
+  const normalizedConnectResult = normalizeConnectPromptResult(
+    toolResult.result,
+    { toolName, resume }
+  );
+  // A Mac job card keeps its seeded title under the start result.
+  const normalizedResult =
+    isMacAgentJobTool(toolName) &&
+    existingArtifact?.data &&
+    typeof existingArtifact.data === "object" &&
+    !Array.isArray(existingArtifact.data)
+      ? { ...existingArtifact.data, ...normalizedConnectResult }
+      : normalizedConnectResult;
   const defaultExpanded =
     typeof normalizedResult === "object" &&
     normalizedResult !== null &&

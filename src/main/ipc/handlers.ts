@@ -321,6 +321,7 @@ export function registerIpcHandlers(
     dictationLearn: true,
     dictationHoldToTalk: false,
     dictationKeepAudio: true,
+    dictationMilestones: true,
     dictationMics: DEFAULT_DICTATION_MICS,
     // A fresh install never had ⌘ as the dictation default.
     dictationShortcutMigratedForAgent: true,
@@ -399,6 +400,7 @@ export function registerIpcHandlers(
         dictationLearn: parsed.dictationLearn !== false,
         dictationHoldToTalk: parsed.dictationHoldToTalk === true,
         dictationKeepAudio: parsed.dictationKeepAudio !== false,
+        dictationMilestones: parsed.dictationMilestones !== false,
         dictationMics: normalizeDictationMics(parsed.dictationMics),
       };
     } catch {
@@ -958,6 +960,10 @@ export function registerIpcHandlers(
           updates.dictationKeepAudio === undefined
             ? current.dictationKeepAudio
             : updates.dictationKeepAudio !== false,
+        dictationMilestones:
+          updates.dictationMilestones === undefined
+            ? current.dictationMilestones
+            : updates.dictationMilestones !== false,
         dictationMics:
           updates.dictationMics === undefined
             ? current.dictationMics
@@ -8619,62 +8625,6 @@ export function registerIpcHandlers(
   // ============================================
   // Memory handlers
   // ============================================
-
-  ipcHandlerRegistry.registerHandler("memory:get-org-summary", async () => {
-    try {
-      const tokens = authService.getTokens();
-      if (!tokens) return null;
-
-      const serverUrl = storageService.getResolvedApiUrl();
-
-      if (isOffline()) {
-        warnOffline("MEMORY_GET_ORG_SUMMARY");
-        return null;
-      }
-
-      const [profileRes, healthRes] = await Promise.all([
-        fetch(`${serverUrl}/api/insights/memory/profile`, {
-          headers: { Authorization: `Bearer ${tokens.accessToken}` },
-        }),
-        fetch(`${serverUrl}/api/insights/memory/health`, {
-          headers: { Authorization: `Bearer ${tokens.accessToken}` },
-        }),
-      ]);
-
-      if (!profileRes.ok || !healthRes.ok) return null;
-
-      const profile = await profileRes.json();
-      const health = await healthRes.json();
-
-      const longTerm =
-        health.tierDistribution?.find(
-          (t: { tier: string }) => t.tier === "long"
-        )?.count ?? 0;
-      const shortTerm =
-        health.tierDistribution?.find(
-          (t: { tier: string }) => t.tier === "short"
-        )?.count ?? 0;
-
-      return {
-        terminology: profile.terminology ?? [],
-        commonTopics: profile.commonTopics ?? [],
-        priorityBias: profile.priorityBias ?? "neutral",
-        lastUpdated: profile.lastUpdated ?? "",
-        health: {
-          totalNodes: health.totalNodes ?? 0,
-          longTerm,
-          shortTerm,
-        },
-        activeTopics: (profile.commonTopics ?? []).map((name: string) => ({
-          name,
-          mentions: 0,
-          trend: "stable" as const,
-        })),
-      };
-    } catch {
-      return null;
-    }
-  });
 
   ipcHandlerRegistry.registerHandler(
     "memory:search",

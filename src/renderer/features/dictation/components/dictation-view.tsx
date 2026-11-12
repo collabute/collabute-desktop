@@ -43,6 +43,7 @@ import {
   formatTimeSaved,
   StatTile,
 } from "./dictation-insights-section";
+import { DictationVoiceProfileCard } from "./dictation-voice-profile-card";
 
 function Keys({ keys }: { keys: string[] }) {
   return (
@@ -346,6 +347,7 @@ export function DictationView({
           <DictationInsightsSection
             fallback={<DictationStatsCard stats={stats} />}
           />
+          <DictationVoiceProfileCard />
           <DictationDictionarySection
             entries={dictionary}
             onChange={saveDictionary}

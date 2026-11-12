@@ -259,3 +259,33 @@ describe("filterVisibleArtifacts", () => {
     expect(filterVisibleArtifacts(artifacts).map((a) => a.id)).toEqual(["t1"]);
   });
 });
+
+describe("filterVisibleArtifacts: Mac job cards", () => {
+  const card: Artifact = {
+    id: "call-1",
+    type: "mac_agent_job",
+    status: "complete",
+    toolName: "delegateToAgent",
+    data: { started: true, jobId: "job-1", agent: "Claude Code" },
+  };
+
+  it("keeps the job card in a turn that also used the browser", () => {
+    expect(filterVisibleArtifacts([card], { browserRun: true })).toEqual([
+      card,
+    ]);
+    expect(filterVisibleArtifacts([card])).toEqual([card]);
+  });
+
+  it("still drops answers that were only sources in a browser run", () => {
+    const summary: Artifact = {
+      id: "call-2",
+      type: "meeting_summary",
+      status: "complete",
+      toolName: "getMeetingSummary",
+      data: { id: "m1", title: "Standup" },
+    };
+    expect(filterVisibleArtifacts([summary], { browserRun: true })).toEqual(
+      []
+    );
+  });
+});

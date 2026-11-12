@@ -46,7 +46,7 @@ export interface FlowLeaderboard {
 
 export type FlowResult<T> =
   | { ok: true; data: T }
-  | { ok: false; error: "offline" | "signed_out" | "failed" };
+  | { ok: false; error: "offline" | "signed_out" | "forbidden" | "failed" };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -56,13 +56,13 @@ export function localDateKey(at: Date): string {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
 
-function record(value: unknown): Record<string, unknown> {
+export function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
 }
 
-function count(value: unknown): number {
+export function count(value: unknown): number {
   const number = typeof value === "string" ? Number(value) : value;
   return typeof number === "number" && Number.isFinite(number) ? Math.max(0, Math.round(number)) : 0;
 }
@@ -71,11 +71,11 @@ function nullableNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-function text(value: unknown): string | null {
+export function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function list(value: unknown): Record<string, unknown>[] {
+export function list(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.map(record) : [];
 }
 

@@ -95,7 +95,8 @@ export type ArtifactType =
   | "vercel_billing_summary"
   | "provider_result"
   | "disambiguation_prompt"
-  | "generated_file";
+  | "generated_file"
+  | "mac_agent_job";
 export type ArtifactStatus = "loading" | "complete" | "error";
 export type ConfirmationState =
   | "pending"

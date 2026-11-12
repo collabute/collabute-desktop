@@ -33,6 +33,7 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field: var(--field-border);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -101,6 +102,8 @@
     --warning-foreground: #121212;
     --border: #26252a;
     --input: #6e6976;
+    /* Text fields, selects: a quiet edge like the cards, a step above --border. */
+    --field-border: #35333b;
     --ring: #b4a5f5;
     --radius: 0.875rem;
     --streaming-indicator-dot: rgba(239, 232, 242, 0.92);
@@ -208,6 +211,7 @@
     --warning-foreground: #ffffff;
     --border: #e2dae6;
     --input: #8a7f94;
+    --field-border: #d4cbd9;
     --ring: #6b3fa0;
     --streaming-indicator-dot: rgba(43, 35, 51, 0.88);
     --streaming-indicator-glow: rgba(43, 35, 51, 0.16);

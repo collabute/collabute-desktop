@@ -21,6 +21,12 @@ import {
   buildGeneratedArtifactDisplayParts,
   restoreGeneratedArtifact,
 } from "./generated-file-artifacts";
+import {
+  macAgentJobRefsOf,
+  macAgentJobTextKey,
+  restoreMacAgentJobArtifacts,
+  type MacAgentJobAnchor,
+} from "./mac-agent-job";
 import { t } from "@renderer/lib/i18n";
 
 export function buildPastedTextDisplayParts(
@@ -240,14 +246,34 @@ function restorePendingConfirmationArtifact(
 
 /**
  * Persist text, receipts, follow-up chips, and created files. Other tool
- * parts stay session-only.
+ * parts stay session-only (Mac job cards: see buildPersistableHomeChat).
  */
 export function buildPersistableHomeChatMessages(
   messages: ChatMessage[],
   pendingAssistantText: Record<string, string>,
   activeAssistantId?: string | null
 ): HomeChatSyncMessage[] {
-  return messages
+  return buildPersistableHomeChat(
+    messages,
+    pendingAssistantText,
+    activeAssistantId
+  ).messages;
+}
+
+/**
+ * The snapshot to sync, plus the Mac jobs each saved reply started. The
+ * server drops display parts it doesn't know, so those stay on this Mac
+ * (mac-agent-job.ts), keyed by the reply's saved text.
+ */
+export function buildPersistableHomeChat(
+  messages: ChatMessage[],
+  pendingAssistantText: Record<string, string>,
+  activeAssistantId?: string | null
+): {
+  messages: HomeChatSyncMessage[];
+  macAgentJobAnchors: MacAgentJobAnchor[];
+} {
+  const entries = messages
     .map((message) => {
       if (
         message.role === "assistant" &&
@@ -320,23 +346,47 @@ export function buildPersistableHomeChatMessages(
               ...followUpDisplayParts,
             ];
 
-      return {
+      const persisted: HomeChatSyncMessage = {
         role: message.role,
         content,
         ...(displayParts?.length ? { displayParts } : {}),
       };
+      return { source: message, persisted };
     })
     .filter(
-      (message) =>
+      ({ persisted: message }) =>
         (message.role === "user" || message.role === "assistant") &&
         (message.content.length > 0 || Boolean(message.displayParts?.length))
     );
+
+  return {
+    messages: entries.map(({ persisted }) => persisted),
+    macAgentJobAnchors: entries
+      .filter(({ persisted }) => persisted.role === "assistant")
+      .flatMap(({ source, persisted }, assistantIndex) => {
+        const jobs = macAgentJobRefsOf(source.artifacts);
+        return jobs.length
+          ? [
+              {
+                assistantIndex,
+                textKey: macAgentJobTextKey(persisted.content),
+                jobs,
+              },
+            ]
+          : [];
+      }),
+  };
 }
 
 export function buildLoadedHomeChatMessages(
-  messages: HomeChatMessage[]
+  messages: HomeChatMessage[],
+  macAgentJobAnchors: readonly MacAgentJobAnchor[] = []
 ): ChatMessage[] {
-  return messages.map((message) => {
+  const macAgentJobArtifacts = restoreMacAgentJobArtifacts(
+    messages,
+    macAgentJobAnchors
+  );
+  return messages.map((message, index) => {
     const displayParts = cloneDisplayParts(message.displayParts);
     const confirmationReceipt =
       message.role === "assistant"
@@ -374,7 +424,11 @@ export function buildLoadedHomeChatMessages(
             .filter((artifact): artifact is Artifact => Boolean(artifact)) ??
           [])
         : [];
-    const restoredArtifacts = [...pendingArtifacts, ...generatedArtifacts];
+    const restoredArtifacts = [
+      ...pendingArtifacts,
+      ...generatedArtifacts,
+      ...(macAgentJobArtifacts.get(index) ?? []),
+    ];
     const hasLossyPendingApproval =
       message.role === "assistant" &&
       Boolean(

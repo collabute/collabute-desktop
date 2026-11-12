@@ -17,6 +17,13 @@ import type {
   FlowLeaderboardPeriod,
   FlowResult,
 } from "../flow-insights";
+import type { VoiceProfileState } from "../flow-voice-profile";
+import type {
+  TeamUsage,
+  TeamUsageCsvColumn,
+  TeamUsageExportResult,
+  TeamUsageQuery,
+} from "../flow-team-usage";
 import type { DictationReplacement } from "../dictation-dictionary";
 import type { DictationSnippet } from "../dictation-snippets";
 import type {
@@ -29,7 +36,11 @@ import type {
   FlowStartResult,
   FlowVoiceState,
 } from "./notch";
-import type { AgentJob, AgentJobAction } from "../agent-jobs";
+import type {
+  AgentJob,
+  AgentJobAction,
+  AgentJobLookup,
+} from "../agent-jobs";
 import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
 import type { FlowChromeConnectResult, FlowChromeStatus } from "../flow-chrome";
 import type {
@@ -172,7 +183,6 @@ import type {
   RevokeMeetingInternalShareInput,
   TeamMember,
   TeamInvitation,
-  OrgMemorySummary,
   MemorySearchRequest,
   MemorySearchResponse,
   MeetingConnectionsResponse,
@@ -763,6 +773,8 @@ export interface CollabuteAPI {
   /** Flow's background jobs: Activity and Flow home. */
   agentJobs: {
     list: () => Promise<AgentJob[]>;
+    /** One job by id, from the server when it isn't in the list. */
+    get: (jobId: string) => Promise<AgentJobLookup>;
     act: (
       action: AgentJobAction,
       jobId: string
@@ -1169,6 +1181,11 @@ export interface CollabuteAPI {
   /** Flow insights and the team leaderboard (counts only). */
   flow: {
     getInsights: () => Promise<FlowResult<FlowInsights>>;
+    /**
+     * "Your Voice": the cached profile, or a fresh one when a word threshold was crossed. After a
+     * failed fetch only `retry` (the Try again button) asks again within the hour.
+     */
+    getVoiceProfile: (retry?: boolean) => Promise<VoiceProfileState>;
     getLeaderboard: (
       period: FlowLeaderboardPeriod
     ) => Promise<FlowResult<FlowLeaderboard>>;
@@ -1177,6 +1194,15 @@ export interface CollabuteAPI {
     ) => Promise<FlowResult<{ flowLeaderboardHidden: boolean }>>;
     /** Copies the share card PNG to the clipboard, or saves it via a dialog. */
     shareCard: (png: Uint8Array, action: "copy" | "save") => Promise<boolean>;
+    /** Org-wide usage for owners and admins; `forbidden` for everyone else. */
+    getTeamUsage: (query: TeamUsageQuery) => Promise<FlowResult<TeamUsage>>;
+    /** Downloads the usage CSV and saves it via a dialog. */
+    exportTeamUsage: (
+      query: TeamUsageQuery,
+      columns: TeamUsageCsvColumn[]
+    ) => Promise<TeamUsageExportResult>;
+    /** Reveals the last saved export in Finder. */
+    showTeamUsageExport: () => Promise<boolean>;
   };
 
   billing: {
@@ -1267,7 +1293,6 @@ export interface CollabuteAPI {
   };
 
   memory: {
-    getOrgSummary: () => Promise<OrgMemorySummary | null>;
     search: (request: MemorySearchRequest) => Promise<MemorySearchResponse>;
     getMeetingConnections: (
       meetingId: string
