@@ -147,6 +147,29 @@ describe("AudioStreamClient reconnects", () => {
     }
 
     expect(errors).toHaveLength(1);
+    // The recording reads this to tell the user audio isn't arriving.
+    expect(client.isGivenUp()).toBe(true);
+    client.destroy();
+  });
+
+  it("holds about three minutes of audio while offline before dropping the oldest", () => {
+    const client = new AudioStreamClient();
+    (client as unknown as { config: unknown }).config = { meetingId: "m1" };
+    const chunk = {
+      chunk: {
+        source: "microphone" as const,
+        duration: 0.5,
+        sampleRate: 16000,
+        channels: 1,
+        samples: 8000,
+        timestamp: 0,
+      },
+      data: Buffer.alloc(4),
+    };
+    for (let i = 0; i < 800; i += 1) client.sendChunk(chunk as never);
+    const queue = (client as unknown as { chunkQueue: Array<{ payload: { sequenceNumber: number } }> }).chunkQueue;
+    expect(queue).toHaveLength(720);
+    expect(queue[0].payload.sequenceNumber).toBe(80);
     client.destroy();
   });
 

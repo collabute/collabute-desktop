@@ -109,6 +109,21 @@ const main = defineTranslations({
     ar: "أوقف التسجيل الحالي قبل بدء اجتماع آخر.",
   },
   "Couldn't start recording": { fa: "ضبط شروع نشد", ar: "تعذّر بدء التسجيل" },
+  "Recording isn't reaching Collabute": {
+    fa: "صدای ضبط‌شده به Collabute نمی‌رسد",
+    ar: "التسجيل لا يصل إلى Collabute",
+  },
+  "Collabute lost its connection and stopped retrying. Stop this recording and start a new one.":
+    {
+      fa: "Collabute اتصالش را از دست داد و دیگر تلاش نمی‌کند. این ضبط را متوقف کنید و یک ضبط تازه شروع کنید.",
+      ar: "فقد Collabute الاتصال وتوقف عن المحاولة. أوقف هذا التسجيل وابدأ تسجيلًا جديدًا.",
+    },
+  "Recording stopped": { fa: "ضبط متوقف شد", ar: "توقف التسجيل" },
+  "The microphone or system audio stopped working. What was recorded so far is saved.":
+    {
+      fa: "میکروفون یا صدای سیستم از کار افتاد. آنچه تا اینجا ضبط شده ذخیره شده است.",
+      ar: "توقف الميكروفون أو صوت النظام عن العمل. تم حفظ ما سُجّل حتى الآن.",
+    },
   "Open Collabute and start recording manually.": {
     fa: "Collabute را باز کنید و ضبط را دستی شروع کنید.",
     ar: "افتح Collabute وابدأ التسجيل يدويًا.",

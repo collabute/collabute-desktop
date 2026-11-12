@@ -5,6 +5,7 @@ import type {
   TranscriptSegment,
   Meeting,
   MeetingSource,
+  RecordingNotice,
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
@@ -86,7 +87,9 @@ export class RecordingService {
     scheduledStart: null,
     scheduledEnd: null,
     twoAttendeeSpeakerAttribution: false,
+    connection: "online",
   };
+  private noticeHandlers = new Set<(notice: RecordingNotice) => void>();
 
   private timerInterval: NodeJS.Timeout | null = null;
   private audioBridge: AudioBridge | WindowsAudioBridge | null = null;
@@ -272,6 +275,7 @@ export class RecordingService {
       status: "starting",
       meetingId: null,
       meetingName: title,
+      connection: "online",
     });
 
     try {
@@ -537,6 +541,7 @@ export class RecordingService {
       audioLevel: 0,
       mode: null,
       modeConfidence: 0,
+      connection: "online",
     });
 
     return { success: true };
@@ -654,15 +659,31 @@ export class RecordingService {
 
     this.streamClient.on("error", (error) => {
       console.error("[RecordingService] Stream error:", error.message);
+      // The client gives up (and stops sending) after repeated failures.
+      if (this.streamClient?.isGivenUp() && this.isCapturingMeeting()) {
+        this.updateState({ connection: "lost" });
+        this.emitNotice("stream_lost");
+      }
     });
 
     this.streamClient.on("disconnected", (reason) => {
       console.warn("[RecordingService] Stream disconnected:", reason);
+      if (this.isCapturingMeeting() && this.state.connection !== "lost") {
+        this.updateState({ connection: "reconnecting" });
+      }
     });
 
+    const backOnline = () => {
+      if (this.state.connection === "reconnecting") {
+        this.updateState({ connection: "online" });
+      }
+    };
     this.streamClient.on("reconnected", () => {
       console.log("[RecordingService] Stream reconnected");
+      backOnline();
     });
+    // A server-side disconnect reconnects by hand, which fires "connected".
+    this.streamClient.on("connected", backOnline);
 
     this.streamClient.on("meetingStarted", (data) => {
       const serverStart = new Date(data.startedAt).getTime();
@@ -914,8 +935,30 @@ export class RecordingService {
 
   private handleAudioError(): void {
     if (this.state.status === "recording" || this.state.status === "starting") {
+      // The pill just disappearing told the user nothing.
+      if (this.state.status === "recording") this.emitNotice("audio_failed");
       this.stop();
     }
+  }
+
+  /** Subscribe to problems worth a notification (stream gave up, capture died). */
+  onNotice(handler: (notice: RecordingNotice) => void): () => void {
+    this.noticeHandlers.add(handler);
+    return () => this.noticeHandlers.delete(handler);
+  }
+
+  private emitNotice(notice: RecordingNotice): void {
+    for (const handler of this.noticeHandlers) {
+      try {
+        handler(notice);
+      } catch (error) {
+        console.error("[RecordingService] Notice handler error:", error);
+      }
+    }
+  }
+
+  private isCapturingMeeting(): boolean {
+    return this.state.status === "recording" || this.state.status === "paused";
   }
 
   private normalizeStartError(error: unknown): RecordingStartResponse {

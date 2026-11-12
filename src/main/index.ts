@@ -424,6 +424,23 @@ class CollabuteApp {
     this.recordingService.onTranscription((segment) => {
       this.liveCueEngine.ingestTranscript(segment);
     });
+    this.recordingService.onNotice((notice) => {
+      if (notice === "stream_lost") {
+        this.notificationService.showNotification(
+          tMain("Recording isn't reaching Collabute"),
+          tMain(
+            "Collabute lost its connection and stopped retrying. Stop this recording and start a new one."
+          )
+        );
+      } else {
+        this.notificationService.showNotification(
+          tMain("Recording stopped"),
+          tMain(
+            "The microphone or system audio stopped working. What was recorded so far is saved."
+          )
+        );
+      }
+    });
     this.authService = new AuthService(this.storageService);
     this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator();
     this.notificationService = new NotificationService(this.storageService);
