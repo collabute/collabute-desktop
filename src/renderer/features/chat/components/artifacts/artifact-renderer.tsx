@@ -57,6 +57,7 @@ import { DisambiguationPromptCard } from "./disambiguation-prompt-card";
 import { ImplementationPreview } from "./implementation-preview";
 import { CompanyBrainResultCard } from "./company-brain-result-card";
 import { GeneratedFileCard } from "./generated-file-card";
+import { MacAgentJobCard } from "./mac-agent-job-card";
 import { getToolLabel } from "./types";
 import { AlertCircleIcon, CheckListIcon } from "@hugeicons/core-free-icons";
 import { ActionStateCard } from "./action-card-states";
@@ -725,6 +726,9 @@ export function ArtifactRenderer({
         if (!data) return null;
         return <VercelBillingSummaryCard data={data} />;
       }
+
+      case "mac_agent_job":
+        return <MacAgentJobCard artifact={artifact} />;
 
       case "provider_result":
         // Generic tool results back the assistant's text answer; rendering

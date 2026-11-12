@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChatHistoryItem, HomeChatHistoryResponse } from "@shared/types";
 import { evictHomeSessionMessages } from "../lib/home-session-message-cache";
+import { forgetMacAgentJobAnchors } from "../lib/mac-agent-job";
 
 export const homeChatSessionKeys = {
   all: ["home-chat-sessions"] as const,
@@ -78,7 +79,10 @@ export function useDeleteChatHistoryItem() {
         ? window.collabute.chat.deleteMeetingChat(item.meetingId)
         : window.collabute.chat.deleteHomeSession(item.id),
     onSuccess: (_, item) => {
-      if (item.kind === "home") evictHomeSessionMessages(item.id);
+      if (item.kind === "home") {
+        evictHomeSessionMessages(item.id);
+        forgetMacAgentJobAnchors(item.id);
+      }
       updateHistory((history) => ({
         sessions: history.sessions.filter(
           (session) => item.kind !== "home" || session.id !== item.id

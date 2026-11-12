@@ -18,6 +18,7 @@ import {
   mentionedProviderForConnect,
   skippedProviderInContext,
 } from "@renderer/features/chat/lib/connect-prompt-continue";
+import { shouldHideMacAgentJobResult } from "@renderer/features/chat/lib/mac-agent-job";
 
 const INCIDENTAL_CONNECT_TOOLS = new Set([
   "getUpcomingCalendarEvents",
@@ -57,6 +58,7 @@ export function shouldHideArtifact(
   result: ToolResultInfo["result"]
 ): boolean {
   if (isMismatchedMeetingSummary(result)) return true;
+  if (shouldHideMacAgentJobResult(toolName, result)) return true;
 
   if (isConnectOrAccessResult(result)) {
     if (isSkippedConnectResult(result) || skippedProviderInContext(result)) {

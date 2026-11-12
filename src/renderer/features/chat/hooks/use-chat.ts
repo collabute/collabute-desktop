@@ -73,9 +73,13 @@ import {
 import { buildChatRequestHistory } from "@renderer/features/chat/lib/chat-history";
 import {
   buildLoadedHomeChatMessages,
-  buildPersistableHomeChatMessages,
+  buildPersistableHomeChat,
   buildUserDisplayParts,
 } from "@renderer/features/chat/lib/home-chat-persistence";
+import {
+  readMacAgentJobAnchors,
+  saveMacAgentJobAnchors,
+} from "@renderer/features/chat/lib/mac-agent-job";
 import {
   createCoalescedHomeSessionSync,
   type CoalescedHomeSessionSync,
@@ -454,11 +458,12 @@ export function useChat({
               pendingFollowUps
             )
           : messagesRef.current;
-      const persistableMessages = buildPersistableHomeChatMessages(
-        messagesWithFollowUps,
-        pendingAssistantTextSnapshot,
-        activeAssistantId
-      );
+      const { messages: persistableMessages, macAgentJobAnchors } =
+        buildPersistableHomeChat(
+          messagesWithFollowUps,
+          pendingAssistantTextSnapshot,
+          activeAssistantId
+        );
       if (activeAssistantId) {
         delete pendingFollowUpSuggestionsRef.current[activeAssistantId];
       }
@@ -466,6 +471,8 @@ export function useChat({
       if (persistableMessages.length === 0) {
         return;
       }
+
+      saveMacAgentJobAnchors(sessionId, macAgentJobAnchors);
 
       await homeSessionSyncRef.current!.sync(sessionId, persistableMessages);
       homeActiveSessionIdRef.current = sessionId;
@@ -1217,7 +1224,10 @@ export function useChat({
       const result = await takeHomeSessionMessages(sessionId, (id) =>
         chat.getHomeSessionMessages(id)
       );
-      const loadedMessages = buildLoadedHomeChatMessages(result.messages);
+      const loadedMessages = buildLoadedHomeChatMessages(
+        result.messages,
+        readMacAgentJobAnchors(sessionId)
+      );
 
       const contextKey = getConversationContextKey(null);
       conversationIdByContextRef.current = {
