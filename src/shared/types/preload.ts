@@ -17,6 +17,7 @@ import type {
   FlowLeaderboardPeriod,
   FlowResult,
 } from "../flow-insights";
+import type { VoiceProfileState } from "../flow-voice-profile";
 import type { DictationReplacement } from "../dictation-dictionary";
 import type { DictationSnippet } from "../dictation-snippets";
 import type {
@@ -1169,6 +1170,8 @@ export interface CollabuteAPI {
   /** Flow insights and the team leaderboard (counts only). */
   flow: {
     getInsights: () => Promise<FlowResult<FlowInsights>>;
+    /** "Your Voice": the cached profile, or a fresh one when a word threshold was crossed. */
+    getVoiceProfile: () => Promise<VoiceProfileState>;
     getLeaderboard: (
       period: FlowLeaderboardPeriod
     ) => Promise<FlowResult<FlowLeaderboard>>;

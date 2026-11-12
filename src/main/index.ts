@@ -21,6 +21,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import { registerIpcHandlers } from "./ipc/handlers";
+import { registerFlowVoiceProfileHandlers } from "./ipc/flow-voice-profile";
 import {
   ARTIFACT_SCHEME_PRIVILEGES,
   guardArtifactFrames,
@@ -390,6 +391,7 @@ class CollabuteApp {
   private networkMonitor: NetworkMonitor;
   private uiPreferences: UiPreferences;
   private dictationHistory: DictationHistoryEntry[] = [];
+  private dictationStore: DictationStore;
   private recordingPillDismissed = false;
   private recordingPillDragging = false;
   private recordingPillSize = RECORDING_PILL_COLLAPSED;
@@ -450,6 +452,7 @@ class CollabuteApp {
         this.mainWindow.webContents.send(channel, payload);
       }
     );
+    this.dictationStore = dictationStore;
     this.systemDictation = new SystemDictationController({
       isMeetingRecordingActive: () => {
         const status = this.recordingService.getState().status;
@@ -3609,6 +3612,18 @@ class CollabuteApp {
     ipcHandlerRegistry.registerHandler(IPC_CHANNELS.NETWORK_GET_STATUS, () =>
       this.networkMonitor.isOnline()
     );
+    registerFlowVoiceProfileHandlers({
+      registry: ipcHandlerRegistry,
+      auth: this.authService,
+      storage: this.storageService,
+      fetch: (input, init) => net.fetch(input, init),
+      baseUrl: () => this.storageService.getResolvedApiUrl(),
+      isOffline: () => !this.networkMonitor.isOnline(),
+      loadHistory: () => this.dictationHistory,
+      loadDictionary: () => this.dictationStore.loadDictionary(),
+      totalWords: () =>
+        this.dictationStore.loadStats(this.dictationHistory).totalWords,
+    });
 
     // Register custom protocol handler so the renderer can be served via collabute-app://
     // instead of file://. This gives the page a real origin so ES module scripts,

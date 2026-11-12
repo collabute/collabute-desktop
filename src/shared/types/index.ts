@@ -1982,6 +1982,7 @@ export const IPC_CHANNELS = {
 
   // Flow insights and team leaderboard
   FLOW_GET_INSIGHTS: "flow:get-insights",
+  FLOW_GET_VOICE_PROFILE: "flow:get-voice-profile",
   FLOW_GET_LEADERBOARD: "flow:get-leaderboard",
   FLOW_SET_PREFERENCES: "flow:set-preferences",
   FLOW_SHARE_CARD: "flow:share-card",
