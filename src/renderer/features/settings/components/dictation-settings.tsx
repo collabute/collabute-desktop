@@ -37,6 +37,7 @@ import {
 import { SettingsRow, SettingsSection } from "./settings-ui";
 import { ShortcutSettingRow, shownShortcutKeys } from "./shortcut-setting-row";
 import { DictationMicSettings } from "./dictation-mic-settings";
+import { FlowMilestonesSetting } from "./flow-milestones-setting";
 import type { PermissionStatus } from "@shared/types";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 
@@ -537,6 +538,10 @@ export function DictationSettings() {
             </p>
           ) : null}
         </SettingsRow>
+      </SettingsSection>
+
+      <SettingsSection label={t("Milestones")}>
+        <FlowMilestonesSetting />
       </SettingsSection>
 
       <SettingsSection label={t("Recent")}>
