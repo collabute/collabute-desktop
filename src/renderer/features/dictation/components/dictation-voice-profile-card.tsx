@@ -113,15 +113,16 @@ export function DictationVoiceProfileCard() {
   const [state, setState] = useState<VoiceProfileState | null>(null);
   const number = useMemo(() => createNumberFormat(), []);
 
-  const load = useCallback(() => {
+  const load = useCallback((retry: boolean) => {
     setState(null);
     void window.collabute.flow
-      .getVoiceProfile()
+      .getVoiceProfile(retry)
       .catch((): VoiceProfileState => ({ status: "error", totalWords: 0, error: "failed" }))
       .then(setState);
   }, []);
 
-  useEffect(load, [load]);
+  useEffect(() => load(false), [load]);
+  const retry = () => load(true);
 
   const heading = (
     <h3 className="text-small font-medium text-foreground" id="dictation-voice-profile-heading">
@@ -175,7 +176,7 @@ export function DictationVoiceProfileCard() {
       <section className={CARD} aria-labelledby="dictation-voice-profile-heading">
         {heading}
         <div className="mt-2">
-          <RetryLine message={errorMessage(state.error)} onRetry={load} />
+          <RetryLine message={errorMessage(state.error)} onRetry={retry} />
         </div>
       </section>
     );
@@ -219,7 +220,7 @@ export function DictationVoiceProfileCard() {
       ) : null}
       <div className="mt-4">
         {state.refreshError ? (
-          <RetryLine message={t("Your Voice couldn't update. Showing the last one.")} onRetry={load} />
+          <RetryLine message={t("Your Voice couldn't update. Showing the last one.")} onRetry={retry} />
         ) : (
           <p className="text-caption text-muted-foreground">
             {state.nextRefreshAt !== null

@@ -4,8 +4,11 @@ import {
   nextVoiceProfileThreshold,
   parseVoiceProfile,
   parseVoiceProfileCache,
+  parseVoiceProfileCaches,
   resolveVoiceProfile,
   shouldFetchVoiceProfile,
+  storeVoiceProfileCache,
+  VOICE_PROFILE_RETRY_MS,
   voiceProfileThreshold,
   type VoiceProfile,
   type VoiceProfileCache,
@@ -27,18 +30,27 @@ const cacheAt = (threshold: number, userId = "u1"): VoiceProfileCache => ({
   fetchedAt: "2026-11-01T00:00:00.000Z",
 });
 
-function run(totalWords: number, cache: VoiceProfileCache | null, result: FlowResult<VoiceProfile> = { ok: true, data: profile }, userId: string | null = "u1") {
+const NOW = new Date("2026-11-12T10:00:00.000Z");
+
+function run(
+  totalWords: number,
+  cache: VoiceProfileCache | null,
+  result: FlowResult<VoiceProfile> = { ok: true, data: profile },
+  userId: string | null = "u1",
+  extra: { lastFailure?: { at: number; error: "failed" }; manual?: boolean } = {}
+) {
   const calls = { fetch: 0, saved: [] as VoiceProfileCache[] };
   const state = resolveVoiceProfile({
     totalWords,
     userId,
     cache,
+    ...extra,
     fetch: async () => {
       calls.fetch += 1;
       return result;
     },
     save: (value) => calls.saved.push(value),
-    now: () => new Date("2026-11-12T10:00:00.000Z"),
+    now: () => NOW,
   });
   return { state, calls };
 }
@@ -124,6 +136,27 @@ describe("resolveVoiceProfile", () => {
     expect(again.calls.fetch).toBe(1);
   });
 
+  it("doesn't ask again on page open within an hour of a failure, but Try again does", async () => {
+    const lastFailure = { at: NOW.getTime() - 10 * 60 * 1000, error: "failed" as const };
+    const quiet = run(3_000, null, undefined, "u1", { lastFailure });
+    expect(await quiet.state).toEqual({ status: "error", totalWords: 3_000, error: "failed" });
+    expect(quiet.calls.fetch).toBe(0);
+
+    const stale = run(13_000, cacheAt(2_000), undefined, "u1", { lastFailure });
+    expect(await stale.state).toMatchObject({ status: "ready", profile, refreshError: "failed" });
+    expect(stale.calls.fetch).toBe(0);
+
+    const manual = run(3_000, null, undefined, "u1", { lastFailure, manual: true });
+    expect(await manual.state).toMatchObject({ status: "ready" });
+    expect(manual.calls.fetch).toBe(1);
+
+    const later = run(3_000, null, undefined, "u1", {
+      lastFailure: { at: NOW.getTime() - VOICE_PROFILE_RETRY_MS, error: "failed" },
+    });
+    await later.state;
+    expect(later.calls.fetch).toBe(1);
+  });
+
   it("reports a failed first fetch without caching", async () => {
     const { state, calls } = run(3_000, null, { ok: false, error: "offline" });
     expect(await state).toEqual({ status: "error", totalWords: 3_000, error: "offline" });
@@ -159,5 +192,27 @@ describe("parseVoiceProfileCache", () => {
     expect(parseVoiceProfileCache({ ...cache, threshold: 5_000 })).toBeNull();
     expect(parseVoiceProfileCache({ ...cache, userId: "" })).toBeNull();
     expect(parseVoiceProfileCache("nope")).toBeNull();
+  });
+});
+
+describe("per-account cache", () => {
+  it("keeps one profile per account, newest first, at most five", () => {
+    let caches: VoiceProfileCache[] = [];
+    for (const id of ["a", "b", "c", "d", "e", "f"]) caches = storeVoiceProfileCache(caches, cacheAt(2_000, id));
+    expect(caches.map((entry) => entry.userId)).toEqual(["f", "e", "d", "c", "b"]);
+    caches = storeVoiceProfileCache(caches, cacheAt(12_000, "c"));
+    expect(caches.map((entry) => `${entry.userId}:${entry.threshold}`)).toEqual([
+      "c:12000",
+      "f:2000",
+      "e:2000",
+      "d:2000",
+      "b:2000",
+    ]);
+  });
+
+  it("reads the stored list, dropping bad and duplicate entries", () => {
+    const stored = JSON.parse(JSON.stringify([cacheAt(2_000, "a"), { nope: true }, cacheAt(12_000, "a"), cacheAt(2_000, "b")]));
+    expect(parseVoiceProfileCaches(stored).map((entry) => entry.userId)).toEqual(["a", "b"]);
+    expect(parseVoiceProfileCaches(null)).toEqual([]);
   });
 });

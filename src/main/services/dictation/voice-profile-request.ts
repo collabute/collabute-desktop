@@ -12,8 +12,19 @@ const PHRASE_MAX_CHARS = 60;
 const CORRECTION_MAX_CHARS = 40;
 /** A phrase is only sent when it shows up in this many separate dictations. */
 const PHRASE_MIN_TAKES = 3;
+/**
+ * Only the most recent dictations up to this many words are read, so building the request stays
+ * fast on the main process however long the history is.
+ */
+export const VOICE_PROFILE_SAMPLE_WORDS = 20_000;
 
-/** Letters only (plus apostrophes, hyphens and the Persian ZWNJ): numbers, emails and links never become phrases. */
+/**
+ * Whitespace-separated tokens that are or contain an email address, a link or a dotted name
+ * ("a@b.com", "https://…", "www.…", "behrooz.evans"). They are removed before the text is cut into
+ * clauses, so no part of one ("me at behrooz") can become a phrase.
+ */
+const ADDRESS_TOKEN = /@|:\/\/|^www\.|[\p{L}\p{N}]\.[\p{L}\p{N}]/iu;
+/** Letters only (plus apostrophes, hyphens and the Persian ZWNJ): numbers never become phrases. */
 const WORD = /^[\p{L}\p{M}'’\u200c-]+$/u;
 const EDGE_PUNCTUATION = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 /** Phrases never run across these. */
@@ -48,12 +59,17 @@ function tokens(clause: string): (string | null)[] {
     });
 }
 
+/** The text cut into clauses, after dropping address-like tokens (a dropped token ends the clause). */
+function clauses(text: string): string[] {
+  return text.replace(/\S+/gu, (token) => (ADDRESS_TOKEN.test(token) ? "\n" : token)).split(CLAUSE_BREAK);
+}
+
 /** 2-4 word phrases said in at least three dictations, most frequent first, minus fragments of a longer one. */
 function topPhrases(texts: readonly string[]): VoiceProfileRequest["topPhrases"] {
   const counts = new Map<string, { count: number; takes: number }>();
   for (const text of texts) {
     const seen = new Set<string>();
-    for (const clause of text.split(CLAUSE_BREAK)) {
+    for (const clause of clauses(text)) {
       const words = tokens(clause);
       for (let start = 0; start < words.length; start += 1) {
         for (let size = 2; size <= 4 && start + size <= words.length; size += 1) {
@@ -74,14 +90,19 @@ function topPhrases(texts: readonly string[]): VoiceProfileRequest["topPhrases"]
     }
   }
   const frequent = [...counts].filter(([, entry]) => entry.takes >= PHRASE_MIN_TAKES);
-  // "sounds good" adds nothing when it only ever came as part of "sounds good to me".
-  const kept = frequent.filter(
-    ([phrase, entry]) =>
-      !frequent.some(
-        ([other, longer]) =>
-          other !== phrase && longer.count === entry.count && ` ${other} `.includes(` ${phrase} `)
-      )
-  );
+  // "sounds good" adds nothing when it only ever came as part of "sounds good to me": each longer
+  // phrase marks its shorter pieces with the same count, so this stays linear.
+  const fragments = new Set<string>();
+  for (const [phrase, entry] of frequent) {
+    const words = phrase.split(" ");
+    for (let size = 2; size < words.length; size += 1) {
+      for (let start = 0; start + size <= words.length; start += 1) {
+        const piece = words.slice(start, start + size).join(" ");
+        if (counts.get(piece)?.count === entry.count) fragments.add(piece);
+      }
+    }
+  }
+  const kept = frequent.filter(([phrase]) => !fragments.has(phrase));
   return kept
     .sort(([a, left], [b, right]) => right.count - left.count || b.length - a.length || a.localeCompare(b))
     .slice(0, MAX_PHRASES)
@@ -127,12 +148,14 @@ function topCorrections(
 
 /** Sentences split at end punctuation or line breaks; a take without one is one sentence. */
 function sentences(text: string): string[] {
-  return (text.match(/[^.!?؟。\n]+(?:[.!?؟。]+|\n|$)/gu) ?? []).map((part) => part.trim()).filter((part) => countDictationWords(part) > 0);
+  return (text.match(/[^.!?؟。\n]+(?:[.!?؟。]+|\n|$)/gu) ?? [])
+    .map((part) => part.trim())
+    .filter((part) => /[\p{L}\p{N}]/u.test(part));
 }
 
 function fillerCount(text: string): number {
   let count = 0;
-  for (const clause of text.split(CLAUSE_BREAK)) {
+  for (const clause of clauses(text)) {
     const words = tokens(clause);
     for (let i = 0; i < words.length; i += 1) {
       const word = words[i];
@@ -190,12 +213,29 @@ export function detectLanguage(text: string): string | null {
   }
 }
 
+/** The most recent dictations (history is newest first) until about `maxWords` words. */
+export function recentSample(
+  history: readonly DictationHistoryEntry[],
+  maxWords = VOICE_PROFILE_SAMPLE_WORDS
+): DictationHistoryEntry[] {
+  const sample: DictationHistoryEntry[] = [];
+  let words = 0;
+  for (const entry of history) {
+    if (words >= maxWords) break;
+    const text = entry.text.trim();
+    if (!text) continue;
+    sample.push(entry);
+    words += text.split(/\s+/u).length;
+  }
+  return sample;
+}
+
 const rate = (part: number, whole: number) => (whole > 0 ? Math.min(1, part / whole) : 0);
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
- * The aggregates the gateway builds "Your Voice" from, taken from this Mac's dictation history.
- * Only counts, rates, frequent short phrases and learned word fixes leave the Mac.
+ * The aggregates the gateway builds "Your Voice" from, taken from the recent part of this Mac's
+ * dictation history (see VOICE_PROFILE_SAMPLE_WORDS). Only counts, rates, frequent short phrases and learned word fixes leave the Mac.
  */
 export function buildVoiceProfileRequest(input: {
   history: readonly DictationHistoryEntry[];
@@ -204,7 +244,8 @@ export function buildVoiceProfileRequest(input: {
   wordsPerMinute: number | null;
   categories: readonly { category: FlowCategory; words: number }[];
 }): VoiceProfileRequest {
-  const texts = input.history.map((entry) => entry.text.trim()).filter(Boolean);
+  const sample = recentSample(input.history);
+  const texts = sample.map((entry) => entry.text.trim());
   const hours = Array<number>(24).fill(0);
   const weekdays = Array<number>(7).fill(0);
   const languageWords = new Map<string, number>();
@@ -214,7 +255,7 @@ export function buildVoiceProfileRequest(input: {
   let exclamations = 0;
   let fillers = 0;
 
-  for (const entry of input.history) {
+  for (const entry of sample) {
     const text = entry.text.trim();
     const count = countDictationWords(text);
     if (count === 0) continue;

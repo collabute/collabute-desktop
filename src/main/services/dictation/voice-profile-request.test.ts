@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { DictationHistoryEntry } from "../../../shared/dictation-history";
-import { buildVoiceProfileRequest, detectLanguage } from "./voice-profile-request";
+import {
+  buildVoiceProfileRequest,
+  detectLanguage,
+  recentSample,
+  VOICE_PROFILE_SAMPLE_WORDS,
+} from "./voice-profile-request";
 
 let next = 0;
 function take(text: string, createdAt = "2026-11-10T09:30:00"): DictationHistoryEntry {
@@ -46,6 +51,20 @@ describe("buildVoiceProfileRequest", () => {
     expect(request.topPhrases).toEqual([{ phrase: "sounds good", count: 3 }]);
   });
 
+  it("never sends any part of an email address or link", () => {
+    const history = [1, 2, 3].map(() =>
+      take("Email me at behrooz.evans@gmail.com or check https://collabute.ai/pricing or www.example.org later today")
+    );
+    const phrases = buildVoiceProfileRequest({ ...base, history }).topPhrases.map((entry) => entry.phrase);
+    expect(phrases).toContain("email me at");
+    expect(phrases).toContain("later today");
+    for (const leaked of ["behrooz", "gmail", "https", "collabute", "pricing", "example", "www"]) {
+      expect(phrases.some((phrase) => phrase.split(" ").includes(leaked))).toBe(false);
+    }
+    // The dropped token ends the clause: words either side never join up.
+    expect(phrases.some((phrase) => phrase.includes("at or") || phrase.includes("check or"))).toBe(false);
+  });
+
   it("drops a short phrase that only ever came inside a longer one", () => {
     const request = buildVoiceProfileRequest({
       ...base,
@@ -73,6 +92,29 @@ describe("buildVoiceProfileRequest", () => {
       ],
     });
     expect(request.topCorrections).toEqual([{ from: "behrouz", to: "Behrooz", count: 2 }]);
+  });
+
+  it("reads only the most recent ~20k words", () => {
+    const history = Array.from({ length: 50 }, (_, i) => take(`word${"x".repeat(i % 3)} `.repeat(1_000)));
+    const sample = recentSample(history);
+    expect(sample).toEqual(history.slice(0, VOICE_PROFILE_SAMPLE_WORDS / 1_000));
+  });
+
+  it("builds from a huge history quickly", () => {
+    const vocabulary = Array.from({ length: 3_000 }, (_, i) => `w${i.toString(36)}a`.replace(/[0-9]/g, (d) => "bcdefghijk"[Number(d)]));
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed;
+    };
+    const history = Array.from({ length: 500 }, () =>
+      take(Array.from({ length: 2_500 }, () => vocabulary[random() % vocabulary.length]).join(" ") + ".")
+    );
+    const started = performance.now();
+    const request = buildVoiceProfileRequest({ ...base, history });
+    const elapsed = performance.now() - started;
+    expect(request.hours.reduce((sum, value) => sum + value, 0)).toBeLessThanOrEqual(VOICE_PROFILE_SAMPLE_WORDS + 2_500);
+    expect(elapsed).toBeLessThan(100);
   });
 
   it("handles an empty history", () => {

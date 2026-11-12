@@ -8,6 +8,10 @@ import type { FlowCategory, FlowResult } from "./flow-insights";
 /** Unlocks at the first; refreshes once at each of the others. */
 export const VOICE_PROFILE_THRESHOLDS = [2_000, 12_000, 37_000, 87_000] as const;
 export const VOICE_PROFILE_UNLOCK_WORDS = VOICE_PROFILE_THRESHOLDS[0];
+/** After a failed fetch, opening the page asks again at most this often; "Try again" always does. */
+export const VOICE_PROFILE_RETRY_MS = 60 * 60 * 1000;
+/** Profiles kept on this Mac, one per account, most recent first. */
+export const VOICE_PROFILE_CACHE_ACCOUNTS = 5;
 
 export type FlowError = Extract<FlowResult<unknown>, { ok: false }>["error"];
 
@@ -129,10 +133,31 @@ export function parseVoiceProfileCache(value: unknown): VoiceProfileCache | null
   return { userId, threshold: threshold as number, profile, fetchedAt: text(raw.fetchedAt) ?? "" };
 }
 
+/** The stored per-account profiles; unreadable entries are dropped. */
+export function parseVoiceProfileCaches(value: unknown): VoiceProfileCache[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  return value.flatMap((item) => {
+    const cache = parseVoiceProfileCache(item);
+    if (!cache || seen.has(cache.userId)) return [];
+    seen.add(cache.userId);
+    return [cache];
+  });
+}
+
+/** `cache` replaces that account's entry and goes first; the oldest accounts fall off. */
+export function storeVoiceProfileCache(
+  caches: readonly VoiceProfileCache[],
+  cache: VoiceProfileCache
+): VoiceProfileCache[] {
+  return [cache, ...caches.filter((entry) => entry.userId !== cache.userId)].slice(0, VOICE_PROFILE_CACHE_ACCOUNTS);
+}
+
 /**
  * The card's state: locked below the unlock, the cached profile while it's current, else one
  * fetch whose result is cached for this user at the threshold reached. A failed refresh keeps
- * showing the previous profile.
+ * showing the previous profile. Within VOICE_PROFILE_RETRY_MS of a failed fetch only a `manual`
+ * retry asks the gateway again.
  */
 export async function resolveVoiceProfile(input: {
   totalWords: number;
@@ -140,6 +165,9 @@ export async function resolveVoiceProfile(input: {
   cache: VoiceProfileCache | null;
   fetch: () => Promise<FlowResult<VoiceProfile>>;
   save: (cache: VoiceProfileCache) => void;
+  /** The last failed fetch for this user ("failed" only: offline and signed-out cost nothing). */
+  lastFailure?: { at: number; error: FlowError } | null;
+  manual?: boolean;
   now?: () => Date;
 }): Promise<VoiceProfileState> {
   const { totalWords, userId } = input;
@@ -151,7 +179,14 @@ export async function resolveVoiceProfile(input: {
   if (cache && !shouldFetchVoiceProfile(cache, totalWords)) {
     return { status: "ready", totalWords, profile: cache.profile, nextRefreshAt };
   }
-  const result = await input.fetch();
+  const now = input.now?.() ?? new Date();
+  const recentFailure =
+    !input.manual && input.lastFailure && now.getTime() - input.lastFailure.at < VOICE_PROFILE_RETRY_MS
+      ? input.lastFailure
+      : null;
+  const result: FlowResult<VoiceProfile> = recentFailure
+    ? { ok: false, error: recentFailure.error }
+    : await input.fetch();
   if (!result.ok) {
     return cache
       ? { status: "ready", totalWords, profile: cache.profile, nextRefreshAt, refreshError: result.error }
@@ -161,7 +196,7 @@ export async function resolveVoiceProfile(input: {
     userId,
     threshold,
     profile: result.data,
-    fetchedAt: (input.now?.() ?? new Date()).toISOString(),
+    fetchedAt: now.toISOString(),
   });
   return { status: "ready", totalWords, profile: result.data, nextRefreshAt };
 }

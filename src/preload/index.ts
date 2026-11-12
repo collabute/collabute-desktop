@@ -2541,8 +2541,8 @@ const collabuteAPI = {
   flow: {
     getInsights: (): Promise<FlowResult<FlowInsights>> =>
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_INSIGHTS),
-    getVoiceProfile: (): Promise<VoiceProfileState> =>
-      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_VOICE_PROFILE),
+    getVoiceProfile: (retry = false): Promise<VoiceProfileState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_VOICE_PROFILE, retry),
     getLeaderboard: (
       period: FlowLeaderboardPeriod
     ): Promise<FlowResult<FlowLeaderboard>> =>

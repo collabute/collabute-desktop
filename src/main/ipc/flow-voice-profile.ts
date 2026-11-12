@@ -3,8 +3,10 @@ import type { DictationReplacement } from "../../shared/dictation-dictionary";
 import { parseFlowInsights, type FlowResult } from "../../shared/flow-insights";
 import {
   parseVoiceProfile,
-  parseVoiceProfileCache,
+  parseVoiceProfileCaches,
   resolveVoiceProfile,
+  storeVoiceProfileCache,
+  type FlowError,
   type VoiceProfile,
   type VoiceProfileState,
 } from "../../shared/flow-voice-profile";
@@ -81,29 +83,44 @@ export function registerFlowVoiceProfileHandlers(deps: FlowVoiceProfileDeps): vo
     }
   };
 
-  const readCache = () => {
+  const readCaches = () => {
     const raw = deps.storage.getSecure(CACHE_KEY);
-    if (!raw) return null;
+    if (!raw) return [];
     try {
-      return parseVoiceProfileCache(JSON.parse(raw));
+      return parseVoiceProfileCaches(JSON.parse(raw));
     } catch {
-      return null;
+      return [];
     }
   };
 
+  /** Per account, this session only: when the last fetch failed, so page opens don't retry it every time. */
+  const failures = new Map<string, { at: number; error: FlowError }>();
+
   // The page can open twice while a fetch runs; both get the same answer.
   let pending: Promise<VoiceProfileState> | null = null;
-  const load = () => {
+  const load = (manual: boolean) => {
     pending ??= (async () => {
       const totalWords = deps.totalWords();
+      const userId = deps.storage.getUser()?.id ?? null;
+      const caches = readCaches();
       return resolveVoiceProfile({
         totalWords,
-        userId: deps.storage.getUser()?.id ?? null,
-        cache: readCache(),
-        fetch: () => fetchProfile(totalWords),
+        userId,
+        cache: caches.find((entry) => entry.userId === userId) ?? null,
+        lastFailure: userId ? failures.get(userId) : null,
+        manual,
+        fetch: async () => {
+          const result = await fetchProfile(totalWords);
+          if (userId && !result.ok && result.error === "failed") {
+            failures.set(userId, { at: Date.now(), error: result.error });
+          } else if (userId && result.ok) {
+            failures.delete(userId);
+          }
+          return result;
+        },
         save: (cache) => {
           try {
-            deps.storage.setSecure(CACHE_KEY, JSON.stringify(cache));
+            deps.storage.setSecure(CACHE_KEY, JSON.stringify(storeVoiceProfileCache(caches, cache)));
           } catch {
             console.warn("[Flow] voice profile couldn't be cached");
           }
@@ -115,5 +132,5 @@ export function registerFlowVoiceProfileHandlers(deps: FlowVoiceProfileDeps): vo
     return pending;
   };
 
-  deps.registry.registerHandler(IPC_CHANNELS.FLOW_GET_VOICE_PROFILE, () => load());
+  deps.registry.registerHandler(IPC_CHANNELS.FLOW_GET_VOICE_PROFILE, (_, retry: unknown) => load(retry === true));
 }
