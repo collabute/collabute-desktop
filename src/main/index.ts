@@ -190,6 +190,8 @@ const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const UPDATE_LAUNCH_CHECK_DELAY_MS = 5_000;
 const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
+/** Longest a quit waits for the meeting recording to stop and end. */
+const QUIT_STOP_RECORDING_MS = 20_000;
 const AUTH_REFRESH_QUIT_GRACE_MS = 5000;
 
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
@@ -408,6 +410,7 @@ class CollabuteApp {
   private updateCheckTimer: NodeJS.Timeout | null = null;
   private isQuitting = false;
   private quitWaitedForRefresh = false;
+  private quitStoppedRecording = false;
   private logStream: fs.WriteStream | null = null;
 
   constructor() {
@@ -4783,6 +4786,27 @@ class CollabuteApp {
       void this.authService
         .waitForPendingRefresh(AUTH_REFRESH_QUIT_GRACE_MS)
         .finally(() => app.quit());
+      return;
+    }
+
+    // Quitting mid-recording used to drop the capture without ending the
+    // meeting, so it stayed "in progress" with no summary. Stop it properly
+    // first (bounded, so a stuck stop can't block quitting).
+    const recordingStatus = this.recordingService.getState().status;
+    if (
+      event &&
+      !this.quitStoppedRecording &&
+      (recordingStatus === "recording" || recordingStatus === "paused")
+    ) {
+      event.preventDefault();
+      this.quitStoppedRecording = true;
+      console.log("[Collabute] before-quit: stopping the meeting recording");
+      void Promise.race([
+        this.recordingService.stop().catch((error: unknown) => {
+          console.error("[Collabute] before-quit: stop failed:", error);
+        }),
+        new Promise((resolve) => setTimeout(resolve, QUIT_STOP_RECORDING_MS)),
+      ]).finally(() => app.quit());
       return;
     }
 
