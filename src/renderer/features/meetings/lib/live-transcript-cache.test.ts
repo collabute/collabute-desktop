@@ -27,6 +27,42 @@ function createSegment(
 }
 
 describe("live transcript cache", () => {
+  it("replaces an interim line with its final and starts the next line fresh", () => {
+    let segments: TranscriptSegment[] = [];
+    for (const segment of [
+      createSegment("a", "hel", false),
+      createSegment("a", "hello th", false),
+      createSegment("a", "hello there"),
+      createSegment("b", "next", false),
+    ]) {
+      segments = upsertLiveTranscriptSegment(segments, segment);
+    }
+    expect(segments.map((s) => [s.id, s.text, s.isFinal])).toEqual([
+      ["a", "hello there", true],
+      ["b", "next", false],
+    ]);
+  });
+
+  it("drops a line whose final has no words", () => {
+    const shown = upsertLiveTranscriptSegment(
+      [],
+      createSegment("a", "uh", false)
+    );
+    expect(upsertLiveTranscriptSegment(shown, createSegment("a", ""))).toEqual(
+      []
+    );
+    expect(upsertLiveTranscriptSegment([], createSegment("x", "  "))).toEqual(
+      []
+    );
+  });
+
+  it("never lets a late interim replace its final", () => {
+    const settled = [createSegment("a", "hello there")];
+    expect(
+      upsertLiveTranscriptSegment(settled, createSegment("a", "hello", false))
+    ).toBe(settled);
+  });
+
   it("keeps previous and newly received segments while meeting detail is closed", () => {
     const queryClient = new QueryClient();
 

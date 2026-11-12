@@ -787,12 +787,6 @@ export class RecordingService {
   }
 
   private broadcastTranscription(segment: TranscriptSegment): void {
-    console.log("[RecordingService] Broadcasting transcription:", {
-      id: segment.id,
-      text: segment.text.substring(0, 50),
-      speaker: segment.speaker,
-      isFinal: segment.isFinal,
-    });
     ipcBroadcaster.broadcast(IPC_CHANNELS.TRANSCRIPTION_UPDATE, segment);
     this.transcriptionHandlers.forEach((handler) => {
       try {
