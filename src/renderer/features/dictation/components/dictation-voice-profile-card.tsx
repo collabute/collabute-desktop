@@ -6,7 +6,7 @@ import { FLOW_INSIGHTS_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { createNumberFormat, getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
-import type { VoiceProfile, VoiceProfileState } from "@shared/flow-voice-profile";
+import type { FlowError, VoiceProfile, VoiceProfileState } from "@shared/flow-voice-profile";
 import { renderShareCard } from "../lib/flow-share-card";
 
 const CARD = "rounded-2xl border border-border bg-card p-5";
@@ -99,7 +99,7 @@ function RetryLine({ message, onRetry }: { message: string; onRetry: () => void 
   );
 }
 
-function errorMessage(error: "offline" | "signed_out" | "failed"): string {
+function errorMessage(error: FlowError): string {
   if (error === "offline") return t("You're offline. Your Voice loads when you're back online.");
   if (error === "signed_out") return t("Sign in to see Your Voice.");
   return t("Your Voice couldn't load.");
