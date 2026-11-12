@@ -88,7 +88,11 @@ describe("dictation audio store", () => {
     const recovered = await audio.recover();
     expect(recovered.map((take) => take.audioMs)).toEqual([1_000]);
     expect(fs.readdirSync(dir)).toEqual(["recover1-cccc.wav"]);
-    expect(fs.statSync(path.join(dir, "recover1-cccc.wav")).mode & 0o777).toBe(0o600);
+    // Windows stat mode is 0o666 for every writable file. It does not report
+    // the ACL, and the 0o600 passed to open is not stored there.
+    if (process.platform !== "win32") {
+      expect(fs.statSync(path.join(dir, "recover1-cccc.wav")).mode & 0o777).toBe(0o600);
+    }
   });
 
   it("ignores ids that could leave the folder", async () => {
