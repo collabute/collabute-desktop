@@ -287,11 +287,13 @@ export function createWinKeyState(
 
 /**
  * Windows removes a low-level hook without telling anyone when its callback
- * takes too long, and the keyboard and mouse hooks share one thread, so a
- * slow moment can take both. The hook worker checks every `checkMs` whether
- * the system has seen input newer than the last call into either hook
- * (GetLastInputInfo); if so it reinstalls both, at most once per
- * `minReinstallMs`.
+ * takes too long. The keyboard and mouse hooks can go one at a time. The
+ * hook worker checks every `checkMs` whether the system has seen input newer
+ * than the last call into a hook that is still running (GetLastInputInfo);
+ * if so it reinstalls both, at most once per `minReinstallMs`. A hook that
+ * is still being called does not prove the other one is in: the worker also
+ * reinstalls when the shortcut key or a mouse button is physically down and
+ * that hook never reported the press.
  *
  * Windows also gives the hooks nothing while an administrator window (or the
  * secure desktop) has the input, so this fires there too. A reinstall is
@@ -320,7 +322,11 @@ export const WIN_HOOK_WATCHDOG: WinHookWatchdogConfig = {
 };
 
 export interface WinHookWatch {
-  /** Since the last call into either hook, or since they were (re)installed. */
+  /**
+   * Since the last hook call the worker is counting, or since that hook was
+   * (re)installed. The worker passes the newer of the two clocks, so this
+   * alone cannot see one dead hook beside a live one.
+   */
   sinceCallbackMs: number;
   /**
    * Since the system's last input (GetTickCount minus GetLastInputInfo), or
@@ -332,8 +338,11 @@ export interface WinHookWatch {
 }
 
 /**
- * Whether the hooks look removed: the system saw input clearly newer than
- * their last call, and no reinstall happened too recently.
+ * Whether this clock looks removed: the system saw input clearly newer than
+ * the last call the worker is counting, and no reinstall happened too
+ * recently. The worker passes the newer of the two hook clocks, so a live
+ * hook hides a dead one here; the physical-key check in the worker covers
+ * that.
  *
  * This function runs inside the hook worker through its source text, so it
  * must stay self-contained: no imports, no module constants, no helpers.
