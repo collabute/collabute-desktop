@@ -1,15 +1,7 @@
 import { useState, type FormEvent } from "react";
-import {
-  Add01Icon,
-  ArrowRight02Icon,
-  Delete02Icon,
-  PencilEdit02Icon,
-} from "@hugeicons/core-free-icons";
-import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Input } from "@renderer/components/ui/input";
 import { Textarea } from "@renderer/components/ui/textarea";
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { t } from "@renderer/lib/i18n";
 import {
   cueWords,
@@ -18,6 +10,15 @@ import {
   DICTATION_SNIPPETS_LIMIT,
   type DictationSnippet,
 } from "@shared/dictation-snippets";
+import {
+  EntrySheet,
+  ListEmpty,
+  ListRow,
+  ListSection,
+  RowActions,
+  SheetField,
+  submitOnModEnter,
+} from "./dictation-list-ui";
 
 type Draft = { cue: string; text: string };
 
@@ -47,45 +48,8 @@ function draftProblem(
   return null;
 }
 
-function DraftFields({
-  draft,
-  onChange,
-  autoFocus,
-}: {
-  draft: Draft;
-  onChange: (draft: Draft) => void;
-  autoFocus?: boolean;
-}) {
-  return (
-    <div className="min-w-0 flex-1 space-y-2">
-      <Input
-        dir="auto"
-        value={draft.cue}
-        maxLength={DICTATION_SNIPPET_CUE_CHARS}
-        autoFocus={autoFocus}
-        placeholder={t("When I say… (my calendar link)")}
-        aria-label={t("When I say")}
-        onChange={(event) => onChange({ ...draft, cue: event.target.value })}
-      />
-      <Textarea
-        dir="auto"
-        value={draft.text}
-        maxLength={DICTATION_SNIPPET_TEXT_CHARS}
-        rows={3}
-        placeholder={t("Paste… (https://cal.com/you)")}
-        aria-label={t("Paste this instead")}
-        onChange={(event) => onChange({ ...draft, text: event.target.value })}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
-        className="min-h-20 resize-y"
-      />
-    </div>
-  );
-}
+/** The sheet is closed, adding, or editing one snippet. */
+type Sheet = { mode: "add" } | { mode: "edit"; id: string } | null;
 
 export function DictationSnippetsSection({
   snippets,
@@ -95,225 +59,147 @@ export function DictationSnippetsSection({
   /** Stores the whole list; resolves false when it couldn't be saved. */
   onChange: (next: DictationSnippet[]) => Promise<boolean>;
 }) {
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [error, setError] = useState<string | null>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const full = snippets.length >= DICTATION_SNIPPETS_LIMIT;
+  const editingId = sheet?.mode === "edit" ? sheet.id : null;
 
   const save = async (next: DictationSnippet[]): Promise<boolean> => {
     setSaving(true);
     const ok = await onChange(next);
     setSaving(false);
-    if (!ok) setError(t("Snippets could not be saved. Try again."));
     return ok;
   };
 
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
-    const problem = draftProblem(draft, snippets, null);
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    setError(null);
-    const snippet: DictationSnippet = {
-      id: crypto.randomUUID(),
-      cue: draft.cue.trim(),
-      text: draft.text.trim(),
-    };
-    if (await save([snippet, ...snippets])) setDraft(EMPTY_DRAFT);
+  const open = (next: Sheet, value: Draft) => {
+    setPageError(null);
+    setSheetError(null);
+    setDraft(value);
+    setSheet(next);
   };
 
-  const update = async (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!editingId) return;
-    const problem = draftProblem(editDraft, snippets, editingId);
+    const problem = draftProblem(draft, snippets, editingId);
     if (problem) {
-      setError(problem);
+      setSheetError(problem);
       return;
     }
-    setError(null);
-    const next = snippets.map((snippet) =>
-      snippet.id === editingId
-        ? { ...snippet, cue: editDraft.cue.trim(), text: editDraft.text.trim() }
-        : snippet
-    );
-    if (await save(next)) setEditingId(null);
+    const cue = draft.cue.trim();
+    const text = draft.text.trim();
+    const next = editingId
+      ? snippets.map((snippet) => (snippet.id === editingId ? { ...snippet, cue, text } : snippet))
+      : [{ id: crypto.randomUUID(), cue, text }, ...snippets];
+    if (await save(next)) setSheet(null);
+    else setSheetError(t("Snippets could not be saved. Try again."));
+  };
+
+  const remove = async (id: string) => {
+    setPageError(null);
+    if (!(await save(snippets.filter((item) => item.id !== id)))) {
+      setPageError(t("Snippets could not be saved. Try again."));
+    }
   };
 
   return (
-    <section
-      className="space-y-3"
-      aria-labelledby="dictation-snippets-heading"
-    >
-      <div>
-        <h2 id="dictation-snippets-heading" className="text-eyebrow">
-          {t("Snippets")}
-        </h2>
-        <p className="mt-1.5 text-small leading-relaxed text-muted-foreground">
-          {t(
-            "Text you type often, like a link or an intro. Say the cue and the full text is pasted in its place. Case and punctuation don't matter."
-          )}
-        </p>
-      </div>
-
-      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-        <form
-          onSubmit={(event) => void add(event)}
-          className="flex items-start gap-2 px-4 py-3"
-        >
-          <DraftFields
-            draft={draft}
-            onChange={(next) => {
-              setDraft(next);
-              if (error && !editingId) setError(null);
-            }}
-          />
-          <Button
-            type="submit"
-            size="sm"
-            className="rounded-full"
-            disabled={saving || full}
-          >
-            <HugeiconsIcon icon={Add01Icon} size={14} />
-            {t("Add")}
-          </Button>
-        </form>
-
-        {error ? (
-          <div className="px-4 py-3">
-            <InlineNotice tone="error" role="alert">
-              {error}
-            </InlineNotice>
-          </div>
+    <ListSection
+      id="dictation-snippets-heading"
+      title={t("Snippets")}
+      description={t(
+        "Text you type often, like a link or an intro. Say the cue and the full text is pasted in its place. Case and punctuation don't matter."
+      )}
+      actionLabel={t("+ New snippet")}
+      actionDisabled={saving || full}
+      onAction={() => open({ mode: "add" }, EMPTY_DRAFT)}
+      notice={
+        pageError ? (
+          <InlineNotice tone="error" role="alert">
+            {pageError}
+          </InlineNotice>
         ) : full ? (
-          <p className="px-4 py-3 text-meta text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             {t("You can keep up to {limit} snippets.", {
               limit: DICTATION_SNIPPETS_LIMIT,
             })}
           </p>
-        ) : null}
-
-        {snippets.length === 0 ? (
-          <p className="px-4 py-6 text-center text-small text-muted-foreground">
-            {t(
-              "No snippets yet. Add a link, an address, or an intro you type often."
-            )}
-          </p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {snippets.map((snippet) =>
-              snippet.id === editingId ? (
-                <li key={snippet.id}>
-                  <form
-                    onSubmit={(event) => void update(event)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        setEditingId(null);
-                        setError(null);
-                      }
-                    }}
-                    className="flex items-start gap-2 px-4 py-2.5"
-                  >
-                    <DraftFields
-                      draft={editDraft}
-                      onChange={(next) => {
-                        setEditDraft(next);
-                        if (error) setError(null);
-                      }}
-                      autoFocus
-                    />
-                    <Button
-                      type="submit"
-                      size="sm"
-                      className="rounded-full"
-                      disabled={saving}
-                    >
-                      {t("Save")}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="rounded-full"
-                      disabled={saving}
-                      onClick={() => {
-                        setEditingId(null);
-                        setError(null);
-                      }}
-                    >
-                      {t("Cancel")}
-                    </Button>
-                  </form>
-                </li>
-              ) : (
-                <li
-                  key={snippet.id}
-                  className="group flex min-h-12 items-center gap-3 px-4 py-2.5"
-                >
-                  <span
-                    dir="auto"
-                    className="min-w-0 flex-1 truncate text-small text-muted-foreground"
-                  >
+        ) : null
+      }
+    >
+      {snippets.length === 0 ? (
+        <ListEmpty>
+          {t("No snippets yet. Add a link, an address, or an intro you type often.")}
+        </ListEmpty>
+      ) : (
+        <ul>
+          {snippets.map((snippet) => (
+            <li key={snippet.id}>
+              <ListRow>
+                <div className="min-w-0 flex-1">
+                  <p dir="auto" className="truncate text-small text-foreground">
                     {snippet.cue}
-                  </span>
-                  <HugeiconsIcon
-                    icon={ArrowRight02Icon}
-                    size={14}
-                    mirrorInRtl
-                    aria-hidden="true"
-                    className="shrink-0 text-muted-foreground"
-                  />
-                  <span
+                  </p>
+                  <p
                     dir="auto"
                     title={snippet.text}
-                    className="min-w-0 flex-1 truncate text-small font-medium text-foreground"
+                    className="mt-0.5 truncate text-meta text-muted-foreground"
                   >
                     {snippet.text}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="rounded-full"
-                      aria-label={t("Edit {word}", { word: snippet.cue })}
-                      title={t("Edit")}
-                      disabled={saving}
-                      onClick={() => {
-                        setError(null);
-                        setEditingId(snippet.id);
-                        setEditDraft({ cue: snippet.cue, text: snippet.text });
-                      }}
-                    >
-                      <HugeiconsIcon icon={PencilEdit02Icon} size={14} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="rounded-full hover:text-destructive"
-                      aria-label={t("Delete {word}", { word: snippet.cue })}
-                      title={t("Delete")}
-                      disabled={saving}
-                      onClick={() => {
-                        setError(null);
-                        void save(
-                          snippets.filter((item) => item.id !== snippet.id)
-                        );
-                      }}
-                    >
-                      <HugeiconsIcon icon={Delete02Icon} size={14} />
-                    </Button>
-                  </div>
-                </li>
-              )
-            )}
-          </ul>
-        )}
-      </div>
-    </section>
+                  </p>
+                </div>
+                <RowActions
+                  name={snippet.cue}
+                  disabled={saving}
+                  onEdit={() =>
+                    open({ mode: "edit", id: snippet.id }, { cue: snippet.cue, text: snippet.text })
+                  }
+                  onDelete={() => void remove(snippet.id)}
+                />
+              </ListRow>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <EntrySheet
+        open={sheet !== null}
+        title={editingId ? t("Edit snippet") : t("New snippet")}
+        error={sheetError}
+        saving={saving}
+        onClose={() => setSheet(null)}
+        onSubmit={(event) => void submit(event)}
+      >
+        <SheetField label={t("When I say")}>
+          <Input
+            dir="auto"
+            autoFocus
+            value={draft.cue}
+            maxLength={DICTATION_SNIPPET_CUE_CHARS}
+            placeholder={t("my calendar link")}
+            onChange={(event) => {
+              setDraft({ ...draft, cue: event.target.value });
+              setSheetError(null);
+            }}
+          />
+        </SheetField>
+        <SheetField label={t("Paste this instead")}>
+          <Textarea
+            dir="auto"
+            rows={4}
+            value={draft.text}
+            maxLength={DICTATION_SNIPPET_TEXT_CHARS}
+            placeholder={t("https://cal.com/you")}
+            onKeyDown={submitOnModEnter}
+            onChange={(event) => {
+              setDraft({ ...draft, text: event.target.value });
+              setSheetError(null);
+            }}
+            className="min-h-24 resize-y"
+          />
+        </SheetField>
+      </EntrySheet>
+    </ListSection>
   );
 }
