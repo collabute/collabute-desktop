@@ -107,9 +107,36 @@ export function canPasteBack(
   return after.selected === before.selected;
 }
 
-/** The cancel signal, plus a deadline. */
+/**
+ * The cancel signal, plus a deadline. A timer, not AbortSignal.timeout: on
+ * Windows Bun never aborts that signal when the only wait is a plain
+ * promise, so a rewrite that never answers hangs until the process is killed.
+ */
 export function withDeadline(signal: AbortSignal, ms = REWRITE_DEADLINE_MS): AbortSignal {
-  return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+  const controller = new AbortController();
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+    return controller.signal;
+  }
+  const timer = setTimeout(() => {
+    controller.abort(
+      new DOMException("The operation was aborted due to timeout", "TimeoutError")
+    );
+  }, ms);
+  const onParentAbort = () => {
+    clearTimeout(timer);
+    if (!controller.signal.aborted) controller.abort(signal.reason);
+  };
+  signal.addEventListener("abort", onParentAbort, { once: true });
+  controller.signal.addEventListener(
+    "abort",
+    () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onParentAbort);
+    },
+    { once: true }
+  );
+  return controller.signal;
 }
 
 function timedOut(signal: AbortSignal): boolean {

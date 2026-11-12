@@ -9,10 +9,13 @@ import {
 import {
   createWinKeyState,
   forwardWinTapSignal,
+  shouldReinstallWinHooks,
   VK,
   WIN_ALL_MODIFIER_VKS,
+  WIN_HOOK_WATCHDOG,
   WIN_MISSED_RELEASE_GAP_MS,
   WIN_MODIFIER_VKS,
+  type WinHookWatchdogConfig,
   type WinKeyStateConfig,
 } from "./win-input";
 import { loadWinUser32 } from "./win-user32";
@@ -39,10 +42,25 @@ export interface WinKeyTapTesting {
   /** Called once the hooks are in: whether the mouse hook installed too. */
   onMouseHook?: (installed: boolean) => void;
   /**
-   * Run the hook watchdog with these stand-ins (unit tests). Without it the
+   * Called after each reinstall of the hooks: whether a new mouse hook went
+   * in, and whether this repeats the last reinstall with no keyboard-hook
+   * call since.
+   */
+  onRehook?: (mouse: boolean, repeat: boolean) => void;
+  /** Called for each reinstall that failed, the old hooks kept: how many in a row. */
+  onRehookFailed?: (failures: number) => void;
+  /**
+   * Hands over a function that makes the worker reinstall both hooks on its
+   * next pump turn, as its own watchdog does (smoke and unit tests).
+   */
+  exposeRehook?: (rehook: () => void) => void;
+  /** In-worker reinstall timings instead of WIN_HOOK_WATCHDOG. */
+  watchdog?: WinHookWatchdogConfig;
+  /**
+   * Run the hold watchdog with these stand-ins (unit tests). Without it that
    * watchdog runs only on Windows with the real tap, never with a fake Koffi.
    */
-  watchdog?: WinHookWatchdogDeps;
+  holdWatchdog?: WinHookWatchdogDeps;
 }
 
 /**
@@ -83,10 +101,11 @@ export interface WinHookWatchdog {
 
 /**
  * Windows silently removes a low-level hook whose callback takes too long.
- * The worker keeps pumping, so nothing reports it and the shortcut is dead
- * until the app restarts. The watchdog notices the dictation key held down
- * for WIN_HOOK_SILENT_MS, by its own samples, while the hook has said
- * nothing since the press began, and asks for a restart.
+ * The worker reinstalls both hooks when the system sees input they missed.
+ * This check is the other path: the shortcut key held down for
+ * WIN_HOOK_SILENT_MS, by its own samples, while the hook has said nothing
+ * since the press began. A quick tap never reaches that, so it asks for a
+ * worker restart only for a long hold.
  *
  * - It never acts on its first sample of a press, nor on a sample that came
  *   late: the watchdog runs on the thread it judges, and after a stall its
@@ -191,13 +210,33 @@ export interface WinHookTimings {
 }
 
 interface TapWorkerMessage {
-  type: "ready" | "other" | "error" | "command" | "injected" | "timings";
+  type:
+    | "ready"
+    | "rehooked"
+    | "rehook-failed"
+    | "other"
+    | "error"
+    | "command"
+    | "injected"
+    | "timings";
   down?: boolean;
   missedUp?: boolean;
   vkCode?: number;
-  /** With "ready": whether the mouse hook installed. */
+  /**
+   * With "ready": whether the mouse hook is installed. With "rehooked":
+   * whether a new one went in (the old one may have been removed too).
+   */
   mouse?: boolean;
+  /** With "rehooked": no keyboard-hook call since the last reinstall. */
+  repeat?: boolean;
+  /** With "rehook-failed": failed reinstalls in a row, no keyboard-hook call between. */
+  failures?: number;
   code?: "permission" | "unavailable";
+  /**
+   * With "error": the hooks look gone, and reinstalling them failed
+   * watchdog.reinstallAttempts times in a row.
+   */
+  rehook?: boolean;
   timings?: WinHookTimings;
 }
 
@@ -206,6 +245,11 @@ interface TapWorkerMessage {
  * call shape as startMacCommandTap. A worker installs a WH_KEYBOARD_LL hook
  * and pumps messages on its own thread, because the hook only fires on a
  * thread that pumps. The hook is listen-only and always calls CallNextHookEx.
+ *
+ * The same thread installs a mouse hook, so a click or wheel while the
+ * shortcut is held is a chord. Windows can remove both hooks at once. The
+ * worker puts both back when GetLastInputInfo shows input neither hook saw,
+ * and a held shortcut key the hook never reports restarts the worker.
  */
 export function startWinKeyTap(
   handlers: CommandTapHandlers,
@@ -228,15 +272,22 @@ export function startWinKeyTap(
     missedReleaseGapMs: WIN_MISSED_RELEASE_GAP_MS,
   };
 
-  const watchdogDeps =
-    testing?.watchdog ??
+  const holdDeps =
+    testing?.holdWatchdog ??
     (testing?.koffiPath === undefined ? realWatchdogDeps() : null);
+  const hookWatch = testing?.watchdog ?? WIN_HOOK_WATCHDOG;
 
   let stopped = false;
   let restarts = 0;
   let readyDelivered = false;
   let watchdog: WinHookWatchdog | null = null;
-  // The hook's own reports go through here, so the watchdog sees them too.
+  // The latest worker's stop/reinstall flags. A restart replaces the buffer;
+  // the switch handed to the smoke test keeps writing the current one.
+  let currentControl: Int32Array | null = null;
+  testing?.exposeRehook?.(() => {
+    if (currentControl) Atomics.store(currentControl, 1, 1);
+  });
+  // The hook's own reports go through here, so the hold watchdog sees them too.
   const tapHandlers: CommandTapHandlers = {
     ...handlers,
     onReady: () => {
@@ -252,8 +303,20 @@ export function startWinKeyTap(
     },
   };
 
-  let stopWorker = spawnTapWorker(koffiPath, stateConfig, tapHandlers, testing);
-  if (!watchdogDeps) {
+  const spawn = (): (() => void) => {
+    const control = new Int32Array(new SharedArrayBuffer(8));
+    currentControl = control;
+    return spawnTapWorker(
+      koffiPath,
+      stateConfig,
+      tapHandlers,
+      testing,
+      control,
+      hookWatch
+    );
+  };
+  let stopWorker = spawn();
+  if (!holdDeps) {
     return () => {
       if (stopped) return;
       stopped = true;
@@ -261,7 +324,7 @@ export function startWinKeyTap(
     };
   }
 
-  watchdog = createWinHookWatchdog(stateConfig.targetVks, watchdogDeps, () => {
+  watchdog = createWinHookWatchdog(stateConfig.targetVks, holdDeps, () => {
     if (stopped) return;
     restarts += 1;
     console.warn(
@@ -269,11 +332,11 @@ export function startWinKeyTap(
     );
     stopWorker();
     watchdog?.reset();
-    stopWorker = spawnTapWorker(koffiPath, stateConfig, tapHandlers, testing);
+    stopWorker = spawn();
   });
-  const setTimer = watchdogDeps.setInterval ?? setInterval;
+  const setTimer = holdDeps.setInterval ?? setInterval;
   const clearTimer =
-    watchdogDeps.clearInterval ??
+    holdDeps.clearInterval ??
     ((handle: unknown) =>
       clearInterval(handle as ReturnType<typeof setInterval>));
   const timer = setTimer(() => {
@@ -302,9 +365,11 @@ function spawnTapWorker(
   koffiPath: string,
   stateConfig: WinKeyStateConfig,
   handlers: CommandTapHandlers,
-  testing: WinKeyTapTesting | undefined
+  testing: WinKeyTapTesting | undefined,
+  control: Int32Array,
+  hookWatch: WinHookWatchdogConfig
 ): () => void {
-  const control = new Int32Array(new SharedArrayBuffer(4));
+  // [0]: stop. [1]: reinstall both hooks on the next pump turn.
   const worker = new Worker(WIN_KEY_TAP_WORKER_SOURCE, {
     eval: true,
     workerData: {
@@ -312,6 +377,7 @@ function spawnTapWorker(
       controlSab: control.buffer,
       stateConfig,
       measure: typeof testing?.onHookTimings === "function",
+      watchdog: hookWatch,
     },
   });
 
@@ -343,6 +409,27 @@ function spawnTapWorker(
       handlers.onReady?.();
       return;
     }
+    if (message.type === "rehooked") {
+      // Not a failure: an administrator window in front looks the same, and
+      // keeps doing so every minReinstallMs. One line per stretch.
+      if (message.repeat !== true) {
+        console.log(
+          `[Dictation] Reinstalled the keyboard hook (input went by unseen)${message.mouse === true ? "" : "; no new mouse hook"}`
+        );
+      }
+      testing?.onRehook?.(message.mouse === true, message.repeat === true);
+      return;
+    }
+    if (message.type === "rehook-failed") {
+      const failures = message.failures ?? 1;
+      if (failures === 1) {
+        console.warn(
+          "[Dictation] Couldn't reinstall the keyboard hook; keeping the old one and trying again"
+        );
+      }
+      testing?.onRehookFailed?.(failures);
+      return;
+    }
     if (message.type === "command" && typeof message.down === "boolean") {
       // A release the hook never saw (the secure desktop) arrives as a
       // chord, so it can't count as a tap; see forwardWinTapSignal.
@@ -367,6 +454,11 @@ function spawnTapWorker(
       return;
     }
     if (message.type === "error") {
+      if (message.rehook === true) {
+        console.warn(
+          "[Dictation] The keyboard hook is gone and couldn't be reinstalled"
+        );
+      }
       handlers.onFailed?.(
         message.code === "permission"
           ? new DictationTapPermissionDenied()
@@ -394,16 +486,23 @@ function spawnTapWorker(
 const WIN_KEY_TAP_WORKER_SOURCE = `
 const { parentPort, workerData } = require("node:worker_threads");
 const createWinKeyState = (${createWinKeyState.toString()});
+const shouldReinstallWinHooks = (${shouldReinstallWinHooks.toString()});
 listen();
 
 function listen() {
 
 const WH_KEYBOARD_LL = 13;
+const WH_MOUSE_LL = 14;
+const WM_MOUSEMOVE = 0x0200;
 const QS_ALLINPUT = 0x04ff;
 const MWMO_INPUTAVAILABLE = 0x0004;
 const PM_REMOVE = 0x0001;
-// Upper bound on how long stop() waits; hook calls wake the pump at once.
-const PUMP_WAIT_MS = 100;
+// Upper bound on how long stop() waits. Hook calls wake the pump at once, so
+// a tap's down edge is sampled while the key is still down. A press still
+// down this long after that, with no call, is missed too.
+const PUMP_WAIT_MS = 40;
+const PROBE_HOLD_MS = 40;
+const MOUSE_BUTTONS = [0x01, 0x02, 0x04, 0x05, 0x06];
 
 const control = new Int32Array(workerData.controlSab);
 
@@ -429,9 +528,11 @@ let MsgWaitForMultipleObjectsEx;
 let PeekMessageW;
 let GetModuleHandleW;
 let GetAsyncKeyState;
+let user32;
+let kernel32;
 try {
-  const user32 = koffi.load("user32.dll");
-  const kernel32 = koffi.load("kernel32.dll");
+  user32 = koffi.load("user32.dll");
+  kernel32 = koffi.load("kernel32.dll");
   KBDLLHOOKSTRUCT = koffi.struct("KBDLLHOOKSTRUCT", {
     vkCode: "uint32",
     scanCode: "uint32",
@@ -474,6 +575,26 @@ try {
   return;
 }
 
+// The watchdog's two calls, once every few seconds. Without them the hooks
+// still run; only the check for a silently removed hook is off.
+let GetLastInputInfo = null;
+let WatchTickCount = null;
+let lastInput = null;
+try {
+  const LASTINPUTINFO = koffi.struct("LASTINPUTINFO", {
+    cbSize: "uint32",
+    dwTime: "uint32",
+  });
+  GetLastInputInfo = user32.func(
+    "int __stdcall GetLastInputInfo(_Inout_ LASTINPUTINFO *plii)"
+  );
+  WatchTickCount = kernel32.func("uint32 __stdcall GetTickCount()");
+  lastInput = { cbSize: 8, dwTime: 0 };
+} catch {
+  GetLastInputInfo = null;
+  WatchTickCount = null;
+}
+
 // Called only when a held key has been silent past the missed-release gap and
 // would change the answer (see createWinKeyState), never on every event.
 const state = createWinKeyState(
@@ -505,8 +626,15 @@ if (measure) {
 
 // Windows drops a hook that is slow to return, so do as little as possible:
 // read the struct, update the state, post at most one message, pass it on.
+// Each hook has its own clock. A mouse move must not make a dead keyboard
+// hook look alive, and a key must not make a dead mouse hook look alive.
+// Plain JS, no native call, so it costs the hooks nothing.
+let lastKeyboardCallAt = performance.now();
+let lastMouseCallAt = -Infinity;
+
 const callback = koffi.register((nCode, wParam, lParam) => {
-  const startedAt = measure ? performance.now() : 0;
+  lastKeyboardCallAt = performance.now();
+  const startedAt = measure ? lastKeyboardCallAt : 0;
   const tickAtStart = measure && GetTickCount ? GetTickCount() : 0;
   let eventTime = -1;
   if (nCode >= 0) {
@@ -540,57 +668,167 @@ const callback = koffi.register((nCode, wParam, lParam) => {
   return result;
 }, koffi.pointer(LowLevelKeyboardProc));
 
-try {
-  hook = SetWindowsHookExW(WH_KEYBOARD_LL, callback, GetModuleHandleW(null), 0);
-} catch {
-  hook = null;
+// A hook handle, or null if Windows wouldn't install it.
+function installHook(id, proc) {
+  let handle = null;
+  try {
+    handle = SetWindowsHookExW(id, proc, GetModuleHandleW(null), 0);
+  } catch {
+    handle = null;
+  }
+  return handle == null || handle === 0 || handle === 0n ? null : handle;
 }
 
-if (hook == null || hook === 0 || hook === 0n) {
+function unhook(handle) {
+  try {
+    UnhookWindowsHookEx(handle);
+  } catch {
+    // Windows may already have removed it.
+  }
+}
+
+hook = installHook(WH_KEYBOARD_LL, callback);
+if (hook === null) {
   koffi.unregister(callback);
   post({ type: "error", code: "unavailable" });
   return;
 }
 
-// A mouse button or wheel while the shortcut is held is another key, so two
-// quick Ctrl+clicks are not a double-tap. Moves return at once. If this hook
-// can't be installed, the keyboard hook still runs.
-const WH_MOUSE_LL = 14;
-const WM_MOUSEMOVE = 0x0200;
+// Every mouse event in the session comes through here, so moves go straight
+// on: no decode, no state, no message. Both hook procs share one signature.
+// A failed install keeps the callback so a later try can use it. The keyboard
+// hook still runs either way.
 let mouseHook = null;
 let mouseCallback = null;
-try {
-  mouseCallback = koffi.register((nCode, wParam, lParam) => {
-    if (nCode >= 0 && Number(wParam) !== WM_MOUSEMOVE) {
-      try {
-        const signal = state.mouse(Number(wParam));
-        if (signal) post(signal);
-      } catch {
-        // Keep the hook alive.
-      }
-    }
-    return CallNextHookEx(mouseHook, nCode, wParam, lParam);
-  }, koffi.pointer(LowLevelKeyboardProc));
-} catch {
-  mouseCallback = null;
-}
-if (mouseCallback !== null) {
+// The last mouse install failed, or never succeeded. The old handle may still
+// be set; Windows may already have removed it, so it is not proof the hook
+// is in.
+let mouseNeedsRetry = false;
+let nextMouseTryAt = 0;
+
+function registerMouseCallback() {
+  if (mouseCallback !== null) return true;
   try {
-    mouseHook = SetWindowsHookExW(WH_MOUSE_LL, mouseCallback, GetModuleHandleW(null), 0);
+    mouseCallback = koffi.register((nCode, wParam, lParam) => {
+      lastMouseCallAt = performance.now();
+      if (nCode >= 0) {
+        const message = Number(wParam);
+        if (message !== WM_MOUSEMOVE) {
+          try {
+            const signal = state.mouse(message);
+            if (signal) post(signal);
+          } catch {
+            // Keep the hook alive.
+          }
+        }
+      }
+      return CallNextHookEx(mouseHook, nCode, wParam, lParam);
+    }, koffi.pointer(LowLevelKeyboardProc));
   } catch {
-    mouseHook = null;
-  }
-  if (mouseHook == null || mouseHook === 0 || mouseHook === 0n) {
-    try { koffi.unregister(mouseCallback); } catch { /* already gone */ }
     mouseCallback = null;
-    mouseHook = null;
   }
+  return mouseCallback !== null;
 }
+
+// Installs a new mouse hook. False keeps whatever was there (possibly nothing).
+function tryInstallMouse() {
+  if (!registerMouseCallback()) {
+    mouseNeedsRetry = true;
+    return false;
+  }
+  const nextMouse = installHook(WH_MOUSE_LL, mouseCallback);
+  if (nextMouse === null) {
+    mouseNeedsRetry = true;
+    return false;
+  }
+  if (mouseHook !== null) unhook(mouseHook);
+  mouseHook = nextMouse;
+  lastMouseCallAt = performance.now();
+  mouseNeedsRetry = false;
+  return true;
+}
+
+const watchdog = workerData.watchdog;
+tryInstallMouse();
+if (mouseNeedsRetry) nextMouseTryAt = performance.now() + watchdog.minReinstallMs;
 
 post({ type: "ready", mouse: mouseHook !== null });
 
+// Reinstalls both hooks, the new keyboard hook in before the old one goes,
+// so no key falls between them (hook calls only run while this thread pumps).
+// False when the keyboard hook can't be installed again: the old hooks stay.
+// A mouse install that fails does not fail this: the keyboard hook is in,
+// and tryInstallMouse has asked for another try.
+function reinstallHooks(repeat) {
+  const nextHook = installHook(WH_KEYBOARD_LL, callback);
+  if (nextHook === null) return false;
+  unhook(hook);
+  hook = nextHook;
+  lastKeyboardCallAt = performance.now();
+  const mouseOk = tryInstallMouse();
+  if (!mouseOk) nextMouseTryAt = performance.now() + watchdog.minReinstallMs;
+  post({ type: "rehooked", mouse: mouseOk, repeat });
+  return true;
+}
+
+// The stale check (shouldReinstallWinHooks) runs between pump turns and
+// reads the last input only every watchdog.checkMs. The press probe runs
+// every turn, so a tap the other hook is masking does not wait for that.
+let nextCheckAt = performance.now() + watchdog.checkMs;
+let lastReinstallAt = -Infinity;
+// When the last reinstall ended, and whether it worked. A keyboard-hook call
+// after it means the keyboard hook (old or new) works; a mouse-hook call
+// doesn't count.
+let lastReinstallEndedAt = -Infinity;
+let lastReinstallWorked = false;
+// Failed reinstalls in a row with no keyboard-hook call since: the old hooks
+// are kept, and only after watchdog.reinstallAttempts of these are they gone.
+// Mouse events don't reset it, or a dead keyboard hook beside a live mouse
+// hook would never be reported.
+let failedReinstalls = 0;
+
+function sinceLastInputMs() {
+  if (GetLastInputInfo === null || WatchTickCount === null) return NaN;
+  try {
+    lastInput.cbSize = 8;
+    if (!GetLastInputInfo(lastInput)) return NaN;
+    // The tick is read second, so it is never older than the input. Both
+    // wrap every ~49.7 days; the unsigned difference survives that.
+    return (Number(WatchTickCount()) - Number(lastInput.dwTime)) >>> 0;
+  } catch {
+    return NaN;
+  }
+}
+
+function keyDown(vk) {
+  try {
+    return (Number(GetAsyncKeyState(vk)) & 0x8000) !== 0;
+  } catch {
+    return false;
+  }
+}
+
+// True when a press was down and its hook never reported it. A call during
+// this pump, or any call since the press was first seen, means the hook is
+// alive. A short tap is caught when it goes back up; a hold is caught once
+// it has outlasted one sample. The first sample only records the press: it
+// can run in the moment before a healthy hook's queued call.
+function pressMissed(down, since, heardAt, now, pumpStarted) {
+  if (heardAt >= pumpStarted || (since !== null && heardAt >= since)) {
+    if (!down) return { since: null, missed: false };
+    return { since: since === null ? heardAt : since, missed: false };
+  }
+  if (!down) return { since: null, missed: since !== null };
+  if (since === null) return { since: now, missed: false };
+  return { since, missed: now - since >= PROBE_HOLD_MS };
+}
+
+const targetVks = workerData.stateConfig.targetVks;
+let shortcutSince = null;
+let buttonSince = null;
 const msg = {};
 while (Atomics.load(control, 0) === 0) {
+  const pumpStarted = performance.now();
   try {
     // Hook calls arrive as sent messages: the wait wakes for them and
     // PeekMessage runs the callback on this thread.
@@ -601,18 +839,92 @@ while (Atomics.load(control, 0) === 0) {
   } catch {
     // A single pump error should not drop the shortcut.
   }
+  if (Atomics.load(control, 0) !== 0) break;
+
+  const now = performance.now();
+  // A mouse install that failed is tried again even while the keyboard hook
+  // is being called. The kept handle is not treated as success.
+  if (mouseNeedsRetry && now >= nextMouseTryAt) {
+    nextMouseTryAt = now + watchdog.minReinstallMs;
+    const mouseOk = tryInstallMouse();
+    post({ type: "rehooked", mouse: mouseOk, repeat: true });
+    if (mouseOk) {
+      shortcutSince = null;
+      buttonSince = null;
+    }
+  }
+
+  const shortcut = pressMissed(
+    targetVks.some((vk) => keyDown(vk)),
+    shortcutSince,
+    lastKeyboardCallAt,
+    now,
+    pumpStarted
+  );
+  shortcutSince = shortcut.since;
+  let buttonDown = false;
+  for (let i = 0; i < MOUSE_BUTTONS.length; i += 1) {
+    if (keyDown(MOUSE_BUTTONS[i])) {
+      buttonDown = true;
+      break;
+    }
+  }
+  const button = pressMissed(
+    buttonDown,
+    buttonSince,
+    lastMouseCallAt,
+    now,
+    pumpStarted
+  );
+  buttonSince = button.since;
+
+  const forced = Atomics.exchange(control, 1, 0) !== 0;
+  const cooled = now - lastReinstallAt >= watchdog.minReinstallMs;
+  let stale = false;
+  if (forced || now >= nextCheckAt) {
+    nextCheckAt = now + watchdog.checkMs;
+    // The newer clock only. A live hook must not vouch for the other one;
+    // the press probe above does that. Both quiet against fresh system input
+    // still means both hooks are gone.
+    const lastEither = Math.max(lastKeyboardCallAt, lastMouseCallAt);
+    stale =
+      forced ||
+      shouldReinstallWinHooks(
+        {
+          sinceCallbackMs: now - lastEither,
+          sinceInputMs: sinceLastInputMs(),
+          sinceReinstallMs: now - lastReinstallAt,
+        },
+        watchdog
+      );
+  }
+  const missed = cooled && (shortcut.missed || button.missed);
+  if (!stale && !missed) continue;
+
+  const calledSince = lastKeyboardCallAt > lastReinstallEndedAt;
+  if (calledSince) failedReinstalls = 0;
+  lastReinstallAt = now;
+  const worked = reinstallHooks(!calledSince && lastReinstallWorked);
+  lastReinstallEndedAt = performance.now();
+  lastReinstallWorked = worked;
+  shortcutSince = null;
+  buttonSince = null;
+  if (worked) {
+    failedReinstalls = 0;
+    continue;
+  }
+  failedReinstalls += 1;
+  if (failedReinstalls >= watchdog.reinstallAttempts) {
+    post({ type: "error", code: "unavailable", rehook: true });
+    break;
+  }
+  post({ type: "rehook-failed", failures: failedReinstalls });
 }
 
-try {
-  UnhookWindowsHookEx(hook);
-} catch {
-  // The process is already shutting the listener down.
-}
+unhook(hook);
 koffi.unregister(callback);
-if (mouseHook !== null) {
-  try { UnhookWindowsHookEx(mouseHook); } catch { /* already gone */ }
-  try { koffi.unregister(mouseCallback); } catch { /* already gone */ }
-}
+if (mouseHook !== null) unhook(mouseHook);
+if (mouseCallback !== null) koffi.unregister(mouseCallback);
 
 if (measure) {
   const count = timings.count;
