@@ -135,6 +135,8 @@ export interface MeetingDetectorAudioSnapshot {
   lastMicSpeechAt: number | null;
   lastSystemSpeechAt: number | null;
   hasHeardSpeech: boolean;
+  /** Paused recordings drop audio, so their silence means nothing. */
+  isPaused?: boolean;
 }
 
 export interface MeetingDetectorOptions {
@@ -336,6 +338,14 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
   }
 
   private async pollWatchedMeeting(watched: WatchedMeeting): Promise<void> {
+    if (!watched.appName) {
+      // A recording with no known call app (started by hand, from the tray or
+      // the calendar, or a meeting room): only audio, calendar and sleep apply.
+      this.evaluateAndMaybeEnd(watched, { kind: "present" }, {
+        skipTrackerUpdate: true,
+      });
+      return;
+    }
     const probe = await this.probeSourceAppContexts(watched.appName);
             if (probe.ok && probe.contexts.length === 0 && this.isSupportedBrowser(watched.appName)) {
       // Chrome/Safari reporting zero tabs is a probe miss, not "left the call".
@@ -405,6 +415,9 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     }
 
     const audio = this.readCallAudioSnapshot();
+    const scheduledEndAt = watched.scheduledEnd
+      ? Date.parse(watched.scheduledEnd)
+      : NaN;
     const decision = evaluateGranolaEnd({
       presence,
       now: Date.now(),
@@ -413,6 +426,12 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       lastMicSpeechAt: audio.lastMicSpeechAt,
       lastSystemSpeechAt: audio.lastSystemSpeechAt,
       powerState: this.powerState,
+      paused: audio.isPaused === true,
+      leaveConfirmed:
+        this.leaveTracker.getMissCount() >= LEAVE_SIGNAL_CONFIRMATIONS,
+      absenceConfirmed:
+        this.missTracker.getMissCount() >= ABSENCE_MISS_THRESHOLD,
+      scheduledEndAt: Number.isFinite(scheduledEndAt) ? scheduledEndAt : null,
     });
 
     if (DEBUG_MEETING_DETECTOR) {

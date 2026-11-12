@@ -623,6 +623,9 @@ export class RecordingService {
     if (!this.streamClient) return;
 
     this.streamClient.on("transcription", (segment) => {
+      if (segment.isFinal && segment.text.trim()) {
+        this.audioActivity.noteSpeech(Date.now(), segment.source);
+      }
       this.broadcastTranscription(segment);
     });
 

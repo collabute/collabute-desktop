@@ -1,6 +1,10 @@
 import type { WatchedPresence } from "./meeting-end-detection";
 import {
+  ABSENT_SILENCE_MS,
+  CALENDAR_END_OVERRUN_MS,
+  CALENDAR_END_SILENCE_MS,
   DUAL_SILENCE_MS,
+  LEFT_SIGNAL_SILENCE_MS,
   WATCH_END_GRACE_MS,
   type MeetingEndedReason,
 } from "./meeting-end-detection";
@@ -19,6 +23,14 @@ export interface GranolaEndInput {
   lastMicSpeechAt?: number | null;
   lastSystemSpeechAt?: number | null;
   powerState: GranolaPowerState;
+  /** The leave screen held for LEAVE_SIGNAL_CONFIRMATIONS polls. */
+  leaveConfirmed?: boolean;
+  /** The call app/tab was missing for ABSENCE_MISS_THRESHOLD polls. */
+  absenceConfirmed?: boolean;
+  /** Calendar end of the recorded meeting (epoch ms), when known. */
+  scheduledEndAt?: number | null;
+  /** A paused recording drops audio, so it only looks quiet. */
+  paused?: boolean;
   graceMs?: number;
   dualSilenceMs?: number;
 }
@@ -27,8 +39,10 @@ export interface GranolaEndInput {
  * Auto-end only after the first 5 minutes, and only when both desktop
  * (system) audio and user (mic) audio have been quiet.
  *
- * Window/title absence must not stop a live call — that path was firing
- * mid-Meet whenever Chrome tab probing flickered.
+ * Window/title absence alone must not stop a live call — that path was firing
+ * mid-Meet whenever Chrome tab probing flickered. A confirmed leave screen,
+ * a confirmed missing call app, or a calendar event well past its end only
+ * shorten how long both channels must be quiet.
  */
 export function evaluateGranolaEnd(input: GranolaEndInput): GranolaEndDecision {
   const graceMs = input.graceMs ?? WATCH_END_GRACE_MS;
@@ -38,11 +52,30 @@ export function evaluateGranolaEnd(input: GranolaEndInput): GranolaEndDecision {
     return { action: "end", reason: "sleep" };
   }
 
+  if (input.paused) {
+    return { action: "continue", deferReason: "paused" };
+  }
+
   if (
     input.watchStartedAt > 0 &&
     input.now - input.watchStartedAt < graceMs
   ) {
     return { action: "continue", deferReason: "grace" };
+  }
+
+  if (input.leaveConfirmed && !hasRecentChannelAudio(input, LEFT_SIGNAL_SILENCE_MS)) {
+    return { action: "end", reason: "left_signal" };
+  }
+  if (input.absenceConfirmed && !hasRecentChannelAudio(input, ABSENT_SILENCE_MS)) {
+    return { action: "end", reason: "absent" };
+  }
+  if (
+    typeof input.scheduledEndAt === "number" &&
+    Number.isFinite(input.scheduledEndAt) &&
+    input.now - input.scheduledEndAt >= CALENDAR_END_OVERRUN_MS &&
+    !hasRecentChannelAudio(input, CALENDAR_END_SILENCE_MS)
+  ) {
+    return { action: "end", reason: "calendar_end" };
   }
 
   if (hasRecentChannelAudio(input, dualSilenceMs)) {

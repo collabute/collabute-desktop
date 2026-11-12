@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { evaluateGranolaEnd } from "./granola-end-policy";
 import {
+  ABSENT_SILENCE_MS,
+  CALENDAR_END_OVERRUN_MS,
+  CALENDAR_END_SILENCE_MS,
   DUAL_SILENCE_MS,
+  LEFT_SIGNAL_SILENCE_MS,
   WATCH_END_GRACE_MS,
 } from "./meeting-end-detection";
 
@@ -86,6 +90,64 @@ describe("evaluateGranolaEnd", () => {
         lastMicSpeechAt: null,
         lastSystemSpeechAt: base.now - 1_000,
       })
+    ).toEqual({ action: "continue", deferReason: "recent_audio" });
+  });
+
+  it("never ends a paused recording, whose audio is dropped", () => {
+    expect(evaluateGranolaEnd({ ...base, paused: true })).toEqual({
+      action: "continue",
+      deferReason: "paused",
+    });
+  });
+
+  it("ends sooner after a confirmed leave screen once both channels are quiet", () => {
+    const quietFor = (ms: number) => ({
+      ...base,
+      leaveConfirmed: true,
+      lastMicSpeechAt: base.now - ms,
+      lastSystemSpeechAt: base.now - ms,
+    });
+    expect(evaluateGranolaEnd(quietFor(LEFT_SIGNAL_SILENCE_MS))).toEqual({
+      action: "end",
+      reason: "left_signal",
+    });
+    expect(evaluateGranolaEnd(quietFor(LEFT_SIGNAL_SILENCE_MS - 1_000))).toEqual(
+      { action: "continue", deferReason: "recent_audio" }
+    );
+  });
+
+  it("never ends on a missing call window while the call still has audio", () => {
+    expect(
+      evaluateGranolaEnd({
+        ...base,
+        absenceConfirmed: true,
+        lastSystemSpeechAt: base.now - 2_000,
+      })
+    ).toEqual({ action: "continue", deferReason: "recent_audio" });
+    expect(
+      evaluateGranolaEnd({
+        ...base,
+        absenceConfirmed: true,
+        lastMicSpeechAt: base.now - ABSENT_SILENCE_MS,
+        lastSystemSpeechAt: base.now - ABSENT_SILENCE_MS,
+      })
+    ).toEqual({ action: "end", reason: "absent" });
+  });
+
+  it("ends a meeting well past its calendar end after a shorter quiet spell", () => {
+    const input = {
+      ...base,
+      scheduledEndAt: base.now - CALENDAR_END_OVERRUN_MS,
+      lastMicSpeechAt: base.now - CALENDAR_END_SILENCE_MS,
+      lastSystemSpeechAt: null,
+    };
+    expect(evaluateGranolaEnd(input)).toEqual({
+      action: "end",
+      reason: "calendar_end",
+    });
+    // Before the overrun, the normal 90s rule applies.
+    expect(
+      evaluateGranolaEnd({ ...input, scheduledEndAt: base.now })
     ).toEqual({ action: "continue", deferReason: "recent_audio" });
   });
 });
