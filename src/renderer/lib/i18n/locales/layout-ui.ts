@@ -162,6 +162,8 @@ export default defineTranslations({
   "Current meeting": { fa: "جلسه جاری", ar: "الاجتماع الحالي" },
   Paused: { fa: "متوقف موقت", ar: "متوقف مؤقتًا" },
   Starting: { fa: "در حال شروع", ar: "جارٍ البدء" },
+  Reconnecting: { fa: "در حال اتصال دوباره", ar: "جارٍ إعادة الاتصال" },
+  "Not saving": { fa: "ذخیره نمی‌شود", ar: "لا يتم الحفظ" },
   Stopping: { fa: "در حال توقف", ar: "جارٍ الإيقاف" },
   "Pause recording": { fa: "توقف موقت ضبط", ar: "إيقاف التسجيل مؤقتًا" },
   "Resume recording": { fa: "ادامه ضبط", ar: "استئناف التسجيل" },

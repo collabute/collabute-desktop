@@ -284,7 +284,16 @@ export interface RecordingState {
   scheduledStart: string | null;
   scheduledEnd: string | null;
   twoAttendeeSpeakerAttribution: boolean;
+  /**
+   * Link to Collabute while recording: "reconnecting" while audio is held
+   * locally after a drop, "lost" when the link gave up and audio isn't
+   * reaching Collabute. Missing means online.
+   */
+  connection?: "online" | "reconnecting" | "lost";
 }
+
+/** Recording problems the app tells the user about outside the pill. */
+export type RecordingNotice = "stream_lost" | "audio_failed";
 
 export type UpdateErrorCode =
   | "configuration"
