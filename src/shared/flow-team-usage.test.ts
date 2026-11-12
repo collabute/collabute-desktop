@@ -5,6 +5,7 @@ import {
   parseTeamUsage,
   teamUsageCsvColumns,
   teamUsageSearch,
+  withUtf8Bom,
 } from "./flow-team-usage";
 
 describe("parseTeamUsage", () => {
@@ -165,5 +166,29 @@ describe("filenameFromContentDisposition", () => {
   it("strips path parts and leading dots", () => {
     expect(filenameFromContentDisposition('attachment; filename="../../etc/passwd"')).toBe("etcpasswd");
     expect(filenameFromContentDisposition('attachment; filename=".."')).toBe("flow-usage.csv");
+  });
+});
+
+describe("withUtf8Bom", () => {
+  const collect = async (chunks: number[][]) => {
+    async function* source() {
+      for (const chunk of chunks) yield new Uint8Array(chunk);
+    }
+    const out: number[] = [];
+    for await (const chunk of withUtf8Bom(source())) out.push(...chunk);
+    return out;
+  };
+
+  it("adds a BOM before the CSV", async () => {
+    expect(await collect([[0x44, 0x61], [0x74, 0x65]])).toEqual([0xef, 0xbb, 0xbf, 0x44, 0x61, 0x74, 0x65]);
+  });
+
+  it("keeps a BOM that's already there, even split across chunks", async () => {
+    expect(await collect([[0xef], [0xbb, 0xbf, 0x44]])).toEqual([0xef, 0xbb, 0xbf, 0x44]);
+  });
+
+  it("writes just a BOM for an empty or tiny body", async () => {
+    expect(await collect([])).toEqual([0xef, 0xbb, 0xbf]);
+    expect(await collect([[0x41]])).toEqual([0xef, 0xbb, 0xbf, 0x41]);
   });
 });

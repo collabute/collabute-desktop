@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, nativeImage, shell } from "electron";
+import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { copyFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -16,6 +17,7 @@ import {
   parseTeamUsage,
   teamUsageCsvColumns,
   teamUsageSearch,
+  withUtf8Bom,
   type TeamUsageExportResult,
 } from "../../shared/flow-team-usage";
 import { IPC_CHANNELS } from "../../shared/types";
@@ -34,10 +36,31 @@ interface FlowInsightsDeps {
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
+/** The gateway builds the whole CSV (up to 100k rows) before it sends headers. */
+const EXPORT_HEADERS_TIMEOUT_MS = 2 * 60_000;
 /** The team usage CSV is capped at 100k rows (a few MB). */
 const EXPORT_TIMEOUT_MS = 5 * 60_000;
 /** Share cards are 1200×630 PNGs; anything far bigger isn't one. */
 const MAX_CARD_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Renames `from` over `to`. Across volumes it copies next to `to` first and renames that, so `to` is
+ * only ever replaced whole.
+ */
+async function moveFile(from: string, to: string): Promise<void> {
+  try {
+    await rename(from, to);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+    const staged = path.join(path.dirname(to), `.${path.basename(to)}.${randomUUID()}.part`);
+    try {
+      await copyFile(from, staged);
+      await rename(staged, to);
+    } finally {
+      await rm(staged, { force: true }).catch(() => undefined);
+    }
+  }
+}
 
 /** Flow insights, the team leaderboard and its opt-out, the share card, and admins' team usage (Dictation page). */
 export function registerFlowInsightsHandlers({ registry, auth, fetch, baseUrl, isOffline }: FlowInsightsDeps): void {
@@ -119,11 +142,12 @@ export function registerFlowInsightsHandlers({ registry, auth, fetch, baseUrl, i
       const picked = teamUsageCsvColumns(Array.isArray(columns) ? columns : []);
       if (!picked) return { ok: false, error: "failed" };
       if (isOffline()) return { ok: false, error: "offline" };
-      // Each attempt has REQUEST_TIMEOUT_MS until headers; the body then gets EXPORT_TIMEOUT_MS once saving starts.
+      // The gateway runs the whole query before it sends headers, so each attempt gets EXPORT_HEADERS_TIMEOUT_MS
+      // for them; the body then gets EXPORT_TIMEOUT_MS.
       const controller = new AbortController();
       let timer: NodeJS.Timeout | undefined;
       const exportFetch = createFetchWithAuthRetry(auth, (input, init) => {
-        timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        timer = setTimeout(() => controller.abort(), EXPORT_HEADERS_TIMEOUT_MS);
         return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
       });
       let response: Response;
@@ -143,6 +167,22 @@ export function registerFlowInsightsHandlers({ registry, auth, fetch, baseUrl, i
         return { ok: false, error: response.status === 403 ? "forbidden" : "failed" };
       }
       const filename = filenameFromContentDisposition(response.headers.get("content-disposition"));
+      // Download in full before asking where to save: the response doesn't sit idle behind the dialog,
+      // and a failed download never touches the chosen file.
+      const temp = path.join(app.getPath("temp"), `collabute-flow-usage-${randomUUID()}.csv`);
+      timer = setTimeout(() => controller.abort(), EXPORT_TIMEOUT_MS);
+      try {
+        await pipeline(
+          Readable.from(withUtf8Bom(Readable.fromWeb(response.body as WebReadableStream))),
+          createWriteStream(temp)
+        );
+      } catch (error) {
+        console.warn("[Flow] team-usage.csv download failed:", error);
+        await rm(temp, { force: true }).catch(() => undefined);
+        return { ok: false, error: "failed" };
+      } finally {
+        clearTimeout(timer);
+      }
       const options = {
         title: tMain("Save file"),
         defaultPath: path.join(app.getPath("downloads"), filename),
@@ -151,18 +191,16 @@ export function registerFlowInsightsHandlers({ registry, auth, fetch, baseUrl, i
       const owner = BrowserWindow.fromWebContents(event.sender);
       const destination = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options);
       if (destination.canceled || !destination.filePath) {
-        discard();
+        await rm(temp, { force: true }).catch(() => undefined);
         return { ok: false, error: "canceled" };
       }
-      timer = setTimeout(() => controller.abort(), EXPORT_TIMEOUT_MS);
       try {
-        await pipeline(Readable.fromWeb(response.body as WebReadableStream), createWriteStream(destination.filePath));
+        await moveFile(temp, destination.filePath);
       } catch (error) {
-        console.warn("[Flow] team-usage.csv download failed:", error);
-        await rm(destination.filePath, { force: true }).catch(() => undefined);
+        console.warn("[Flow] team-usage.csv save failed:", error);
         return { ok: false, error: "failed" };
       } finally {
-        clearTimeout(timer);
+        await rm(temp, { force: true }).catch(() => undefined);
       }
       lastExport = destination.filePath;
       return {

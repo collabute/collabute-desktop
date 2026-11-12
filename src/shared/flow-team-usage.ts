@@ -140,6 +140,31 @@ export function teamUsageSearch(query: unknown, columns?: string | null): string
   return params.toString();
 }
 
+const UTF8_BOM = new Uint8Array([0xef, 0xbb, 0xbf]);
+
+/** Passes the bytes through, starting with a UTF-8 BOM (so Excel reads non-Latin names) unless they already do. */
+export async function* withUtf8Bom(source: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+  let head = new Uint8Array(0);
+  let checked = false;
+  for await (const chunk of source) {
+    if (checked) {
+      yield chunk;
+      continue;
+    }
+    const joined = new Uint8Array(head.length + chunk.length);
+    joined.set(head);
+    joined.set(chunk, head.length);
+    head = joined;
+    if (head.length < UTF8_BOM.length) continue;
+    checked = true;
+    if (!UTF8_BOM.every((byte, index) => head[index] === byte)) yield UTF8_BOM;
+    yield head;
+  }
+  if (checked) return;
+  yield UTF8_BOM;
+  if (head.length > 0) yield head;
+}
+
 /** The file name from a Content-Disposition header (RFC 6266; `filename*` per RFC 5987 wins), made safe for a save dialog. */
 export function filenameFromContentDisposition(header: string | null, fallback = "flow-usage.csv"): string {
   let name: string | null = null;

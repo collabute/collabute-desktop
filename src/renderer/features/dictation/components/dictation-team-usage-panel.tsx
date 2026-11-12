@@ -49,6 +49,7 @@ function utcDate(date: string): Date {
 function roleLabel(role: string): string {
   if (role === "owner") return t("Owner");
   if (role === "admin") return t("Admin");
+  if (role === "pm") return t("PM");
   return t("Member");
 }
 
@@ -339,13 +340,16 @@ function MembersTable({ members }: { members: TeamUsageMember[] }) {
   );
 }
 
+/** Stays mounted across filter changes so a running export keeps its state; `disabled` only blocks new ones. */
 function ExportButton({
   range,
   app,
+  disabled,
   onForbidden,
 }: {
   range: TeamUsageRange;
   app: string | null;
+  disabled: boolean;
   onForbidden: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -359,6 +363,7 @@ function ExportButton({
     );
 
   const exportCsv = async () => {
+    if (disabled) return;
     setBusy(true);
     setResult(null);
     const value = await window.collabute.flow
@@ -383,9 +388,9 @@ function ExportButton({
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" disabled={disabled && !busy}>
             <HugeiconsIcon icon={Download01Icon} size={14} />
-            {t("Export CSV")}
+            {busy ? t("Exporting…") : t("Export CSV")}
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-60 space-y-3">
@@ -403,7 +408,12 @@ function ExportButton({
               </label>
             ))}
           </fieldset>
-          <Button size="sm" className="w-full" disabled={busy || columns.length === 0} onClick={() => void exportCsv()}>
+          <Button
+            size="sm"
+            className="w-full"
+            disabled={busy || disabled || columns.length === 0}
+            onClick={() => void exportCsv()}
+          >
             {busy ? t("Exporting…") : t("Export")}
           </Button>
         </PopoverContent>
@@ -440,9 +450,10 @@ function ExportButton({
 export function TeamUsagePanel({ onForbidden }: { onForbidden: () => void }) {
   const [range, setRange] = useState<TeamUsageRange>("30d");
   const [app, setApp] = useState<string | null>(null);
-  const [apps, setApps] = useState<string[]>([]);
+  const [apps, setApps] = useState<{ range: TeamUsageRange; names: string[] } | null>(null);
   const [result, setResult] = useState<FlowResult<TeamUsage> | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [noOrg, setNoOrg] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -455,7 +466,8 @@ export function TeamUsagePanel({ onForbidden }: { onForbidden: () => void }) {
         if (!value.ok && value.error === "forbidden") return onForbidden();
         setResult(value);
         if (!value.ok) return;
-        if (app === null) setApps(value.data.topApps.map((row) => row.app));
+        setNoOrg(value.data.reason === "no_org");
+        if (app === null) setApps({ range, names: value.data.topApps.map((row) => row.app) });
         trackEvent(FLOW_INSIGHTS_EVENTS.TEAM_USAGE_VIEWED, {
           range,
           appFilter: app !== null,
@@ -469,7 +481,27 @@ export function TeamUsagePanel({ onForbidden }: { onForbidden: () => void }) {
     };
   }, [range, app, attempt, onForbidden]);
 
+  // A filtered response lists only that app, so with a filter on, the dropdown's apps for a new range come from
+  // an unfiltered request.
+  const appsRange = apps?.range ?? null;
+  useEffect(() => {
+    if (app === null || appsRange === range) return;
+    let active = true;
+    void window.collabute.flow
+      .getTeamUsage({ range, app: null })
+      .catch(() => ({ ok: false, error: "failed" }) as const)
+      .then((value) => {
+        if (active && value.ok) setApps({ range, names: value.data.topApps.map((row) => row.app) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [range, app, appsRange]);
+
   const usage = result?.ok ? result.data : null;
+  const appNames = apps?.names ?? [];
+  // Keep the picked app selectable even when it's not in the new range's top apps.
+  const appOptions = app !== null && !appNames.includes(app) ? [app, ...appNames] : appNames;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -486,14 +518,14 @@ export function TeamUsagePanel({ onForbidden }: { onForbidden: () => void }) {
               { id: "all", label: t("All time") },
             ]}
           />
-          {apps.length > 0 ? (
+          {appOptions.length > 0 ? (
             <Select value={app ?? ALL_APPS} onValueChange={(value) => setApp(value === ALL_APPS ? null : value)}>
               <SelectTrigger className="h-8 w-44 rounded-full" aria-label={t("Filter by app")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL_APPS}>{t("All apps")}</SelectItem>
-                {apps.map((name) => (
+                {appOptions.map((name) => (
                   <SelectItem key={name} value={name}>
                     {name}
                   </SelectItem>
@@ -502,7 +534,7 @@ export function TeamUsagePanel({ onForbidden }: { onForbidden: () => void }) {
             </Select>
           ) : null}
         </div>
-        {usage && !usage.reason ? <ExportButton range={range} app={app} onForbidden={onForbidden} /> : null}
+        {noOrg ? null : <ExportButton range={range} app={app} disabled={!usage} onForbidden={onForbidden} />}
       </div>
       {!result ? (
         <LoadingState label={t("Loading team usage…")} rows={2} />
