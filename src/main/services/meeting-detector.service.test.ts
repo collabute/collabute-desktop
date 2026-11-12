@@ -92,4 +92,28 @@ describe("MeetingDetectorService with no call app", () => {
     await poll();
     expect(ended).toEqual(["calendar_end"]);
   });
+
+  it("gives a resumed recording a fresh grace period", async () => {
+    const start = Date.UTC(2026, 10, 12, 10, 0, 0);
+    setSystemTime(new Date(start));
+    const lastTalk = start + 10 * 60_000;
+    const { detector, ended, poll } = setup(() => ({
+      lastSpeechAt: lastTalk,
+      lastMicSpeechAt: lastTalk,
+      lastSystemSpeechAt: null,
+      hasHeardSpeech: true,
+    }));
+    detector.watchMeeting({
+      id: "recording:m1",
+      title: "Meeting",
+      meetingUrl: null,
+      appName: "",
+    });
+    // Paused for 3 minutes after the last words, then resumed.
+    setSystemTime(new Date(lastTalk + 3 * 60_000));
+    detector.restartGrace();
+    setSystemTime(new Date(lastTalk + 3 * 60_000 + 5_000));
+    await poll();
+    expect(ended).toEqual([]);
+  });
 });

@@ -1064,6 +1064,7 @@ class CollabuteApp {
     });
 
     this.recordingService.onStateChanged((state) => {
+      const previousStatus = this.previousRecordingStatus;
       const wasActive =
         this.previousRecordingStatus === "starting" ||
         this.previousRecordingStatus === "recording" ||
@@ -1084,6 +1085,9 @@ class CollabuteApp {
       }
       this.previousRecordingStatus = state.status;
       if (state.status === "recording" && state.meetingId) {
+        if (previousStatus === "paused") {
+          this.meetingDetector.restartGrace();
+        }
         this.watchRecordingForEnd(state.meetingId, state.meetingName);
       }
       if (isActive && state.meetingId) {

@@ -27,8 +27,14 @@ export interface GranolaEndInput {
   leaveConfirmed?: boolean;
   /** The call app/tab was missing for ABSENCE_MISS_THRESHOLD polls. */
   absenceConfirmed?: boolean;
-  /** Calendar end of the recorded meeting (epoch ms), when known. */
+  /**
+   * Calendar end of the recorded meeting (epoch ms), when known. Only used
+   * for recordings with no call app, and only when it falls after the watch
+   * began (a matched event that had already ended says nothing).
+   */
   scheduledEndAt?: number | null;
+  /** The recording is tied to a call app whose window/tab is probed. */
+  hasCallApp?: boolean;
   /** A paused recording drops audio, so it only looks quiet. */
   paused?: boolean;
   graceMs?: number;
@@ -70,8 +76,10 @@ export function evaluateGranolaEnd(input: GranolaEndInput): GranolaEndDecision {
     return { action: "end", reason: "absent" };
   }
   if (
+    !input.hasCallApp &&
     typeof input.scheduledEndAt === "number" &&
     Number.isFinite(input.scheduledEndAt) &&
+    input.scheduledEndAt > input.watchStartedAt &&
     input.now - input.scheduledEndAt >= CALENDAR_END_OVERRUN_MS &&
     !hasRecentChannelAudio(input, CALENDAR_END_SILENCE_MS)
   ) {

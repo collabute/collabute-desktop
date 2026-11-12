@@ -232,6 +232,17 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     this.powerState = "awake";
   }
 
+  /**
+   * A resumed recording starts its quiet clock and grace again: audio was
+   * dropped while paused, so the time before the pause says nothing.
+   */
+  restartGrace(): void {
+    if (!this.watchedMeeting) return;
+    this.watchStartedAt = Date.now();
+    this.missTracker.reset();
+    this.leaveTracker.reset();
+  }
+
   /** Keep watching after soft-cancel; cooldown so the popup cannot loop. */
   acknowledgeEndCanceled(): void {
     this.missTracker.reset();
@@ -291,9 +302,11 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     try {
       if (this.watchedMeeting && !this.endEmitInFlight) {
         await this.pollWatchedMeeting(this.watchedMeeting);
-        // While watching an active recording, skip join discovery so title
-        // churn cannot re-prompt a "new meeting" mid-call.
-        return;
+        // While watching a recording with a known call app, skip join
+        // discovery so title churn cannot re-prompt a "new meeting" mid-call.
+        // A recording with no call app keeps looking, so the call it's in can
+        // be adopted (the app decides; it never prompts while recording).
+        if (this.watchedMeeting?.appName || this.endEmitInFlight) return;
       }
 
       const context = await this.getFrontmostContext();
@@ -415,9 +428,11 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
     }
 
     const audio = this.readCallAudioSnapshot();
-    const scheduledEndAt = watched.scheduledEnd
-      ? Date.parse(watched.scheduledEnd)
-      : NaN;
+    // A date-only end (all-day event) has no real end time.
+    const scheduledEndAt =
+      watched.scheduledEnd && watched.scheduledEnd.length > 10
+        ? Date.parse(watched.scheduledEnd)
+        : NaN;
     const decision = evaluateGranolaEnd({
       presence,
       now: Date.now(),
@@ -432,6 +447,7 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       absenceConfirmed:
         this.missTracker.getMissCount() >= ABSENCE_MISS_THRESHOLD,
       scheduledEndAt: Number.isFinite(scheduledEndAt) ? scheduledEndAt : null,
+      hasCallApp: Boolean(watched.appName),
     });
 
     if (DEBUG_MEETING_DETECTOR) {

@@ -150,4 +150,20 @@ describe("evaluateGranolaEnd", () => {
       evaluateGranolaEnd({ ...input, scheduledEndAt: base.now })
     ).toEqual({ action: "continue", deferReason: "recent_audio" });
   });
+
+  it("ignores the calendar end for a call it can watch, or an event that ended before recording", () => {
+    const input = {
+      ...base,
+      scheduledEndAt: base.now - CALENDAR_END_OVERRUN_MS,
+      lastMicSpeechAt: base.now - CALENDAR_END_SILENCE_MS,
+      lastSystemSpeechAt: null,
+    };
+    expect(evaluateGranolaEnd({ ...input, hasCallApp: true })).toEqual({
+      action: "continue",
+      deferReason: "recent_audio",
+    });
+    expect(
+      evaluateGranolaEnd({ ...input, scheduledEndAt: base.watchStartedAt - 1 })
+    ).toEqual({ action: "continue", deferReason: "recent_audio" });
+  });
 });
