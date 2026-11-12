@@ -3,6 +3,7 @@ import { defineTranslations } from "@shared/i18n/translate";
 export default defineTranslations({
   // Meeting detail: header, tabs, states
   Someone: { fa: "یک نفر", ar: "شخص ما" },
+  "Jump to latest": { fa: "رفتن به آخرین", ar: "الانتقال إلى الأحدث" },
   "Participant {number}": { fa: "شرکت‌کننده {number}", ar: "المشارك {number}" },
   User: { fa: "کاربر", ar: "المستخدم" },
   Untitled: { fa: "بدون عنوان", ar: "بلا عنوان" },
