@@ -1,10 +1,4 @@
 import { useState, type FormEvent } from "react";
-import {
-  Add01Icon,
-  Delete02Icon,
-  PencilEdit02Icon,
-} from "@hugeicons/core-free-icons";
-import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { Input } from "@renderer/components/ui/input";
 import {
@@ -15,7 +9,6 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import { Textarea } from "@renderer/components/ui/textarea";
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { t } from "@renderer/lib/i18n";
 import { dictationShortcutParts } from "@shared/dictation-shortcut";
 import {
@@ -27,6 +20,15 @@ import {
   type DictationTransform,
   type DictationTransformSettings,
 } from "@shared/dictation-transforms";
+import {
+  EntrySheet,
+  ListRow,
+  ListSection,
+  RowActions,
+  RowTag,
+  SheetField,
+  submitOnModEnter,
+} from "./dictation-list-ui";
 
 type Draft = { name: string; instruction: string };
 type Choices = Omit<DictationTransformSettings, "shortcut">;
@@ -64,48 +66,6 @@ function draftProblem(
   return null;
 }
 
-function DraftFields({
-  draft,
-  onChange,
-  autoFocus,
-}: {
-  draft: Draft;
-  onChange: (draft: Draft) => void;
-  autoFocus?: boolean;
-}) {
-  return (
-    <div className="min-w-0 flex-1 space-y-2">
-      <Input
-        dir="auto"
-        value={draft.name}
-        maxLength={DICTATION_TRANSFORM_NAME_CHARS}
-        autoFocus={autoFocus}
-        placeholder={t("Name (Formal email)")}
-        aria-label={t("Transform name")}
-        onChange={(event) => onChange({ ...draft, name: event.target.value })}
-      />
-      <Textarea
-        dir="auto"
-        value={draft.instruction}
-        maxLength={DICTATION_TRANSFORM_INSTRUCTION_CHARS}
-        rows={3}
-        placeholder={t("Instruction (Rewrite it as a short, friendly, formal email.)")}
-        aria-label={t("Instruction")}
-        onChange={(event) =>
-          onChange({ ...draft, instruction: event.target.value })
-        }
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }}
-        className="min-h-20 resize-y"
-      />
-    </div>
-  );
-}
-
 function TransformPicker({
   label,
   value,
@@ -123,7 +83,7 @@ function TransformPicker({
 }) {
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger className="h-9 w-[190px] rounded-full" aria-label={label}>
+      <SelectTrigger className="w-[170px] shrink-0" aria-label={label}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -143,6 +103,9 @@ function TransformPicker({
   );
 }
 
+/** The sheet is closed, adding, or editing one custom transform. */
+type Sheet = { mode: "add" } | { mode: "edit"; id: string } | null;
+
 export function DictationTransformsSection({
   settings,
   onChange,
@@ -151,14 +114,15 @@ export function DictationTransformsSection({
   /** Stores the list and choices; resolves false when they couldn't be saved. */
   onChange: (next: Choices) => Promise<boolean>;
 }) {
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [error, setError] = useState<string | null>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { custom } = settings;
   const full = custom.length >= DICTATION_TRANSFORMS_LIMIT;
   const keys = dictationShortcutParts(settings.shortcut).join(" ");
+  const editingId = sheet?.mode === "edit" ? sheet.id : null;
 
   const save = async (next: Partial<Choices>): Promise<boolean> => {
     setSaving(true);
@@ -171,241 +135,181 @@ export function DictationTransformsSection({
           : next.afterDictationId,
     });
     setSaving(false);
-    if (!ok) setError(t("Transforms could not be saved. Try again."));
     return ok;
   };
 
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
-    const problem = draftProblem(draft, custom, null);
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    setError(null);
-    const transform: DictationTransform = {
-      id: crypto.randomUUID(),
-      name: draft.name.trim(),
-      instruction: draft.instruction.trim(),
-    };
-    if (await save({ custom: [...custom, transform] })) setDraft(EMPTY_DRAFT);
+  /** Saves a change made on the page itself; a failure shows under the description. */
+  const saveFromPage = async (next: Partial<Choices>) => {
+    setPageError(null);
+    if (!(await save(next))) setPageError(t("Transforms could not be saved. Try again."));
   };
 
-  const update = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!editingId) return;
-    const problem = draftProblem(editDraft, custom, editingId);
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    setError(null);
-    const next = custom.map((item) =>
-      item.id === editingId
-        ? { ...item, name: editDraft.name.trim(), instruction: editDraft.instruction.trim() }
-        : item
-    );
-    if (await save({ custom: next })) setEditingId(null);
+  const open = (next: Sheet, value: Draft) => {
+    setPageError(null);
+    setSheetError(null);
+    setDraft(value);
+    setSheet(next);
   };
 
-  const remove = (id: string) => {
-    setError(null);
-    void save({
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const problem = draftProblem(draft, custom, editingId);
+    if (problem) {
+      setSheetError(problem);
+      return;
+    }
+    const name = draft.name.trim();
+    const instruction = draft.instruction.trim();
+    const next = editingId
+      ? custom.map((item) => (item.id === editingId ? { ...item, name, instruction } : item))
+      : [...custom, { id: crypto.randomUUID(), name, instruction }];
+    if (await save({ custom: next })) setSheet(null);
+    else setSheetError(t("Transforms could not be saved. Try again."));
+  };
+
+  const remove = (id: string) =>
+    void saveFromPage({
       custom: custom.filter((item) => item.id !== id),
       shortcutTransformId:
         settings.shortcutTransformId === id ? "polish" : settings.shortcutTransformId,
       afterDictationId: settings.afterDictationId === id ? null : settings.afterDictationId,
     });
-  };
 
   return (
-    <section className="space-y-3" aria-labelledby="dictation-transforms-heading">
-      <div>
-        <h2 id="dictation-transforms-heading" className="text-eyebrow">
-          {t("Transforms")}
-        </h2>
-        <p className="mt-1.5 text-small leading-relaxed text-muted-foreground">
-          {t(
-            "Select text in any app and press {keys}. It's rewritten in place. Change the shortcut in Settings › Dictation.",
-            { keys }
-          )}
-        </p>
-      </div>
-
-      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex items-center gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-small font-medium text-foreground">
-              {t("{keys} runs", { keys })}
-            </p>
-          </div>
-          <TransformPicker
-            label={t("{keys} runs", { keys })}
-            value={settings.shortcutTransformId}
-            custom={custom}
-            disabled={saving}
-            onChange={(value) => {
-              setError(null);
-              void save({ shortcutTransformId: value });
-            }}
-          />
-        </div>
-        <div className="flex items-center gap-3 px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-small font-medium text-foreground">
-              {t("Run after every dictation")}
-            </p>
-            <p className="mt-0.5 text-meta text-muted-foreground">
-              {t(
-                "Rewrites each dictation before it's pasted, before snippets. If it takes more than 4 seconds, the dictation pastes as it is."
-              )}
-            </p>
-          </div>
-          <TransformPicker
-            label={t("Run after every dictation")}
-            value={settings.afterDictationId ?? NONE}
-            custom={custom}
-            withNone
-            disabled={saving}
-            onChange={(value) => {
-              setError(null);
-              void save({ afterDictationId: value === NONE ? null : value });
-            }}
-          />
-        </div>
-
-        <ul className="divide-y divide-border">
-          {BUILT_IN_TRANSFORM_IDS.map((id) => (
-            <li key={id} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-small font-medium text-foreground">
-                  {builtInName(id)}
-                </p>
-                <p className="truncate text-meta text-muted-foreground">
-                  {builtInDescription(id)}
-                </p>
-              </div>
-              <span className="shrink-0 text-meta text-muted-foreground">
-                {t("Built in")}
-              </span>
-            </li>
-          ))}
-          {custom.map((item) =>
-            item.id === editingId ? (
-              <li key={item.id}>
-                <form
-                  onSubmit={(event) => void update(event)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      setEditingId(null);
-                      setError(null);
-                    }
-                  }}
-                  className="flex items-start gap-2 px-4 py-2.5"
-                >
-                  <DraftFields
-                    draft={editDraft}
-                    onChange={(next) => {
-                      setEditDraft(next);
-                      if (error) setError(null);
-                    }}
-                    autoFocus
-                  />
-                  <Button type="submit" size="sm" className="rounded-full" disabled={saving}>
-                    {t("Save")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="rounded-full"
-                    disabled={saving}
-                    onClick={() => {
-                      setEditingId(null);
-                      setError(null);
-                    }}
-                  >
-                    {t("Cancel")}
-                  </Button>
-                </form>
-              </li>
-            ) : (
-              <li key={item.id} className="group flex min-h-12 items-center gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
-                  <p dir="auto" className="truncate text-small font-medium text-foreground">
-                    {item.name}
-                  </p>
-                  <p
-                    dir="auto"
-                    title={item.instruction}
-                    className="truncate text-meta text-muted-foreground"
-                  >
-                    {item.instruction}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="rounded-full"
-                    aria-label={t("Edit {word}", { word: item.name })}
-                    title={t("Edit")}
-                    disabled={saving}
-                    onClick={() => {
-                      setError(null);
-                      setEditingId(item.id);
-                      setEditDraft({ name: item.name, instruction: item.instruction });
-                    }}
-                  >
-                    <HugeiconsIcon icon={PencilEdit02Icon} size={14} />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="rounded-full hover:text-destructive"
-                    aria-label={t("Delete {word}", { word: item.name })}
-                    title={t("Delete")}
-                    disabled={saving}
-                    onClick={() => remove(item.id)}
-                  >
-                    <HugeiconsIcon icon={Delete02Icon} size={14} />
-                  </Button>
-                </div>
-              </li>
-            )
-          )}
-        </ul>
-
-        <form onSubmit={(event) => void add(event)} className="flex items-start gap-2 px-4 py-3">
-          <DraftFields
-            draft={draft}
-            onChange={(next) => {
-              setDraft(next);
-              if (error && !editingId) setError(null);
-            }}
-          />
-          <Button type="submit" size="sm" className="rounded-full" disabled={saving || full}>
-            <HugeiconsIcon icon={Add01Icon} size={14} />
-            {t("Add")}
-          </Button>
-        </form>
-
-        {error ? (
-          <div className="px-4 py-3">
-            <InlineNotice tone="error" role="alert">
-              {error}
-            </InlineNotice>
-          </div>
+    <ListSection
+      id="dictation-transforms-heading"
+      title={t("Transforms")}
+      description={t(
+        "Select text in any app and press {keys}. It's rewritten in place. Change the shortcut in Settings › Dictation.",
+        { keys }
+      )}
+      actionLabel={t("+ New transform")}
+      actionDisabled={saving || full}
+      onAction={() => open({ mode: "add" }, EMPTY_DRAFT)}
+      notice={
+        pageError ? (
+          <InlineNotice tone="error" role="alert">
+            {pageError}
+          </InlineNotice>
         ) : full ? (
-          <p className="px-4 py-3 text-meta text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             {t("You can keep up to {limit} custom transforms.", {
               limit: DICTATION_TRANSFORMS_LIMIT,
             })}
           </p>
-        ) : null}
-      </div>
-    </section>
+        ) : null
+      }
+    >
+      <ListRow>
+        <p className="min-w-0 flex-1 text-small text-foreground">{t("{keys} runs", { keys })}</p>
+        <TransformPicker
+          label={t("{keys} runs", { keys })}
+          value={settings.shortcutTransformId}
+          custom={custom}
+          disabled={saving}
+          onChange={(value) => void saveFromPage({ shortcutTransformId: value })}
+        />
+      </ListRow>
+      <ListRow>
+        <div className="min-w-0 flex-1">
+          <p className="text-small text-foreground">{t("Run after every dictation")}</p>
+          <p className="mt-0.5 text-meta text-muted-foreground">
+            {t(
+              "Rewrites each dictation before it's pasted, before snippets. If it takes more than 4 seconds, the dictation pastes as it is."
+            )}
+          </p>
+        </div>
+        <TransformPicker
+          label={t("Run after every dictation")}
+          value={settings.afterDictationId ?? NONE}
+          custom={custom}
+          withNone
+          disabled={saving}
+          onChange={(value) =>
+            void saveFromPage({ afterDictationId: value === NONE ? null : value })
+          }
+        />
+      </ListRow>
+
+      <ul>
+        {BUILT_IN_TRANSFORM_IDS.map((id) => (
+          <li key={id}>
+            <ListRow>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-small text-foreground">{builtInName(id)}</p>
+                <p className="mt-0.5 truncate text-meta text-muted-foreground">
+                  {builtInDescription(id)}
+                </p>
+              </div>
+              <RowTag>{t("Built in")}</RowTag>
+            </ListRow>
+          </li>
+        ))}
+        {custom.map((item) => (
+          <li key={item.id}>
+            <ListRow>
+              <div className="min-w-0 flex-1">
+                <p dir="auto" className="truncate text-small text-foreground">
+                  {item.name}
+                </p>
+                <p
+                  dir="auto"
+                  title={item.instruction}
+                  className="mt-0.5 truncate text-meta text-muted-foreground"
+                >
+                  {item.instruction}
+                </p>
+              </div>
+              <RowActions
+                name={item.name}
+                disabled={saving}
+                onEdit={() =>
+                  open({ mode: "edit", id: item.id }, { name: item.name, instruction: item.instruction })
+                }
+                onDelete={() => remove(item.id)}
+              />
+            </ListRow>
+          </li>
+        ))}
+      </ul>
+
+      <EntrySheet
+        open={sheet !== null}
+        title={editingId ? t("Edit transform") : t("New transform")}
+        error={sheetError}
+        saving={saving}
+        onClose={() => setSheet(null)}
+        onSubmit={(event) => void submit(event)}
+      >
+        <SheetField label={t("Name")}>
+          <Input
+            dir="auto"
+            autoFocus
+            value={draft.name}
+            maxLength={DICTATION_TRANSFORM_NAME_CHARS}
+            placeholder={t("Formal email")}
+            onChange={(event) => {
+              setDraft({ ...draft, name: event.target.value });
+              setSheetError(null);
+            }}
+          />
+        </SheetField>
+        <SheetField label={t("Instruction")}>
+          <Textarea
+            dir="auto"
+            rows={4}
+            value={draft.instruction}
+            maxLength={DICTATION_TRANSFORM_INSTRUCTION_CHARS}
+            placeholder={t("Rewrite it as a short, friendly, formal email.")}
+            onKeyDown={submitOnModEnter}
+            onChange={(event) => {
+              setDraft({ ...draft, instruction: event.target.value });
+              setSheetError(null);
+            }}
+            className="min-h-24 resize-y"
+          />
+        </SheetField>
+      </EntrySheet>
+    </ListSection>
   );
 }

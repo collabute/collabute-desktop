@@ -225,12 +225,7 @@ export default defineTranslations({
       ar: "الأسماء والمصطلحات التي يخطئ فيها الإملاء. عندما يسمع الأولى يكتب الثانية. لا يهم حجم الأحرف، والمطابقة للكلمات الكاملة فقط.",
     },
   "When I say": { fa: "وقتی می‌گویم", ar: "عندما أقول" },
-  "When I say… (collab ute)": {
-    fa: "وقتی می‌گویم… (collab ute)",
-    ar: "عندما أقول… (collab ute)",
-  },
   "Write it as": { fa: "این‌طور بنویس", ar: "اكتبها هكذا" },
-  "Write… (Collabute)": { fa: "بنویس… (Collabute)", ar: "اكتب… (Collabute)" },
   "Fill in both what you say and how to write it.": {
     fa: "هم آنچه می‌گویید و هم شکل نوشتنش را وارد کنید.",
     ar: "املأ ما تقوله وطريقة كتابته معًا.",
@@ -266,15 +261,7 @@ export default defineTranslations({
       fa: "متنی که زیاد تایپ می‌کنید، مثل یک لینک یا معرفی. عبارت کوتاهش را بگویید تا کل متن به جای آن چسبانده شود. بزرگی و کوچکی حروف و علائم نگارشی مهم نیست.",
       ar: "نص تكتبه كثيرًا، مثل رابط أو تعريف بنفسك. قل العبارة المختصرة فيُلصق النص كاملًا مكانها. لا يهم حجم الأحرف ولا علامات الترقيم.",
     },
-  "When I say… (my calendar link)": {
-    fa: "وقتی می‌گویم… (لینک تقویم من)",
-    ar: "عندما أقول… (رابط تقويمي)",
-  },
   "Paste this instead": { fa: "به جایش این را بچسبان", ar: "الصق هذا بدلًا منه" },
-  "Paste… (https://cal.com/you)": {
-    fa: "بچسبان… (https://cal.com/you)",
-    ar: "الصق… (https://cal.com/you)",
-  },
   "Fill in both what you say and the text to paste.": {
     fa: "هم آنچه می‌گویید و هم متنی که باید چسبانده شود را وارد کنید.",
     ar: "املأ ما تقوله والنص الذي سيُلصق معًا.",
@@ -368,12 +355,6 @@ export default defineTranslations({
   "A transform with that name already exists.": {
     fa: "بازنویسی‌ای با این نام از قبل وجود دارد.",
     ar: "يوجد تحويل بهذا الاسم بالفعل.",
-  },
-  "Name (Formal email)": { fa: "نام (ایمیل رسمی)", ar: "الاسم (بريد رسمي)" },
-  "Transform name": { fa: "نام بازنویسی", ar: "اسم التحويل" },
-  "Instruction (Rewrite it as a short, friendly, formal email.)": {
-    fa: "دستورالعمل (آن را به یک ایمیل کوتاه، دوستانه و رسمی بازنویسی کن.)",
-    ar: "التعليمات (أعد صياغته كبريد إلكتروني قصير وودود ورسمي.)",
   },
   Instruction: { fa: "دستورالعمل", ar: "التعليمات" },
   "Transforms could not be saved. Try again.": {
@@ -549,4 +530,25 @@ export default defineTranslations({
     ar: "تعذّر تصدير ملف CSV. حاول مرة أخرى.",
   },
   "Show in Finder": { fa: "نمایش در Finder", ar: "إظهار في Finder" },
+
+  // Dictionary, Snippets and Transforms sheets
+  "+ Add word": { fa: "+ افزودن کلمه", ar: "+ إضافة كلمة" },
+  "New word": { fa: "کلمهٔ تازه", ar: "كلمة جديدة" },
+  "Edit word": { fa: "ویرایش کلمه", ar: "تعديل الكلمة" },
+  "collab ute": { fa: "collab ute", ar: "collab ute" },
+  Collabute: { fa: "Collabute", ar: "Collabute" },
+  "+ New snippet": { fa: "+ متن آمادهٔ تازه", ar: "+ مقتطف جديد" },
+  "New snippet": { fa: "متن آمادهٔ تازه", ar: "مقتطف جديد" },
+  "Edit snippet": { fa: "ویرایش متن آماده", ar: "تعديل المقتطف" },
+  "my calendar link": { fa: "لینک تقویم من", ar: "رابط تقويمي" },
+  "https://cal.com/you": { fa: "https://cal.com/you", ar: "https://cal.com/you" },
+  "+ New transform": { fa: "+ بازنویسی تازه", ar: "+ تحويل جديد" },
+  "New transform": { fa: "بازنویسی تازه", ar: "تحويل جديد" },
+  "Edit transform": { fa: "ویرایش بازنویسی", ar: "تعديل التحويل" },
+  Name: { fa: "نام", ar: "الاسم" },
+  "Formal email": { fa: "ایمیل رسمی", ar: "بريد رسمي" },
+  "Rewrite it as a short, friendly, formal email.": {
+    fa: "آن را به یک ایمیل کوتاه، دوستانه و رسمی بازنویسی کن.",
+    ar: "أعد صياغته كبريد إلكتروني قصير وودود ورسمي.",
+  },
 });
