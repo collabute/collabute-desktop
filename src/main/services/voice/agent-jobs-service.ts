@@ -235,11 +235,14 @@ export class AgentJobsService {
       if (job) void this.hooks.watch?.(job.id, job.title);
       return;
     }
+    const asked = this.generation;
     try {
       const raw = await this.hooks.request(
         "POST",
         `/api/agent-jobs/${encodeURIComponent(jobId)}/${action}`
       );
+      // Signed out or switched account meanwhile: not this account's job.
+      if (asked !== this.generation) return;
       const updated = parseAgentJob(raw);
       if (updated) this.update(updated);
     } catch (error) {

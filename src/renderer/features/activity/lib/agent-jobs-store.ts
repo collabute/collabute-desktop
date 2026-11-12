@@ -35,6 +35,41 @@ function set(next: Partial<AgentJobsSnapshot>): void {
   for (const listener of listeners) listener();
 }
 
+/** While the list hasn't loaded, a failed fetch is tried again this often. */
+export const AGENT_JOBS_LIST_RETRY_MS = 15_000;
+let retryTimer: number | null = null;
+
+function clearRetry(): void {
+  if (retryTimer !== null) window.clearTimeout(retryTimer);
+  retryTimer = null;
+}
+
+/**
+ * Fetches the whole list (first subscriber, and again after a reset, when
+ * the screens stay mounted). A push that lands first wins; a failure is
+ * retried while nothing has loaded and someone is still subscribed.
+ */
+function loadList(): void {
+  const jobsApi = api();
+  if (!jobsApi) return;
+  clearRetry();
+  const asked = generation;
+  const current = () => stopIpc !== null && asked === generation;
+  void jobsApi.list().then(
+    (jobs) => {
+      if (current() && !snapshot.loaded) set({ jobs, loaded: true });
+    },
+    (error) => {
+      console.warn("[AgentJobs] list failed", error);
+      if (!current() || snapshot.loaded) return;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        if (current() && !snapshot.loaded) loadList();
+      }, AGENT_JOBS_LIST_RETRY_MS);
+    }
+  );
+}
+
 function start(): void {
   const jobsApi = api();
   if (!jobsApi) {
@@ -42,26 +77,17 @@ function start(): void {
     return;
   }
   let live = true;
-  const started = generation;
   const unsubscribe = jobsApi.onChange((jobs) => {
-    if (live) set({ jobs, loaded: true });
+    if (!live) return;
+    clearRetry();
+    set({ jobs, loaded: true });
   });
-  void jobsApi
-    .list()
-    .then((jobs) => {
-      // A push that arrived first is at least as new.
-      if (live && started === generation && !snapshot.loaded) set({ jobs });
-    })
-    .catch((error) => console.warn("[AgentJobs] list failed", error))
-    .finally(() => {
-      if (live && started === generation && !snapshot.loaded) {
-        set({ loaded: true });
-      }
-    });
   stopIpc = () => {
     live = false;
+    clearRetry();
     unsubscribe();
   };
+  loadList();
 }
 
 export function subscribeAgentJobs(listener: () => void): () => void {
@@ -124,10 +150,13 @@ export function lookupAgentJob(jobId: string): void {
 
 /**
  * Sign-out or account switch: forget the last account's jobs and lookups,
- * and ignore any answer still on its way. The main process clears its list
- * too and pushes the new account's.
+ * ignore any answer still on its way, and load the list again. The main
+ * process clears its list too and pushes the new account's.
  */
 export function resetAgentJobsStore(): void {
   generation += 1;
   set({ jobs: [], lookups: {}, loaded: false });
+  // Screens stay mounted through a switch: load the next account's list
+  // rather than wait for a push that may not come.
+  if (stopIpc) loadList();
 }

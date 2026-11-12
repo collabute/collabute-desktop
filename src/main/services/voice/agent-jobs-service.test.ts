@@ -528,4 +528,33 @@ describe("AgentJobsService.reset (sign-out, account switch)", () => {
     await refresh;
     expect(service.list()).toEqual([]);
   });
+
+  it("drops an action's answer that lands after the reset", async () => {
+    let answer!: (value: unknown) => void;
+    const service = new AgentJobsService({
+      request: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      userState: () => idle,
+      announce: () => true,
+      showChip: () => {},
+      chime: () => {},
+      push: () => {},
+      openConversation: () => {},
+      setNotchJobs: () => {},
+    });
+    service.update(
+      job({
+        id: "a1",
+        status: "needs_you",
+        approval: { kind: "command", question: "Allow?" },
+      })
+    );
+    const acting = service.act("approve", "a1");
+    service.reset();
+    answer(job({ id: "a1", status: "running" }));
+    await acting;
+    expect(service.list()).toEqual([]);
+  });
 });

@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { Window } from "happy-dom";
 import type { AgentJob, AgentJobLookup } from "@shared/agent-jobs";
 import type { Artifact } from "@renderer/features/chat/components/types";
-import { resetAgentJobsStore } from "@renderer/features/activity/lib/agent-jobs-store";
+import {
+  AGENT_JOBS_LIST_RETRY_MS,
+  getAgentJobsSnapshot,
+  resetAgentJobsStore,
+} from "@renderer/features/activity/lib/agent-jobs-store";
 import { MAC_AGENT_JOB_RETRY_MS, MacAgentJobCard } from "./mac-agent-job-card";
 
 function job(overrides: Partial<AgentJob> = {}): AgentJob {
@@ -81,7 +85,7 @@ afterEach(async () => {
  */
 async function mount(
   artifacts: Artifact[],
-  options: { list?: AgentJob[] } = {}
+  options: { list?: AgentJob[] | (() => Promise<AgentJob[]>) } = {}
 ) {
   const win = new Window();
   const timers = new Map<number, Timer>();
@@ -100,6 +104,7 @@ async function mount(
   });
 
   const pushes: Array<(jobs: AgentJob[]) => void> = [];
+  let listCalls = 0;
   let unsubscribed = 0;
   const lookups: Array<{
     jobId: string;
@@ -113,7 +118,11 @@ async function mount(
   Object.assign(win, {
     collabute: {
       agentJobs: {
-        list: async () => options.list ?? [],
+        list: async () => {
+          listCalls += 1;
+          const list = options.list;
+          return typeof list === "function" ? list() : (list ?? []);
+        },
         onChange: (callback: (jobs: AgentJob[]) => void) => {
           pushes.push(callback);
           return () => {
@@ -188,6 +197,7 @@ async function mount(
         | (HTMLButtonElement & { click: () => void })
         | null,
     subscriptions: () => pushes.length,
+    listCalls: () => listCalls,
     unsubscribed: () => unsubscribed,
     push: (jobs: AgentJob[]) =>
       act(async () => {
@@ -358,8 +368,16 @@ describe("MacAgentJobCard (live)", () => {
   });
 
   it("forgets the last account's jobs on sign-out and drops answers from before", async () => {
+    let call = 0;
+    let nextList!: (jobs: AgentJob[]) => void;
     const view = await mount([artifact("job-1"), artifact("job-2", true)], {
-      list: [job()],
+      list: () => {
+        call += 1;
+        if (call === 1) return Promise.resolve([job()]);
+        return new Promise<AgentJob[]>((resolve) => {
+          nextList = resolve;
+        });
+      },
     });
     expect(view.html()).toContain('data-job-state="running"');
     expect(view.lookups.map((entry) => entry.jobId)).toEqual(["job-2"]);
@@ -369,9 +387,10 @@ describe("MacAgentJobCard (live)", () => {
     // job-1 is gone; nothing is looked up until the new list arrives.
     expect(view.html()).not.toContain('data-job-state="running"');
     expect(view.lookups).toHaveLength(1);
+    expect(view.listCalls()).toBe(2);
 
-    // The main process pushes the next account's (empty) list.
-    await view.push([]);
+    // The next account's list (main cleared its own on the switch).
+    await view.act(async () => nextList([]));
     await view.flush();
     expect(view.lookups.map((entry) => entry.jobId)).toEqual([
       "job-2",
@@ -388,5 +407,59 @@ describe("MacAgentJobCard (live)", () => {
 
     await view.answerLookup(2, { status: "not_found" });
     expect(view.html()).toContain('data-job-state="unavailable"');
+  });
+
+  it("loads the list again after a switch, retrying until it gets one", async () => {
+    let call = 0;
+    const view = await mount([artifact("job-1", true)], {
+      list: async () => {
+        call += 1;
+        if (call === 1) return [job()];
+        if (call === 2) throw new Error("main busy");
+        return [];
+      },
+    });
+    expect(view.html()).toContain('data-job-state="running"');
+
+    // Switch account; main never pushes, and the first fetch fails.
+    await view.act(async () => resetAgentJobsStore());
+    await view.flush();
+    expect(view.listCalls()).toBe(2);
+    expect(getAgentJobsSnapshot().loaded).toBe(false);
+    expect(view.lookups).toHaveLength(0);
+
+    const retry = [...view.timers.values()].find(
+      (timer) => timer.ms === AGENT_JOBS_LIST_RETRY_MS && !timer.repeat
+    );
+    expect(retry).toBeDefined();
+    await view.fire(retry!);
+    expect(view.listCalls()).toBe(3);
+    expect(getAgentJobsSnapshot().loaded).toBe(true);
+    // Loaded again: the card looks its job up for the new account.
+    expect(view.lookups.map((entry) => entry.jobId)).toEqual(["job-1"]);
+  });
+
+  it("stops retrying the list once nothing is subscribed", async () => {
+    let call = 0;
+    const view = await mount([artifact("job-1", true)], {
+      list: async () => {
+        call += 1;
+        if (call === 1) return [];
+        throw new Error("main busy");
+      },
+    });
+    await view.act(async () => resetAgentJobsStore());
+    await view.flush();
+    expect(
+      [...view.timers.values()].some(
+        (timer) => timer.ms === AGENT_JOBS_LIST_RETRY_MS
+      )
+    ).toBe(true);
+    await view.unmount();
+    expect(
+      [...view.timers.values()].some(
+        (timer) => timer.ms === AGENT_JOBS_LIST_RETRY_MS
+      )
+    ).toBe(false);
   });
 });
