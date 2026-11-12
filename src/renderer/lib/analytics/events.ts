@@ -306,6 +306,8 @@ export const FLOW_INSIGHTS_EVENTS = {
   LEADERBOARD_VIEWED: "Flow_Leaderboard_Viewed",
   LEADERBOARD_VISIBILITY_CHANGED: "Flow_Leaderboard_Visibility_Changed",
   SHARED: "Flow_Insights_Shared",
+  TEAM_USAGE_VIEWED: "Flow_Team_Usage_Viewed",
+  TEAM_USAGE_EXPORTED: "Flow_Team_Usage_Exported",
 } as const;
 
 export const QUICK_ACTION_EVENTS = {

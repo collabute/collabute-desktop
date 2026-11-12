@@ -7,6 +7,7 @@ import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import { LoadingState } from "@renderer/components/ui/loading-state";
 import { Switch } from "@renderer/components/ui/switch";
 import { Tabs } from "@renderer/components/ui/tabs";
+import { useMyPermissions } from "@renderer/features/settings/hooks/use-org-settings";
 import { FLOW_INSIGHTS_EVENTS } from "@renderer/lib/analytics/events";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -33,6 +34,7 @@ import {
   type HeatmapCell,
 } from "../lib/flow-insights";
 import { renderShareCard } from "../lib/flow-share-card";
+import { TeamUsagePanel } from "./dictation-team-usage-panel";
 
 export function formatTimeSaved(minutes: number): string {
   const rounded = Math.round(minutes);
@@ -506,10 +508,17 @@ function LeaderboardPanel() {
 
 /**
  * Flow insights from the gateway (speed, words, fixes, streak, apps) and the
- * team leaderboard. `fallback` (this Mac's own counts) shows when they can't load.
+ * team leaderboard, plus team usage for org owners and admins. `fallback` (this Mac's own counts)
+ * shows when insights can't load.
  */
 export function DictationInsightsSection({ fallback }: { fallback: ReactNode }) {
-  const [tab, setTab] = useState<"insights" | "leaderboard">("insights");
+  const [selectedTab, setTab] = useState<"insights" | "leaderboard" | "team">("insights");
+  const { data: permissions } = useMyPermissions();
+  // The gateway has the final say: a 403 hides the tab without an error.
+  const [teamForbidden, setTeamForbidden] = useState(false);
+  const hideTeamUsage = useCallback(() => setTeamForbidden(true), []);
+  const canSeeTeamUsage = !teamForbidden && (permissions?.role === "owner" || permissions?.role === "admin");
+  const tab = selectedTab === "team" && !canSeeTeamUsage ? "insights" : selectedTab;
   const [result, setResult] = useState<FlowResult<FlowInsights> | null>(null);
   // "Today" is this Mac's local date; the gateway dates days in the profile's timezone, so they can differ near midnight.
   const [today, setToday] = useState(() => localDateKey(new Date()));
@@ -553,12 +562,15 @@ export function DictationInsightsSection({ fallback }: { fallback: ReactNode }) 
             tabs={[
               { id: "insights", label: t("Your stats") },
               { id: "leaderboard", label: t("Leaderboard") },
+              ...(canSeeTeamUsage ? [{ id: "team" as const, label: t("Team usage") }] : []),
             ]}
           />
         </div>
         {tab === "insights" && insights && !empty ? <ShareButtons insights={insights} today={today} /> : null}
       </div>
-      {tab === "leaderboard" ? (
+      {tab === "team" ? (
+        <TeamUsagePanel onForbidden={hideTeamUsage} />
+      ) : tab === "leaderboard" ? (
         <LeaderboardPanel />
       ) : !result ? (
         <LoadingState label={t("Loading your insights…")} rows={2} />
