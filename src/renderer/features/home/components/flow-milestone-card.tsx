@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Award01Icon, Cancel01Icon, Copy01Icon, FireIcon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
@@ -6,6 +6,7 @@ import { formatNumber, isRtl, t } from "@renderer/lib/i18n";
 import { renderShareCard } from "@renderer/features/dictation/lib/flow-share-card";
 import { useReferralGift } from "@renderer/features/settings/hooks/use-referral-queries";
 import { SPEAKING_WORDS_PER_MINUTE, TYPING_WORDS_PER_MINUTE } from "@shared/dictation-stats";
+import { referralMessage } from "@shared/flow-milestones";
 import { useFlowMilestone, type FlowMilestoneNudge } from "../hooks/use-flow-milestone";
 
 function timeSaved(words: number): string {
@@ -23,17 +24,33 @@ function title({ milestone }: FlowMilestoneNudge): string {
     : t("Day {count} of your streak", { count: formatNumber(milestone.value) });
 }
 
-/** The referral line: a referred person's own reward, or how inviting works. */
-function useReferralLine(): string {
-  const { data } = useReferralGift();
-  const gift = data?.gifts.find((item) => item.role === "referred");
-  const friendName = data?.progress?.friendName ?? gift?.friendName ?? null;
-  if (data?.progress || gift) {
-    return friendName
-      ? t("Your invite reward is unlocked: you and {name} both get a month of Pro.", { name: friendName })
-      : t("Your invite reward is unlocked: you and your friend both get a month of Pro.");
+/**
+ * The referral line at 2,000 words. It refetches the referral state first and
+ * says "unlocked" only when the gateway has granted the user's own gift, the
+ * same gift the card below shows; otherwise it says how inviting works.
+ */
+function useReferralLine(needed: boolean): string | null {
+  const { data, refetch } = useReferralGift();
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!needed) return;
+    let active = true;
+    void refetch().finally(() => {
+      if (active) setFresh(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [needed, refetch]);
+  const message = referralMessage(data, fresh);
+  if (message === "wait") return null;
+  if (message === "invite") {
+    return t("Invite a friend. When they dictate 2,000 words, you both get a month of Pro.");
   }
-  return t("Invite a friend. When they dictate 2,000 words, you both get a month of Pro.");
+  const friendName = data?.gifts.find((gift) => gift.role === "referred")?.friendName;
+  return friendName
+    ? t("Your invite reward is unlocked: you and {name} both get a month of Pro.", { name: friendName })
+    : t("Your invite reward is unlocked: you and your friend both get a month of Pro.");
 }
 
 function ShareButton({ nudge }: { nudge: FlowMilestoneNudge }) {
@@ -83,12 +100,14 @@ function MilestoneCard({
   onOpenReferrals?: () => void;
   className?: string;
 }) {
-  const referralLine = useReferralLine();
   const { milestone } = nudge;
+  const referralLine = useReferralLine(milestone.referralUnlocked);
   const body =
     milestone.kind === "words"
       ? t("That's about {time} you didn't spend typing.", { time: timeSaved(nudge.totalWords) })
-      : t("You've dictated with Flow every day. Dictate tomorrow to keep it going.");
+      : nudge.dictatedToday
+        ? t("You've dictated with Flow every day. Dictate tomorrow to keep it going.")
+        : t("You've dictated with Flow every day. Dictate today to keep it going.");
 
   return (
     <section
@@ -101,7 +120,7 @@ function MilestoneCard({
       <div className="min-w-0 flex-1">
         <h2 className="text-[14.5px] font-medium leading-6">{title(nudge)}</h2>
         <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{body}</p>
-        {milestone.referralUnlocked ? (
+        {milestone.referralUnlocked && referralLine ? (
           <p className="mt-1 text-[13px] leading-5 text-foreground">{referralLine}</p>
         ) : null}
         <div className="mt-2.5 flex flex-wrap items-center gap-2">

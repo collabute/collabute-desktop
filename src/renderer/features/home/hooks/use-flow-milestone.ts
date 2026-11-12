@@ -1,29 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DictationStats } from "@shared/dictation-stats";
-import { localDateKey, type FlowInsights } from "@shared/flow-insights";
-import {
-  milestoneProgress,
-  nextMilestone,
-  parseShownMilestones,
-  type FlowMilestone,
-} from "@shared/flow-milestones";
+import { localDateKey } from "@shared/flow-insights";
+import { milestoneProgress, type FlowMilestone } from "@shared/flow-milestones";
+import { markMilestonesShown, pickMilestone } from "../lib/flow-milestone-store";
 
-const shownKey = (userId: string) => `flow-milestones:shown:${userId}`;
+/** A take reaches the gateway a few seconds after it's pasted. */
+const RECHECK_AFTER_TAKE_MS = 5_000;
 
 export interface FlowMilestoneNudge {
   milestone: FlowMilestone;
   totalWords: number;
   streak: number;
+  dictatedToday: boolean;
 }
 
 /**
- * The Flow milestone to celebrate on Home, if any. It checks once the gateway's
- * insights load and again after each take this Mac counts. A milestone is stored
- * as shown the moment it's picked, so it never shows twice, and no other one is
- * picked until this one is dismissed. Hidden while Flow is in use.
+ * The Flow milestone to celebrate on Home, if any, from the gateway's per-user
+ * insights: checked when Home opens and again shortly after each take. It's
+ * recorded as shown only once the card is on screen, and no other one is picked
+ * until it's dismissed. Hidden while Flow is in use. Does nothing while
+ * milestone notes are off.
  */
 export function useFlowMilestone(userId: string | null) {
-  const [nudge, setNudge] = useState<FlowMilestoneNudge | null>(null);
+  const [picked, setPicked] = useState<(FlowMilestoneNudge & { shown: string[] }) | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const showing = useRef(false);
 
@@ -47,60 +45,49 @@ export function useFlowMilestone(userId: string | null) {
 
   useEffect(() => {
     if (!userId) return;
-    const dictation = window.collabute.dictation;
     let active = true;
-    let insights: FlowInsights | null = null;
-    let local: DictationStats | null = null;
-    let localWordsAtLoad = 0;
+    let enabled = false;
+    let timer: number | null = null;
 
-    const evaluate = () => {
-      if (!active || !insights || !local || showing.current) return;
-      const progress = milestoneProgress({
-        insights,
-        localDays: local.days,
-        localWords: local.totalWords,
-        localWordsAtLoad,
-        today: localDateKey(new Date()),
-      });
-      const key = shownKey(userId);
-      const decision = nextMilestone(progress, parseShownMilestones(localStorage.getItem(key)));
-      localStorage.setItem(key, JSON.stringify(decision.shown));
-      if (!decision.milestone) return;
+    const check = async () => {
+      if (!active || !enabled || showing.current) return;
+      const result = await window.collabute.flow.getInsights().catch(() => null);
+      if (!active || !result?.ok || showing.current) return;
+      const progress = milestoneProgress(result.data, localDateKey(new Date()));
+      const next = pickMilestone(localStorage, userId, progress);
+      if (!next) return;
       showing.current = true;
-      setNudge({ milestone: decision.milestone, ...progress });
+      setPicked({ ...next, ...progress });
     };
 
-    const unsubscribe = dictation.onStats((stats) => {
-      local = stats;
-      evaluate();
+    const unsubscribe = window.collabute.dictation.onStats(() => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => void check(), RECHECK_AFTER_TAKE_MS);
     });
-    void (async () => {
-      try {
-        const preferences = await window.collabute.ui.getPreferences();
-        if (!active || preferences.dictationMilestones === false) return;
-        const stats = await dictation.getStats();
-        const result = await window.collabute.flow.getInsights();
-        if (!active || !result.ok) return;
-        // Words this Mac counts from here on are added to the gateway's total.
-        localWordsAtLoad = stats.totalWords;
-        local ??= stats;
-        insights = result.data;
-        evaluate();
-      } catch {
-        // No nudge without the gateway's totals.
-      }
-    })();
+    void window.collabute.ui
+      .getPreferences()
+      .then((preferences) => {
+        enabled = preferences.dictationMilestones !== false;
+        return check();
+      })
+      .catch(() => {});
 
     return () => {
       active = false;
+      if (timer !== null) window.clearTimeout(timer);
       unsubscribe();
     };
   }, [userId]);
 
+  const visible = picked !== null && !voiceBusy;
+  useEffect(() => {
+    if (visible && picked && userId) markMilestonesShown(localStorage, userId, picked.shown);
+  }, [visible, picked, userId]);
+
   const dismiss = useCallback(() => {
     showing.current = false;
-    setNudge(null);
+    setPicked(null);
   }, []);
 
-  return { nudge: voiceBusy ? null : nudge, dismiss };
+  return { nudge: visible ? picked : null, dismiss };
 }

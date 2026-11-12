@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Switch } from "@renderer/components/ui/switch";
 import { t } from "@renderer/lib/i18n";
+import { forgetShownMilestones } from "@renderer/features/home/lib/flow-milestone-store";
 import { SettingsRow } from "./settings-ui";
 
 /** Turns the Flow milestone notes on Home on or off (on by default). */
@@ -30,6 +31,8 @@ export function FlowMilestonesSetting() {
     setError(null);
     try {
       await window.collabute.ui.setPreferences({ dictationMilestones: next });
+      // Progress made while they were off is recorded silently, not celebrated.
+      if (next) forgetShownMilestones(localStorage);
     } catch {
       setOn(!next);
       setError(t("Couldn’t save that. Try again."));

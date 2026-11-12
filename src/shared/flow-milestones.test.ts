@@ -4,6 +4,7 @@ import {
   milestoneProgress,
   nextMilestone,
   parseShownMilestones,
+  referralMessage,
 } from "./flow-milestones";
 
 describe("currentStreak", () => {
@@ -32,50 +33,44 @@ describe("currentStreak", () => {
 
 describe("milestoneProgress", () => {
   const insights = {
-    totalWords: 1_900,
+    totalWords: 2_000,
     days: [
       { date: "2026-11-10", words: 300 },
-      { date: "2026-11-11", words: 0 },
+      { date: "2026-11-11", words: 40 },
+      { date: "2026-11-09", words: 0 },
     ],
     streak: { current: 1 },
   };
 
-  it("adds words this Mac counted since the insights loaded", () => {
-    const progress = milestoneProgress({
-      insights,
-      localDays: {},
-      localWords: 5_250,
-      localWordsAtLoad: 5_000,
-      today: "2026-11-12",
-    });
-    expect(progress.totalWords).toBe(2_150);
+  it("takes the lifetime words from the gateway only, as the referral unlock counts them", () => {
+    expect(milestoneProgress(insights, "2026-11-12").totalWords).toBe(2_000);
   });
 
-  it("never subtracts when the local count drops", () => {
-    const progress = milestoneProgress({ insights, localDays: {}, localWords: 0, localWordsAtLoad: 10, today: "2026-11-12" });
-    expect(progress.totalWords).toBe(1_900);
-  });
-
-  it("merges gateway and local days for the streak, skipping empty days", () => {
-    const progress = milestoneProgress({
-      insights,
-      localDays: { "2026-11-11": 40, "2026-11-12": 10, junk: 5 },
-      localWords: 0,
-      localWordsAtLoad: 0,
-      today: "2026-11-12",
-    });
-    expect(progress.streak).toBe(3);
+  it("counts the streak from the gateway's per-user days, skipping empty days", () => {
+    expect(milestoneProgress(insights, "2026-11-12")).toEqual({ totalWords: 2_000, streak: 2, dictatedToday: false });
+    expect(
+      milestoneProgress({ ...insights, days: [...insights.days, { date: "2026-11-12", words: 5 }] }, "2026-11-12")
+    ).toEqual({ totalWords: 2_000, streak: 3, dictatedToday: true });
   });
 
   it("keeps the gateway's streak when it reaches further back than the days it sent", () => {
-    const progress = milestoneProgress({
-      insights: { ...insights, streak: { current: 200 } },
-      localDays: {},
-      localWords: 0,
-      localWordsAtLoad: 0,
-      today: "2026-11-12",
-    });
-    expect(progress.streak).toBe(200);
+    expect(milestoneProgress({ ...insights, streak: { current: 200 } }, "2026-11-12").streak).toBe(200);
+  });
+});
+
+describe("referralMessage", () => {
+  it("waits for a referral fetch made after the milestone", () => {
+    expect(referralMessage({ gifts: [{ role: "referred" }] }, false)).toBe("wait");
+  });
+
+  it("says unlocked only when the gateway granted the user's own gift", () => {
+    expect(referralMessage({ gifts: [{ role: "referred" }] }, true)).toBe("unlocked");
+  });
+
+  it("says how inviting works while the referral is still in progress, or for a referrer's gift", () => {
+    expect(referralMessage({ gifts: [] }, true)).toBe("invite");
+    expect(referralMessage({ gifts: [{ role: "referrer" }] }, true)).toBe("invite");
+    expect(referralMessage(null, true)).toBe("invite");
   });
 });
 

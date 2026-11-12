@@ -19,6 +19,10 @@ export default defineTranslations({
     fa: "هر روز با Flow دیکته کرده‌اید. فردا هم دیکته کنید تا ادامه پیدا کند.",
     ar: "أمليت مع Flow كل يوم. أملِ غدًا لتستمر السلسلة.",
   },
+  "You've dictated with Flow every day. Dictate today to keep it going.": {
+    fa: "هر روز با Flow دیکته کرده‌اید. امروز هم دیکته کنید تا ادامه پیدا کند.",
+    ar: "أمليت مع Flow كل يوم. أملِ اليوم لتستمر السلسلة.",
+  },
   "Your invite reward is unlocked: you and {name} both get a month of Pro.": {
     fa: "پاداش دعوت شما باز شد: شما و {name} هر دو یک ماه Pro می‌گیرید.",
     ar: "فُتحت مكافأة الدعوة: تحصل أنت و{name} كلاكما على شهر من Pro.",

@@ -21,6 +21,8 @@ export interface FlowMilestone {
 export interface FlowMilestoneProgress {
   totalWords: number;
   streak: number;
+  /** False while the streak runs through yesterday and today has no dictation yet. */
+  dictatedToday: boolean;
 }
 
 export interface FlowMilestoneDecision {
@@ -57,26 +59,19 @@ export function currentStreak(activeDays: Iterable<string>, today: string): numb
 }
 
 /**
- * Lifetime words and streak from the gateway's insights plus what this Mac
- * counted since they loaded. Days from both are merged, in local dates.
+ * Lifetime words and streak from the gateway's insights only. They are counted
+ * per user and the way the referral unlock counts them; this Mac's own counts
+ * are shared by every account on it and counted differently.
  */
-export function milestoneProgress(input: {
-  insights: { totalWords: number; days: { date: string; words: number }[]; streak: { current: number } };
-  localDays: Record<string, number>;
-  /** This Mac's lifetime words now, and when the insights loaded. */
-  localWords: number;
-  localWordsAtLoad: number;
-  today: string;
-}): FlowMilestoneProgress {
-  const active = [
-    ...input.insights.days.filter((day) => day.words > 0).map((day) => day.date),
-    ...Object.entries(input.localDays)
-      .filter(([date, words]) => DATE.test(date) && words > 0)
-      .map(([date]) => date),
-  ];
+export function milestoneProgress(
+  insights: { totalWords: number; days: { date: string; words: number }[]; streak: { current: number } },
+  today: string
+): FlowMilestoneProgress {
+  const active = insights.days.filter((day) => DATE.test(day.date) && day.words > 0).map((day) => day.date);
   return {
-    totalWords: input.insights.totalWords + Math.max(0, input.localWords - input.localWordsAtLoad),
-    streak: Math.max(currentStreak(active, input.today), input.insights.streak.current),
+    totalWords: insights.totalWords,
+    streak: Math.max(currentStreak(active, today), insights.streak.current),
+    dictatedToday: active.includes(today),
   };
 }
 
@@ -87,7 +82,7 @@ export function milestoneProgress(input: {
  * kind the highest newly reached wins and the lower ones are skipped for good.
  */
 export function nextMilestone(
-  progress: FlowMilestoneProgress,
+  progress: Pick<FlowMilestoneProgress, "totalWords" | "streak">,
   shown: readonly string[] | null
 ): FlowMilestoneDecision {
   const reachedWords = WORD_MILESTONES.filter((value) => value <= progress.totalWords);
@@ -118,6 +113,20 @@ export function nextMilestone(
     };
   }
   return { milestone: null, shown: [...shown] };
+}
+
+/**
+ * The referral line at the 2,000-word milestone. "unlocked" only when a referral
+ * fetch made after the milestone shows the user's own gift (the gateway grants
+ * it, so the card never claims a reward the gateway didn't give). "invite" for
+ * everyone else, "wait" until that fetch is back.
+ */
+export function referralMessage(
+  state: { gifts: { role: "referrer" | "referred" }[] } | null | undefined,
+  fresh: boolean
+): "unlocked" | "invite" | "wait" {
+  if (!fresh) return "wait";
+  return state?.gifts.some((gift) => gift.role === "referred") ? "unlocked" : "invite";
 }
 
 /** Reads the stored list; anything that isn't a list of strings reads as never stored. */
