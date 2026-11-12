@@ -473,6 +473,21 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   async disconnect(): Promise<void> {
     if (this.isDestroyed || !this.socket) return;
 
+    // Audio still queued from a drop goes out before audio:end, so stopping
+    // right after a reconnect doesn't throw the backlog away.
+    let backlog = 0;
+    if (this.socket.connected && this.chunkQueue.length > 0) {
+      if (this.batchTimer) {
+        timerRegistry.clearTimeout(this.batchTimer);
+        this.batchTimer = null;
+      }
+      const queued = this.chunkQueue.splice(0);
+      backlog = queued.length;
+      for (const { payload } of queued) {
+        this.socket.emit(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload);
+      }
+    }
+
     if (this.config) {
       // Signal end of audio stream
       this.socket.emit(WS_EVENTS.CLIENT.AUDIO_END, {
@@ -485,11 +500,14 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       });
     }
 
+    // The transport sends what's buffered before closing; give a backlog
+    // time to upload (about 20 ms a chunk, at most 15 s).
+    const closeWaitMs = Math.min(15_000, 2000 + backlog * 20);
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {
         this.forceDisconnect();
         resolve();
-      }, 2000);
+      }, closeWaitMs);
 
       this.socket?.once("disconnect", () => {
         clearTimeout(timeout);

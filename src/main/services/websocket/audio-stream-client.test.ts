@@ -197,4 +197,34 @@ describe("AudioStreamClient reconnects", () => {
 
     client.destroy();
   });
+
+  it("sends audio queued during a drop before ending the stream", async () => {
+    const client = new AudioStreamClient();
+    const connecting = client.connect({
+      serverUrl: "http://localhost:8080",
+      wsBaseUrl: "http://localhost:8080",
+      token: "token",
+      meetingId: "meeting-1",
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const socket = sockets.at(-1)!;
+    socket.connected = true;
+    socket.serverEmit("connect");
+    await connecting;
+
+    socket.connected = false;
+    socket.serverEmit("disconnect", "transport close");
+    for (let i = 0; i < 30; i += 1) client.sendChunk(audioChunk());
+    socket.connected = true;
+    socket.emitted = [];
+
+    const done = client.disconnect();
+    socket.serverEmit("disconnect", "io client disconnect");
+    await done;
+
+    const events = socket.emitted.map((entry) => entry.event);
+    expect(events.filter((event) => event === "audio:chunk")).toHaveLength(30);
+    expect(events.indexOf("audio:end")).toBe(30);
+  });
 });

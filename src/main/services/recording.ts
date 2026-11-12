@@ -547,7 +547,8 @@ export class RecordingService {
       if (this.streamClient) {
         await this.withTimeout(
           this.streamClient.disconnect(),
-          3000,
+          // Covers sending a backlog queued during a drop (see disconnect).
+          16000,
           "audio stream disconnect"
         );
       }

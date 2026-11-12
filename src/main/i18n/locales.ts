@@ -119,10 +119,10 @@ const main = defineTranslations({
       ar: "فقد Collabute الاتصال وتوقف عن المحاولة. أوقف هذا التسجيل وابدأ تسجيلًا جديدًا.",
     },
   "Recording stopped": { fa: "ضبط متوقف شد", ar: "توقف التسجيل" },
-  "The microphone or system audio stopped working. What was recorded so far is saved.":
+  "The microphone or system audio stopped working. What reached Collabute is saved.":
     {
-      fa: "میکروفون یا صدای سیستم از کار افتاد. آنچه تا اینجا ضبط شده ذخیره شده است.",
-      ar: "توقف الميكروفون أو صوت النظام عن العمل. تم حفظ ما سُجّل حتى الآن.",
+      fa: "میکروفون یا صدای سیستم از کار افتاد. آنچه به Collabute رسیده ذخیره شده است.",
+      ar: "توقف الميكروفون أو صوت النظام عن العمل. تم حفظ ما وصل إلى Collabute.",
     },
   "Open Collabute and start recording manually.": {
     fa: "Collabute را باز کنید و ضبط را دستی شروع کنید.",
