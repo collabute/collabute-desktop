@@ -440,6 +440,58 @@ export default defineTranslations({
     fa: "به متن تبدیل و در تاریخچه ذخیره شد.",
     ar: "حُوّل إلى نص وحُفظ في السجل.",
   },
+
+  // Your Voice
+  "Your Voice": { fa: "صدای شما", ar: "صوتك" },
+  "Loading Your Voice…": { fa: "در حال بارگذاری صدای شما…", ar: "جارٍ تحميل صوتك…" },
+  "Dictate {count} more words to unlock a profile of how you communicate.": {
+    fa: "{count} کلمه دیگر دیکته کنید تا نیم‌رخی از شیوه ارتباط شما باز شود.",
+    ar: "أملِ {count} كلمة أخرى لتفتح ملفًا عن طريقة تواصلك.",
+  },
+  "Progress to unlock Your Voice": {
+    fa: "پیشرفت تا باز شدن صدای شما",
+    ar: "التقدّم نحو فتح صوتك",
+  },
+  "{count} of {goal} words": { fa: "{count} از {goal} کلمه", ar: "{count} من {goal} كلمة" },
+  "You're offline. Your Voice loads when you're back online.": {
+    fa: "آفلاین هستید. صدای شما وقتی دوباره آنلاین شوید بارگذاری می‌شود.",
+    ar: "أنت غير متصل. سيُحمَّل صوتك عند عودتك إلى الاتصال.",
+  },
+  "Sign in to see Your Voice.": {
+    fa: "برای دیدن صدای شما وارد شوید.",
+    ar: "سجّل الدخول لترى صوتك.",
+  },
+  "Your Voice couldn't load.": {
+    fa: "صدای شما بارگذاری نشد.",
+    ar: "تعذّر تحميل صوتك.",
+  },
+  "Your Voice couldn't update. Showing the last one.": {
+    fa: "صدای شما به‌روز نشد. نسخه قبلی نشان داده می‌شود.",
+    ar: "تعذّر تحديث صوتك. نعرض النسخة السابقة.",
+  },
+  Catchphrase: { fa: "تکیه‌کلام", ar: "العبارة المميزة" },
+  "Most corrected word": { fa: "پرتصحیح‌ترین کلمه", ar: "الكلمة الأكثر تصحيحًا" },
+  "{from} → {to}": { fa: "{from} ← {to}", ar: "{from} ← {to}" },
+  "Most productive": { fa: "پربارترین زمان", ar: "الوقت الأكثر إنتاجية" },
+  "{day} mornings": { fa: "صبح‌های {day}", ar: "صباح {day}" },
+  "{day} afternoons": { fa: "بعدازظهرهای {day}", ar: "ظهر {day}" },
+  "{day} evenings": { fa: "عصرهای {day}", ar: "مساء {day}" },
+  "{day} nights": { fa: "شب‌های {day}", ar: "ليلة {day}" },
+  "Busiest around {time}": { fa: "پرکارترین ساعت حدود {time}", ar: "الأكثر نشاطًا نحو {time}" },
+  Tips: { fa: "پیشنهادها", ar: "نصائح" },
+  "Updates at {count} words.": {
+    fa: "در {count} کلمه به‌روز می‌شود.",
+    ar: "يُحدَّث عند {count} كلمة.",
+  },
+  "Made from this Mac's dictation history.": {
+    fa: "از تاریخچه دیکته همین مک ساخته شده.",
+    ar: "مأخوذ من سجل الإملاء على هذا الـ Mac.",
+  },
+  "My voice with Flow dictation": {
+    fa: "صدای من با دیکته Flow",
+    ar: "صوتي مع إملاء Flow",
+  },
+
   // Team usage (owners and admins)
   "Team usage": { fa: "مصرف تیم", ar: "استخدام الفريق" },
   "Usage period": { fa: "بازهٔ مصرف", ar: "فترة الاستخدام" },

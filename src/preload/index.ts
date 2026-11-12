@@ -16,6 +16,7 @@ import type {
   FlowLeaderboardPeriod,
   FlowResult,
 } from "../shared/flow-insights";
+import type { VoiceProfileState } from "../shared/flow-voice-profile";
 import type {
   TeamUsage,
   TeamUsageCsvColumn,
@@ -2545,6 +2546,8 @@ const collabuteAPI = {
   flow: {
     getInsights: (): Promise<FlowResult<FlowInsights>> =>
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_INSIGHTS),
+    getVoiceProfile: (retry = false): Promise<VoiceProfileState> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_VOICE_PROFILE, retry),
     getLeaderboard: (
       period: FlowLeaderboardPeriod
     ): Promise<FlowResult<FlowLeaderboard>> =>

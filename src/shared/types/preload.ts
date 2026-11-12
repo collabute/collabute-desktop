@@ -17,6 +17,7 @@ import type {
   FlowLeaderboardPeriod,
   FlowResult,
 } from "../flow-insights";
+import type { VoiceProfileState } from "../flow-voice-profile";
 import type {
   TeamUsage,
   TeamUsageCsvColumn,
@@ -1174,6 +1175,11 @@ export interface CollabuteAPI {
   /** Flow insights and the team leaderboard (counts only). */
   flow: {
     getInsights: () => Promise<FlowResult<FlowInsights>>;
+    /**
+     * "Your Voice": the cached profile, or a fresh one when a word threshold was crossed. After a
+     * failed fetch only `retry` (the Try again button) asks again within the hour.
+     */
+    getVoiceProfile: (retry?: boolean) => Promise<VoiceProfileState>;
     getLeaderboard: (
       period: FlowLeaderboardPeriod
     ) => Promise<FlowResult<FlowLeaderboard>>;
