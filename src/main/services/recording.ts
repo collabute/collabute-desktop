@@ -117,7 +117,7 @@ export class RecordingService {
     load(): string[];
     save(meetingIds: string[]): void;
   } | null = null;
-  private resumedPendingEnds = false;
+  private resumedPendingEnds = new Set<string>();
   private sourceAudioLevel: Record<AudioSource, number> = {
     microphone: 0,
     system: 0,
@@ -1170,10 +1170,17 @@ export class RecordingService {
     }
   }
 
-  /** Retries end calls left over from an earlier run. Once per launch. */
-  resumePendingMeetingEnds(baseUrl: string, tokenProvider: SocketGetToken): void {
-    if (this.resumedPendingEnds || !this.pendingEndStore) return;
-    this.resumedPendingEnds = true;
+  /**
+   * Retries end calls left over from an earlier run, once per account per
+   * launch (the store is the signed-in account's own list).
+   */
+  resumePendingMeetingEnds(
+    accountId: string,
+    baseUrl: string,
+    tokenProvider: SocketGetToken
+  ): void {
+    if (this.resumedPendingEnds.has(accountId) || !this.pendingEndStore) return;
+    this.resumedPendingEnds.add(accountId);
     let ids: string[] = [];
     try {
       ids = this.pendingEndStore.load();

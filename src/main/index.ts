@@ -427,21 +427,25 @@ class CollabuteApp {
     this.liveCueEngine.onChange((state) => {
       this.syncRecordingPillCue(state);
     });
+    // Kept per account: another account's token can't end these meetings.
+    const pendingEndsKey = () => {
+      const userId = this.authService.getCurrentUser()?.id;
+      return userId ? `${PENDING_MEETING_ENDS_KEY}:${userId}` : null;
+    };
     this.recordingService.setPendingEndStore({
       load: () => {
-        const raw = this.storageService.getSecure(PENDING_MEETING_ENDS_KEY);
+        const key = pendingEndsKey();
+        const raw = key ? this.storageService.getSecure(key) : null;
         const parsed: unknown = raw ? JSON.parse(raw) : [];
         return Array.isArray(parsed)
           ? parsed.filter((id): id is string => typeof id === "string")
           : [];
       },
       save: (ids) => {
-        if (ids.length === 0) this.storageService.remove(PENDING_MEETING_ENDS_KEY);
-        else
-          this.storageService.setSecure(
-            PENDING_MEETING_ENDS_KEY,
-            JSON.stringify(ids)
-          );
+        const key = pendingEndsKey();
+        if (!key) return;
+        if (ids.length === 0) this.storageService.remove(key);
+        else this.storageService.setSecure(key, JSON.stringify(ids));
       },
     });
     this.recordingService.onTranscription((segment) => {
@@ -1030,12 +1034,7 @@ class CollabuteApp {
     });
 
     this.authService.on("authenticated", (data) => {
-      // Meetings whose end call failed in an earlier run (offline stop, quit).
-      this.recordingService.resumePendingMeetingEnds(
-        this.storageService.getResolvedApiUrl(),
-        ({ forceRefresh }) =>
-          this.authService.getFreshAccessToken({ forceRefresh })
-      );
+      this.resumePendingMeetingEnds(data.user.id);
       const tokens = this.authService.getTokens();
       if (tokens?.accessToken) {
         void this.connectUserNotifications(data.user.id, tokens.accessToken);
@@ -1048,6 +1047,7 @@ class CollabuteApp {
     });
 
     this.authService.on("accountSwitched", (data) => {
+      this.resumePendingMeetingEnds(data.user.id);
       // The last account's jobs leave Activity, the sidebar and the notch.
       this.agentJobs?.reset();
       void this.userNotificationClient.disconnect().then(() => {
@@ -2344,6 +2344,15 @@ class CollabuteApp {
       appName: "",
       scheduledEnd: this.recordingService.getScheduledEnd(),
     });
+  }
+
+  /** Ends meetings whose end call failed in an earlier run (offline stop, quit). */
+  private resumePendingMeetingEnds(accountId: string): void {
+    this.recordingService.resumePendingMeetingEnds(
+      accountId,
+      this.storageService.getResolvedApiUrl(),
+      ({ forceRefresh }) => this.authService.getFreshAccessToken({ forceRefresh })
+    );
   }
 
   private isMeetingRoomRecording(): boolean {
