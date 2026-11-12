@@ -119,7 +119,9 @@ describe("buildVoiceProfileRequest", () => {
       fastest = Math.min(fastest, performance.now() - started);
     }
     expect(request.hours.reduce((sum, value) => sum + value, 0)).toBeLessThanOrEqual(VOICE_PROFILE_SAMPLE_WORDS + 2_500);
-    expect(fastest).toBeLessThan(100);
+    // GitHub's Windows runners are slower: 132–168 ms there against ~20 ms on a Mac.
+    // 400 ms still fails the unbounded version, which took seconds.
+    expect(fastest).toBeLessThan(process.platform === "win32" ? 400 : 100);
   });
 
   it("handles an empty history", () => {
