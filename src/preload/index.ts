@@ -95,6 +95,7 @@ import type {
   DictationShortcut,
   DictationHistoryEntry,
   MeetingModeChangedEvent,
+  SpeakerNamesEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
   MeetingOverviewDeltaEvent,
@@ -820,6 +821,21 @@ const collabuteAPI = {
       return () =>
         ipcRenderer.removeListener(
           IPC_CHANNELS.TRANSCRIPTION_COMPLETE,
+          handler
+        );
+    },
+
+    onSpeakerNames: (
+      callback: (event: SpeakerNamesEvent) => void
+    ): UnsubscribeFn => {
+      const handler = (
+        _: Electron.IpcRendererEvent,
+        event: SpeakerNamesEvent
+      ) => callback(event);
+      ipcRenderer.on(IPC_CHANNELS.TRANSCRIPTION_SPEAKER_NAMES, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.TRANSCRIPTION_SPEAKER_NAMES,
           handler
         );
     },

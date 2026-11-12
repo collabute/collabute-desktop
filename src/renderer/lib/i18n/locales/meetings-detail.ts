@@ -27,10 +27,11 @@ export default defineTranslations({
     ar: "مسودة الملخص جاهزة. شاركها الآن على Slack.",
   },
   "Share recap now": { fa: "اشتراک‌گذاری خلاصه", ar: "شارك الملخص الآن" },
-  "Single-device room mode — speaker labels are not assigned.": {
-    fa: "حالت اتاق با یک دستگاه — برچسب گوینده‌ها تعیین نمی‌شود.",
-    ar: "وضع الغرفة بجهاز واحد — لا يتم تعيين أسماء المتحدثين.",
-  },
+  "Recorded in a room on one device. Voices are labeled Speaker 1, Speaker 2, and named when people introduce themselves.":
+    {
+      fa: "در یک اتاق با یک دستگاه ضبط شده است. صداها با برچسب گوینده ۱، گوینده ۲ مشخص می‌شوند و وقتی افراد خودشان را معرفی می‌کنند، نامشان نمایش داده می‌شود.",
+      ar: "سُجّل في غرفة بجهاز واحد. تظهر الأصوات باسم المتحدث 1 والمتحدث 2، ويظهر اسم كل شخص عندما يعرّف بنفسه.",
+    },
   "Meeting Room": { fa: "اتاق جلسه", ar: "غرفة الاجتماع" },
   "Shared by {name}": {
     fa: "به اشتراک گذاشته‌شده توسط {name}",

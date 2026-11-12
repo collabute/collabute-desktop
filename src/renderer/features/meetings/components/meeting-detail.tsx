@@ -2108,7 +2108,7 @@ export const MeetingDetail = memo(
                         <span
                           className="mt-3 inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-caption font-medium text-muted-foreground"
                           title={t(
-                            "Single-device room mode — speaker labels are not assigned."
+                            "Recorded in a room on one device. Voices are labeled Speaker 1, Speaker 2, and named when people introduce themselves."
                           )}
                         >
                           {t("Meeting Room")}

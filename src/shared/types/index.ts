@@ -1687,6 +1687,7 @@ export const IPC_CHANNELS = {
   // Transcription
   TRANSCRIPTION_UPDATE: "transcription:update",
   TRANSCRIPTION_COMPLETE: "transcription:complete",
+  TRANSCRIPTION_SPEAKER_NAMES: "transcription:speaker-names",
   MEETING_MODE_CHANGED: "meeting:mode-changed",
   MEETING_STATUS_CHANGED: "meeting:status-changed",
   MEETING_OVERVIEW_STARTED: "meeting:overview-started",
@@ -2086,6 +2087,8 @@ export const WS_EVENTS = {
     MEETING_STARTED: "meeting:started",
     MEETING_MODE_CHANGED: "meeting:mode-changed",
     TRANSCRIPT_REALTIME: "transcript:realtime",
+    // Meeting-room voices named live; always the full map of names so far
+    TRANSCRIPT_SPEAKER_NAMES: "transcript:speaker-names",
     SPEECH_INPUT_STARTED: "speech-input:started",
     SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
     SPEECH_INPUT_ERROR: "speech-input:error",
@@ -2132,6 +2135,12 @@ export interface MeetingModeDetectedPayload {
   mode: MeetingMode;
   confidence: number;
   detectedAt: string;
+}
+
+/** Names found live for meeting-room voices, keyed by speaker label (e.g. "them-1"). */
+export interface SpeakerNamesEvent {
+  meetingId: string;
+  names: Record<string, string>;
 }
 
 export interface MeetingModeChangedEvent {
