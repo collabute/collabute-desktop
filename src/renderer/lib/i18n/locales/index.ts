@@ -20,6 +20,7 @@ import dictationPage from "./dictation-page";
 import settingsVoice from "./settings-voice";
 import onboardingVoice from "./onboarding-voice";
 import onboardingTour from "./onboarding-tour";
+import flowMilestones from "./flow-milestones";
 
 /** Every area table. `common` comes first so area files can override it. */
 export const TRANSLATION_TABLES: readonly TranslationTable[] = [
@@ -44,4 +45,5 @@ export const TRANSLATION_TABLES: readonly TranslationTable[] = [
   settingsVoice,
   onboardingVoice,
   onboardingTour,
+  flowMilestones,
 ];
