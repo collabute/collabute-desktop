@@ -17,6 +17,12 @@ import type {
   FlowResult,
 } from "../shared/flow-insights";
 import type {
+  TeamUsage,
+  TeamUsageCsvColumn,
+  TeamUsageExportResult,
+  TeamUsageQuery,
+} from "../shared/flow-team-usage";
+import type {
   FlowChromeConnectResult,
   FlowChromeStatus,
 } from "../shared/flow-chrome";
@@ -2550,6 +2556,15 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_SET_PREFERENCES, hidden),
     shareCard: (png: Uint8Array, action: "copy" | "save"): Promise<boolean> =>
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_SHARE_CARD, png, action),
+    getTeamUsage: (query: TeamUsageQuery): Promise<FlowResult<TeamUsage>> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_GET_TEAM_USAGE, query),
+    exportTeamUsage: (
+      query: TeamUsageQuery,
+      columns: TeamUsageCsvColumn[]
+    ): Promise<TeamUsageExportResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_EXPORT_TEAM_USAGE, query, columns),
+    showTeamUsageExport: (): Promise<boolean> =>
+      ipcRenderer.invoke(IPC_CHANNELS.FLOW_SHOW_TEAM_USAGE_EXPORT),
   },
 
   billing: {
