@@ -966,8 +966,16 @@ export const MeetingDetail = memo(
       if (!el) return;
       followLiveRef.current = true;
       setFollowingLive(true);
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      // Instant: a smooth scroll's own scroll events would read as "not at
+      // the bottom" on the way down and turn following off again.
+      el.scrollTop = el.scrollHeight;
     }, []);
+
+    // Each meeting opens following its live transcript.
+    useEffect(() => {
+      followLiveRef.current = true;
+      setFollowingLive(true);
+    }, [meetingId]);
 
     // Track summary viewed when meeting loads
     useEffect(() => {
