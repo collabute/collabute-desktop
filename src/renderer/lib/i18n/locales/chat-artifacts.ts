@@ -155,10 +155,13 @@ export default defineTranslations({
     fa: "عامل منتظر شماست.",
     ar: "الوكيل بانتظارك.",
   },
-  "Or reply here with your answer.": {
-    fa: "یا پاسخ خود را همین‌جا بنویسید.",
-    ar: "أو اكتب إجابتك هنا.",
+  "Reply here with your answer.": {
+    fa: "پاسخ خود را همین‌جا بنویسید.",
+    ar: "اكتب إجابتك هنا.",
   },
+  "Approve {title}": { fa: "تأیید {title}", ar: "الموافقة على {title}" },
+  "Deny {title}": { fa: "رد کردن {title}", ar: "رفض {title}" },
+  "Stop {title}": { fa: "توقف {title}", ar: "إيقاف {title}" },
   "Open the job to answer it.": {
     fa: "برای پاسخ دادن، کار را باز کنید.",
     ar: "افتح المهمة للرد عليها.",
