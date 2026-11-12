@@ -112,6 +112,7 @@ export class RecordingService {
     displayName?: string | null;
   }> = [];
   private transcriptionHandlers = new Set<(segment: TranscriptSegment) => void>();
+  private startInFlight = false;
   private stopInFlight: Promise<RecordingControlResponse> | null = null;
   private pendingEndStore: {
     load(): string[];
@@ -209,6 +210,27 @@ export class RecordingService {
    *   Audio chunks are buffered until WebSocket connects.
    */
   async start(options: RecordingOptions = {}): Promise<RecordingStartResponse> {
+    // The status only turns "starting" after the first awaits below, so two
+    // quick starts (double-click, Ctrl+R plus the tray) could both pass the
+    // idle check and create two meetings. Only one start runs at a time.
+    if (this.startInFlight) {
+      return {
+        success: false,
+        error: "A meeting is already starting.",
+        code: "RECORDING_STARTING",
+      };
+    }
+    this.startInFlight = true;
+    try {
+      return await this.startOnce(options);
+    } finally {
+      this.startInFlight = false;
+    }
+  }
+
+  private async startOnce(
+    options: RecordingOptions
+  ): Promise<RecordingStartResponse> {
     if (this.state.status !== "idle") {
       return {
         success: false,

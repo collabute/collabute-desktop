@@ -292,7 +292,9 @@ export function EnhancedChatInput({
     context: _paletteContext,
   } = useCommandPalette(input, commandContext, handleCommandExecute);
 
-  const isRecording = recording?.status === "recording";
+  // A paused meeting is still being recorded: offer Stop, not a new start.
+  const isRecording =
+    recording?.status === "recording" || recording?.status === "paused";
   const isProcessing =
     recording?.status === "starting" || recording?.status === "stopping";
   const meetingRecordingActive = Boolean(

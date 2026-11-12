@@ -829,7 +829,9 @@ export function RecordingPillOverlay() {
                   className="text-recording hover:bg-recording/15 hover:text-recording"
                   title={t("Stop recording")}
                   onClick={handleStop}
-                  disabled={chromeBusy}
+                  // Stop only applies once recording; a start in progress
+                  // would refuse it and then begin recording anyway.
+                  disabled={chromeBusy || recording.status === "starting"}
                 >
                   <HugeiconsIcon
                     icon={StopIcon}
