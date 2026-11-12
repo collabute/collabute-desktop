@@ -183,7 +183,7 @@ export function TimePicker({
         disabled={disabled}
         aria-label={t("Time")}
         className={cn(
-          "group flex h-8 w-full min-w-0 items-center justify-between rounded-[var(--radius)] border border-input bg-input/30 px-2.5 py-1 pe-3 text-xs text-foreground outline-none transition-colors",
+          "group flex h-8 w-full min-w-0 items-center justify-between rounded-[var(--radius)] border border-field bg-input/30 px-2.5 py-1 pe-3 text-xs text-foreground outline-none transition-colors",
           "hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50",
           "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
           className
