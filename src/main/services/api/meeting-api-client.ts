@@ -179,6 +179,21 @@ export class MeetingApiClient {
     );
   }
 
+  /** Deletes a meeting this client just created and couldn't record. */
+  async deleteMeeting(meetingId: string): Promise<void> {
+    const response = await fetch(
+      `${this.config.baseUrl}/api/meetings/${encodeURIComponent(meetingId)}`,
+      { method: "DELETE", headers: this.headers }
+    );
+    if (!response.ok && response.status !== 404) {
+      throw new MeetingApiError(
+        response.status,
+        "DELETE_FAILED",
+        `Deleting meeting failed with ${response.status}`
+      );
+    }
+  }
+
   async endMeeting(meetingId: string): Promise<EndMeetingResponse> {
     return this.request<EndMeetingResponse>(`/api/meetings/${meetingId}/end`, {
       method: "POST",

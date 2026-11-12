@@ -26,6 +26,11 @@ import { ipcBroadcaster } from "../utils/ipc-broadcaster";
 import { analyzePcmFloat32, scaledRmsLevel } from "../../shared/lib/pcm-level";
 import { PERSONAL_GATE_CODES } from "../../shared/lib/billing";
 
+/** Waits between retries of a failed meeting end call (about 30 min in all). */
+const END_MEETING_RETRY_DELAYS_MS = [
+  15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 600_000,
+];
+
 export type ChunkHandler = (chunk: AudioChunkWithData) => void;
 
 type TokenProvider = SocketGetToken;
@@ -108,6 +113,12 @@ export class RecordingService {
   }> = [];
   private transcriptionHandlers = new Set<(segment: TranscriptSegment) => void>();
   private startInFlight = false;
+  private stopInFlight: Promise<RecordingControlResponse> | null = null;
+  private pendingEndStore: {
+    load(): string[];
+    save(meetingIds: string[]): void;
+  } | null = null;
+  private resumedPendingEnds = new Set<string>();
   private sourceAudioLevel: Record<AudioSource, number> = {
     microphone: 0,
     system: 0,
@@ -274,6 +285,8 @@ export class RecordingService {
       meetingName: title,
     });
 
+    let createdMeetingId: string | undefined;
+    let quickStartCall: Promise<Meeting> | undefined;
     try {
       let meetingId: string | undefined;
 
@@ -331,20 +344,29 @@ export class RecordingService {
         const t0 = Date.now();
         let meeting: Meeting;
 
+        // Remember the meeting as soon as it exists, so a start that fails
+        // later (warmup, socket, capture) can remove it again.
+        const quickStart = () => {
+          quickStartCall = this.apiClient!.quickStart(
+            quickStartRequest,
+            idempotencyKey
+          ).then((created) => {
+            createdMeetingId = created.id || undefined;
+            return created;
+          });
+          return quickStartCall;
+        };
         if (this.sharedAudioBridge?.hasProcess()) {
           // Pre-warmed: only quickStart
           this.audioBridge = this.sharedAudioBridge;
           this.setupAudioBridgeHandlers();
-          meeting = await this.apiClient.quickStart(
-            quickStartRequest,
-            idempotencyKey
-          );
+          meeting = await quickStart();
         } else {
           // Cold: quickStart + warmup in parallel
           this.audioBridge = this.createAudioBridge();
           this.setupAudioBridgeHandlers();
           const [m] = await Promise.all([
-            this.apiClient.quickStart(quickStartRequest, idempotencyKey),
+            quickStart(),
             this.audioBridge.warmup(),
           ]);
           meeting = m;
@@ -415,6 +437,16 @@ export class RecordingService {
       if (normalizedError.code === "AUDIO_CAPTURE_RUNNING") {
         await this.resetAudioBridges();
       }
+      // Nothing was recorded: don't leave an empty meeting in the list. A
+      // warmup failure can beat the server's answer, so wait for it here.
+      if (!createdMeetingId && quickStartCall) {
+        await this.withDeadline(quickStartCall, 10000, "quick start").catch(
+          () => undefined
+        );
+      }
+      if (createdMeetingId) {
+        void this.discardMeeting(createdMeetingId);
+      }
 
       this.updateState({
         status: "idle",
@@ -466,6 +498,20 @@ export class RecordingService {
    * Flow: stop audio → leave WebSocket → end meeting API
    */
   async stop(): Promise<RecordingControlResponse> {
+    // A second stop (pill + quit, say) waits for the one already running.
+    if (this.stopInFlight) return this.stopInFlight;
+    this.stopInFlight = this.stopOnce().finally(() => {
+      this.stopInFlight = null;
+    });
+    return this.stopInFlight;
+  }
+
+  /** Resolves once a running stop has finished (or at once if none is). */
+  async waitForStop(): Promise<void> {
+    await this.stopInFlight;
+  }
+
+  private async stopOnce(): Promise<RecordingControlResponse> {
     if (this.state.status !== "recording" && this.state.status !== "paused") {
       if (this.hasDanglingCapture()) {
         console.warn(
@@ -511,7 +557,7 @@ export class RecordingService {
         if (token) {
           this.apiClient.updateToken(token);
         }
-        await this.withTimeout(
+        await this.withDeadline(
           this.apiClient.endMeeting(meetingId),
           10000,
           "meeting end API"
@@ -519,6 +565,11 @@ export class RecordingService {
       }
     } catch (error) {
       console.error("[RecordingService] Error ending meeting:", error);
+      // Offline or the server was slow: without the end call the meeting
+      // stays "in progress" and never gets its summary. Keep trying.
+      if (this.apiClient && meetingId) {
+        this.retryEndMeeting(meetingId, this.apiClient, this.tokenProvider);
+      }
     }
 
     try {
@@ -885,6 +936,26 @@ export class RecordingService {
     this.loggedFirstChunk.system = false;
   }
 
+  /** Like withTimeout, but a timeout is a failure the caller sees. */
+  private async withDeadline<T>(
+    promise: Promise<T>,
+    timeoutMs: number,
+    label: string
+  ): Promise<T> {
+    let timeout: NodeJS.Timeout | null = null;
+    const deadline = new Promise<never>((_, reject) => {
+      timeout = timerRegistry.setTimeout(
+        () => reject(new Error(`Timed out waiting for ${label}`)),
+        timeoutMs
+      );
+    });
+    try {
+      return await Promise.race([promise, deadline]);
+    } finally {
+      if (timeout) timerRegistry.clearTimeout(timeout);
+    }
+  }
+
   private async withTimeout<T>(
     promise: Promise<T>,
     timeoutMs: number,
@@ -1064,6 +1135,142 @@ export class RecordingService {
     this.scheduledEnd = null;
     this.twoAttendeeSpeakerAttribution = false;
     this.calendarAttendeeDetails = [];
+  }
+
+  private async discardMeeting(meetingId: string): Promise<void> {
+    const client = this.apiClient;
+    if (!client) return;
+    try {
+      await this.withDeadline(
+        client.deleteMeeting(meetingId),
+        10000,
+        "discard unrecorded meeting"
+      );
+      return;
+    } catch (error) {
+      console.warn(
+        "[RecordingService] Couldn't delete the meeting a failed start created; ending it instead:",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+    // Members can't delete meetings (and capture-owned ones can't be
+    // deleted at all), so at least don't leave it "in progress".
+    try {
+      await this.withDeadline(
+        client.endMeeting(meetingId),
+        10000,
+        "end unrecorded meeting"
+      );
+    } catch (error) {
+      console.warn(
+        "[RecordingService] Couldn't end the meeting a failed start created:",
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+  }
+
+  /**
+   * Where meeting ids whose end call failed are kept, so a quit or crash
+   * before the retry lands is finished on the next launch.
+   */
+  setPendingEndStore(store: {
+    load(): string[];
+    save(meetingIds: string[]): void;
+  }): void {
+    this.pendingEndStore = store;
+  }
+
+  private rememberPendingEnd(meetingId: string, pending: boolean): void {
+    if (!this.pendingEndStore) return;
+    try {
+      const ids = new Set(this.pendingEndStore.load());
+      if (pending) ids.add(meetingId);
+      else ids.delete(meetingId);
+      this.pendingEndStore.save([...ids].slice(-20));
+    } catch (error) {
+      console.warn("[RecordingService] Pending meeting-end store failed:", error);
+    }
+  }
+
+  /**
+   * Retries end calls left over from an earlier run, once per account per
+   * launch (the store is the signed-in account's own list).
+   */
+  resumePendingMeetingEnds(
+    accountId: string,
+    baseUrl: string,
+    tokenProvider: SocketGetToken
+  ): void {
+    if (this.resumedPendingEnds.has(accountId) || !this.pendingEndStore) return;
+    this.resumedPendingEnds.add(accountId);
+    let ids: string[] = [];
+    try {
+      ids = this.pendingEndStore.load();
+    } catch {
+      return;
+    }
+    for (const meetingId of ids) {
+      console.log(`[RecordingService] Resuming end of meeting ${meetingId}`);
+      this.retryEndMeeting(
+        meetingId,
+        new MeetingApiClient({ baseUrl, token: "" }),
+        tokenProvider
+      );
+    }
+  }
+
+  /**
+   * Ends a stopped meeting whose end call failed, retrying with backoff for
+   * about half an hour. A 4xx means the server already ended it (or never
+   * will), so retrying stops there.
+   */
+  private retryEndMeeting(
+    meetingId: string,
+    client: MeetingApiClient,
+    tokenProvider: SocketGetToken | null,
+    attempt = 1
+  ): void {
+    if (attempt === 1) this.rememberPendingEnd(meetingId, true);
+    if (attempt > END_MEETING_RETRY_DELAYS_MS.length) {
+      // Left in the store: the next launch tries again.
+      console.error(
+        `[RecordingService] Gave up ending meeting ${meetingId} after ${attempt - 1} retries`
+      );
+      return;
+    }
+    timerRegistry.setTimeout(() => {
+      void (async () => {
+        try {
+          const token = await tokenProvider?.({ reason: "connect" });
+          if (token) client.updateToken(token);
+          await this.withDeadline(
+            client.endMeeting(meetingId),
+            15000,
+            "meeting end API retry"
+          );
+          console.log(
+            `[RecordingService] Ended meeting ${meetingId} on retry ${attempt}`
+          );
+          this.rememberPendingEnd(meetingId, false);
+        } catch (error) {
+          if (
+            error instanceof MeetingApiError &&
+            error.status >= 400 &&
+            error.status < 500 &&
+            error.status !== 401 &&
+            error.status !== 408 &&
+            error.status !== 429
+          ) {
+            console.warn(
+              `[RecordingService] Meeting ${meetingId} end retry got ${error.status}; not retrying`
+            );
+            this.rememberPendingEnd(meetingId, false);
+            return;
+          }
+          this.retryEndMeeting(meetingId, client, tokenProvider, attempt + 1);
+        }
+      })();
+    }, END_MEETING_RETRY_DELAYS_MS[attempt - 1]);
   }
 
   private async resolveAccessToken(
