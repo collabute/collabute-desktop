@@ -2133,6 +2133,21 @@ class CollabuteApp {
     this.meetingPromptWindow.setBounds(bounds, false);
   }
 
+  /** True when recording can't start: no mic, or (macOS) no screen access. */
+  private async missingRecordingPermissions(): Promise<boolean> {
+    try {
+      const state = await this.permissionsService.checkAll();
+      return (
+        state.microphone !== "granted" ||
+        (process.platform === "darwin" && state.screen !== "granted")
+      );
+    } catch (error) {
+      // Unknown is not "missing": let the start try and report its own error.
+      console.warn("[Main] Permission check before recording failed:", error);
+      return false;
+    }
+  }
+
   private async startRecordingFromMeetingPrompt(input?: {
     eventId?: string;
     title?: string;
@@ -2145,6 +2160,28 @@ class CollabuteApp {
     captureIdempotencyKey?: string;
   }): Promise<RecordingStartResponse> {
     const currentRecording = this.recordingService.getState();
+    if (currentRecording.status === "idle") {
+      // The app's own Record button checks this first; the tray, the meeting
+      // prompt and calendar reminders didn't, and failed with a raw error.
+      const missing = await this.missingRecordingPermissions();
+      if (missing) {
+        this.hideMeetingPromptOverlay();
+        this.notificationService.showNotification(
+          tMain("Collabute needs access to record"),
+          tMain(
+            "Allow microphone and screen recording access, then start the recording again."
+          ),
+          { silent: true }
+        );
+        this.showMainWindow();
+        this.emitTrayNavigation({ type: "open-recording-permissions" });
+        return {
+          success: false,
+          error: "Recording permissions are missing.",
+          code: "PERMISSIONS_REQUIRED",
+        };
+      }
+    }
     if (currentRecording.status !== "idle") {
       const origin = input?.captureOrigin ?? "PROMPT";
       this.hideMeetingPromptOverlay();
