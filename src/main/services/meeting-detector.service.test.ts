@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { MeetingDetectorService } from "./meeting-detector.service";
-import { DUAL_SILENCE_MS, WATCH_END_GRACE_MS } from "./meeting-end-detection";
+import {
+  DUAL_SILENCE_MS,
+  NO_CALL_APP_SILENCE_MS,
+  WATCH_END_GRACE_MS,
+} from "./meeting-end-detection";
 
 type Snapshot = {
   lastSpeechAt: number | null;
@@ -8,6 +12,7 @@ type Snapshot = {
   lastSystemSpeechAt: number | null;
   hasHeardSpeech: boolean;
   isPaused?: boolean;
+  isMeetingRoom?: boolean;
 };
 
 function setup(snapshot: () => Snapshot) {
@@ -26,7 +31,7 @@ function setup(snapshot: () => Snapshot) {
 describe("MeetingDetectorService with no call app", () => {
   afterEach(() => setSystemTime());
 
-  it("ends a hand-started or meeting-room recording after both channels go quiet", async () => {
+  it("ends a hand-started recording after a long quiet spell", async () => {
     const start = Date.UTC(2026, 10, 12, 10, 0, 0);
     let micAt: number | null = start;
     setSystemTime(new Date(start));
@@ -51,7 +56,60 @@ describe("MeetingDetectorService with no call app", () => {
 
     setSystemTime(new Date(micAt + DUAL_SILENCE_MS));
     await poll();
+    expect(ended).toEqual([]);
+
+    setSystemTime(new Date(micAt + NO_CALL_APP_SILENCE_MS));
+    await poll();
     expect(ended).toEqual(["silence"]);
+  });
+
+  it("never ends a recording that heard nothing on silence", async () => {
+    const start = Date.UTC(2026, 10, 12, 10, 0, 0);
+    setSystemTime(new Date(start));
+    const { detector, ended, poll } = setup(() => ({
+      lastSpeechAt: null,
+      lastMicSpeechAt: null,
+      lastSystemSpeechAt: null,
+      hasHeardSpeech: false,
+    }));
+    detector.watchMeeting({
+      id: "recording:m1",
+      title: "Meeting",
+      meetingUrl: null,
+      appName: "",
+    });
+    setSystemTime(new Date(start + 2 * 60 * 60_000));
+    await poll();
+    expect(ended).toEqual([]);
+  });
+
+  it("reads the meeting-room mode each poll, so a room never ends on silence", async () => {
+    const start = Date.UTC(2026, 10, 12, 10, 0, 0);
+    const lastTalk = start + 10 * 60_000;
+    let isMeetingRoom = false;
+    setSystemTime(new Date(start));
+    const { detector, ended, poll } = setup(() => ({
+      lastSpeechAt: lastTalk,
+      lastMicSpeechAt: lastTalk,
+      lastSystemSpeechAt: null,
+      hasHeardSpeech: true,
+      isMeetingRoom,
+    }));
+    detector.watchMeeting({
+      id: "recording:m1",
+      title: "Room meeting",
+      meetingUrl: null,
+      appName: "",
+    });
+
+    // Detected as a room after the recording began.
+    isMeetingRoom = true;
+    setSystemTime(new Date(lastTalk + 2 * NO_CALL_APP_SILENCE_MS));
+    await poll();
+    expect(ended).toEqual([]);
+
+    detector.notifySystemSleeping();
+    expect(ended).toEqual(["sleep"]);
   });
 
   it("does not end a paused recording", async () => {

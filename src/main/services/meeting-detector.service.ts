@@ -137,6 +137,8 @@ export interface MeetingDetectorAudioSnapshot {
   hasHeardSpeech: boolean;
   /** Paused recordings drop audio, so their silence means nothing. */
   isPaused?: boolean;
+  /** Meeting rooms never end on plain silence; the mode can change mid-recording. */
+  isMeetingRoom?: boolean;
 }
 
 export interface MeetingDetectorOptions {
@@ -442,6 +444,8 @@ export class MeetingDetectorService extends EventEmitter<MeetingDetectorEvents> 
       lastSystemSpeechAt: audio.lastSystemSpeechAt,
       powerState: this.powerState,
       paused: audio.isPaused === true,
+      meetingRoom: audio.isMeetingRoom === true,
+      hasHeardSpeech: audio.hasHeardSpeech,
       leaveConfirmed:
         this.leaveTracker.getMissCount() >= LEAVE_SIGNAL_CONFIRMATIONS,
       absenceConfirmed:

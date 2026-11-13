@@ -567,6 +567,7 @@ export class RecordingService {
           10000,
           "meeting end API"
         );
+        this.rememberPendingEnd(meetingId, false);
       }
     } catch (error) {
       console.error("[RecordingService] Error ending meeting:", error);
@@ -1222,6 +1223,15 @@ export class RecordingService {
     save(meetingIds: string[]): void;
   }): void {
     this.pendingEndStore = store;
+  }
+
+  /**
+   * Records the meeting being recorded as owed an end before a quit that
+   * can't wait for the stop (system shutdown), so the next launch ends it.
+   * A stop that does end it clears the mark.
+   */
+  markMeetingEndPending(): void {
+    if (this.state.meetingId) this.rememberPendingEnd(this.state.meetingId, true);
   }
 
   private rememberPendingEnd(meetingId: string, pending: boolean): void {
