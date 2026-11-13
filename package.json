@@ -128,6 +128,8 @@
     "types": "^0.1.1"
   },
   "overrides": {
+    "@hono/node-server": "2.1.6",
+    "hono": "4.13.16",
     "browserslist": "4.28.8",
     "@xmldom/xmldom": "0.8.15",
     "app-builder-lib": "26.15.3",
