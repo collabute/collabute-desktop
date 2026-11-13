@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { meetingKeys } from "@renderer/hooks/query-keys";
-import { cacheLiveTranscriptSegment } from "@renderer/features/meetings/lib/live-transcript-cache";
+import {
+  applyLiveSpeakerNames,
+  cacheLiveTranscriptSegment,
+} from "@renderer/features/meetings/lib/live-transcript-cache";
 import type { MeetingDetail } from "@shared/types";
 
 /**
@@ -52,6 +55,24 @@ export function useMeetingInvalidation() {
     const unsubTranscriptUpdate = window.collabute.transcription.onUpdate(
       (segment) => cacheLiveTranscriptSegment(queryClient, segment)
     );
+    let speakerNamesArrived = false;
+    let disposed = false;
+    const unsubSpeakerNames = window.collabute.transcription.onSpeakerNames(
+      (event) => {
+        speakerNamesArrived = true;
+        applyLiveSpeakerNames(queryClient, event);
+      }
+    );
+    // A reload mid-meeting starts with no names; the main process kept the
+    // latest map. An event that lands first is newer, so it wins.
+    void window.collabute.transcription
+      .getSpeakerNames()
+      .then((event) => {
+        if (event && !speakerNamesArrived && !disposed) {
+          applyLiveSpeakerNames(queryClient, event);
+        }
+      })
+      .catch(() => undefined);
 
     // Listen for transcript completion
     const unsubTranscript = window.collabute.transcription.onComplete(
@@ -134,8 +155,10 @@ export function useMeetingInvalidation() {
     );
 
     return () => {
+      disposed = true;
       unsubRecording();
       unsubTranscriptUpdate();
+      unsubSpeakerNames();
       unsubTranscript();
       unsubStatus();
       unsubOverviewCompleted();

@@ -362,7 +362,16 @@ export class LiveCueEngine {
   }
 
   private upsertSegment(segment: TranscriptSegment): void {
+    // Cues read settled lines only. Interim words arrive several times a
+    // second and would push real lines out of the window.
+    if (!segment.isFinal) return;
     const index = this.segments.findIndex((item) => item.id === segment.id);
+    if (!segment.text.trim()) {
+      if (index !== -1) {
+        this.segments = this.segments.filter((_, i) => i !== index);
+      }
+      return;
+    }
     if (index === -1) {
       this.segments = [...this.segments, segment].slice(-80);
       return;

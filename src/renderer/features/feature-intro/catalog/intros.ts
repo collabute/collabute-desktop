@@ -165,4 +165,36 @@ export const FEATURE_INTROS: FeatureIntro[] = [
       },
     ],
   },
+  {
+    id: "2027.19-live-meetings",
+    version: "2027.19.0",
+    title: t("Live meetings, and lookups"),
+    description: t(
+      "Words show up as people talk, room voices get names, and meeting chat looks things up."
+    ),
+    railStyle: "numbered-features",
+    eyebrow: t("Key features"),
+    items: [
+      {
+        title: t("Look it up"),
+        description: t("Ask meeting chat for an email, a company or a person."),
+        image: "2027.19-live-meetings-1.png",
+      },
+      {
+        title: t("Live words"),
+        description: t("The transcript fills in while people talk."),
+        image: "2027.19-live-meetings-2.png",
+      },
+      {
+        title: t("Names in the room"),
+        description: t("Room voices get names as people introduce themselves."),
+        image: "2027.19-live-meetings-3.png",
+      },
+      {
+        title: t("Dictionary and Snippets"),
+        description: t("Quiet lists, with a small sheet to add and edit."),
+        image: "2027.19-live-meetings-4.png",
+      },
+    ],
+  },
 ];

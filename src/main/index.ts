@@ -103,6 +103,7 @@ import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { NetworkMonitor } from "./services/network-monitor";
 import { MeetingDetectorService } from "./services/meeting-detector.service";
+import { QuitHold } from "./services/quit-hold";
 import { MeetingEndSoftCancel } from "./services/meeting-end-soft-cancel";
 import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
 import { TrayManager } from "./tray/tray-manager";
@@ -190,6 +191,16 @@ const TRAY_CALENDAR_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const UPDATE_LAUNCH_CHECK_DELAY_MS = 5_000;
 const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
+/** Longest a quit waits for the meeting recording to stop and end. */
+const QUIT_STOP_RECORDING_MS = 35_000;
+/**
+ * The stop's budget during a restart, shutdown or logout: macOS cancels a
+ * restart that an app holds up, so the meeting is left for the next launch
+ * to end instead.
+ */
+const SESSION_END_STOP_RECORDING_MS = 4_000;
+/** Meeting ids whose end call is still owed (offline stop, quit). */
+const PENDING_MEETING_ENDS_KEY = "pendingMeetingEnds";
 const AUTH_REFRESH_QUIT_GRACE_MS = 5000;
 
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
@@ -408,6 +419,9 @@ class CollabuteApp {
   private updateCheckTimer: NodeJS.Timeout | null = null;
   private isQuitting = false;
   private quitWaitedForRefresh = false;
+  private quitStoppedRecording = false;
+  private readonly quitHold = new QuitHold();
+  private systemSessionEnding = false;
   private logStream: fs.WriteStream | null = null;
 
   constructor() {
@@ -421,8 +435,46 @@ class CollabuteApp {
     this.liveCueEngine.onChange((state) => {
       this.syncRecordingPillCue(state);
     });
+    // Kept per account: another account's token can't end these meetings.
+    const pendingEndsKey = () => {
+      const userId = this.authService.getCurrentUser()?.id;
+      return userId ? `${PENDING_MEETING_ENDS_KEY}:${userId}` : null;
+    };
+    this.recordingService.setPendingEndStore({
+      load: () => {
+        const key = pendingEndsKey();
+        const raw = key ? this.storageService.getSecure(key) : null;
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed)
+          ? parsed.filter((id): id is string => typeof id === "string")
+          : [];
+      },
+      save: (ids) => {
+        const key = pendingEndsKey();
+        if (!key) return;
+        if (ids.length === 0) this.storageService.remove(key);
+        else this.storageService.setSecure(key, JSON.stringify(ids));
+      },
+    });
     this.recordingService.onTranscription((segment) => {
       this.liveCueEngine.ingestTranscript(segment);
+    });
+    this.recordingService.onNotice((notice) => {
+      if (notice === "stream_lost") {
+        this.notificationService.showNotification(
+          tMain("Recording isn't reaching Collabute"),
+          tMain(
+            "Collabute lost its connection and stopped retrying. Stop this recording and start a new one."
+          )
+        );
+      } else {
+        this.notificationService.showNotification(
+          tMain("Recording stopped"),
+          tMain(
+            "The microphone or system audio stopped working. What reached Collabute is saved."
+          )
+        );
+      }
     });
     this.authService = new AuthService(this.storageService);
     this.desktopCaptureOrchestrator = new DesktopCaptureOrchestrator();
@@ -434,6 +486,8 @@ class CollabuteApp {
         lastMicSpeechAt: this.recordingService.getLastMicSpeechAt(),
         lastSystemSpeechAt: this.recordingService.getLastSystemSpeechAt(),
         hasHeardSpeech: this.recordingService.hasHeardCallAudio(),
+        isPaused: this.recordingService.getState().status === "paused",
+        isMeetingRoom: this.isMeetingRoomRecording(),
       }),
     });
     this.networkMonitor = new NetworkMonitor();
@@ -1006,6 +1060,7 @@ class CollabuteApp {
     });
 
     this.authService.on("authenticated", (data) => {
+      this.resumePendingMeetingEnds(data.user.id);
       const tokens = this.authService.getTokens();
       if (tokens?.accessToken) {
         void this.connectUserNotifications(data.user.id, tokens.accessToken);
@@ -1018,6 +1073,7 @@ class CollabuteApp {
     });
 
     this.authService.on("accountSwitched", (data) => {
+      this.resumePendingMeetingEnds(data.user.id);
       // The last account's jobs leave Activity, the sidebar and the notch.
       this.agentJobs?.reset();
       void this.userNotificationClient.disconnect().then(() => {
@@ -1063,6 +1119,7 @@ class CollabuteApp {
     });
 
     this.recordingService.onStateChanged((state) => {
+      const previousStatus = this.previousRecordingStatus;
       const wasActive =
         this.previousRecordingStatus === "starting" ||
         this.previousRecordingStatus === "recording" ||
@@ -1082,6 +1139,12 @@ class CollabuteApp {
         this.liveCueEngine.stop();
       }
       this.previousRecordingStatus = state.status;
+      if (state.status === "recording" && state.meetingId) {
+        if (previousStatus === "paused") {
+          this.meetingDetector.restartGrace();
+        }
+        this.watchRecordingForEnd(state.meetingId, state.meetingName);
+      }
       if (isActive && state.meetingId) {
         if (!this.liveCueEngine.isActive()) {
           this.startLiveCueSession(state);
@@ -2096,6 +2159,21 @@ class CollabuteApp {
     this.meetingPromptWindow.setBounds(bounds, false);
   }
 
+  /** True when recording can't start: no mic, or (macOS) no screen access. */
+  private async missingRecordingPermissions(): Promise<boolean> {
+    try {
+      const state = await this.permissionsService.checkAll();
+      return (
+        state.microphone !== "granted" ||
+        (process.platform === "darwin" && state.screen !== "granted")
+      );
+    } catch (error) {
+      // Unknown is not "missing": let the start try and report its own error.
+      console.warn("[Main] Permission check before recording failed:", error);
+      return false;
+    }
+  }
+
   private async startRecordingFromMeetingPrompt(input?: {
     eventId?: string;
     title?: string;
@@ -2108,6 +2186,28 @@ class CollabuteApp {
     captureIdempotencyKey?: string;
   }): Promise<RecordingStartResponse> {
     const currentRecording = this.recordingService.getState();
+    if (currentRecording.status === "idle") {
+      // The app's own Record button checks this first; the tray, the meeting
+      // prompt and calendar reminders didn't, and failed with a raw error.
+      const missing = await this.missingRecordingPermissions();
+      if (missing) {
+        this.hideMeetingPromptOverlay();
+        this.notificationService.showNotification(
+          tMain("Collabute needs access to record"),
+          tMain(
+            "Allow microphone and screen recording access, then start the recording again."
+          ),
+          { silent: true }
+        );
+        this.showMainWindow();
+        this.emitTrayNavigation({ type: "open-recording-permissions" });
+        return {
+          success: false,
+          error: "Recording permissions are missing.",
+          code: "PERMISSIONS_REQUIRED",
+        };
+      }
+    }
     if (currentRecording.status !== "idle") {
       const origin = input?.captureOrigin ?? "PROMPT";
       this.hideMeetingPromptOverlay();
@@ -2289,6 +2389,39 @@ class CollabuteApp {
     });
   }
 
+  /**
+   * Every recording is watched for its end, however it started. One with no
+   * known call app (started by hand, from the tray or a calendar reminder, or
+   * a meeting room) ends on audio, calendar and sleep signals; a call app
+   * detected later is adopted by refreshWatchedMeetingIfRelated.
+   */
+  private watchRecordingForEnd(
+    meetingId: string,
+    meetingName: string | null
+  ): void {
+    if (this.meetingDetector.isWatching()) return;
+    this.meetingDetector.watchMeeting({
+      id: `recording:${meetingId}`,
+      title: meetingName?.trim() || "Meeting",
+      meetingUrl: null,
+      appName: "",
+      scheduledEnd: this.recordingService.getScheduledEnd(),
+    });
+  }
+
+  /** Ends meetings whose end call failed in an earlier run (offline stop, quit). */
+  private resumePendingMeetingEnds(accountId: string): void {
+    this.recordingService.resumePendingMeetingEnds(
+      accountId,
+      this.storageService.getResolvedApiUrl(),
+      ({ forceRefresh }) => this.authService.getFreshAccessToken({ forceRefresh })
+    );
+  }
+
+  private isMeetingRoomRecording(): boolean {
+    return this.recordingService.getState().mode === "MEETING_ROOM";
+  }
+
   private refreshWatchedMeetingIfRelated(input: {
     detectionId: string;
     title: string;
@@ -2297,6 +2430,17 @@ class CollabuteApp {
   }): void {
     const watched = this.meetingDetector.getWatchedMeeting();
     if (!watched) {
+      return;
+    }
+
+    if (!watched.appName && !this.isMeetingRoomRecording()) {
+      // The recording had no call app yet; the call it's in just showed up.
+      this.meetingDetector.updateWatchedMeeting({
+        id: input.detectionId,
+        title: input.title,
+        meetingUrl: input.meetingUrl,
+        appName: input.sourceApp,
+      });
       return;
     }
 
@@ -2492,8 +2636,11 @@ class CollabuteApp {
     });
 
     this.meetingEndPromptWindow.setAlwaysOnTop(true, "floating");
+    // Without skipTransformProcessType, macOS briefly turns the app into a
+    // UI-element process, which hides the main window (and the Dock icon).
     this.meetingEndPromptWindow.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
+      skipTransformProcessType: true,
     });
     this.meetingEndPromptWindow.setContentProtection(true);
 
@@ -2983,8 +3130,11 @@ class CollabuteApp {
     });
 
     this.recordingPillWindow.setAlwaysOnTop(true, "floating");
+    // Without skipTransformProcessType, macOS briefly turns the app into a
+    // UI-element process, which hides the main window (and the Dock icon).
     this.recordingPillWindow.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
+      skipTransformProcessType: true,
     });
 
     this.recordingPillWindow.on("closed", () => {
@@ -3055,8 +3205,11 @@ class CollabuteApp {
     });
 
     this.meetingPromptWindow.setAlwaysOnTop(true, "floating");
+    // Without skipTransformProcessType, macOS briefly turns the app into a
+    // UI-element process, which hides the main window (and the Dock icon).
     this.meetingPromptWindow.setVisibleOnAllWorkspaces(true, {
       visibleOnFullScreen: true,
+      skipTransformProcessType: true,
     });
     this.meetingPromptWindow.setContentProtection(true);
 
@@ -3160,6 +3313,18 @@ class CollabuteApp {
     app.on("window-all-closed", () => this.onWindowAllClosed());
     app.on("activate", () => this.onActivate());
     app.on("before-quit", (event) => this.onBeforeQuit(event));
+    // Windows ends the session without before-quit: start the stop here.
+    app.on("browser-window-created", (_event, window) => {
+      window.on("session-end", () => {
+        this.onSystemSessionEnding();
+        const status = this.recordingService.getState().status;
+        if (status === "recording" || status === "paused") {
+          void this.recordingService.stop().catch((error: unknown) => {
+            console.error("[Collabute] session-end: stop failed:", error);
+          });
+        }
+      });
+    });
 
     const launchUrl = process.argv
       .map((arg) => this.normalizeProtocolArg(arg))
@@ -3823,6 +3988,9 @@ class CollabuteApp {
       this.meetingDetector.notifySystemSleeping();
       this.authService.handleSystemSuspend();
     });
+    // macOS: posted before the system asks apps to quit, so before-quit
+    // then holds only briefly.
+    powerMonitor.on("shutdown", () => this.onSystemSessionEnding());
     powerMonitor.on("resume", () => {
       this.meetingDetector.notifySystemAwake();
       void this.authService
@@ -4713,7 +4881,59 @@ class CollabuteApp {
     })();
   }
 
+  /**
+   * Restart, shutdown or logout. macOS cancels a restart that a quit holds
+   * up for long, and Windows exits without before-quit, so the meeting is
+   * marked as owed an end (the next launch finishes it) and the stop only
+   * gets a short head start.
+   */
+  private onSystemSessionEnding(): void {
+    if (this.systemSessionEnding) return;
+    this.systemSessionEnding = true;
+    console.log("[Collabute] System session ending");
+    this.recordingService.markMeetingEndPending();
+    this.quitHold.limit(SESSION_END_STOP_RECORDING_MS);
+  }
+
   private onBeforeQuit(event?: Electron.Event): void {
+    // Quitting mid-recording used to drop the capture without ending the
+    // meeting, so it stayed "in progress" with no summary. Stop it properly
+    // first (bounded, so a stuck stop can't block quitting). This runs before
+    // the token-refresh hold below, because ending the meeting may refresh
+    // the token and that refresh must be waited for too.
+    if (event && this.quitHold.isHolding()) {
+      // Cmd+Q again while the meeting is being saved: keep waiting.
+      event.preventDefault();
+      return;
+    }
+    const recordingStatus = this.recordingService.getState().status;
+    if (
+      event &&
+      !this.quitStoppedRecording &&
+      (recordingStatus === "recording" ||
+        recordingStatus === "paused" ||
+        recordingStatus === "stopping")
+    ) {
+      event.preventDefault();
+      this.quitStoppedRecording = true;
+      console.log("[Collabute] before-quit: saving the meeting recording");
+      const stopping =
+        recordingStatus === "stopping"
+          ? this.recordingService.waitForStop()
+          : this.recordingService.stop().then(() => undefined);
+      void this.quitHold
+        .hold(
+          stopping.catch((error: unknown) => {
+            console.error("[Collabute] before-quit: stop failed:", error);
+          }),
+          this.systemSessionEnding
+            ? SESSION_END_STOP_RECORDING_MS
+            : QUIT_STOP_RECORDING_MS
+        )
+        .then(() => app.quit());
+      return;
+    }
+
     // A token refresh that is in flight has already rotated the refresh token
     // at WorkOS. Exiting before the response is written to disk leaves a spent
     // token behind and the next launch is forced to sign in again. Hold the

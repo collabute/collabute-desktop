@@ -228,7 +228,7 @@ export function MeetingCardMinimal({
                   <span
                     className="inline-flex items-center rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-micro font-medium text-muted-foreground"
                     title={t(
-                      "Single-device room mode — speaker labels are not assigned."
+                      "Recorded in a room on one device. Voices are labeled Speaker 1, Speaker 2, and named when people introduce themselves."
                     )}
                   >
                     {t("Meeting Room")}

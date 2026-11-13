@@ -69,6 +69,7 @@ import type {
   SpeechInputTranscriptEvent,
   VoiceTranscriptionTokenResponse,
   MeetingModeChangedEvent,
+  SpeakerNamesEvent,
   MeetingStatusChangedEvent,
   MeetingOverviewStartedEvent,
   MeetingOverviewDeltaEvent,
@@ -430,6 +431,12 @@ export interface CollabuteAPI {
     onUpdate: (callback: (segment: TranscriptSegment) => void) => UnsubscribeFn;
     onComplete: (
       callback: (meetingId: string, title?: string) => void
+    ) => UnsubscribeFn;
+    /** The current recording's live names so far, for a renderer that reloaded mid-meeting. */
+    getSpeakerNames: () => Promise<SpeakerNamesEvent | null>;
+    /** Meeting-room voices named live; each event carries the full map so far. */
+    onSpeakerNames: (
+      callback: (event: SpeakerNamesEvent) => void
     ) => UnsubscribeFn;
     onMeetingModeChanged: (
       callback: (event: MeetingModeChangedEvent) => void

@@ -284,7 +284,16 @@ export interface RecordingState {
   scheduledStart: string | null;
   scheduledEnd: string | null;
   twoAttendeeSpeakerAttribution: boolean;
+  /**
+   * Link to Collabute while recording: "reconnecting" while audio is held
+   * locally after a drop, "lost" when the link gave up and audio isn't
+   * reaching Collabute. Missing means online.
+   */
+  connection?: "online" | "reconnecting" | "lost";
 }
+
+/** Recording problems the app tells the user about outside the pill. */
+export type RecordingNotice = "stream_lost" | "audio_failed";
 
 export type UpdateErrorCode =
   | "configuration"
@@ -1687,6 +1696,8 @@ export const IPC_CHANNELS = {
   // Transcription
   TRANSCRIPTION_UPDATE: "transcription:update",
   TRANSCRIPTION_COMPLETE: "transcription:complete",
+  TRANSCRIPTION_SPEAKER_NAMES: "transcription:speaker-names",
+  TRANSCRIPTION_GET_SPEAKER_NAMES: "transcription:get-speaker-names",
   MEETING_MODE_CHANGED: "meeting:mode-changed",
   MEETING_STATUS_CHANGED: "meeting:status-changed",
   MEETING_OVERVIEW_STARTED: "meeting:overview-started",
@@ -2086,6 +2097,8 @@ export const WS_EVENTS = {
     MEETING_STARTED: "meeting:started",
     MEETING_MODE_CHANGED: "meeting:mode-changed",
     TRANSCRIPT_REALTIME: "transcript:realtime",
+    // Meeting-room voices named live; always the full map of names so far
+    TRANSCRIPT_SPEAKER_NAMES: "transcript:speaker-names",
     SPEECH_INPUT_STARTED: "speech-input:started",
     SPEECH_INPUT_TRANSCRIPT: "speech-input:transcript",
     SPEECH_INPUT_ERROR: "speech-input:error",
@@ -2110,6 +2123,15 @@ export const WS_EVENTS = {
   },
 } as const;
 
+/**
+ * Features a client asks for in its meeting:join. meeting-service only sends
+ * interim transcript lines (and the empty finals that clear them) to clients
+ * that list TRANSCRIPT_INTERIM.
+ */
+export const WS_CLIENT_CAPABILITIES = {
+  TRANSCRIPT_INTERIM: "transcript-interim",
+} as const;
+
 // WebSocket event payloads
 export interface InboxNotificationEvent {
   notification: InboxNotification;
@@ -2132,6 +2154,12 @@ export interface MeetingModeDetectedPayload {
   mode: MeetingMode;
   confidence: number;
   detectedAt: string;
+}
+
+/** Names found live for meeting-room voices, keyed by speaker label (e.g. "them-1"). */
+export interface SpeakerNamesEvent {
+  meetingId: string;
+  names: Record<string, string>;
 }
 
 export interface MeetingModeChangedEvent {
@@ -2338,6 +2366,10 @@ export type TrayNavigationEvent =
   | {
       type: "open-settings";
       tab?: SettingsTabId;
+    }
+  | {
+      /** The recording permission setup (mic, and screen on macOS). */
+      type: "open-recording-permissions";
     }
   | {
       /** A home chat session, e.g. a background job's receipt. */

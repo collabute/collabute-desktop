@@ -314,13 +314,21 @@ function PillStatus({
       ? "Paused"
       : recording.status === "starting"
         ? "Starting"
-        : "Recording";
+        : recording.connection === "lost"
+          ? "Lost"
+          : recording.connection === "reconnecting"
+            ? "Reconnecting"
+            : "Recording";
   const stateLabel =
     state === "Paused"
       ? t("Paused")
       : state === "Starting"
         ? t("Starting")
-        : t("Recording");
+        : state === "Lost"
+          ? t("Not saving")
+          : state === "Reconnecting"
+            ? t("Reconnecting")
+            : t("Recording");
 
   return (
     <div
@@ -349,9 +357,11 @@ function PillStatus({
           "size-1.5 shrink-0 rounded-full",
           state === "Recording"
             ? "bg-recording motion-safe:animate-pulse"
-            : state === "Paused"
+            : state === "Paused" || state === "Reconnecting"
               ? "bg-[var(--tone-sand)]"
-              : "bg-foreground/35"
+              : state === "Lost"
+                ? "bg-[var(--tone-rose)]"
+                : "bg-foreground/35"
         )}
       />
       {vertical ? (
@@ -369,9 +379,17 @@ function PillStatus({
           <span
             aria-hidden="true"
             dir="auto"
-            className="max-w-[128px] truncate text-meta font-medium leading-none text-foreground"
+            className={cn(
+              "max-w-[128px] truncate text-meta font-medium leading-none",
+              state === "Lost"
+                ? "text-[var(--tone-rose)]"
+                : state === "Reconnecting"
+                  ? "text-[var(--tone-sand)]"
+                  : "text-foreground"
+            )}
           >
-            {name}
+            {/* A dropped link must be visible, not only in the tooltip. */}
+            {state === "Lost" || state === "Reconnecting" ? stateLabel : name}
           </span>
           <span
             aria-hidden="true"
@@ -829,7 +847,9 @@ export function RecordingPillOverlay() {
                   className="text-recording hover:bg-recording/15 hover:text-recording"
                   title={t("Stop recording")}
                   onClick={handleStop}
-                  disabled={chromeBusy}
+                  // Stop only applies once recording; a start in progress
+                  // would refuse it and then begin recording anyway.
+                  disabled={chromeBusy || recording.status === "starting"}
                 >
                   <HugeiconsIcon
                     icon={StopIcon}

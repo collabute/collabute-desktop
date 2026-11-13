@@ -1604,6 +1604,9 @@ export function App() {
           );
           return false;
         }
+        // A second click while the first start is still running: that start
+        // will show its own result.
+        if (result.code === "RECORDING_STARTING") return false;
         if (
           result.code === "ALREADY_RECORDING" ||
           result.code === "AUDIO_CAPTURE_RUNNING"
@@ -1724,6 +1727,12 @@ export function App() {
         if (event.type === "open-settings") {
           setSettingsTab(event.tab ?? "profile");
           setActiveView("settings");
+          return;
+        }
+
+        if (event.type === "open-recording-permissions") {
+          setPermissionsContext("recording");
+          setNeedsPermissions(true);
           return;
         }
 

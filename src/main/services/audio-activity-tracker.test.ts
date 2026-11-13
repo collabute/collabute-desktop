@@ -35,4 +35,22 @@ describe("AudioActivityTracker", () => {
     expect(tracker.getLastSystemSpeechAt()).toBe(2_000);
     expect(tracker.getLastSpeechAt()).toBe(2_000);
   });
+
+  it("does not count room tone as speech by default", () => {
+    const tracker = new AudioActivityTracker();
+    // Raw RMS 0.015 (fan, room tone) scaled x3.
+    tracker.ingest(0.045, 1_000, "microphone");
+    expect(tracker.getLastMicSpeechAt()).toBeNull();
+    // Raw RMS 0.05 (a voice).
+    tracker.ingest(0.15, 2_000, "microphone");
+    expect(tracker.getLastMicSpeechAt()).toBe(2_000);
+  });
+
+  it("counts a transcribed line as speech on its channel", () => {
+    const tracker = new AudioActivityTracker();
+    tracker.noteSpeech(3_000, "system");
+    expect(tracker.getLastSystemSpeechAt()).toBe(3_000);
+    expect(tracker.getLastMicSpeechAt()).toBeNull();
+    expect(tracker.hasHeardSpeech()).toBe(true);
+  });
 });

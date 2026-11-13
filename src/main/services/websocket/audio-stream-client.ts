@@ -7,8 +7,9 @@ import type {
   MeetingStartedEvent,
   MeetingModeDetectedPayload,
   MeetingModeChangedEvent,
+  SpeakerNamesEvent,
 } from "../../../shared/types";
-import { WS_EVENTS } from "../../../shared/types";
+import { WS_CLIENT_CAPABILITIES, WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
 import {
   createBearerExtraHeaders,
@@ -29,6 +30,7 @@ type AudioStreamEvents = {
   meetingJoined: [{ meetingId: string }];
   meetingStarted: [MeetingStartedEvent];
   meetingModeChanged: [MeetingModeChangedEvent];
+  speakerNames: [SpeakerNamesEvent];
 };
 
 type TokenProvider = SocketGetToken;
@@ -40,7 +42,17 @@ interface AudioStreamConfig {
   token: string;
   getToken?: TokenProvider;
   meetingId: string;
+  /** Sent in meeting:join so the server knows which client build it talks to. */
+  appVersion?: string;
 }
+
+/**
+ * Longest a stop spends handing over a drop's backlog: waiting for the link
+ * to come back plus waiting for the server to take the queued chunks.
+ */
+const BACKLOG_ACK_WAIT_MS = 10_000;
+/** Longest (within BACKLOG_ACK_WAIT_MS) a stop waits for a dropped link to return. */
+const BACKLOG_RECONNECT_WAIT_MS = 8_000;
 
 export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private socket: Socket | null = null;
@@ -53,13 +65,20 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private maxReconnectAttempts = 5;
   private isDestroyed = false;
   private isSendingPaused = false;
+  /** Set while a stop hands over the backlog, so a reconnect doesn't flush it without acks. */
+  private isHandingOverBacklog = false;
   private forcedAuthRefreshAttempted = false;
   private forceRefreshNextConnect = false;
 
   // Batching and backpressure handling
   private chunkQueue: Array<{ payload: AudioChunkPayload; timestamp: number }> =
     [];
-  private maxQueueSize = 100; // Drop old chunks if queue is full
+  // Audio held while the link is down, dropped oldest-first past this. Chunks
+  // are 500 ms per source and mic + system each send theirs, so 720 is about
+  // 3 minutes of a call (~30 MB). It was 100, about 25 s.
+  private maxQueueSize = 720;
+  private droppedSinceLastLog = 0;
+  private givenUp = false;
   private batchSize = 5; // Send chunks in batches of 5
   private batchTimer: NodeJS.Timeout | null = null;
   private batchInterval = 50; // Send batches every 50ms (20 batches/sec max)
@@ -181,9 +200,10 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
           ) {
             const errorMsg = `Connection failed after ${this.maxReconnectAttempts} attempts: ${error.message}`;
             console.error("[AudioStreamClient]", errorMsg);
-            this.emit("error", new Error(errorMsg));
             // Cleanup on max reconnect attempts reached
             this.cleanup();
+            this.givenUp = true;
+            this.emit("error", new Error(errorMsg));
             reject(error);
           }
         }
@@ -284,13 +304,23 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.socket.on(
       WS_EVENTS.SERVER.TRANSCRIPT_REALTIME,
       (segment: TranscriptSegment) => {
-        console.log("[AudioStreamClient] Received transcript:", {
-          id: segment.id,
-          text: segment.text.substring(0, 50),
-          speaker: segment.speaker,
-          isFinal: segment.isFinal,
-        });
+        // Interim words arrive several times a second; log settled lines only.
+        if (segment.isFinal) {
+          console.log("[AudioStreamClient] Received transcript:", {
+            id: segment.id,
+            text: segment.text.substring(0, 50),
+            speaker: segment.speaker,
+          });
+        }
         this.emit("transcription", segment);
+      }
+    );
+
+    // Meeting-room voices named live (full map each time)
+    this.socket.on(
+      WS_EVENTS.SERVER.TRANSCRIPT_SPEAKER_NAMES,
+      (data: SpeakerNamesEvent) => {
+        this.emit("speakerNames", data);
       }
     );
 
@@ -343,6 +373,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
     this.socket.emit(WS_EVENTS.CLIENT.MEETING_JOIN, {
       meetingId: this.config.meetingId,
+      capabilities: [WS_CLIENT_CAPABILITIES.TRANSCRIPT_INTERIM],
+      appVersion: this.config.appVersion,
     });
   }
 
@@ -370,10 +402,13 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.chunkQueue.push({ payload, timestamp: Date.now() });
 
     if (this.chunkQueue.length > this.maxQueueSize) {
-      const dropped = this.chunkQueue.shift();
-      console.warn(
-        `[AudioStreamClient] Queue full, dropped chunk ${dropped?.payload.sequenceNumber}`
-      );
+      this.chunkQueue.shift();
+      // Log once per 100 drops instead of every chunk.
+      if (this.droppedSinceLastLog++ % 100 === 0) {
+        console.warn(
+          `[AudioStreamClient] Offline buffer full, dropping oldest audio (${this.droppedSinceLastLog} chunks so far)`
+        );
+      }
     }
 
     // Only start flush timer when connected
@@ -382,6 +417,11 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         this.flushBatch();
       }, this.batchInterval);
     }
+  }
+
+  /** True once the client stopped trying to reach the server for good. */
+  isGivenUp(): boolean {
+    return this.givenUp;
   }
 
   pauseSending(): void {
@@ -405,6 +445,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private flushBatch(): void {
     if (
       this.isDestroyed ||
+      this.isHandingOverBacklog ||
       !this.socket?.connected ||
       this.chunkQueue.length === 0
     ) {
@@ -446,6 +487,48 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
   async disconnect(): Promise<void> {
     if (this.isDestroyed || !this.socket) return;
+
+    // Audio still queued from a drop goes out before audio:end, so stopping
+    // during or right after a drop doesn't throw the backlog away. A stop
+    // mid-drop first gives the link a moment to come back. The server ends
+    // the meeting on audio:end and refuses chunks after that, so wait for it
+    // to acknowledge them (capped) before ending.
+    if (this.chunkQueue.length > 0) {
+      if (this.batchTimer) {
+        timerRegistry.clearTimeout(this.batchTimer);
+        this.batchTimer = null;
+      }
+      this.isHandingOverBacklog = true;
+      const socket = this.socket;
+      let capTimer: NodeJS.Timeout | undefined;
+      const handoverCap = new Promise<void>((resolve) => {
+        capTimer = setTimeout(resolve, BACKLOG_ACK_WAIT_MS);
+      });
+      if (!socket.connected && !this.givenUp) {
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            socket.off("connect", done);
+            resolve();
+          };
+          const timer = setTimeout(done, BACKLOG_RECONNECT_WAIT_MS);
+          socket.once("connect", done);
+        });
+      }
+      if (!this.isDestroyed && this.socket === socket && socket.connected) {
+        const queued = this.chunkQueue.splice(0);
+        await Promise.race([
+          Promise.allSettled(
+            queued.map(({ payload }) =>
+              socket.emitWithAck(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload)
+            )
+          ),
+          handoverCap,
+        ]);
+      }
+      clearTimeout(capTimer);
+      if (this.isDestroyed || this.socket !== socket) return;
+    }
 
     if (this.config) {
       // Signal end of audio stream
@@ -493,6 +576,11 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     if (this.chunkQueue.length > 0 && this.socket?.connected) {
       this.flushBatch();
     }
+    if (this.chunkQueue.length > 0) {
+      console.warn(
+        `[AudioStreamClient] Discarding ${this.chunkQueue.length} queued audio chunks the server never got`
+      );
+    }
 
     this.socket?.removeAllListeners();
     this.socket = null;
@@ -500,6 +588,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.isConnected = false;
     this.hasConnected = false;
     this.isSendingPaused = false;
+    this.isHandingOverBacklog = false;
     this.sequenceNumber = 0;
     this.chunkQueue = [];
   }

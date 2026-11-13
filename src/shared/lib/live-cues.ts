@@ -155,6 +155,8 @@ export function passesCoachEligibility(input: {
   if (!input.isOneOnOne) return false;
   if (input.mode === "MEETING_ROOM") return false;
   if (input.segment.source !== "system" || !input.segment.isFinal) return false;
+  // An empty final only clears an interim line; there is nothing to judge.
+  if (!input.segment.text.trim()) return false;
   if (input.lastMicSpeechAt === null) return true;
   return input.now - input.lastMicSpeechAt >= LIVE_CUE_MIC_QUIET_MS;
 }

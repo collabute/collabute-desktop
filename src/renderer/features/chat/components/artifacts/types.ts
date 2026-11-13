@@ -118,6 +118,8 @@ export const TOOL_LABELS: Record<string, string> = {
   // Web
   webSearch: "Searching the web",
   fetchWebPage: "Fetching a web page",
+  findPeople: "Looking up people",
+  lookupPerson: "Looking up contact details",
 };
 
 interface ToolIconConfig {
@@ -271,6 +273,8 @@ const TOOL_ICONS: Record<string, ToolIconConfig> = {
   },
   webSearch: { icon: MagnifyingGlassIcon, className: "text-[var(--tone-sky)]" },
   fetchWebPage: { icon: LinkIcon, className: "text-[var(--tone-sky)]" },
+  findPeople: { icon: MagnifyingGlassIcon, className: "text-[var(--tone-sky)]" },
+  lookupPerson: { icon: MagnifyingGlassIcon, className: "text-[var(--tone-sky)]" },
 };
 
 /** Answer + hitl tools only. Unknown tools default to evidence (`provider_result`). */

@@ -16,6 +16,11 @@ import type { CaldavAccount, CaldavCalendar } from "../../src/shared/types";
 import { VoiceSettings } from "../../src/renderer/features/settings/components/voice-settings";
 import { ObveePreview } from "../../src/renderer/features/onboarding/components/product-previews";
 import { WelcomeTourStep } from "../../src/renderer/features/onboarding/components/welcome-tour-step";
+import { AssistantGeneration } from "../../src/renderer/features/chat/components/assistant-generation";
+import { MessageContent } from "../../src/renderer/features/chat/components/message";
+import { LiveTranscriptContent } from "../../src/renderer/features/meetings/components/meeting-transcript-view";
+import { DictationDictionarySection } from "../../src/renderer/features/dictation/components/dictation-dictionary-section";
+import type { TranscriptSegment } from "../../src/shared/types";
 import "../../src/renderer/fonts";
 import "../../src/renderer/index.css";
 
@@ -256,10 +261,123 @@ function SetupTour() {
 }
 
 /** Slides by catalog id; the order matches the intro's items. */
+function MeetingChatLookup() {
+  return (
+    <div className="w-[560px] space-y-4 rounded-2xl bg-background p-6 ring-1 ring-border">
+      <div className="flex flex-col items-end">
+        <span className="mb-1 block text-xs font-medium text-accent/90">Maya Chen</span>
+        <MessageContent from="user" className="self-end">
+          <span className="whitespace-pre-wrap">
+            Find Jordan's email and who runs partnerships at Northwind
+          </span>
+        </MessageContent>
+      </div>
+      <div>
+        <span className="mb-1 block text-xs font-medium text-foreground/80">Collabute</span>
+        <AssistantGeneration
+          message={{
+            id: "intro-lookup",
+            content: LOOKUP_ANSWER,
+            isStreaming: false,
+            assistantParts: [
+              { id: "p1", type: "tool_call", toolCallId: "c1", toolName: "webSearch" },
+              { id: "p2", type: "tool_result", toolCallId: "c1", toolName: "webSearch" },
+              { id: "p3", type: "tool_call", toolCallId: "c2", toolName: "lookupPerson" },
+              { id: "p4", type: "tool_result", toolCallId: "c2", toolName: "lookupPerson" },
+              { id: "p5", type: "text_chunk", text: LOOKUP_ANSWER },
+            ],
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const LOOKUP_ANSWER = [
+              "Jordan mentioned Northwind at 14:20 but didn't share contact details, so I looked them up.",
+              "",
+              "- **Jordan Lee**, Head of Partnerships: jordan@northwind.io ([profile](https://northwind.io/team))",
+              "- **Partnerships inbox:** partners@northwind.io, listed on [Northwind's contact page](https://northwind.io/contact)",
+              "",
+              "In the meeting, Jordan asked for the pilot proposal by Friday.",
+].join("\n");
+
+const minutesAgo = (minutes: number) => Date.now() / 1000 - minutes * 60;
+
+function liveLine(
+  id: string,
+  speaker: string,
+  speakerDisplayName: string | undefined,
+  text: string,
+  minutes: number,
+  isFinal = true
+): TranscriptSegment {
+  return {
+    id,
+    meetingId: "intro-meeting",
+    text,
+    speaker,
+    speakerDisplayName,
+    startTime: minutesAgo(minutes),
+    endTime: minutesAgo(minutes) + 6,
+    confidence: 0.97,
+    isFinal,
+    source: "microphone",
+  };
+}
+
+function LiveTranscript({ named }: { named: boolean }) {
+  const segments = named
+    ? [
+        liveLine("n1", "them-0", "Sarah", "Hi everyone, I'm Sarah, and I run product here.", 3),
+        liveLine("n2", "them-1", "Daniel", "Thanks, Sarah. I'm Daniel, I lead the backend team.", 2.6),
+        liveLine("n3", "them-2", "Priya", "Hi all, I'm Priya from design. I'll walk you through the new onboarding.", 2.2),
+        liveLine("n4", "them-1", "Daniel", "We moved the first two services last week without any downtime.", 1.5),
+      ]
+    : [
+        liveLine("l1", "them-0", "Sarah", "Is the migration still on track for the end of the month?", 2),
+        liveLine("l2", "them-1", "Daniel", "Mostly, yes. Billing is the hard one.", 1.6),
+        liveLine("l3", "them-1", "Daniel", "We need two more days of testing on staging, and someone from", 1.2, false),
+      ];
+  return (
+    <div
+      className={`${named ? "h-[430px]" : "h-[330px]"} w-[560px] overflow-hidden rounded-2xl bg-background p-5 ring-1 ring-border`}
+    >
+      <LiveTranscriptContent
+        segments={segments}
+        mode={named ? "MEETING_ROOM" : null}
+        meetingStartAt={new Date(Date.now() - 6 * 60_000).toISOString()}
+      />
+    </div>
+  );
+}
+
+function DictionaryList() {
+  return (
+    <div className="w-[560px] rounded-2xl bg-background p-6 ring-1 ring-border">
+      <DictationDictionarySection
+        entries={[
+          { id: "d1", from: "collab ute", to: "Collabute" },
+          { id: "d2", from: "north wind", to: "Northwind" },
+          { id: "d3", from: "kay pee eye", to: "KPI" },
+          { id: "d4", from: "jordan lee", to: "Jordan Lee" },
+        ]}
+        onChange={async () => true}
+      />
+    </div>
+  );
+}
+
 const INTROS: Record<
   string,
   Array<{ render: () => ReactNode; dialog?: boolean; expand?: string }>
 > = {
+  "2027.19-live-meetings": [
+    { render: () => <MeetingChatLookup /> },
+    { render: () => <LiveTranscript named={false} /> },
+    { render: () => <LiveTranscript named /> },
+    { render: () => <DictionaryList /> },
+  ],
   "2027.18-obvee": [
     { render: () => <ObveeAnswer /> },
     { render: () => <ObveeShortcut /> },
