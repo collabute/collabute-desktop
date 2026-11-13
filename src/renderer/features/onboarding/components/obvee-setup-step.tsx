@@ -15,6 +15,7 @@ import {
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
 import type { FlowVoiceState } from "@shared/types/notch";
+import type { PersonalBillingEntitlement } from "@shared/types";
 import { firstAsksForRole } from "../lib/first-asks";
 import { EASE_OUT, ENTER, STAGGER, TEXT_SWAP } from "../lib/motion";
 import { DrawnCheck } from "./drawn-check";
@@ -41,7 +42,7 @@ export function ObveeSetupStep({
   onDone: (asked: boolean) => void;
 }) {
   const [dictation, setDictation] = useState<DictationShortcut>(
-    DEFAULT_DICTATION_SHORTCUT
+    DEFAULT_DICTATION_SHORTCUT,
   );
   const [agent, setAgent] = useState<DictationShortcut>(DEFAULT_AGENT_SHORTCUT);
   const [notice, setNotice] = useState<string | null>(null);
@@ -49,6 +50,8 @@ export function ObveeSetupStep({
   const asked = voice.kind === "working" || voice.kind === "speaking";
   const [tried, setTried] = useState(false);
   const listening = voice.kind === "listening";
+  const access = useObveeAccess();
+  const locked = access.locked && !tried;
 
   useEffect(() => {
     trackEvent(ONBOARDING_EVENTS.VIEWED_STEP, { step: "obvee" });
@@ -92,8 +95,25 @@ export function ObveeSetupStep({
         ? t("Obvee pauses while a meeting is recording.")
         : result.reason === "busy"
           ? t("Finish dictating first.")
-          : t("Obvee isn’t available on this computer yet.")
+          : t("Obvee isn’t available on this computer yet."),
     );
+  };
+
+  const getPro = async () => {
+    setNotice(null);
+    trackEvent(ONBOARDING_EVENTS.CLICKED_UPGRADE, {
+      step: "obvee",
+      trial: access.trial,
+    });
+    try {
+      const { url } = await window.collabute.billing.createCheckout({
+        targetTier: "pro",
+        ...(access.trial ? { trial: true } : {}),
+      });
+      if (url) await window.collabute.shell.openExternal(url);
+    } catch {
+      setNotice(t("We couldn't open checkout. Try again."));
+    }
   };
 
   const skip = () => {
@@ -110,24 +130,34 @@ export function ObveeSetupStep({
         turn={
           tried
             ? t("That’s all it takes.")
-            : !agentOn
-              ? t("Click Talk to Obvee.")
-              : agent.kind === "modifier"
-                ? t("Double-tap {keys} and ask.", { keys: label })
-                : t("Press {keys} and ask.", { keys: label })
+            : locked
+              ? t("Obvee comes with Pro.")
+              : !agentOn
+                ? t("Click Talk to Obvee.")
+                : agent.kind === "modifier"
+                  ? t("Double-tap {keys} and ask.", { keys: label })
+                  : t("Press {keys} and ask.", { keys: label })
         }
         lede={
           tried
             ? t(
-                "Ask the same way from any app. Longer jobs keep running on Home while you work."
+                "Ask the same way from any app. Longer jobs keep running on Home while you work.",
               )
-            : t(
-                "Flow types what you say. Obvee does what you ask, then answers out loud. It works from any app."
-              )
+            : locked
+              ? access.trial
+                ? t(
+                    "Flow types what you say, free. Obvee does what you ask, then answers out loud. Try Pro to meet it now.",
+                  )
+                : t(
+                    "Flow types what you say, free. Obvee does what you ask, then answers out loud. Upgrade to Pro to meet it.",
+                  )
+              : t(
+                  "Flow types what you say. Obvee does what you ask, then answers out loud. It works from any app.",
+                )
         }
       />
 
-      {!tried && agentOn ? (
+      {!tried && agentOn && !locked ? (
         <div dir="ltr" className="mt-7 flex gap-2" aria-hidden>
           {shownKeys.map((key, index) => (
             <motion.kbd
@@ -136,7 +166,7 @@ export function ObveeSetupStep({
                 "grid h-11 min-w-11 place-items-center rounded-[12px] border bg-foreground/[0.04] px-2.5 font-mono text-[18px] shadow-[inset_0_-2px_0_color-mix(in_srgb,var(--foreground)_8%,transparent)]",
                 listening
                   ? "border-lavender/60 text-lavender"
-                  : "border-border text-foreground"
+                  : "border-border text-foreground",
               )}
               // A slow double press, over and over, until they try it.
               animate={
@@ -227,16 +257,26 @@ export function ObveeSetupStep({
           </Button>
         ) : (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              className="gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.96]"
-              onClick={() => void talk()}
-              disabled={listening}
-            >
-              <HugeiconsIcon icon={AiVoiceIcon} className="h-3.5 w-3.5" />
-              {t("Talk to Obvee")}
-            </Button>
+            {locked ? (
+              <Button
+                type="button"
+                className="rounded-full px-5 transition-transform duration-150 ease-out active:scale-[0.96]"
+                onClick={() => void getPro()}
+              >
+                {access.trial ? t("Start Pro trial") : t("Get Pro")}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.96]"
+                onClick={() => void talk()}
+                disabled={listening || access.loading}
+              >
+                <HugeiconsIcon icon={AiVoiceIcon} className="h-3.5 w-3.5" />
+                {t("Talk to Obvee")}
+              </Button>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -287,6 +327,56 @@ export function ObveeSetupAside({ voice }: { voice: FlowVoiceState }) {
       </SceneNote>
     </>
   );
+}
+
+/**
+ * Whether this user's plan includes Obvee. Only personal plans are gated
+ * here; if the entitlement can't be read, the step behaves as before. Re-reads
+ * after checkout so a started trial unlocks the step without a restart.
+ */
+function useObveeAccess(): {
+  loading: boolean;
+  locked: boolean;
+  trial: boolean;
+} {
+  const [personal, setPersonal] = useState<
+    PersonalBillingEntitlement | null | undefined
+  >(undefined);
+  useEffect(() => {
+    let active = true;
+    const read = () =>
+      void window.collabute.billing
+        .getEntitlement()
+        .then((next) => {
+          if (active) setPersonal(next.personal ?? null);
+        })
+        .catch(() => {
+          if (active) setPersonal((prev) => prev ?? null);
+        });
+    read();
+    const unsubscribe = window.collabute.billing.onSuccess(() => read());
+    window.addEventListener("focus", read);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.removeEventListener("focus", read);
+    };
+  }, []);
+  return { loading: personal === undefined, ...obveeAccessFrom(personal) };
+}
+
+/** Locked only for a personal plan without Obvee; trial when Pro's is open. */
+export function obveeAccessFrom(
+  personal: PersonalBillingEntitlement | null | undefined,
+): { locked: boolean; trial: boolean } {
+  if (!personal || personal.gates.canUseObvee) {
+    return { locked: false, trial: false };
+  }
+  return {
+    locked: true,
+    trial:
+      personal.trial.available && personal.trial.eligibleTiers.includes("pro"),
+  };
 }
 
 /** Obvee's state as the notch shows it (listening, working, speaking). */
