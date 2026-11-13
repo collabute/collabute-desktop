@@ -191,6 +191,18 @@ describe("live coach", () => {
       })
     ).toBe(true);
   });
+
+  it("skips the empty final that clears an interim line", () => {
+    expect(
+      passesCoachEligibility({
+        segment: segment({ text: "  " }),
+        now: 20_000,
+        lastMicSpeechAt: 1_000,
+        isOneOnOne: true,
+        mode: "STANDARD",
+      })
+    ).toBe(false);
+  });
 });
 
 describe("late join and memory", () => {

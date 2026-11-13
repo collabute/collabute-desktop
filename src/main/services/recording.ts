@@ -1,3 +1,4 @@
+import { app } from "electron";
 import type {
   RecordingState,
   RecordingStartResponse,
@@ -6,6 +7,7 @@ import type {
   Meeting,
   MeetingSource,
   RecordingNotice,
+  SpeakerNamesEvent,
 } from "../../shared/types";
 import { IPC_CHANNELS } from "../../shared/types";
 import { AudioBridge } from "./audio/audio-bridge";
@@ -115,6 +117,8 @@ export class RecordingService {
     displayName?: string | null;
   }> = [];
   private transcriptionHandlers = new Set<(segment: TranscriptSegment) => void>();
+  /** Latest live meeting-room names for this recording, for a renderer that reloads mid-meeting. */
+  private liveSpeakerNames: SpeakerNamesEvent | null = null;
   private startInFlight = false;
   private stopInFlight: Promise<RecordingControlResponse> | null = null;
   private pendingEndStore: {
@@ -183,6 +187,10 @@ export class RecordingService {
 
   getCurrentMeeting(): Meeting | null {
     return this.currentMeeting;
+  }
+
+  getLiveSpeakerNames(): SpeakerNamesEvent | null {
+    return this.liveSpeakerNames;
   }
 
   updateAuthToken(token: string): void {
@@ -407,6 +415,7 @@ export class RecordingService {
             token,
             getToken: this.tokenProvider ?? undefined,
             meetingId: meeting.id,
+            appVersion: app.getVersion(),
           }),
           this.audioBridge.start(finalCaptureConfig),
         ]);
@@ -547,7 +556,9 @@ export class RecordingService {
       if (this.streamClient) {
         await this.withTimeout(
           this.streamClient.disconnect(),
-          // Covers handing over a backlog queued during a drop (see disconnect).
+          // Covers handing over a drop's backlog (reconnect wait and acks share
+          // 10 s, see disconnect) plus the 2 s close; a quit allows 35 s for
+          // this, the 7 s audio stop and the 10 s end call.
           13000,
           "audio stream disconnect"
         );
@@ -702,8 +713,9 @@ export class RecordingService {
     if (!this.streamClient) return;
 
     this.streamClient.on("transcription", (segment) => {
-      // Interim words count too: they arrive as soon as someone talks.
-      if (segment.text.trim()) {
+      // Only settled lines with words: noise read as a word in an interim
+      // would otherwise keep the meeting from auto-ending.
+      if (segment.isFinal && segment.text.trim()) {
         this.audioActivity.noteSpeech(Date.now(), segment.source);
       }
       this.broadcastTranscription(segment);
@@ -749,6 +761,7 @@ export class RecordingService {
     });
 
     this.streamClient.on("speakerNames", (data) => {
+      if (data.meetingId === this.state.meetingId) this.liveSpeakerNames = data;
       ipcBroadcaster.broadcast(IPC_CHANNELS.TRANSCRIPTION_SPEAKER_NAMES, data);
     });
 
@@ -1171,6 +1184,7 @@ export class RecordingService {
     }
     // apiClient is intentionally NOT cleaned up — reused as singleton
     this.currentMeeting = null;
+    this.liveSpeakerNames = null;
     this.tokenProvider = null;
     this.modeDetector = null;
     this.audioActivity.reset();

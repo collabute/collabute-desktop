@@ -825,6 +825,9 @@ const collabuteAPI = {
         );
     },
 
+    getSpeakerNames: (): Promise<SpeakerNamesEvent | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.TRANSCRIPTION_GET_SPEAKER_NAMES),
+
     onSpeakerNames: (
       callback: (event: SpeakerNamesEvent) => void
     ): UnsubscribeFn => {
