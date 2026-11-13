@@ -16,6 +16,9 @@ import {
 } from "@shared/dictation-shortcut";
 import type { FlowVoiceState } from "@shared/types/notch";
 import type { PersonalBillingEntitlement } from "@shared/types";
+import { comparePersonalTiers } from "@shared/lib/billing";
+import { usePersonalBillingActions } from "@renderer/features/paywall/hooks/use-personal-billing-actions";
+import { getPersonalPlanAction } from "@renderer/features/paywall/lib/personal-plans";
 import { firstAsksForRole } from "../lib/first-asks";
 import { EASE_OUT, ENTER, STAGGER, TEXT_SWAP } from "../lib/motion";
 import { DrawnCheck } from "./drawn-check";
@@ -51,7 +54,8 @@ export function ObveeSetupStep({
   const [tried, setTried] = useState(false);
   const listening = voice.kind === "listening";
   const access = useObveeAccess();
-  const locked = access.locked && !tried;
+  const locked = access.unlock !== null && !tried;
+  const billing = usePersonalBillingActions();
 
   useEffect(() => {
     trackEvent(ONBOARDING_EVENTS.VIEWED_STEP, { step: "obvee" });
@@ -101,19 +105,13 @@ export function ObveeSetupStep({
 
   const getPro = async () => {
     setNotice(null);
+    if (!access.unlock || billing.isBusy) return;
     trackEvent(ONBOARDING_EVENTS.CLICKED_UPGRADE, {
       step: "obvee",
-      trial: access.trial,
+      action: access.unlock,
     });
-    try {
-      const { url } = await window.collabute.billing.createCheckout({
-        targetTier: "pro",
-        ...(access.trial ? { trial: true } : {}),
-      });
-      if (url) await window.collabute.shell.openExternal(url);
-    } catch {
-      setNotice(t("We couldn't open checkout. Try again."));
-    }
+    if (access.unlock === "change") await billing.openPortal("pro");
+    else await billing.checkout("pro", { trial: access.unlock === "trial" });
   };
 
   const skip = () => {
@@ -144,7 +142,7 @@ export function ObveeSetupStep({
                 "Ask the same way from any app. Longer jobs keep running on Home while you work.",
               )
             : locked
-              ? access.trial
+              ? access.unlock === "trial"
                 ? t(
                     "Flow types what you say, free. Obvee does what you ask, then answers out loud. Try Pro to meet it now.",
                   )
@@ -234,13 +232,13 @@ export function ObveeSetupStep({
               <DrawnCheck className="size-3.5 text-success" />
               {t("It answers at the top of your screen.")}
             </motion.span>
-          ) : notice ? (
+          ) : (notice ?? billing.feedback?.message) ? (
             <motion.span
               key="notice"
               {...TEXT_SWAP}
               className="block text-destructive"
             >
-              {notice}
+              {notice ?? billing.feedback?.message}
             </motion.span>
           ) : null}
         </AnimatePresence>
@@ -262,8 +260,13 @@ export function ObveeSetupStep({
                 type="button"
                 className="rounded-full px-5 transition-transform duration-150 ease-out active:scale-[0.96]"
                 onClick={() => void getPro()}
+                disabled={billing.isBusy}
               >
-                {access.trial ? t("Start Pro trial") : t("Get Pro")}
+                {access.unlock === "trial"
+                  ? t("Start Pro trial")
+                  : access.unlock === "change"
+                    ? t("Upgrade to Pro")
+                    : t("Get Pro")}
               </Button>
             ) : (
               <Button
@@ -336,8 +339,7 @@ export function ObveeSetupAside({ voice }: { voice: FlowVoiceState }) {
  */
 function useObveeAccess(): {
   loading: boolean;
-  locked: boolean;
-  trial: boolean;
+  unlock: "trial" | "subscribe" | "change" | null;
 } {
   const [personal, setPersonal] = useState<
     PersonalBillingEntitlement | null | undefined
@@ -365,17 +367,25 @@ function useObveeAccess(): {
   return { loading: personal === undefined, ...obveeAccessFrom(personal) };
 }
 
-/** Locked only for a personal plan without Obvee; trial when Pro's is open. */
+/**
+ * How a personal plan below Pro gets Obvee, or null when the step stays as it
+ * is: Pro and up (out of minutes or past due is handled by Obvee's own gate),
+ * old billing, or a plan we couldn't read. Matches the paywall's actions.
+ */
 export function obveeAccessFrom(
   personal: PersonalBillingEntitlement | null | undefined,
-): { locked: boolean; trial: boolean } {
-  if (!personal || personal.gates.canUseObvee) {
-    return { locked: false, trial: false };
+): { unlock: "trial" | "subscribe" | "change" | null } {
+  if (!personal || comparePersonalTiers(personal.tier, "pro") >= 0) {
+    return { unlock: null };
   }
+  const action = getPersonalPlanAction(personal, "pro");
   return {
-    locked: true,
-    trial:
-      personal.trial.available && personal.trial.eligibleTiers.includes("pro"),
+    unlock:
+      action.kind === "trial" ||
+      action.kind === "subscribe" ||
+      action.kind === "change"
+        ? action.kind
+        : null,
   };
 }
 

@@ -93,6 +93,7 @@ export default defineTranslations({
       ar: "يكتب Flow ما تقوله مجانًا. ينفّذ Obvee ما تطلبه ثم يجيب بصوت مسموع. رقِّ إلى Pro لتتعرّف عليه.",
     },
   "Start Pro trial": { fa: "شروع دوره آزمایشی Pro", ar: "ابدأ تجربة Pro" },
+  "Upgrade to Pro": { fa: "ارتقا به Pro", ar: "الترقية إلى Pro" },
   "Get Pro": { fa: "دریافت Pro", ar: "احصل على Pro" },
   "Now meet Obvee.": {
     fa: "حالا با Obvee آشنا شوید.",
