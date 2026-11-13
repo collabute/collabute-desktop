@@ -78,6 +78,23 @@ export default defineTranslations({
   "Show me": { fa: "نشانم بده", ar: "أرني" },
 
   // Obvee step
+  "Obvee comes with Pro.": {
+    fa: "Obvee همراه با Pro است.",
+    ar: "Obvee متاح مع Pro.",
+  },
+  "Flow types what you say, free. Obvee does what you ask, then answers out loud. Try Pro to meet it now.":
+    {
+      fa: "Flow آنچه می‌گویید را رایگان تایپ می‌کند. Obvee کاری را که می‌خواهید انجام می‌دهد و با صدا جواب می‌دهد. Pro را امتحان کنید تا همین حالا با آن آشنا شوید.",
+      ar: "يكتب Flow ما تقوله مجانًا. ينفّذ Obvee ما تطلبه ثم يجيب بصوت مسموع. جرّب Pro لتتعرّف عليه الآن.",
+    },
+  "Flow types what you say, free. Obvee does what you ask, then answers out loud. Upgrade to Pro to meet it.":
+    {
+      fa: "Flow آنچه می‌گویید را رایگان تایپ می‌کند. Obvee کاری را که می‌خواهید انجام می‌دهد و با صدا جواب می‌دهد. برای آشنایی با آن به Pro ارتقا دهید.",
+      ar: "يكتب Flow ما تقوله مجانًا. ينفّذ Obvee ما تطلبه ثم يجيب بصوت مسموع. رقِّ إلى Pro لتتعرّف عليه.",
+    },
+  "Start Pro trial": { fa: "شروع دوره آزمایشی Pro", ar: "ابدأ تجربة Pro" },
+  "Upgrade to Pro": { fa: "ارتقا به Pro", ar: "الترقية إلى Pro" },
+  "Get Pro": { fa: "دریافت Pro", ar: "احصل على Pro" },
   "Now meet Obvee.": {
     fa: "حالا با Obvee آشنا شوید.",
     ar: "والآن تعرّف على Obvee.",
