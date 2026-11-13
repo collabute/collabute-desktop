@@ -1697,6 +1697,7 @@ export const IPC_CHANNELS = {
   TRANSCRIPTION_UPDATE: "transcription:update",
   TRANSCRIPTION_COMPLETE: "transcription:complete",
   TRANSCRIPTION_SPEAKER_NAMES: "transcription:speaker-names",
+  TRANSCRIPTION_GET_SPEAKER_NAMES: "transcription:get-speaker-names",
   MEETING_MODE_CHANGED: "meeting:mode-changed",
   MEETING_STATUS_CHANGED: "meeting:status-changed",
   MEETING_OVERVIEW_STARTED: "meeting:overview-started",
@@ -2120,6 +2121,15 @@ export const WS_EVENTS = {
     // Post-meeting share content ready
     MEETING_SHARE_READY: "meeting:share-ready",
   },
+} as const;
+
+/**
+ * Features a client asks for in its meeting:join. meeting-service only sends
+ * interim transcript lines (and the empty finals that clear them) to clients
+ * that list TRANSCRIPT_INTERIM.
+ */
+export const WS_CLIENT_CAPABILITIES = {
+  TRANSCRIPT_INTERIM: "transcript-interim",
 } as const;
 
 // WebSocket event payloads

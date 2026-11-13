@@ -1349,6 +1349,11 @@ export function registerIpcHandlers(
   });
 
   ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.TRANSCRIPTION_GET_SPEAKER_NAMES,
+    async () => recordingService.getLiveSpeakerNames()
+  );
+
+  ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.AUDIO_LIST_DEVICES,
     async () => {
       return recordingService.listAudioDevices();

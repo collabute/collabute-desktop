@@ -9,7 +9,7 @@ import type {
   MeetingModeChangedEvent,
   SpeakerNamesEvent,
 } from "../../../shared/types";
-import { WS_EVENTS } from "../../../shared/types";
+import { WS_CLIENT_CAPABILITIES, WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
 import {
   createBearerExtraHeaders,
@@ -42,10 +42,17 @@ interface AudioStreamConfig {
   token: string;
   getToken?: TokenProvider;
   meetingId: string;
+  /** Sent in meeting:join so the server knows which client build it talks to. */
+  appVersion?: string;
 }
 
-/** Longest a stop waits for the server to take a drop's backlog. */
+/**
+ * Longest a stop spends handing over a drop's backlog: waiting for the link
+ * to come back plus waiting for the server to take the queued chunks.
+ */
 const BACKLOG_ACK_WAIT_MS = 10_000;
+/** Longest (within BACKLOG_ACK_WAIT_MS) a stop waits for a dropped link to return. */
+const BACKLOG_RECONNECT_WAIT_MS = 8_000;
 
 export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private socket: Socket | null = null;
@@ -58,6 +65,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private maxReconnectAttempts = 5;
   private isDestroyed = false;
   private isSendingPaused = false;
+  /** Set while a stop hands over the backlog, so a reconnect doesn't flush it without acks. */
+  private isHandingOverBacklog = false;
   private forcedAuthRefreshAttempted = false;
   private forceRefreshNextConnect = false;
 
@@ -364,6 +373,8 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
 
     this.socket.emit(WS_EVENTS.CLIENT.MEETING_JOIN, {
       meetingId: this.config.meetingId,
+      capabilities: [WS_CLIENT_CAPABILITIES.TRANSCRIPT_INTERIM],
+      appVersion: this.config.appVersion,
     });
   }
 
@@ -434,6 +445,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private flushBatch(): void {
     if (
       this.isDestroyed ||
+      this.isHandingOverBacklog ||
       !this.socket?.connected ||
       this.chunkQueue.length === 0
     ) {
@@ -477,27 +489,43 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     if (this.isDestroyed || !this.socket) return;
 
     // Audio still queued from a drop goes out before audio:end, so stopping
-    // right after a reconnect doesn't throw the backlog away. The server ends
+    // during or right after a drop doesn't throw the backlog away. A stop
+    // mid-drop first gives the link a moment to come back. The server ends
     // the meeting on audio:end and refuses chunks after that, so wait for it
     // to acknowledge them (capped) before ending.
-    if (this.socket.connected && this.chunkQueue.length > 0) {
+    if (this.chunkQueue.length > 0) {
       if (this.batchTimer) {
         timerRegistry.clearTimeout(this.batchTimer);
         this.batchTimer = null;
       }
+      this.isHandingOverBacklog = true;
       const socket = this.socket;
-      const queued = this.chunkQueue.splice(0);
       let capTimer: NodeJS.Timeout | undefined;
-      await Promise.race([
-        Promise.allSettled(
-          queued.map(({ payload }) =>
-            socket.emitWithAck(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload)
-          )
-        ),
-        new Promise((resolve) => {
-          capTimer = setTimeout(resolve, BACKLOG_ACK_WAIT_MS);
-        }),
-      ]);
+      const handoverCap = new Promise<void>((resolve) => {
+        capTimer = setTimeout(resolve, BACKLOG_ACK_WAIT_MS);
+      });
+      if (!socket.connected && !this.givenUp) {
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            socket.off("connect", done);
+            resolve();
+          };
+          const timer = setTimeout(done, BACKLOG_RECONNECT_WAIT_MS);
+          socket.once("connect", done);
+        });
+      }
+      if (!this.isDestroyed && this.socket === socket && socket.connected) {
+        const queued = this.chunkQueue.splice(0);
+        await Promise.race([
+          Promise.allSettled(
+            queued.map(({ payload }) =>
+              socket.emitWithAck(WS_EVENTS.CLIENT.AUDIO_CHUNK, payload)
+            )
+          ),
+          handoverCap,
+        ]);
+      }
       clearTimeout(capTimer);
       if (this.isDestroyed || this.socket !== socket) return;
     }
@@ -548,6 +576,11 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     if (this.chunkQueue.length > 0 && this.socket?.connected) {
       this.flushBatch();
     }
+    if (this.chunkQueue.length > 0) {
+      console.warn(
+        `[AudioStreamClient] Discarding ${this.chunkQueue.length} queued audio chunks the server never got`
+      );
+    }
 
     this.socket?.removeAllListeners();
     this.socket = null;
@@ -555,6 +588,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.isConnected = false;
     this.hasConnected = false;
     this.isSendingPaused = false;
+    this.isHandingOverBacklog = false;
     this.sequenceNumber = 0;
     this.chunkQueue = [];
   }

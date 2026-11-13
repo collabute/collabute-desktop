@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from "bun:test";
+import { describe, expect, it, jest, mock, spyOn } from "bun:test";
 import { EventEmitter } from "node:events";
 
 class FakeManager extends EventEmitter {
@@ -73,6 +73,24 @@ mock.module("socket.io-client", () => ({
 }));
 
 const { AudioStreamClient } = await import("./audio-stream-client");
+
+async function connectedClient(appVersion?: string) {
+  const client = new AudioStreamClient();
+  const connecting = client.connect({
+    serverUrl: "http://localhost:8080",
+    wsBaseUrl: "http://localhost:8080",
+    token: "token",
+    meetingId: "meeting-1",
+    appVersion,
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  const socket = sockets.at(-1)!;
+  socket.connected = true;
+  socket.serverEmit("connect");
+  await connecting;
+  return { client, socket };
+}
 
 function connectError(message = "websocket error") {
   return Object.assign(new Error(message), { type: "TransportError" });
@@ -251,5 +269,82 @@ describe("AudioStreamClient reconnects", () => {
     expect(events.indexOf("audio:end")).toBe(30);
     // The server took every queued chunk before being told the audio ended.
     expect(ackedBeforeEnd).toBe(30);
+  });
+
+  it("waits for a reconnect when stopped mid-drop, then hands over the backlog", async () => {
+    const { client, socket } = await connectedClient();
+    socket.connected = false;
+    socket.serverEmit("disconnect", "transport close");
+    for (let i = 0; i < 12; i += 1) client.sendChunk(audioChunk());
+    socket.emitted = [];
+
+    let ackedBeforeEnd = -1;
+    const originalEmit = socket.emit.bind(socket);
+    socket.emit = ((event: string, ...args: unknown[]) => {
+      if (event === "audio:end") ackedBeforeEnd = socket.acked.length;
+      return originalEmit(event, ...args);
+    }) as typeof socket.emit;
+    socket.disconnect = function (this: FakeSocket) {
+      this.connected = false;
+      this.serverEmit("disconnect", "io client disconnect");
+      return this;
+    };
+
+    const stopping = client.disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(socket.emitted.map((entry) => entry.event)).not.toContain("audio:end");
+
+    socket.connected = true;
+    socket.serverEmit("connect");
+    await stopping;
+
+    const events = socket.emitted.map((entry) => entry.event);
+    expect(events[0]).toBe("meeting:join");
+    // Every chunk went out once, with an ack, before audio:end.
+    expect(events.filter((event) => event === "audio:chunk")).toHaveLength(12);
+    expect(ackedBeforeEnd).toBe(12);
+    expect(events.indexOf("audio:end")).toBe(13);
+  });
+
+  it("ends the stream and reports the lost audio when the link never comes back", async () => {
+    const { client, socket } = await connectedClient();
+    socket.connected = false;
+    socket.serverEmit("disconnect", "transport close");
+    for (let i = 0; i < 7; i += 1) client.sendChunk(audioChunk());
+    socket.emitted = [];
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+
+    jest.useFakeTimers();
+    try {
+      const stopping = client.disconnect();
+      jest.advanceTimersByTime(7_999);
+      await Promise.resolve();
+      expect(socket.emitted).toHaveLength(0);
+      jest.advanceTimersByTime(1);
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+      expect(socket.emitted.map((entry) => entry.event)).toEqual([
+        "audio:end",
+        "meeting:leave",
+      ]);
+      jest.advanceTimersByTime(2_000);
+      await stopping;
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(warn.mock.calls.flat().join(" ")).toContain("Discarding 7 queued audio chunks");
+    warn.mockRestore();
+  });
+});
+
+describe("AudioStreamClient meeting join", () => {
+  it("asks for interim lines and names its build", async () => {
+    const { client, socket } = await connectedClient("1.2.3");
+    expect(socket.emitted.find((entry) => entry.event === "meeting:join")?.payload).toEqual({
+      meetingId: "meeting-1",
+      capabilities: ["transcript-interim"],
+      appVersion: "1.2.3",
+    });
+    client.destroy();
   });
 });
