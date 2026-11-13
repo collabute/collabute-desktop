@@ -5,6 +5,8 @@ import {
   CALENDAR_END_SILENCE_MS,
   DUAL_SILENCE_MS,
   LEFT_SIGNAL_SILENCE_MS,
+  NO_CALL_APP_SILENCE_MS,
+  ROOM_CALENDAR_END_SILENCE_MS,
   WATCH_END_GRACE_MS,
   type MeetingEndedReason,
 } from "./meeting-end-detection";
@@ -37,6 +39,10 @@ export interface GranolaEndInput {
   hasCallApp?: boolean;
   /** A paused recording drops audio, so it only looks quiet. */
   paused?: boolean;
+  /** Recorded as a meeting room (read each poll: the mode can change). */
+  meetingRoom?: boolean;
+  /** Speech was heard at some point in this recording. */
+  hasHeardSpeech?: boolean;
   graceMs?: number;
   dualSilenceMs?: number;
 }
@@ -49,6 +55,10 @@ export interface GranolaEndInput {
  * mid-Meet whenever Chrome tab probing flickered. A confirmed leave screen,
  * a confirmed missing call app, or a calendar event well past its end only
  * shorten how long both channels must be quiet.
+ *
+ * Without a call app, plain quiet never ends a meeting room, and ends any
+ * other recording only after speech was heard and NO_CALL_APP_SILENCE_MS
+ * passed.
  */
 export function evaluateGranolaEnd(input: GranolaEndInput): GranolaEndDecision {
   const graceMs = input.graceMs ?? WATCH_END_GRACE_MS;
@@ -81,13 +91,23 @@ export function evaluateGranolaEnd(input: GranolaEndInput): GranolaEndDecision {
     Number.isFinite(input.scheduledEndAt) &&
     input.scheduledEndAt > input.watchStartedAt &&
     input.now - input.scheduledEndAt >= CALENDAR_END_OVERRUN_MS &&
-    !hasRecentChannelAudio(input, CALENDAR_END_SILENCE_MS)
+    !hasRecentChannelAudio(
+      input,
+      input.meetingRoom ? ROOM_CALENDAR_END_SILENCE_MS : CALENDAR_END_SILENCE_MS
+    )
   ) {
     return { action: "end", reason: "calendar_end" };
   }
 
-  if (hasRecentChannelAudio(input, dualSilenceMs)) {
+  const silenceMs = input.hasCallApp ? dualSilenceMs : NO_CALL_APP_SILENCE_MS;
+  if (hasRecentChannelAudio(input, silenceMs)) {
     return { action: "continue", deferReason: "recent_audio" };
+  }
+  if (!input.hasCallApp && input.meetingRoom) {
+    return { action: "continue", deferReason: "meeting_room" };
+  }
+  if (!input.hasCallApp && !input.hasHeardSpeech) {
+    return { action: "continue", deferReason: "no_speech" };
   }
 
   return { action: "end", reason: "silence" };

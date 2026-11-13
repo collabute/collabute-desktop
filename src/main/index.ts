@@ -103,6 +103,7 @@ import { NotificationService } from "./services/notification.service";
 import { UserNotificationClient } from "./services/websocket/user-notification-client";
 import { NetworkMonitor } from "./services/network-monitor";
 import { MeetingDetectorService } from "./services/meeting-detector.service";
+import { QuitHold } from "./services/quit-hold";
 import { MeetingEndSoftCancel } from "./services/meeting-end-soft-cancel";
 import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
 import { TrayManager } from "./tray/tray-manager";
@@ -192,6 +193,12 @@ const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const TRAY_CALENDAR_HOURS_AHEAD = 48;
 /** Longest a quit waits for the meeting recording to stop and end. */
 const QUIT_STOP_RECORDING_MS = 35_000;
+/**
+ * The stop's budget during a restart, shutdown or logout: macOS cancels a
+ * restart that an app holds up, so the meeting is left for the next launch
+ * to end instead.
+ */
+const SESSION_END_STOP_RECORDING_MS = 4_000;
 /** Meeting ids whose end call is still owed (offline stop, quit). */
 const PENDING_MEETING_ENDS_KEY = "pendingMeetingEnds";
 const AUTH_REFRESH_QUIT_GRACE_MS = 5000;
@@ -413,7 +420,8 @@ class CollabuteApp {
   private isQuitting = false;
   private quitWaitedForRefresh = false;
   private quitStoppedRecording = false;
-  private quitHoldingForRecording = false;
+  private readonly quitHold = new QuitHold();
+  private systemSessionEnding = false;
   private logStream: fs.WriteStream | null = null;
 
   constructor() {
@@ -479,6 +487,7 @@ class CollabuteApp {
         lastSystemSpeechAt: this.recordingService.getLastSystemSpeechAt(),
         hasHeardSpeech: this.recordingService.hasHeardCallAudio(),
         isPaused: this.recordingService.getState().status === "paused",
+        isMeetingRoom: this.isMeetingRoomRecording(),
       }),
     });
     this.networkMonitor = new NetworkMonitor();
@@ -3304,6 +3313,18 @@ class CollabuteApp {
     app.on("window-all-closed", () => this.onWindowAllClosed());
     app.on("activate", () => this.onActivate());
     app.on("before-quit", (event) => this.onBeforeQuit(event));
+    // Windows ends the session without before-quit: start the stop here.
+    app.on("browser-window-created", (_event, window) => {
+      window.on("session-end", () => {
+        this.onSystemSessionEnding();
+        const status = this.recordingService.getState().status;
+        if (status === "recording" || status === "paused") {
+          void this.recordingService.stop().catch((error: unknown) => {
+            console.error("[Collabute] session-end: stop failed:", error);
+          });
+        }
+      });
+    });
 
     const launchUrl = process.argv
       .map((arg) => this.normalizeProtocolArg(arg))
@@ -3967,6 +3988,9 @@ class CollabuteApp {
       this.meetingDetector.notifySystemSleeping();
       this.authService.handleSystemSuspend();
     });
+    // macOS: posted before the system asks apps to quit, so before-quit
+    // then holds only briefly.
+    powerMonitor.on("shutdown", () => this.onSystemSessionEnding());
     powerMonitor.on("resume", () => {
       this.meetingDetector.notifySystemAwake();
       void this.authService
@@ -4857,13 +4881,27 @@ class CollabuteApp {
     })();
   }
 
+  /**
+   * Restart, shutdown or logout. macOS cancels a restart that a quit holds
+   * up for long, and Windows exits without before-quit, so the meeting is
+   * marked as owed an end (the next launch finishes it) and the stop only
+   * gets a short head start.
+   */
+  private onSystemSessionEnding(): void {
+    if (this.systemSessionEnding) return;
+    this.systemSessionEnding = true;
+    console.log("[Collabute] System session ending");
+    this.recordingService.markMeetingEndPending();
+    this.quitHold.limit(SESSION_END_STOP_RECORDING_MS);
+  }
+
   private onBeforeQuit(event?: Electron.Event): void {
     // Quitting mid-recording used to drop the capture without ending the
     // meeting, so it stayed "in progress" with no summary. Stop it properly
     // first (bounded, so a stuck stop can't block quitting). This runs before
     // the token-refresh hold below, because ending the meeting may refresh
     // the token and that refresh must be waited for too.
-    if (event && this.quitHoldingForRecording) {
+    if (event && this.quitHold.isHolding()) {
       // Cmd+Q again while the meeting is being saved: keep waiting.
       event.preventDefault();
       return;
@@ -4878,21 +4916,21 @@ class CollabuteApp {
     ) {
       event.preventDefault();
       this.quitStoppedRecording = true;
-      this.quitHoldingForRecording = true;
       console.log("[Collabute] before-quit: saving the meeting recording");
       const stopping =
         recordingStatus === "stopping"
           ? this.recordingService.waitForStop()
           : this.recordingService.stop().then(() => undefined);
-      void Promise.race([
-        stopping.catch((error: unknown) => {
-          console.error("[Collabute] before-quit: stop failed:", error);
-        }),
-        new Promise((resolve) => setTimeout(resolve, QUIT_STOP_RECORDING_MS)),
-      ]).finally(() => {
-        this.quitHoldingForRecording = false;
-        app.quit();
-      });
+      void this.quitHold
+        .hold(
+          stopping.catch((error: unknown) => {
+            console.error("[Collabute] before-quit: stop failed:", error);
+          }),
+          this.systemSessionEnding
+            ? SESSION_END_STOP_RECORDING_MS
+            : QUIT_STOP_RECORDING_MS
+        )
+        .then(() => app.quit());
       return;
     }
 

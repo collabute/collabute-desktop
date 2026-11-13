@@ -6,6 +6,8 @@ import {
   CALENDAR_END_SILENCE_MS,
   DUAL_SILENCE_MS,
   LEFT_SIGNAL_SILENCE_MS,
+  NO_CALL_APP_SILENCE_MS,
+  ROOM_CALENDAR_END_SILENCE_MS,
   WATCH_END_GRACE_MS,
 } from "./meeting-end-detection";
 
@@ -65,6 +67,7 @@ describe("evaluateGranolaEnd", () => {
     expect(
       evaluateGranolaEnd({
         ...base,
+        hasCallApp: true,
         lastMicSpeechAt: base.now - DUAL_SILENCE_MS - 1_000,
         lastSystemSpeechAt: base.now - DUAL_SILENCE_MS - 1_000,
       })
@@ -75,6 +78,7 @@ describe("evaluateGranolaEnd", () => {
     expect(
       evaluateGranolaEnd({
         ...base,
+        hasCallApp: true,
         lastSpeechAt: null,
         lastMicSpeechAt: null,
         lastSystemSpeechAt: null,
@@ -145,7 +149,7 @@ describe("evaluateGranolaEnd", () => {
       action: "end",
       reason: "calendar_end",
     });
-    // Before the overrun, the normal 90s rule applies.
+    // Before the overrun, the plain quiet rule applies.
     expect(
       evaluateGranolaEnd({ ...input, scheduledEndAt: base.now })
     ).toEqual({ action: "continue", deferReason: "recent_audio" });
@@ -165,5 +169,90 @@ describe("evaluateGranolaEnd", () => {
     expect(
       evaluateGranolaEnd({ ...input, scheduledEndAt: base.watchStartedAt - 1 })
     ).toEqual({ action: "continue", deferReason: "recent_audio" });
+  });
+
+  describe("with no call app", () => {
+    const quietFor = (ms: number) => ({
+      ...base,
+      hasHeardSpeech: true,
+      lastSpeechAt: base.now - ms,
+      lastMicSpeechAt: base.now - ms,
+      lastSystemSpeechAt: null,
+    });
+
+    it("needs the long quiet window once speech was heard", () => {
+      expect(evaluateGranolaEnd(quietFor(DUAL_SILENCE_MS))).toEqual({
+        action: "continue",
+        deferReason: "recent_audio",
+      });
+      expect(evaluateGranolaEnd(quietFor(NO_CALL_APP_SILENCE_MS - 1_000))).toEqual(
+        { action: "continue", deferReason: "recent_audio" }
+      );
+      expect(evaluateGranolaEnd(quietFor(NO_CALL_APP_SILENCE_MS))).toEqual({
+        action: "end",
+        reason: "silence",
+      });
+    });
+
+    it("never ends on silence a recording that has heard nothing", () => {
+      expect(
+        evaluateGranolaEnd({
+          ...base,
+          watchStartedAt: base.now - 2 * 60 * 60_000,
+          hasHeardSpeech: false,
+        })
+      ).toEqual({ action: "continue", deferReason: "no_speech" });
+    });
+
+    it("never ends a meeting room on silence", () => {
+      expect(
+        evaluateGranolaEnd({
+          ...quietFor(2 * 60 * 60_000),
+          meetingRoom: true,
+        })
+      ).toEqual({ action: "continue", deferReason: "meeting_room" });
+    });
+
+    it("still ends a meeting room on sleep", () => {
+      expect(
+        evaluateGranolaEnd({ ...base, meetingRoom: true, powerState: "sleeping" })
+      ).toEqual({ action: "end", reason: "sleep" });
+    });
+
+    it("ends a meeting room past its calendar end after the longer room quiet", () => {
+      const room = (quietMs: number) => ({
+        ...quietFor(quietMs),
+        meetingRoom: true,
+        scheduledEndAt: base.now - CALENDAR_END_OVERRUN_MS,
+      });
+      expect(evaluateGranolaEnd(room(CALENDAR_END_SILENCE_MS))).toMatchObject({
+        action: "continue",
+      });
+      expect(evaluateGranolaEnd(room(ROOM_CALENDAR_END_SILENCE_MS))).toEqual({
+        action: "end",
+        reason: "calendar_end",
+      });
+    });
+
+    it("ends past the calendar end even if nothing was heard", () => {
+      expect(
+        evaluateGranolaEnd({
+          ...base,
+          hasHeardSpeech: false,
+          scheduledEndAt: base.now - CALENDAR_END_OVERRUN_MS,
+        })
+      ).toEqual({ action: "end", reason: "calendar_end" });
+    });
+
+    it("leaves recordings tied to a call app on the short window", () => {
+      expect(
+        evaluateGranolaEnd({
+          ...quietFor(DUAL_SILENCE_MS),
+          hasCallApp: true,
+          meetingRoom: true,
+          hasHeardSpeech: false,
+        })
+      ).toEqual({ action: "end", reason: "silence" });
+    });
   });
 });

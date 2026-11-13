@@ -54,6 +54,18 @@ export const CALENDAR_END_OVERRUN_MS = 2 * 60_000;
 /** ...this much quiet ends the recording. */
 export const CALENDAR_END_SILENCE_MS = 45_000;
 /**
+ * A meeting room's quiet past its calendar end: far-field voices often sit
+ * under the speech threshold, and nobody may be at the laptop to cancel.
+ */
+export const ROOM_CALENDAR_END_SILENCE_MS = 3 * 60_000;
+/**
+ * Recordings with no call app that aren't meeting rooms end on plain quiet
+ * only after speech was heard, and only after this long: nobody may be
+ * watching, and on headphones without system audio the mic hears just one
+ * side of the conversation.
+ */
+export const NO_CALL_APP_SILENCE_MS = 10 * 60_000;
+/**
  * Recent mic/system speech blocks window-based end paths.
  * Screen Recording permission already powers this via system-audio capture.
  */
