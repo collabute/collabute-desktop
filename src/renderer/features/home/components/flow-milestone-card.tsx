@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Award01Icon, Cancel01Icon, Copy01Icon, FireIcon } from "@hugeicons/core-free-icons";
+import { Award01Icon, Cancel01Icon, FireIcon, Share03Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@renderer/components/ui/button";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { formatNumber, isRtl, t } from "@renderer/lib/i18n";
+import { formatNumber, getIntlLocale, isRtl, t } from "@renderer/lib/i18n";
 import { renderShareCard } from "@renderer/features/dictation/lib/flow-share-card";
 import { useReferralGift } from "@renderer/features/settings/hooks/use-referral-queries";
 import { SPEAKING_WORDS_PER_MINUTE, TYPING_WORDS_PER_MINUTE } from "@shared/dictation-stats";
@@ -16,12 +16,6 @@ function timeSaved(words: number): string {
   const rest = minutes % 60;
   if (hours >= 100 || rest === 0) return t("{hours} h", { hours });
   return t("{hours} h {minutes} min", { hours, minutes: rest });
-}
-
-function title({ milestone }: FlowMilestoneNudge): string {
-  return milestone.kind === "words"
-    ? t("{count} words with Flow", { count: formatNumber(milestone.value) })
-    : t("Day {count} of your streak", { count: formatNumber(milestone.value) });
 }
 
 /**
@@ -78,14 +72,52 @@ function ShareButton({ nudge }: { nudge: FlowMilestoneNudge }) {
   };
   return (
     <>
-      <span className="text-caption text-muted-foreground" aria-live="polite">
+      <span className="pe-1 text-caption text-muted-foreground" aria-live="polite">
         {status === "copied" ? t("Image copied") : status === "failed" ? t("Couldn't make the image") : ""}
       </span>
-      <Button size="sm" variant="ghost" disabled={status === "busy"} onClick={() => void share()}>
-        <HugeiconsIcon icon={Copy01Icon} size={14} />
-        {t("Share")}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("Copy share image")}
+        title={t("Copy share image")}
+        disabled={status === "busy"}
+        onClick={() => void share()}
+      >
+        <HugeiconsIcon icon={Share03Icon} size={14} />
       </Button>
     </>
+  );
+}
+
+/** The last seven days, today last, with the days the streak covers filled in. */
+function StreakWeek({ streak, dictatedToday }: { streak: number; dictatedToday: boolean }) {
+  const today = new Date();
+  const weekday = new Intl.DateTimeFormat(getIntlLocale(), { weekday: "narrow" });
+  const lastActive = dictatedToday ? 6 : 5;
+  return (
+    <ol aria-hidden="true" className="mt-2.5 flex gap-1.5">
+      {Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - index));
+        const done = index <= lastActive && index > lastActive - streak;
+        const pending = index === 6 && !done;
+        return (
+          <li key={index} className="flex flex-col items-center gap-1 text-[10.5px] leading-none text-muted-foreground">
+            <span
+              className={`flex h-[22px] w-[22px] items-center justify-center rounded-full border ${
+                done
+                  ? "border-lavender bg-lavender text-accent-foreground"
+                  : pending
+                    ? "border-[1.5px] border-dashed border-lavender"
+                    : "border-border"
+              }`}
+            >
+              {done ? <HugeiconsIcon icon={FireIcon} size={12} /> : null}
+            </span>
+            {weekday.format(date)}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -102,46 +134,71 @@ function MilestoneCard({
 }) {
   const { milestone } = nudge;
   const referralLine = useReferralLine(milestone.referralUnlocked);
-  const body =
-    milestone.kind === "words"
-      ? t("That's about {time} you didn't spend typing.", { time: timeSaved(nudge.totalWords) })
-      : nudge.dictatedToday
-        ? t("You've dictated with Flow every day. Dictate tomorrow to keep it going.")
-        : t("You've dictated with Flow every day. Dictate today to keep it going.");
-
-  return (
-    <section
-      aria-label={t("A milestone")}
-      className={`flex items-start gap-3.5 rounded-[18px] border border-border bg-card px-[18px] py-4 ${className ?? ""}`}
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-        <HugeiconsIcon icon={milestone.kind === "words" ? Award01Icon : FireIcon} className="h-[18px] w-[18px]" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <h2 className="text-[14.5px] font-medium leading-6">{title(nudge)}</h2>
-        <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{body}</p>
-        {milestone.referralUnlocked && referralLine ? (
-          <p className="mt-1 text-[13px] leading-5 text-foreground">{referralLine}</p>
-        ) : null}
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          {milestone.referralUnlocked && onOpenReferrals ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                onDismiss();
-                onOpenReferrals();
-              }}
-            >
-              {t("Invite friends")}
-            </Button>
-          ) : null}
-          <ShareButton nudge={nudge} />
-        </div>
-      </div>
+  const actions = (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <ShareButton nudge={nudge} />
       <Button variant="ghost" size="icon-sm" aria-label={t("Close")} title={t("Close")} onClick={onDismiss}>
         <HugeiconsIcon icon={Cancel01Icon} size={14} />
       </Button>
+    </div>
+  );
+  const frame = `flex items-start gap-3.5 rounded-[18px] border border-border bg-card px-[18px] py-4 ${className ?? ""}`;
+
+  if (milestone.kind === "streak") {
+    return (
+      <section aria-label={t("A milestone")} className={frame}>
+        <div className="flex min-w-[72px] shrink-0 flex-col items-center justify-center self-stretch border-e border-border pe-4">
+          <span className="text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
+            {formatNumber(nudge.streak)}
+          </span>
+          <span className="mt-1.5 text-[11px] text-muted-foreground">{t("Day streak")}</span>
+        </div>
+        <div className="min-w-0 flex-1 ps-0.5">
+          <h2 className="text-[14.5px] font-medium leading-6">
+            {nudge.dictatedToday ? t("Keep it going tomorrow") : t("Dictate today to keep it going")}
+          </h2>
+          <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+            {t("You've dictated with Flow every day. One more day makes it {count}.", {
+              count: formatNumber(nudge.streak + 1),
+            })}
+          </p>
+          <StreakWeek streak={nudge.streak} dictatedToday={nudge.dictatedToday} />
+        </div>
+        {actions}
+      </section>
+    );
+  }
+
+  return (
+    <section aria-label={t("A milestone")} className={frame}>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+        <HugeiconsIcon icon={Award01Icon} className="h-[18px] w-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-[14.5px] font-medium leading-6">
+          {t("{count} words with Flow", { count: formatNumber(milestone.value) })}
+        </h2>
+        <p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+          {t("That's about {time} you didn't spend typing.", { time: timeSaved(nudge.totalWords) })}
+        </p>
+        {milestone.referralUnlocked && referralLine ? (
+          <p className="mt-1 text-[13px] leading-5 text-foreground">{referralLine}</p>
+        ) : null}
+        {milestone.referralUnlocked && onOpenReferrals ? (
+          <Button
+            className="mt-2.5"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              onDismiss();
+              onOpenReferrals();
+            }}
+          >
+            {t("Invite friends")}
+          </Button>
+        ) : null}
+      </div>
+      {actions}
     </section>
   );
 }
