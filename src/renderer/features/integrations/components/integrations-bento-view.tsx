@@ -112,9 +112,6 @@ export function IntegrationsBentoView({
             onManage={provider.onManage}
             onReconnect={provider.onReconnect}
             onSetup={provider.onSetup}
-            data-tour={
-              provider.id === "linear" ? "connect-first-integration" : undefined
-            }
           />
         ))}
       </IntegrationProviderGrid>

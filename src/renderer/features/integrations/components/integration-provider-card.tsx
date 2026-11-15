@@ -21,7 +21,6 @@ export function IntegrationProviderCard({
   onReconnect,
   onSetup,
   className,
-  "data-tour": dataTour,
 }: IntegrationProviderCardProps) {
   const handleSettingsClick = () => {
     if (status.kind === "connected") onManage?.();
@@ -51,7 +50,6 @@ export function IntegrationProviderCard({
 
   return (
     <div
-      data-tour={dataTour}
       className={cn(
         "group/card flex min-h-[68px] items-center gap-3.5 rounded-[18px] border border-border bg-card px-4 py-3 transition-colors",
         isInteractive && "hover:border-foreground/20",
