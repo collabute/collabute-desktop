@@ -36,9 +36,19 @@ export function markIntroSeen(
   userId: string,
   introId: string
 ): string[] {
+  return markIntrosSeen(storage, userId, [introId]);
+}
+
+/** New accounts start with every current intro seen. */
+export function markIntrosSeen(
+  storage: FeatureIntroStorage,
+  userId: string,
+  introIds: string[]
+): string[] {
   const current = readSeenIntroIds(storage, userId) ?? [];
-  if (current.includes(introId)) return current;
-  const next = [...current, introId];
+  const unseen = introIds.filter((id) => !current.includes(id));
+  if (unseen.length === 0) return current;
+  const next = [...current, ...new Set(unseen)];
   writeSeenIntroIds(storage, userId, next);
   return next;
 }

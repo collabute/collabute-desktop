@@ -1,7 +1,9 @@
 import {
+  PRODUCT_ONBOARDING_TOUR_STEPS,
   canRunProductOnboardingTour,
   activateProductOnboardingTour,
   completeProductOnboardingTourStep,
+  getCurrentProductOnboardingTourStep,
   getProductOnboardingTourStorageKey,
   readProductOnboardingTourState,
   writeProductOnboardingTourState,
@@ -66,7 +68,41 @@ describe("product onboarding tour state", () => {
     ).toBeTruthy();
   });
 
-  it("marks the tour done after the first ask and ignores repeats", () => {
+  it("shows the app tour before the first ask", () => {
+    expect(PRODUCT_ONBOARDING_TOUR_STEPS).toEqual(["app_tour", "first_ask"]);
+
+    let state = activateProductOnboardingTour(
+      new MemoryStorage(),
+      "user-1",
+      100
+    );
+    expect(getCurrentProductOnboardingTourStep(state)).toBe("app_tour");
+
+    state = completeProductOnboardingTourStep(state, "app_tour", 110);
+    expect(getCurrentProductOnboardingTourStep(state)).toBe("first_ask");
+  });
+
+  it("marks the tour done after both steps and ignores repeats", () => {
+    let state = activateProductOnboardingTour(
+      new MemoryStorage(),
+      "user-1",
+      100
+    );
+
+    state = completeProductOnboardingTourStep(state, "app_tour", 110);
+    state = completeProductOnboardingTourStep(state, "first_ask", 120);
+    state = completeProductOnboardingTourStep(state, "first_ask", 130);
+
+    expect(state).toEqual({
+      status: "done",
+      completedSteps: ["app_tour", "first_ask"],
+      startedAt: 100,
+      completedAt: 120,
+    });
+    expect(getCurrentProductOnboardingTourStep(state)).toBeNull();
+  });
+
+  it("completes the first ask before the app tour without finishing", () => {
     let state = activateProductOnboardingTour(
       new MemoryStorage(),
       "user-1",
@@ -74,14 +110,20 @@ describe("product onboarding tour state", () => {
     );
 
     state = completeProductOnboardingTourStep(state, "first_ask", 110);
-    state = completeProductOnboardingTourStep(state, "first_ask", 120);
+    expect(state.status).toBe("active");
+    expect(getCurrentProductOnboardingTourStep(state)).toBe("app_tour");
 
+    state = completeProductOnboardingTourStep(state, "app_tour", 120);
     expect(state).toEqual({
       status: "done",
-      completedSteps: ["first_ask"],
+      completedSteps: ["first_ask", "app_tour"],
       startedAt: 100,
-      completedAt: 110,
+      completedAt: 120,
     });
+  });
+
+  it("has no current step before activation", () => {
+    expect(getCurrentProductOnboardingTourStep(null)).toBeNull();
   });
 
   it("ignores malformed persisted state", () => {

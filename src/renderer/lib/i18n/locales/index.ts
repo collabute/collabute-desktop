@@ -21,6 +21,7 @@ import settingsVoice from "./settings-voice";
 import onboardingVoice from "./onboarding-voice";
 import onboardingTour from "./onboarding-tour";
 import flowMilestones from "./flow-milestones";
+import firstRunTour from "./first-run-tour";
 import tour from "./tour";
 
 /** Every area table. `common` comes first so area files can override it. */
@@ -47,5 +48,6 @@ export const TRANSLATION_TABLES: readonly TranslationTable[] = [
   onboardingVoice,
   onboardingTour,
   flowMilestones,
+  firstRunTour,
   tour,
 ];

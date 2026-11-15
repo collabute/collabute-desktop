@@ -83,6 +83,7 @@ import {
   SceneNote,
 } from "@renderer/features/onboarding/components";
 import { FirstAskCard } from "@renderer/features/onboarding/components/first-ask-card";
+import { FirstRunTour } from "@renderer/features/onboarding/components/first-run-tour";
 import {
   useChat,
   useInvalidateHomeChatSessions,
@@ -118,7 +119,6 @@ import {
   MEETING_LIBRARY_EVENTS,
   MENU_BAR_EVENTS,
   NOTIFICATION_EVENTS,
-  ONBOARDING_EVENTS,
   DICTATION_EVENTS,
 } from "@renderer/lib/analytics/events";
 import {
@@ -165,16 +165,7 @@ import {
   applyPersonalOnboardingResult,
   type OnboardingCompletionResult,
 } from "@shared/lib/onboarding";
-import {
-  PRODUCT_ONBOARDING_TOUR_ID,
-  activateProductOnboardingTour,
-  canRunProductOnboardingTour,
-  completeProductOnboardingTourStep,
-  readProductOnboardingTourState,
-  writeProductOnboardingTourState,
-  type ProductOnboardingTourState,
-  type ProductOnboardingTourStep,
-} from "@renderer/features/onboarding/lib/product-onboarding-tour";
+import { useProductOnboardingTour } from "@renderer/features/onboarding/hooks/use-product-onboarding-tour";
 
 // Lazy load heavy views for code splitting
 const SettingsView = lazy(() =>
@@ -303,6 +294,7 @@ export function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const compactSidebar = useMediaQuery("(max-width: 1023px)");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [paywallOpen, setPaywallOpen] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>("home");
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null
@@ -319,8 +311,6 @@ export function App() {
   const [activityTab, setActivityTab] = useState<ActivityTab>("jobs");
   const [isCreateFolderOpen, setIsCreateFolderOpen] = useState(false);
   const [needsPersonalOnboarding, setNeedsPersonalOnboarding] = useState(false);
-  const [productOnboardingTourState, setProductOnboardingTourState] =
-    useState<ProductOnboardingTourState | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
   // Kept after the dialogs close so their exit animations still show the folder.
   const [folderToEdit, setFolderToEdit] = useState<Folder | null>(null);
@@ -386,60 +376,6 @@ export function App() {
       openPaywall({ ...gate, source: "app-gate" });
     },
     []
-  );
-
-  const persistProductTourState = useCallback(
-    (state: ProductOnboardingTourState | null) => {
-      const userId = userRef.current?.id;
-      if (!userId || !state) return;
-      writeProductOnboardingTourState(localStorage, userId, state);
-    },
-    []
-  );
-
-  const completeProductTourStep = useCallback(
-    (step: ProductOnboardingTourStep) => {
-      setProductOnboardingTourState((current) => {
-        if (!current || current.status !== "active") return current;
-
-        const next = completeProductOnboardingTourStep(current, step);
-        if (next === current) return current;
-
-        persistProductTourState(next);
-        trackEvent(ONBOARDING_EVENTS.COMPLETED_STEP, {
-          flowId: PRODUCT_ONBOARDING_TOUR_ID,
-          stepId: step,
-          completedSteps: next.completedSteps,
-        });
-
-        if (next.status === "done") {
-          trackEvent(ONBOARDING_EVENTS.COMPLETED_FLOW, {
-            flowId: PRODUCT_ONBOARDING_TOUR_ID,
-            completedSteps: next.completedSteps,
-          });
-        }
-
-        return next;
-      });
-    },
-    [persistProductTourState]
-  );
-
-  const dismissProductTour = useCallback(
-    (_reason: "finished" | "skipped") => {
-      setProductOnboardingTourState((current) => {
-        if (!current) return current;
-
-        const next: ProductOnboardingTourState = {
-          ...current,
-          status: "done",
-          completedAt: current.completedAt ?? Date.now(),
-        };
-        persistProductTourState(next);
-        return next;
-      });
-    },
-    [persistProductTourState]
   );
 
   // Keep userRef in sync with user state for use in event handlers
@@ -666,7 +602,6 @@ export function App() {
         setUser(null);
         setIsAuthenticated(false);
         setEntitlement(null);
-        setProductOnboardingTourState(null);
         setNeedsOnboarding(false);
         setNeedsPersonalOnboarding(false);
         setNeedsPermissions(false);
@@ -683,11 +618,6 @@ export function App() {
       setIsAuthenticated(true);
       setNeedsOnboarding(authUser?.needsOnboarding ?? false);
       setNeedsPersonalOnboarding(authUser?.needsPersonalOnboarding ?? false);
-      const persistedProductTourState = readProductOnboardingTourState(
-        localStorage,
-        authUser.id
-      );
-      setProductOnboardingTourState(persistedProductTourState);
       setAuthError(null);
 
       if (!authUser?.needsOnboarding && !authUser?.needsPersonalOnboarding) {
@@ -823,9 +753,6 @@ export function App() {
           setNeedsPersonalOnboarding(
             sessionUser.needsPersonalOnboarding ?? false
           );
-          setProductOnboardingTourState(
-            readProductOnboardingTourState(localStorage, sessionUser.id)
-          );
           // Permissions are requested contextually (recording/onboarding
           // checklist click), not as an app-entry blocker.
           setNeedsPermissions(false);
@@ -953,11 +880,6 @@ export function App() {
           setNeedsPersonalOnboarding(
             storedUser?.needsPersonalOnboarding ?? false
           );
-          const persistedProductTourState = readProductOnboardingTourState(
-            localStorage,
-            storedUser.id
-          );
-          setProductOnboardingTourState(persistedProductTourState);
           setNeedsPermissions(false);
         } else {
           setIsAuthenticated(false);
@@ -1442,20 +1364,23 @@ export function App() {
     needsPermissions,
   ]);
 
-  const shouldRunProductOnboardingTour = canRunProductOnboardingTour({
+  const productTour = useProductOnboardingTour({
+    userId: user?.id,
     isAuthenticated,
     isLoading: loading,
     needsOnboarding,
     needsPersonalOnboarding,
     needsPermissions: needsPermissions || needsObveeSetup || needsChromeSetup,
     isConnected,
-    tourStatus: productOnboardingTourState?.status,
     activeView,
+    homeIdle: messages.length === 0 && !selectedFolder,
+    paused: paywallOpen || shortcutsOpen,
   });
-
-  const completeFirstAsk = useCallback(() => {
-    completeProductTourStep("first_ask");
-  }, [completeProductTourStep]);
+  const {
+    activate: activateProductTour,
+    replay: replayProductTour,
+    completeFirstAsk,
+  } = productTour;
 
   useEffect(() => {
     const handleWindowFocus = () => {
@@ -1843,6 +1768,16 @@ export function App() {
     setPendingHomeChatSend(null);
   }, [clearMessages, finalizeHomeChatSession, invalidateHomeChatSessions]);
 
+  const handleConnectTools = useCallback(() => {
+    setSettingsTab("integrations");
+    setActiveView("settings");
+  }, []);
+
+  const handleTakeTour = useCallback(async () => {
+    await handleNewChat();
+    replayProductTour();
+  }, [handleNewChat, replayProductTour]);
+
   const handleSignOutAccount = useCallback(async () => {
     await window.collabute.auth.logout();
   }, []);
@@ -2025,9 +1960,6 @@ export function App() {
       const currentUser = userRef.current;
       const completedUser = "user" in result ? result.user : undefined;
       const onboardingUserId = currentUser?.id ?? completedUser?.id;
-      const nextProductTourState = onboardingUserId
-        ? activateProductOnboardingTour(localStorage, onboardingUserId)
-        : null;
       const nextUser =
         currentUser && activeGate === "organization"
           ? applyOrganizationOnboardingResult(currentUser, result)
@@ -2050,8 +1982,8 @@ export function App() {
           setUser(nextUser);
         }
 
-        if (nextProductTourState?.status === "active") {
-          setProductOnboardingTourState(nextProductTourState);
+        if (onboardingUserId) {
+          activateProductTour(onboardingUserId);
         }
         setActiveView("home");
         setSelectedMeetingId(null);
@@ -2064,7 +1996,7 @@ export function App() {
 
       void refreshPostOnboardingState();
     },
-    [refreshPostOnboardingState]
+    [activateProductTour, refreshPostOnboardingState]
   );
 
   const handleSelectFolder = useCallback((folder: Folder) => {
@@ -2662,10 +2594,10 @@ export function App() {
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}
       />
-      <PaywallHost />
+      <PaywallHost onOpenChange={setPaywallOpen} />
       <FeatureIntroHost
         userId={user?.id}
-        enabled={!shouldRunProductOnboardingTour}
+        enabled={productTour.featureIntrosEnabled}
       />
       <div
         className={cn(
@@ -2680,6 +2612,7 @@ export function App() {
             isCompact={compactSidebar}
             user={user}
             onLogout={handleSignOutAccount}
+            onTakeTour={handleTakeTour}
             activeView={activeView}
             activeSettingsTab={settingsTab}
             onViewChange={handleViewChange}
@@ -3059,11 +2992,18 @@ export function App() {
           }
         }}
       />
+      <FirstRunTour
+        key={productTour.appTourKey}
+        run={productTour.runAppTour}
+        replay={productTour.isReplay}
+        onFinish={productTour.finishAppTour}
+        onConnectTools={handleConnectTools}
+      />
       <FirstAskCard
-        run={shouldRunProductOnboardingTour}
+        run={productTour.runFirstAsk}
         role={user?.jobTitle}
         onAsked={completeFirstAsk}
-        onSkip={() => dismissProductTour("skipped")}
+        onSkip={productTour.dismissFirstAsk}
       />
       <OfflineOverlay
         isVisible={!isMachineOnline}
