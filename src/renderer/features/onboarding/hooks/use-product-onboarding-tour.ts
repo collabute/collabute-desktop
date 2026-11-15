@@ -10,6 +10,7 @@ import {
   activateProductOnboardingTour,
   canRunProductOnboardingTour,
   completeProductOnboardingTourStep,
+  createProductOnboardingTourState,
   getCurrentProductOnboardingTourStep,
   readProductOnboardingTourState,
   writeProductOnboardingTourState,
@@ -55,7 +56,16 @@ interface LoadedTour {
   state: ProductOnboardingTourState | null;
 }
 
+/** Dev runs only: VITE_COLLABUTE_FIRST_RUN_TOUR=1 starts the first-run tour over on every launch. */
+const RESTART_ON_LAUNCH =
+  import.meta.env.DEV && import.meta.env.VITE_COLLABUTE_FIRST_RUN_TOUR === "1";
+
 function loadTour(userId: string | null): LoadedTour {
+  if (userId && RESTART_ON_LAUNCH) {
+    const state = createProductOnboardingTourState();
+    writeProductOnboardingTourState(localStorage, userId, state);
+    return { userId, state };
+  }
   return {
     userId,
     state: userId ? readProductOnboardingTourState(localStorage, userId) : null,
