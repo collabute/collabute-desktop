@@ -19,7 +19,6 @@ export type IntegrationProviderCardProps = {
   onReconnect?: () => void;
   onSetup?: () => void;
   className?: string;
-  "data-tour"?: string;
 };
 
 /** @deprecated Use IntegrationProviderCardProps */
@@ -29,5 +28,4 @@ export type IntegrationCategoryCardProps = {
   title: string;
   children: ReactNode;
   className?: string;
-  "data-tour"?: string;
 };

@@ -19,9 +19,9 @@ function intersects(a: DOMRect, b: DOMRect): boolean {
   );
 }
 
-// Portal roots are often permanent, full-viewport, transparent containers
-// (the onboarding tour keeps one mounted at all times), so a layer only counts
-// when something inside it actually paints over the page area.
+// Portal roots can be full-viewport, transparent containers that stay mounted
+// while their content comes and goes, so a layer only counts when something
+// inside it actually paints over the page area.
 const MAX_NODES_PER_LAYER = 400;
 
 function paintsOwnBox(style: CSSStyleDeclaration): boolean {
@@ -58,7 +58,12 @@ function layerPaintsOver(layer: HTMLElement, pageRect: DOMRect): boolean {
       if (paintsOwnBox(style) || (isLeaf && node.textContent?.trim())) {
         return true;
       }
-      if (isLeaf && /^(IMG|SVG|CANVAS|VIDEO|IFRAME|INPUT|TEXTAREA|SELECT|BUTTON)$/i.test(node.tagName)) {
+      if (
+        isLeaf &&
+        /^(IMG|SVG|CANVAS|VIDEO|IFRAME|INPUT|TEXTAREA|SELECT|BUTTON)$/i.test(
+          node.tagName
+        )
+      ) {
         return true;
       }
     }
@@ -114,7 +119,7 @@ export function useNativeViewOcclusion(
     };
 
     // Body's direct children catch new portals; layers that stay mounted
-    // (like the onboarding tour root) fill in later, so watch inside them too.
+    // can fill in later, so watch inside them too.
     // The app root is skipped so chat streaming doesn't trigger checks.
     const layerObserver = new MutationObserver(schedule);
     const observeLayers = () => {

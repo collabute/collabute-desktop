@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>First-run tour preview</title>
+    <script>
+      // i18n and the theme read localStorage when their modules load, so set both
+      // before the module graph runs. Always written, so dropping ?lang resets it.
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var lang = q.get("lang");
+        localStorage.setItem(
+          "collabute.language",
+          lang === "fa" || lang === "ar" ? lang : "en"
+        );
+        var theme = q.get("theme") === "light" ? "light" : "dark";
+        localStorage.setItem("collabute.theme", theme);
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./preview.tsx"></script>
+  </body>
+</html>
