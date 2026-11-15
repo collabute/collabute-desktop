@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   getFeatureIntroSeenStorageKey,
   markIntroSeen,
+  markIntrosSeen,
   readSeenIntroIds,
   writeSeenIntroIds,
 } from "./seen-intros";
@@ -35,6 +36,22 @@ describe("seen intro persistence", () => {
     expect(markIntroSeen(storage, "user-1", "b")).toEqual(["a", "b"]);
     expect(markIntroSeen(storage, "user-1", "b")).toEqual(["a", "b"]);
     expect(readSeenIntroIds(storage, "user-1")).toEqual(["a", "b"]);
+  });
+
+  it("marks many intros seen at once, keeping earlier ones", () => {
+    const storage = new MemoryStorage();
+    writeSeenIntroIds(storage, "user-1", ["a"]);
+    expect(markIntrosSeen(storage, "user-1", ["a", "b", "c", "c"])).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(readSeenIntroIds(storage, "user-1")).toEqual(["a", "b", "c"]);
+  });
+
+  it("marks intros seen before anything was stored", () => {
+    const storage = new MemoryStorage();
+    expect(markIntrosSeen(storage, "user-1", ["a", "b"])).toEqual(["a", "b"]);
   });
 
   it("treats corrupt storage as empty seen list", () => {

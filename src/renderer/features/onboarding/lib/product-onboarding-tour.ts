@@ -1,7 +1,8 @@
-/** After setup, Home asks for one spoken request to Flow. */
-export const PRODUCT_ONBOARDING_TOUR_ID = "voice-first-ask-v1";
+/** After setup, Home shows a short tour, then asks for one spoken request. */
+export const PRODUCT_ONBOARDING_TOUR_ID = "first-run-tour-v2";
 
-export const PRODUCT_ONBOARDING_TOUR_STEPS = ["first_ask"] as const;
+/** In the order Home shows them. */
+export const PRODUCT_ONBOARDING_TOUR_STEPS = ["app_tour", "first_ask"] as const;
 
 export type ProductOnboardingTourStep =
   (typeof PRODUCT_ONBOARDING_TOUR_STEPS)[number];
@@ -41,6 +42,18 @@ export function canRunProductOnboardingTour(
     state.isConnected &&
     state.tourStatus === "active" &&
     state.activeView === "home"
+  );
+}
+
+/** The first step still to do, or null once the tour is done. */
+export function getCurrentProductOnboardingTourStep(
+  state: ProductOnboardingTourState | null | undefined
+): ProductOnboardingTourStep | null {
+  if (state?.status !== "active") return null;
+  return (
+    PRODUCT_ONBOARDING_TOUR_STEPS.find(
+      (step) => !state.completedSteps.includes(step)
+    ) ?? null
   );
 }
 

@@ -12,10 +12,19 @@ import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
  * renderer and shows the pricing paywall modal. The modal (and its billing
  * queries) only mounts while a paywall request is active.
  */
-export function PaywallHost() {
+export function PaywallHost({
+  onOpenChange,
+}: {
+  onOpenChange?: (open: boolean) => void;
+}) {
   const [request, setRequest] = useState<PaywallRequest | null>(null);
+  const open = request !== null;
 
   useEffect(() => subscribeToPaywall(setRequest), []);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [onOpenChange, open]);
 
   useEffect(() => {
     // Dictation reports PAST_DUE; Obvee (double-tap ⌘) reports

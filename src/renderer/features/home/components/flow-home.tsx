@@ -173,6 +173,7 @@ export function FlowHome({
         >
           <HomeCard
             title={t("Obvee is on it")}
+            tourAnchor="home.jobs"
             action={
               onOpenActivity && jobs.length > 0 ? (
                 <SeeAllButton onClick={onOpenActivity} />
@@ -364,6 +365,7 @@ function FlowVoiceControl() {
           type="button"
           onClick={() => void handleClick()}
           aria-live="polite"
+          data-tour-anchor="home.talk"
           className={cn(
             "group inline-flex h-12 items-center gap-2.5 rounded-full ps-2 pe-5 text-[15px] font-medium shadow-sm transition-colors",
             busy
@@ -461,15 +463,18 @@ function NextMeeting({
 function HomeCard({
   title,
   action,
+  tourAnchor,
   children,
 }: {
   title: string;
   action?: ReactNode;
+  tourAnchor?: string;
   children: ReactNode;
 }) {
   return (
     <section
       aria-label={title}
+      data-tour-anchor={tourAnchor}
       className="overflow-hidden rounded-[18px] border border-border bg-card"
     >
       <header className="flex items-center justify-between px-[18px] pb-2 pt-4">
