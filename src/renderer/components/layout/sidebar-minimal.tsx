@@ -52,6 +52,7 @@ import {
   type SettingsNavItem,
 } from "@renderer/features/settings/lib/settings-nav";
 import { AccountMenu } from "./account-menu";
+import { tourAnchor } from "@renderer/features/tour";
 import { RecordingElapsedTime } from "@renderer/features/recording/components/recording-elapsed-time";
 import {
   type AuthUser,
@@ -566,7 +567,9 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     onClick={() => handleNavClick(id)}
                     className={navButtonClass(id)}
                     title={isCompact ? label : undefined}
-                    data-tour-anchor={NAV_TOUR_ANCHORS[id]}
+                    {...(NAV_TOUR_ANCHORS[id]
+                      ? tourAnchor(NAV_TOUR_ANCHORS[id])
+                      : {})}
                   >
                     <HugeiconsIcon
                       icon={icon}
@@ -893,7 +896,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   title={isCompact ? planLabel : undefined}
                   aria-haspopup="menu"
                   aria-expanded={accountMenuOpen}
-                  data-tour-anchor="sidebar.account"
+                  {...tourAnchor("sidebar.account")}
                   // Identity reads left to right (avatar, then name), like
                   // the profile card, whatever the app language.
                   dir="ltr"

@@ -18,3 +18,9 @@ The preview runs the engine over a stand-in shell (sidebar and a Home-like page,
 Every event is pushed to `window.__tourEvents`.
 
 [Dark](dark.png) · [Light, after the missing step](light.png) · [Persian, RTL](rtl.png) · [Arabic, RTL, light](rtl-ar-light.png) · [Compact sidebar](compact.png) · [Narrow window, last step with an action](narrow.png)
+
+## The real tour on Home
+
+`home.html` runs `FirstRunTour` with the real step catalog over the real `SidebarMinimal` and Home (`FlowHome`), with IPC mocked. It takes the same `?step=<1-5>`, `?theme=light`, `?lang=fa|ar`, and `?compact=1`; on a Mac user agent all five stops show.
+
+[Obvee, dark](home-1-talk-dark.png) · [Activity, light](home-2-jobs-light.png) · [Meetings, Persian](home-3-meetings-fa.png) · [Dictation, compact sidebar](home-4-dictation-compact.png) · [Your tools, dark](home-5-account-dark.png) · [Your tools, Arabic, light](home-5-account-ar-light.png)

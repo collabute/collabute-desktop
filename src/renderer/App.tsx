@@ -83,6 +83,7 @@ import {
   SceneNote,
 } from "@renderer/features/onboarding/components";
 import { FirstAskCard } from "@renderer/features/onboarding/components/first-ask-card";
+import { FirstRunTour } from "@renderer/features/onboarding/components/first-run-tour";
 import {
   useChat,
   useInvalidateHomeChatSessions,
@@ -1767,6 +1768,11 @@ export function App() {
     setPendingHomeChatSend(null);
   }, [clearMessages, finalizeHomeChatSession, invalidateHomeChatSessions]);
 
+  const handleConnectTools = useCallback(() => {
+    setSettingsTab("integrations");
+    setActiveView("settings");
+  }, []);
+
   const handleTakeTour = useCallback(async () => {
     await handleNewChat();
     replayProductTour();
@@ -2985,6 +2991,13 @@ export function App() {
             setRecordingConflictNotice(null);
           }
         }}
+      />
+      <FirstRunTour
+        key={productTour.appTourKey}
+        run={productTour.runAppTour}
+        replay={productTour.isReplay}
+        onFinish={productTour.finishAppTour}
+        onConnectTools={handleConnectTools}
       />
       <FirstAskCard
         run={productTour.runFirstAsk}
