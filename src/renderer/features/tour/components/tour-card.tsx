@@ -47,18 +47,19 @@ export function TourCard({
   const titleId = useId();
   const bodyId = useId();
   const contentRef = useRef<HTMLDivElement>(null);
-  const rectRef = useRef(rect);
-  rectRef.current = rect;
   const virtualRef = useMemo(
     () => ({
       current: {
-        getBoundingClientRect: () => {
-          const { left, top, width, height } = rectRef.current;
-          return DOMRect.fromRect({ x: left, y: top, width, height });
-        },
+        getBoundingClientRect: () =>
+          DOMRect.fromRect({
+            x: rect.left,
+            y: rect.top,
+            width: rect.width,
+            height: rect.height,
+          }),
       },
     }),
-    []
+    [rect]
   );
   const rtl = document.documentElement.dir === "rtl";
   const primaryLabel = last ? (step.action?.label ?? t("Done")) : t("Next");
@@ -88,7 +89,6 @@ export function TourCard({
           align="center"
           sideOffset={14}
           collisionPadding={16}
-          updatePositionStrategy="always"
           aria-labelledby={titleId}
           aria-describedby={bodyId}
           aria-modal
@@ -106,21 +106,14 @@ export function TourCard({
         >
           <motion.div
             className="no-drag z-50 w-[340px] max-w-[calc(100vw-2rem)] origin-[var(--radix-popover-content-transform-origin)] rounded-[18px] border border-border bg-popover p-5 text-popover-foreground shadow-[var(--shadow-floating)] outline-none"
-            initial={{ opacity: 0, y: 6, scale: 0.97, filter: "blur(4px)" }}
-            animate={{
-              opacity: 1,
-              y: 0,
-              scale: 1,
-              filter: "blur(0px)",
-              transitionEnd: { filter: "none" },
-            }}
+            initial={{ opacity: 0, y: 6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{
               opacity: 0,
               scale: 0.98,
-              filter: "blur(4px)",
               transition: { duration: 0.16, ease: EASE_IN },
             }}
-            transition={{ duration: 0.36, delay: 0.14, ease: EASE_OUT }}
+            transition={{ duration: 0.3, delay: 0.08, ease: EASE_OUT }}
           >
             <div className="flex items-center gap-3">
               <p className="text-eyebrow text-lavender">

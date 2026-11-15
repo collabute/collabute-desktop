@@ -10,7 +10,7 @@ import {
 } from "../lib/tour-machine";
 import { useAnchorRect } from "../lib/use-anchor-rect";
 import { TourCard } from "./tour-card";
-import { TourSpotlight } from "./tour-spotlight";
+import { TourSpotlight, type TourSpot } from "./tour-spotlight";
 
 export interface TourStep {
   id: string;
@@ -190,8 +190,10 @@ function TourLayer({
   onMissing: () => void;
 }) {
   const anchor = useAnchorRect(step.anchor, step.padding);
-  const lastRect = useRef(anchor.status === "found" ? anchor.rect : null);
-  if (anchor.status === "found") lastRect.current = anchor.rect;
+  const spot = useRef<TourSpot | null>(null);
+  if (anchor.status === "found") {
+    spot.current = { key: step.id, rect: anchor.rect };
+  }
 
   useEffect(() => {
     if (anchor.status === "found") onViewed();
@@ -200,7 +202,7 @@ function TourLayer({
 
   return (
     <>
-      <TourSpotlight rect={lastRect.current} stepKey={step.id} />
+      <TourSpotlight spot={spot.current} />
       <AnimatePresence mode="wait" propagate>
         {anchor.status === "found" ? (
           <TourCard key={step.id} step={step} rect={anchor.rect} {...card} />
