@@ -13,7 +13,6 @@ import {
   type DictationShortcut,
 } from "@shared/dictation-shortcut";
 import { buildFirstRunTourSteps } from "../lib/first-run-tour-steps";
-import { PRODUCT_ONBOARDING_TOUR_ID } from "../lib/product-onboarding-tour";
 
 interface FirstRunTourProps {
   run: boolean;
@@ -22,6 +21,9 @@ interface FirstRunTourProps {
   onFinish: () => void;
   onConnectTools: () => void;
 }
+
+/** Its own flow in analytics, inside the first-run flow that also counts the first ask. */
+const APP_TOUR_FLOW_ID = "app-tour-v1";
 
 const TOUR_EVENT_NAMES = {
   step_viewed: ONBOARDING_EVENTS.VIEWED_STEP,
@@ -85,13 +87,13 @@ export function FirstRunTour({
     (event: TourEvent) => {
       if (event.type === "started") {
         trackEvent(ONBOARDING_EVENTS.STARTED_FLOW, {
-          flowId: PRODUCT_ONBOARDING_TOUR_ID,
+          flowId: APP_TOUR_FLOW_ID,
           replay,
         });
         return;
       }
       trackEvent(TOUR_EVENT_NAMES[event.type], {
-        flowId: PRODUCT_ONBOARDING_TOUR_ID,
+        flowId: APP_TOUR_FLOW_ID,
         stepId: event.stepId,
         stepIndex: event.index,
         replay,
