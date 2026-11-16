@@ -444,6 +444,10 @@ export function DictationOverlay() {
         void finish();
         return;
       }
+      if (command.type === "prepare") {
+        void voiceRef.current.prepare();
+        return;
+      }
       if (command.type === "change-mic") {
         void changeMic();
         return;
@@ -528,6 +532,13 @@ export function DictationOverlay() {
     }, 100);
     return () => window.clearInterval(timer);
   }, [mode, voice.isListening]);
+
+  // Between turns a transcription stream is kept connected, so the next
+  // turn's first words don't wait on the two seconds connecting takes.
+  useEffect(() => {
+    if (voice.isListening || voice.isFinalizing) return;
+    void voiceRef.current.prepare();
+  }, [voice.isListening, voice.isFinalizing]);
 
   // Feed the notch HUD. When the notch draws, this window stays hidden but
   // still runs the mic and transcription.

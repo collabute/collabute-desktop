@@ -302,7 +302,10 @@ export interface CollabuteAPI {
     onTranscript: (
       callback: (event: SpeechInputTranscriptEvent) => void
     ) => UnsubscribeFn;
-    getVoiceToken: () => Promise<VoiceTranscriptionTokenResponse>;
+    /** `spare: false`: main mints no spare token after this one. */
+    getVoiceToken: (options?: {
+      spare?: boolean;
+    }) => Promise<VoiceTranscriptionTokenResponse>;
   };
 
   dictation: {

@@ -19,6 +19,13 @@ import {
 } from "@renderer/features/chat/lib/pcm-chunker";
 import { createTranscriptAccumulator } from "@renderer/features/chat/lib/transcript-accumulator";
 import {
+  STANDBY_ANSWER_MS,
+  STANDBY_TEND_MS,
+  standbyRetryAt,
+  tendStandby,
+  type StandbyHealth,
+} from "@renderer/features/chat/lib/standby-stream";
+import {
   micSwap,
   pickMic,
   sameMic,
@@ -47,6 +54,92 @@ const LEAD_SILENCE_BYTES = pcmBytesFor(300, VOICE_TRANSCRIPTION_SAMPLE_RATE);
 const MAX_STREAM_RECONNECTS = 2;
 /** Streams the provider ends early (silence, its own limits) that are reopened in one turn. */
 const MAX_EARLY_STREAM_ENDS = 20;
+
+type SpeechLanguage = Awaited<ReturnType<typeof speechLanguage>>;
+
+/**
+ * One stream's audio. It opens with a moment of silence: without it the
+ * model mishears the opening word ("Hey, can you" came back as "K. Can you").
+ */
+function openAudioInput(onCancel: () => void) {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({
+    start(streamController) {
+      controller = streamController;
+      streamController.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
+    },
+    cancel: onCancel,
+  });
+  return { stream, controller };
+}
+
+type GatewayWebSocket = NonNullable<
+  NonNullable<
+    Parameters<typeof import("@ai-sdk/gateway").createGateway>[0]
+  >["webSocket"]
+>;
+
+interface SocketWatch {
+  closed: () => void;
+  message: () => void;
+}
+
+/** A WebSocket that says when it hears from the service and when it closes. */
+function watchedWebSocket(watch: SocketWatch): GatewayWebSocket {
+  return class extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols);
+      this.addEventListener("message", watch.message);
+      this.addEventListener("close", watch.closed);
+    }
+  } as unknown as GatewayWebSocket;
+}
+
+/** Opens a transcription socket for `audio`. */
+async function connectTranscription(options: {
+  setup: Promise<VoiceTranscriptionTokenResponse>;
+  audio: ReadableStream<Uint8Array>;
+  language: SpeechLanguage;
+  signal: AbortSignal;
+  watch?: SocketWatch;
+}) {
+  const [{ token, model }, [{ createGateway }, { experimental_streamTranscribe }]] =
+    await Promise.all([
+      options.setup,
+      Promise.all([import("@ai-sdk/gateway"), import("ai")]),
+    ]);
+  const webSocket = options.watch
+    ? watchedWebSocket(options.watch)
+    : undefined;
+  return experimental_streamTranscribe({
+    model: createGateway({ apiKey: token, webSocket }).transcription(model),
+    audio: options.audio,
+    inputAudioFormat: {
+      type: "audio/pcm",
+      rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
+    },
+    providerOptions: transcriptionLanguageOptions(options.language),
+    abortSignal: options.signal,
+  });
+}
+
+type TranscriptionStream = Awaited<ReturnType<typeof connectTranscription>>;
+
+/** A stream connected ahead of the next turn, waiting for its audio. */
+interface StandbyStream extends StandbyHealth {
+  abortController: AbortController;
+  controller: ReadableStreamDefaultController<Uint8Array>;
+  stream: Promise<TranscriptionStream>;
+  language: SpeechLanguage;
+}
+
+function isUsableStandby(
+  standby: StandbyStream,
+  language: SpeechLanguage
+): boolean {
+  return !standby.closed && standby.language === language;
+}
+
 const PCM_WORKLET_SOURCE = `
 class CollabutePcmCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -224,13 +317,16 @@ function getVoiceErrorMessage(rawError: unknown): string {
 }
 
 async function fetchTranscriptionToken(
-  signal: AbortSignal
+  signal: AbortSignal,
+  spare = true
 ): Promise<VoiceTranscriptionTokenResponse> {
   if (signal.aborted) {
     throw new DOMException("Aborted", "AbortError");
   }
 
-  const tokenPromise = window.collabute.speechInput.getVoiceToken();
+  const tokenPromise = window.collabute.speechInput.getVoiceToken(
+    spare ? undefined : { spare: false }
+  );
   const abortPromise = new Promise<never>((_, reject) => {
     const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
     if (signal.aborted) {
@@ -300,6 +396,18 @@ export function useComposerVoice() {
   const swappingRef = useRef(false);
   /** The overlay picked a mic since the last swap started. */
   const micsChangedRef = useRef(false);
+  const standbyRef = useRef<StandbyStream | null>(null);
+  /** The turn's audio so far, kept until its standby stream has answered. */
+  const replayRef = useRef<Uint8Array[] | null>(null);
+  /** Decides now whether the turn's standby stream is alive. */
+  const verifyStandbyRef = useRef<(() => void) | null>(null);
+  const preparingRef = useRef(false);
+  const standbyRetryAtRef = useRef(0);
+  /** Standby streams in a row that died on their own. */
+  const standbyFailuresRef = useRef(0);
+  /** When a standby stream was last asked for. */
+  const standbyWantedAtRef = useRef(0);
+  const unmountedRef = useRef(false);
 
   const stopAudioCapture = useCallback(() => {
     if (animationFrameRef.current !== null) {
@@ -329,6 +437,7 @@ export function useComposerVoice() {
     const controller = audioControllerRef.current;
     audioControllerRef.current = null;
     const tail = audioChunkerRef.current.flush();
+    if (tail) replayRef.current?.push(tail);
     if (!controller) return;
     try {
       if (tail) controller.enqueue(tail);
@@ -342,6 +451,8 @@ export function useComposerVoice() {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     completionRequestedRef.current = false;
+    replayRef.current = null;
+    verifyStandbyRef.current = null;
     closeAudioInput();
     stopAudioCapture();
     transcriptionTaskRef.current = null;
@@ -425,6 +536,7 @@ export function useComposerVoice() {
         if (!controller) return;
         const chunk = audioChunkerRef.current.push(bytes);
         if (!chunk) return;
+        replayRef.current?.push(chunk);
         try {
           controller.enqueue(chunk);
         } catch {
@@ -573,6 +685,110 @@ export function useComposerVoice() {
     return () => devices.removeEventListener("devicechange", onChange);
   }, [isListening]);
 
+  /**
+   * Connects the next turn's stream ahead of it. The gateway takes about two
+   * seconds to connect; with a stream already open, the first words show
+   * under a second after they are said. Safe to call often: it only opens a
+   * stream when none is ready.
+   */
+  /** A held standby stream closed or went silent: the next one waits. */
+  const standbyDied = useCallback((standby: StandbyStream) => {
+    standbyFailuresRef.current += 1;
+    standbyRetryAtRef.current = Math.max(
+      standbyRetryAtRef.current,
+      standbyRetryAt(standby.openedAt, standbyFailuresRef.current)
+    );
+  }, []);
+
+  const prepare = useCallback(async (asked = true) => {
+    if (asked) standbyWantedAtRef.current = Date.now();
+    if (
+      preparingRef.current ||
+      abortControllerRef.current ||
+      isStartingRef.current ||
+      Date.now() < standbyRetryAtRef.current
+    ) {
+      return;
+    }
+    preparingRef.current = true;
+    try {
+      const language = await speechLanguage();
+      if (
+        unmountedRef.current ||
+        abortControllerRef.current ||
+        isStartingRef.current
+      ) {
+        return;
+      }
+      const current = standbyRef.current;
+      if (current && isUsableStandby(current, language)) return;
+      standbyRef.current = null;
+      current?.abortController.abort();
+      const abortController = new AbortController();
+      const now = Date.now();
+      const standby = {
+        abortController,
+        language,
+        openedAt: now,
+        fedAt: now,
+        heardAt: 0,
+        closed: false,
+      } as StandbyStream;
+      const closed = () => {
+        if (standby.closed) return;
+        standby.closed = true;
+        if (standbyRef.current === standby) standbyDied(standby);
+      };
+      const input = openAudioInput(closed);
+      standby.controller = input.controller;
+      standby.stream = connectTranscription({
+        // The standby is the spare: main needn't mint another after it.
+        setup: fetchTranscriptionToken(abortController.signal, false),
+        audio: input.stream,
+        language,
+        signal: abortController.signal,
+        watch: {
+          closed,
+          message: () => {
+            standby.heardAt = Date.now();
+          },
+        },
+      });
+      standbyRef.current = standby;
+      standby.stream.catch(closed);
+    } finally {
+      preparingRef.current = false;
+    }
+  }, [standbyDied]);
+
+  // Keeps the standby stream usable while the user is around: silence stops
+  // the gateway closing it, and the answer to that silence shows it is alive.
+  // A dead one (sleep, a dropped connection) is replaced before a turn needs it.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const standby = standbyRef.current;
+      const now = Date.now();
+      const care = tendStandby(standby, standbyWantedAtRef.current, now);
+      if (care === "open") void prepare(false);
+      if (!standby || care === "leave" || care === "open") return;
+      if (care === "feed") {
+        try {
+          standby.controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
+          standby.fedAt = now;
+          return;
+        } catch {
+          // Closed under us: replaced like any other dead one.
+        }
+      }
+      // A closed one was counted as it closed; a silent or unfeedable one wasn't.
+      if (care !== "drop" && !standby.closed) standbyDied(standby);
+      standbyRef.current = null;
+      standby.abortController.abort();
+      if (care !== "drop") void prepare(false);
+    }, STANDBY_TEND_MS);
+    return () => window.clearInterval(timer);
+  }, [prepare, standbyDied]);
+
   const start = useCallback(async (micOptions?: VoiceMicOptions) => {
     if (isStartingRef.current || isListening) return false;
 
@@ -591,6 +807,15 @@ export function useComposerVoice() {
     }
 
     abortActiveSession();
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+    const language = await speechLanguage();
+    // A cancel can land while the language is read.
+    if (abortControllerRef.current !== abortController) {
+      isStartingRef.current = false;
+      setIsStarting(false);
+      return false;
+    }
     transcriptRef.current = "";
     completionRequestedRef.current = false;
     streamDroppedRef.current = false;
@@ -598,20 +823,96 @@ export function useComposerVoice() {
     setTranscript("");
     setSettledTranscript("");
     setIsFinalizing(false);
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
-
-    // The token and SDK load over the network; the mic does not wait for
-    // them. Audio buffers in the stream until transcription connects, so
-    // nothing said in the first second is lost.
-    const setupPromise = fetchTranscriptionToken(abortController.signal);
-    const languagePromise = speechLanguage();
-    const sdkPromise = Promise.all([import("@ai-sdk/gateway"), import("ai")]);
-    setupPromise.catch(() => {});
-    sdkPromise.catch(() => {});
+    // The user is dictating: a standby that kept failing gets another try.
+    standbyFailuresRef.current = 0;
+    standbyRetryAtRef.current = 0;
+    const held = standbyRef.current;
+    standbyRef.current = null;
+    const standby = held && isUsableStandby(held, language) ? held : null;
+    if (!standby) held?.abortController.abort();
+    abortController.signal.addEventListener("abort", () =>
+      standby?.abortController.abort()
+    );
 
     micOptionsRef.current = micOptions ?? null;
     micsChangedRef.current = false;
+
+    // The capture feeds whichever stream is current, so a reconnect only
+    // needs a new one; audio buffers in it until transcription catches up.
+    const openAudio = () => {
+      const input = openAudioInput(() => {
+        if (audioControllerRef.current !== input.controller) return;
+        audioControllerRef.current = null;
+        audioChunkerRef.current.clear();
+      });
+      audioChunkerRef.current.clear();
+      audioControllerRef.current = input.controller;
+      return input.stream;
+    };
+    const connect = () =>
+      connectTranscription({
+        setup: fetchTranscriptionToken(abortController.signal),
+        audio: openAudio(),
+        language,
+        signal: abortController.signal,
+      });
+    // The socket takes about two seconds to connect. A standby stream is
+    // connected already; without one, connecting starts now, while the mic
+    // opens, and the audio buffers until it is through.
+    let transcription: Promise<TranscriptionStream>;
+    if (standby) {
+      audioChunkerRef.current.clear();
+      audioControllerRef.current = standby.controller;
+      transcription = standby.stream;
+    } else {
+      transcription = connect();
+    }
+    transcription.catch(() => {});
+    // A standby can die without its socket saying so (sleep, a router
+    // dropping the idle connection). It is sent a moment of silence as the
+    // turn starts, and the service answers audio within a second, so one that
+    // stays silent is dead: the turn carries on in a fresh stream, from its
+    // first word. Decided once, and only while this turn is the live one.
+    const askedAt = Date.now();
+    const verifyStandby = () => {
+      if (verifyStandbyRef.current !== verifyStandby) return;
+      verifyStandbyRef.current = null;
+      const replay = replayRef.current;
+      replayRef.current = null;
+      if (
+        !standby ||
+        !replay ||
+        abortControllerRef.current !== abortController ||
+        standby.heardAt >= askedAt
+      ) {
+        return;
+      }
+      console.warn(
+        "[voice-transcription] the standby stream didn't answer; opening a fresh one"
+      );
+      const tail = audioChunkerRef.current.flush();
+      if (tail) replay.push(tail);
+      transcription = connect();
+      transcription.catch(() => {});
+      for (const chunk of replay) audioControllerRef.current?.enqueue(chunk);
+      // The user already finished: the replacement has the whole turn.
+      if (completionRequestedRef.current) closeAudioInput();
+      standby.abortController.abort();
+    };
+    if (standby) {
+      replayRef.current = [];
+      verifyStandbyRef.current = verifyStandby;
+      try {
+        standby.controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
+      } catch {
+        // Closed under us: it won't answer, and the check replaces it.
+      }
+      // One that has yet to answer at all may still be connecting.
+      window.setTimeout(
+        verifyStandby,
+        standby.heardAt ? STANDBY_ANSWER_MS : 2 * STANDBY_ANSWER_MS
+      );
+    }
     try {
       const opened = micOptions
         ? await openRankedMic(micOptions.mics)
@@ -638,24 +939,6 @@ export function useComposerVoice() {
       }
 
       streamRef.current = stream;
-
-      // The capture feeds whichever stream is current, so a reconnect only
-      // needs a new one; audio buffers in it until transcription catches up.
-      const openAudio = () =>
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            audioChunkerRef.current.clear();
-            audioControllerRef.current = controller;
-            // Without a moment of silence first, the model mishears the
-            // opening word ("Hey, can you" came back as "K. Can you").
-            controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
-          },
-          cancel() {
-            audioControllerRef.current = null;
-            audioChunkerRef.current.clear();
-          },
-        });
-      let audio = openAudio();
       await startAudioCapture(stream);
       if (
         abortController.signal.aborted ||
@@ -684,7 +967,6 @@ export function useComposerVoice() {
             }`
           );
         };
-        let currentSetup = setupPromise;
         const stillListening = () =>
           !abortController.signal.aborted &&
           abortControllerRef.current === abortController &&
@@ -692,33 +974,27 @@ export function useComposerVoice() {
         // A new stream for the rest of the turn; the capture switches to it.
         const reopen = () => {
           const previous = audioControllerRef.current;
-          audio = openAudio();
+          transcription = connect();
+          transcription.catch(() => {});
           try {
             previous?.close();
           } catch {
             // Already closed by the ended stream.
           }
-          currentSetup = fetchTranscriptionToken(abortController.signal);
+        };
+        // A stream that ends settles the standby check at once. If the
+        // standby was cut loose as dead, its replacement has the turn's audio
+        // again, so the loop moves to it instead of reconnecting beside it.
+        const replaced = (ended: Promise<TranscriptionStream>) => {
+          if (verifyStandbyRef.current === verifyStandby) verifyStandby();
+          return transcription !== ended;
         };
         try {
           for (;;) {
             const accumulator = createTranscriptAccumulator();
+            const awaited = transcription;
             try {
-              const [
-                setup,
-                [{ createGateway }, { experimental_streamTranscribe }],
-              ] = await Promise.all([currentSetup, sdkPromise]);
-              const clientGateway = createGateway({ apiKey: setup.token });
-              const result = experimental_streamTranscribe({
-                model: clientGateway.transcription(setup.model),
-                audio,
-                inputAudioFormat: {
-                  type: "audio/pcm",
-                  rate: VOICE_TRANSCRIPTION_SAMPLE_RATE,
-                },
-                providerOptions: transcriptionLanguageOptions(await languagePromise),
-                abortSignal: abortController.signal,
-              });
+              const result = await awaited;
 
               for await (const part of result.fullStream) {
                 if (part.type === "error") throw part.error;
@@ -756,6 +1032,7 @@ export function useComposerVoice() {
                     throw error;
                   })
                 ).trim() || accumulator.text().trim();
+              if (replaced(awaited)) continue;
               if (stillListening() && earlyEnds < MAX_EARLY_STREAM_ENDS) {
                 earlyEnds += 1;
                 heardBefore = joinTranscript(heardBefore, streamText);
@@ -769,6 +1046,7 @@ export function useComposerVoice() {
               setSettledTranscript(finalText);
               return finalText;
             } catch (streamError) {
+              if (replaced(awaited)) continue;
               heardBefore = joinTranscript(heardBefore, accumulator.text());
               if (!stillListening()) {
                 // Finished with nothing (more) said: not an error.
@@ -924,7 +1202,13 @@ export function useComposerVoice() {
       )
     );
     prefetchVoiceTranscriptionSdk();
-    return abortActiveSession;
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      abortActiveSession();
+      standbyRef.current?.abortController.abort();
+      standbyRef.current = null;
+    };
   }, [abortActiveSession]);
 
   return {
@@ -938,6 +1222,7 @@ export function useComposerVoice() {
     error,
     mic,
     micSilent,
+    prepare,
     start,
     stop,
     cancel,

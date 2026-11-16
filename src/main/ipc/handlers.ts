@@ -1273,8 +1273,12 @@ export function registerIpcHandlers(
   const mintVoiceToken = async (
     baseUrl: string
   ): Promise<VoiceTranscriptionTokenResponse> => {
+    // The background refresh runs a minute before expiry, inside the default
+    // two-minute margin, so one dictation in four waited over a second on a
+    // sign-in refresh before its first word could show. This request takes
+    // well under a second, so a token with 45 seconds left is used as is.
     const accessToken =
-      (await authService.getFreshAccessToken()) ??
+      (await authService.getFreshAccessToken({ minValidityMs: 45_000 })) ??
       authService.getTokens()?.accessToken;
     if (!accessToken) {
       throw new Error("AUTHENTICATION_REQUIRED");
@@ -1340,8 +1344,11 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.VOICE_TRANSCRIPTION_GET_TOKEN,
-    async () =>
-      voiceTokens.take(storageService.getResolvedApiUrl().replace(/\/$/, ""))
+    async (_event, options?: { spare?: boolean }) =>
+      voiceTokens.take(
+        storageService.getResolvedApiUrl().replace(/\/$/, ""),
+        options?.spare !== false
+      )
   );
 
   ipcHandlerRegistry.registerHandler(IPC_CHANNELS.MEETING_GET, async () => {

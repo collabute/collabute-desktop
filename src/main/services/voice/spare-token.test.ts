@@ -27,6 +27,15 @@ describe("spare transcription tokens", () => {
     expect(minted()).toBe(3);
   });
 
+  it("mints no spare when asked not to keep one", async () => {
+    const { spares, minted } = setup();
+    expect(await spares.take("dev", false)).toBe("dev#1");
+    expect(minted()).toBe(1);
+    await spares.take("dev");
+    expect(await spares.take("dev", false)).toBe("dev#3");
+    expect(minted()).toBe(3);
+  });
+
   it("drops a spare that is too old", async () => {
     const { spares, advance } = setup();
     await spares.take("dev");

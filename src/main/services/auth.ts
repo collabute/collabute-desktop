@@ -65,6 +65,11 @@ interface AuthConfig {
 
 type FreshAccessTokenOptions = {
   forceRefresh?: boolean;
+  /**
+   * How long the token must still be valid to be used without refreshing
+   * first. Defaults to two minutes; a single quick request needs far less.
+   */
+  minValidityMs?: number;
 };
 
 type AuthServiceOptions = {
@@ -851,7 +856,8 @@ export class AuthService extends EventEmitter<AuthEvents> {
     }
 
     const expiresSoon =
-      tokens.expiresAt != null && tokens.expiresAt - Date.now() < 2 * 60 * 1000;
+      tokens.expiresAt != null &&
+      tokens.expiresAt - Date.now() < (options.minValidityMs ?? 2 * 60 * 1000);
     const refreshToken = this.storageService.getTokens()?.refreshToken;
     if (
       refreshToken &&
