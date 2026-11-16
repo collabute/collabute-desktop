@@ -20,6 +20,12 @@ import { AssistantGeneration } from "../../src/renderer/features/chat/components
 import { MessageContent } from "../../src/renderer/features/chat/components/message";
 import { LiveTranscriptContent } from "../../src/renderer/features/meetings/components/meeting-transcript-view";
 import { DictationDictionarySection } from "../../src/renderer/features/dictation/components/dictation-dictionary-section";
+import { TourCard } from "../../src/renderer/features/tour/components/tour-card";
+import { buildFirstRunTourSteps } from "../../src/renderer/features/onboarding/lib/first-run-tour-steps";
+import {
+  DEFAULT_AGENT_SHORTCUT,
+  DEFAULT_DICTATION_SHORTCUT,
+} from "../../src/shared/dictation-shortcut";
 import type { TranscriptSegment } from "../../src/shared/types";
 import "../../src/renderer/fonts";
 import "../../src/renderer/index.css";
@@ -260,6 +266,31 @@ function SetupTour() {
   );
 }
 
+function FirstRunTourStop() {
+  const steps = buildFirstRunTourSteps({
+    voiceOn: true,
+    keyPlatform: "mac",
+    dictationShortcut: DEFAULT_DICTATION_SHORTCUT,
+    agentShortcut: DEFAULT_AGENT_SHORTCUT,
+    agentShortcutFailed: false,
+    onConnectTools: noop,
+  });
+  const index = steps.findIndex((step) => step.id === "sidebar.meetings");
+  return (
+    <TourCard
+      step={steps[index]}
+      rect={{ left: 24, top: 160, width: 200, height: 36, radius: 10 }}
+      position={index + 1}
+      total={steps.length}
+      canGoBack
+      last={false}
+      onNext={noop}
+      onBack={noop}
+      onSkip={noop}
+    />
+  );
+}
+
 /** Slides by catalog id; the order matches the intro's items. */
 function MeetingChatLookup() {
   return (
@@ -372,6 +403,7 @@ const INTROS: Record<
   string,
   Array<{ render: () => ReactNode; dialog?: boolean; expand?: string }>
 > = {
+  "2027.20-tour": [{ render: () => <FirstRunTourStop />, dialog: true }],
   "2027.19-live-meetings": [
     { render: () => <MeetingChatLookup /> },
     { render: () => <LiveTranscript named={false} /> },
