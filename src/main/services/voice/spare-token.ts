@@ -12,8 +12,12 @@ export interface SpareTokenOptions<T> {
 }
 
 export interface SpareTokens<T> {
-  /** A fresh spare if one is ready for `key`, otherwise a new mint. */
-  take(key: string): Promise<T>;
+  /**
+   * A fresh spare if one is ready for `key`, otherwise a new mint. With
+   * `keepSpare` off no spare is minted after it, for a caller that is
+   * itself getting ready ahead of time.
+   */
+  take(key: string, keepSpare?: boolean): Promise<T>;
   clear(): void;
 }
 
@@ -39,7 +43,7 @@ export function createSpareTokens<T>(
   };
 
   return {
-    async take(key) {
+    async take(key, keepSpare = true) {
       const current = spare;
       spare = null;
       const usable =
@@ -49,7 +53,7 @@ export function createSpareTokens<T>(
       const value = usable
         ? await current.value.catch(() => options.mint(key))
         : await options.mint(key);
-      refill(key);
+      if (keepSpare) refill(key);
       return value;
     },
     clear() {

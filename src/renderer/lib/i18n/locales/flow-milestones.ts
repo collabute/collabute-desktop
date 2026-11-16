@@ -7,21 +7,19 @@ export default defineTranslations({
     fa: "{count} کلمه با Flow",
     ar: "{count} كلمة مع Flow",
   },
-  "Day {count} of your streak": {
-    fa: "روز {count} پیاپی شما",
-    ar: "اليوم {count} من سلسلتك",
+  "Keep it going tomorrow": { fa: "فردا هم ادامه دهید", ar: "واصل غدًا" },
+  "Dictate today to keep it going": {
+    fa: "امروز دیکته کنید تا ادامه پیدا کند",
+    ar: "أملِ اليوم لتستمر السلسلة",
   },
+  "You've dictated with Flow every day. One more day makes it {count}.": {
+    fa: "هر روز با Flow دیکته کرده‌اید. یک روز دیگر می‌شود {count} روز.",
+    ar: "أمليت مع Flow كل يوم. يوم آخر ويصبح العدد {count}.",
+  },
+  "Copy share image": { fa: "کپی تصویر برای اشتراک‌گذاری", ar: "نسخ صورة للمشاركة" },
   "That's about {time} you didn't spend typing.": {
     fa: "یعنی حدود {time} که صرف تایپ نکردید.",
     ar: "أي نحو {time} لم تقضها في الكتابة.",
-  },
-  "You've dictated with Flow every day. Dictate tomorrow to keep it going.": {
-    fa: "هر روز با Flow دیکته کرده‌اید. فردا هم دیکته کنید تا ادامه پیدا کند.",
-    ar: "أمليت مع Flow كل يوم. أملِ غدًا لتستمر السلسلة.",
-  },
-  "You've dictated with Flow every day. Dictate today to keep it going.": {
-    fa: "هر روز با Flow دیکته کرده‌اید. امروز هم دیکته کنید تا ادامه پیدا کند.",
-    ar: "أمليت مع Flow كل يوم. أملِ اليوم لتستمر السلسلة.",
   },
   "Your invite reward is unlocked: you and {name} both get a month of Pro.": {
     fa: "پاداش دعوت شما باز شد: شما و {name} هر دو یک ماه Pro می‌گیرید.",

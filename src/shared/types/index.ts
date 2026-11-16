@@ -448,6 +448,8 @@ export type DictationOverlayCommand =
       mics?: DictationMic[];
     }
   | { type: "stop" }
+  /** The user is at the keyboard: have a transcription stream connected for the next turn. */
+  | { type: "prepare" }
   /** "Change mic" on the notch: finish the dictation, then open Settings. */
   | { type: "change-mic" }
   | { type: "cancel" }

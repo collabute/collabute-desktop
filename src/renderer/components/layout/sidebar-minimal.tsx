@@ -52,6 +52,7 @@ import {
   type SettingsNavItem,
 } from "@renderer/features/settings/lib/settings-nav";
 import { AccountMenu } from "./account-menu";
+import { tourAnchor } from "@renderer/features/tour";
 import { RecordingElapsedTime } from "@renderer/features/recording/components/recording-elapsed-time";
 import {
   type AuthUser,
@@ -82,6 +83,8 @@ type ActiveView = "home" | "activity" | "meetings" | "dictation" | "settings";
 interface SidebarMinimalProps {
   user: AuthUser | null;
   onLogout?: () => void;
+  /** Replays the app tour from the account menu. */
+  onTakeTour?: () => void;
   activeView: ActiveView;
   activeSettingsTab?: SettingsTabId;
   onViewChange: (view: ActiveView) => void;
@@ -110,6 +113,10 @@ interface SidebarMinimalProps {
 }
 
 const SIDEBAR_WIDTH = { expanded: 264, compact: 56 };
+const NAV_TOUR_ANCHORS: Partial<Record<ActiveView, string>> = {
+  meetings: "sidebar.meetings",
+  dictation: "sidebar.dictation",
+};
 const SIDEBAR_TRANSITION = {
   type: "spring" as const,
   stiffness: 400,
@@ -120,6 +127,7 @@ const SIDEBAR_SURFACE_CARD_CLASS = "rounded-2xl bg-card";
 export const SidebarMinimal = memo(function SidebarMinimal({
   user,
   onLogout,
+  onTakeTour,
   activeView,
   activeSettingsTab = "profile",
   onViewChange,
@@ -559,6 +567,9 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                     onClick={() => handleNavClick(id)}
                     className={navButtonClass(id)}
                     title={isCompact ? label : undefined}
+                    {...(NAV_TOUR_ANCHORS[id]
+                      ? tourAnchor(NAV_TOUR_ANCHORS[id])
+                      : {})}
                   >
                     <HugeiconsIcon
                       icon={icon}
@@ -885,6 +896,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   title={isCompact ? planLabel : undefined}
                   aria-haspopup="menu"
                   aria-expanded={accountMenuOpen}
+                  {...tourAnchor("sidebar.account")}
                   // Identity reads left to right (avatar, then name), like
                   // the profile card, whatever the app language.
                   dir="ltr"
@@ -925,6 +937,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
                   onClose={() => setAccountMenuOpen(false)}
                   onSettingsClick={() => onSettingsClick("profile")}
                   onLogout={() => onLogout?.()}
+                  onTakeTour={onTakeTour}
                   closeRootRef={accountMenuRef}
                 />
               </div>

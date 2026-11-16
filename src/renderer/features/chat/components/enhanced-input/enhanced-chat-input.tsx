@@ -854,7 +854,6 @@ export function EnhancedChatInput({
 
       <form
         onSubmit={handleSubmit}
-        data-tour={contextType === "home" ? "ask-collabute-chat" : undefined}
         className={cn(
           "mx-auto",
           contextType === "meeting"

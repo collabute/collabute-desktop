@@ -1,6 +1,10 @@
 import { t } from "@renderer/lib/i18n";
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Logout03Icon, Setting07Icon } from "@hugeicons/core-free-icons";
+import {
+  Compass01Icon,
+  Logout03Icon,
+  Setting07Icon,
+} from "@hugeicons/core-free-icons";
 import { useEffect, useRef, type RefObject } from "react";
 import { cn } from "@renderer/lib/utils";
 
@@ -9,6 +13,8 @@ interface AccountMenuProps {
   onClose: () => void;
   onSettingsClick: () => void;
   onLogout: () => void;
+  /** Replays the app tour on Home. */
+  onTakeTour?: () => void;
   closeRootRef?: RefObject<HTMLElement | null>;
 }
 
@@ -18,6 +24,7 @@ export function AccountMenu({
   onClose,
   onSettingsClick,
   onLogout,
+  onTakeTour,
   closeRootRef,
 }: AccountMenuProps) {
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -73,6 +80,16 @@ export function AccountMenu({
             onClose();
           }}
         />
+        {onTakeTour ? (
+          <MenuItem
+            icon={Compass01Icon}
+            label={t("Take the tour")}
+            onClick={() => {
+              onTakeTour();
+              onClose();
+            }}
+          />
+        ) : null}
       </div>
 
       <div className="h-px bg-border" />

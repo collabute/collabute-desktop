@@ -39,6 +39,7 @@ import {
   flowShortcutLabel,
 } from "@shared/flow-shortcut";
 import { voiceKeyPlatform } from "@renderer/lib/platform";
+import { tourAnchor } from "@renderer/features/tour";
 import {
   shortcutFailed,
   useVoiceShortcutHealth,
@@ -173,6 +174,7 @@ export function FlowHome({
         >
           <HomeCard
             title={t("Obvee is on it")}
+            anchor="home.jobs"
             action={
               onOpenActivity && jobs.length > 0 ? (
                 <SeeAllButton onClick={onOpenActivity} />
@@ -364,6 +366,7 @@ function FlowVoiceControl() {
           type="button"
           onClick={() => void handleClick()}
           aria-live="polite"
+          {...tourAnchor("home.talk")}
           className={cn(
             "group inline-flex h-12 items-center gap-2.5 rounded-full ps-2 pe-5 text-[15px] font-medium shadow-sm transition-colors",
             busy
@@ -461,15 +464,19 @@ function NextMeeting({
 function HomeCard({
   title,
   action,
+  anchor,
   children,
 }: {
   title: string;
   action?: ReactNode;
+  /** A first-run tour stop. */
+  anchor?: string;
   children: ReactNode;
 }) {
   return (
     <section
       aria-label={title}
+      {...(anchor ? tourAnchor(anchor) : {})}
       className="overflow-hidden rounded-[18px] border border-border bg-card"
     >
       <header className="flex items-center justify-between px-[18px] pb-2 pt-4">

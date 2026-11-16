@@ -5,6 +5,19 @@ import {
   seedSeenIntroIds,
   selectPendingFeatureIntro,
 } from "./select-intro";
+import { markIntrosSeen } from "./seen-intros";
+
+class MemoryStorage {
+  private values = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.values.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.values.set(key, value);
+  }
+}
 
 function intro(id: string): FeatureIntro {
   return {
@@ -60,5 +73,14 @@ describe("selectPendingFeatureIntro", () => {
 
   it("returns null when every intro is seen", () => {
     expect(selectPendingFeatureIntro(catalog, ["a", "b", "c"])).toBeNull();
+  });
+
+  it("shows nothing to an account that saw the catalog at setup", () => {
+    const seen = markIntrosSeen(
+      new MemoryStorage(),
+      "user-1",
+      catalog.map((i) => i.id)
+    );
+    expect(selectPendingFeatureIntro(catalog, seen)).toBeNull();
   });
 });

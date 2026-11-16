@@ -280,6 +280,8 @@ const CONNECT_TIMEOUT_MS = 3 * 60_000;
 const CONNECTED_HOLD_MS = 1_200;
 /** Let launch settle before loading the voice window in the background. */
 const PREWARM_DELAY_MS = 4_000;
+/** The voice window is asked for a ready stream at most this often. */
+const PREPARE_INTERVAL_MS = 15_000;
 /** dictation-clean answered 404 (not deployed): local pass only for this long. */
 const CLEAN_RETRY_AFTER_MS = 10 * 60_000;
 /** Longest settled transcript taken from the overlay (as normalizeDictationText). */
@@ -299,6 +301,8 @@ export class SystemDictationController {
   private window: BrowserWindow | null = null;
   private session: "idle" | "open" = "idle";
   private rendererReady = false;
+  /** When the voice window was last told to have a stream ready. */
+  private preparedAt = 0;
   private pending: DictationOverlayCommand | null = null;
   private disposed = false;
   private prompting = false;
@@ -1428,6 +1432,13 @@ export class SystemDictationController {
     if (this.disposed || this.capturing) return;
     if (!sample.commandDown) this.clearHoldTimer();
     const listening = this.session === "open";
+    // Any press of the key means the user is at the keyboard: the voice
+    // window keeps a stream connected, so a dictation's first words show
+    // without the two seconds connecting takes.
+    if (!listening && sample.commandDown && Date.now() - this.preparedAt > PREPARE_INTERVAL_MS) {
+      this.preparedAt = Date.now();
+      this.sendNow({ type: "prepare" });
+    }
     const action = this.detector.push({ ...sample, at: Date.now() }, listening);
     if (action === "arm") {
       this.clearHoldTimer();

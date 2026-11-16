@@ -213,6 +213,59 @@ describe("AuthService fresh access tokens", () => {
     expect(storage.tokens?.refreshToken).toBe("new-refresh-token");
   });
 
+  it("refreshes a token inside the default two-minute margin", async () => {
+    const storage = new FakeStorageService({
+      accessToken: createJwt(Date.now() + 75 * 1000),
+      refreshToken: "old-refresh-token",
+      expiresIn: 5 * 60,
+      expiresAt: Date.now() + 75 * 1000,
+    });
+    const auth = new AuthService(
+      storage as unknown as ConstructorParameters<typeof AuthService>[0]
+    );
+
+    const token = await auth.getFreshAccessToken();
+
+    expect(token).toBe(storage.tokens?.accessToken);
+    expect(storage.tokens?.refreshToken).toBe("new-refresh-token");
+  });
+
+  it("uses a token as is when it outlasts the caller's shorter margin", async () => {
+    const accessToken = createJwt(Date.now() + 75 * 1000);
+    const storage = new FakeStorageService({
+      accessToken,
+      refreshToken: "old-refresh-token",
+      expiresIn: 5 * 60,
+      expiresAt: Date.now() + 75 * 1000,
+    });
+    const auth = new AuthService(
+      storage as unknown as ConstructorParameters<typeof AuthService>[0]
+    );
+
+    const token = await auth.getFreshAccessToken({ minValidityMs: 45_000 });
+
+    expect(token).toBe(accessToken);
+    expect(storage.tokens?.refreshToken).toBe("old-refresh-token");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("still refreshes a token that falls short of the caller's margin", async () => {
+    const storage = new FakeStorageService({
+      accessToken: createJwt(Date.now() + 40 * 1000),
+      refreshToken: "old-refresh-token",
+      expiresIn: 5 * 60,
+      expiresAt: Date.now() + 40 * 1000,
+    });
+    const auth = new AuthService(
+      storage as unknown as ConstructorParameters<typeof AuthService>[0]
+    );
+
+    const token = await auth.getFreshAccessToken({ minValidityMs: 45_000 });
+
+    expect(token).toBe(storage.tokens?.accessToken);
+    expect(storage.tokens?.refreshToken).toBe("new-refresh-token");
+  });
+
   it("sends a one-way installation hash, never the raw installation secret, when login starts", async () => {
     const storage = new FakeStorageService(null);
     const auth = new AuthService(
