@@ -2834,6 +2834,11 @@ export function App() {
                         <MeetingsViewMinimal
                           onSelectMeeting={handleSelectMeeting}
                           searchQuery={deferredSearchQuery}
+                          recordingStatus={recording?.status ?? "idle"}
+                          onStartRecording={() => startRecordingIntent()}
+                          onOpenLiveMeeting={() => {
+                            openCurrentMeeting();
+                          }}
                         />
                       </Suspense>
                     ))}
