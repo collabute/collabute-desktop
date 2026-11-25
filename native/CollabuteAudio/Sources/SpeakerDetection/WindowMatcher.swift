@@ -30,6 +30,8 @@ public enum WindowMatcher {
         "com.apple.Safari", "com.apple.SafariTechnologyPreview",
         "company.thebrowser.Browser", "com.microsoft.edgemac", "com.brave.Browser",
         "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition",
+        "net.imput.helium", "com.vivaldi.Vivaldi", "com.operasoftware.Opera", "company.thebrowser.dia",
+        "ai.perplexity.comet", "app.zen-browser.zen", "com.kagi.kagimacOS", "org.chromium.Chromium",
     ]
     static let webexBundles: Set<String> = ["Cisco-Systems.Spark", "com.webex.meetingmanager", "com.cisco.webexmeetingsapp"]
     static let teamsBundles: Set<String> = ["com.microsoft.teams2", "com.microsoft.teams"]
