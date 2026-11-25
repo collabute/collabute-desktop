@@ -122,8 +122,44 @@ describe("meetingUrlKey", () => {
 });
 
 describe("meetingUrlsConflict", () => {
-  it("only conflicts when both links are known and differ", () => {
+  it("conflicts when both links are different IDs from one provider", () => {
     expect(meetingUrlsConflict(MEET_URL, OTHER_MEET_URL)).toBe(true);
+    expect(
+      meetingUrlsConflict(
+        "https://zoom.us/j/123456789",
+        "https://us02web.zoom.us/j/987654321"
+      )
+    ).toBe(true);
+    expect(
+      meetingUrlsConflict(
+        TEAMS_URL,
+        "https://teams.microsoft.com/l/meetup-join/19%3ameeting_OTHER%40thread.v2/0"
+      )
+    ).toBe(true);
+  });
+
+  it("does not conflict across providers or on generic links", () => {
+    // Event has an auto-added Meet link, the call runs on Zoom.
+    expect(
+      meetingUrlsConflict("https://us02web.zoom.us/j/123456789", MEET_URL)
+    ).toBe(false);
+    expect(meetingUrlsConflict(TEAMS_URL, MEET_URL)).toBe(false);
+    // Zoom personal link has no meeting ID.
+    expect(
+      meetingUrlsConflict(
+        "https://acme.zoom.us/j/123456789",
+        "https://acme.zoom.us/my/jdoe"
+      )
+    ).toBe(false);
+    expect(
+      meetingUrlsConflict(
+        "https://acme.webex.com/acme/j.php?MTID=m1234abcd",
+        "https://acme.webex.com/acme/j.php?MTID=m5678efgh"
+      )
+    ).toBe(false);
+  });
+
+  it("does not conflict on the same meeting or unknown links", () => {
     expect(
       meetingUrlsConflict(
         "https://app.zoom.us/wc/123456789/join",
@@ -182,7 +218,8 @@ describe("title helpers", () => {
 });
 
 describe("time helpers", () => {
-  it("accepts events that ended within 15 minutes", () => {
+  // The gateway never returns ended events; this grace is defensive only.
+  it("still accepts an event that ended within the last 15 minutes", () => {
     expect(
       isEventAroundNow(event("ended", { startOffsetMs: -40 * MINUTE }), NOW)
     ).toBe(true);
@@ -330,6 +367,40 @@ describe("findMatchingCalendarEvent", () => {
       expect(match).toBeNull();
     });
 
+    it("rejects a title match whose Zoom ID differs from the call's", () => {
+      const match = findMatchingCalendarEvent({
+        title: "Weekly sync",
+        meetingUrl: "https://zoom.us/j/123456789",
+        events: [
+          event("other-zoom", { meetingUrl: "https://zoom.us/j/987654321" }),
+        ],
+        now: NOW,
+      });
+      expect(match).toBeNull();
+    });
+
+    it("keeps a title match whose event has a Zoom personal link", () => {
+      const match = findMatchingCalendarEvent({
+        title: "Weekly sync",
+        meetingUrl: "https://acme.zoom.us/j/123",
+        events: [
+          event("personal", { meetingUrl: "https://acme.zoom.us/my/jdoe" }),
+        ],
+        now: NOW,
+      });
+      expect(match?.id).toBe("personal");
+    });
+
+    it("keeps a title match whose event has an auto-added Meet link", () => {
+      const match = findMatchingCalendarEvent({
+        title: "Weekly sync",
+        meetingUrl: "https://us02web.zoom.us/wc/123456789/join",
+        events: [event("auto-meet", { meetingUrl: MEET_URL })],
+        now: NOW,
+      });
+      expect(match?.id).toBe("auto-meet");
+    });
+
     it("keeps a title match whose link is the same meeting in another form", () => {
       const match = findMatchingCalendarEvent({
         title: "Weekly sync",
@@ -380,19 +451,38 @@ describe("findMatchingCalendarEvent", () => {
       expect(match?.id).toBe("today");
     });
 
-    it("picks the next back-to-back occurrence over one that just ended", () => {
+    it("picks the next back-to-back event over one about to end", () => {
+      // A runs 14:32-15:02, B runs 15:02-15:32 on one personal link; the
+      // call starts at 15:00 while A is still in progress.
+      const url = "https://acme.zoom.us/j/5550001111";
       const match = findMatchingCalendarEvent({
-        meetingUrl: MEET_URL,
+        meetingUrl: url,
         events: [
-          event("just-ended", {
-            meetingUrl: MEET_URL,
-            startOffsetMs: -40 * MINUTE,
+          event("a-in-progress", {
+            meetingUrl: url,
+            startOffsetMs: -28 * MINUTE,
           }),
-          event("in-five", { meetingUrl: MEET_URL, startOffsetMs: 5 * MINUTE }),
+          event("b-next", { meetingUrl: url, startOffsetMs: 2 * MINUTE }),
         ],
         now: NOW,
       });
-      expect(match?.id).toBe("in-five");
+      expect(match?.id).toBe("b-next");
+    });
+
+    it("keeps the in-progress event when the next one is further away", () => {
+      const url = "https://acme.zoom.us/j/5550001111";
+      const match = findMatchingCalendarEvent({
+        meetingUrl: url,
+        events: [
+          event("a-in-progress", {
+            meetingUrl: url,
+            startOffsetMs: -3 * MINUTE,
+          }),
+          event("b-next", { meetingUrl: url, startOffsetMs: 12 * MINUTE }),
+        ],
+        now: NOW,
+      });
+      expect(match?.id).toBe("a-in-progress");
     });
 
     it("ignores a reused personal link on tomorrow's event", () => {
@@ -470,17 +560,17 @@ describe("findMatchingCalendarEvent", () => {
       expect(match?.id).toBe("next-week");
     });
 
-    it("rejects an event id match whose link is a different meeting", () => {
+    it("takes an event id match as is, even with a different link", () => {
       const match = findMatchingCalendarEvent({
-        calendarEventId: "wrong",
+        calendarEventId: "reminded",
         meetingUrl: MEET_URL,
         events: [
-          event("wrong", { meetingUrl: OTHER_MEET_URL }),
-          event("right", { title: "Other", meetingUrl: MEET_URL }),
+          event("reminded", { meetingUrl: OTHER_MEET_URL }),
+          event("same-link", { title: "Other", meetingUrl: MEET_URL }),
         ],
         now: NOW,
       });
-      expect(match?.id).toBe("right");
+      expect(match?.id).toBe("reminded");
     });
 
     it("keeps an event id match when the call link is unknown", () => {

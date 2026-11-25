@@ -124,9 +124,20 @@ export function meetingUrlKey(value: string | null | undefined): string | null {
   return `${host}${path}${url.search}`;
 }
 
+const TYPED_KEY_PROVIDERS = ["meet:", "zoom:", "teams:"];
+
+function typedKeyProvider(key: string | null): string | null {
+  return key
+    ? (TYPED_KEY_PROVIDERS.find((prefix) => key.startsWith(prefix)) ?? null)
+    : null;
+}
+
 /**
- * True only when both links identify a meeting and they are different
- * meetings. An unknown link on either side is not a conflict.
+ * True only when both links carry a meeting ID from the same provider (Meet
+ * code, Zoom ID, Teams thread) and the IDs differ. Unknown links, generic
+ * host+path keys and pairs from different providers (an auto-added Meet link
+ * on an event while the call runs on Zoom, a Zoom personal `/my/` link) are
+ * not conflicts.
  */
 export function meetingUrlsConflict(
   left: string | null | undefined,
@@ -134,7 +145,10 @@ export function meetingUrlsConflict(
 ): boolean {
   const leftKey = meetingUrlKey(left);
   const rightKey = meetingUrlKey(right);
-  return Boolean(leftKey && rightKey && leftKey !== rightKey);
+  const provider = typedKeyProvider(leftKey);
+  return Boolean(
+    provider && provider === typedKeyProvider(rightKey) && leftKey !== rightKey
+  );
 }
 
 export function normalizeMeetingMatchText(value?: string | null): string {
@@ -213,7 +227,8 @@ export function isAllDayEvent(event: CalendarEvent): boolean {
 
 /**
  * True when a timed (not all-day) event starts by now + 15 min and ends no
- * earlier than now - 15 min.
+ * earlier than now - 15 min. `/api/calendar/events` only returns events that
+ * haven't ended yet, so the 15 min grace after the end is defensive only.
  */
 export function isEventAroundNow(event: CalendarEvent, now: number): boolean {
   const start = parseTime(event.startTime);
@@ -224,34 +239,25 @@ export function isEventAroundNow(event: CalendarEvent, now: number): boolean {
 }
 
 /**
- * Picks the occurrence closest to now: an event in progress first, then the
- * one whose start is nearest.
+ * Picks the occurrence whose start is closest to now, in either direction.
+ * With back-to-back events on one link (10:00-10:30, 10:30-11:00), a call
+ * started at 10:28 is the 10:30 one, not the one about to end. Ties keep the
+ * earlier event in the list.
  */
 export function pickClosestEvent(
   events: CalendarEvent[],
   now: number
 ): CalendarEvent | null {
   let best: CalendarEvent | null = null;
-  let bestRank: [number, number] | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
 
   for (const event of events) {
     const start = parseTime(event.startTime);
-    const end = parseTime(event.endTime);
-    const rank: [number, number] =
-      start === null
-        ? [2, Number.POSITIVE_INFINITY]
-        : [
-            end !== null && start <= now && end >= now ? 0 : 1,
-            Math.abs(start - now),
-          ];
-
-    if (
-      !bestRank ||
-      rank[0] < bestRank[0] ||
-      (rank[0] === bestRank[0] && rank[1] < bestRank[1])
-    ) {
+    const distance =
+      start === null ? Number.POSITIVE_INFINITY : Math.abs(start - now);
+    if (!best || distance < bestDistance) {
       best = event;
-      bestRank = rank;
+      bestDistance = distance;
     }
   }
 
@@ -259,11 +265,11 @@ export function pickClosestEvent(
 }
 
 /**
- * Finds the calendar event that is this call. Order: event id, meeting link,
- * then exact and fuzzy title. Link and title matches only count for a timed
- * event happening around now, and the closest occurrence wins. Any match
- * whose link clearly points at a different meeting than the call's is
- * rejected.
+ * Finds the calendar event that is this call. Order: event id (from reminder
+ * flows for that exact event, taken as is), meeting link, then exact and
+ * fuzzy title. Link and title matches only count for a timed event happening
+ * around now, and the occurrence starting closest to now wins. A title match
+ * whose link is a different meeting ID from the same provider is rejected.
  */
 export function findMatchingCalendarEvent(input: {
   calendarEventId?: string;
@@ -293,13 +299,7 @@ export function findMatchingCalendarEvent(input: {
     const directMatch = input.events.find(
       (event) => event.id === input.calendarEventId
     );
-    if (directMatch && conflictsWithCall(directMatch)) {
-      log?.("[Main] Rejected calendar event id match, link differs:", {
-        id: directMatch.id,
-        title: directMatch.title,
-        meetingUrl: directMatch.meetingUrl,
-      });
-    } else if (directMatch) {
+    if (directMatch) {
       log?.("[Main] Matched calendar event by event id:", {
         id: directMatch.id,
         title: directMatch.title,
