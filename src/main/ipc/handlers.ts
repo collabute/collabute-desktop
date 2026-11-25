@@ -1221,6 +1221,7 @@ export function registerIpcHandlers(
             twoAttendeeSpeakerAttribution:
               recordingOptions?.twoAttendeeSpeakerAttribution,
             idempotencyKey: transport.idempotencyKey,
+            selfName: authService.getCurrentUser()?.name ?? null,
           });
         },
       });

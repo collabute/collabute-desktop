@@ -11,6 +11,7 @@ final class MicrophoneCapture {
     
     private var chunkBuffer = Data()
     private var chunkStartTime: Double = 0
+    private var chunkFirstSampleHostTime: Double = 0
     private var samplesInChunk = 0
     private let samplesPerChunk: Int
     private var processBufferCallCount = 0
@@ -48,8 +49,11 @@ final class MicrophoneCapture {
             throw CaptureError.noMicrophoneAccess
         }
 
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
-            self?.processBuffer(buffer)
+        inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, when in
+            let hostTime = when.isHostTimeValid
+                ? AVAudioTime.seconds(forHostTime: when.hostTime)
+                : CACurrentMediaTime() - Double(buffer.frameLength) / buffer.format.sampleRate
+            self?.processBuffer(buffer, hostTime: hostTime)
         }
 
         audioEngine.prepare()
@@ -93,7 +97,7 @@ final class MicrophoneCapture {
         )
     }
     
-    private func processBuffer(_ buffer: AVAudioPCMBuffer) {
+    private func processBuffer(_ buffer: AVAudioPCMBuffer, hostTime: Double) {
         processBufferCallCount += 1
 
         if processBufferCallCount <= 3 {
@@ -119,7 +123,7 @@ final class MicrophoneCapture {
             return
         }
 
-        appendBufferToChunk(convertedBuffer)
+        appendBufferToChunk(convertedBuffer, hostTime: hostTime)
     }
 
     private func ensureMicrophonePermission() throws {
@@ -149,8 +153,11 @@ final class MicrophoneCapture {
         }
     }
     
-    private func appendBufferToChunk(_ buffer: AVAudioPCMBuffer) {
+    private func appendBufferToChunk(_ buffer: AVAudioPCMBuffer, hostTime: Double) {
         guard let channelData = buffer.floatChannelData?[0] else { return }
+        if samplesInChunk == 0 {
+            chunkFirstSampleHostTime = hostTime
+        }
         
         let data = Data(bytes: channelData, count: Int(buffer.frameLength) * MemoryLayout<Float>.size)
         chunkBuffer.append(data)
@@ -169,7 +176,7 @@ final class MicrophoneCapture {
         
         let chunk = AudioChunk(
             source: .microphone,
-            timestamp: chunkStartTime,
+            timestamp: CaptureClock.epochMilliseconds(hostSeconds: chunkFirstSampleHostTime),
             duration: duration,
             sampleRate: sampleRate,
             channels: 1,

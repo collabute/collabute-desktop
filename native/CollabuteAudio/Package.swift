@@ -5,7 +5,8 @@ let package = Package(
     name: "CollabuteAudio",
     platforms: [.macOS(.v13)],
     products: [
-        .executable(name: "collabute-audio", targets: ["CollabuteAudio"])
+        .executable(name: "collabute-audio", targets: ["CollabuteAudio"]),
+        .executable(name: "collabute-speakers", targets: ["CollabuteSpeakers"])
     ],
     targets: [
         .executableTarget(
@@ -19,9 +20,30 @@ let package = Package(
                 .linkedFramework("Foundation"),
             ]
         ),
+        .target(
+            name: "SpeakerDetection",
+            linkerSettings: [
+                .linkedFramework("CoreGraphics"),
+                .linkedFramework("Vision"),
+            ]
+        ),
+        .executableTarget(
+            name: "CollabuteSpeakers",
+            dependencies: ["SpeakerDetection"],
+            linkerSettings: [
+                .linkedFramework("ScreenCaptureKit"),
+                .linkedFramework("CoreMedia"),
+                .linkedFramework("VideoToolbox"),
+                .linkedFramework("ImageIO"),
+            ]
+        ),
         .testTarget(
             name: "CollabuteAudioTests",
             dependencies: ["CollabuteAudio"]
+        ),
+        .testTarget(
+            name: "SpeakerDetectionTests",
+            dependencies: ["SpeakerDetection"]
         )
     ]
 )

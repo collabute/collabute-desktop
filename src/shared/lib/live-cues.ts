@@ -258,8 +258,10 @@ export function canRequestLateJoin(elapsedSeconds: number): boolean {
 export function buildLateJoinLines(input: {
   segments: TranscriptSegment[];
   actions: DetectedAction[];
+  /** Latest live names by speaker label; they win over a line's own name. */
+  speakerNames?: Record<string, string>;
 }): string[] {
-  const speakers = uniqueSpeakers(input.segments);
+  const speakers = uniqueSpeakers(input.segments, input.speakerNames);
   const lastCall = [...input.actions]
     .reverse()
     .find(
@@ -285,11 +287,17 @@ export function buildLateJoinLines(input: {
 }
 
 /** Only named speakers; "Heard them, you" tells the user nothing. */
-function uniqueSpeakers(segments: TranscriptSegment[]): string[] {
+function uniqueSpeakers(
+  segments: TranscriptSegment[],
+  speakerNames: Record<string, string> | undefined
+): string[] {
   const names: string[] = [];
   for (const segment of segments) {
     if (!segment.isFinal || !segment.text.trim()) continue;
-    const name = segment.speakerDisplayName?.trim();
+    const bound = segment.speakerNameOverride
+      ? undefined
+      : speakerNames?.[segment.speaker]?.trim();
+    const name = bound || segment.speakerDisplayName?.trim();
     if (!name || names.includes(name)) continue;
     names.push(name);
     if (names.length >= 3) break;

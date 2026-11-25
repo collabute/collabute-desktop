@@ -19,6 +19,7 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     
     private var chunkBuffer = Data()
     private var chunkStartTime: Double = 0
+    private var chunkFirstSampleHostTime: Double = 0
     private var samplesInChunk = 0
     private let samplesPerChunk: Int
     
@@ -86,6 +87,7 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .audio, isCapturing, sampleBuffer.isValid else { return }
+        let hostTime = sampleBuffer.presentationTimeStamp.seconds
 
         do {
             try sampleBuffer.withAudioBufferList { audioBufferList, _ in
@@ -117,19 +119,22 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
                     Logger.error("System audio conversion failed")
                     return
                 }
-                appendBufferToChunk(convertedBuffer)
+                appendBufferToChunk(convertedBuffer, hostTime: hostTime)
             }
         } catch {
             Logger.error("Unable to extract ScreenCaptureKit audio: \(error.localizedDescription)")
         }
     }
 
-    private func appendBufferToChunk(_ buffer: AVAudioPCMBuffer) {
+    private func appendBufferToChunk(_ buffer: AVAudioPCMBuffer, hostTime: Double) {
         guard
             buffer.frameLength > 0,
             let channelData = buffer.floatChannelData?[0]
         else {
             return
+        }
+        if samplesInChunk == 0 {
+            chunkFirstSampleHostTime = hostTime
         }
 
         let frameCount = Int(buffer.frameLength)
@@ -174,7 +179,7 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
         
         let chunk = AudioChunk(
             source: .system,
-            timestamp: chunkStartTime,
+            timestamp: CaptureClock.epochMilliseconds(hostSeconds: chunkFirstSampleHostTime),
             duration: duration,
             sampleRate: sampleRate,
             channels: 1,

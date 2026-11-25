@@ -825,6 +825,8 @@ export interface TranscriptSegment {
   text: string;
   speaker: SpeakerLabel;
   speakerDisplayName?: string;
+  /** The name was set for this line alone; the live speaker-names map must not replace it. */
+  speakerNameOverride?: boolean;
   startTime: number;
   endTime: number;
   confidence: number;
@@ -837,7 +839,7 @@ export interface AudioChunkPayload {
   meetingId: string;
   sequenceNumber: number; // 0, 1, 2, ...
   source: "microphone" | "system";
-  timestamp: number; // Date.now()
+  timestamp: number; // epoch ms when the chunk's first sample was captured
   duration: number; // chunk duration in seconds
   sampleRate: number; // 16000
   channels: number; // 1
@@ -2090,6 +2092,7 @@ export const WS_EVENTS = {
     AUDIO_CHUNK: "audio:chunk",
     AUDIO_END: "audio:end",
     MEETING_MODE_DETECTED: "meeting:mode-detected",
+    SPEAKER_OBSERVATIONS: "speaker:observations",
     SPEECH_INPUT_START: "speech-input:start",
     SPEECH_INPUT_CHUNK: "speech-input:chunk",
     SPEECH_INPUT_STOP: "speech-input:stop",
@@ -2156,6 +2159,48 @@ export interface MeetingModeDetectedPayload {
   mode: MeetingMode;
   confidence: number;
   detectedAt: string;
+}
+
+export type SpeakerObserverApp =
+  | "zoom"
+  | "teams"
+  | "meet"
+  | "slack"
+  | "webex"
+  | "other";
+
+export type SpeakerObservationMethod = "accessibility" | "vision";
+
+/** What the desktop saw on the meeting window; times are epoch ms on this Mac. */
+export type SpeakerObservationEvent =
+  | {
+      type: "ACTIVE_SPEAKERS";
+      observedAt: number;
+      /** Names highlighted as speaking right now; [] means nobody. */
+      names: string[];
+      /** 0..1 */
+      confidence: number;
+    }
+  | {
+      type: "PARTICIPANTS";
+      observedAt: number;
+      /** Names visible on screen. */
+      names: string[];
+      /** The local user's tile name, if detected. */
+      selfName: string | null;
+    };
+
+export interface SpeakerObservationDetector {
+  app: SpeakerObserverApp;
+  method: SpeakerObservationMethod;
+  version: string;
+}
+
+/** speaker:observations, sent about once a second; at most 200 events, sorted by observedAt. */
+export interface SpeakerObservationsPayload {
+  meetingId: string;
+  detector: SpeakerObservationDetector;
+  events: SpeakerObservationEvent[];
 }
 
 /** Names found live for meeting-room voices, keyed by speaker label (e.g. "them-1"). */

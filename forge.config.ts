@@ -38,6 +38,7 @@ if (process.platform === "darwin") {
   extraResources.push("./assets/icons/mac/Assets.car");
   extraResources.push("./resources/bin/collabute-audio");
   extraResources.push("./resources/bin/collabute-notch");
+  extraResources.push("./resources/bin/collabute-speakers");
   extraResources.push("./resources/helpers/CollabuteSpeechHelper.app");
   extraResources.push("./node_modules/koffi");
   extraResources.push(
