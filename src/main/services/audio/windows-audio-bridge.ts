@@ -104,11 +104,13 @@ const CAPTURE_SCRIPT = String.raw`
 
     const chunk = sourceBuffer.splice(0, state.samplesPerChunk);
     const floatChunk = Float32Array.from(chunk);
+    const bufferedMs =
+      ((sourceBuffer.length + floatChunk.length) / state.sampleRate) * 1000;
 
     state.queue.push({
       chunk: {
         source,
-        timestamp: performance.now() / 1000,
+        timestamp: Date.now() - bufferedMs,
         duration: state.chunkDurationMs / 1000,
         sampleRate: state.sampleRate,
         channels: 1,

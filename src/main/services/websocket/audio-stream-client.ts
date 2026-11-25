@@ -8,6 +8,9 @@ import type {
   MeetingModeDetectedPayload,
   MeetingModeChangedEvent,
   SpeakerNamesEvent,
+  SpeakerObservationDetector,
+  SpeakerObservationEvent,
+  SpeakerObservationsPayload,
 } from "../../../shared/types";
 import { WS_CLIENT_CAPABILITIES, WS_EVENTS } from "../../../shared/types";
 import { timerRegistry } from "../../utils/timer-registry";
@@ -19,6 +22,7 @@ import {
   type SocketGetToken,
 } from "./socket-auth";
 import { briefForLog } from "../../lib/log-line";
+import { cleanSpeakerObservation } from "./speaker-observation-names";
 
 type AudioStreamEvents = {
   connected: [];
@@ -53,6 +57,50 @@ interface AudioStreamConfig {
 const BACKLOG_ACK_WAIT_MS = 10_000;
 /** Longest (within BACKLOG_ACK_WAIT_MS) a stop waits for a dropped link to return. */
 const BACKLOG_RECONNECT_WAIT_MS = 8_000;
+/** Most events meeting-service takes in one speaker:observations. */
+const MAX_OBSERVATIONS_PER_BATCH = 200;
+
+interface QueuedObservation {
+  detector: SpeakerObservationDetector;
+  event: SpeakerObservationEvent;
+}
+
+/**
+ * Packs queued observations into speaker:observations payloads: one detector
+ * per payload, events sorted by capture time, at most 200 each.
+ */
+export function buildSpeakerObservationBatches(
+  meetingId: string,
+  queued: QueuedObservation[]
+): SpeakerObservationsPayload[] {
+  const byDetector = new Map<string, QueuedObservation[]>();
+  for (const item of queued) {
+    const { app, method, version } = item.detector;
+    const key = `${app}|${method}|${version}`;
+    const group = byDetector.get(key);
+    if (group) group.push(item);
+    else byDetector.set(key, [item]);
+  }
+
+  const batches: SpeakerObservationsPayload[] = [];
+  for (const group of byDetector.values()) {
+    const events = group
+      .map((item) => item.event)
+      .sort((a, b) => a.observedAt - b.observedAt);
+    for (
+      let start = 0;
+      start < events.length;
+      start += MAX_OBSERVATIONS_PER_BATCH
+    ) {
+      batches.push({
+        meetingId,
+        detector: group[0].detector,
+        events: events.slice(start, start + MAX_OBSERVATIONS_PER_BATCH),
+      });
+    }
+  }
+  return batches;
+}
 
 export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private socket: Socket | null = null;
@@ -82,6 +130,12 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
   private batchSize = 5; // Send chunks in batches of 5
   private batchTimer: NodeJS.Timeout | null = null;
   private batchInterval = 50; // Send batches every 50ms (20 batches/sec max)
+  // Screen speaker observations go out about once a second. Like audio they
+  // wait out a drop; past this many (several minutes' worth) the oldest go.
+  private observationQueue: QueuedObservation[] = [];
+  private maxObservationQueueSize = 2000;
+  private observationTimer: NodeJS.Timeout | null = null;
+  private observationInterval = 1000;
 
   async connect(config: AudioStreamConfig): Promise<void> {
     if (this.isDestroyed) {
@@ -152,6 +206,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
         if (this.chunkQueue.length > 0) {
           this.flushBatch();
         }
+        this.flushObservations();
         resolve();
       });
 
@@ -390,7 +445,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       meetingId: this.config.meetingId,
       sequenceNumber,
       source: chunk.source,
-      timestamp: Date.now(),
+      timestamp: chunk.timestamp,
       duration: chunk.duration,
       sampleRate: chunk.sampleRate,
       channels: chunk.channels,
@@ -424,9 +479,54 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     return this.givenUp;
   }
 
+  /** Queues one screen observation; batches leave about once a second. */
+  sendSpeakerObservation(
+    detector: SpeakerObservationDetector,
+    event: SpeakerObservationEvent
+  ): void {
+    if (!this.config || this.isDestroyed || this.isSendingPaused) {
+      return;
+    }
+
+    this.observationQueue.push({
+      detector,
+      event: cleanSpeakerObservation(event),
+    });
+    if (this.observationQueue.length > this.maxObservationQueueSize) {
+      this.observationQueue.shift();
+    }
+
+    if (!this.observationTimer) {
+      this.observationTimer = timerRegistry.setTimeout(() => {
+        this.observationTimer = null;
+        this.flushObservations();
+      }, this.observationInterval);
+    }
+  }
+
+  private flushObservations(): void {
+    if (
+      this.isDestroyed ||
+      !this.config ||
+      !this.socket?.connected ||
+      this.observationQueue.length === 0
+    ) {
+      return;
+    }
+
+    const batches = buildSpeakerObservationBatches(
+      this.config.meetingId,
+      this.observationQueue.splice(0)
+    );
+    for (const payload of batches) {
+      this.socket.emit(WS_EVENTS.CLIENT.SPEAKER_OBSERVATIONS, payload);
+    }
+  }
+
   pauseSending(): void {
     this.isSendingPaused = true;
     this.chunkQueue = [];
+    this.observationQueue = [];
 
     if (this.batchTimer) {
       timerRegistry.clearTimeout(this.batchTimer);
@@ -531,6 +631,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     }
 
     if (this.config) {
+      this.flushObservations();
       // Signal end of audio stream
       this.socket.emit(WS_EVENTS.CLIENT.AUDIO_END, {
         meetingId: this.config.meetingId,
@@ -571,6 +672,10 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
       timerRegistry.clearTimeout(this.batchTimer);
       this.batchTimer = null;
     }
+    if (this.observationTimer) {
+      timerRegistry.clearTimeout(this.observationTimer);
+      this.observationTimer = null;
+    }
 
     // Flush remaining chunks before cleanup
     if (this.chunkQueue.length > 0 && this.socket?.connected) {
@@ -591,6 +696,7 @@ export class AudioStreamClient extends EventEmitter<AudioStreamEvents> {
     this.isHandingOverBacklog = false;
     this.sequenceNumber = 0;
     this.chunkQueue = [];
+    this.observationQueue = [];
   }
 
   getIsConnected(): boolean {

@@ -193,13 +193,44 @@ describe("live speaker names", () => {
     expect(lines?.[0]?.speakerDisplayName).toBeUndefined();
   });
 
-  it("keeps a name a line already has", () => {
+  it("replaces a line's earlier name with the voice's latest one", () => {
+    const queryClient = new QueryClient();
+    cacheLiveTranscriptSegment(queryClient, {
+      ...roomSegment("a", "them-0"),
+      speakerDisplayName: "Omid",
+    });
+    applyLiveSpeakerNames(queryClient, {
+      meetingId: "room-meeting",
+      names: { "them-0": "Omid" },
+    });
+    cacheLiveTranscriptSegment(queryClient, roomSegment("b", "them-0"));
+    applyLiveSpeakerNames(queryClient, {
+      meetingId: "room-meeting",
+      names: { "them-0": "Sara" },
+    });
+
+    const lines = queryClient.getQueryData<TranscriptSegment[]>(
+      meetingKeys.liveTranscript("room-meeting")
+    );
+    expect(lines?.map((line) => line.speakerDisplayName)).toEqual([
+      "Sara",
+      "Sara",
+    ]);
+  });
+
+  it("keeps a line's own name when it was set for that line alone", () => {
     const segment = {
       ...roomSegment("a", "them-0"),
-      speakerDisplayName: "From browser",
+      speakerDisplayName: "Lena",
+      speakerNameOverride: true,
     };
     expect(nameLiveSegment(segment, { "them-0": "Sara" })).toBe(segment);
-    expect(nameLiveSegment(roomSegment("b", "them-2"), { "them-0": "Sara" }))
-      .toEqual(roomSegment("b", "them-2"));
+  });
+
+  it("leaves voices the map does not name alone", () => {
+    const named = { ...roomSegment("b", "them-2"), speakerDisplayName: "Diego" };
+    expect(nameLiveSegment(named, { "them-0": "Sara" })).toBe(named);
+    expect(nameLiveSegment(roomSegment("c", "them-2"), { "them-0": "Sara" }))
+      .toEqual(roomSegment("c", "them-2"));
   });
 });

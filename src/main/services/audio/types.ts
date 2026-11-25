@@ -2,6 +2,7 @@ export type AudioSource = "system" | "microphone";
 
 export interface AudioChunk {
   source: AudioSource;
+  /** Epoch ms when the chunk's first sample was captured. */
   timestamp: number;
   duration: number;
   sampleRate: number;

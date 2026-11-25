@@ -15,6 +15,11 @@ import { WindowsAudioBridge } from "./audio/windows-audio-bridge";
 import type { AudioChunkWithData, AudioSource, CaptureConfig } from "./audio/types";
 import { DEFAULT_CAPTURE_CONFIG } from "./audio/types";
 import { AudioStreamClient } from "./websocket/audio-stream-client";
+import {
+  SpeakerObserverBridge,
+  speakerObserverAppFromUrl,
+  type SpeakerObserverHint,
+} from "./speaker-observer/speaker-observer-bridge";
 import type { SocketGetToken } from "./websocket/socket-auth";
 import {
   MeetingApiClient,
@@ -62,6 +67,11 @@ export interface RecordingOptions {
   twoAttendeeSpeakerAttribution?: boolean;
   /** Forwarded as the quick-start Idempotency-Key header. */
   idempotencyKey?: string;
+  /**
+   * The signed-in user's name, so the screen speaker observer can tell their
+   * own tile.
+   */
+  selfName?: string | null;
 }
 
 function inferMeetingSourceFromUrl(meetingUrl?: string | null): MeetingSource {
@@ -102,6 +112,7 @@ export class RecordingService {
   private audioBridge: AudioBridge | WindowsAudioBridge | null = null;
   private sharedAudioBridge: AudioBridge | WindowsAudioBridge | null = null;
   private streamClient: AudioStreamClient | null = null;
+  private speakerObserver: SpeakerObserverBridge | null = null;
   private apiClient: MeetingApiClient | null = null;
   private currentMeeting: Meeting | null = null;
   private tokenProvider: TokenProvider | null = null;
@@ -419,6 +430,11 @@ export class RecordingService {
           }),
           this.audioBridge.start(finalCaptureConfig),
         ]);
+        this.startSpeakerObserver({
+          app: speakerObserverAppFromUrl(effectiveMeetingUrl),
+          meetingUrl: effectiveMeetingUrl,
+          selfName: options.selfName?.trim() || null,
+        });
 
         if (process.env.NODE_ENV === "development") {
           console.log("[RecordingService] Phase 2:", Date.now() - t1, "ms");
@@ -551,6 +567,9 @@ export class RecordingService {
     } catch (error) {
       console.error("[RecordingService] Error stopping audio:", error);
     }
+
+    // The helper's last observations reach the stream before it ends.
+    await this.speakerObserver?.stop();
 
     try {
       if (this.streamClient) {
@@ -1166,6 +1185,28 @@ export class RecordingService {
     };
   }
 
+  /**
+   * Watches the meeting window for who is shown speaking and streams it to
+   * meeting-service with the audio. macOS only; a missing or failing helper
+   * never affects the recording.
+   */
+  private startSpeakerObserver(hint: SpeakerObserverHint): void {
+    if (process.platform !== "darwin") return;
+    const observer = new SpeakerObserverBridge();
+    observer.on("observation", (observation) => {
+      this.streamClient?.sendSpeakerObservation(
+        {
+          app: observation.app,
+          method: observation.method,
+          version: app.getVersion(),
+        },
+        observation.event
+      );
+    });
+    observer.start(hint);
+    this.speakerObserver = observer;
+  }
+
   // --- Lifecycle ---
 
   private releaseAudioBridge(): void {
@@ -1179,6 +1220,8 @@ export class RecordingService {
 
   private cleanup(): void {
     this.releaseAudioBridge();
+    this.speakerObserver?.destroy();
+    this.speakerObserver = null;
     if (this.streamClient) {
       this.streamClient.destroy();
       this.streamClient = null;
