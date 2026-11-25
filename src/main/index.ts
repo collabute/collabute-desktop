@@ -106,6 +106,11 @@ import { MeetingDetectorService } from "./services/meeting-detector.service";
 import { QuitHold } from "./services/quit-hold";
 import { MeetingEndSoftCancel } from "./services/meeting-end-soft-cancel";
 import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
+import {
+  findMatchingCalendarEvent,
+  normalizeMeetingMatchText,
+  resolveRecordingMeetingUrl,
+} from "./services/calendar/calendar-event-match";
 import { TrayManager } from "./tray/tray-manager";
 import { idleTrayTooltip } from "./tray/tray-tooltip";
 import { setMainLanguage, tMain } from "./i18n";
@@ -1425,51 +1430,6 @@ class CollabuteApp {
     return Boolean(value?.startsWith("detected:"));
   }
 
-  private normalizeMeetingUrl(value?: string | null): string | null {
-    if (!value) return null;
-    try {
-      const parsed = new URL(value);
-      return `${parsed.origin}${parsed.pathname}`
-        .replace(/\/+$/, "")
-        .toLowerCase();
-    } catch {
-      return value.trim().replace(/\/+$/, "").toLowerCase();
-    }
-  }
-
-  private normalizeMeetingMatchText(value?: string | null): string {
-    if (!value) return "";
-
-    return value
-      .trim()
-      .toLowerCase()
-      .replace(/\bgoogle chrome\b/g, "")
-      .replace(/\bmicrosoft edge\b/g, "")
-      .replace(/\bchrome\b/g, "")
-      .replace(/\bedge\b/g, "")
-      .replace(/\bbrave\b/g, "")
-      .replace(/\bslack\b/g, "")
-      .replace(/\bgoogle meet\b/g, "meet")
-      .replace(/\bmeet\s*-\s*/g, "")
-      .replace(/[|()[\]{}]/g, " ")
-      .replace(/[-:]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-
-  private isFuzzyMeetingTitleMatch(
-    candidateTitle: string,
-    currentTitle: string
-  ): boolean {
-    if (!candidateTitle || !currentTitle) return false;
-    if (candidateTitle === currentTitle) return true;
-    if (candidateTitle.length < 4 || currentTitle.length < 4) return false;
-    return (
-      candidateTitle.includes(currentTitle) ||
-      currentTitle.includes(candidateTitle)
-    );
-  }
-
   private normalizeCalendarAttendees(event: CalendarEvent): string[] {
     const deduped = new Set<string>();
     for (const attendee of event.attendees ?? []) {
@@ -1580,7 +1540,7 @@ class CollabuteApp {
         candidates: events.map((event) => ({
           id: event.id,
           title: event.title,
-          normalizedTitle: this.normalizeMeetingMatchText(event.title),
+          normalizedTitle: normalizeMeetingMatchText(event.title),
           meetingUrl: event.meetingUrl,
           attendees: event.attendees?.length ?? 0,
         })),
@@ -1614,7 +1574,7 @@ class CollabuteApp {
           candidates: events.map((event) => ({
             id: event.id,
             title: event.title,
-            normalizedTitle: this.normalizeMeetingMatchText(event.title),
+            normalizedTitle: normalizeMeetingMatchText(event.title),
             meetingUrl: event.meetingUrl,
             attendees: event.attendees?.length ?? 0,
           })),
@@ -1623,95 +1583,6 @@ class CollabuteApp {
     }
 
     return events;
-  }
-
-  private findMatchingCalendarEvent(input: {
-    calendarEventId?: string;
-    title?: string;
-    meetingUrl?: string | null;
-    events: CalendarEvent[];
-  }): CalendarEvent | null {
-    const normalizedTitle = this.normalizeMeetingMatchText(input.title);
-    const normalizedUrl = this.normalizeMeetingUrl(input.meetingUrl);
-
-    if (debugCalendarMatching) {
-      console.log("[Main] Matching calendar event for current call:", {
-        calendarEventId: input.calendarEventId ?? null,
-        title: input.title ?? null,
-        normalizedTitle,
-        meetingUrl: input.meetingUrl ?? null,
-        normalizedUrl,
-        candidateCount: input.events.length,
-      });
-    }
-
-    if (input.calendarEventId) {
-      const directMatch = input.events.find(
-        (event) => event.id === input.calendarEventId
-      );
-      if (directMatch) {
-        if (debugCalendarMatching) {
-          console.log("[Main] Matched calendar event by event id:", {
-            id: directMatch.id,
-            title: directMatch.title,
-          });
-        }
-        return directMatch;
-      }
-    }
-
-    if (normalizedUrl) {
-      const urlMatch = input.events.find(
-        (event) => this.normalizeMeetingUrl(event.meetingUrl) === normalizedUrl
-      );
-      if (urlMatch) {
-        if (debugCalendarMatching) {
-          console.log("[Main] Matched calendar event by meeting URL:", {
-            id: urlMatch.id,
-            title: urlMatch.title,
-            meetingUrl: urlMatch.meetingUrl,
-          });
-        }
-        return urlMatch;
-      }
-    }
-
-    if (normalizedTitle) {
-      const exactTitleMatch = input.events.find(
-        (event) =>
-          this.normalizeMeetingMatchText(event.title) === normalizedTitle
-      );
-      if (exactTitleMatch) {
-        if (debugCalendarMatching) {
-          console.log("[Main] Matched calendar event by normalized title:", {
-            id: exactTitleMatch.id,
-            title: exactTitleMatch.title,
-          });
-        }
-        return exactTitleMatch;
-      }
-
-      const fuzzyTitleMatch = input.events.find((event) =>
-        this.isFuzzyMeetingTitleMatch(
-          this.normalizeMeetingMatchText(event.title),
-          normalizedTitle
-        )
-      );
-      if (fuzzyTitleMatch) {
-        if (debugCalendarMatching) {
-          console.log("[Main] Matched calendar event by fuzzy title:", {
-            id: fuzzyTitleMatch.id,
-            title: fuzzyTitleMatch.title,
-          });
-        }
-        return fuzzyTitleMatch;
-      }
-    }
-
-    if (debugCalendarMatching) {
-      console.log("[Main] No calendar event matched current call");
-    }
-    return null;
   }
 
   private async resolveCalendarRecordingContext(input: {
@@ -1762,11 +1633,17 @@ class CollabuteApp {
     };
 
     const events = await this.fetchCalendarEventsForMatching(input.accessToken);
-    const matchedEvent = this.findMatchingCalendarEvent({
+    const matchedEvent = findMatchingCalendarEvent({
       calendarEventId: fallbackCalendarEventId,
       title: input.title,
       meetingUrl: input.meetingUrl,
       events,
+      log: debugCalendarMatching
+        ? (message, details) =>
+            details === undefined
+              ? console.log(message)
+              : console.log(message, details)
+        : undefined,
     });
 
     if (!matchedEvent) {
@@ -1802,7 +1679,7 @@ class CollabuteApp {
       calendarEventId: matchedEvent.id,
       scheduledStart: matchedEvent.startTime ?? null,
       scheduledEnd: matchedEvent.endTime ?? null,
-      meetingUrl: matchedEvent.meetingUrl ?? input.meetingUrl ?? null,
+      meetingUrl: resolveRecordingMeetingUrl(input.meetingUrl, matchedEvent),
       calendarAttendees: attendees,
       calendarAttendeeDetails: attendeeDetails,
       calendarCounterpartEmail: counterpartEmail,
