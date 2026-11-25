@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import SpeakerDetection
 
@@ -51,6 +52,11 @@ private final class CPUMeter {
 }
 
 if #available(macOS 13.0, *) {
+    // This is a bare CLI, so nothing opens the WindowServer (CGS) connection for us.
+    // ScreenCaptureKit's window filter asserts in CGS_REQUIRE_INIT without one, so open it
+    // on the main thread before the watcher starts capturing a meeting window.
+    _ = CGMainDisplayID()
+
     let options = Options(Array(CommandLine.arguments.dropFirst()))
     if let directory = options.dumpDirectory {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
