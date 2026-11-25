@@ -42,6 +42,8 @@ export interface LiveCueEngineSession {
 
 export interface LiveCueEngineDeps {
   listActions: (meetingId: string) => Promise<DetectedAction[]>;
+  /** Latest live names by speaker label for the meeting being recorded. */
+  getSpeakerNames?: () => Record<string, string> | undefined;
   judgeCoach?: CoachJudge;
   now?: () => number;
   setTimeoutFn?: (callback: () => void, delay: number) => unknown;
@@ -282,6 +284,7 @@ export class LiveCueEngine {
       lines: buildLateJoinLines({
         segments: this.segments,
         actions: this.actions,
+        speakerNames: this.deps.getSpeakerNames?.(),
       }),
       holdsUntilAction: false,
     };

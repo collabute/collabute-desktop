@@ -104,6 +104,8 @@ export default defineTranslations({
   // List page
   "Meetings.": { fa: "جلسه‌ها.", ar: "الاجتماعات." },
   "Everything that was said.": { fa: "هر آنچه گفته شد.", ar: "كل ما قيل." },
+  "Start note taker": { fa: "شروع یادداشت‌برداری", ar: "بدء تدوين الملاحظات" },
+  "Taking notes": { fa: "در حال یادداشت‌برداری", ar: "جارٍ تدوين الملاحظات" },
   "Couldn't load your meetings.": {
     fa: "جلسه‌هایتان بارگذاری نشد.",
     ar: "تعذّر تحميل اجتماعاتك.",

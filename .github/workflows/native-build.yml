@@ -1,10 +1,11 @@
 name: macOS native helpers
 
-# Builds the Swift helpers (CollabuteAudio, CollabuteNotch) on the same
-# runner image the release uses, and runs the notch tests. A newer local
-# Swift accepts code the release runners' Swift rejects, so a helper that
-# only builds locally fails the production release after the merge to
-# master; this catches it on the PR instead.
+# Builds the Swift helpers (CollabuteAudio with collabute-speakers, and
+# CollabuteNotch) on the same runner image the release uses, and runs the
+# speaker detection and notch tests. A newer local Swift accepts code the
+# release runners' Swift rejects, so a helper that only builds locally fails
+# the production release after the merge to master; this catches it on the PR
+# instead.
 
 on:
   workflow_dispatch:
@@ -36,6 +37,10 @@ jobs:
       - name: Build CollabuteAudio
         working-directory: native/CollabuteAudio
         run: swift build -c release
+
+      - name: Test speaker detection
+        working-directory: native/CollabuteAudio
+        run: swift test --filter SpeakerDetectionTests
 
       - name: Build CollabuteNotch
         working-directory: native/CollabuteNotch

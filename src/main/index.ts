@@ -430,6 +430,7 @@ class CollabuteApp {
     this.recordingService = new RecordingService();
     this.liveCueEngine = new LiveCueEngine({
       listActions: (meetingId) => this.listMeetingActions(meetingId),
+      getSpeakerNames: () => this.recordingService.getLiveSpeakerNames()?.names,
       judgeCoach: (text, meetingId) => this.judgeLiveCoach(text, meetingId),
     });
     this.liveCueEngine.onChange((state) => {
@@ -2334,6 +2335,7 @@ class CollabuteApp {
           twoAttendeeSpeakerAttribution:
             calendarContext.twoAttendeeSpeakerAttribution,
           idempotencyKey: transport.idempotencyKey,
+          selfName: this.authService.getCurrentUser()?.name ?? null,
         });
       },
     });

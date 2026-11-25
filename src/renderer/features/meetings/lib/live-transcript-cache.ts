@@ -33,19 +33,24 @@ export function upsertLiveTranscriptSegment(
 }
 
 /**
- * Names meeting-service found live for meeting-room voices, by meeting and
- * speaker label. Kept here so lines that arrive after a name still get it.
+ * Names meeting-service bound live to each voice, by meeting and speaker
+ * label. Kept here so lines that arrive after a name still get it.
  */
 const liveSpeakerNames = new Map<string, Record<string, string>>();
 
-/** Shows a live name on a line that has no name of its own yet. */
+/**
+ * Shows the voice's latest live name on a line, replacing whatever name it
+ * had, so a later binding fixes earlier lines. A line named on its own
+ * (speakerNameOverride) keeps its name.
+ */
 export function nameLiveSegment(
   segment: TranscriptSegment,
   names: Record<string, string> | undefined
 ): TranscriptSegment {
-  if (!names || segment.speakerDisplayName?.trim()) return segment;
+  if (!names || segment.speakerNameOverride) return segment;
   const name = names[segment.speaker]?.trim();
-  return name ? { ...segment, speakerDisplayName: name } : segment;
+  if (!name || name === segment.speakerDisplayName) return segment;
+  return { ...segment, speakerDisplayName: name };
 }
 
 export function cacheLiveTranscriptSegment(

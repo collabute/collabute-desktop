@@ -35,11 +35,15 @@ import {
   type MeetingSortOption,
   type MeetingTaskFilter,
 } from "./meetings-listing";
-import type { MeetingListItem } from "@shared/types";
+import type { MeetingListItem, RecordingStatus } from "@shared/types";
+import { StartNoteTakerButton } from "./start-note-taker-button";
 
 interface MeetingsViewMinimalProps {
   onSelectMeeting: (meetingId: string) => void;
   searchQuery?: string;
+  recordingStatus?: RecordingStatus;
+  onStartRecording?: () => Promise<unknown> | void;
+  onOpenLiveMeeting?: () => void;
 }
 
 const ITEMS_PER_LOAD = 8;
@@ -67,6 +71,9 @@ const TASK_FILTER_LABELS: Record<MeetingTaskFilter, string> = {
 export function MeetingsViewMinimal({
   onSelectMeeting,
   searchQuery = "",
+  recordingStatus = "idle",
+  onStartRecording,
+  onOpenLiveMeeting,
 }: MeetingsViewMinimalProps) {
   const localSearchInputRef = useRef<HTMLInputElement>(null);
 
@@ -301,6 +308,16 @@ export function MeetingsViewMinimal({
             </p>
           ) : null}
         </div>
+        {onStartRecording ? (
+          <StartNoteTakerButton
+            recordingStatus={recordingStatus}
+            onStart={() => {
+              trackEvent(MEETING_LIBRARY_EVENTS.START_NOTE_TAKER_CLICKED);
+              return onStartRecording();
+            }}
+            onOpenLive={onOpenLiveMeeting}
+          />
+        ) : null}
       </header>
 
       <div

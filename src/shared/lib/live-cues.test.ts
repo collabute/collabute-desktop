@@ -206,6 +206,23 @@ describe("live coach", () => {
 });
 
 describe("late join and memory", () => {
+  it("names who was heard by the voice's latest live name", () => {
+    const lines = buildLateJoinLines({
+      segments: [
+        segment({ id: "s1", speaker: "them-0", speakerDisplayName: "Omid" }),
+        segment({
+          id: "s2",
+          speaker: "them-1",
+          speakerDisplayName: "Lena",
+          speakerNameOverride: true,
+        }),
+      ],
+      actions: [],
+      speakerNames: { "them-0": "Sara", "them-1": "Diego" },
+    });
+    expect(lines).toEqual(["Heard Sara, Lena"]);
+  });
+
   it("builds three catch-up lines and late-join gates", () => {
     const lines = buildLateJoinLines({
       segments: [segment({ speakerDisplayName: "Alex" })],

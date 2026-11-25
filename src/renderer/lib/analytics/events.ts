@@ -349,6 +349,7 @@ export const MEETING_LIBRARY_EVENTS = {
   MEETING_OPENED: "MeetingLibrary_Meeting_Opened",
   MEETING_ARCHIVED: "MeetingLibrary_Meeting_Archived",
   MEETING_SHARED: "MeetingLibrary_Meeting_Shared",
+  START_NOTE_TAKER_CLICKED: "MeetingLibrary_Start_Note_Taker_Clicked",
 } as const;
 
 export const SCHEDULE_EVENTS = {

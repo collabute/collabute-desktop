@@ -175,6 +175,10 @@ module.exports = {
         to: path.join("bin", "collabute-notch"),
       },
       {
+        from: path.join("resources", "bin", "collabute-speakers"),
+        to: path.join("bin", "collabute-speakers"),
+      },
+      {
         from: "node_modules/koffi",
         to: "koffi",
       },

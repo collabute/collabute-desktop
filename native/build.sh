@@ -57,6 +57,11 @@ EOF
 echo "Build complete: $OUTPUT_DIR/collabute-audio"
 echo "Speech helper app prepared: $HELPER_APP_DIR"
 
+SPEAKERS_BINARY_PATH="$(swift build -c release --show-bin-path)/collabute-speakers"
+cp "$SPEAKERS_BINARY_PATH" "$OUTPUT_DIR/collabute-speakers"
+chmod +x "$OUTPUT_DIR/collabute-speakers"
+echo "Build complete: $OUTPUT_DIR/collabute-speakers"
+
 echo "Building CollabuteNotch..."
 cd "$SCRIPT_DIR/CollabuteNotch"
 swift build -c release

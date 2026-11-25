@@ -72,7 +72,9 @@ mock.module("socket.io-client", () => ({
   },
 }));
 
-const { AudioStreamClient } = await import("./audio-stream-client");
+const { AudioStreamClient, buildSpeakerObservationBatches } = await import(
+  "./audio-stream-client"
+);
 
 async function connectedClient(appVersion?: string) {
   const client = new AudioStreamClient();
@@ -346,5 +348,123 @@ describe("AudioStreamClient meeting join", () => {
       appVersion: "1.2.3",
     });
     client.destroy();
+  });
+});
+
+describe("AudioStreamClient audio clock", () => {
+  it("stamps each chunk with the capture time of its first sample", async () => {
+    const { client, socket } = await connectedClient();
+    const chunk = audioChunk();
+    chunk.chunk.timestamp = 1_764_000_000_123;
+    client.sendChunk(chunk);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const sent = socket.emitted.find((entry) => entry.event === "audio:chunk");
+    expect((sent?.payload as { timestamp: number }).timestamp).toBe(1_764_000_000_123);
+    client.destroy();
+  });
+});
+
+describe("AudioStreamClient speaker observations", () => {
+  const detector = { app: "zoom", method: "vision", version: "1.0.0" } as const;
+
+  it("holds observations through a drop and sends them sorted on reconnect", async () => {
+    const { client, socket } = await connectedClient();
+    socket.connected = false;
+    socket.serverEmit("disconnect", "transport close");
+    client.sendSpeakerObservation(detector, {
+      type: "ACTIVE_SPEAKERS",
+      observedAt: 20,
+      names: ["Sara"],
+      confidence: 0.9,
+    });
+    client.sendSpeakerObservation(detector, {
+      type: "PARTICIPANTS",
+      observedAt: 10,
+      names: ["Omid", "Sara"],
+      selfName: null,
+    });
+    socket.emitted = [];
+
+    socket.connected = true;
+    socket.serverEmit("connect");
+
+    expect(
+      socket.emitted.filter((entry) => entry.event === "speaker:observations")
+    ).toEqual([
+      {
+        event: "speaker:observations",
+        payload: {
+          meetingId: "meeting-1",
+          detector,
+          events: [
+            { type: "PARTICIPANTS", observedAt: 10, names: ["Omid", "Sara"], selfName: null },
+            { type: "ACTIVE_SPEAKERS", observedAt: 20, names: ["Sara"], confidence: 0.9 },
+          ],
+        },
+      },
+    ]);
+    client.destroy();
+  });
+
+  it("sends a second's observations as one batch", async () => {
+    const { client, socket } = await connectedClient();
+    for (let i = 0; i < 3; i += 1) {
+      client.sendSpeakerObservation(detector, {
+        type: "ACTIVE_SPEAKERS",
+        observedAt: i,
+        names: [],
+        confidence: 1,
+      });
+    }
+    expect(socket.emitted.some((entry) => entry.event === "speaker:observations")).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const sent = socket.emitted.filter((entry) => entry.event === "speaker:observations");
+    expect(sent).toHaveLength(1);
+    expect((sent[0].payload as { events: unknown[] }).events).toHaveLength(3);
+    client.destroy();
+  });
+
+  it("sends what is queued before ending the stream", async () => {
+    const { client, socket } = await connectedClient();
+    client.sendSpeakerObservation(detector, {
+      type: "ACTIVE_SPEAKERS",
+      observedAt: 5,
+      names: ["Lena"],
+      confidence: 0.8,
+    });
+    socket.emitted = [];
+    socket.disconnect = function (this: FakeSocket) {
+      this.connected = false;
+      this.serverEmit("disconnect", "io client disconnect");
+      return this;
+    };
+    await client.disconnect();
+
+    const events = socket.emitted.map((entry) => entry.event);
+    expect(events.indexOf("speaker:observations")).toBeGreaterThan(-1);
+    expect(events.indexOf("speaker:observations")).toBeLessThan(events.indexOf("audio:end"));
+  });
+
+  it("packs batches by detector, sorted, at most 200 events each", () => {
+    const meet = { app: "meet", method: "vision", version: "1.0.0" } as const;
+    const queued = Array.from({ length: 450 }, (_, i) => ({
+      detector: i % 9 === 0 ? meet : detector,
+      event: {
+        type: "ACTIVE_SPEAKERS" as const,
+        observedAt: 1000 - i,
+        names: [],
+        confidence: 1,
+      },
+    }));
+    const batches = buildSpeakerObservationBatches("m1", queued);
+    expect(batches.map((batch) => [batch.detector.app, batch.events.length])).toEqual([
+      ["meet", 50],
+      ["zoom", 200],
+      ["zoom", 200],
+    ]);
+    for (const batch of batches) {
+      const times = batch.events.map((event) => event.observedAt);
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+    }
   });
 });

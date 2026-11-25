@@ -7,6 +7,7 @@ enum AudioSource: String, Codable {
 
 struct AudioChunk: Codable {
     let source: AudioSource
+    /// Epoch milliseconds when the chunk's first sample was captured.
     let timestamp: Double
     let duration: Double
     let sampleRate: Int
