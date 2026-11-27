@@ -8,6 +8,7 @@ import {
   MEETING_PROMPT_DISMISS_TTL_MS,
   MEETING_PROMPT_END_GRACE_MS,
   MEETING_PROMPT_RATE_LIMIT_MS,
+  MEETING_PROMPT_SIGHTING_EXTEND_MS,
   MeetingPromptSuppression,
   meetingPromptIdentities,
   normalizeMeetingPromptTitle,
@@ -487,6 +488,68 @@ describe("dismissal expiry for never-recorded meetings", () => {
     expect(suppression.isDismissed(meetPlain)).toBe(true);
     time.advance(1);
     expect(suppression.isDismissed(meetPlain)).toBe(false);
+  });
+
+  it("overrunning meeting still seen stays dismissed", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    // Calendar says it ends in 30 min; the call runs 90 min over.
+    suppression.dismiss(meetPlain, {
+      scheduledEndMs: time.now() + 30 * MINUTE,
+    });
+
+    for (let elapsed = 0; elapsed < 120 * MINUTE; elapsed += 5 * MINUTE) {
+      time.advance(5 * MINUTE);
+      const sighting =
+        elapsed % 10 === 0 ? meetRecordingTitle : meetOtherParams;
+      expect(suppression.evaluate(sighting, "join")).toEqual({
+        allowed: false,
+        reason: "dismissed",
+      });
+    }
+
+    // Once the call is gone, no sightings: it lapses 15 min after the last.
+    time.advance(MEETING_PROMPT_SIGHTING_EXTEND_MS - 1);
+    expect(suppression.isDismissed(meetPlain)).toBe(true);
+    time.advance(1);
+    expect(suppression.isDismissed(meetPlain)).toBe(false);
+  });
+
+  it("continuous sightings never extend past 3 h after Not now", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    const dismissedAt = time.now();
+    suppression.dismiss(meetPlain, {
+      scheduledEndMs: time.now() + 30 * MINUTE,
+    });
+
+    while (time.now() < dismissedAt + MEETING_PROMPT_DISMISS_TTL_MS - MINUTE) {
+      time.advance(MINUTE);
+      expect(suppression.evaluate(meetRecordingTitle, "join").allowed).toBe(
+        false
+      );
+    }
+    time.advance(MINUTE);
+    expect(suppression.evaluate(meetRecordingTitle, "join")).toEqual({
+      allowed: true,
+    });
+  });
+
+  it("weak sightings don't extend a dismissal", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    const huddle = { sourceApp: "Slack", title: "Huddle with Ana" };
+    suppression.dismiss(huddle);
+
+    while (
+      time.now() <
+      1_000_000 + MEETING_PROMPT_WEAK_DISMISS_TTL_MS - MINUTE
+    ) {
+      time.advance(MINUTE);
+      expect(suppression.evaluate(huddle, "join").allowed).toBe(false);
+    }
+    time.advance(MINUTE);
+    expect(suppression.evaluate(huddle, "join")).toEqual({ allowed: true });
   });
 
   it("keeps the 3 h cap for a far-off calendar end", () => {

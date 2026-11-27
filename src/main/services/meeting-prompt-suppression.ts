@@ -20,6 +20,17 @@ import {
  * thread, calendar event). Weak ones (detector fingerprint, app + title) can
  * be shared by different calls, so they never grow a dismissal and a
  * dismissal resting only on them is short-lived.
+ *
+ * Expiry: a dismissal lasts until the calendar end + 15 min when known, and
+ * each sighting of the meeting on a strong id pushes it to at least 15 min
+ * out, so an overrunning meeting the user is still in stays dismissed; 3 h
+ * after "Not now" it lapses regardless.
+ *
+ * Trade-off: weak sightings never extend a dismissal, so a meeting known only
+ * by app + title or a detector fingerprint (e.g. the native Zoom app, whose
+ * window is always "Zoom Meeting") can prompt once more 45 min after "Not
+ * now" even while the user is still in it. Extending on weak ids would let
+ * one dismissal swallow every other call in that app.
  */
 
 export interface MeetingPromptIdentityInput {
@@ -53,6 +64,8 @@ export interface MeetingPromptSuppressionOptions {
   dismissTtlMs?: number;
   /** Cap on a dismissal known only by weak identities. */
   weakDismissTtlMs?: number;
+  /** How far a strong sighting of a dismissed meeting pushes its expiry. */
+  sightingExtendMs?: number;
 }
 
 export interface MeetingPromptDismissOptions {
@@ -65,6 +78,7 @@ export const MEETING_PROMPT_END_GRACE_MS = 2 * 60 * 1000;
 export const MEETING_PROMPT_CALENDAR_END_GRACE_MS = 15 * 60 * 1000;
 export const MEETING_PROMPT_DISMISS_TTL_MS = 3 * 60 * 60 * 1000;
 export const MEETING_PROMPT_WEAK_DISMISS_TTL_MS = 45 * 60 * 1000;
+export const MEETING_PROMPT_SIGHTING_EXTEND_MS = 15 * 60 * 1000;
 
 const BROWSER_OR_PRODUCT_SUFFIX =
   /\s*[-|–—:]\s*(google chrome|chrome|chromium|helium|arc|dia|brave|brave browser|microsoft edge|edge|safari|firefox|mozilla firefox|vivaldi|opera|zen browser|zen|google meet|meet|zoom|zoom workplace|microsoft teams|teams|webex|cisco webex)\s*$/i;
@@ -245,6 +259,8 @@ export function parseMeetingPromptDismissInput(
 
 interface Dismissal {
   ids: Set<string>;
+  /** When "Not now" was pressed; the 3 h cap counts from here. */
+  dismissedAt: number;
   expiresAt: number;
   endedAt: number | null;
 }
@@ -256,6 +272,7 @@ export class MeetingPromptSuppression {
   private readonly calendarEndGraceMs: number;
   private readonly dismissTtlMs: number;
   private readonly weakDismissTtlMs: number;
+  private readonly sightingExtendMs: number;
   private dismissals: Dismissal[] = [];
   private readonly lastShownAt = new Map<string, number>();
 
@@ -268,13 +285,16 @@ export class MeetingPromptSuppression {
     this.dismissTtlMs = options.dismissTtlMs ?? MEETING_PROMPT_DISMISS_TTL_MS;
     this.weakDismissTtlMs =
       options.weakDismissTtlMs ?? MEETING_PROMPT_WEAK_DISMISS_TTL_MS;
+    this.sightingExtendMs =
+      options.sightingExtendMs ?? MEETING_PROMPT_SIGHTING_EXTEND_MS;
   }
 
   /**
    * Whether a prompt for this meeting may show now on this path. A sighting
    * of a dismissed meeting also counts as "still in it": an end reported
    * moments ago (flapping) is forgotten, and when it matched on a strong
-   * identity its other ids join the dismissal.
+   * identity its other ids join the dismissal and its expiry moves to at
+   * least 15 min from now (never past 3 h after "Not now").
    */
   evaluate(
     input: MeetingPromptIdentityInput,
@@ -289,7 +309,12 @@ export class MeetingPromptSuppression {
     const match = this.findDismissal(ids);
     if (match) {
       if (match.strong) {
-        for (const id of ids) match.dismissal.ids.add(id);
+        const { dismissal } = match;
+        for (const id of ids) dismissal.ids.add(id);
+        dismissal.expiresAt = Math.min(
+          Math.max(dismissal.expiresAt, this.now() + this.sightingExtendMs),
+          dismissal.dismissedAt + this.dismissTtlMs
+        );
       }
       match.dismissal.endedAt = null;
       return { allowed: false, reason: "dismissed" };
@@ -360,6 +385,7 @@ export class MeetingPromptSuppression {
     const match = this.findDismissal(ids);
     if (match && match.strong) {
       for (const id of ids) match.dismissal.ids.add(id);
+      match.dismissal.dismissedAt = now;
       match.dismissal.expiresAt = Math.max(
         match.dismissal.expiresAt,
         expiresAt
@@ -367,7 +393,12 @@ export class MeetingPromptSuppression {
       match.dismissal.endedAt = null;
       return;
     }
-    this.dismissals.push({ ids: new Set(ids), expiresAt, endedAt: null });
+    this.dismissals.push({
+      ids: new Set(ids),
+      dismissedAt: now,
+      expiresAt,
+      endedAt: null,
+    });
   }
 
   /** The detector says the meeting ended; its dismissal lapses after the grace. */
