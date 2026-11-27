@@ -2147,7 +2147,6 @@ export const MeetingDetail = memo(
                 externalCounterpartLabel={externalCounterpartLabel}
                 meetingStartAt={meetingStartAt}
                 transcriptFocus={activeTranscriptFocus}
-                onAskAI={(prompt) => void handleSend(prompt)}
               />
             ) : liveSegments.length > 0 ? (
               <LiveTranscriptContent
@@ -2633,9 +2632,6 @@ export const MeetingDetail = memo(
                                       }
                                       meetingStartAt={meetingStartAt}
                                       transcriptFocus={activeTranscriptFocus}
-                                      onAskAI={(prompt) =>
-                                        void handleSend(prompt)
-                                      }
                                     />
                                   ) : (
                                     <LiveTranscriptContent

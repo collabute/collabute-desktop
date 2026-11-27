@@ -2,9 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import type {
+  MeetingActionsResponse,
   MeetingTranscriptResponse,
   TranscriptSegment,
 } from "@shared/types";
+import { meetingActionKeys } from "@renderer/features/meetings/hooks/use-meeting-actions";
 import {
   LiveTranscriptContent,
   TranscriptContent,
@@ -79,5 +81,66 @@ describe("conference-room transcript presentation", () => {
     expect(connecting).not.toContain("Listening...");
     expect(live).toContain("Speak to begin the transcript");
     expect(live).not.toContain("Listening...");
+  });
+});
+
+describe("saved transcript smart actions", () => {
+  it("renders blocks as plain transcript lines, without action cards", () => {
+    const transcript: MeetingTranscriptResponse = {
+      meetingId: "meeting-1",
+      fullText: "I'll send the deck tomorrow.",
+      durationSeconds: 60,
+      wordCount: 5,
+      segments: [
+        {
+          id: "seg-1",
+          text: "I'll send the deck tomorrow.",
+          startTime: 0,
+          endTime: 4,
+          speakerLabel: "me",
+          speakerId: null,
+          speakerDisplayName: "Ana",
+        },
+      ],
+    };
+    const queryClient = new QueryClient();
+    const actions: MeetingActionsResponse = {
+      meetingId: "meeting-1",
+      detectedAt: "2026-01-01T00:00:00.000Z",
+      model: null,
+      actions: [
+        {
+          id: "action-1",
+          meetingId: "meeting-1",
+          intent: "COMMITMENT",
+          confidence: 0.9,
+          routing: "DIRECT",
+          status: "PENDING",
+          span: {
+            segmentId: "seg-1",
+            startTime: 0,
+            endTime: 4,
+            quote: "I'll send the deck tomorrow.",
+          },
+          proposal: { kind: "CREATE_TASK", title: "Send the deck" },
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    };
+    queryClient.setQueryData(meetingActionKeys.list("meeting-1"), actions);
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={queryClient}>
+        <TranscriptContent transcript={transcript} meetingId="meeting-1" />
+      </QueryClientProvider>
+    );
+
+    expect(html).toContain('data-transcript-block-id="seg-1"');
+    expect(html).toContain("I&#x27;ll send the deck tomorrow.");
+    expect(html).not.toContain("Send the deck<");
+    expect(html).not.toContain("Commitment");
+    expect(html).not.toContain("Dismiss suggestion");
+    const block = html.slice(html.indexOf('data-transcript-block-id="seg-1"'));
+    expect(block).not.toContain("<button");
   });
 });
