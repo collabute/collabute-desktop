@@ -335,4 +335,48 @@ describe("pill bounds and capture filter", () => {
     expect(captureCueFromAction(selected[0]!).verb).toBe("Create");
     expect(healthCueFromCode("mic_only").title).toBe("We only hear you");
   });
+
+  it("does not surface a duplicate of an action already shown", () => {
+    const first = action({
+      id: "first",
+      intent: "COMMITMENT",
+      fromLivePass: true,
+      createdAt: "2026-01-01T00:00:01.000Z",
+      proposal: { kind: "CREATE_TASK", title: "Send the deck" },
+    });
+    const duplicate = action({
+      id: "dup",
+      intent: "COMMITMENT",
+      fromLivePass: true,
+      createdAt: "2026-01-01T00:00:05.000Z",
+      proposal: { kind: "CREATE_TASK", title: "send the deck!" },
+    });
+    expect(
+      selectLiveCaptureActions([first, duplicate]).map((item) => item.id)
+    ).toEqual(["first"]);
+    expect(
+      selectLiveCaptureActions([
+        { ...first, status: "EXECUTED" },
+        duplicate,
+      ]).map((item) => item.id)
+    ).toEqual([]);
+  });
+
+  it("keeps cues for different kinds with the same title", () => {
+    const task = action({
+      id: "task",
+      intent: "COMMITMENT",
+      fromLivePass: true,
+      proposal: { kind: "CREATE_TASK", title: "Send the deck" },
+    });
+    const note = action({
+      id: "note",
+      intent: "COMMITMENT",
+      fromLivePass: true,
+      proposal: { kind: "SAVE_NOTE", title: "Send the deck" },
+    });
+    expect(
+      selectLiveCaptureActions([task, note]).map((item) => item.id)
+    ).toEqual(["task", "note"]);
+  });
 });

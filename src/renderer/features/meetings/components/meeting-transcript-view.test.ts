@@ -4,6 +4,7 @@ import {
   getTranscriptDisplayStats,
   normalizeTranscriptText,
   normalizeTranscriptOffsetSeconds,
+  resolveFocusBlockId,
 } from "./meeting-transcript-view";
 import type { MeetingTranscriptResponse } from "@shared/types";
 
@@ -93,5 +94,35 @@ describe("transcript display stats", () => {
         externalCounterpartLabel: "Ava Johnson",
       })?.speakerCount
     ).toBe(1);
+  });
+});
+
+describe("resolveFocusBlockId", () => {
+  const blocks = [
+    { id: "s1", segmentIds: ["s1", "s2", "s3"], startTime: 0 },
+    { id: "s4", segmentIds: ["s4"], startTime: 30 },
+    { id: "s5", segmentIds: ["s5", "s6"], startTime: 60 },
+  ];
+
+  it("finds a segment merged into the middle of a block", () => {
+    expect(
+      resolveFocusBlockId(blocks, { primarySegmentId: "s6", startTime: 0 })
+    ).toBe("s5");
+    expect(
+      resolveFocusBlockId(blocks, { primarySegmentId: "s2", startTime: 99 })
+    ).toBe("s1");
+  });
+
+  it("falls back to the block whose time range holds the start", () => {
+    expect(
+      resolveFocusBlockId(blocks, { primarySegmentId: "gone", startTime: 45 })
+    ).toBe("s4");
+    expect(resolveFocusBlockId(blocks, { startTime: 61 })).toBe("s5");
+    expect(resolveFocusBlockId(blocks, { startTime: 30 })).toBe("s4");
+  });
+
+  it("returns null without a focus or blocks", () => {
+    expect(resolveFocusBlockId(blocks, null)).toBeNull();
+    expect(resolveFocusBlockId([], { startTime: 1 })).toBeNull();
   });
 });

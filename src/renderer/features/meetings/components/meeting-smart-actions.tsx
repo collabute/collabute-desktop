@@ -26,6 +26,11 @@ import {
 } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 import type { MeetingActionFeedback } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 import { matchRoutineForMeetingAction } from "@renderer/features/schedules/lib/routines";
+import {
+  actionIdsToDismiss,
+  groupDuplicateActions,
+  type DetectedActionGroup,
+} from "@shared/lib/detected-action-dedupe";
 
 interface MeetingSmartActionsProps {
   meetingId: string;
@@ -74,20 +79,22 @@ export function MeetingSmartActions({
     feedback: Exclude<MeetingActionFeedback, null>;
   } | null>(null);
 
-  // Everything except task creation (handled elsewhere) and dismissed items.
-  const actions = useMemo(
+  // Every detected action, duplicates collapsed, dismissed ones hidden.
+  const groups = useMemo(
     () =>
-      (data?.actions ?? []).filter(
-        (a) => a.proposal.kind !== "CREATE_TASK" && a.status !== "DISMISSED"
+      groupDuplicateActions(data?.actions ?? []).filter(
+        (group) => group.primary.status !== "DISMISSED"
       ),
     [data?.actions]
   );
 
-  if (actions.length === 0) {
+  if (groups.length === 0) {
     return null;
   }
 
-  const pendingCount = actions.filter((a) => a.status === "PENDING").length;
+  const pendingCount = groups.filter(
+    (group) => group.primary.status === "PENDING"
+  ).length;
 
   // Approve dispatches to the destination pipeline; dismiss persists via
   // the backend. Both are optimistic with revert-on-failure in the hooks.
@@ -106,13 +113,17 @@ export function MeetingSmartActions({
             message:
               error instanceof Error
                 ? error.message
-                : "Couldn't complete the action",
+                : t("Couldn't complete the action"),
           },
         }),
     });
   };
-  const handleDismiss = (action: DetectedAction) => {
-    setStatus.mutate({ actionId: action.id, status: "DISMISSED" });
+  // Dismiss the shown action and every pending duplicate behind it, so the
+  // next one in line doesn't take its place.
+  const handleDismiss = (group: DetectedActionGroup) => {
+    for (const actionId of actionIdsToDismiss(group)) {
+      setStatus.mutate({ actionId, status: "DISMISSED" });
+    }
   };
 
   return (
@@ -137,7 +148,8 @@ export function MeetingSmartActions({
       </div>
 
       <div className="space-y-3">
-        {actions.map((action) => {
+        {groups.map((group) => {
+          const action = group.primary;
           const display = KIND_DISPLAY[action.proposal.kind];
           const tone = INTENT_TONE[action.intent];
           if (!display) return null;
@@ -230,7 +242,7 @@ export function MeetingSmartActions({
                     <Button
                       size="icon-sm"
                       variant="ghost"
-                      onClick={() => handleDismiss(action)}
+                      onClick={() => handleDismiss(group)}
                       className="rounded-full text-muted-foreground"
                       aria-label={t("Dismiss")}
                     >

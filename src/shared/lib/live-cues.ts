@@ -10,6 +10,7 @@ import type {
   RecordingPillEdge,
   TranscriptSegment,
 } from "../types";
+import { dedupeDetectedActions } from "./detected-action-dedupe";
 
 export const LIVE_CUE_PRIORITY: Record<LiveCueKind, number> = {
   health: 0,
@@ -108,7 +109,9 @@ export function isPillCaptureAction(action: DetectedAction): boolean {
 export function selectLiveCaptureActions(
   actions: DetectedAction[]
 ): DetectedAction[] {
-  const pending = actions.filter(isPillCaptureAction);
+  // Collapse duplicate detections first, so a dismissed or acted-on action
+  // doesn't come back as a fresh cue under another id.
+  const pending = dedupeDetectedActions(actions).filter(isPillCaptureAction);
   const live = pending.filter((action) => action.fromLivePass);
   return live.length > 0 ? live : pending;
 }

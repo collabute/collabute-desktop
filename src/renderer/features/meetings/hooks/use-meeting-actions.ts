@@ -186,26 +186,32 @@ export function useSetMeetingActionStatus(meetingId: string | null) {
         input.status
       );
     },
+    // Reverts patch only this action back, so several status changes in
+    // flight at once (dismissing a group of duplicates) can't undo each other.
     onMutate: ({ actionId, status }) => {
-      const previous = queryClient.getQueryData<MeetingActionsResponse>(
-        meetingActionKeys.list(meetingId)
-      );
+      const previousStatus = queryClient
+        .getQueryData<MeetingActionsResponse>(meetingActionKeys.list(meetingId))
+        ?.actions.find((a) => a.id === actionId)?.status;
       patchActionStatus(queryClient, meetingId, actionId, status);
-      return { previous };
+      return { previousStatus };
     },
-    onError: (_error, _input, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(
-          meetingActionKeys.list(meetingId),
-          context.previous
+    onError: (_error, { actionId }, context) => {
+      if (context?.previousStatus) {
+        patchActionStatus(
+          queryClient,
+          meetingId,
+          actionId,
+          context.previousStatus
         );
       }
     },
-    onSuccess: (result, _input, context) => {
-      if (!result.success && context?.previous) {
-        queryClient.setQueryData(
-          meetingActionKeys.list(meetingId),
-          context.previous
+    onSuccess: (result, { actionId }, context) => {
+      if (!result.success && context?.previousStatus) {
+        patchActionStatus(
+          queryClient,
+          meetingId,
+          actionId,
+          context.previousStatus
         );
       }
     },
