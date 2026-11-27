@@ -22,7 +22,7 @@ const UNREAD_PREFIX = /^\(\d+\)\s*/;
 const TEAMS_SHELL_PREFIX =
   /^(chat|calendar|activity|calls|files|teams|apps|help|communities|one|sign in|download teams)\b/i;
 
-const PRODUCT_ONLY_TITLES = new Set([
+export const PRODUCT_ONLY_TITLES: ReadonlySet<string> = new Set([
   "meet",
   "google meet",
   "zoom",

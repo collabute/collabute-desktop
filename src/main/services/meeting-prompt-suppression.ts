@@ -2,7 +2,10 @@ import {
   extractMeetingCode,
   normalizeMeetingUrl,
 } from "./meeting-end-detection";
-import { stripMeetingTitleDecorations } from "./meeting-join-detection";
+import {
+  PRODUCT_ONLY_TITLES,
+  stripMeetingTitleDecorations,
+} from "./meeting-join-detection";
 
 /**
  * Decides whether the "take notes" meeting prompt may show.
@@ -12,6 +15,11 @@ import { stripMeetingTitleDecorations } from "./meeting-join-detection";
  * and microphone recording") or the URL gains query params, and the calendar
  * reminder keys by event id. So a meeting is a set of identities and two
  * prompts are the same meeting when ANY identity matches.
+ *
+ * Strong identities name one meeting (meeting URL, Meet code, Zoom id, Teams
+ * thread, calendar event). Weak ones (detector fingerprint, app + title) can
+ * be shared by different calls, so they never grow a dismissal and a
+ * dismissal resting only on them is short-lived.
  */
 
 export interface MeetingPromptIdentityInput {
@@ -22,30 +30,65 @@ export interface MeetingPromptIdentityInput {
   detectionId?: string | null;
 }
 
+/**
+ * Which prompt path is asking. Each has its own rate-limit slot, so an
+ * ignored pre-join calendar prompt doesn't hold back the join prompt; only
+ * "Not now" blocks across paths.
+ */
+export type MeetingPromptSlot = "calendar" | "join";
+
 export type MeetingPromptDecision =
   | { allowed: true }
   | { allowed: false; reason: "dismissed" | "rate-limited" };
 
 export interface MeetingPromptSuppressionOptions {
   now?: () => number;
-  /** Minimum gap between two prompts for the same meeting. */
+  /** Minimum gap between two prompts for the same meeting on one path. */
   rateLimitMs?: number;
-  /** How long a dismissal outlives the meeting's reported end. */
+  /** How long a dismissal outlives the detector's reported end. */
   endGraceMs?: number;
-  /** Hard cap on a dismissal, for meetings whose end is never reported. */
+  /** How long a dismissal outlives the calendar event's end. */
+  calendarEndGraceMs?: number;
+  /** Hard cap on any dismissal. */
   dismissTtlMs?: number;
+  /** Cap on a dismissal known only by weak identities. */
+  weakDismissTtlMs?: number;
+}
+
+export interface MeetingPromptDismissOptions {
+  /** Calendar event end (epoch ms), when the meeting matched one. */
+  scheduledEndMs?: number | null;
 }
 
 export const MEETING_PROMPT_RATE_LIMIT_MS = 10 * 60 * 1000;
 export const MEETING_PROMPT_END_GRACE_MS = 2 * 60 * 1000;
+export const MEETING_PROMPT_CALENDAR_END_GRACE_MS = 15 * 60 * 1000;
 export const MEETING_PROMPT_DISMISS_TTL_MS = 3 * 60 * 60 * 1000;
+export const MEETING_PROMPT_WEAK_DISMISS_TTL_MS = 45 * 60 * 1000;
 
 const BROWSER_OR_PRODUCT_SUFFIX =
   /\s*[-|–—:]\s*(google chrome|chrome|chromium|helium|arc|dia|brave|brave browser|microsoft edge|edge|safari|firefox|mozilla firefox|vivaldi|opera|zen browser|zen|google meet|meet|zoom|zoom workplace|microsoft teams|teams|webex|cisco webex)\s*$/i;
 
 const MEET_PREFIX = /^(google\s+)?meet\s*[-|–—:]\s*/i;
 
-const PLACEHOLDER_TITLES = new Set(["", "meeting", "current meeting"]);
+/** Titles every call in an app can carry; they say nothing about which call. */
+const GENERIC_TITLES = new Set([
+  ...PRODUCT_ONLY_TITLES,
+  "",
+  "meeting",
+  "current meeting",
+  "zoom meeting",
+  "zoom webinar",
+  "teams meeting",
+  "microsoft teams meeting",
+  "webex meeting",
+]);
+
+const STRONG_PREFIXES = ["url:", "code:", "zoom:", "teams:", "event:"];
+
+export function isStrongMeetingPromptIdentity(id: string): boolean {
+  return STRONG_PREFIXES.some((prefix) => id.startsWith(prefix));
+}
 
 /** Title without unread counts, recording/status suffixes, browser or product names. */
 export function normalizeMeetingPromptTitle(
@@ -61,7 +104,7 @@ export function normalizeMeetingPromptTitle(
     );
   }
   const value = cleaned.toLowerCase().replace(/\s+/g, " ").trim();
-  return PLACEHOLDER_TITLES.has(value) ? null : value;
+  return GENERIC_TITLES.has(value) ? null : value;
 }
 
 /** Stable per-meeting ids from a URL: Meet code, Zoom meeting id, Teams thread. */
@@ -131,13 +174,51 @@ export function meetingPromptIdentities(
     if (code) ids.add(`code:${code}`);
   }
 
+  // App + title only when nothing stronger names the meeting.
+  const hasStrong = [...ids].some(isStrongMeetingPromptIdentity);
   const sourceApp = input.sourceApp?.trim().toLowerCase();
   const title = normalizeMeetingPromptTitle(rawTitle);
-  if (sourceApp && title) {
+  if (!hasStrong && sourceApp && title) {
     ids.add(`title:${sourceApp}::${title}`);
   }
 
   return [...ids];
+}
+
+/** True when two prompt inputs share any identity (same meeting). */
+export function isSameMeetingPrompt(
+  a: MeetingPromptIdentityInput | null | undefined,
+  b: MeetingPromptIdentityInput | null | undefined
+): boolean {
+  if (!a || !b) return false;
+  const ids = new Set(meetingPromptIdentities(a));
+  return meetingPromptIdentities(b).some((id) => ids.has(id));
+}
+
+/**
+ * A prompt that's on screen is updated in place only for the same meeting;
+ * a different meeting gets a fresh show with its own auto-hide timer.
+ */
+export function shouldUpdateMeetingPromptInPlace(
+  onScreen: MeetingPromptIdentityInput | null,
+  next: MeetingPromptIdentityInput
+): boolean {
+  return isSameMeetingPrompt(onScreen, next);
+}
+
+/**
+ * The meetings a dismissal covers: the one the renderer named, plus the one
+ * on screen when it's the same meeting. With no renderer identity (actions
+ * menu), the one on screen.
+ */
+export function meetingPromptsToDismiss(
+  fromRenderer: MeetingPromptIdentityInput | undefined,
+  onScreen: MeetingPromptIdentityInput | null
+): MeetingPromptIdentityInput[] {
+  if (!fromRenderer) return onScreen ? [onScreen] : [];
+  return isSameMeetingPrompt(fromRenderer, onScreen) && onScreen
+    ? [fromRenderer, onScreen]
+    : [fromRenderer];
 }
 
 /** Reads the renderer's dismiss payload; undefined unless it names a meeting. */
@@ -162,18 +243,9 @@ export function parseMeetingPromptDismissInput(
   return meetingPromptIdentities(input).length > 0 ? input : undefined;
 }
 
-/** True when two prompt inputs share any identity (same meeting). */
-export function isSameMeetingPrompt(
-  a: MeetingPromptIdentityInput,
-  b: MeetingPromptIdentityInput
-): boolean {
-  const ids = new Set(meetingPromptIdentities(a));
-  return meetingPromptIdentities(b).some((id) => ids.has(id));
-}
-
 interface Dismissal {
   ids: Set<string>;
-  dismissedAt: number;
+  expiresAt: number;
   endedAt: number | null;
 }
 
@@ -181,7 +253,9 @@ export class MeetingPromptSuppression {
   private readonly now: () => number;
   private readonly rateLimitMs: number;
   private readonly endGraceMs: number;
+  private readonly calendarEndGraceMs: number;
   private readonly dismissTtlMs: number;
+  private readonly weakDismissTtlMs: number;
   private dismissals: Dismissal[] = [];
   private readonly lastShownAt = new Map<string, number>();
 
@@ -189,31 +263,41 @@ export class MeetingPromptSuppression {
     this.now = options.now ?? Date.now;
     this.rateLimitMs = options.rateLimitMs ?? MEETING_PROMPT_RATE_LIMIT_MS;
     this.endGraceMs = options.endGraceMs ?? MEETING_PROMPT_END_GRACE_MS;
+    this.calendarEndGraceMs =
+      options.calendarEndGraceMs ?? MEETING_PROMPT_CALENDAR_END_GRACE_MS;
     this.dismissTtlMs = options.dismissTtlMs ?? MEETING_PROMPT_DISMISS_TTL_MS;
+    this.weakDismissTtlMs =
+      options.weakDismissTtlMs ?? MEETING_PROMPT_WEAK_DISMISS_TTL_MS;
   }
 
   /**
-   * Whether a prompt for this meeting may show now. A sighting of a dismissed
-   * meeting also counts as "still in it": its ids join the dismissal and an
-   * end reported moments ago (flapping) is forgotten.
+   * Whether a prompt for this meeting may show now on this path. A sighting
+   * of a dismissed meeting also counts as "still in it": an end reported
+   * moments ago (flapping) is forgotten, and when it matched on a strong
+   * identity its other ids join the dismissal.
    */
-  evaluate(input: MeetingPromptIdentityInput): MeetingPromptDecision {
+  evaluate(
+    input: MeetingPromptIdentityInput,
+    slot: MeetingPromptSlot
+  ): MeetingPromptDecision {
     this.prune();
     const ids = meetingPromptIdentities(input);
     if (ids.length === 0) {
       return { allowed: true };
     }
 
-    const dismissal = this.findDismissal(ids);
-    if (dismissal) {
-      for (const id of ids) dismissal.ids.add(id);
-      dismissal.endedAt = null;
+    const match = this.findDismissal(ids);
+    if (match) {
+      if (match.strong) {
+        for (const id of ids) match.dismissal.ids.add(id);
+      }
+      match.dismissal.endedAt = null;
       return { allowed: false, reason: "dismissed" };
     }
 
     const now = this.now();
     for (const id of ids) {
-      const shownAt = this.lastShownAt.get(id);
+      const shownAt = this.lastShownAt.get(slotKey(slot, id));
       if (shownAt !== undefined && now - shownAt < this.rateLimitMs) {
         return { allowed: false, reason: "rate-limited" };
       }
@@ -222,45 +306,68 @@ export class MeetingPromptSuppression {
   }
 
   /**
-   * Records a prompt for this meeting as shown now. Returns an undo for a
-   * prompt that was reserved but never shown (e.g. the detection went stale).
+   * Records a prompt for this meeting as shown now on this path. Returns an
+   * undo for a prompt that was reserved but never shown (e.g. the detection
+   * went stale).
    */
-  markShown(input: MeetingPromptIdentityInput): () => void {
-    const ids = meetingPromptIdentities(input);
+  markShown(
+    input: MeetingPromptIdentityInput,
+    slot: MeetingPromptSlot
+  ): () => void {
+    const keys = meetingPromptIdentities(input).map((id) => slotKey(slot, id));
     const now = this.now();
     const previous = new Map<string, number | undefined>();
-    for (const id of ids) {
-      previous.set(id, this.lastShownAt.get(id));
-      this.lastShownAt.set(id, now);
+    for (const key of keys) {
+      previous.set(key, this.lastShownAt.get(key));
+      this.lastShownAt.set(key, now);
     }
     return () => {
-      for (const [id, shownAt] of previous) {
-        if (this.lastShownAt.get(id) !== now) continue;
-        if (shownAt === undefined) this.lastShownAt.delete(id);
-        else this.lastShownAt.set(id, shownAt);
+      for (const [key, shownAt] of previous) {
+        if (this.lastShownAt.get(key) !== now) continue;
+        if (shownAt === undefined) this.lastShownAt.delete(key);
+        else this.lastShownAt.set(key, shownAt);
       }
     };
   }
 
-  /** "Not now": no prompt for this meeting for the rest of its session. */
-  dismiss(input: MeetingPromptIdentityInput): void {
+  /**
+   * "Not now": no prompt for this meeting, on any path, for the rest of it.
+   * It lapses at the first of: the detector's end + grace, the calendar
+   * event's end + grace, 45 min when only weak ids name it, 3 h.
+   */
+  dismiss(
+    input: MeetingPromptIdentityInput,
+    options: MeetingPromptDismissOptions = {}
+  ): void {
     this.prune();
     const ids = meetingPromptIdentities(input);
     if (ids.length === 0) return;
 
     const now = this.now();
-    const existing = this.findDismissal(ids);
-    if (existing) {
-      for (const id of ids) existing.ids.add(id);
-      existing.dismissedAt = now;
-      existing.endedAt = null;
+    const hasStrong = ids.some(isStrongMeetingPromptIdentity);
+    let expiresAt = now + this.dismissTtlMs;
+    if (!hasStrong) {
+      expiresAt = Math.min(expiresAt, now + this.weakDismissTtlMs);
+    }
+    const scheduledEnd = options.scheduledEndMs;
+    if (typeof scheduledEnd === "number" && Number.isFinite(scheduledEnd)) {
+      // An overrunning meeting still gets the grace from now.
+      const calendarExpiry =
+        Math.max(scheduledEnd, now) + this.calendarEndGraceMs;
+      expiresAt = Math.min(expiresAt, calendarExpiry);
+    }
+
+    const match = this.findDismissal(ids);
+    if (match && match.strong) {
+      for (const id of ids) match.dismissal.ids.add(id);
+      match.dismissal.expiresAt = Math.max(
+        match.dismissal.expiresAt,
+        expiresAt
+      );
+      match.dismissal.endedAt = null;
       return;
     }
-    this.dismissals.push({
-      ids: new Set(ids),
-      dismissedAt: now,
-      endedAt: null,
-    });
+    this.dismissals.push({ ids: new Set(ids), expiresAt, endedAt: null });
   }
 
   /** The detector says the meeting ended; its dismissal lapses after the grace. */
@@ -283,24 +390,34 @@ export class MeetingPromptSuppression {
     return this.findDismissal(meetingPromptIdentities(input)) !== null;
   }
 
-  private findDismissal(ids: string[]): Dismissal | null {
-    return (
-      this.dismissals.find((dismissal) =>
-        ids.some((id) => dismissal.ids.has(id))
-      ) ?? null
-    );
+  private findDismissal(
+    ids: string[]
+  ): { dismissal: Dismissal; strong: boolean } | null {
+    let weakMatch: Dismissal | null = null;
+    for (const dismissal of this.dismissals) {
+      const shared = ids.filter((id) => dismissal.ids.has(id));
+      if (shared.some(isStrongMeetingPromptIdentity)) {
+        return { dismissal, strong: true };
+      }
+      if (shared.length > 0 && !weakMatch) weakMatch = dismissal;
+    }
+    return weakMatch ? { dismissal: weakMatch, strong: false } : null;
   }
 
   private prune(): void {
     const now = this.now();
     this.dismissals = this.dismissals.filter(
       (dismissal) =>
-        now - dismissal.dismissedAt < this.dismissTtlMs &&
+        now < dismissal.expiresAt &&
         (dismissal.endedAt === null ||
           now - dismissal.endedAt < this.endGraceMs)
     );
-    for (const [id, shownAt] of this.lastShownAt) {
-      if (now - shownAt >= this.rateLimitMs) this.lastShownAt.delete(id);
+    for (const [key, shownAt] of this.lastShownAt) {
+      if (now - shownAt >= this.rateLimitMs) this.lastShownAt.delete(key);
     }
   }
+}
+
+function slotKey(slot: MeetingPromptSlot, id: string): string {
+  return `${slot}|${id}`;
 }

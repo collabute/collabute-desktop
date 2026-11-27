@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
   isSameMeetingPrompt,
+  MEETING_PROMPT_CALENDAR_END_GRACE_MS,
+  MEETING_PROMPT_WEAK_DISMISS_TTL_MS,
+  meetingPromptsToDismiss,
+  shouldUpdateMeetingPromptInPlace,
   MEETING_PROMPT_DISMISS_TTL_MS,
   MEETING_PROMPT_END_GRACE_MS,
   MEETING_PROMPT_RATE_LIMIT_MS,
@@ -81,6 +85,20 @@ describe("normalizeMeetingPromptTitle", () => {
     );
   });
 
+  it("drops product-only titles", () => {
+    for (const title of [
+      "Zoom",
+      "Zoom Meeting",
+      "Microsoft Teams",
+      "Meet",
+      "Google Meet",
+      "Webex",
+      "Zoom Workplace",
+    ]) {
+      expect(normalizeMeetingPromptTitle(title)).toBeNull();
+    }
+  });
+
   it("drops placeholder titles", () => {
     expect(normalizeMeetingPromptTitle("Current meeting")).toBeNull();
     expect(normalizeMeetingPromptTitle("Meeting")).toBeNull();
@@ -142,19 +160,19 @@ describe("MeetingPromptSuppression", () => {
     const time = clock();
     const suppression = new MeetingPromptSuppression({ now: time.now });
 
-    expect(suppression.evaluate(meetPlain)).toEqual({ allowed: true });
-    suppression.markShown(meetPlain);
+    expect(suppression.evaluate(meetPlain, "join")).toEqual({ allowed: true });
+    suppression.markShown(meetPlain, "join");
 
     time.advance(5_000);
-    expect(suppression.evaluate(meetRecordingTitle)).toEqual({
+    expect(suppression.evaluate(meetRecordingTitle, "join")).toEqual({
       allowed: false,
       reason: "rate-limited",
     });
-    expect(suppression.evaluate(meetOtherParams).allowed).toBe(false);
-    expect(suppression.evaluate(otherMeet)).toEqual({ allowed: true });
+    expect(suppression.evaluate(meetOtherParams, "join").allowed).toBe(false);
+    expect(suppression.evaluate(otherMeet, "join")).toEqual({ allowed: true });
 
     time.advance(MEETING_PROMPT_RATE_LIMIT_MS);
-    expect(suppression.evaluate(meetRecordingTitle)).toEqual({
+    expect(suppression.evaluate(meetRecordingTitle, "join")).toEqual({
       allowed: true,
     });
   });
@@ -162,16 +180,16 @@ describe("MeetingPromptSuppression", () => {
   it("undoes a reserved prompt that never showed", () => {
     const time = clock();
     const suppression = new MeetingPromptSuppression({ now: time.now });
-    const release = suppression.markShown(meetPlain);
-    expect(suppression.evaluate(meetPlain).allowed).toBe(false);
+    const release = suppression.markShown(meetPlain, "join");
+    expect(suppression.evaluate(meetPlain, "join").allowed).toBe(false);
     release();
-    expect(suppression.evaluate(meetPlain).allowed).toBe(true);
+    expect(suppression.evaluate(meetPlain, "join").allowed).toBe(true);
   });
 
   it("keeps a dismissal across new detection ids for the meeting", () => {
     const time = clock();
     const suppression = new MeetingPromptSuppression({ now: time.now });
-    suppression.markShown(meetPlain);
+    suppression.markShown(meetPlain, "join");
     suppression.dismiss(meetPlain);
 
     // Well past the rate limit (and under the TTL), the call keeps churning
@@ -179,12 +197,12 @@ describe("MeetingPromptSuppression", () => {
     for (let i = 0; i < 11; i += 1) {
       time.advance(15 * MINUTE);
       const next = i % 2 === 0 ? meetRecordingTitle : meetOtherParams;
-      expect(suppression.evaluate(next)).toEqual({
+      expect(suppression.evaluate(next, "join")).toEqual({
         allowed: false,
         reason: "dismissed",
       });
     }
-    expect(suppression.evaluate(otherMeet)).toEqual({ allowed: true });
+    expect(suppression.evaluate(otherMeet, "join")).toEqual({ allowed: true });
   });
 
   it("matches a dismissal by calendar event id", () => {
@@ -193,10 +211,13 @@ describe("MeetingPromptSuppression", () => {
     suppression.dismiss({ eventId: "evt_42", title: "Weekly sync" });
     time.advance(30 * MINUTE);
     expect(
-      suppression.evaluate({
-        eventId: "evt_42",
-        meetingUrl: "https://zoom.us/j/123456789",
-      })
+      suppression.evaluate(
+        {
+          eventId: "evt_42",
+          meetingUrl: "https://zoom.us/j/123456789",
+        },
+        "calendar"
+      )
     ).toEqual({ allowed: false, reason: "dismissed" });
   });
 
@@ -209,7 +230,9 @@ describe("MeetingPromptSuppression", () => {
       meetingUrl: "https://meet.google.com/iwj-ituh-hsm",
     });
     time.advance(20 * MINUTE);
-    expect(suppression.evaluate(meetRecordingTitle).allowed).toBe(false);
+    expect(suppression.evaluate(meetRecordingTitle, "join").allowed).toBe(
+      false
+    );
   });
 
   it("clears a dismissal only after meetingEnded plus the grace", () => {
@@ -230,7 +253,9 @@ describe("MeetingPromptSuppression", () => {
 
     time.advance(1);
     expect(suppression.isDismissed(meetOtherParams)).toBe(false);
-    expect(suppression.evaluate(meetOtherParams)).toEqual({ allowed: true });
+    expect(suppression.evaluate(meetOtherParams, "join")).toEqual({
+      allowed: true,
+    });
   });
 
   it("ignores an end that flaps back within the grace", () => {
@@ -241,10 +266,12 @@ describe("MeetingPromptSuppression", () => {
 
     time.advance(MEETING_PROMPT_END_GRACE_MS / 2);
     // The meeting shows up again: it never really ended.
-    expect(suppression.evaluate(meetRecordingTitle).allowed).toBe(false);
+    expect(suppression.evaluate(meetRecordingTitle, "join").allowed).toBe(
+      false
+    );
 
     time.advance(MEETING_PROMPT_END_GRACE_MS * 5);
-    expect(suppression.evaluate(meetOtherParams)).toEqual({
+    expect(suppression.evaluate(meetOtherParams, "join")).toEqual({
       allowed: false,
       reason: "dismissed",
     });
@@ -269,7 +296,7 @@ describe("MeetingPromptSuppression", () => {
 
     time.advance(1);
     expect(suppression.isDismissed(meetRecordingTitle)).toBe(false);
-    expect(suppression.evaluate(meetRecordingTitle)).toEqual({
+    expect(suppression.evaluate(meetRecordingTitle, "join")).toEqual({
       allowed: true,
     });
   });
@@ -277,10 +304,232 @@ describe("MeetingPromptSuppression", () => {
   it("does nothing for inputs without any identity", () => {
     const suppression = new MeetingPromptSuppression();
     suppression.dismiss({});
-    expect(suppression.evaluate({})).toEqual({ allowed: true });
-    expect(suppression.evaluate({ title: "Current meeting" })).toEqual({
+    expect(suppression.evaluate({}, "join")).toEqual({ allowed: true });
+    expect(suppression.evaluate({ title: "Current meeting" }, "join")).toEqual({
       allowed: true,
     });
+  });
+});
+
+describe("rate-limit slots (calendar reminder then join)", () => {
+  const reminder = {
+    eventId: "evt_7",
+    title: "Weekly sync",
+    meetingUrl: "https://meet.google.com/iwj-ituh-hsm",
+  };
+
+  it("an ignored pre-join calendar prompt doesn't block the join prompt", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+
+    // T-1 reminder shows, auto-hides with no interaction.
+    expect(suppression.evaluate(reminder, "calendar")).toEqual({
+      allowed: true,
+    });
+    suppression.markShown(reminder, "calendar");
+
+    // ~90 s later the user joins: one join prompt.
+    time.advance(90_000);
+    expect(suppression.evaluate(meetRecordingTitle, "join")).toEqual({
+      allowed: true,
+    });
+    suppression.markShown(meetRecordingTitle, "join");
+
+    // Title churn after that is still rate-limited on the join path.
+    time.advance(5_000);
+    expect(suppression.evaluate(meetPlain, "join")).toEqual({
+      allowed: false,
+      reason: "rate-limited",
+    });
+    // And a second calendar prompt for it is rate-limited on its own path.
+    expect(suppression.evaluate(reminder, "calendar").allowed).toBe(false);
+  });
+
+  it("Not now on the calendar prompt blocks the join prompt too", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    suppression.markShown(reminder, "calendar");
+    suppression.dismiss(reminder);
+
+    time.advance(90_000);
+    expect(suppression.evaluate(meetRecordingTitle, "join")).toEqual({
+      allowed: false,
+      reason: "dismissed",
+    });
+  });
+});
+
+describe("generic titles and weak identities", () => {
+  const zoomWeb111 = {
+    eventId: "detected:https://app.zoom.us/wc/11111111111/join",
+    detectionId: "https://app.zoom.us/wc/11111111111/join",
+    title: "Zoom",
+    meetingUrl: "https://app.zoom.us/wc/11111111111/join",
+    sourceApp: "Google Chrome",
+  };
+  const zoomWeb222 = {
+    eventId: "detected:https://app.zoom.us/wc/22222222222/join",
+    detectionId: "https://app.zoom.us/wc/22222222222/join",
+    title: "Zoom",
+    meetingUrl: "https://app.zoom.us/wc/22222222222/join",
+    sourceApp: "Google Chrome",
+  };
+
+  it("has no title identity for product-only titles", () => {
+    expect(
+      meetingPromptIdentities(zoomWeb111).some((id) => id.startsWith("title:"))
+    ).toBe(false);
+    expect(
+      meetingPromptIdentities({ sourceApp: "zoom.us", title: "Zoom Meeting" })
+    ).toEqual([]);
+  });
+
+  it("uses the title identity only when nothing stronger names the meeting", () => {
+    expect(
+      meetingPromptIdentities({
+        sourceApp: "Google Chrome",
+        title: "Weekly sync",
+        meetingUrl: "https://zoom.us/j/123456789",
+      }).some((id) => id.startsWith("title:"))
+    ).toBe(false);
+    expect(
+      meetingPromptIdentities({ sourceApp: "Slack", title: "Huddle with Ana" })
+    ).toEqual(["title:slack::huddle with ana"]);
+  });
+
+  it("dismissing one Zoom web call doesn't block another or its reminder", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    suppression.dismiss(zoomWeb111);
+
+    time.advance(MINUTE);
+    expect(suppression.evaluate(zoomWeb222, "join")).toEqual({ allowed: true });
+    expect(
+      suppression.evaluate(
+        {
+          eventId: "evt_222",
+          title: "Zoom",
+          meetingUrl: "https://us02web.zoom.us/j/22222222222?pwd=x",
+        },
+        "calendar"
+      )
+    ).toEqual({ allowed: true });
+    // The dismissed call is still blocked, by its Zoom id.
+    expect(
+      suppression.evaluate(
+        { meetingUrl: "https://us02web.zoom.us/j/11111111111" },
+        "calendar"
+      ).allowed
+    ).toBe(false);
+  });
+
+  it("a weak match suppresses but doesn't absorb strong ids", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    suppression.dismiss({ detectionId: "zoom.us::zoom meeting" });
+
+    expect(
+      suppression.evaluate(
+        {
+          detectionId: "zoom.us::zoom meeting",
+          meetingUrl: "https://zoom.us/j/333333333",
+        },
+        "join"
+      ).allowed
+    ).toBe(false);
+    // The URL didn't join the dismissal.
+    expect(
+      suppression.evaluate(
+        { meetingUrl: "https://zoom.us/j/333333333" },
+        "calendar"
+      )
+    ).toEqual({ allowed: true });
+  });
+
+  it("a strong match absorbs the new ids", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    suppression.dismiss({ eventId: "evt_9" });
+    expect(
+      suppression.evaluate(
+        { eventId: "evt_9", meetingUrl: "https://zoom.us/j/444444444" },
+        "calendar"
+      ).allowed
+    ).toBe(false);
+    expect(
+      suppression.isDismissed({ meetingUrl: "https://zoom.us/j/444444444?x=1" })
+    ).toBe(true);
+  });
+});
+
+describe("dismissal expiry for never-recorded meetings", () => {
+  it("expires at the calendar event end plus grace", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    suppression.dismiss(meetPlain, {
+      scheduledEndMs: time.now() + 30 * MINUTE,
+    });
+
+    time.advance(30 * MINUTE + MEETING_PROMPT_CALENDAR_END_GRACE_MS - 1);
+    expect(suppression.isDismissed(meetRecordingTitle)).toBe(true);
+    time.advance(1);
+    expect(suppression.isDismissed(meetRecordingTitle)).toBe(false);
+  });
+
+  it("gives an overrunning meeting the grace from the dismissal", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    suppression.dismiss(meetPlain, {
+      scheduledEndMs: time.now() - 10 * MINUTE,
+    });
+
+    time.advance(MEETING_PROMPT_CALENDAR_END_GRACE_MS - 1);
+    expect(suppression.isDismissed(meetPlain)).toBe(true);
+    time.advance(1);
+    expect(suppression.isDismissed(meetPlain)).toBe(false);
+  });
+
+  it("keeps the 3 h cap for a far-off calendar end", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    suppression.dismiss(meetPlain, {
+      scheduledEndMs: time.now() + 8 * 60 * MINUTE,
+    });
+    time.advance(MEETING_PROMPT_DISMISS_TTL_MS);
+    expect(suppression.isDismissed(meetPlain)).toBe(false);
+  });
+
+  it("caps a dismissal known only by weak ids at 45 min", () => {
+    const time = clock();
+    const suppression = new MeetingPromptSuppression({ now: time.now });
+    const huddle = { sourceApp: "Slack", title: "Huddle with Ana" };
+    suppression.dismiss(huddle);
+
+    time.advance(MEETING_PROMPT_WEAK_DISMISS_TTL_MS - 1);
+    expect(suppression.isDismissed(huddle)).toBe(true);
+    time.advance(1);
+    expect(suppression.isDismissed(huddle)).toBe(false);
+  });
+});
+
+describe("overlay in-place updates and dismiss targets", () => {
+  it("updates in place only for the same meeting", () => {
+    expect(
+      shouldUpdateMeetingPromptInPlace(meetPlain, meetRecordingTitle)
+    ).toBe(true);
+    expect(shouldUpdateMeetingPromptInPlace(meetPlain, otherMeet)).toBe(false);
+    expect(shouldUpdateMeetingPromptInPlace(null, meetPlain)).toBe(false);
+  });
+
+  it("dismisses the on-screen prompt only when it's the same meeting", () => {
+    expect(meetingPromptsToDismiss(meetPlain, meetRecordingTitle)).toEqual([
+      meetPlain,
+      meetRecordingTitle,
+    ]);
+    expect(meetingPromptsToDismiss(meetPlain, otherMeet)).toEqual([meetPlain]);
+    expect(meetingPromptsToDismiss(meetPlain, null)).toEqual([meetPlain]);
+    expect(meetingPromptsToDismiss(undefined, otherMeet)).toEqual([otherMeet]);
+    expect(meetingPromptsToDismiss(undefined, null)).toEqual([]);
   });
 });
 

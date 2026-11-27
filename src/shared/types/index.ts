@@ -2266,6 +2266,10 @@ export interface MeetingDetectedPromptPayload {
   detectionId?: string;
   detectedAt: string;
   calendarAttendees?: string[];
+  /** Matched calendar event's end (ISO), when known. */
+  scheduledEnd?: string | null;
+  /** Same meeting as the prompt already on screen, refreshed in place. */
+  updatedInPlace?: boolean;
 }
 
 /** Which meeting "Not now" was pressed for, so main can suppress it. */
