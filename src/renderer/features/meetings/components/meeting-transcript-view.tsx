@@ -26,22 +26,15 @@ import type {
   TranscriptSegment,
   DetectedAction,
 } from "@shared/types";
-import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, Chat01Icon } from "@hugeicons/core-free-icons";
-import { Button } from "@renderer/components/ui/button";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
 import {
   useMeetingActions,
-  useSetMeetingActionStatus,
   useDispatchMeetingAction,
 } from "@renderer/hooks";
 import {
-  INTENT_TONE,
-  INTENT_LABEL,
-  INTENT_ICON,
-  KIND_DISPLAY,
-} from "@renderer/features/meetings/lib/meeting-action-display";
-import { TranscriptSelectionPopover } from "./transcript-selection-popover";
+  DetectedActionNotice,
+  TranscriptSelectionPopover,
+} from "./transcript-selection-popover";
 import {
   notifyDispatchResult,
   type MeetingActionFeedback,
@@ -301,6 +294,8 @@ interface SavedSpeakerBlock {
   startTime: number;
   texts: string[];
   firstSegId: string;
+  /** Every segment merged into this block, in order. */
+  segmentIds: string[];
 }
 
 function groupSavedSegments(
@@ -325,6 +320,7 @@ function groupSavedSegments(
 
     if (last && last.speaker === speaker) {
       last.texts.push(seg.text);
+      last.segmentIds.push(seg.id);
     } else {
       blocks.push({
         speaker,
@@ -332,11 +328,55 @@ function groupSavedSegments(
         startTime: seg.startTime,
         texts: [seg.text],
         firstSegId: seg.id,
+        segmentIds: [seg.id],
       });
     }
   }
 
   return blocks;
+}
+
+/**
+ * The block a transcript focus (e.g. an action's source moment) lands on.
+ * Blocks merge consecutive segments from one speaker and are keyed by their
+ * first segment, so match against every merged segment id first, then fall
+ * back to the block whose time range contains the focus start.
+ * `startTime`s must be normalized offsets, the same as `focus.startTime`.
+ */
+export function resolveFocusBlockId(
+  blocks: ReadonlyArray<{
+    id: string;
+    segmentIds: readonly string[];
+    startTime: number;
+  }>,
+  focus: Pick<
+    TranscriptFocus,
+    "primarySegmentId" | "segmentIds" | "startTime"
+  > | null | undefined
+): string | null {
+  if (!focus || blocks.length === 0) return null;
+
+  const wanted = [focus.primarySegmentId, ...(focus.segmentIds ?? [])];
+  for (const segmentId of wanted) {
+    if (!segmentId) continue;
+    const match = blocks.find((block) =>
+      block.segmentIds.includes(segmentId)
+    );
+    if (match) return match.id;
+  }
+
+  if (Number.isFinite(focus.startTime)) {
+    const ordered = [...blocks].sort((a, b) => a.startTime - b.startTime);
+    for (let i = 0; i < ordered.length; i++) {
+      const next = ordered[i + 1]?.startTime ?? Infinity;
+      if (focus.startTime >= ordered[i]!.startTime && focus.startTime < next) {
+        return ordered[i]!.id;
+      }
+    }
+    return ordered[0]!.id;
+  }
+
+  return blocks[0]!.id;
 }
 
 function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
@@ -360,6 +400,7 @@ function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
         startTime: elapsedSeconds ?? 0,
         texts: [text],
         firstSegId: `line-${blocks.length}`,
+        segmentIds: [`line-${blocks.length}`],
       });
     }
   }
@@ -431,12 +472,8 @@ interface TranscriptTimelineViewProps {
   durationSeconds?: number | null;
   meetingStartAt?: string | null;
   animateEntries?: boolean;
+  /** Block to scroll to and briefly highlight (jump to source moment). */
   scrollToBlockId?: string | null;
-  highlightedBlockId?: string | null;
-  /** Pending smart actions to anchor onto blocks. */
-  actions?: DetectedAction[];
-  onActionApprove?: (action: DetectedAction) => void;
-  onActionDismiss?: (action: DetectedAction) => void;
 }
 
 function resolveTimelineBlockTiming(input: {
@@ -657,46 +694,33 @@ const TranscriptTimelineCard = memo(function TranscriptTimelineCard({
   blockRef,
   animateEntry,
   isHighlighted,
-  action,
-  onActionApprove,
-  onActionDismiss,
 }: {
   block: TimelineBlock;
   blockRef?: (node: HTMLDivElement | null) => void;
   animateEntry?: boolean;
   isHighlighted?: boolean;
-  /** Smart-action detected on this block (PENDING only). */
-  action?: DetectedAction;
-  onActionApprove?: (action: DetectedAction) => void;
-  onActionDismiss?: (action: DetectedAction) => void;
 }) {
-  const tone = action ? INTENT_TONE[action.intent] : null;
-  const kindDisplay = action ? KIND_DISPLAY[action.proposal.kind] : null;
   const card = (
     <div
       ref={blockRef}
-      className={cn(
-        "group relative ps-9",
-        isHighlighted &&
-          "rounded-[14px] ring-2 ring-accent/40 ring-offset-2 ring-offset-background"
-      )}
+      className="group relative ps-9"
       data-transcript-block-id={block.id}
+      data-highlighted={isHighlighted ? "true" : undefined}
     >
       <div
         className={cn(
-          "absolute start-2.5 z-10 size-1.5 rounded-full ring-[6px] ring-background transition-transform duration-200 group-hover:scale-125",
-          action ? "top-6" : "top-[19px]",
-          tone ? tone.dot : speakerColorToDotClass(block.colorClass)
+          "absolute start-2.5 top-[19px] z-10 size-1.5 rounded-full ring-[6px] ring-background transition-transform duration-200 group-hover:scale-125",
+          speakerColorToDotClass(block.colorClass)
         )}
       />
       <div
+        aria-hidden
         className={cn(
-          "transition-colors duration-200",
-          action
-            ? cn("rounded-[16px] border bg-card p-4", tone?.border)
-            : "rounded-[12px] px-4 py-3 hover:bg-foreground/[0.025]"
+          "pointer-events-none absolute inset-y-0 end-0 start-9 rounded-[12px] bg-accent/10 transition-opacity duration-700",
+          isHighlighted ? "opacity-100" : "opacity-0"
         )}
-      >
+      />
+      <div className="relative rounded-[12px] px-4 py-3 transition-colors duration-200 hover:bg-foreground/[0.025]">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span
             dir="auto"
@@ -704,58 +728,13 @@ const TranscriptTimelineCard = memo(function TranscriptTimelineCard({
           >
             {block.speaker}
           </span>
-          <div className="flex items-center gap-2">
-            {action && tone ? (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-micro font-semibold uppercase tracking-wide",
-                  tone.border,
-                  tone.chipBg
-                )}
-              >
-                <HugeiconsIcon icon={INTENT_ICON[action.intent]} size={11} />
-                {INTENT_LABEL[action.intent]}
-              </span>
-            ) : null}
-            <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
-              {block.timestampLabel}
-            </span>
-          </div>
+          <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
+            {block.timestampLabel}
+          </span>
         </div>
         <div className="text-[14.5px] leading-[1.65] text-foreground/88">
           {block.content}
         </div>
-
-        {action && kindDisplay && (onActionApprove || onActionDismiss) ? (
-          <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
-            <Button
-              size="sm"
-              variant="outline"
-              className={cn("rounded-full", kindDisplay.buttonClass)}
-              onClick={() => onActionApprove?.(action)}
-            >
-              {kindDisplay.isChat ? (
-                <HugeiconsIcon icon={Chat01Icon} size={14} />
-              ) : null}
-              {kindDisplay.verb}
-            </Button>
-            <span
-              dir="auto"
-              className="min-w-0 flex-1 truncate text-caption text-muted-foreground"
-            >
-              {action.proposal.title}
-            </span>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              className="rounded-full text-muted-foreground"
-              onClick={() => onActionDismiss?.(action)}
-              aria-label={t("Dismiss suggestion")}
-            >
-              <HugeiconsIcon icon={Cancel01Icon} size={14} />
-            </Button>
-          </div>
-        ) : null}
       </div>
     </div>
   );
@@ -772,6 +751,8 @@ const TranscriptTimelineCard = memo(function TranscriptTimelineCard({
     </motion.div>
   );
 });
+
+const HIGHLIGHT_FLASH_MS = 2400;
 
 function TranscriptJumpSidebar({
   markers,
@@ -812,14 +793,12 @@ function TranscriptTimelineView({
   meetingStartAt,
   animateEntries = false,
   scrollToBlockId,
-  highlightedBlockId,
-  actions,
-  onActionApprove,
-  onActionDismiss,
 }: TranscriptTimelineViewProps) {
   const [activeSpeaker, setActiveSpeaker] = useState<string | null>(null);
   const blockRefs = useRef(new Map<string, HTMLDivElement>());
   const hasScrolledToFocusRef = useRef(false);
+  // The block a jump landed on gets a brief tint, then fades back.
+  const [flashBlockId, setFlashBlockId] = useState<string | null>(null);
 
   useEffect(() => {
     hasScrolledToFocusRef.current = false;
@@ -831,7 +810,17 @@ function TranscriptTimelineView({
     if (!targetNode) return;
     hasScrolledToFocusRef.current = true;
     targetNode.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlashBlockId(scrollToBlockId);
   }, [blocks, scrollToBlockId]);
+
+  useEffect(() => {
+    if (!flashBlockId) return;
+    const timer = window.setTimeout(
+      () => setFlashBlockId(null),
+      HIGHLIGHT_FLASH_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [flashBlockId]);
 
   const speakers = useMemo(() => {
     const seen = new Map<string, SpeakerColorClass>();
@@ -853,34 +842,6 @@ function TranscriptTimelineView({
         : blocks,
     [activeSpeaker, blocks]
   );
-
-  // Anchor each PENDING action to a block: prefer exact segment-id match,
-  // fall back to the block whose time range contains the action's start.
-  const actionByBlockId = useMemo(() => {
-    const map = new Map<string, DetectedAction>();
-    if (!actions?.length) return map;
-    const ordered = [...blocks].sort((a, b) => a.startTime - b.startTime);
-    for (const action of actions) {
-      if (action.status !== "PENDING") continue;
-      let target = action.span.segmentId
-        ? ordered.find((b) => b.id === action.span.segmentId)
-        : undefined;
-      if (!target && action.span.startTime != null) {
-        for (let i = 0; i < ordered.length; i++) {
-          const start = ordered[i].startTime;
-          const next = ordered[i + 1]?.startTime ?? Infinity;
-          if (action.span.startTime >= start && action.span.startTime < next) {
-            target = ordered[i];
-            break;
-          }
-        }
-      }
-      if (target && !map.has(target.id)) {
-        map.set(target.id, action);
-      }
-    }
-    return map;
-  }, [actions, blocks]);
 
   const jumpMarkers = buildJumpMarkers(durationSeconds);
 
@@ -946,10 +907,7 @@ function TranscriptTimelineView({
                   block={block}
                   blockRef={setBlockRef(block.id)}
                   animateEntry
-                  isHighlighted={block.id === highlightedBlockId}
-                  action={actionByBlockId.get(block.id)}
-                  onActionApprove={onActionApprove}
-                  onActionDismiss={onActionDismiss}
+                  isHighlighted={block.id === flashBlockId}
                 />
               ))}
             </AnimatePresence>
@@ -959,10 +917,7 @@ function TranscriptTimelineView({
                 key={block.id}
                 block={block}
                 blockRef={setBlockRef(block.id)}
-                isHighlighted={block.id === highlightedBlockId}
-                action={actionByBlockId.get(block.id)}
-                onActionApprove={onActionApprove}
-                onActionDismiss={onActionDismiss}
+                isHighlighted={block.id === flashBlockId}
               />
             ))
           )}
@@ -1006,40 +961,46 @@ export function TranscriptContent({
   const [showFullTranscript, setShowFullTranscript] = useState(false);
   const [actionFeedback, setActionFeedback] =
     useState<MeetingActionFeedback>(null);
+  // The action detected from a transcript selection, offered with a button
+  // to act on it. Its live status comes from the actions cache.
+  const [detectedAction, setDetectedAction] = useState<DetectedAction | null>(
+    null
+  );
   const transcriptRootRef = useRef<HTMLDivElement | null>(null);
   const { data: actionData } = useMeetingActions(meetingId ?? null);
-  const setActionStatus = useSetMeetingActionStatus(meetingId ?? null);
   const dispatchAction = useDispatchMeetingAction(meetingId ?? null);
-  const detectedActions = actionData?.actions;
-  // Stable handlers keep the memoized transcript cards from re-rendering on
-  // every parent render. The latest onAskAI is read at call time.
-  const onAskAIRef = useRef(onAskAI);
-  onAskAIRef.current = onAskAI;
-  const dispatchActionMutate = dispatchAction.mutate;
-  const setActionStatusMutate = setActionStatus.mutate;
-  const handleActionApprove = useCallback(
-    (action: DetectedAction) =>
-      dispatchActionMutate(action, {
-        onSuccess: (result) =>
-          setActionFeedback(
-            notifyDispatchResult(action, result, onAskAIRef.current)
-          ),
-        onError: (error) =>
-          setActionFeedback({
-            tone: "error",
-            message:
-              error instanceof Error
-                ? error.message
-                : t("Couldn't complete the action"),
-          }),
-      }),
-    [dispatchActionMutate]
+  const liveDetectedAction = detectedAction
+    ? (actionData?.actions.find((a) => a.id === detectedAction.id) ??
+      detectedAction)
+    : null;
+  const handleDetected = useCallback((action: DetectedAction) => {
+    setActionFeedback(null);
+    setDetectedAction(action);
+  }, []);
+  const handleSelectionFeedback = useCallback(
+    (feedback: Exclude<MeetingActionFeedback, null>) => {
+      setDetectedAction(null);
+      setActionFeedback(feedback);
+    },
+    []
   );
-  const handleActionDismiss = useCallback(
-    (action: DetectedAction) =>
-      setActionStatusMutate({ actionId: action.id, status: "DISMISSED" }),
-    [setActionStatusMutate]
-  );
+  const handleApproveDetected = (action: DetectedAction) => {
+    setActionFeedback(null);
+    dispatchAction.mutate(action, {
+      onSuccess: (result) => {
+        if (result.success) setDetectedAction(null);
+        setActionFeedback(notifyDispatchResult(action, result, onAskAI));
+      },
+      onError: (error) =>
+        setActionFeedback({
+          tone: "error",
+          message:
+            error instanceof Error
+              ? error.message
+              : t("Couldn't complete the action"),
+        }),
+    });
+  };
   const hasSegments = transcript.segments && transcript.segments.length > 0;
   const isContextMode = Boolean(transcriptFocus) && !showFullTranscript;
 
@@ -1097,17 +1058,29 @@ export function TranscriptContent({
     externalCounterpartLabel,
   ]);
 
+  const durationSeconds = hasSegments ? transcript.durationSeconds : null;
+
   const highlightedBlockId = useMemo(() => {
     if (!transcriptFocus) return null;
-    if (transcriptFocus.primarySegmentId) {
-      return transcriptFocus.primarySegmentId;
-    }
-    return blocks[0]?.firstSegId ?? null;
-  }, [blocks, transcriptFocus]);
+    const timing = { meetingStartAt, durationSeconds };
+    return resolveFocusBlockId(
+      blocks.map((block) => ({
+        id: block.firstSegId,
+        segmentIds: block.segmentIds,
+        startTime: normalizeTranscriptOffsetSeconds(block.startTime, timing),
+      })),
+      {
+        ...transcriptFocus,
+        startTime: normalizeTranscriptOffsetSeconds(
+          transcriptFocus.startTime,
+          timing
+        ),
+      }
+    );
+  }, [blocks, durationSeconds, meetingStartAt, transcriptFocus]);
 
   const scrollToBlockId = highlightedBlockId;
 
-  const durationSeconds = hasSegments ? transcript.durationSeconds : null;
   const focusHighlightText = transcriptFocus?.highlightText;
   const timelineBlockSources = useMemo(
     () =>
@@ -1165,20 +1138,24 @@ export function TranscriptContent({
           {actionFeedback.message}
         </InlineNotice>
       ) : null}
+      {liveDetectedAction ? (
+        <DetectedActionNotice
+          action={liveDetectedAction}
+          onApprove={handleApproveDetected}
+          className="mb-4"
+        />
+      ) : null}
       <TranscriptTimelineView
         blocks={timelineBlocks}
         durationSeconds={durationSeconds}
         meetingStartAt={meetingStartAt}
         scrollToBlockId={scrollToBlockId}
-        highlightedBlockId={highlightedBlockId}
-        actions={detectedActions}
-        onActionApprove={handleActionApprove}
-        onActionDismiss={handleActionDismiss}
       />
       <TranscriptSelectionPopover
         containerRef={transcriptRootRef}
         meetingId={meetingId}
-        onFeedback={setActionFeedback}
+        onFeedback={handleSelectionFeedback}
+        onDetected={handleDetected}
       />
     </div>
   );

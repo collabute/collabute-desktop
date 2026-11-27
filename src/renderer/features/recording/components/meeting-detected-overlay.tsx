@@ -1,8 +1,12 @@
 import { CaretDownIcon, HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { LinerIcon } from "@hugeicons/core-free-icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MeetingDetectedPromptPayload } from "@shared/types";
 import { t } from "@renderer/lib/i18n";
+import {
+  applyMeetingPromptShow,
+  type MeetingPromptOverlayState,
+} from "../lib/meeting-prompt-overlay-state";
 
 export function MeetingDetectedOverlay() {
   const [prompt, setPrompt] = useState<MeetingDetectedPromptPayload | null>(
@@ -10,6 +14,13 @@ export function MeetingDetectedOverlay() {
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  // Latest state for the IPC listener, which is registered once.
+  const stateRef = useRef<MeetingPromptOverlayState>({
+    prompt,
+    isSubmitting,
+    feedback,
+  });
+  stateRef.current = { prompt, isSubmitting, feedback };
   const sourceContext =
     prompt?.sourceApp?.trim() || prompt?.sourceLabel || t("Meeting");
 
@@ -18,9 +29,10 @@ export function MeetingDetectedOverlay() {
     document.body.style.background = "transparent";
 
     const unsubShow = window.collabute.meetingPrompt.onShow((payload) => {
-      setPrompt(payload);
-      setIsSubmitting(false);
-      setFeedback(null);
+      const next = applyMeetingPromptShow(stateRef.current, payload);
+      setPrompt(next.prompt);
+      setIsSubmitting(next.isSubmitting);
+      setFeedback(next.feedback);
     });
 
     const unsubHide = window.collabute.meetingPrompt.onHide(() => {
@@ -64,8 +76,20 @@ export function MeetingDetectedOverlay() {
     }
   };
 
+  // "Not now": main suppresses this meeting for the rest of it, so it needs
+  // every identity the prompt was shown under.
   const handleDismiss = async () => {
-    await window.collabute.meetingPrompt.dismiss();
+    await window.collabute.meetingPrompt.dismiss(
+      prompt
+        ? {
+            eventId: prompt.eventId,
+            title: prompt.title,
+            meetingUrl: prompt.meetingUrl,
+            sourceApp: prompt.sourceApp,
+            detectionId: prompt.detectionId,
+          }
+        : undefined
+    );
     setPrompt(null);
     setIsSubmitting(false);
   };

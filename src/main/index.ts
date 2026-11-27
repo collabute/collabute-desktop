@@ -107,6 +107,13 @@ import { QuitHold } from "./services/quit-hold";
 import { MeetingEndSoftCancel } from "./services/meeting-end-soft-cancel";
 import { SOFT_CANCEL_MS } from "./services/meeting-end-detection";
 import {
+  isSameMeetingPrompt,
+  meetingPromptsToDismiss,
+  MeetingPromptSuppression,
+  shouldUpdateMeetingPromptInPlace,
+  type MeetingPromptIdentityInput,
+} from "./services/meeting-prompt-suppression";
+import {
   findMatchingCalendarEvent,
   normalizeMeetingMatchText,
   resolveRecordingMeetingUrl,
@@ -413,7 +420,8 @@ class CollabuteApp {
   private recordingPillDragging = false;
   private recordingPillSize = RECORDING_PILL_COLLAPSED;
   private previousRecordingStatus: RecordingState["status"] = "idle";
-  private promptedMeetingEventIds = new Set<string>();
+  /** Dismissals ("Not now") and the per-meeting prompt rate limit. */
+  private readonly meetingPromptSuppression = new MeetingPromptSuppression();
   private meetingSoonResetTimer: NodeJS.Timeout | null = null;
   private meetingPromptAutoHideTimer: NodeJS.Timeout | null = null;
   private pendingMeetingPrompt: MeetingDetectedPromptPayload | null = null;
@@ -1201,6 +1209,12 @@ class CollabuteApp {
         title: meeting.title,
         reason: meeting.reason,
       });
+      this.meetingPromptSuppression.meetingEnded({
+        detectionId: meeting.id,
+        title: meeting.title,
+        meetingUrl: meeting.meetingUrl,
+        sourceApp: meeting.appName,
+      });
       this.handleDetectedMeetingEnded(meeting);
     });
 
@@ -1832,16 +1846,6 @@ class CollabuteApp {
     return `${source}:${title}:${url}`;
   }
 
-  private markMeetingPromptShown(key: string): void {
-    this.promptedMeetingEventIds.add(key);
-    timerRegistry.setTimeout(
-      () => {
-        this.promptedMeetingEventIds.delete(key);
-      },
-      2 * 60 * 60 * 1000
-    );
-  }
-
   private maybePromptMeetingRecording(reminder: CalendarEventReminder): void {
     if (!reminder.meetingUrl) {
       return;
@@ -1850,22 +1854,26 @@ class CollabuteApp {
       return;
     }
 
-    const key = this.getMeetingPromptKey({
+    const identity = {
       eventId: reminder.eventId,
       title: reminder.title,
       meetingUrl: reminder.meetingUrl,
-    });
-    if (this.promptedMeetingEventIds.has(key)) {
+    };
+    // The pre-join reminder has its own rate-limit slot: if it's ignored,
+    // the join prompt a minute later still shows. Only "Not now" blocks both.
+    if (!this.meetingPromptSuppression.evaluate(identity, "calendar").allowed) {
       return;
     }
 
-    this.markMeetingPromptShown(key);
+    const key = this.getMeetingPromptKey(identity);
+    this.meetingPromptSuppression.markShown(identity, "calendar");
     const payload = this.buildMeetingPromptPayload(
       {
         eventId: reminder.eventId,
         title: reminder.title,
         meetingUrl: reminder.meetingUrl,
         calendarAttendees: reminder.attendees,
+        scheduledEnd: reminder.endTime,
       },
       key
     );
@@ -1883,15 +1891,19 @@ class CollabuteApp {
       return;
     }
 
-    const key = this.getMeetingPromptKey(input);
-    if (this.promptedMeetingEventIds.has(key)) {
+    // Title flips and URL params give one call many detection ids; the
+    // suppression matches on any identity, so they count as one meeting.
+    if (!this.meetingPromptSuppression.evaluate(input, "join").allowed) {
       return;
     }
 
-    this.markMeetingPromptShown(key);
+    const key = this.getMeetingPromptKey(input);
+    // Reserve now so the detections that arrive during the delay don't queue
+    // their own prompts; undone if the meeting is gone when the delay ends.
+    const release = this.meetingPromptSuppression.markShown(input, "join");
 
     timerRegistry.setTimeout(() => {
-      void this.confirmDetectedMeetingAndPrompt(input, key);
+      void this.confirmDetectedMeetingAndPrompt(input, key, release);
     }, 7000);
   }
 
@@ -1903,16 +1915,31 @@ class CollabuteApp {
       sourceApp?: string;
       detectionId?: string;
     },
-    key: string
+    key: string,
+    release: () => void
   ): Promise<void> {
     if (this.recordingService.getState().status !== "idle") {
       return;
     }
 
+    // "Not now" on another prompt for this meeting during the delay.
+    if (this.meetingPromptSuppression.isDismissed(input)) {
+      return;
+    }
+
     if (input.detectionId) {
       const current = await this.meetingDetector.peekJoinDetection();
-      if (!current || current.id !== input.detectionId) {
-        this.promptedMeetingEventIds.delete(key);
+      const stillInMeeting =
+        current !== null &&
+        (current.id === input.detectionId ||
+          isSameMeetingPrompt(input, {
+            detectionId: current.id,
+            title: current.title,
+            meetingUrl: current.meetingUrl,
+            sourceApp: current.appName,
+          }));
+      if (!stillInMeeting) {
+        release();
         return;
       }
     }
@@ -1930,6 +1957,54 @@ class CollabuteApp {
     this.showMeetingPromptOverlay(payload);
   }
 
+  /**
+   * Suppresses the meeting the renderer named (plus the prompt on screen when
+   * it's the same meeting) for its session.
+   */
+  private dismissMeetingPrompt(input?: MeetingPromptIdentityInput): void {
+    for (const meeting of meetingPromptsToDismiss(
+      input,
+      this.pendingMeetingPrompt
+    )) {
+      this.meetingPromptSuppression.dismiss(meeting, {
+        scheduledEndMs: this.findMeetingPromptScheduledEnd(meeting),
+      });
+    }
+  }
+
+  /** End of the calendar event this meeting matches, from the cached events. */
+  private findMeetingPromptScheduledEnd(
+    meeting: MeetingPromptIdentityInput & { scheduledEnd?: string | null }
+  ): number | null {
+    const pending = this.pendingMeetingPrompt;
+    const iso =
+      meeting.scheduledEnd ??
+      (pending && isSameMeetingPrompt(meeting, pending)
+        ? pending.scheduledEnd
+        : null) ??
+      this.matchPromptCalendarEvent(meeting)?.endTime ??
+      null;
+    const ms = iso ? Date.parse(iso) : Number.NaN;
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  private matchPromptCalendarEvent(
+    meeting: MeetingPromptIdentityInput
+  ): CalendarEvent | null {
+    if (this.trayCalendarEvents.length === 0) {
+      return null;
+    }
+    const eventId = meeting.eventId?.startsWith("detected:")
+      ? undefined
+      : (meeting.eventId ?? undefined);
+    return findMatchingCalendarEvent({
+      calendarEventId: eventId,
+      title: meeting.title ?? undefined,
+      meetingUrl: meeting.meetingUrl ?? null,
+      events: this.trayCalendarEvents,
+    });
+  }
+
   private buildMeetingPromptPayload(
     input: {
       eventId?: string;
@@ -1938,6 +2013,7 @@ class CollabuteApp {
       sourceApp?: string;
       detectionId?: string;
       calendarAttendees?: string[];
+      scheduledEnd?: string | null;
     },
     fallbackEventId: string
   ): MeetingDetectedPromptPayload {
@@ -1959,6 +2035,8 @@ class CollabuteApp {
       detectionId,
       detectedAt: new Date().toISOString(),
       calendarAttendees: input.calendarAttendees,
+      scheduledEnd:
+        input.scheduledEnd ?? this.matchPromptCalendarEvent(input)?.endTime,
     };
   }
 
@@ -1977,6 +2055,19 @@ class CollabuteApp {
       return;
     }
 
+    // The same meeting's prompt is already on screen: update it in place
+    // rather than showing it again (no re-show, no fresh auto-hide timer).
+    // A different meeting falls through to a fresh show.
+    if (
+      this.meetingPromptWindow &&
+      !this.meetingPromptWindow.isDestroyed() &&
+      this.meetingPromptWindow.isVisible() &&
+      shouldUpdateMeetingPromptInPlace(this.pendingMeetingPrompt, payload)
+    ) {
+      this.emitMeetingPromptToOverlay(payload, { inPlace: true });
+      return;
+    }
+
     if (!this.meetingPromptWindow || this.meetingPromptWindow.isDestroyed()) {
       this.pendingMeetingPrompt = payload;
       this.createMeetingPromptWindow();
@@ -1991,7 +2082,8 @@ class CollabuteApp {
   }
 
   private emitMeetingPromptToOverlay(
-    payload: MeetingDetectedPromptPayload
+    payload: MeetingDetectedPromptPayload,
+    options: { inPlace?: boolean } = {}
   ): void {
     if (!this.meetingPromptWindow || this.meetingPromptWindow.isDestroyed()) {
       return;
@@ -1999,7 +2091,7 @@ class CollabuteApp {
     this.pendingMeetingPrompt = payload;
     this.meetingPromptWindow.webContents.send(
       IPC_CHANNELS.MEETING_PROMPT_SHOW,
-      payload
+      options.inPlace ? { ...payload, updatedInPlace: true } : payload
     );
   }
 
@@ -3644,8 +3736,17 @@ class CollabuteApp {
         onLiveCueDispatch: () => this.dispatchCurrentLiveCue(),
         onMeetingPromptStartRecording: (input) =>
           this.startRecordingFromMeetingPrompt(input),
-        onMeetingPromptDismiss: () => {
+        onMeetingPromptDismiss: (input) => {
+          // With the meeting's identity this is "Not now": no prompt for that
+          // meeting for the rest of it. Without, it only closes the prompt
+          // (e.g. after "Take notes" started the recording).
+          if (input) {
+            this.dismissMeetingPrompt(input);
+          }
           this.hideMeetingPromptOverlay();
+        },
+        onMeetingPromptActionsDismiss: () => {
+          this.dismissMeetingPrompt();
         },
         onMeetingEndPromptCancel: () => {
           this.cancelDetectedMeetingEndStop();

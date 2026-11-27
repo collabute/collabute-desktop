@@ -211,6 +211,8 @@ import type {
   SlackConnectResult,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  MeetingRecapEmailInput,
+  MeetingRecapEmailResult,
   ImessageAgentStatus,
   ImessageAgentSettings,
   ImessageAgentSetupResult,
@@ -246,6 +248,7 @@ import type {
   UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
+  MeetingPromptDismissInput,
   MeetingEndedPromptPayload,
   NativeNotificationEvent,
   BehaviorAdaptationProfile,
@@ -1546,8 +1549,10 @@ const collabuteAPI = {
     }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_START_RECORDING, input),
 
-    dismiss: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS),
+    dismiss: (
+      input?: MeetingPromptDismissInput
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS, input),
 
     showActions: (): Promise<{
       action: "start-recording" | "dismiss" | "none";
@@ -2726,6 +2731,10 @@ const collabuteAPI = {
       input: string | SlackShareToRecipientInput
     ): Promise<SlackShareToRecipientResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, input),
+    sendRecapEmail: (
+      input: MeetingRecapEmailInput
+    ): Promise<MeetingRecapEmailResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_RECAP_EMAIL, input),
     dismiss: (meetingId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
     getShareLink: (meetingId: string): Promise<ShareLinkInfo | null> =>

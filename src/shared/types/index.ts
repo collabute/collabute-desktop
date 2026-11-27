@@ -2042,6 +2042,7 @@ export const IPC_CHANNELS = {
   // Meeting Share (post-meeting auto-share)
   MEETING_SHARE_READY: "meeting:share-ready",
   MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
+  MEETING_SHARE_RECAP_EMAIL: "meeting:share-recap-email",
   MEETING_SHARE_DISMISS: "meeting:share-dismiss",
 
   // Share Link (copyable URL)
@@ -2265,6 +2266,19 @@ export interface MeetingDetectedPromptPayload {
   detectionId?: string;
   detectedAt: string;
   calendarAttendees?: string[];
+  /** Matched calendar event's end (ISO), when known. */
+  scheduledEnd?: string | null;
+  /** Same meeting as the prompt already on screen, refreshed in place. */
+  updatedInPlace?: boolean;
+}
+
+/** Which meeting "Not now" was pressed for, so main can suppress it. */
+export interface MeetingPromptDismissInput {
+  eventId?: string;
+  title?: string;
+  meetingUrl?: string | null;
+  sourceApp?: string;
+  detectionId?: string;
 }
 
 export type MeetingEndedPromptReason =
@@ -3809,6 +3823,28 @@ export interface MeetingShareReadyPayload {
   actionItems: string[];
   qualityScore: "productive" | "moderate" | "needs-attention" | null;
   qualitySignals: QualitySignal[];
+}
+
+// Branded recap email, sent by the gateway from Collabute (reply-to: sender)
+export interface MeetingRecapEmailInput {
+  meetingId: string;
+  to: string[];
+  /** Light markdown, as edited in the share drawer. */
+  message: string;
+  /**
+   * Adds an "Open meeting notes" button. The gateway uses the meeting's
+   * active share link, so make sure one exists first.
+   */
+  includeLink?: boolean;
+}
+
+export interface MeetingRecapEmailResult {
+  success: boolean;
+  sent?: number;
+  /** Recipients whose email couldn't be sent (the rest went out). */
+  failed?: string[];
+  errorCode?: string;
+  errorMessage?: string;
 }
 
 // Slack recipient match (from participant matching)

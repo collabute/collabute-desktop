@@ -292,4 +292,212 @@ export default defineTranslations({
     fa: "اشتراک‌گذاری با ایمیل",
     ar: "المشاركة عبر البريد الإلكتروني",
   },
+  // Meeting detail: share recap drawer
+  "Uses the meeting's current public link.": {
+    fa: "از پیوند عمومی فعلی جلسه استفاده می‌کند.",
+    ar: "يستخدم الرابط العام الحالي للاجتماع.",
+  },
+  "Everyone here already has access.": {
+    fa: "همه‌ی اعضا از قبل دسترسی دارند.",
+    ar: "الجميع هنا لديهم وصول بالفعل.",
+  },
+  "Up to {count} people per email": {
+    fa: "حداکثر {count} نفر در هر ایمیل",
+    ar: "حتى {count} أشخاص لكل بريد",
+  },
+  "This turns off the current public link. Anyone you sent it to loses access.": {
+    fa: "این کار پیوند عمومی فعلی را غیرفعال می‌کند. هر کسی که آن را برایش فرستاده‌اید دسترسی‌اش را از دست می‌دهد.",
+    ar: "سيؤدي هذا إلى إيقاف الرابط العام الحالي. سيفقد كل من أرسلته إليه الوصول.",
+  },
+  "This turns off the current private link. Links you already sent stop working.": {
+    fa: "این کار پیوند خصوصی فعلی را غیرفعال می‌کند. پیوندهایی که قبلاً فرستاده‌اید دیگر کار نمی‌کنند.",
+    ar: "سيؤدي هذا إلى إيقاف الرابط الخاص الحالي. ستتوقف الروابط التي أرسلتها عن العمل.",
+  },
+  "You've sent a lot of recaps recently. Try again in a bit.": {
+    fa: "اخیراً خلاصه‌های زیادی فرستاده‌اید. کمی بعد دوباره امتحان کنید.",
+    ar: "لقد أرسلت ملخصات كثيرة مؤخرًا. حاول مرة أخرى بعد قليل.",
+  },
+  "Verify your email address before sending recaps.": {
+    fa: "پیش از ارسال خلاصه، نشانی ایمیل خود را تأیید کنید.",
+    ar: "تحقق من عنوان بريدك الإلكتروني قبل إرسال الملخصات.",
+  },
+  "Only the meeting owner or a workspace admin can share this meeting.": {
+    fa: "فقط مالک جلسه یا مدیر فضای کاری می‌تواند این جلسه را به اشتراک بگذارد.",
+    ar: "يمكن لمالك الاجتماع أو مسؤول مساحة العمل فقط مشاركة هذا الاجتماع.",
+  },
+  "The meeting link couldn't be found. Try again.": {
+    fa: "پیوند جلسه پیدا نشد. دوباره امتحان کنید.",
+    ar: "تعذّر العثور على رابط الاجتماع. حاول مرة أخرى.",
+  },
+  "Check the addresses. Up to 20 people per email.": {
+    fa: "نشانی‌ها را بررسی کنید. حداکثر ۲۰ نفر در هر ایمیل.",
+    ar: "تحقق من العناوين. حتى 20 شخصًا لكل بريد.",
+  },
+  "Recap emails aren't available right now.": {
+    fa: "ایمیل خلاصه در حال حاضر در دسترس نیست.",
+    ar: "رسائل الملخص غير متاحة الآن.",
+  },
+  "The email couldn't be sent. Try again in a moment.": {
+    fa: "ایمیل ارسال نشد. چند لحظه دیگر دوباره امتحان کنید.",
+    ar: "تعذّر إرسال البريد. حاول مرة أخرى بعد لحظات.",
+  },
+  "You're offline. Connect and try again.": {
+    fa: "آفلاین هستید. وصل شوید و دوباره امتحان کنید.",
+    ar: "أنت غير متصل. اتصل وحاول مرة أخرى.",
+  },
+  "Replies go to you": { fa: "پاسخ‌ها برای شما می‌آید", ar: "تصلك الردود" },
+  "Links aren't available here.": {
+    fa: "پیوند اینجا در دسترس نیست.",
+    ar: "الروابط غير متاحة هنا.",
+  },
+  "Recap emailed.": {
+    fa: "خلاصه ایمیل شد.",
+    ar: "تم إرسال الملخص بالبريد الإلكتروني.",
+  },
+  "Recap emailed to {count} people.": {
+    fa: "خلاصه برای {count} نفر ایمیل شد.",
+    ar: "تم إرسال الملخص بالبريد إلى {count} أشخاص.",
+  },
+  "Create and copy public link": {
+    fa: "ساخت و کپی پیوند عمومی",
+    ar: "إنشاء الرابط العام ونسخه",
+  },
+  "Send email to {count}": {
+    fa: "ارسال ایمیل به {count} نفر",
+    ar: "إرسال بريد إلى {count}",
+  },
+  "Share via": { fa: "اشتراک‌گذاری از طریق", ar: "المشاركة عبر" },
+  "Use Gmail": { fa: "استفاده از Gmail", ar: "استخدام Gmail" },
+  "Meeting recap": { fa: "خلاصه‌ی جلسه", ar: "ملخص الاجتماع" },
+  "Shared by {name} via Collabute": {
+    fa: "به اشتراک گذاشته‌شده توسط {name} از طریق Collabute",
+    ar: "شاركه {name} عبر Collabute",
+  },
+  "Open meeting notes": {
+    fa: "باز کردن یادداشت‌های جلسه",
+    ar: "فتح ملاحظات الاجتماع",
+  },
+  "Who can open the link": {
+    fa: "چه کسی می‌تواند پیوند را باز کند",
+    ar: "من يمكنه فتح الرابط",
+  },
+  "A public link is made when you copy it": {
+    fa: "پیوند عمومی هنگام کپی ساخته می‌شود",
+    ar: "يُنشأ الرابط العام عند نسخه",
+  },
+  "The link is made when you copy it": {
+    fa: "پیوند هنگام کپی ساخته می‌شود",
+    ar: "يُنشأ الرابط عند نسخه",
+  },
+  "Failed to send the recap email": {
+    fa: "ارسال ایمیل خلاصه ناموفق بود",
+    ar: "تعذّر إرسال بريد الملخص",
+  },
+  "Edit message": { fa: "ویرایش پیام", ar: "تعديل الرسالة" },
+  "Recap sent on Slack.": {
+    fa: "خلاصه در Slack ارسال شد.",
+    ar: "تم إرسال الملخص على Slack.",
+  },
+  "Recap sent to {count} people on Slack.": {
+    fa: "خلاصه برای {count} نفر در Slack ارسال شد.",
+    ar: "تم إرسال الملخص إلى {count} أشخاص على Slack.",
+  },
+  "{count} couldn't be sent. Try them again.": {
+    fa: "{count} مورد ارسال نشد. دوباره امتحان کنید.",
+    ar: "تعذّر إرسال {count}. حاول مرة أخرى.",
+  },
+  "Recap: {title}": { fa: "خلاصه: {title}", ar: "ملخص: {title}" },
+  "Opened a Gmail draft. Send it from there.": {
+    fa: "پیش‌نویس Gmail باز شد. از همان‌جا ارسالش کنید.",
+    ar: "تم فتح مسودة في Gmail. أرسلها من هناك.",
+  },
+  "Give access": { fa: "دادن دسترسی", ar: "منح الوصول" },
+  "Give access to {count}": {
+    fa: "دادن دسترسی به {count} نفر",
+    ar: "منح الوصول إلى {count}",
+  },
+  "Draft email to {count}": {
+    fa: "پیش‌نویس ایمیل به {count} نفر",
+    ar: "مسودة بريد إلى {count}",
+  },
+  "Send to {count}": { fa: "ارسال به {count} نفر", ar: "إرسال إلى {count}" },
+  "Share recap": { fa: "اشتراک‌گذاری خلاصه", ar: "مشاركة الملخص" },
+  "Send via": { fa: "ارسال از طریق", ar: "إرسال عبر" },
+  Slack: { fa: "Slack", ar: "Slack" },
+  "To · attendees": { fa: "به · شرکت‌کنندگان", ar: "إلى · الحاضرين" },
+  "No attendees with an email address.": {
+    fa: "هیچ شرکت‌کننده‌ای نشانی ایمیل ندارد.",
+    ar: "لا يوجد حاضرون لديهم عنوان بريد إلكتروني.",
+  },
+  "Not on Slack. Send by email instead.": {
+    fa: "در Slack نیست. با ایمیل بفرستید.",
+    ar: "ليس على Slack. أرسل عبر البريد الإلكتروني بدلاً من ذلك.",
+  },
+  "Added by you": { fa: "افزوده‌شده توسط شما", ar: "أضفته أنت" },
+  "Add an email address": {
+    fa: "افزودن نشانی ایمیل",
+    ar: "إضافة عنوان بريد إلكتروني",
+  },
+  "Everyone in your organization": {
+    fa: "همه‌ی اعضای سازمان شما",
+    ar: "الجميع في مؤسستك",
+  },
+  "Everyone who's a member today can open it.": {
+    fa: "همه‌ی کسانی که امروز عضو هستند می‌توانند بازش کنند.",
+    ar: "يمكن لكل من هو عضو اليوم فتحه.",
+  },
+  "Or pick teammates": {
+    fa: "یا هم‌تیمی‌ها را انتخاب کنید",
+    ar: "أو اختر زملاء الفريق",
+  },
+  "Search teammates": { fa: "جستجوی هم‌تیمی‌ها", ar: "البحث عن زملاء الفريق" },
+  "Everyone on your team already has it.": {
+    fa: "همه‌ی اعضای تیم شما از قبل آن را دارند.",
+    ar: "جميع أعضاء فريقك لديهم وصول بالفعل.",
+  },
+  "They'll find it in their meetings. Attendees already have access.": {
+    fa: "آن را در جلسه‌هایشان پیدا می‌کنند. شرکت‌کنندگان از قبل دسترسی دارند.",
+    ar: "سيجدونه في اجتماعاتهم. الحاضرون لديهم وصول بالفعل.",
+  },
+  "Add a link to the meeting": {
+    fa: "افزودن پیوند جلسه",
+    ar: "إضافة رابط إلى الاجتماع",
+  },
+  "Only people with access can open it.": {
+    fa: "فقط افرادی که دسترسی دارند می‌توانند بازش کنند.",
+    ar: "يمكن فقط للأشخاص الذين لديهم وصول فتحه.",
+  },
+  "{count} not on Slack": {
+    fa: "{count} نفر در Slack نیستند",
+    ar: "{count} ليسوا على Slack",
+  },
+  "Opens a Gmail draft": {
+    fa: "یک پیش‌نویس Gmail باز می‌کند",
+    ar: "يفتح مسودة في Gmail",
+  },
+  "Select all": { fa: "انتخاب همه", ar: "تحديد الكل" },
+  "Already shared": {
+    fa: "قبلاً به اشتراک گذاشته شده",
+    ar: "تمت مشاركته بالفعل",
+  },
+  "Has access in Collabute · {date}": {
+    fa: "دسترسی در Collabute · {date}",
+    ar: "لديه وصول في Collabute · {date}",
+  },
+  "Sent on {channel} · {date}": {
+    fa: "ارسال‌شده در {channel} · {date}",
+    ar: "أُرسل على {channel} · {date}",
+  },
+  "Private link": { fa: "پیوند خصوصی", ar: "رابط خاص" },
+  "Public link": { fa: "پیوند عمومی", ar: "رابط عام" },
+  "Anyone with it can read the overview without signing in, for 7 days. Don't post it publicly.":
+    {
+      fa: "هر کسی که آن را داشته باشد تا ۷ روز بدون ورود می‌تواند خلاصه را بخواند. آن را عمومی منتشر نکنید.",
+      ar: "يمكن لأي شخص لديه الرابط قراءة النظرة العامة دون تسجيل الدخول لمدة 7 أيام. لا تنشره علنًا.",
+    },
+  "No sign-in needed. Expires in 7 days.": {
+    fa: "نیازی به ورود نیست. پس از ۷ روز منقضی می‌شود.",
+    ar: "لا حاجة لتسجيل الدخول. تنتهي صلاحيته خلال 7 أيام.",
+  },
+  "Create and copy": { fa: "ساخت و کپی", ar: "إنشاء ونسخ" },
 });

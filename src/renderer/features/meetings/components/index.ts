@@ -5,5 +5,4 @@ export { DeleteMeetingDialog } from "./delete-meeting-dialog";
 export { MeetingDetail } from "./meeting-detail";
 export { MeetingShareCard } from "./meeting-share-card";
 export { MeetingShareButtons } from "./meeting-share-buttons";
-export { MeetingShareCompact } from "./meeting-share-compact";
 export { ParticipantAvatarStack } from "./participant-avatar-stack";
