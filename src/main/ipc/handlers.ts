@@ -157,6 +157,7 @@ import type {
 } from "../../shared/types";
 
 import type { PermissionsService } from "../services/permissions";
+import { parseMeetingPromptDismissInput } from "../services/meeting-prompt-suppression";
 import type { StorageService } from "../services/storage";
 import type { RecordingService } from "../services/recording";
 import type { SpeechInputService } from "../services/speech-input";
@@ -291,7 +292,11 @@ export function registerIpcHandlers(
           meetingId?: string;
         }>
       | { success: boolean; error?: string; code?: string; meetingId?: string };
-    onMeetingPromptDismiss?: () => void;
+    onMeetingPromptDismiss?: (
+      input?: ReturnType<typeof parseMeetingPromptDismissInput>
+    ) => void;
+    /** "Dismiss" picked from the prompt's actions menu. */
+    onMeetingPromptActionsDismiss?: () => void;
     onMeetingEndPromptCancel?: () => void;
     onWindowShow?: () => void;
     onWindowHide?: () => void;
@@ -1103,8 +1108,8 @@ export function registerIpcHandlers(
 
   ipcHandlerRegistry.registerHandler(
     IPC_CHANNELS.MEETING_PROMPT_DISMISS,
-    () => {
-      options?.onMeetingPromptDismiss?.();
+    (_, input?: unknown) => {
+      options?.onMeetingPromptDismiss?.(parseMeetingPromptDismissInput(input));
       return { success: true };
     }
   );
@@ -1140,7 +1145,10 @@ export function registerIpcHandlers(
           },
           {
             label: tMain("Dismiss"),
-            click: () => finish("dismiss"),
+            click: () => {
+              options?.onMeetingPromptActionsDismiss?.();
+              finish("dismiss");
+            },
           },
         ]);
 
