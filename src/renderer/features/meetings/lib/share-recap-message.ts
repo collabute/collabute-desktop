@@ -21,8 +21,8 @@ export function normalizeEmailList(values: string[]): string[] {
 }
 
 /**
- * The first draft: the server-made Slack recap when the meeting just ended,
- * otherwise the title and the meeting brief.
+ * The first draft: the recap meeting-service drafts when a meeting ends
+ * (markdown, `## Title` first), otherwise the title and the meeting brief.
  */
 export function buildDefaultRecapDraft(input: {
   title: string;
@@ -30,7 +30,7 @@ export function buildDefaultRecapDraft(input: {
   prefilledMessage?: string | null;
 }): string {
   const prefilled = input.prefilledMessage?.trim();
-  if (prefilled) return fromSlackMessage(prefilled);
+  if (prefilled) return prefilled;
 
   const brief = input.brief?.trim() ?? "";
   return brief ? `**${input.title}**\n\n${brief}` : `**${input.title}**`;
@@ -51,14 +51,6 @@ export function stripLeadingTitle(draft: string, title: string): string {
   return lines.slice(1).join("\n").replace(/^\s+/, "");
 }
 
-/** Slack mrkdwn `*bold*` → light markdown `**bold**`, so the preview renders it. */
-export function fromSlackMessage(message: string): string {
-  return message.replace(
-    /(^|[\s(])\*([^*\n]+)\*(?=[\s).,:;!?]|$)/gm,
-    "$1**$2**"
-  );
-}
-
 /** Light markdown → Slack mrkdwn: `## H` and `**b**` become `*H*` / `*b*`. */
 export function toSlackMessage(draft: string, link?: string | null): string {
   const body = draft
@@ -66,7 +58,10 @@ export function toSlackMessage(draft: string, link?: string | null): string {
     .map((line) => {
       const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
       if (heading) return `*${heading[1].replace(/\*\*/g, "")}*`;
-      return line.replace(/\*\*(.+?)\*\*/g, "*$1*");
+      return line
+        .replace(/^(\s*)[-*]\s+\[ \]\s+/, "$1☐ ")
+        .replace(/^(\s*)[-*]\s+\[[xX]\]\s+/, "$1☑ ")
+        .replace(/\*\*(.+?)\*\*/g, "*$1*");
     })
     .join("\n")
     .trim();
@@ -106,4 +101,94 @@ export function buildGmailComposeUrl(input: {
     `body=${encodeURIComponent(input.body)}`,
   ];
   return `https://mail.google.com/mail/?${params.join("&")}`;
+}
+
+/**
+ * One block of the recap email. Mirrors the gateway's `parseRecapMessage`
+ * (collabute-gateway `src/core/email/templates/meeting-recap.tsx`) so the
+ * drawer previews exactly what the email shows:
+ * - `#`–`######` headings (4+ render as level 3)
+ * - `- `, `* `, task boxes `- [ ]`/`- [x]` (box dropped), `1.`/`1)` (number kept)
+ * - `> ` quotes, blank-line paragraphs
+ * - inline: `**bold**` kept; `*italic*`, `_italic_`, backtick code and
+ *   `[text](url)` lose their markup; bare URLs become `[link removed]`.
+ */
+export type RecapBlock =
+  | { type: "heading"; level: 1 | 2 | 3; content: string }
+  | { type: "paragraph"; lines: string[] }
+  | { type: "list-item"; content: string }
+  | { type: "quote"; lines: string[] };
+
+const BARE_URL = /\b(?:https?:\/\/|www\.)[^\s<>()]+/gi;
+
+/** Inline cleanup shared by every block; `**bold**` survives. */
+export function cleanRecapInline(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1$2")
+    .replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g, "$1$2")
+    .replace(BARE_URL, "[link removed]");
+}
+
+export function parseRecapMessage(markdown: string): RecapBlock[] {
+  const blocks: RecapBlock[] = [];
+  let paragraph: string[] = [];
+  let quote: string[] = [];
+  const flush = () => {
+    if (paragraph.length > 0)
+      blocks.push({ type: "paragraph", lines: paragraph });
+    if (quote.length > 0) blocks.push({ type: "quote", lines: quote });
+    paragraph = [];
+    quote = [];
+  };
+
+  for (const sourceLine of markdown.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = sourceLine.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    const quoteLine = /^>\s?(.*)$/.exec(line);
+    if (quoteLine) {
+      if (paragraph.length > 0) flush();
+      const content = quoteLine[1].trim();
+      if (content) quote.push(cleanRecapInline(content));
+      continue;
+    }
+    if (quote.length > 0) flush();
+
+    const heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
+    if (heading) {
+      flush();
+      blocks.push({
+        type: "heading",
+        level: Math.min(heading[1].length, 3) as 1 | 2 | 3,
+        content: cleanRecapInline(heading[2].trim()),
+      });
+      continue;
+    }
+    const task = /^[-*]\s+\[[ xX]\]\s+(.+)$/.exec(line);
+    const bullet = task ?? /^[-*]\s+(.+)$/.exec(line);
+    if (bullet) {
+      flush();
+      blocks.push({
+        type: "list-item",
+        content: cleanRecapInline(bullet[1].trim()),
+      });
+      continue;
+    }
+    const numbered = /^(\d+)[.)]\s+(.+)$/.exec(line);
+    if (numbered) {
+      flush();
+      blocks.push({
+        type: "list-item",
+        content: `${numbered[1]}. ${cleanRecapInline(numbered[2].trim())}`,
+      });
+      continue;
+    }
+    paragraph.push(cleanRecapInline(line));
+  }
+  flush();
+  return blocks;
 }

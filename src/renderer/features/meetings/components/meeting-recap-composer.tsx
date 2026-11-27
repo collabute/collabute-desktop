@@ -8,7 +8,7 @@
  * Team gives teammates access. Past shares sit at the bottom.
  * ───────────────────────────────────────────────────────── */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   Cancel01Icon,
@@ -34,13 +34,16 @@ import {
   buildGmailComposeUrl,
   isValidEmail,
   normalizeEmailList,
+  parseRecapMessage,
   stripLeadingTitle,
+  type RecapBlock,
   toPlainTextMessage,
   toSlackMessage,
 } from "../lib/share-recap-message";
 import type {
   MeetingInternalShareEntry,
   MeetingTrailMessageStep,
+  ShareLinkInfo,
   SlackRecipientMatch,
   TeamMember,
 } from "@shared/types";
@@ -77,16 +80,26 @@ export interface MeetingRecapComposerProps {
   onSendEmail: (input: {
     to: string[];
     message: string;
-    linkUrl: string | null;
-  }) => Promise<void>;
+    includeLink: boolean;
+  }) => Promise<{ failed: string[] }>;
   /** Fallback: open a plain Gmail draft instead. */
   onOpenGmailDraft?: (input: { to: string[]; gmailUrl: string }) => void;
   onShareWithMembers?: (userIds: string[]) => Promise<boolean>;
   onShareWithOrganization?: () => Promise<void>;
   onRevokeInternalShare?: (entry: MeetingInternalShareEntry) => Promise<void>;
-  /** Make (or reuse) a meeting link and return its URL. */
+  /**
+   * The meeting's link in this mode: reuses the live one when it matches,
+   * otherwise makes one (which turns the previous link off).
+   */
   onCreateLink?: (accessMode: "public" | "private") => Promise<string>;
+  /** The live link whatever its mode, or a new private one when there's none. */
+  onEnsureLink?: () => Promise<string>;
+  /** The meeting's live link, if it has one. */
+  activeLink?: ShareLinkInfo | null;
 }
+
+/** The gateway's limit on one recap email. */
+const MAX_EMAIL_RECIPIENTS = 20;
 
 export function MeetingRecapComposer({
   open,
@@ -110,6 +123,8 @@ export function MeetingRecapComposer({
   onShareWithOrganization,
   onRevokeInternalShare,
   onCreateLink,
+  onEnsureLink,
+  activeLink = null,
 }: MeetingRecapComposerProps) {
   const selfEmail = currentUserEmail?.trim().toLowerCase() ?? null;
   const people = useMemo(
@@ -141,9 +156,7 @@ export function MeetingRecapComposer({
   const [isSending, setIsSending] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [linkMode, setLinkMode] = useState<LinkMode>("private");
-  const [linkUrls, setLinkUrls] = useState<Partial<Record<LinkMode, string>>>(
-    {}
-  );
+  const slackTouchedRef = useRef(false);
   const [copiedMode, setCopiedMode] = useState<LinkMode | null>(null);
   const [notice, setNotice] = useState<{
     tone: "success" | "error";
@@ -157,6 +170,7 @@ export function MeetingRecapComposer({
     setDraft(defaultDraft);
     setIsEditing(false);
     setIncludeLink(Boolean(onCreateLink));
+    slackTouchedRef.current = false;
     setSlackPicked(
       new Set(slackReachable.map((person) => person.slackUserId as string))
     );
@@ -166,11 +180,20 @@ export function MeetingRecapComposer({
     setTeamPicked(new Set());
     setTeamQuery("");
     setSendStates({});
-    setLinkMode("private");
+    setLinkMode(activeLink?.accessMode ?? "private");
     setCopiedMode(null);
     setNotice(null);
     // Only on open; the lists settle while the drawer is closed.
   }, [open]);
+
+  // Slack matches can land after the drawer opens (right after a meeting
+  // ends). Pick them up until the person changes the selection themselves.
+  useEffect(() => {
+    if (!open || slackTouchedRef.current) return;
+    setSlackPicked(
+      new Set(slackReachable.map((person) => person.slackUserId as string))
+    );
+  }, [open, slackReachable]);
 
   const emailRecipients = useMemo(
     () => normalizeEmailList([...emailPicked, ...extraEmails]),
@@ -213,19 +236,20 @@ export function MeetingRecapComposer({
   const getLink = useCallback(
     async (mode: LinkMode): Promise<string> => {
       if (!onCreateLink) throw new Error(t("Links aren't available here."));
-      const cached = linkUrls[mode];
-      if (cached) return cached;
-      const url = await onCreateLink(mode);
-      setLinkUrls((current) => ({ ...current, [mode]: url }));
-      return url;
+      return onCreateLink(mode);
     },
-    [onCreateLink, linkUrls]
+    [onCreateLink]
   );
 
   const resolveLink = useCallback(async (): Promise<string | null> => {
-    if (!includeLink || !onCreateLink) return null;
-    return getLink("private");
-  }, [includeLink, onCreateLink, getLink]);
+    if (!includeLink || !onEnsureLink) return null;
+    return onEnsureLink();
+  }, [includeLink, onEnsureLink]);
+
+  const emailOverLimit =
+    channel === "email" &&
+    emailRecipients.filter((email) => sendStates[email] !== "sent").length >
+      MAX_EMAIL_RECIPIENTS;
 
   const handleSend = useCallback(async () => {
     if (isSending || recipientCount === 0) return;
@@ -280,29 +304,45 @@ export function MeetingRecapComposer({
         const to = emailRecipients.filter(
           (email) => sendStates[email] !== "sent"
         );
-        const link = await resolveLink();
-        const mark = (state: SendState) =>
+        // The gateway puts the meeting's live link on the button, so make
+        // sure there is one before sending.
+        const withLink = Boolean(await resolveLink());
+        const mark = (emails: string[], state: SendState) =>
           setSendStates((current) => ({
             ...current,
-            ...Object.fromEntries(to.map((email) => [email, state])),
+            ...Object.fromEntries(emails.map((email) => [email, state])),
           }));
-        mark("sending");
+        mark(to, "sending");
         try {
-          await onSendEmail({
+          const { failed } = await onSendEmail({
             to,
             message: stripLeadingTitle(draft, meetingTitle),
-            linkUrl: link,
+            includeLink: withLink,
           });
-          mark("sent");
-          setNotice({
-            tone: "success",
-            message:
-              to.length === 1
-                ? t("Recap emailed.")
-                : t("Recap emailed to {count} people.", { count: to.length }),
-          });
+          const failedSet = new Set(failed);
+          const sent = to.filter((email) => !failedSet.has(email));
+          mark(sent, "sent");
+          mark(failed, "failed");
+          setNotice(
+            failed.length === 0
+              ? {
+                  tone: "success",
+                  message:
+                    sent.length === 1
+                      ? t("Recap emailed.")
+                      : t("Recap emailed to {count} people.", {
+                          count: sent.length,
+                        }),
+                }
+              : {
+                  tone: "error",
+                  message: t("{count} couldn't be sent. Try them again.", {
+                    count: failed.length,
+                  }),
+                }
+          );
         } catch (error) {
-          mark("failed");
+          mark(to, "failed");
           throw error;
         }
       } else if (onShareWithMembers) {
@@ -368,6 +408,10 @@ export function MeetingRecapComposer({
           : recipientCount === 0
             ? t("Send")
             : t("Send to {count}", { count: recipientCount });
+
+  const sharedWithOrganization = internalShares.some(
+    (entry) => entry.scope === "organization"
+  );
 
   // Teammates who already have a direct share aren't offered again.
   const shareableMembers = useMemo(() => {
@@ -478,7 +522,16 @@ export function MeetingRecapComposer({
                   setLinkMode(mode);
                   setNotice(null);
                 }}
-                url={linkUrls[linkMode] ?? null}
+                url={
+                  activeLink?.accessMode === linkMode
+                    ? activeLink.shareUrl
+                    : null
+                }
+                replaces={
+                  activeLink && activeLink.accessMode !== linkMode
+                    ? activeLink.accessMode
+                    : null
+                }
                 copied={copiedMode === linkMode}
               />
             )}
@@ -491,7 +544,8 @@ export function MeetingRecapComposer({
                     slackReachable.length > 1 ? (
                       <SelectAllToggle
                         allSelected={slackPicked.size === slackReachable.length}
-                        onToggle={(all) =>
+                        onToggle={(all) => {
+                          slackTouchedRef.current = true;
                           setSlackPicked(
                             all
                               ? new Set(
@@ -500,8 +554,8 @@ export function MeetingRecapComposer({
                                   )
                                 )
                               : new Set()
-                          )
-                        }
+                          );
+                        }}
                       />
                     ) : null
                   }
@@ -534,7 +588,11 @@ export function MeetingRecapComposer({
                           checked={Boolean(id && slackPicked.has(id))}
                           disabled={!id}
                           state={id ? sendStates[id] : undefined}
-                          onToggle={() => id && toggle(setSlackPicked, id)}
+                          onToggle={() => {
+                            if (!id) return;
+                            slackTouchedRef.current = true;
+                            toggle(setSlackPicked, id);
+                          }}
                         />
                       );
                     })}
@@ -614,20 +672,29 @@ export function MeetingRecapComposer({
                         {t("Everyone in your organization")}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {t("Everyone who's a member today can open it.")}
+                        {sharedWithOrganization
+                          ? t("Everyone here already has access.")
+                          : t("Everyone who's a member today can open it.")}
                       </p>
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={isInternalShareBusy}
-                      onClick={() => void onShareWithOrganization()}
-                    >
-                      {t("Share")}
-                    </Button>
+                    {sharedWithOrganization ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--tone-mint)]">
+                        <HugeiconsIcon icon={Tick02Icon} className="size-3.5" />
+                        {t("Shared")}
+                      </span>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isInternalShareBusy}
+                        onClick={() => void onShareWithOrganization()}
+                      >
+                        {t("Share")}
+                      </Button>
+                    )}
                   </div>
                 )}
-                {onShareWithMembers && (
+                {onShareWithMembers && !sharedWithOrganization && (
                   <div>
                     <SectionLabel>{t("Or pick teammates")}</SectionLabel>
                     {shareableMembers.length > 6 && (
@@ -730,8 +797,10 @@ export function MeetingRecapComposer({
                         senderName={currentUserName || currentUserEmail || ""}
                         showButton={includeLink && Boolean(onCreateLink)}
                       >
-                        <RecapMarkdown
-                          draft={stripLeadingTitle(draft, meetingTitle)}
+                        <RecapEmailBody
+                          blocks={parseRecapMessage(
+                            stripLeadingTitle(draft, meetingTitle)
+                          )}
                         />
                       </EmailTemplateFrame>
                     ) : (
@@ -748,7 +817,9 @@ export function MeetingRecapComposer({
                     <span>
                       {t("Add a link to the meeting")}
                       <span className="block text-xs text-muted-foreground">
-                        {t("Only people with access can open it.")}
+                        {activeLink?.accessMode === "public"
+                          ? t("Uses the meeting's current public link.")
+                          : t("Only people with access can open it.")}
                       </span>
                     </span>
                     <Switch
@@ -782,11 +853,15 @@ export function MeetingRecapComposer({
             )}
             <div className="flex items-center justify-between gap-3">
               <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                {channel === "slack" && people.length > slackReachable.length
-                  ? t("{count} not on Slack", {
-                      count: people.length - slackReachable.length,
+                {emailOverLimit
+                  ? t("Up to {count} people per email", {
+                      count: MAX_EMAIL_RECIPIENTS,
                     })
-                  : null}
+                  : channel === "slack" && people.length > slackReachable.length
+                    ? t("{count} not on Slack", {
+                        count: people.length - slackReachable.length,
+                      })
+                    : null}
               </p>
               {channel === "email" && onOpenGmailDraft && (
                 <Button
@@ -802,6 +877,7 @@ export function MeetingRecapComposer({
                 size="lg"
                 disabled={
                   recipientCount === 0 ||
+                  emailOverLimit ||
                   isSending ||
                   (channel === "team" && isInternalShareBusy)
                 }
@@ -1090,6 +1166,72 @@ function ShareHistory({
   );
 }
 
+/** The email body as the gateway template renders it (see parseRecapMessage). */
+function RecapEmailBody({ blocks }: { blocks: RecapBlock[] }) {
+  const bold = (text: string) =>
+    text.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
+      part.length > 4 && part.startsWith("**") && part.endsWith("**") ? (
+        <strong key={index} className="font-semibold text-foreground">
+          {part.slice(2, -2)}
+        </strong>
+      ) : (
+        part
+      )
+    );
+  const lines = (items: string[]) =>
+    items.map((line, index) => (
+      <span key={index}>
+        {index > 0 && <br />}
+        {bold(line)}
+      </span>
+    ));
+
+  return (
+    <div dir="auto" className="text-[13px] leading-relaxed text-foreground/85">
+      {blocks.map((block, index) => {
+        switch (block.type) {
+          case "heading":
+            return (
+              <p
+                key={index}
+                className={cn(
+                  "font-semibold text-foreground",
+                  index === 0 ? "mb-1" : "mb-1 mt-3"
+                )}
+              >
+                {bold(block.content)}
+              </p>
+            );
+          case "list-item":
+            return (
+              <p key={index} className="my-1 flex gap-2.5">
+                <span aria-hidden className="text-accent">
+                  ●
+                </span>
+                <span className="min-w-0">{bold(block.content)}</span>
+              </p>
+            );
+          case "quote":
+            return (
+              <p
+                key={index}
+                className="mb-2 border-s-2 border-border ps-3 text-muted-foreground"
+              >
+                {lines(block.lines)}
+              </p>
+            );
+          case "paragraph":
+            return (
+              <p key={index} className="mb-2">
+                {lines(block.lines)}
+              </p>
+            );
+        }
+      })}
+    </div>
+  );
+}
+
 function RecapMarkdown({ draft }: { draft: string }) {
   return (
     <article dir="auto" className="recap-preview">
@@ -1153,11 +1295,14 @@ function LinkPanel({
   mode,
   onModeChange,
   url,
+  replaces,
   copied,
 }: {
   mode: LinkMode;
   onModeChange: (mode: LinkMode) => void;
   url: string | null;
+  /** The live link's mode when copying would replace it. */
+  replaces: LinkMode | null;
   copied: boolean;
 }) {
   return (
@@ -1182,6 +1327,17 @@ function LinkPanel({
           detail={t("No sign-in needed. Expires in 7 days.")}
         />
       </div>
+      {replaces && (
+        <InlineNotice tone="warning">
+          {replaces === "public"
+            ? t(
+                "This turns off the current public link. Anyone you sent it to loses access."
+              )
+            : t(
+                "This turns off the current private link. Links you already sent stop working."
+              )}
+        </InlineNotice>
+      )}
       {mode === "public" && (
         <InlineNotice tone="warning">
           {t(

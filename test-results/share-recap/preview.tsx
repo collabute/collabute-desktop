@@ -94,10 +94,11 @@ installIpcMock({
   agentJobs: { list: async () => [], onChanged: () => () => {}, onUpdate: () => () => {} },
   memory: { getMeetingConnections: async () => null },
   meetingShare: {
-    sendRecapEmail: async (input: { to: string[] }) => ({ success: true, sent: input.to.length }),
+    sendRecapEmail: async (input: { to: string[] }) => ({ success: true, sent: input.to.length, failed: [] }),
+    getShareLink: async () => (params.get("link") === "public" ? { token: "p_8fK2qLm", shareUrl: "https://collabute.ai/share/p_8fK2qLm", accessMode: "public", expiresAt: iso(60 * 24 * 7) } : null),
     shareToSlack: async () => ({ success: true }),
     createShareLink: async (_id: string, mode: string) => ({
-      shareUrl: mode === "public" ? "https://app.collabute.ai/s/p_8fK2qLm" : "https://app.collabute.ai/m/eng-standup-7Hq2",
+      shareUrl: mode === "public" ? "https://collabute.ai/share/p_8fK2qLm" : "https://collabute.ai/share/Vb3kQ9xT",
     }),
   },
   clipboard: { writeText: async () => {} },

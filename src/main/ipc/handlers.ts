@@ -8561,30 +8561,39 @@ export function registerIpcHandlers(
             body: JSON.stringify({
               to: input.to,
               message: input.message,
-              ...(input.linkUrl ? { linkUrl: input.linkUrl } : {}),
+              includeLink: Boolean(input.includeLink),
             }),
           }
         );
         const data = (await response.json().catch(() => ({}))) as {
           success?: boolean;
           sent?: number;
+          failed?: string[];
+          code?: string;
           errorCode?: string;
           message?: string;
-          error?: { message?: string };
+          error?: { code?: string; message?: string };
         };
         if (!response.ok) {
+          // The renderer maps the code to a translated message.
           return {
             success: false,
-            errorCode: data.errorCode ?? `HTTP_${response.status}`,
+            errorCode:
+              data.error?.code ??
+              data.code ??
+              data.errorCode ??
+              `HTTP_${response.status}`,
             errorMessage:
-              response.status === 429
-                ? "You've sent a lot of recaps recently. Try again in a bit."
-                : (data.error?.message ??
-                  data.message ??
-                  "Failed to send the recap email"),
+              data.error?.message ??
+              data.message ??
+              "Failed to send the recap email",
           };
         }
-        return { success: data.success !== false, sent: data.sent };
+        return {
+          success: data.success !== false,
+          sent: data.sent,
+          failed: Array.isArray(data.failed) ? data.failed : [],
+        };
       } catch (error) {
         console.error("[MeetingShare] Error sending recap email:", error);
         return {

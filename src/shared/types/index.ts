@@ -3818,13 +3818,18 @@ export interface MeetingRecapEmailInput {
   to: string[];
   /** Light markdown, as edited in the share drawer. */
   message: string;
-  /** Private meeting link for the "Open meeting notes" button. */
-  linkUrl?: string;
+  /**
+   * Adds an "Open meeting notes" button. The gateway uses the meeting's
+   * active share link, so make sure one exists first.
+   */
+  includeLink?: boolean;
 }
 
 export interface MeetingRecapEmailResult {
   success: boolean;
   sent?: number;
+  /** Recipients whose email couldn't be sent (the rest went out). */
+  failed?: string[];
   errorCode?: string;
   errorMessage?: string;
 }

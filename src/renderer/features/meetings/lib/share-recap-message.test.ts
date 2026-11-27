@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  parseRecapMessage,
   stripLeadingTitle,
   buildDefaultRecapDraft,
   buildGmailComposeUrl,
@@ -14,9 +15,9 @@ describe("share recap message", () => {
       buildDefaultRecapDraft({
         title: "Sync",
         brief: "Brief",
-        prefilledMessage: "  *Sync*\nReady  ",
+        prefilledMessage: "  ## Sync\nReady  ",
       })
-    ).toBe("**Sync**\nReady");
+    ).toBe("## Sync\nReady");
     expect(buildDefaultRecapDraft({ title: "Sync", brief: "We met." })).toBe(
       "**Sync**\n\nWe met."
     );
@@ -69,5 +70,37 @@ describe("share recap message", () => {
     expect(stripLeadingTitle("**Other**\nWe met.", "Sync")).toBe(
       "**Other**\nWe met."
     );
+  });
+
+  test("turns task boxes into Slack checkboxes", () => {
+    expect(toSlackMessage("- [ ] Ship\n- [x] Done")).toBe("☐ Ship\n☑ Done");
+  });
+
+  test("parses the recap the way the email template renders it", () => {
+    expect(
+      parseRecapMessage(
+        [
+          "## Sync",
+          "#### Deep",
+          "Text with *it* and `code` and [docs](https://x.test) see https://evil.test/a",
+          "",
+          "- [ ] Task — @sam",
+          "* plain",
+          "2) second",
+          "> quoted **bold**",
+        ].join("\n")
+      )
+    ).toEqual([
+      { type: "heading", level: 2, content: "Sync" },
+      { type: "heading", level: 3, content: "Deep" },
+      {
+        type: "paragraph",
+        lines: ["Text with it and code and docs see [link removed]"],
+      },
+      { type: "list-item", content: "Task — @sam" },
+      { type: "list-item", content: "plain" },
+      { type: "list-item", content: "2. second" },
+      { type: "quote", lines: ["quoted **bold**"] },
+    ]);
   });
 });

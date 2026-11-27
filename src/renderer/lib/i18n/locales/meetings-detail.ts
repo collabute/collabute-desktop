@@ -293,6 +293,58 @@ export default defineTranslations({
     ar: "المشاركة عبر البريد الإلكتروني",
   },
   // Meeting detail: share recap drawer
+  "Uses the meeting's current public link.": {
+    fa: "از پیوند عمومی فعلی جلسه استفاده می‌کند.",
+    ar: "يستخدم الرابط العام الحالي للاجتماع.",
+  },
+  "Everyone here already has access.": {
+    fa: "همه‌ی اعضا از قبل دسترسی دارند.",
+    ar: "الجميع هنا لديهم وصول بالفعل.",
+  },
+  "Up to {count} people per email": {
+    fa: "حداکثر {count} نفر در هر ایمیل",
+    ar: "حتى {count} أشخاص لكل بريد",
+  },
+  "This turns off the current public link. Anyone you sent it to loses access.": {
+    fa: "این کار پیوند عمومی فعلی را غیرفعال می‌کند. هر کسی که آن را برایش فرستاده‌اید دسترسی‌اش را از دست می‌دهد.",
+    ar: "سيؤدي هذا إلى إيقاف الرابط العام الحالي. سيفقد كل من أرسلته إليه الوصول.",
+  },
+  "This turns off the current private link. Links you already sent stop working.": {
+    fa: "این کار پیوند خصوصی فعلی را غیرفعال می‌کند. پیوندهایی که قبلاً فرستاده‌اید دیگر کار نمی‌کنند.",
+    ar: "سيؤدي هذا إلى إيقاف الرابط الخاص الحالي. ستتوقف الروابط التي أرسلتها عن العمل.",
+  },
+  "You've sent a lot of recaps recently. Try again in a bit.": {
+    fa: "اخیراً خلاصه‌های زیادی فرستاده‌اید. کمی بعد دوباره امتحان کنید.",
+    ar: "لقد أرسلت ملخصات كثيرة مؤخرًا. حاول مرة أخرى بعد قليل.",
+  },
+  "Verify your email address before sending recaps.": {
+    fa: "پیش از ارسال خلاصه، نشانی ایمیل خود را تأیید کنید.",
+    ar: "تحقق من عنوان بريدك الإلكتروني قبل إرسال الملخصات.",
+  },
+  "Only the meeting owner or a workspace admin can share this meeting.": {
+    fa: "فقط مالک جلسه یا مدیر فضای کاری می‌تواند این جلسه را به اشتراک بگذارد.",
+    ar: "يمكن لمالك الاجتماع أو مسؤول مساحة العمل فقط مشاركة هذا الاجتماع.",
+  },
+  "The meeting link couldn't be found. Try again.": {
+    fa: "پیوند جلسه پیدا نشد. دوباره امتحان کنید.",
+    ar: "تعذّر العثور على رابط الاجتماع. حاول مرة أخرى.",
+  },
+  "Check the addresses. Up to 20 people per email.": {
+    fa: "نشانی‌ها را بررسی کنید. حداکثر ۲۰ نفر در هر ایمیل.",
+    ar: "تحقق من العناوين. حتى 20 شخصًا لكل بريد.",
+  },
+  "Recap emails aren't available right now.": {
+    fa: "ایمیل خلاصه در حال حاضر در دسترس نیست.",
+    ar: "رسائل الملخص غير متاحة الآن.",
+  },
+  "The email couldn't be sent. Try again in a moment.": {
+    fa: "ایمیل ارسال نشد. چند لحظه دیگر دوباره امتحان کنید.",
+    ar: "تعذّر إرسال البريد. حاول مرة أخرى بعد لحظات.",
+  },
+  "You're offline. Connect and try again.": {
+    fa: "آفلاین هستید. وصل شوید و دوباره امتحان کنید.",
+    ar: "أنت غير متصل. اتصل وحاول مرة أخرى.",
+  },
   "Replies go to you": { fa: "پاسخ‌ها برای شما می‌آید", ar: "تصلك الردود" },
   "Links aren't available here.": {
     fa: "پیوند اینجا در دسترس نیست.",
