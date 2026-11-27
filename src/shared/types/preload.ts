@@ -214,6 +214,7 @@ import type {
   UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
+  MeetingPromptDismissInput,
   MeetingEndedPromptPayload,
   DictationDiscardReason,
   DictationOverlayCommand,
@@ -727,7 +728,8 @@ export interface CollabuteAPI {
       code?: string;
       meetingId?: string;
     }>;
-    dismiss: () => Promise<{ success: boolean }>;
+    /** With the meeting's identity it means "Not now" for that meeting. */
+    dismiss: (input?: MeetingPromptDismissInput) => Promise<{ success: boolean }>;
     showActions: () => Promise<{
       action: "start-recording" | "dismiss" | "none";
     }>;

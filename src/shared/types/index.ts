@@ -2268,6 +2268,15 @@ export interface MeetingDetectedPromptPayload {
   calendarAttendees?: string[];
 }
 
+/** Which meeting "Not now" was pressed for, so main can suppress it. */
+export interface MeetingPromptDismissInput {
+  eventId?: string;
+  title?: string;
+  meetingUrl?: string | null;
+  sourceApp?: string;
+  detectionId?: string;
+}
+
 export type MeetingEndedPromptReason =
   | "left_signal"
   | "absent"

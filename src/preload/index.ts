@@ -248,6 +248,7 @@ import type {
   UpgradeRequestResult,
   TeamInvitationMutationResult,
   MeetingDetectedPromptPayload,
+  MeetingPromptDismissInput,
   MeetingEndedPromptPayload,
   NativeNotificationEvent,
   BehaviorAdaptationProfile,
@@ -1548,8 +1549,10 @@ const collabuteAPI = {
     }> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_START_RECORDING, input),
 
-    dismiss: (): Promise<{ success: boolean }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS),
+    dismiss: (
+      input?: MeetingPromptDismissInput
+    ): Promise<{ success: boolean }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_PROMPT_DISMISS, input),
 
     showActions: (): Promise<{
       action: "start-recording" | "dismiss" | "none";

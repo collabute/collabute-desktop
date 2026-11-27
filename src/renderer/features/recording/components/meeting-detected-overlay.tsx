@@ -64,8 +64,20 @@ export function MeetingDetectedOverlay() {
     }
   };
 
+  // "Not now": main suppresses this meeting for the rest of it, so it needs
+  // every identity the prompt was shown under.
   const handleDismiss = async () => {
-    await window.collabute.meetingPrompt.dismiss();
+    await window.collabute.meetingPrompt.dismiss(
+      prompt
+        ? {
+            eventId: prompt.eventId,
+            title: prompt.title,
+            meetingUrl: prompt.meetingUrl,
+            sourceApp: prompt.sourceApp,
+            detectionId: prompt.detectionId,
+          }
+        : undefined
+    );
     setPrompt(null);
     setIsSubmitting(false);
   };
