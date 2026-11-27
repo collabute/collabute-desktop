@@ -1473,6 +1473,18 @@
   .ui-dialog[data-state="closed"] {
     animation: ui-surface-out var(--motion-fast) ease-in both;
   }
+  .ui-sheet {
+    --sheet-shift: 24px;
+  }
+  [dir="rtl"] .ui-sheet {
+    --sheet-shift: -24px;
+  }
+  .ui-sheet[data-state="open"] {
+    animation: ui-sheet-in var(--motion-normal) var(--ease-settle) both;
+  }
+  .ui-sheet[data-state="closed"] {
+    animation: ui-sheet-out var(--motion-fast) ease-in both;
+  }
   .ui-overlay[data-state="open"] {
     animation: ui-fade-in var(--motion-normal) ease-out both;
   }
@@ -1516,6 +1528,26 @@
     }
     to {
       opacity: 1;
+    }
+  }
+  @keyframes ui-sheet-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--sheet-shift));
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  @keyframes ui-sheet-out {
+    from {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(var(--sheet-shift));
     }
   }
   @keyframes ui-surface-in {
@@ -1565,6 +1597,49 @@
 
 /* Meeting brief: editorial reading type. Unlayered so it outranks the
    utility classes Streamdown puts on each element. */
+.recap-preview {
+  font-size: 13px;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--foreground) 86%, transparent);
+}
+.recap-preview > :first-child,
+.recap-preview > div > :first-child {
+  margin-top: 0;
+}
+.recap-preview p {
+  margin: 0 0 0.6rem;
+}
+.recap-preview [data-streamdown^="heading-"] {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--foreground);
+}
+.recap-preview [data-streamdown="strong"] {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.recap-preview
+  :is([data-streamdown="unordered-list"], [data-streamdown="ordered-list"]) {
+  margin: 0 0 0.6rem;
+  padding-inline-start: 1.1rem;
+}
+.recap-preview [data-streamdown="unordered-list"] {
+  list-style: disc;
+}
+.recap-preview [data-streamdown="ordered-list"] {
+  list-style: decimal;
+}
+.recap-preview [data-streamdown="list-item"] {
+  margin: 0.15rem 0;
+}
+.recap-preview [data-streamdown="blockquote"] {
+  margin: 0 0 0.6rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--lavender);
+  color: var(--muted-foreground);
+}
 .meeting-brief {
   font-size: 15px;
   line-height: 1.7;

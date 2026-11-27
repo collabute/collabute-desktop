@@ -211,6 +211,8 @@ import type {
   SlackConnectResult,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  MeetingRecapEmailInput,
+  MeetingRecapEmailResult,
   ImessageAgentStatus,
   ImessageAgentSettings,
   ImessageAgentSetupResult,
@@ -2726,6 +2728,10 @@ const collabuteAPI = {
       input: string | SlackShareToRecipientInput
     ): Promise<SlackShareToRecipientResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_TO_SLACK, input),
+    sendRecapEmail: (
+      input: MeetingRecapEmailInput
+    ): Promise<MeetingRecapEmailResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_RECAP_EMAIL, input),
     dismiss: (meetingId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_SHARE_DISMISS, meetingId),
     getShareLink: (meetingId: string): Promise<ShareLinkInfo | null> =>
