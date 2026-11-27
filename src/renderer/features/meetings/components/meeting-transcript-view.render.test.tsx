@@ -7,6 +7,7 @@ import type {
   TranscriptSegment,
 } from "@shared/types";
 import { meetingActionKeys } from "@renderer/features/meetings/hooks/use-meeting-actions";
+import { DetectedActionNotice } from "./transcript-selection-popover";
 import {
   LiveTranscriptContent,
   TranscriptContent,
@@ -142,5 +143,87 @@ describe("saved transcript smart actions", () => {
     expect(html).not.toContain("Dismiss suggestion");
     const block = html.slice(html.indexOf('data-transcript-block-id="seg-1"'));
     expect(block).not.toContain("<button");
+  });
+});
+
+describe("jump to source moment", () => {
+  it("highlights a segment merged into the middle of a block", () => {
+    const transcript: MeetingTranscriptResponse = {
+      meetingId: "meeting-1",
+      fullText: "",
+      durationSeconds: 120,
+      wordCount: 12,
+      segments: [
+        {
+          id: "seg-a",
+          text: "Morning everyone.",
+          startTime: 0,
+          endTime: 3,
+          speakerLabel: "me",
+          speakerId: null,
+          speakerDisplayName: "Ana",
+        },
+        {
+          id: "seg-b",
+          text: "I will send the deck tomorrow.",
+          startTime: 3,
+          endTime: 6,
+          speakerLabel: "me",
+          speakerId: null,
+          speakerDisplayName: "Ana",
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <TranscriptContent
+          transcript={transcript}
+          transcriptFocus={{
+            startTime: 3,
+            primarySegmentId: "seg-b",
+            highlightText: "send the deck",
+          }}
+        />
+      </QueryClientProvider>
+    );
+
+    expect(html).toContain('data-transcript-block-id="seg-a"');
+    expect(html).not.toContain('data-transcript-block-id="seg-b"');
+    expect(html).toMatch(/<mark[^>]*>send the deck<\/mark>/);
+  });
+});
+
+describe("DetectedActionNotice", () => {
+  const detected = {
+    id: "sel-1",
+    meetingId: "meeting-1",
+    intent: "COMMITMENT" as const,
+    confidence: 0.9,
+    routing: "DIRECT" as const,
+    status: "PENDING" as const,
+    span: { segmentId: null, startTime: null, endTime: null, quote: "q" },
+    proposal: { kind: "CREATE_TASK" as const, title: "Send the deck" },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  it("offers a button to act on a pending detection", () => {
+    const html = renderToStaticMarkup(
+      <DetectedActionNotice action={detected} onApprove={() => {}} />
+    );
+    expect(html).toContain("Send the deck");
+    expect(html).toContain("<button");
+    expect(html).toContain("Create");
+  });
+
+  it("drops the button once the action was acted on", () => {
+    const html = renderToStaticMarkup(
+      <DetectedActionNotice
+        action={{ ...detected, status: "EXECUTED" }}
+        onApprove={() => {}}
+      />
+    );
+    expect(html).toContain("Send the deck");
+    expect(html).not.toContain("<button");
   });
 });

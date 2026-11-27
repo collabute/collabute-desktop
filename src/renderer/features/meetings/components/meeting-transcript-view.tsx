@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -23,10 +24,21 @@ import type {
   MeetingMode,
   MeetingTranscriptResponse,
   TranscriptSegment,
+  DetectedAction,
 } from "@shared/types";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
-import { TranscriptSelectionPopover } from "./transcript-selection-popover";
-import type { MeetingActionFeedback } from "@renderer/features/meetings/lib/meeting-action-dispatch";
+import {
+  useMeetingActions,
+  useDispatchMeetingAction,
+} from "@renderer/hooks";
+import {
+  DetectedActionNotice,
+  TranscriptSelectionPopover,
+} from "./transcript-selection-popover";
+import {
+  notifyDispatchResult,
+  type MeetingActionFeedback,
+} from "@renderer/features/meetings/lib/meeting-action-dispatch";
 
 export function resolveSavedSpeakerLabel(input: {
   speakerId?: string | null;
@@ -282,6 +294,8 @@ interface SavedSpeakerBlock {
   startTime: number;
   texts: string[];
   firstSegId: string;
+  /** Every segment merged into this block, in order. */
+  segmentIds: string[];
 }
 
 function groupSavedSegments(
@@ -306,6 +320,7 @@ function groupSavedSegments(
 
     if (last && last.speaker === speaker) {
       last.texts.push(seg.text);
+      last.segmentIds.push(seg.id);
     } else {
       blocks.push({
         speaker,
@@ -313,11 +328,55 @@ function groupSavedSegments(
         startTime: seg.startTime,
         texts: [seg.text],
         firstSegId: seg.id,
+        segmentIds: [seg.id],
       });
     }
   }
 
   return blocks;
+}
+
+/**
+ * The block a transcript focus (e.g. an action's source moment) lands on.
+ * Blocks merge consecutive segments from one speaker and are keyed by their
+ * first segment, so match against every merged segment id first, then fall
+ * back to the block whose time range contains the focus start.
+ * `startTime`s must be normalized offsets, the same as `focus.startTime`.
+ */
+export function resolveFocusBlockId(
+  blocks: ReadonlyArray<{
+    id: string;
+    segmentIds: readonly string[];
+    startTime: number;
+  }>,
+  focus: Pick<
+    TranscriptFocus,
+    "primarySegmentId" | "segmentIds" | "startTime"
+  > | null | undefined
+): string | null {
+  if (!focus || blocks.length === 0) return null;
+
+  const wanted = [focus.primarySegmentId, ...(focus.segmentIds ?? [])];
+  for (const segmentId of wanted) {
+    if (!segmentId) continue;
+    const match = blocks.find((block) =>
+      block.segmentIds.includes(segmentId)
+    );
+    if (match) return match.id;
+  }
+
+  if (Number.isFinite(focus.startTime)) {
+    const ordered = [...blocks].sort((a, b) => a.startTime - b.startTime);
+    for (let i = 0; i < ordered.length; i++) {
+      const next = ordered[i + 1]?.startTime ?? Infinity;
+      if (focus.startTime >= ordered[i]!.startTime && focus.startTime < next) {
+        return ordered[i]!.id;
+      }
+    }
+    return ordered[0]!.id;
+  }
+
+  return blocks[0]!.id;
 }
 
 function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
@@ -341,6 +400,7 @@ function groupParsedLines(lines: string[]): SavedSpeakerBlock[] {
         startTime: elapsedSeconds ?? 0,
         texts: [text],
         firstSegId: `line-${blocks.length}`,
+        segmentIds: [`line-${blocks.length}`],
       });
     }
   }
@@ -654,11 +714,13 @@ const TranscriptTimelineCard = memo(function TranscriptTimelineCard({
         )}
       />
       <div
+        aria-hidden
         className={cn(
-          "rounded-[12px] px-4 py-3 transition-colors duration-700",
-          isHighlighted ? "bg-accent/10" : "hover:bg-foreground/[0.025]"
+          "pointer-events-none absolute inset-y-0 end-0 start-9 rounded-[12px] bg-accent/10 transition-opacity duration-700",
+          isHighlighted ? "opacity-100" : "opacity-0"
         )}
-      >
+      />
+      <div className="relative rounded-[12px] px-4 py-3 transition-colors duration-200 hover:bg-foreground/[0.025]">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span
             dir="auto"
@@ -673,7 +735,6 @@ const TranscriptTimelineCard = memo(function TranscriptTimelineCard({
         <div className="text-[14.5px] leading-[1.65] text-foreground/88">
           {block.content}
         </div>
-
       </div>
     </div>
   );
@@ -880,6 +941,7 @@ export function TranscriptContent({
   externalCounterpartLabel,
   meetingStartAt,
   transcriptFocus,
+  onAskAI,
 }: {
   transcript: MeetingTranscriptResponse;
   meetingId?: string | null;
@@ -893,11 +955,52 @@ export function TranscriptContent({
   externalCounterpartLabel?: string | null;
   meetingStartAt?: string | null;
   transcriptFocus?: TranscriptFocus | null;
+  /** Open the meeting AI chat pre-seeded with a prompt (ASK_AI dispatches). */
+  onAskAI?: (prompt: string) => void;
 }) {
   const [showFullTranscript, setShowFullTranscript] = useState(false);
   const [actionFeedback, setActionFeedback] =
     useState<MeetingActionFeedback>(null);
+  // The action detected from a transcript selection, offered with a button
+  // to act on it. Its live status comes from the actions cache.
+  const [detectedAction, setDetectedAction] = useState<DetectedAction | null>(
+    null
+  );
   const transcriptRootRef = useRef<HTMLDivElement | null>(null);
+  const { data: actionData } = useMeetingActions(meetingId ?? null);
+  const dispatchAction = useDispatchMeetingAction(meetingId ?? null);
+  const liveDetectedAction = detectedAction
+    ? (actionData?.actions.find((a) => a.id === detectedAction.id) ??
+      detectedAction)
+    : null;
+  const handleDetected = useCallback((action: DetectedAction) => {
+    setActionFeedback(null);
+    setDetectedAction(action);
+  }, []);
+  const handleSelectionFeedback = useCallback(
+    (feedback: Exclude<MeetingActionFeedback, null>) => {
+      setDetectedAction(null);
+      setActionFeedback(feedback);
+    },
+    []
+  );
+  const handleApproveDetected = (action: DetectedAction) => {
+    setActionFeedback(null);
+    dispatchAction.mutate(action, {
+      onSuccess: (result) => {
+        if (result.success) setDetectedAction(null);
+        setActionFeedback(notifyDispatchResult(action, result, onAskAI));
+      },
+      onError: (error) =>
+        setActionFeedback({
+          tone: "error",
+          message:
+            error instanceof Error
+              ? error.message
+              : t("Couldn't complete the action"),
+        }),
+    });
+  };
   const hasSegments = transcript.segments && transcript.segments.length > 0;
   const isContextMode = Boolean(transcriptFocus) && !showFullTranscript;
 
@@ -955,17 +1058,29 @@ export function TranscriptContent({
     externalCounterpartLabel,
   ]);
 
+  const durationSeconds = hasSegments ? transcript.durationSeconds : null;
+
   const highlightedBlockId = useMemo(() => {
     if (!transcriptFocus) return null;
-    if (transcriptFocus.primarySegmentId) {
-      return transcriptFocus.primarySegmentId;
-    }
-    return blocks[0]?.firstSegId ?? null;
-  }, [blocks, transcriptFocus]);
+    const timing = { meetingStartAt, durationSeconds };
+    return resolveFocusBlockId(
+      blocks.map((block) => ({
+        id: block.firstSegId,
+        segmentIds: block.segmentIds,
+        startTime: normalizeTranscriptOffsetSeconds(block.startTime, timing),
+      })),
+      {
+        ...transcriptFocus,
+        startTime: normalizeTranscriptOffsetSeconds(
+          transcriptFocus.startTime,
+          timing
+        ),
+      }
+    );
+  }, [blocks, durationSeconds, meetingStartAt, transcriptFocus]);
 
   const scrollToBlockId = highlightedBlockId;
 
-  const durationSeconds = hasSegments ? transcript.durationSeconds : null;
   const focusHighlightText = transcriptFocus?.highlightText;
   const timelineBlockSources = useMemo(
     () =>
@@ -1023,6 +1138,13 @@ export function TranscriptContent({
           {actionFeedback.message}
         </InlineNotice>
       ) : null}
+      {liveDetectedAction ? (
+        <DetectedActionNotice
+          action={liveDetectedAction}
+          onApprove={handleApproveDetected}
+          className="mb-4"
+        />
+      ) : null}
       <TranscriptTimelineView
         blocks={timelineBlocks}
         durationSeconds={durationSeconds}
@@ -1032,7 +1154,8 @@ export function TranscriptContent({
       <TranscriptSelectionPopover
         containerRef={transcriptRootRef}
         meetingId={meetingId}
-        onFeedback={setActionFeedback}
+        onFeedback={handleSelectionFeedback}
+        onDetected={handleDetected}
       />
     </div>
   );

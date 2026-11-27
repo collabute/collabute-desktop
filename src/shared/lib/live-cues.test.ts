@@ -361,4 +361,22 @@ describe("pill bounds and capture filter", () => {
       ]).map((item) => item.id)
     ).toEqual([]);
   });
+
+  it("keeps cues for different kinds with the same title", () => {
+    const task = action({
+      id: "task",
+      intent: "COMMITMENT",
+      fromLivePass: true,
+      proposal: { kind: "CREATE_TASK", title: "Send the deck" },
+    });
+    const note = action({
+      id: "note",
+      intent: "COMMITMENT",
+      fromLivePass: true,
+      proposal: { kind: "SAVE_NOTE", title: "Send the deck" },
+    });
+    expect(
+      selectLiveCaptureActions([task, note]).map((item) => item.id)
+    ).toEqual(["task", "note"]);
+  });
 });

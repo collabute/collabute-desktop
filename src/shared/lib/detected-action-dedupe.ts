@@ -34,7 +34,7 @@ function duplicateKey(action: DetectedAction): string {
   const title = normalizeActionTitle(action.proposal.title);
   // An untitled action has nothing to compare on; never collapse it.
   if (!title) return `id:${action.id}`;
-  return `${action.intent}\u0000${title}`;
+  return `${action.intent}\u0000${action.proposal.kind}\u0000${title}`;
 }
 
 function createdAtMs(action: DetectedAction): number {
@@ -43,11 +43,14 @@ function createdAtMs(action: DetectedAction): number {
 }
 
 /**
- * Group actions that share an intent and a normalized title. Groups keep the
- * order in which they first appear in `actions`. Each group's primary is the
- * earliest member, unless a member was already acted on (executed, approved
- * or running): then the earliest of those, so a duplicate that was already
- * turned into a task never shows up as pending again.
+ * Group actions that share an intent, a proposal kind and a normalized
+ * title. Groups keep the order in which they first appear in `actions`.
+ * Each group's primary is, in order of preference:
+ * 1. the earliest member already acted on (executed, approved or running),
+ *    so a duplicate that already became a task never shows as pending again;
+ * 2. the earliest member that isn't dismissed, so a dismissed duplicate
+ *    can't hide a pending one;
+ * 3. the earliest member (the whole group is dismissed).
  */
 export function groupDuplicateActions(
   actions: readonly DetectedAction[]
@@ -69,6 +72,7 @@ export function groupDuplicateActions(
       .map((entry) => entry.action);
     const primary =
       members.find((member) => ACTED_STATUSES.has(member.status)) ??
+      members.find((member) => member.status !== "DISMISSED") ??
       members[0]!;
     return { primary, members };
   });
@@ -79,4 +83,17 @@ export function dedupeDetectedActions(
   actions: readonly DetectedAction[]
 ): DetectedAction[] {
   return groupDuplicateActions(actions).map((group) => group.primary);
+}
+
+/**
+ * Ids to mark dismissed when the user dismisses a collapsed group: the shown
+ * action plus every pending duplicate, so none of them takes its place.
+ */
+export function actionIdsToDismiss(group: DetectedActionGroup): string[] {
+  return group.members
+    .filter(
+      (member) =>
+        member.id === group.primary.id || member.status === "PENDING"
+    )
+    .map((member) => member.id);
 }

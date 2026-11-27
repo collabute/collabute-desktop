@@ -64,14 +64,27 @@ describe("MeetingSmartActions", () => {
     expect(html).toContain("Create task");
   });
 
-  it("hides a group whose shown action was dismissed", () => {
+  it("shows a pending duplicate even if an earlier copy was dismissed", () => {
     const html = render([
       action({
         id: "a",
         status: "DISMISSED",
         createdAt: "2026-01-01T00:00:01.000Z",
       }),
-      action({ id: "b", createdAt: "2026-01-01T00:00:02.000Z" }),
+      action({
+        id: "b",
+        createdAt: "2026-01-01T00:00:02.000Z",
+        proposal: { kind: "CREATE_TASK", title: "Send the deck!" },
+      }),
+    ]);
+    expect(count(html, "<h4")).toBe(1);
+    expect(html).toContain("Send the deck!");
+  });
+
+  it("hides a group whose members are all dismissed", () => {
+    const html = render([
+      action({ id: "a", status: "DISMISSED" }),
+      action({ id: "b", status: "DISMISSED" }),
     ]);
     expect(html).toBe("");
   });

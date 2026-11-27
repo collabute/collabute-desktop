@@ -27,6 +27,7 @@ import {
 import type { MeetingActionFeedback } from "@renderer/features/meetings/lib/meeting-action-dispatch";
 import { matchRoutineForMeetingAction } from "@renderer/features/schedules/lib/routines";
 import {
+  actionIdsToDismiss,
   groupDuplicateActions,
   type DetectedActionGroup,
 } from "@shared/lib/detected-action-dedupe";
@@ -120,10 +121,8 @@ export function MeetingSmartActions({
   // Dismiss the shown action and every pending duplicate behind it, so the
   // next one in line doesn't take its place.
   const handleDismiss = (group: DetectedActionGroup) => {
-    for (const member of group.members) {
-      if (member.id === group.primary.id || member.status === "PENDING") {
-        setStatus.mutate({ actionId: member.id, status: "DISMISSED" });
-      }
+    for (const actionId of actionIdsToDismiss(group)) {
+      setStatus.mutate({ actionId, status: "DISMISSED" });
     }
   };
 
