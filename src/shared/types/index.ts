@@ -2042,6 +2042,7 @@ export const IPC_CHANNELS = {
   // Meeting Share (post-meeting auto-share)
   MEETING_SHARE_READY: "meeting:share-ready",
   MEETING_SHARE_TO_SLACK: "meeting:share-to-slack",
+  MEETING_SHARE_RECAP_EMAIL: "meeting:share-recap-email",
   MEETING_SHARE_DISMISS: "meeting:share-dismiss",
 
   // Share Link (copyable URL)
@@ -3809,6 +3810,23 @@ export interface MeetingShareReadyPayload {
   actionItems: string[];
   qualityScore: "productive" | "moderate" | "needs-attention" | null;
   qualitySignals: QualitySignal[];
+}
+
+// Branded recap email, sent by the gateway from Collabute (reply-to: sender)
+export interface MeetingRecapEmailInput {
+  meetingId: string;
+  to: string[];
+  /** Light markdown, as edited in the share drawer. */
+  message: string;
+  /** Private meeting link for the "Open meeting notes" button. */
+  linkUrl?: string;
+}
+
+export interface MeetingRecapEmailResult {
+  success: boolean;
+  sent?: number;
+  errorCode?: string;
+  errorMessage?: string;
 }
 
 // Slack recipient match (from participant matching)

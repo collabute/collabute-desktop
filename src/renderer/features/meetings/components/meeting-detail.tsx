@@ -1,7 +1,9 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import {
+  CheckmarkCircle01Icon,
   Delete02Icon,
   File01Icon,
+  Link02Icon,
   LayoutGridIcon,
   Refresh01Icon,
   LinerIcon,
@@ -54,7 +56,10 @@ import { MessageContent } from "@renderer/features/chat/components/message";
 import { LlmFeedback } from "@renderer/features/chat/components/llm-feedback";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ConnectionPill } from "@renderer/features/memory/components";
-import { MeetingShareCompact } from "./meeting-share-compact";
+import { MeetingRecapComposer } from "./meeting-recap-composer";
+import { buildDefaultRecapDraft } from "../lib/share-recap-message";
+import { meetingTrailKeys } from "../hooks/use-meeting-trail";
+import { useQueryClient } from "@tanstack/react-query";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 import { MeetingNotesColumn } from "./meeting-notes-column";
 import { MeetingPrepSlot } from "./meeting-prep-slot";
@@ -108,6 +113,7 @@ import type {
   MeetingTrailOrigin,
   MeetingInternalShareEntry,
   MeetingShareReadyPayload,
+  MeetingTrailMessageStep,
   SlackShareToRecipientInput,
 } from "@shared/types";
 import { createDefaultMeetingViewerAccess } from "@shared/types";
@@ -314,6 +320,7 @@ export const MeetingDetail = memo(
       useMeetingTranscript(meetingId, meeting);
     const { data: trail } = useMeetingTrail(meetingId);
     const recordShare = useRecordMeetingShare(meetingId);
+    const queryClient = useQueryClient();
     const liveSegments = useLiveMeetingTranscript(meetingId);
     const { data: apiMessages = [] } = useMeetingMessages(meetingId);
     const [askQuote, setAskQuote] = useState({ text: "", nonce: 0 });
@@ -1675,7 +1682,7 @@ export const MeetingDetail = memo(
 
     // Use streaming/local brief override if available, otherwise use cached meeting brief
     const displayBrief = streamedBrief ?? localBrief ?? meeting?.brief ?? null;
-    const [openSlackComposerNonce, setOpenSlackComposerNonce] = useState(0);
+    const [isShareOpen, setIsShareOpen] = useState(false);
     const prefilledShareMessage =
       shareReadyPayload?.meetingId === meetingId
         ? shareReadyPayload.formattedMessage
@@ -1716,52 +1723,74 @@ export const MeetingDetail = memo(
       [meetingId, meeting?.title]
     );
 
-    // Generate follow-up email using Gmail
-    const handleGenerateEmail = useCallback(
-      (recipientEmail: string, actionItems: string[]) => {
-        if (!displayBrief) return;
+    // Send the edited recap as one Slack DM
+    const handleSendRecapToSlack = useCallback(
+      async (input: { slackUserId: string; message: string }) => {
+        await handleShare({
+          recipientType: "user",
+          recipientId: input.slackUserId,
+          messageOverride: input.message,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: meetingTrailKeys.detail(meetingId),
+        });
+      },
+      [handleShare, queryClient, meetingId]
+    );
 
-        const emailSubject = encodeURIComponent(
-          `Follow-up: ${meeting?.title || "Meeting"}`
-        );
-
-        // Build email body with summary and action items
-        let emailBody = `Hi,\n\nFollowing up on our meeting.\n\n`;
-        emailBody += `Summary:\n${displayBrief}\n\n`;
-
-        if (actionItems.length > 0) {
-          emailBody += `Your Action Items:\n`;
-          actionItems.forEach((item) => {
-            emailBody += `• ${item}\n`;
-          });
-          emailBody += `\n`;
+    // Send the recap in the Collabute email template (gateway, reply-to: you)
+    const handleSendRecapEmail = useCallback(
+      async (input: {
+        to: string[];
+        message: string;
+        linkUrl: string | null;
+      }) => {
+        const result = await window.collabute.meetingShare.sendRecapEmail({
+          meetingId,
+          to: input.to,
+          message: input.message,
+          ...(input.linkUrl ? { linkUrl: input.linkUrl } : {}),
+        });
+        if (!result.success) {
+          throw new Error(
+            result.errorMessage ?? t("Failed to send the recap email")
+          );
         }
+        trackEvent("Meeting_Shared", {
+          meetingId,
+          meetingName: meeting?.title,
+          method: "recap_email",
+          recipientCount: input.to.length,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: meetingTrailKeys.detail(meetingId),
+        });
+      },
+      [meetingId, meeting?.title, queryClient]
+    );
 
-        emailBody += `Best regards`;
-
-        // Gmail compose URL
-        const gmailUrl = `https://mail.google.com/mail/?view=cm&to=${encodeURIComponent(recipientEmail)}&su=${emailSubject}&body=${encodeURIComponent(emailBody)}`;
-
-        // Open in OS browser using shell.openExternal
-        void window.collabute.shell.openExternal(gmailUrl);
-        recordShare.mutate({ channel: "email", target: recipientEmail });
-
+    // Fallback: open one Gmail draft addressed to everyone picked
+    const handleSendRecapByEmail = useCallback(
+      (input: { to: string[]; gmailUrl: string }) => {
+        void window.collabute.shell.openExternal(input.gmailUrl);
+        for (const recipient of input.to) {
+          recordShare.mutate({ channel: "email", target: recipient });
+        }
         trackEvent("Email_Generated", {
           meetingId,
           meetingName: meeting?.title,
-          recipientEmail,
-          actionItemCount: actionItems.length,
+          recipientCount: input.to.length,
         });
       },
-      [meetingId, meeting?.title, displayBrief, recordShare]
+      [meetingId, meeting?.title, recordShare]
     );
 
     // Copy shareable link
     const createShareLink = useCreateShareLink();
     const [isLinkCopied, setIsLinkCopied] = useState(false);
 
-    const handleCopyShareLink = useCallback(
-      async (accessMode: "public" | "private") => {
+    const createLinkUrl = useCallback(
+      async (accessMode: "public" | "private"): Promise<string> => {
         try {
           // Create links only after an authorized user action. Meeting payloads
           // never provide a cached automatic public URL.
@@ -1774,15 +1803,13 @@ export const MeetingDetail = memo(
               t("Could not create share link. Please try again.")
             );
           }
-          await window.collabute.clipboard.writeText(result.shareUrl);
-          setIsLinkCopied(true);
-          setTimeout(() => setIsLinkCopied(false), 2000);
           trackEvent("Meeting_Shared", {
             meetingId,
             meetingName: meeting?.title,
             method: "copy_link",
             accessMode,
           });
+          return result.shareUrl;
         } catch (error) {
           console.error("[MeetingDetail] Error copying share link:", error);
           throw error instanceof Error
@@ -1792,6 +1819,17 @@ export const MeetingDetail = memo(
       },
       [meetingId, meeting?.title, createShareLink]
     );
+
+    const handleCopyPrivateLink = useCallback(async () => {
+      try {
+        const url = await createLinkUrl("private");
+        await window.collabute.clipboard.writeText(url);
+        setIsLinkCopied(true);
+        setTimeout(() => setIsLinkCopied(false), 2000);
+      } catch {
+        setIsShareOpen(true);
+      }
+    }, [createLinkUrl]);
 
     // Show spinner when: no data and loading, OR we have partial data (no brief) and are fetching full detail
     const hasPartialData =
@@ -2122,9 +2160,7 @@ export const MeetingDetail = memo(
                         </p>
                         <button
                           type="button"
-                          onClick={() =>
-                            setOpenSlackComposerNonce((prev) => prev + 1)
-                          }
+                          onClick={() => setIsShareOpen(true)}
                           className="text-xs font-medium text-accent hover:text-accent/80"
                         >
                           {t("Share recap now")}
@@ -2188,39 +2224,75 @@ export const MeetingDetail = memo(
                     {/* Action buttons */}
                     <div className="flex items-center gap-2 shrink-0">
                       {displayBrief && viewerAccess.canShare && (
-                        <MeetingShareCompact
-                          recipients={slackShareRecipients}
-                          recipientError={
-                            slackParticipantMatchError?.message ?? null
-                          }
-                          showRecipientError={Boolean(
-                            slackParticipantMatchError
-                          )}
-                          emptyStateMessage={
-                            participantEmails.length === 0
-                              ? t(
-                                  "No participant emails available for Slack matching."
-                                )
-                              : t("No participants found")
-                          }
-                          onShareToSlack={handleShare}
-                          onShareToEmail={handleGenerateEmail}
-                          organizationMembers={eligibleOrgMembers}
-                          internalShares={internalShares}
-                          internalShareFeedback={internalShareFeedback}
-                          onShareWithOrgMembers={handleCreateDirectShares}
-                          onShareWithOrganization={
-                            handleCreateOrganizationShare
-                          }
-                          onRevokeInternalShare={handleRevokeShare}
-                          isInternalShareBusy={
-                            isCreatingInternalShares || isRevokingInternalShare
-                          }
-                          onCopyShareLink={handleCopyShareLink}
-                          isLinkCopied={isLinkCopied}
-                          defaultSlackMessage={prefilledShareMessage}
-                          openSlackComposerNonce={openSlackComposerNonce}
-                        />
+                        <>
+                          <Button
+                            size="sm"
+                            onClick={() => setIsShareOpen(true)}
+                          >
+                            {t("Share")}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => void handleCopyPrivateLink()}
+                            aria-label={
+                              isLinkCopied ? t("Link copied") : t("Copy link")
+                            }
+                            title={
+                              isLinkCopied ? t("Link copied") : t("Copy link")
+                            }
+                            className={cn(
+                              "size-8 rounded-full border border-border text-muted-foreground hover:border-foreground/25 hover:bg-foreground/[0.03] hover:text-foreground",
+                              isLinkCopied && "text-[var(--tone-mint)]"
+                            )}
+                          >
+                            <HugeiconsIcon
+                              icon={
+                                isLinkCopied
+                                  ? CheckmarkCircle01Icon
+                                  : Link02Icon
+                              }
+                            />
+                          </Button>
+                          <MeetingRecapComposer
+                            open={isShareOpen}
+                            onOpenChange={setIsShareOpen}
+                            meetingTitle={
+                              meeting.title ?? t("Untitled meeting")
+                            }
+                            defaultDraft={buildDefaultRecapDraft({
+                              title: meeting.title ?? t("Untitled meeting"),
+                              brief: displayBrief,
+                              prefilledMessage: prefilledShareMessage,
+                            })}
+                            attendees={slackShareRecipients}
+                            attendeeMatchError={
+                              slackParticipantMatchError?.message ?? null
+                            }
+                            currentUserEmail={currentUser?.email ?? null}
+                            currentUserName={currentUser?.name ?? null}
+                            organizationMembers={eligibleOrgMembers}
+                            internalShares={internalShares}
+                            internalShareFeedback={internalShareFeedback}
+                            sentHistory={(trail?.meetingSteps ?? []).filter(
+                              (step): step is MeetingTrailMessageStep =>
+                                step.type === "message"
+                            )}
+                            isInternalShareBusy={
+                              isCreatingInternalShares ||
+                              isRevokingInternalShare
+                            }
+                            onSendSlack={handleSendRecapToSlack}
+                            onSendEmail={handleSendRecapEmail}
+                            onOpenGmailDraft={handleSendRecapByEmail}
+                            onShareWithMembers={handleCreateDirectShares}
+                            onShareWithOrganization={
+                              handleCreateOrganizationShare
+                            }
+                            onRevokeInternalShare={handleRevokeShare}
+                            onCreateLink={createLinkUrl}
+                          />
+                        </>
                       )}
                       <button
                         ref={folderButtonRef}

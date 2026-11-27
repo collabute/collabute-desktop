@@ -45,6 +45,8 @@ import { parseReferralGiftState } from "../../shared/referral-gift";
 import { resolveAppEnvironmentInfo } from "../../shared/lib/release-environment";
 import { getPublicUpdateError } from "../lib/get-public-update-error";
 import type {
+  MeetingRecapEmailInput,
+  MeetingRecapEmailResult,
   PermissionType,
   RecordingStartOptions,
   QARequest,
@@ -8517,6 +8519,74 @@ export function registerIpcHandlers(
         };
       } catch (error) {
         console.error("[MeetingShare] Error sharing to Slack:", error);
+        return {
+          success: false,
+          errorCode: "NETWORK_ERROR",
+          errorMessage:
+            error instanceof Error ? error.message : "Unknown network error",
+        };
+      }
+    }
+  );
+
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.MEETING_SHARE_RECAP_EMAIL,
+    async (
+      _,
+      input: MeetingRecapEmailInput
+    ): Promise<MeetingRecapEmailResult> => {
+      const serverUrl = storageService.getResolvedApiUrl();
+      const tokens = authService.getTokens();
+      if (!tokens?.accessToken) {
+        return {
+          success: false,
+          errorCode: "NOT_AUTHENTICATED",
+          errorMessage: "Not authenticated",
+        };
+      }
+      if (isOffline()) {
+        warnOffline("MEETING_SHARE_RECAP_EMAIL");
+        return { success: false, errorCode: "OFFLINE", errorMessage: "Offline" };
+      }
+
+      try {
+        const response = await fetch(
+          `${serverUrl}/api/meetings/${encodeURIComponent(input.meetingId)}/recap-email`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokens.accessToken}`,
+            },
+            body: JSON.stringify({
+              to: input.to,
+              message: input.message,
+              ...(input.linkUrl ? { linkUrl: input.linkUrl } : {}),
+            }),
+          }
+        );
+        const data = (await response.json().catch(() => ({}))) as {
+          success?: boolean;
+          sent?: number;
+          errorCode?: string;
+          message?: string;
+          error?: { message?: string };
+        };
+        if (!response.ok) {
+          return {
+            success: false,
+            errorCode: data.errorCode ?? `HTTP_${response.status}`,
+            errorMessage:
+              response.status === 429
+                ? "You've sent a lot of recaps recently. Try again in a bit."
+                : (data.error?.message ??
+                  data.message ??
+                  "Failed to send the recap email"),
+          };
+        }
+        return { success: data.success !== false, sent: data.sent };
+      } catch (error) {
+        console.error("[MeetingShare] Error sending recap email:", error);
         return {
           success: false,
           errorCode: "NETWORK_ERROR",

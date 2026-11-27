@@ -172,6 +172,8 @@ import type {
   SlackConnectResult,
   SlackShareToRecipientInput,
   SlackShareToRecipientResult,
+  MeetingRecapEmailInput,
+  MeetingRecapEmailResult,
   ImessageAgentStatus,
   ImessageAgentSettings,
   ImessageAgentSetupResult,
@@ -1294,6 +1296,9 @@ export interface CollabuteAPI {
     shareToSlack: (
       input: string | SlackShareToRecipientInput
     ) => Promise<SlackShareToRecipientResult>;
+    sendRecapEmail: (
+      input: MeetingRecapEmailInput
+    ) => Promise<MeetingRecapEmailResult>;
     dismiss: (meetingId: string) => Promise<void>;
     getShareLink: (meetingId: string) => Promise<ShareLinkInfo | null>;
     createShareLink: (
