@@ -56,7 +56,10 @@ const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     name: productName,
-    executableName: "collabute",
+    // Packager writes CFBundleDisplayName from executableName after applying
+    // extendInfo, so on macOS it must be the product name or the Dock shows
+    // "collabute". Linux packages keep the lowercase binary name.
+    executableName: process.platform === "darwin" ? productName : "collabute",
     appBundleId,
     appCategoryType: "public.app-category.productivity",
     icon: "./assets/icons/app-icon",
