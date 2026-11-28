@@ -8,7 +8,6 @@
     "postinstall": "install-electron",
     "start": "electron-forge start",
     "dev": "electron-forge start",
-    "dev:develop": "bash scripts/dev-develop.sh",
     "dev:prod": "bash scripts/dev-prod.sh",
     "package": "electron-forge package",
     "make": "electron-forge make",

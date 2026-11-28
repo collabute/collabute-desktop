@@ -31,7 +31,6 @@ Release PRs (`develop` → `master`): follow [`.cursor/skills/create-pr/SKILL.md
 ```bash
 bun install
 bun run dev              # local app → localhost gateway
-bun run dev:develop      # local app → DEV gateway (api-dev.collabute.ai, AWS)
 bun run dev:prod         # local app → PROD gateway (api.collabute.ai)
 bun run build:mac
 ```
