@@ -52,7 +52,7 @@ const OFF_VALUES = new Set(["0", "false", "off", "no"]);
 /**
  * Whether double-tap ⌘ talks through Flow Live, and where its token comes
  * from. On by default in packaged builds; dev builds opt in with
- * COLLABUTE_FLOW_LIVE=1 (`bun run dev:develop` sets it). COLLABUTE_FLOW_LIVE=0
+ * COLLABUTE_FLOW_LIVE=1 (`bun run dev:prod` sets it). COLLABUTE_FLOW_LIVE=0
  * turns it off anywhere. A dev build may mint tokens with a local AI Gateway
  * key (COLLABUTE_FLOW_LIVE_TOKEN=local plus AI_GATEWAY_API_KEY); a packaged
  * build only ever asks the gateway.

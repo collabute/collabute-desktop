@@ -3,7 +3,7 @@
   "mcp": {
     "collabute": {
       "type": "remote",
-      "url": "https://api-dev.collabute.ai/api/mcp"
+      "url": "https://api.collabute.ai/api/mcp"
     }
   }
 }

@@ -264,7 +264,7 @@ Each phase ships something usable. The priority is one surface that's excellent 
   - A surface shows a figure not in the tool results.
   - A pending action expires while on screen.
 - **Speed:** extend the voice-turn timeline with `surface` marks. The automatic route must add no model call, and I'll report measured time from tool result to notch.
-- **End to end:** on `dev:develop`, say "email me a test note", check the Letter appears, revise it by voice, send it, and confirm it arrives. Send only to your own address, since DEV writes are real. Repeat through Flow Live.
+- **End to end:** on `dev:prod`, say "email me a test note", check the Letter appears, revise it by voice, send it, and confirm it arrives. Send only to your own address, since PROD writes are real. Repeat through Flow Live.
 - **Failure:** kill the helper mid-surface and confirm it comes back. Send a malformed surface and confirm the text card shows.
 - **Fallback:** an older desktop against the new server still gets today's card.
 

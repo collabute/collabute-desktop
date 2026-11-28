@@ -377,7 +377,7 @@ const OFF_VALUES = new Set(["0", "false", "off", "no"]);
 /**
  * Whether Flow's replies may show surfaces. On in packaged builds unless
  * COLLABUTE_SURFACES=0; dev builds opt in with COLLABUTE_SURFACES=1, which
- * `bun run dev:develop` sets.
+ * `bun run dev:prod` sets.
  */
 export function surfacesEnabled(input: {
   isPackaged: boolean;

@@ -242,7 +242,7 @@ describe("createFlowBrowser", () => {
           { status: 200 }
         );
       },
-      apiUrl: () => "https://api-dev.collabute.ai/",
+      apiUrl: () => "https://api.collabute.ai/",
       accessToken: async () => "tok",
     });
     expect(await browser.call(request)).toEqual({
@@ -250,7 +250,7 @@ describe("createFlowBrowser", () => {
       result: { tabs: [] },
     });
     expect(seen[0]?.url).toBe(
-      "https://api-dev.collabute.ai/api/chat/browser-call"
+      "https://api.collabute.ai/api/chat/browser-call"
     );
     expect(
       (seen[0]?.init.headers as Record<string, string>).Authorization

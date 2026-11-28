@@ -199,7 +199,6 @@ describe("isAllowedRealtimeUrl", () => {
   it("allows the hosts the CSP allows", () => {
     expect(isAllowedRealtimeUrl("wss://ai-gateway.vercel.sh/v4/ai")).toBe(true);
     expect(isAllowedRealtimeUrl("wss://api.collabute.ai/realtime")).toBe(true);
-    expect(isAllowedRealtimeUrl("wss://api-dev.collabute.ai/realtime")).toBe(true);
     expect(isAllowedRealtimeUrl("ws://localhost:8080/realtime")).toBe(true);
   });
 

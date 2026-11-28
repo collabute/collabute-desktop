@@ -182,7 +182,7 @@ runs. Each CLI reads its own credentials, so our app never touches them.
   4. The desktop reports to `POST /api/agent-jobs/:id/events`.
   5. The server writes the line Flow speaks.
   6. Approve, deny and cancel go server → Mac as `local-agent:decision` / `local-agent:stop`. A decision names the approval it answers, so a late answer can't approve the next one.
-- **Check:** `COLLABUTE_LOCAL_AGENTS_L3_CHECK=claude bun run dev:develop` (or `grok`).
+- **Check:** `COLLABUTE_LOCAL_AGENTS_L3_CHECK=claude bun run dev:prod` (or `grok`).
   - It makes a throwaway `flow-l3-demo` repo with a failing test and adds it as a project.
   - It sends the voice turn "Get Claude to fix the failing test in my flow-l3-demo project."
   - It approves through the API, as the notch does, then follows the job to its end.
@@ -248,7 +248,7 @@ runs. Each CLI reads its own credentials, so our app never touches them.
 - **Found the hard way:**
   - With the screen locked, macOS hides every window from Accessibility. `AXWindows` returns the application element, and hit-testing fails with -25200. System Events sees no windows either. The helper now answers `SCREEN_LOCKED` so agents can say so.
   - My first test read, before the fix, walked the menu bar. Pressing "7" and "6" there hit Calculator menu items rather than keypad keys. Reads now start at a real window, skip the menu bar and never visit an element twice.
-- **Check:** `COLLABUTE_LOCAL_AGENTS_L6_CHECK=claude bun run dev:develop` runs five voice tasks (Calculator 128×47, a TextEdit note, the httpbin form in Safari, the open apps, Safari's page title), checks each by reading the app, and samples the cursor every 300ms.
+- **Check:** `COLLABUTE_LOCAL_AGENTS_L6_CHECK=claude bun run dev:prod` runs five voice tasks (Calculator 128×47, a TextEdit note, the httpbin form in Safari, the open apps, Safari's page title), checks each by reading the app, and samples the cursor every 300ms.
 - **Locked-screen run on DEV, 2026-10-26: pass in 23s.** When the screen is locked, the L6 check runs the whole path instead. "Get Claude to work out 128 times 47 with the Calculator app on my Mac…" became a computer-mode job (the Mac got `start` with `mode: "computer"`; "Claude started in computer mode"). The Mac tools reached the helper, which answered `SCREEN_LOCKED`. Flow ended with: "Your Calculator check is done, but your Mac was locked, so I couldn't use its buttons. By hand, 128 times 47 is 6,016." The five real-app tasks still need an unlocked screen.
 - **Real apps on DEV, 2026-10-26: pass, all five tasks, cursor never moved.** The cursor was sampled 245 times, with no software moves and no hand moves. Each task was checked by reading the app ourselves:
 
