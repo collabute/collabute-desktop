@@ -133,6 +133,26 @@ function isUpcomingMeeting(meeting: MeetingListItem, nowMs: number): boolean {
   return startTime >= nowMs - UPCOMING_PAST_TOLERANCE_MS;
 }
 
+const IN_FLIGHT_STATUSES: MeetingStatus[] = [
+  "IN_PROGRESS",
+  "PROCESSING",
+  "TRANSCRIPT_READY",
+];
+
+/**
+ * The library lists meetings worth opening: upcoming, live or still being
+ * written up, and finished ones that have a transcript and an overview.
+ * Past meetings that were never recorded, or that failed, stay out.
+ */
+export function isListableMeeting(
+  meeting: MeetingListItem,
+  nowMs: number
+): boolean {
+  if (isUpcomingMeeting(meeting, nowMs)) return true;
+  if (IN_FLIGHT_STATUSES.includes(meeting.status)) return true;
+  return meeting.status === "COMPLETED" && meeting.hasTranscription;
+}
+
 function isSameLocalDay(timestamp: number, nowMs: number): boolean {
   const date = new Date(timestamp);
   const now = new Date(nowMs);

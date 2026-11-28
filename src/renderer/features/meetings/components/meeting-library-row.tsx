@@ -23,11 +23,10 @@ import type { MeetingListItem } from "@shared/types";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
 
 export const MEETING_LIBRARY_GRID_CLASS =
-  "grid grid-cols-[48px_minmax(0,1fr)_28px] items-center gap-x-5 @[720px]/page:grid-cols-[48px_minmax(0,1fr)_148px_132px_28px] @[980px]/page:grid-cols-[48px_minmax(200px,1fr)_140px_148px_56px_124px_28px]";
+  "grid grid-cols-[48px_minmax(0,1fr)_28px] items-center gap-x-5 @[720px]/page:grid-cols-[48px_minmax(0,1fr)_148px_88px_28px] @[980px]/page:grid-cols-[48px_minmax(200px,1fr)_140px_148px_88px_28px]";
 
 interface MeetingLibraryRowProps {
   meeting: MeetingListItem;
-  isTaskCountKnown?: boolean;
   /** Softly highlight the row (the next upcoming meeting). */
   highlighted?: boolean;
   /** False for later rows on the same day, so the date reads once per day. */
@@ -50,8 +49,7 @@ export function MeetingLibraryGridHeader() {
       <span>{t("Meeting")}</span>
       <span className="hidden @[720px]/page:block">{t("People")}</span>
       <span className="hidden @[980px]/page:block">{t("Source")}</span>
-      <span className="hidden @[980px]/page:block">{t("Length")}</span>
-      <span className="hidden @[720px]/page:block">{t("Outcome")}</span>
+      <span className="hidden @[720px]/page:block">{t("Length")}</span>
       <span />
     </div>
   );
@@ -59,7 +57,6 @@ export function MeetingLibraryGridHeader() {
 
 export function MeetingLibraryRow({
   meeting,
-  isTaskCountKnown = true,
   highlighted = false,
   showDate = true,
   nowMs,
@@ -137,8 +134,8 @@ export function MeetingLibraryRow({
         <MeetingStatusLine
           meeting={meeting}
           nowMs={nowMs}
-          isTaskCountKnown={isTaskCountKnown}
           sourceLabel={sourceLabel}
+          duration={duration}
         />
       </div>
 
@@ -168,16 +165,8 @@ export function MeetingLibraryRow({
         <span className="truncate">{sourceLabel}</span>
       </div>
 
-      <div className="hidden font-mono text-xs tabular-nums text-muted-foreground @[980px]/page:block">
+      <div className="hidden font-mono text-xs tabular-nums text-muted-foreground @[720px]/page:block">
         {duration || "—"}
-      </div>
-
-      <div className="hidden min-w-0 items-center @[720px]/page:flex">
-        <TaskOutcome
-          status={meeting.status}
-          taskCount={meeting.taskCount}
-          isTaskCountKnown={isTaskCountKnown}
-        />
       </div>
 
       <div className="flex justify-end">
@@ -285,13 +274,13 @@ function MeetingDateMark({ date }: { date: string }) {
 function MeetingStatusLine({
   meeting,
   nowMs,
-  isTaskCountKnown,
   sourceLabel,
+  duration,
 }: {
   meeting: MeetingListItem;
   nowMs?: number;
-  isTaskCountKnown: boolean;
   sourceLabel: string;
+  duration: string;
 }) {
   const time = formatMeetingTime(meeting.actualStart || meeting.scheduledStart);
   const parts: React.ReactNode[] = [];
@@ -354,14 +343,7 @@ function MeetingStatusLine({
   }
 
   // Narrow rows have no columns, so carry the essentials here.
-  const compact = [
-    sourceLabel,
-    isTaskCountKnown && meeting.taskCount > 0
-      ? t("{count} to review", { count: meeting.taskCount })
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const compact = [sourceLabel, duration || null].filter(Boolean).join(" · ");
 
   return (
     <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-meta leading-[18px] text-muted-foreground">
@@ -384,44 +366,6 @@ function MeetingStatusLine({
         {compact}
       </span>
     </div>
-  );
-}
-
-function TaskOutcome({
-  status,
-  taskCount,
-  isTaskCountKnown,
-}: {
-  status: MeetingListItem["status"];
-  taskCount: number;
-  isTaskCountKnown: boolean;
-}) {
-  if (
-    status === "SCHEDULED" ||
-    status === "IN_PROGRESS" ||
-    status === "PROCESSING" ||
-    status === "FAILED"
-  ) {
-    return <span className="text-[12.5px] text-muted-foreground/70">—</span>;
-  }
-
-  if (!isTaskCountKnown) {
-    return <span className="text-[12.5px] text-muted-foreground/70">—</span>;
-  }
-
-  if (taskCount === 0) {
-    return (
-      <span className="text-[12.5px] text-muted-foreground">
-        {t("All clear")}
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-foreground">
-      <span className="size-1.5 rounded-full bg-lavender" aria-hidden="true" />
-      {t("{count} to review", { count: taskCount })}
-    </span>
   );
 }
 
