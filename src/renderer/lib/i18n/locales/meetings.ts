@@ -160,7 +160,6 @@ export default defineTranslations({
     },
   Source: { fa: "منبع", ar: "المصدر" },
   Length: { fa: "مدت", ar: "المدة" },
-  Outcome: { fa: "نتیجه", ar: "النتيجة" },
   "Open {title}": { fa: "باز کردن {title}", ar: "فتح {title}" },
   "Actions for {title}": { fa: "اقدام‌ها برای {title}", ar: "إجراءات {title}" },
   "1 task": { fa: "۱ کار", ar: "مهمة واحدة" },

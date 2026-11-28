@@ -9,9 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { PageScrollLayout } from "@renderer/components/layout/page-container";
-import {
-  useMeetings,
-} from "@renderer/hooks";
+import { useMeetings } from "@renderer/hooks";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { trackEvent } from "@renderer/lib/analytics/tracker";
 import { MEETING_LIBRARY_EVENTS } from "@renderer/lib/analytics/events";
@@ -30,6 +28,7 @@ import {
   applyMeetingFiltersAndSort,
   buildMeetingLabelOptions,
   buildMeetingParticipantOptions,
+  isListableMeeting,
   type MeetingAdvancedFilters,
   type MeetingDateFilter,
   type MeetingSortOption,
@@ -92,7 +91,13 @@ export function MeetingsViewMinimal({
   const { data, isLoading, isError, refetch } = useMeetings();
   const { data: teamMembers = [] } = useTeamMembers();
   const { data: calendarEvents = [] } = useCalendarEvents(168);
-  const allMeetings = data?.meetings ?? [];
+  const allMeetings = useMemo(
+    () =>
+      (data?.meetings ?? []).filter((meeting) =>
+        isListableMeeting(meeting, nowMs)
+      ),
+    [data?.meetings, nowMs]
+  );
 
   const prepByCalendarEventId = useMemo(() => {
     const prep = new Map<string, NonNullable<MeetingListItem["prep"]>>();
@@ -175,13 +180,7 @@ export function MeetingsViewMinimal({
         filters,
         nowMs,
       }),
-    [
-      allMeetings,
-      combinedSearchQuery,
-      sort,
-      filters,
-      nowMs,
-    ]
+    [allMeetings, combinedSearchQuery, sort, filters, nowMs]
   );
 
   const visibleUpcoming = listing.upcoming.slice(0, upcomingLimit);
