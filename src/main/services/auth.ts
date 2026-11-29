@@ -14,17 +14,9 @@ import { timerRegistry } from "../utils/timer-registry";
 import { safeOpenExternal } from "../utils/safe-open-external";
 
 const DEFAULT_PROTOCOL_SCHEME = "collabute";
-const DEFAULT_AUTH_CLIENT = "desktop";
 
 function getProtocolScheme(): string {
   return process.env.COLLABUTE_PROTOCOL_SCHEME ?? DEFAULT_PROTOCOL_SCHEME;
-}
-
-function getAuthLoginPath(): string {
-  const client = process.env.COLLABUTE_AUTH_CLIENT ?? DEFAULT_AUTH_CLIENT;
-  return client === "desktop-dev"
-    ? "/api/auth/desktop-dev/login"
-    : "/api/auth/desktop/login";
 }
 
 /** Parse JWT payload to extract expiry time */
@@ -163,7 +155,7 @@ export class AuthService extends EventEmitter<AuthEvents> {
     const codeChallenge = createHash("sha256")
       .update(this.pendingCodeVerifier)
       .digest("base64url");
-    const loginUrl = new URL(`${this.config.apiUrl}${getAuthLoginPath()}`);
+    const loginUrl = new URL(`${this.config.apiUrl}/api/auth/desktop/login`);
     // The gateway accepts only the one-way hash. The raw installation secret
     // never leaves encrypted desktop storage and is never logged.
     const installationIdSha256 = this.getDesktopInstallationIdSha256();

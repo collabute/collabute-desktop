@@ -27,50 +27,50 @@ describe("resolveUserDataSuffix", () => {
     expect(
       resolveUserDataSuffix({
         isPackaged: false,
-        releaseEnvironment: "dev",
-        apiUrl: "https://api-dev.collabute.ai",
+        releaseEnvironment: "local-prod",
+        apiUrl: "https://api.collabute.ai",
       })
-    ).toBe("local-api-dev.collabute.ai");
+    ).toBe("local-api.collabute.ai");
   });
 
   test("separates packaged non-production builds", () => {
     expect(
       resolveUserDataSuffix({
         isPackaged: true,
-        releaseEnvironment: "dev",
-        apiUrl: "https://api-dev.collabute.ai",
+        releaseEnvironment: "local",
+        apiUrl: "http://localhost:8080",
       })
-    ).toBe("dev-api-dev.collabute.ai");
+    ).toBe("local-localhost");
   });
 });
 
 describe("resolveAppEnvironmentInfo", () => {
-  test("identifies a correctly configured DEV build", () => {
+  test("identifies a correctly configured LOCAL build", () => {
     expect(
       resolveAppEnvironmentInfo({
-        releaseEnvironment: "dev",
-        productName: "Collabute Dev",
-        apiUrl: "https://api-dev.collabute.ai",
+        releaseEnvironment: "local",
+        productName: "Collabute",
+        apiUrl: "http://localhost:8080",
       })
     ).toEqual({
-      environment: "dev",
-      label: "DEV",
-      productName: "Collabute Dev",
-      apiOrigin: "https://api-dev.collabute.ai",
+      environment: "local",
+      label: "LOCAL",
+      productName: "Collabute",
+      apiOrigin: "http://localhost:8080",
       isConfigurationConsistent: true,
     });
   });
 
-  test("flags a DEV build pointed at production", () => {
+  test("flags a LOCAL build pointed at production", () => {
     expect(
       resolveAppEnvironmentInfo({
-        releaseEnvironment: "dev",
-        productName: "Collabute Dev",
+        releaseEnvironment: "local",
+        productName: "Collabute",
         apiUrl: "https://api.collabute.ai",
       })
     ).toMatchObject({
-      environment: "dev",
-      label: "DEV",
+      environment: "local",
+      label: "LOCAL",
       isConfigurationConsistent: false,
     });
   });
@@ -90,19 +90,32 @@ describe("resolveAppEnvironmentInfo", () => {
     expect(shouldShowAppEnvironmentBadge(environment)).toBe(false);
   });
 
+  test("treats a retired dev label as production", () => {
+    expect(
+      resolveAppEnvironmentInfo({
+        releaseEnvironment: "dev",
+        productName: "Collabute",
+        apiUrl: "https://api.collabute.ai",
+      })
+    ).toMatchObject({
+      environment: "production",
+      isConfigurationConsistent: true,
+    });
+  });
+
   test("shows non-production and configuration mismatch badges", () => {
-    const devEnvironment = resolveAppEnvironmentInfo({
-      releaseEnvironment: "dev",
-      productName: "Collabute Dev",
-      apiUrl: "https://api-dev.collabute.ai",
+    const localEnvironment = resolveAppEnvironmentInfo({
+      releaseEnvironment: "local",
+      productName: "Collabute",
+      apiUrl: "http://localhost:8080",
     });
     const productionMismatch = resolveAppEnvironmentInfo({
       releaseEnvironment: "production",
       productName: "Collabute",
-      apiUrl: "https://api-dev.collabute.ai",
+      apiUrl: "http://localhost:8080",
     });
 
-    expect(shouldShowAppEnvironmentBadge(devEnvironment)).toBe(true);
+    expect(shouldShowAppEnvironmentBadge(localEnvironment)).toBe(true);
     expect(shouldShowAppEnvironmentBadge(productionMismatch)).toBe(true);
   });
 });

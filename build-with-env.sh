@@ -6,7 +6,7 @@ set -euo pipefail
 # Usage:
 #   ./build-with-env.sh <environment> [version-bump]
 # Examples:
-#   ./build-with-env.sh dev patch
+#   ./build-with-env.sh production patch
 #   VERSION_BUMP=skip ./build-with-env.sh production
 
 load_env_release() {
@@ -235,7 +235,6 @@ apply_release_identity() {
   export COLLABUTE_PROTOCOL_SCHEME="${COLLABUTE_PROTOCOL_SCHEME:-collabute}"
   export COLLABUTE_SPEECH_HELPER_BUNDLE_ID="${COLLABUTE_SPEECH_HELPER_BUNDLE_ID:-com.collabute.desktop.speech-helper}"
   export COLLABUTE_UPDATER_CACHE_DIR="${COLLABUTE_UPDATER_CACHE_DIR:-Collabute-updater}"
-  export COLLABUTE_AUTH_CLIENT="${COLLABUTE_AUTH_CLIENT:-desktop}"
 }
 
 ensure_macos_forge_native_abi() {
@@ -421,18 +420,6 @@ BUILD_OUT_DIR="out/make/${ENVIRONMENT}"
 echo "Building Collabute Desktop for ${ENVIRONMENT} on ${TARGET_PLATFORM}"
 
 case "$ENVIRONMENT" in
-  dev)
-    export COLLABUTE_API_URL="https://api-dev.collabute.ai"
-    export COLLABUTE_WS_URL="https://api-dev.collabute.ai"
-    export COLLABUTE_RELEASE_ENV="dev"
-    BUILD_SUFFIX="Dev"
-    export COLLABUTE_PRODUCT_NAME="Collabute Dev"
-    export COLLABUTE_APP_BUNDLE_ID="com.collabute.desktop.dev"
-    export COLLABUTE_PROTOCOL_SCHEME="collabute-dev"
-    export COLLABUTE_SPEECH_HELPER_BUNDLE_ID="com.collabute.desktop.dev.speech-helper"
-    export COLLABUTE_UPDATER_CACHE_DIR="Collabute-Dev-updater"
-    export COLLABUTE_AUTH_CLIENT="desktop-dev"
-    ;;
   production)
     export COLLABUTE_API_URL="https://api.collabute.ai"
     export COLLABUTE_WS_URL="https://api.collabute.ai"
@@ -447,7 +434,7 @@ case "$ENVIRONMENT" in
     ;;
   *)
     echo "Invalid environment: $ENVIRONMENT" >&2
-    echo "Valid options: dev, production, local" >&2
+    echo "Valid options: production, local" >&2
     exit 1
     ;;
 esac
@@ -464,10 +451,10 @@ fi
 
 export VITE_API_URL="$COLLABUTE_API_URL"
 if [ "${COLLABUTE_NO_ANALYTICS:-}" = "1" ]; then
-  # Private test builds (.github/workflows/windows-test-build.yml): no
-  # PostHog key in the main or renderer bundle, so no analytics, session
-  # replay, error reports or main-process logs are sent to PostHog. Empty
-  # values win over any .env file Vite would read.
+  # A build with no analytics: no PostHog key in the main or renderer
+  # bundle, so no analytics, session replay, error reports or main-process
+  # logs are sent to PostHog. Empty values win over any .env file Vite would
+  # read.
   export VITE_POSTHOG_API_KEY=""
   export POSTHOG_API_KEY=""
   # Nor the usage events the renderer posts to the gateway

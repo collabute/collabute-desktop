@@ -5,12 +5,12 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const ENV = process.argv[2] ?? "production";
-const VALID_ENVS = ["dev", "uat", "production"] as const;
+const VALID_ENVS = ["uat", "production"] as const;
 const MODE = process.argv[3] ?? "all";
 const VALID_MODES = ["all", "artifacts-only", "manifest-only"] as const;
 
 if (!VALID_ENVS.includes(ENV as (typeof VALID_ENVS)[number])) {
-  console.error(`Invalid environment: ${ENV}. Use: dev, uat, production`);
+  console.error(`Invalid environment: ${ENV}. Use: uat, production`);
   process.exit(1);
 }
 

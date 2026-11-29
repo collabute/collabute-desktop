@@ -39,14 +39,6 @@ export default defineConfig(({ mode }) => {
     "process.env.COLLABUTE_PROTOCOL_SCHEME": JSON.stringify(
       env.COLLABUTE_PROTOCOL_SCHEME ?? process.env.COLLABUTE_PROTOCOL_SCHEME
     ),
-    "process.env.COLLABUTE_AUTH_CLIENT": JSON.stringify(
-      env.COLLABUTE_AUTH_CLIENT ?? process.env.COLLABUTE_AUTH_CLIENT
-    ),
-    // A private test build (COLLABUTE_NO_UPDATE_FEED=1) never checks for
-    // updates (src/main/services/updater.ts).
-    "process.env.COLLABUTE_NO_UPDATE_FEED": JSON.stringify(
-      env.COLLABUTE_NO_UPDATE_FEED ?? process.env.COLLABUTE_NO_UPDATE_FEED
-    ),
     "process.env.COLLABUTE_UPDATER_CACHE_DIR": JSON.stringify(
       env.COLLABUTE_UPDATER_CACHE_DIR ?? process.env.COLLABUTE_UPDATER_CACHE_DIR
     ),
