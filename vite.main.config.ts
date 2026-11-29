@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
     env.MAIN_WINDOW_VITE_NAME ?? process.env.MAIN_WINDOW_VITE_NAME;
   const defineValues: Record<string, string> = {
     // Inject environment variables at build time
-    // Fallback to process.env when .env is moved (e.g. dev/uat/production builds)
+    // Fallback to process.env when .env is moved (e.g. production builds)
     "process.env.COLLABUTE_API_URL": JSON.stringify(
       env.COLLABUTE_API_URL ?? process.env.COLLABUTE_API_URL
     ),

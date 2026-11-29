@@ -243,7 +243,7 @@ if (process.platform === "win32") {
 
 app.setName(PRODUCT_NAME);
 
-// Non-production builds (local dev, develop gateway, packaged dev/uat) must
+// Non-production builds (local dev, develop gateway, packaged non-production) must
 // never share `userData` with the production app. WorkOS refresh tokens are
 // single-use and bound to one WorkOS environment; two builds reading and
 // rotating the same secure-storage.json guarantee that the other build's next

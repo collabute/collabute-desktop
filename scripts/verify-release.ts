@@ -51,7 +51,7 @@ function resolveReleaseBaseUrl(): string {
 
   const directUrl = normalizeBaseUrl(process.env.COLLABUTE_UPDATE_URL);
   if (directUrl) {
-    if (/(\/dev|\/uat|\/production)$/i.test(directUrl)) {
+    if (/(\/dev|\/production)$/i.test(directUrl)) {
       return directUrl;
     }
     return `${directUrl}/${envName}`;
