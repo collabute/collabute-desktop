@@ -121,7 +121,7 @@ import {
 import { TrayManager } from "./tray/tray-manager";
 import { idleTrayTooltip } from "./tray/tray-tooltip";
 import { setMainLanguage, tMain } from "./i18n";
-import { isUpdateFeedDisabled, updaterService } from "./services/updater";
+import { updaterService } from "./services/updater";
 import {
   IPC_CHANNELS,
   type BookingProvider,
@@ -4630,9 +4630,6 @@ class CollabuteApp {
     updaterService.setInstallGuard(() =>
       isRecordingActive(this.recordingService.getState().status)
     );
-
-    // A build without an update feed never checks, not even in the background.
-    if (isUpdateFeedDisabled()) return;
 
     // Background checks stay silent; the sidebar surfaces available updates.
     setTimeout(() => {

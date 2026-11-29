@@ -19,22 +19,7 @@ function resolvePublishUrl() {
 }
 
 const publishUrl = resolvePublishUrl();
-/**
- * A private test build (.github/workflows/windows-test-build.yml) has no
- * update feed at all: publish is null, so electron-builder writes no
- * latest.yml and no resources/app-update.yml, and doesn't fall back to a
- * provider it detects from the git remote. Release builds never set this.
- */
-const noUpdateFeed = process.env.COLLABUTE_NO_UPDATE_FEED === "1";
 const productName = process.env.COLLABUTE_PRODUCT_NAME || "Collabute";
-/**
- * The test build's installer writes the names it really installs under
- * (shortcut, install folder, app id) to out/release, for
- * scripts/verify-windows-test-build.ts. Release builds don't include it.
- */
-const windowsTestBuildInclude = noUpdateFeed
-  ? "scripts/windows-test-build-names.nsh"
-  : undefined;
 const appId = process.env.COLLABUTE_APP_BUNDLE_ID || "com.collabute.desktop";
 const protocolScheme = process.env.COLLABUTE_PROTOCOL_SCHEME || "collabute";
 const protocolLabel =
@@ -132,16 +117,14 @@ module.exports = {
       schemes: [protocolScheme],
     },
   ],
-  publish: noUpdateFeed
-    ? null
-    : publishUrl
-      ? [
-          {
-            provider: "generic",
-            url: publishUrl,
-          },
-        ]
-      : undefined,
+  publish: publishUrl
+    ? [
+        {
+          provider: "generic",
+          url: publishUrl,
+        },
+      ]
+    : undefined,
   mac: {
     category: "public.app-category.productivity",
     icon: "assets/icons/app-icon.icns",
@@ -230,11 +213,7 @@ module.exports = {
     perMachine: false,
     allowToChangeInstallationDirectory: false,
     createDesktopShortcut: "always",
-    // Desktop and Start Menu shortcut: "Collabute" for a release, "Collabute
-    // Dev" for a test build, so one never overwrites (or uninstalls) the
-    // other's shortcuts.
     shortcutName: productName,
     deleteAppDataOnUninstall: false,
-    ...(windowsTestBuildInclude ? { include: windowsTestBuildInclude } : {}),
   },
 };

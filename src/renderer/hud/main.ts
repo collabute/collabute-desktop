@@ -26,8 +26,6 @@ interface HudBridge {
 declare global {
   interface Window {
     collabuteHud?: HudBridge;
-    /** Read by scripts/windows-hud-smoke.ts. */
-    __collabuteHudStats?: { views: number; levels: number };
   }
 }
 
@@ -36,8 +34,6 @@ const root = document.getElementById("hud");
 
 if (bridge && root) {
   const painter = new HudPainter(root);
-  const stats = { views: 0, levels: 0 };
-  window.__collabuteHudStats = stats;
 
   let hovered: string | null = null;
   let pressed: string | null = null;
@@ -108,14 +104,12 @@ if (bridge && root) {
     if (point === null) updateHover();
   });
   bridge.onView((view) => {
-    stats.views += 1;
     gate.viewChanged(pointer);
     painter.render(view);
     // Buttons moved or went away under a still pointer.
     requestAnimationFrame(updateHover);
   });
   bridge.onLevel((level) => {
-    stats.levels += 1;
     painter.setLevel(level);
   });
   bridge.ready();

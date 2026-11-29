@@ -4,16 +4,16 @@
 # Usage: ./scripts/release.sh [patch|minor|major|skip] [environment]
 #
 # Examples:
-#   ./scripts/release.sh patch dev      # 2026.1.0 → 2026.1.1
-#   ./scripts/release.sh minor dev      # 2026.1.0 → 2026.2.0
-#   ./scripts/release.sh major dev      # 2026.1.0 → 2027.0.0
-#   ./scripts/release.sh skip production # package/upload current or RELEASE_VERSION
-#   ./scripts/release.sh                 # defaults to patch + dev
+#   ./scripts/release.sh patch production # 2026.1.0 → 2026.1.1
+#   ./scripts/release.sh minor production # 2026.1.0 → 2026.2.0
+#   ./scripts/release.sh major production # 2026.1.0 → 2027.0.0
+#   ./scripts/release.sh skip production  # package/upload current or RELEASE_VERSION
+#   ./scripts/release.sh                  # defaults to patch + production
 
 set -e
 
 BUMP_TYPE=${1:-patch}
-ENVIRONMENT=${2:-dev}
+ENVIRONMENT=${2:-production}
 
 # Validate bump type
 if [[ ! "$BUMP_TYPE" =~ ^(patch|minor|major|skip)$ ]]; then

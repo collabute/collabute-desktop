@@ -6,7 +6,8 @@ Desktop releases for both macOS and Windows.
 ## Current release policy
 
 - **GitHub CI is production-only**.
-- **Local builds** are used for `dev`, `uat`, and `local`.
+- **Local builds** are used for `local` (and for a hand-built `production`
+  release when CI is unavailable).
 - A merged PR into `master` triggers the `Desktop Release` workflow
   automatically.
 - Auto-releases always use the **production** environment.
@@ -54,8 +55,6 @@ Command format:
 
 Valid environments:
 
-- `dev`
-- `uat`
 - `production`
 - `local`
 
@@ -69,9 +68,8 @@ Valid version bump values:
 Examples:
 
 ```bash
-./build-with-env.sh dev skip
-./build-with-env.sh dev patch
-./build-with-env.sh uat patch
+./build-with-env.sh local skip
+./build-with-env.sh production patch
 ./build-with-env.sh production minor
 RELEASE_VERSION=2026.11.2 ./build-with-env.sh production skip
 ```
@@ -87,8 +85,6 @@ bun run upload-release <environment>
 Examples:
 
 ```bash
-bun run upload-release dev
-bun run upload-release uat
 bun run upload-release production
 ```
 
@@ -115,9 +111,9 @@ bun run verify-release <environment> win
 Examples:
 
 ```bash
-bun run verify-release dev
-bun run verify-release dev mac
-bun run verify-release dev win
+bun run verify-release production
+bun run verify-release production mac
+bun run verify-release production win
 ```
 
 ## What This Release System Produces
@@ -126,8 +122,6 @@ For every environment, the release system publishes both platforms into the same
 URL namespace:
 
 ```text
-{COLLABUTE_UPDATE_BASE_URL}/dev/
-{COLLABUTE_UPDATE_BASE_URL}/uat/
 {COLLABUTE_UPDATE_BASE_URL}/production/
 ```
 
@@ -182,12 +176,10 @@ Platform notes:
 
 The build script supports these environments:
 
-- `dev`
-- `uat`
 - `production`
 - `local`
 
-Use `dev`, `uat`, or `production` for real releases.
+Use `production` for real releases.
 
 Use `local` only for local testing against local services. `local` is not a
 real hosted release environment.
@@ -267,19 +259,19 @@ Run one of these exact commands.
 If you want the script to bump the version automatically:
 
 ```bash
-./build-with-env.sh dev patch
+./build-with-env.sh production patch
 ```
 
 If you want to keep the current version:
 
 ```bash
-./build-with-env.sh dev skip
+./build-with-env.sh production skip
 ```
 
 If you want to force an exact version:
 
 ```bash
-RELEASE_VERSION=2026.11.2 ./build-with-env.sh dev skip
+RELEASE_VERSION=2026.11.2 ./build-with-env.sh production skip
 ```
 
 ### Step 3: Wait for the build to finish
@@ -298,20 +290,20 @@ The script does all of this for you:
 After a successful macOS build, check:
 
 ```bash
-ls -la out/make/dev
+ls -la out/make/production
 ```
 
 You should see the macOS subset of files, for example:
 
 - `latest-mac.yml`
-- `Collabute-macOS-arm64-<version>-Dev.dmg`
-- `Collabute-macOS-arm64-<version>-Dev.zip`
+- `Collabute-macOS-arm64-<version>-Production.dmg`
+- `Collabute-macOS-arm64-<version>-Production.zip`
 - blockmap files
 
 ### Step 5: Upload the staged files
 
 ```bash
-bun run upload-release dev
+bun run upload-release production
 ```
 
 The uploader sends immutable, versioned installer payloads first and updater
@@ -321,7 +313,7 @@ clients from receiving cached bytes that do not match the manifest checksum.
 ### Step 6: Verify the published macOS release
 
 ```bash
-bun run verify-release dev mac
+bun run verify-release production mac
 ```
 
 This checks:
@@ -347,19 +339,19 @@ Run one of these exact commands.
 Automatic version bump:
 
 ```bash
-./build-with-env.sh dev patch
+./build-with-env.sh production patch
 ```
 
 No version bump:
 
 ```bash
-./build-with-env.sh dev skip
+./build-with-env.sh production skip
 ```
 
 Exact version:
 
 ```bash
-RELEASE_VERSION=2026.11.2 ./build-with-env.sh dev skip
+RELEASE_VERSION=2026.11.2 ./build-with-env.sh production skip
 ```
 
 ### Step 3: Check the staged files
@@ -367,7 +359,7 @@ RELEASE_VERSION=2026.11.2 ./build-with-env.sh dev skip
 After a successful Windows build, check:
 
 ```bash
-ls -la out/make/dev
+ls -la out/make/production
 ```
 
 You should see the Windows subset of files, for example:
@@ -379,13 +371,13 @@ You should see the Windows subset of files, for example:
 ### Step 4: Upload the staged files
 
 ```bash
-bun run upload-release dev
+bun run upload-release production
 ```
 
 ### Step 5: Verify the published Windows release
 
 ```bash
-bun run verify-release dev win
+bun run verify-release production win
 ```
 
 This checks:
@@ -414,10 +406,8 @@ Go to:
 
 ### Step 3: Choose the inputs
 
-The workflow asks for:
+The workflow always releases `production` and asks only for:
 
-- `environment`
-  - choose `dev`, `uat`, or `production`
 - `version_bump`
   - choose `skip`, `patch`, `minor`, or `major`
 
@@ -433,7 +423,7 @@ The workflow asks for:
 
 1. Checks out the repo
 2. Installs Bun
-3. Runs `./build-with-env.sh "${{ inputs.environment }}" skip`
+3. Runs `./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip`
 4. Builds and stages the macOS release
 5. Uploads the staged files to Blob storage
 
@@ -441,7 +431,7 @@ The workflow asks for:
 
 1. Checks out the repo
 2. Installs Bun
-3. Runs `./build-with-env.sh "${{ inputs.environment }}" skip`
+3. Runs `./build-with-env.sh "${{ needs.prepare-release.outputs.release_environment }}" skip`
 4. Builds and stages the Windows release
 5. Uploads the staged files to Blob storage
 
@@ -467,8 +457,6 @@ At the end, the environment URL should contain both platforms under the same
 folder:
 
 ```text
-{COLLABUTE_UPDATE_BASE_URL}/dev/
-{COLLABUTE_UPDATE_BASE_URL}/uat/
 {COLLABUTE_UPDATE_BASE_URL}/production/
 ```
 
@@ -485,7 +473,7 @@ Command format:
 Example:
 
 ```bash
-./build-with-env.sh dev patch
+./build-with-env.sh production patch
 ```
 
 1. Detects whether it is running on macOS or Windows
@@ -606,79 +594,29 @@ Check these in order:
 Build a macOS release without bumping the version:
 
 ```bash
-./build-with-env.sh dev skip
+./build-with-env.sh production skip
 ```
 
 Build a release and bump the patch version:
 
 ```bash
-./build-with-env.sh dev patch
+./build-with-env.sh production patch
 ```
 
 Build a release for an exact version:
 
 ```bash
-RELEASE_VERSION=2026.11.2 ./build-with-env.sh dev skip
+RELEASE_VERSION=2026.11.2 ./build-with-env.sh production skip
 ```
 
 Upload a staged release:
 
 ```bash
-bun run upload-release dev
+bun run upload-release production
 ```
 
 Verify the published release:
 
 ```bash
-bun run verify-release dev
+bun run verify-release production
 ```
-
-## Release Collabute Dev for testers (macOS)
-
-Use this when testers need **Collabute Dev** installed **alongside** production
-**Collabute** on the same Mac.
-
-### Prerequisites
-
-1. `.env.release` in the repo root with:
-   - `BLOB_READ_WRITE_TOKEN`
-   - `COLLABUTE_UPDATE_BASE_URL`
-   - `MAC_CSC_LINK`
-   - `MAC_CSC_KEY_PASSWORD` (or `MAC_CSC_PASSWORD`)
-   - `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`
-2. Apple Developer App ID registered: `com.collabute.desktop.dev`
-   (no capability checkboxes required)
-3. Deploy **collabute-gateway** with `desktop-dev` OAuth support before testers
-   sign in to Collabute Dev (callbacks use `collabute-dev://`)
-
-### One-command release
-
-From the repo root on macOS:
-
-```bash
-bun run release:dev:mac
-```
-
-This always creates the next patch version. Use an explicit larger bump when
-needed:
-
-```bash
-bun run release:dev:mac:minor
-bun run release:dev:mac:major
-```
-
-This builds **Collabute Dev** (`com.collabute.desktop.dev`), signs and
-notarizes the DMG, uploads to `{COLLABUTE_UPDATE_BASE_URL}/dev/`, verifies
-`latest-mac.yml`, and prints the public DMG download URL.
-
-### What testers get
-
-| | Production | Collabute Dev |
-| --- | --- | --- |
-| App name | Collabute | Collabute Dev |
-| Bundle ID | `com.collabute.desktop` | `com.collabute.desktop.dev` |
-| API | `api.collabute.ai` | `api-dev.collabute.ai` |
-| Updates | `/production/` | `/dev/` |
-| Deep links | `collabute://` | `collabute-dev://` |
-
-Both apps can run at the same time with separate data directories.

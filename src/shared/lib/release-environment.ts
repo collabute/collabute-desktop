@@ -1,8 +1,8 @@
-export type AppReleaseEnvironment = "local" | "dev" | "uat" | "production";
+export type AppReleaseEnvironment = "local" | "uat" | "production";
 
 export interface AppEnvironmentInfo {
   environment: AppReleaseEnvironment;
-  label: "LOCAL" | "DEV" | "UAT" | "PRODUCTION";
+  label: "LOCAL" | "UAT" | "PRODUCTION";
   productName: string;
   apiOrigin: string;
   isConfigurationConsistent: boolean;
@@ -26,7 +26,6 @@ const RELEASE_LABELS: Record<
   AppEnvironmentInfo["label"]
 > = {
   local: "LOCAL",
-  dev: "DEV",
   uat: "UAT",
   production: "PRODUCTION",
 };
@@ -37,7 +36,6 @@ function normalizeEnvironment(
   const normalized = value?.trim().toLowerCase();
   if (
     normalized === "local" ||
-    normalized === "dev" ||
     normalized === "uat" ||
     normalized === "production"
   ) {
@@ -69,8 +67,6 @@ function apiMatchesEnvironment(
   switch (environment) {
     case "local":
       return hostname === "localhost" || hostname === "127.0.0.1";
-    case "dev":
-      return hostname === "api-dev.collabute.ai";
     case "uat":
       return hostname.includes("collabute-gateway-uat");
     case "production":
