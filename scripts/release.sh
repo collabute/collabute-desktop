@@ -8,12 +8,16 @@
 #   ./scripts/release.sh minor production # 2026.1.0 → 2026.2.0
 #   ./scripts/release.sh major production # 2026.1.0 → 2027.0.0
 #   ./scripts/release.sh skip production  # package/upload current or RELEASE_VERSION
-#   ./scripts/release.sh                  # defaults to patch + production
+#   The environment is required, so a bare run never publishes a PROD release.
 
 set -e
 
 BUMP_TYPE=${1:-patch}
-ENVIRONMENT=${2:-production}
+ENVIRONMENT=${2:-}
+if [ -z "$ENVIRONMENT" ]; then
+  echo "Usage: ./scripts/release.sh [patch|minor|major|skip] <production|local>" >&2
+  exit 1
+fi
 
 # Validate bump type
 if [[ ! "$BUMP_TYPE" =~ ^(patch|minor|major|skip)$ ]]; then
