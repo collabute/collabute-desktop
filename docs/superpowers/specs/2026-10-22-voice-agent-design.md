@@ -46,7 +46,7 @@ Build plan and progress log: [`../plans/2026-10-22-voice-agent.md`](../plans/202
             └───────────────▲──────────────────────────────────────────▲────────────────┘
                             │ REST                                     │ WebSocket (job events)
             ┌───────────────┴──── Gateway (auth, routing, schema, tokens) ─┴────────────────┐
-            │ api/ai/voice-token (STT, AI Gateway) · api/ai/tts-token (ElevenLabs)          │
+            │ api/ai/voice-token (STT, AI Gateway) · cloud TTS (retired 2026-12)            │
             │ agent_jobs schema (Drizzle) · api/agent-jobs (list/approve/cancel)            │
             │ inbox + Socket.IO /ws push (agent-job:updated) · memory (Neo4j)               │
             └───────────────┬───────────────────────────────────────────────────────────────┘

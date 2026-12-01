@@ -28,8 +28,6 @@ function setup(
   const samples: { commandDown: boolean; otherKey: boolean }[] = [];
   let state: FlowChordState = {
     live: false,
-    overSpeech: false,
-    speaking: false,
     sessionOpen: false,
     mode: "dictate",
   };
@@ -69,7 +67,6 @@ function setup(
       paused: () => capturing,
       state: () => state,
       hangUp: () => calls.push("hang-up"),
-      cutOff: () => calls.push("cut-off"),
       finish: () => calls.push("finish"),
       start: () => calls.push("start"),
     },
@@ -272,30 +269,20 @@ describe("WindowsVoiceKeys: capturing a shortcut", () => {
 });
 
 describe("WindowsVoiceKeys: Flow's chord in each session state", () => {
-  test("start, finish, cut off, hang up; dictation is left alone", () => {
+  test("start, finish, hang up; dictation is left alone", () => {
     const h = setup();
     h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: FLOW });
     h.pressFlow();
     h.setState({ sessionOpen: true, mode: "agent" });
     h.pressFlow();
-    h.setState({ overSpeech: true });
-    h.pressFlow();
     h.setState({ live: true });
     h.pressFlow();
-    h.setState({ live: false, overSpeech: false, mode: "dictate" });
+    h.setState({ live: false, mode: "dictate" });
     h.pressFlow();
     h.setCapturing(true);
     h.setState({ sessionOpen: false });
     h.pressFlow();
-    expect(h.calls).toEqual(["start", "finish", "cut-off", "hang-up"]);
-  });
-
-  test("a press while Flow says a short acknowledgement stops it", () => {
-    const h = setup();
-    h.keys.bind({ shortcut: CTRL_TAP, flowAccelerator: FLOW });
-    h.setState({ speaking: true, mode: "agent" });
-    h.pressFlow();
-    expect(h.calls).toEqual(["cut-off"]);
+    expect(h.calls).toEqual(["start", "finish", "hang-up"]);
   });
 });
 

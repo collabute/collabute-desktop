@@ -345,9 +345,7 @@ export interface CollabuteAPI {
       text: string,
       options?: { audioDurationMs?: number }
     ) => Promise<{ success: boolean }>;
-    agentSpoken: () => void;
     connectResult: (result: VoiceConnectResult) => void;
-    bargeIn: () => void;
     /** Flow Live: the open session's short-lived token, model and voice. */
     liveToken: () => Promise<FlowLiveToken>;
     /** Flow Live: runs a tool the model called; resolves the output it reads. */

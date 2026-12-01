@@ -436,14 +436,6 @@ export type DictationOverlayCommand =
       mode?: "dictate" | "agent";
       /** Listening right after a spoken reply; gives up if nobody speaks. */
       followUp?: boolean;
-      /**
-       * Opened as Sarah starts a reply, so the user can talk over her.
-       * spokenText is what she's saying, to tell her voice from theirs.
-       */
-      overSpeech?: boolean;
-      spokenText?: string;
-      /** Headphones are the output: none of her voice reaches the mic. */
-      headphones?: boolean;
       /** Flow dictation: Settings › Dictation › Microphone, highest first. */
       mics?: DictationMic[];
     }
@@ -456,11 +448,6 @@ export type DictationOverlayCommand =
   | { type: "notice"; message: string }
   /** Retry on the notch: transcribe a failed take's saved audio. */
   | { type: "retry"; entryId: string }
-  // A spoken reply, streamed as PCM chunks (s16le, mono, 24 kHz).
-  | { type: "speak-start" }
-  | { type: "speak-chunk"; data: Uint8Array }
-  | { type: "speak-end" }
-  | { type: "speak-stop" }
   // The voice agent asks the voice window to run an integration sign-in,
   // the same flow as a chat connect card. It answers with connectResult.
   | { type: "connect"; requestId: string; provider: string; name: string }
@@ -1637,9 +1624,7 @@ export const IPC_CHANNELS = {
   DICTATION_RETRY_RESULT: "dictation:retry-result",
   DICTATION_DELETE_ENTRY: "dictation:delete-entry",
   VOICE_AGENT_SUBMIT: "voice-agent:submit",
-  VOICE_AGENT_SPOKEN: "voice-agent:spoken",
   VOICE_AGENT_CONNECT_RESULT: "voice-agent:connect-result",
-  VOICE_AGENT_BARGE_IN: "voice-agent:barge-in",
   VOICE_LIVE_TOKEN: "voice-live:token",
   VOICE_LIVE_TOOL: "voice-live:tool",
   VOICE_LIVE_EVENT: "voice-live:event",

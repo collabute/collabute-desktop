@@ -61,7 +61,7 @@ function apiBase(auth: VoiceAgentAuth): string {
 
 /**
  * Opens the connection to the API while the user is still talking, so the
- * turn and its spoken reply don't wait on a TCP and TLS handshake.
+ * turn doesn't wait on a TCP and TLS handshake.
  */
 export function warmVoiceConnection(auth: VoiceAgentAuth): void {
   void net
@@ -120,34 +120,6 @@ export async function* runVoiceTurn(
   }
   const tail = parseSseEvents<VoiceTurnEvent>(`${buffer}\n\n`);
   for (const event of tail.events) yield event;
-}
-
-/**
- * Speaks text in Sarah's voice: POST /api/ai/tts streams raw PCM
- * (s16le, mono, 24 kHz), handed to onChunk as it arrives.
- */
-export async function streamSpeech(
-  auth: VoiceAgentAuth,
-  text: string,
-  onChunk: (chunk: Uint8Array) => void,
-  signal?: AbortSignal
-): Promise<void> {
-  const response = await authorizedFetch(
-    auth,
-    "/api/ai/tts",
-    { text: text.slice(0, 600) },
-    signal,
-    "application/octet-stream"
-  );
-  if (!response.ok || !response.body) {
-    throw new Error(`Speech failed (${response.status})`);
-  }
-  const reader = response.body.getReader();
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    if (value?.byteLength) onChunk(value);
-  }
 }
 
 /**
