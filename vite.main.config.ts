@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
     env.MAIN_WINDOW_VITE_NAME ?? process.env.MAIN_WINDOW_VITE_NAME;
   const defineValues: Record<string, string> = {
     // Inject environment variables at build time
-    // Fallback to process.env when .env is moved (e.g. dev/uat/production builds)
+    // Fallback to process.env when .env is moved (e.g. production builds)
     "process.env.COLLABUTE_API_URL": JSON.stringify(
       env.COLLABUTE_API_URL ?? process.env.COLLABUTE_API_URL
     ),
@@ -38,14 +38,6 @@ export default defineConfig(({ mode }) => {
     ),
     "process.env.COLLABUTE_PROTOCOL_SCHEME": JSON.stringify(
       env.COLLABUTE_PROTOCOL_SCHEME ?? process.env.COLLABUTE_PROTOCOL_SCHEME
-    ),
-    "process.env.COLLABUTE_AUTH_CLIENT": JSON.stringify(
-      env.COLLABUTE_AUTH_CLIENT ?? process.env.COLLABUTE_AUTH_CLIENT
-    ),
-    // A private test build (COLLABUTE_NO_UPDATE_FEED=1) never checks for
-    // updates (src/main/services/updater.ts).
-    "process.env.COLLABUTE_NO_UPDATE_FEED": JSON.stringify(
-      env.COLLABUTE_NO_UPDATE_FEED ?? process.env.COLLABUTE_NO_UPDATE_FEED
     ),
     "process.env.COLLABUTE_UPDATER_CACHE_DIR": JSON.stringify(
       env.COLLABUTE_UPDATER_CACHE_DIR ?? process.env.COLLABUTE_UPDATER_CACHE_DIR

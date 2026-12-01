@@ -65,7 +65,6 @@ function fakeTarget(initial: Partial<FlowChordState> = {}) {
     paused: false,
     state: {
       live: false,
-      overSpeech: false,
       sessionOpen: false,
       mode: "dictate",
       ...initial,
@@ -75,7 +74,6 @@ function fakeTarget(initial: Partial<FlowChordState> = {}) {
     paused: () => target.paused,
     state: () => target.state,
     hangUp: () => calls.push("hang-up"),
-    cutOff: () => calls.push("cut-off"),
     finish: () => calls.push("finish"),
     start: () => calls.push("start"),
   };
@@ -152,13 +150,8 @@ describe("FlowChord: what one press does", () => {
       [],
     ],
     [
-      "Flow talking: cuts her off",
-      { overSpeech: true, sessionOpen: true, mode: "agent" },
-      ["cut-off"],
-    ],
-    [
       "a live call: hangs up",
-      { live: true, overSpeech: true, sessionOpen: true, mode: "agent" },
+      { live: true, sessionOpen: true, mode: "agent" },
       ["hang-up"],
     ],
   ];

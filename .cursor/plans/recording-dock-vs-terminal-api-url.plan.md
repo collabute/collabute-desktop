@@ -13,8 +13,8 @@ When the app is launched from the Dock/Applications, `process.env.COLLABUTE_API_
 
 ## Your constraints
 
-1. **Dev/env default from build script** — Use the URLs from [build-with-env.sh](build-with-env.sh) (dev/uat/production/local). You expected these to be persisted through the DMG build automatically.
-2. **URLs are in the build script** — They are: dev, uat, production, local (see script for exact values).
+1. **Dev/env default from build script** — Use the URLs from [build-with-env.sh](build-with-env.sh) (dev/production/local). You expected these to be persisted through the DMG build automatically.
+2. **URLs are in the build script** — They are: dev, production, local (see script for exact values).
 3. **No Settings UI** — API/WS URL should be set in the background like other apps, not exposed in Settings.
 
 ## Current build-time injection
@@ -63,7 +63,7 @@ As requested: do not add a user-facing “Backend URL” or “API URL” settin
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Build    | Use [build-with-env.sh](build-with-env.sh) URLs; verify main bundle actually contains them when building with the script; fix pipeline if env is lost. |
 | Runtime  | If baked-in URL is undefined, use stored URL (set on first successful auth/API use). No Settings UI.                                                   |
-| Defaults | Keep dev default from build script (local = localhost); production/uat/dev from script.                                                                |
+| Defaults | Keep dev default from build script (local = localhost); production/dev from script.                                                                |
 
 ## Unresolved (optional)
 

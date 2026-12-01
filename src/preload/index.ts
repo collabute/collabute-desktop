@@ -526,16 +526,6 @@ const collabuteAPI = {
     ): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.VOICE_AGENT_SUBMIT, text, options),
 
-    /** Agent mode: the spoken reply finished playing (or was stopped). */
-    agentSpoken: (): void => {
-      ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_SPOKEN);
-    },
-
-    /** Agent mode: the user talked over Sarah; her reply was stopped. */
-    bargeIn: (): void => {
-      ipcRenderer.send(IPC_CHANNELS.VOICE_AGENT_BARGE_IN);
-    },
-
     liveToken: (): Promise<FlowLiveToken> =>
       ipcRenderer.invoke(IPC_CHANNELS.VOICE_LIVE_TOKEN),
 

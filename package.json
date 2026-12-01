@@ -8,7 +8,6 @@
     "postinstall": "install-electron",
     "start": "electron-forge start",
     "dev": "electron-forge start",
-    "dev:develop": "bash scripts/dev-develop.sh",
     "dev:prod": "bash scripts/dev-prod.sh",
     "package": "electron-forge package",
     "make": "electron-forge make",
@@ -27,11 +26,7 @@
     "analyze:bundle": "vite-bundle-visualizer",
     "upload-release": "bun run scripts/upload-release.ts",
     "verify-release": "bun run scripts/verify-release.ts",
-    "generate:feature-intro-image": "bun run scripts/generate-feature-intro-image.ts",
-    "release:dev:mac": "bash scripts/release-dev-mac.sh patch",
-    "release:dev:mac:patch": "bash scripts/release-dev-mac.sh patch",
-    "release:dev:mac:minor": "bash scripts/release-dev-mac.sh minor",
-    "release:dev:mac:major": "bash scripts/release-dev-mac.sh major"
+    "generate:feature-intro-image": "bun run scripts/generate-feature-intro-image.ts"
   },
   "keywords": [
     "electron",
@@ -133,7 +128,11 @@
     "@xmldom/xmldom": "0.8.15",
     "app-builder-lib": "26.15.3",
     "builder-util-runtime": "9.7.0",
+    "cross-spawn": "7.1.2",
     "dompurify": "3.4.17",
+    "execa@1.0.0": {
+      "cross-spawn": "6.0.10"
+    },
     "fast-uri": "3.1.9",
     "flatted": "3.4.2",
     "form-data": "4.0.6",
@@ -153,11 +152,12 @@
     "serialize-javascript": "7.0.5",
     "socket.io-parser": "4.2.7",
     "source-map-js": "1.2.2",
-    "tar": "7.5.22",
+    "tar": "7.5.21",
+    "terser": "5.51.4",
     "tinypool": "2.1.2",
     "tmp": "0.2.7",
     "undici": "6.29.1",
-    "ws": "8.21.0",
+    "ws": "8.23.1",
     "zod": "4.6.7"
   },
   "patchedDependencies": {

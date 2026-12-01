@@ -8,6 +8,7 @@ import {
   applyMeetingFiltersAndSort,
   buildMeetingLabelOptions,
   buildMeetingParticipantOptions,
+  isListableMeeting,
 } from "./meetings-listing";
 
 function createMeeting(
@@ -332,5 +333,55 @@ describe("meetings-listing", () => {
         (option) => option.value === "email:kenny@example.com"
       )
     ).toBe(true);
+  });
+});
+
+describe("isListableMeeting", () => {
+  const nowMs = Date.parse("2026-02-26T12:00:00.000Z");
+
+  it("keeps finished meetings with a transcript and overview", () => {
+    expect(isListableMeeting(createMeeting(), nowMs)).toBe(true);
+  });
+
+  it("drops finished meetings without a transcript", () => {
+    expect(
+      isListableMeeting(createMeeting({ hasTranscription: false }), nowMs)
+    ).toBe(false);
+  });
+
+  it("drops past meetings that were never recorded or failed", () => {
+    const pastScheduled = createMeeting({
+      status: "SCHEDULED",
+      actualStart: null,
+      actualEnd: null,
+      hasTranscription: false,
+    });
+    expect(isListableMeeting(pastScheduled, nowMs)).toBe(false);
+    expect(isListableMeeting(createMeeting({ status: "FAILED" }), nowMs)).toBe(
+      false
+    );
+  });
+
+  it("keeps upcoming, live and processing meetings", () => {
+    const upcoming = createMeeting({
+      status: "SCHEDULED",
+      scheduledStart: "2026-02-27T10:00:00.000Z",
+      actualStart: null,
+      actualEnd: null,
+      hasTranscription: false,
+    });
+    expect(isListableMeeting(upcoming, nowMs)).toBe(true);
+    for (const status of [
+      "IN_PROGRESS",
+      "PROCESSING",
+      "TRANSCRIPT_READY",
+    ] as const) {
+      expect(
+        isListableMeeting(
+          createMeeting({ status, hasTranscription: false }),
+          nowMs
+        )
+      ).toBe(true);
+    }
   });
 });

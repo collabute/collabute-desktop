@@ -211,8 +211,8 @@ export function sanitizeBehaviorEventMetadata(
 }
 
 /**
- * Private test builds (COLLABUTE_NO_ANALYTICS=1 in build-with-env.sh) send
- * no usage events to the gateway. Unset everywhere else.
+ * Builds made with COLLABUTE_NO_ANALYTICS=1 (build-with-env.sh) send no usage
+ * events to the gateway. Unset in release builds.
  */
 function isUsageRecordingOff(): boolean {
   return import.meta.env.VITE_COLLABUTE_NO_ANALYTICS === "1";

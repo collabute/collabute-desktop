@@ -34,7 +34,6 @@ export interface FlowChordTarget {
   paused: () => boolean;
   state: () => FlowChordState;
   hangUp: () => void;
-  cutOff: () => void;
   finish: () => void;
   start: () => void;
 }
@@ -141,7 +140,6 @@ export class FlowChord {
     if (this.target.paused()) return "ignore";
     const action = flowChordAction(this.target.state());
     if (action === "hang-up") this.target.hangUp();
-    else if (action === "cut-off") this.target.cutOff();
     else if (action === "finish") this.target.finish();
     else if (action === "start") this.target.start();
     return action;

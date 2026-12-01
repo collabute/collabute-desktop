@@ -27,3 +27,11 @@ reason = "Dev-only Electron unpacker; no fixed extract-zip release on npm yet."
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 reason = "Dev-only build/lint dependency; the 11.x fix breaks @electron/asar and eslint."
+
+# GHSA-c859-jr93-m5j4 is a bug in minimatch.escape() only (7.4.0 up to 11.0.8).
+# No 9.x or 10.x release fixes it, and nothing in this tree calls
+# minimatch.escape(): the consumers are build and lint tooling that only match
+# globs. Forcing 11 has the same breakage as above.
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+reason = "Dev-only build/lint dependency; no consumer calls minimatch.escape() and the 11.x fix breaks @electron/asar and eslint."
