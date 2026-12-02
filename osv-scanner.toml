@@ -35,3 +35,81 @@ reason = "Dev-only build/lint dependency; the 11.x fix breaks @electron/asar and
 [[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"
 reason = "Dev-only build/lint dependency; no consumer calls minimatch.escape() and the 11.x fix breaks @electron/asar and eslint."
+
+# tar is pulled only by build tooling (node-gyp, @electron/node-gyp via
+# @electron/rebuild, app-builder-lib); no production dependency reaches it and
+# it is not in app.asar. These advisories are fixed only in tar 8 (8.0.2 for
+# GHSA-7c32-79xj-j3jp; GHSA-ph3c-p786-j4rp also in 7.5.24, which reintroduces
+# GHSA-25mm-r35j-6hgm, so the pin stays at 7.5.21). tar 8 is a new API that needs
+# Node 22: no node-gyp, app-builder-lib or @electron/node-gyp release supports it
+# (node-gyp's header download pipes into tar.extract(), which tar 8 no longer
+# returns as a stream), and release CI runs Node 20. Revisit by the expiry.
+[[IgnoredVulns]]
+id = "GHSA-3wwj-8j6r-q339"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-4pf9-5fpx-xmr6"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-7c32-79xj-j3jp"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-ffhw-4r4q-5cwv"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-gvrf-jx37-rjv5"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-hqgx-p3r3-2cfg"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-jmj2-9c5q-vw73"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-mhqm-9wj8-w7r4"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-mpg7-vg3p-wc3m"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-p96f-8xj2-g85p"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-ph3c-p786-j4rp"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-qv2w-fc3h-pm27"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-rgjp-p5j7-w36x"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+[[IgnoredVulns]]
+id = "GHSA-wpwg-r92p-fjjh"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
