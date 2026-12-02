@@ -38,12 +38,16 @@ import {
 import type { AuthService } from "../services/auth";
 import type { IpcHandlerRegistry } from "../utils/ipc-handler-registry";
 
+/** The poster window's preload, built by vite.preload.config.ts next to preload.js. */
+export const YEAR_IN_REVIEW_POSTER_PRELOAD_FILE =
+  "year-in-review-poster-preload.js";
+
 const REQUEST_TIMEOUT_MS = 15_000;
 /** The poster window loads the renderer, fonts and one background; this is plenty. */
 const POSTER_TIMEOUT_MS = 20_000;
 
 interface YearInReviewDeps {
-  registry: Pick<IpcHandlerRegistry, "registerHandler">;
+  registry: Pick<IpcHandlerRegistry, "registerHandler" | "cleanupWindow">;
   auth: AuthService;
   /** Pooled fetch (Electron's net.fetch); auth and the 401 retry are added here. */
   fetch: ApiFetch;
@@ -52,7 +56,8 @@ interface YearInReviewDeps {
   /** This Mac's dictation counters. */
   loadStats: () => DictationStats | null;
   isPackaged: () => boolean;
-  preloadPath: () => string;
+  /** The poster window's own preload (year-in-review-poster-preload.js): only its spec and ready signal. */
+  posterPreloadPath: () => string;
   /** The renderer's index.html with `query` appended (dev server or collabute-app://). */
   rendererUrl: (query: string) => string;
 }
@@ -112,6 +117,12 @@ export function registerYearInReviewHandlers(deps: YearInReviewDeps): void {
 
   /** The last year shown, so a poster is built from the same numbers the user saw. */
   let lastData: YearInReviewData | null = null;
+  // Someone else's year must never become a poster after a sign-out or an account switch.
+  const forget = () => {
+    lastData = null;
+  };
+  deps.auth.on("logout", forget);
+  deps.auth.on("accountSwitched", forget);
 
   deps.registry.registerHandler(
     IPC_CHANNELS.YEAR_IN_REVIEW_GET,
@@ -172,6 +183,34 @@ export function registerYearInReviewHandlers(deps: YearInReviewDeps): void {
     }
   );
 
+  const capture = async (
+    window: BrowserWindow,
+    ready: Promise<void>,
+    frame: () => NativeImage | null
+  ): Promise<NativeImage | null> => {
+    await window.loadURL(deps.rendererUrl("overlay=year-in-review-poster"));
+    await ready;
+    // One more frame after the page says it's drawn.
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    let image = await window.webContents.capturePage();
+    const last = frame();
+    if (image.isEmpty() && last) image = last;
+    if (image.isEmpty()) return null;
+    const size = image.getSize();
+    if (size.width !== POSTER_WIDTH || size.height !== POSTER_HEIGHT) {
+      image = image.resize({
+        width: POSTER_WIDTH,
+        height: POSTER_HEIGHT,
+        quality: "best",
+      });
+    }
+    return image;
+  };
+
+  /**
+   * Loads, waits for and captures the poster, all under one timeout. On a timeout the window is destroyed,
+   * which also ends a hung load, so the share queue always moves on.
+   */
   const renderPoster = async (
     spec: PosterSpec
   ): Promise<NativeImage | null> => {
@@ -183,52 +222,41 @@ export function registerYearInReviewHandlers(deps: YearInReviewDeps): void {
       enableLargerThanScreen: true,
       frame: false,
       webPreferences: {
-        preload: deps.preloadPath(),
+        preload: deps.posterPreloadPath(),
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
         offscreen: { deviceScaleFactor: 1 },
       },
     });
+    const webContentsId = window.webContents.id;
     let lastFrame: NativeImage | null = null;
     window.webContents.on("paint", (_event, _dirty, image) => {
       lastFrame = image;
     });
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event) => event.preventDefault());
+
+    const ready = new Promise<void>((resolve) => {
+      pending = { webContentsId, spec, ready: resolve };
+    });
     let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("Poster timed out")),
+        POSTER_TIMEOUT_MS
+      );
+    });
+    const work = capture(window, ready, () => lastFrame);
+    // A load that fails after the timeout (the window is gone by then) has nobody waiting on it.
+    work.catch(() => undefined);
     try {
-      const ready = new Promise<void>((resolve, reject) => {
-        pending = {
-          webContentsId: window.webContents.id,
-          spec,
-          ready: resolve,
-        };
-        timer = setTimeout(
-          () => reject(new Error("Poster timed out")),
-          POSTER_TIMEOUT_MS
-        );
-      });
-      await window.loadURL(deps.rendererUrl("overlay=year-in-review-poster"));
-      await ready;
-      // One more frame after the page says it's drawn.
-      await new Promise((resolve) => setTimeout(resolve, 120));
-      let image = await window.webContents.capturePage();
-      if (image.isEmpty() && lastFrame) image = lastFrame;
-      if (image.isEmpty()) return null;
-      const size = image.getSize();
-      if (size.width !== POSTER_WIDTH || size.height !== POSTER_HEIGHT) {
-        image = image.resize({
-          width: POSTER_WIDTH,
-          height: POSTER_HEIGHT,
-          quality: "best",
-        });
-      }
-      return image;
+      return await Promise.race([work, timeout]);
     } finally {
       clearTimeout(timer);
-      pending = null;
+      if (pending?.webContentsId === webContentsId) pending = null;
       if (!window.isDestroyed()) window.destroy();
+      deps.registry.cleanupWindow(webContentsId);
     }
   };
 

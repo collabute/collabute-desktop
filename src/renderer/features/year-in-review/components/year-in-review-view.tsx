@@ -72,6 +72,8 @@ export function YearInReviewView({
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [sheet, setSheet] = useState<YearInReviewChapterId | null>(null);
+  /** A poster is being made; the sheet stays open until it's done. */
+  const [busy, setBusy] = useState<YearInReviewShareAction | null>(null);
   const [titleShown, setTitleShown] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const pausedBeforeSheet = useRef(false);
@@ -128,10 +130,12 @@ export function YearInReviewView({
   }, []);
 
   const shareAction = async (action: YearInReviewShareAction) => {
-    if (!sheet) return;
+    if (!sheet || busy) return;
+    setBusy(action);
     const result = await window.collabute.yearInReview
       .share(sheet, action)
-      .catch(() => ({ ok: false, error: "failed" }) as const);
+      .catch(() => ({ ok: false, error: "failed" }) as const)
+      .finally(() => setBusy(null));
     if (result.ok) {
       trackEvent(YEAR_IN_REVIEW_EVENTS.SHARED, { chapter: sheet, action });
       closeSheet();
@@ -145,7 +149,7 @@ export function YearInReviewView({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (sheet) {
-        if (event.key === "Escape") closeSheet();
+        if (event.key === "Escape" && !busy) closeSheet();
         return;
       }
       const forward = rtl ? "ArrowLeft" : "ArrowRight";
@@ -154,15 +158,20 @@ export function YearInReviewView({
       else if (event.key === back) go(index - 1);
       else if (event.key === "Escape") onClose();
       else if (event.key === " ") {
+        // On a focused control, Space presses it; pausing is for everywhere else.
         const target = event.target as HTMLElement | null;
-        if (target?.closest("button, input, textarea")) return;
+        if (
+          target?.closest("button, a, input, textarea, select, [role='button']")
+        ) {
+          return;
+        }
         event.preventDefault();
         setPaused((value) => !value);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sheet, closeSheet, go, index, onClose, rtl]);
+  }, [sheet, busy, closeSheet, go, index, onClose, rtl]);
 
   const onStageClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
@@ -340,6 +349,7 @@ export function YearInReviewView({
             <ShareSheet
               key="sheet"
               spec={sheetSpec}
+              busy={busy}
               onAction={shareAction}
               onClose={closeSheet}
             />

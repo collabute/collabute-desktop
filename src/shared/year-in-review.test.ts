@@ -126,6 +126,22 @@ describe("yearInReviewChapters", () => {
   });
 });
 
+describe("hours chapter", () => {
+  it("needs at least an hour, in the story and on the poster", () => {
+    const server = (totalMinutes: number) =>
+      parseYearInReview2026({
+        year: 2026,
+        meetings: { count: 6, totalMinutes, perMonth: [6] },
+      });
+    const short = { server: server(59), flow: null, speed: null };
+    expect(yearInReviewChapters(short)).not.toContain("hours");
+    expect(buildPosterSpec("hours", short)).toBeNull();
+    const hour = { server: server(60), flow: null, speed: null };
+    expect(yearInReviewChapters(hour)).toContain("hours");
+    expect(buildPosterSpec("hours", hour)!.headline.hours).toBe(1);
+  });
+});
+
 describe("posters", () => {
   it("turns names into initials", () => {
     expect(initialsOf("Maya Rodriguez")).toBe("M.R.");

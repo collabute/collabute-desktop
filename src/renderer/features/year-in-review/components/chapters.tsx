@@ -120,20 +120,20 @@ function openingLede(ctx: ChapterContext): string {
   let facts: string | null = null;
   if (meetings !== null && people !== null && words) {
     facts = t(
-      "{meetings} meetings, {people} people and {words} words spoken to your Mac.",
+      "{meetings} meetings, {people} people and {words} words spoken with Flow.",
       { meetings, people, words }
     );
   } else if (meetings !== null && people !== null) {
     facts = t("{meetings} meetings and {people} people.", { meetings, people });
   } else if (meetings !== null && words) {
-    facts = t("{meetings} meetings and {words} words spoken to your Mac.", {
+    facts = t("{meetings} meetings and {words} words spoken with Flow.", {
       meetings,
       words,
     });
   } else if (meetings !== null) {
     facts = t("{meetings} meetings.", { meetings });
   } else if (words) {
-    facts = t("{words} words spoken to your Mac.", { words });
+    facts = t("{words} words spoken with Flow.", { words });
   }
   const close = ctx.firstName
     ? t("This is 2026, {name}.", { name: ctx.firstName })

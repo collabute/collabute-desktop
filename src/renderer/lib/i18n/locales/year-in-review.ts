@@ -35,23 +35,22 @@ export default defineTranslations({
     fa: "سال شما، *دوباره پخش می‌شود.*",
     ar: "عامك، *يُعاد عرضه.*",
   },
-  "{meetings} meetings, {people} people and {words} words spoken to your Mac.":
-    {
-      fa: "{meetings} جلسه، {people} نفر و {words} کلمه که به مک خود گفتید.",
-      ar: "{meetings} اجتماعًا و{people} شخصًا و{words} كلمة قلتها لجهاز Mac.",
-    },
+  "{meetings} meetings, {people} people and {words} words spoken with Flow.": {
+    fa: "{meetings} جلسه، {people} نفر و {words} کلمه که با Flow گفتید.",
+    ar: "{meetings} اجتماعًا و{people} شخصًا و{words} كلمة قلتها مع Flow.",
+  },
   "{meetings} meetings and {people} people.": {
     fa: "{meetings} جلسه و {people} نفر.",
     ar: "{meetings} اجتماعًا و{people} شخصًا.",
   },
-  "{meetings} meetings and {words} words spoken to your Mac.": {
-    fa: "{meetings} جلسه و {words} کلمه که به مک خود گفتید.",
-    ar: "{meetings} اجتماعًا و{words} كلمة قلتها لجهاز Mac.",
+  "{meetings} meetings and {words} words spoken with Flow.": {
+    fa: "{meetings} جلسه و {words} کلمه که با Flow گفتید.",
+    ar: "{meetings} اجتماعًا و{words} كلمة قلتها مع Flow.",
   },
   "{meetings} meetings.": { fa: "{meetings} جلسه.", ar: "{meetings} اجتماعًا." },
-  "{words} words spoken to your Mac.": {
-    fa: "{words} کلمه که به مک خود گفتید.",
-    ar: "{words} كلمة قلتها لجهاز Mac.",
+  "{words} words spoken with Flow.": {
+    fa: "{words} کلمه که با Flow گفتید.",
+    ar: "{words} كلمة قلتها مع Flow.",
   },
   "This is 2026, {name}.": {
     fa: "این ۲۰۲۶ شماست، {name}.",
@@ -341,9 +340,9 @@ export default defineTranslations({
     fa: "عنوان جلسه‌ها هرگز آورده نمی‌شود.",
     ar: "لا تُضمَّن عناوين الاجتماعات أبدًا.",
   },
-  "The image is made on your Mac. Nothing is uploaded.": {
-    fa: "تصویر روی مک شما ساخته می‌شود. چیزی بارگذاری نمی‌شود.",
-    ar: "تُنشأ الصورة على جهاز Mac. لا يُرفع أي شيء.",
+  "The image is made on this computer. Nothing is uploaded.": {
+    fa: "تصویر روی همین رایانه ساخته می‌شود. چیزی بارگذاری نمی‌شود.",
+    ar: "تُنشأ الصورة على هذا الكمبيوتر. لا يُرفع أي شيء.",
   },
   "Making the image…": { fa: "در حال ساخت تصویر…", ar: "جارٍ إنشاء الصورة…" },
 

@@ -3,6 +3,15 @@ import { isPosterSpec, type PosterSpec } from "@shared/year-in-review";
 import { Poster } from "./poster";
 import "../year-in-review.css";
 
+/** Exposed by the poster window's own preload (src/preload/year-in-review-poster.ts), nothing else. */
+interface PosterBridge {
+  spec: () => Promise<unknown>;
+  ready: () => Promise<boolean>;
+}
+
+const bridge = (): PosterBridge | undefined =>
+  (window as unknown as { collabutePoster?: PosterBridge }).collabutePoster;
+
 /**
  * The offscreen poster window (`?overlay=year-in-review-poster`): draws one poster at the window's full
  * 1080×1920, waits for fonts and images, then tells the main process to capture it.
@@ -17,9 +26,11 @@ export function PosterCapture() {
     document.body.style.background = "#0d0d0d";
     document.body.style.margin = "0";
     document.body.style.overflow = "hidden";
-    void window.collabute.yearInReview.posterSpec().then((value) => {
-      if (isPosterSpec(value)) setSpec(value);
-    });
+    void bridge()
+      ?.spec()
+      .then((value) => {
+        if (isPosterSpec(value)) setSpec(value);
+      });
   }, []);
 
   const needsImage = spec?.chapter !== "apps";
@@ -36,7 +47,7 @@ export function PosterCapture() {
       await new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve))
       );
-      await window.collabute.yearInReview.posterReady();
+      await bridge()?.ready();
     })();
   }, [spec, imageDone, needsImage]);
 

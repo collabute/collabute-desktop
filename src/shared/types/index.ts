@@ -3,6 +3,7 @@ import type { DictationHistoryEntry } from "../dictation-history";
 import type { DictationAllowance } from "../dictation-allowance";
 import type { DictationMic } from "../dictation-mic";
 import { isAppLanguage, type AppLanguage } from "../i18n/languages";
+import { YEAR_IN_REVIEW_POSTER_CHANNELS } from "../year-in-review-channels";
 
 export type { DictationShortcut, DictationHistoryEntry, DictationAllowance };
 
@@ -1993,9 +1994,9 @@ export const IPC_CHANNELS = {
   // Year in review ("Your 2026 in Collabute")
   YEAR_IN_REVIEW_GET: "year-in-review:get",
   YEAR_IN_REVIEW_SHARE: "year-in-review:share",
-  /** The offscreen poster window asks for its poster, then says when it's drawn. */
-  YEAR_IN_REVIEW_POSTER_SPEC: "year-in-review:poster-spec",
-  YEAR_IN_REVIEW_POSTER_READY: "year-in-review:poster-ready",
+  /** The offscreen poster window asks for its poster, then says when it's drawn (its own preload). */
+  YEAR_IN_REVIEW_POSTER_SPEC: YEAR_IN_REVIEW_POSTER_CHANNELS.spec,
+  YEAR_IN_REVIEW_POSTER_READY: YEAR_IN_REVIEW_POSTER_CHANNELS.ready,
 
   // Agent access (MCP apps and API keys)
   AGENT_ACCESS_LIST_MCP_CONNECTIONS: "agent-access:list-mcp-connections",

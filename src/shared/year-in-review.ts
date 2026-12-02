@@ -132,7 +132,8 @@ export function yearInReviewChapters(
   const meetings = (server?.meetings.count ?? 0) >= T.meetings;
   const shows: Record<YearInReviewChapterId, boolean> = {
     opening: true,
-    hours: meetings && (server?.meetings.totalMinutes ?? 0) > 0,
+    // Under an hour would read "0 hours in the room".
+    hours: meetings && (server?.meetings.totalMinutes ?? 0) >= 60,
     peak:
       meetings &&
       (server?.meetings.perMonth.some((count) => count > 0) ?? false),
@@ -440,7 +441,7 @@ export function buildPosterSpec(
     case "finale":
       return summary();
     case "hours":
-      if (!s) return null;
+      if (!s || s.meetings.totalMinutes < 60) return null;
       return {
         chapter,
         headline: { hours: hoursOf(s.meetings.totalMinutes) },

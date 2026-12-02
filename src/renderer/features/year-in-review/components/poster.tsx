@@ -192,7 +192,10 @@ export function Poster({
               const { value, label } = statParts(stat);
               return (
                 <div key={i}>
-                  <b>{value}</b>
+                  {/* "M.R." and "34%" keep their own direction in RTL. */}
+                  <b>
+                    <bdi>{value}</bdi>
+                  </b>
                   <span>{label}</span>
                 </div>
               );

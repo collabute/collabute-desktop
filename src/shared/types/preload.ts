@@ -19,7 +19,6 @@ import type {
 } from "../flow-insights";
 import type { VoiceProfileState } from "../flow-voice-profile";
 import type {
-  PosterSpec,
   YearInReviewChapterId,
   YearInReviewData,
   YearInReviewShareAction,
@@ -1232,10 +1231,6 @@ export interface CollabuteAPI {
       chapter: YearInReviewChapterId,
       action: YearInReviewShareAction
     ) => Promise<YearInReviewShareResult>;
-    /** Poster window only: the poster to draw. */
-    posterSpec: () => Promise<PosterSpec | null>;
-    /** Poster window only: fonts and images are in, capture now. */
-    posterReady: () => Promise<boolean>;
   };
 
   billing: {

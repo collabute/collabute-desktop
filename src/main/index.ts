@@ -22,7 +22,10 @@ import fs from "node:fs";
 import os from "node:os";
 import { registerIpcHandlers } from "./ipc/handlers";
 import { registerFlowVoiceProfileHandlers } from "./ipc/flow-voice-profile";
-import { registerYearInReviewHandlers } from "./ipc/year-in-review";
+import {
+  registerYearInReviewHandlers,
+  YEAR_IN_REVIEW_POSTER_PRELOAD_FILE,
+} from "./ipc/year-in-review";
 import {
   ARTIFACT_SCHEME_PRIVILEGES,
   guardArtifactFrames,
@@ -3788,19 +3791,21 @@ class CollabuteApp {
       isOffline: () => !this.networkMonitor.isOnline(),
       loadStats: () => this.dictationStore.loadStats(this.dictationHistory),
       isPackaged: () => app.isPackaged,
-      preloadPath: () =>
+      // Built beside preload.js by vite.preload.config.ts.
+      posterPreloadPath: () =>
         MAIN_WINDOW_VITE_DEV_SERVER_URL
-          ? path.join(__dirname, "preload.js")
+          ? path.join(__dirname, YEAR_IN_REVIEW_POSTER_PRELOAD_FILE)
           : path.join(
               app.getAppPath(),
               MAIN_WINDOW_VITE_BUNDLE_DIR,
               "build",
-              "preload.js"
+              YEAR_IN_REVIEW_POSTER_PRELOAD_FILE
             ),
+      // The main window's origin, so the poster shares its localStorage (language, direction).
       rendererUrl: (query) =>
         MAIN_WINDOW_VITE_DEV_SERVER_URL
           ? `${MAIN_WINDOW_VITE_DEV_SERVER_URL}?${query}`
-          : `collabute-app://./index.html?${query}`,
+          : `collabute-app://collabute.ai/index.html?${query}`,
     });
 
     // Register custom protocol handler so the renderer can be served via collabute-app://

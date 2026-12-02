@@ -1330,3 +1330,19 @@
     animation: none;
   }
 }
+
+/* Persian and Arabic have no monospaced face; mono labels fall back to spaced-out glyphs. */
+html:is(:lang(fa), :lang(ar))
+  :is(.yir, .yir-poster)
+  :is(
+    .label,
+    .chap,
+    .pstats span,
+    .pfoot,
+    .persona span,
+    .fmt span,
+    .peak,
+    .mlabels span
+  ) {
+  font-family: var(--font-ui);
+}

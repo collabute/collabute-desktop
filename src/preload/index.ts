@@ -18,7 +18,6 @@ import type {
 } from "../shared/flow-insights";
 import type { VoiceProfileState } from "../shared/flow-voice-profile";
 import type {
-  PosterSpec,
   YearInReviewChapterId,
   YearInReviewData,
   YearInReviewShareAction,
@@ -2608,12 +2607,6 @@ const collabuteAPI = {
       action: YearInReviewShareAction
     ): Promise<YearInReviewShareResult> =>
       ipcRenderer.invoke(IPC_CHANNELS.YEAR_IN_REVIEW_SHARE, chapter, action),
-    /** Poster window only: the poster to draw. */
-    posterSpec: (): Promise<PosterSpec | null> =>
-      ipcRenderer.invoke(IPC_CHANNELS.YEAR_IN_REVIEW_POSTER_SPEC),
-    /** Poster window only: fonts and images are in, capture now. */
-    posterReady: (): Promise<boolean> =>
-      ipcRenderer.invoke(IPC_CHANNELS.YEAR_IN_REVIEW_POSTER_READY),
   },
 
   billing: {

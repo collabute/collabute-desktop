@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import type {
   PosterSpec,
@@ -29,28 +29,23 @@ function Tick() {
  */
 export function ShareSheet({
   spec,
+  busy,
   onAction,
   onClose,
 }: {
   spec: PosterSpec;
+  /** The action whose poster is being made, if any. */
+  busy: YearInReviewShareAction | null;
   onAction: (action: YearInReviewShareAction) => Promise<void>;
   onClose: () => void;
 }) {
-  const [busy, setBusy] = useState<YearInReviewShareAction | null>(null);
   const copyRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     copyRef.current?.focus();
   }, []);
 
-  const run = async (action: YearInReviewShareAction) => {
-    setBusy(action);
-    try {
-      await onAction(action);
-    } finally {
-      setBusy(null);
-    }
-  };
+  const run = (action: YearInReviewShareAction) => onAction(action);
 
   return (
     <motion.div
@@ -86,7 +81,7 @@ export function ShareSheet({
             </li>
             <li>
               <Tick />
-              {t("The image is made on your Mac. Nothing is uploaded.")}
+              {t("The image is made on this computer. Nothing is uploaded.")}
             </li>
           </ul>
           <div className="btns">
