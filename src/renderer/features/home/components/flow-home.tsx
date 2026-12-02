@@ -50,6 +50,7 @@ import { DayTimeline } from "./day-timeline";
 import { ReferralGiftCard } from "./referral-gift-card";
 import { FlowMilestoneCard } from "./flow-milestone-card";
 import { HomeLandscape, landscapeInkStyle } from "./home-landscape";
+import { YearInReviewBanner } from "@renderer/features/year-in-review";
 
 /** Shortcut hints sit on the landscape; a dark pill keeps them readable. */
 const HERO_HINT_CLASS = "rounded-full bg-black/25 px-3 py-1 backdrop-blur-sm";
@@ -151,6 +152,8 @@ export function FlowHome({
         </header>
 
         {notice ? <div className="mt-6">{notice}</div> : null}
+
+        <YearInReviewBanner className="home-rise mt-8" />
 
         <FlowMilestoneCard
           userId={userId}

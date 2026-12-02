@@ -311,6 +311,13 @@ export const FLOW_INSIGHTS_EVENTS = {
   TEAM_USAGE_EXPORTED: "Flow_Team_Usage_Exported",
 } as const;
 
+// Year in review ("Your 2026 in Collabute"): counts only, never names or titles
+export const YEAR_IN_REVIEW_EVENTS = {
+  OPENED: "YearInReview_Opened",
+  COMPLETED: "YearInReview_Completed",
+  SHARED: "YearInReview_Shared",
+} as const;
+
 export const QUICK_ACTION_EVENTS = {
   MENU_OPENED: "QuickAction_Menu_Opened",
   MENU_CLOSED: "QuickAction_Menu_Closed",
@@ -706,6 +713,7 @@ export type AnalyticsEventName =
   | (typeof AI_CHAT_EVENTS)[keyof typeof AI_CHAT_EVENTS]
   | (typeof DICTATION_EVENTS)[keyof typeof DICTATION_EVENTS]
   | (typeof FLOW_INSIGHTS_EVENTS)[keyof typeof FLOW_INSIGHTS_EVENTS]
+  | (typeof YEAR_IN_REVIEW_EVENTS)[keyof typeof YEAR_IN_REVIEW_EVENTS]
   | (typeof QUICK_ACTION_EVENTS)[keyof typeof QUICK_ACTION_EVENTS]
   | (typeof DASHBOARD_EVENTS)[keyof typeof DASHBOARD_EVENTS]
   | (typeof MEETING_LIBRARY_EVENTS)[keyof typeof MEETING_LIBRARY_EVENTS]

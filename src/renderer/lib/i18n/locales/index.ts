@@ -23,6 +23,7 @@ import onboardingTour from "./onboarding-tour";
 import flowMilestones from "./flow-milestones";
 import firstRunTour from "./first-run-tour";
 import tour from "./tour";
+import yearInReview from "./year-in-review";
 
 /** Every area table. `common` comes first so area files can override it. */
 export const TRANSLATION_TABLES: readonly TranslationTable[] = [
@@ -50,4 +51,5 @@ export const TRANSLATION_TABLES: readonly TranslationTable[] = [
   flowMilestones,
   firstRunTour,
   tour,
+  yearInReview,
 ];
