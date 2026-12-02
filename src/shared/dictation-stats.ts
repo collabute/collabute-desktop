@@ -1,7 +1,10 @@
 import type { DictationHistoryEntry } from "./dictation-history";
 
-/** Per-day word counts are kept this long; totals are kept forever. */
-export const DICTATION_STATS_DAYS = 60;
+/**
+ * Per-day word counts are kept this long (a calendar year and a bit, so the
+ * year in review sees every day); totals are kept forever.
+ */
+export const DICTATION_STATS_DAYS = 400;
 /** Typing speed the time-saved estimate compares against. */
 export const TYPING_WORDS_PER_MINUTE = 40;
 /** Speaking speed, so time spent talking isn't counted as saved. */
@@ -139,6 +142,14 @@ export function seedDictationStats(
   return { ...stats, days: pruneDays(stats.days, now) };
 }
 
+/** Typing time minus speaking time for `words` dictated, in minutes. */
+export function minutesSavedFor(words: number): number {
+  return Math.max(
+    0,
+    words / TYPING_WORDS_PER_MINUTE - words / SPEAKING_WORDS_PER_MINUTE
+  );
+}
+
 export function summarizeDictationStats(
   stats: DictationStats,
   now: Date = new Date()
@@ -152,11 +163,7 @@ export function summarizeDictationStats(
   for (const [key, words] of Object.entries(stats.days)) {
     if (key >= weekStart && key <= today) lastSevenDays += words;
   }
-  const minutesSaved = Math.max(
-    0,
-    stats.totalWords / TYPING_WORDS_PER_MINUTE -
-      stats.totalWords / SPEAKING_WORDS_PER_MINUTE
-  );
+  const minutesSaved = minutesSavedFor(stats.totalWords);
   return {
     today: stats.days[today] ?? 0,
     lastSevenDays,

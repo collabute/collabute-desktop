@@ -30,11 +30,13 @@ const isOverlayMode =
   overlayMode === "recording-pill" ||
   overlayMode === "meeting-detected" ||
   overlayMode === "meeting-ended" ||
-  overlayMode === "dictation";
+  overlayMode === "dictation" ||
+  overlayMode === "year-in-review-poster";
 const isRecordingPillOverlay = overlayMode === "recording-pill";
 const isMeetingDetectedOverlay = overlayMode === "meeting-detected";
 const isMeetingEndedOverlay = overlayMode === "meeting-ended";
 const isDictationOverlay = overlayMode === "dictation";
+const isYearInReviewPoster = overlayMode === "year-in-review-poster";
 
 if (isOverlayMode) {
   document.getElementById("boot-composer")?.remove();
@@ -228,6 +230,21 @@ if (isRecordingPillOverlay) {
       </RootErrorBoundary>
     </StrictMode>
   );
+} else if (isYearInReviewPoster) {
+  // The offscreen window the main process draws a year-in-review share poster in.
+  import("@renderer/features/year-in-review/components/poster-capture")
+    .then(({ PosterCapture }) => {
+      root.render(
+        <StrictMode>
+          <RootErrorBoundary>
+            <MotionConfig reducedMotion="always">
+              <PosterCapture />
+            </MotionConfig>
+          </RootErrorBoundary>
+        </StrictMode>
+      );
+    })
+    .catch((error: unknown) => console.error("[YearInReview] Poster failed to load", error));
 } else if (isDictationOverlay) {
   root.render(
     <StrictMode>

@@ -19,6 +19,12 @@ import type {
 } from "../flow-insights";
 import type { VoiceProfileState } from "../flow-voice-profile";
 import type {
+  YearInReviewChapterId,
+  YearInReviewData,
+  YearInReviewShareAction,
+  YearInReviewShareResult,
+} from "../year-in-review";
+import type {
   TeamUsage,
   TeamUsageCsvColumn,
   TeamUsageExportResult,
@@ -1215,6 +1221,16 @@ export interface CollabuteAPI {
     ) => Promise<TeamUsageExportResult>;
     /** Reveals the last saved export in Finder. */
     showTeamUsageExport: () => Promise<boolean>;
+  };
+
+  /** "Your 2026 in Collabute": the year's numbers, and share posters made on this Mac. */
+  yearInReview: {
+    /** `sample` only takes effect in a dev build. */
+    get: (options?: { sample?: boolean }) => Promise<YearInReviewData>;
+    share: (
+      chapter: YearInReviewChapterId,
+      action: YearInReviewShareAction
+    ) => Promise<YearInReviewShareResult>;
   };
 
   billing: {

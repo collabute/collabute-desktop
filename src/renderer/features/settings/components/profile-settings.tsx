@@ -17,6 +17,7 @@ import { UserAvatar } from "@renderer/components/user-avatar";
 import { useTeamMembers } from "@renderer/features/settings/hooks/use-team-queries";
 import { useTheme, type ThemeMode } from "@renderer/lib/theme/theme-provider";
 import { SettingsChoice, SettingsRow, SettingsSection } from "./settings-ui";
+import { YearInReviewSettingsEntry } from "@renderer/features/year-in-review/components/year-in-review-settings-entry";
 import {
   changeAppLanguage,
   getAppLanguage,
@@ -280,6 +281,8 @@ export function ProfileSettings({ user }: ProfileSettingsProps) {
           }
         />
       </SettingsSection>
+
+      <YearInReviewSettingsEntry />
 
       <SettingsSection label={t("Appearance")}>
         <div className="p-4">
