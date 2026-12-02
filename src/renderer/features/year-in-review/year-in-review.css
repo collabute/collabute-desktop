@@ -34,14 +34,15 @@
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
-.yir button {
+/* Element-level reset, as in the mockup, so classed buttons keep their own look. */
+:where(.yir) button {
   font: inherit;
   color: inherit;
   cursor: pointer;
   border: 0;
   background: none;
 }
-.yir :focus-visible {
+:where(.yir) :focus-visible {
   outline: 1px solid rgb(255 255 255 / 0.72);
   outline-offset: 3px;
 }

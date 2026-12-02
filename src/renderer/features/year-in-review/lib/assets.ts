@@ -12,6 +12,8 @@ import peak from "@renderer/assets/year-in-review/peak.webp";
 import people from "@renderer/assets/year-in-review/people.webp";
 import streak from "@renderer/assets/year-in-review/streak.webp";
 import logo from "@renderer/assets/year-in-review/logo.webp";
+// The app's /linear-icon.png is a dark mark; this one reads on dark glass.
+import linear from "@renderer/assets/year-in-review/linear.svg";
 
 export const COLLABUTE_LOGO = logo;
 
@@ -56,7 +58,7 @@ const ICONS: Record<string, AppIcon> = {
   "zoom.us": { src: "/zoom-meeting-logo.svg" },
   teams: { src: "/teams-logo.png" },
   "microsoft teams": { src: "/teams-logo.png" },
-  linear: { src: "/linear-icon.png" },
+  linear: { src: linear },
   slack: { src: "/slack-logo.png" },
   gmail: { src: "/gmail-logo.webp" },
   calendar: { src: "/google-calendar-logo.png" },
