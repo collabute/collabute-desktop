@@ -27,6 +27,14 @@ Data we don't have: counts of Flow agent turns, iMessage agent use, and Obvee ta
 
 Local dictation history is capped at 500 takes (`DICTATION_HISTORY_LIMIT`), so it can't show per-app data for the year. Only the per-day word counts in `DictationStats.days` cover the whole year.
 
+## Phase 0 findings (2026-12-02)
+
+- 201 completed meetings in 2026 (first on 2026-02-17). Only 8 users have ≥ 5 meetings of ≥ 2 min, so most users get the short story (opening, Flow chapters, finale). Meeting stats count COMPLETED meetings between 2 min and 4 h.
+- Top people and new people: participant rows are almost always the recording user; only 1 user has ≥ 3 other people. The chapters stay but are hidden by their thresholds.
+- Talk share is measured by text (characters), not time: segment timestamps on desktop transcripts are quantised and mostly zero-length. It's counted only for standard-mode desktop recordings with both the user's speech ('me' = mic) and others' speech and ≥ 500 characters, and shown when there are ≥ 3 such meetings (5 users today). Mic bleed without headphones can inflate the share.
+- Action items start in July 2026 (feature launch); dismissed ones are excluded. Flow apps start 2026-11-12. 72% of Flow words have category 'other', so categories leave 'other' out.
+- All endpoint queries run in under 5 ms for the heaviest user.
+
 ## The experience
 
 ### Shape
@@ -50,12 +58,12 @@ A chapter only shows when its threshold is met. A user who meets no meeting thre
 | # | Background | Headline (italic part in *stars*) | Data panel | Show if |
 |---|---|---|---|---|
 | 1 | Stone archway in a lavender meadow | Your year, *played back.* | Lede with the year's three totals; **Begin** and **Skip to the end** buttons | always |
-| 2 | Obelisk on pale dunes | 312 hours *in the room.* | Glass pill with three facts: meetings, average length, workdays | ≥ 5 meetings |
-| 3 | Lake with one peak mirrored | Your year had *a peak.* | Meetings per month drawn as a glowing line across the lake's reflection, peak marked "Oct · 61 meetings", month initials below | ≥ 5 meetings |
-| 4 | Stepping stones to an island | 3 hours, 12 minutes. Your *longest* meeting. | "Show the title" chip that reveals the title (in the app only); busiest day in the lede | ≥ 5 meetings |
+| 2 | Obelisk on pale dunes | 312 hours *in the room.* | Glass pill with three facts: meetings, average length, workdays | ≥ 5 meetings (2 min–4 h) |
+| 3 | Lake with one peak mirrored | Your year had *a peak.* | Meetings per month drawn as a glowing line across the lake's reflection, peak marked "Oct · 61 meetings", month initials below | ≥ 5 meetings (2 min–4 h) |
+| 4 | Stepping stones to an island | 3 hours, 12 minutes. Your *longest* meeting. | "Show the title" chip that reveals the title (in the app only); busiest day in the lede | ≥ 5 meetings (2 min–4 h) |
 | 5 | Ring of standing stones | The people who *shaped* your year. | Glass list of top 5 people: initials avatar in speaker colours, name, bar, "meetings · hours" | ≥ 3 distinct people |
 | 6 | Dandelion seeds over hills | 214 people. *97* of them new. | Glass dot grid, one dot per person, people first met this year lit in speaker colours | ≥ 5 people |
-| 7 | Lake at night, faint aurora | You *listened* more than you spoke. | Recording-style waveform, the user's share in lilac; persona chips Listener / Collaborator / Driver | Phase 0 says attribution is good enough |
+| 7 | Lake at night, faint aurora | You *listened* more than you spoke. | Recording-style waveform, the user's share in lilac; persona chips Listener / Collaborator / Driver | ≥ 3 qualifying meetings (see Phase 0) |
 | 8 | Stone terraces of water | 1,284 things *followed through.* | "Today"-style list of 5 real action items from the year, each with its app icon, date and a check | ≥ 5 action items |
 | 9 | Wind through silver grass | 148,920 words. *No typing.* | The site's "Listening" pill with a waveform of weekly Flow words; two glass chips: words per minute, speed percentile | ≥ 500 Flow words |
 | 10 | Glowing flower path through a valley | 23 days *in a row.* | Glass heatmap of the year (12 rows × 31 days), the streak outlined in cream | streak ≥ 3 days |
