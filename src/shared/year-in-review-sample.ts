@@ -3,7 +3,11 @@
  * never returns it from a packaged app.
  */
 
-import { computeLocalFlowYear, dayKeyOf, dayNumber } from "./year-in-review-flow";
+import {
+  computeLocalFlowYear,
+  dayKeyOf,
+  dayNumber,
+} from "./year-in-review-flow";
 import type { YearInReview2026, YearInReviewData } from "./year-in-review";
 
 /** The mockup's seeded random numbers, so every chapter agrees with it. */
@@ -34,8 +38,15 @@ function sampleDays(): Record<string, number> {
     const weekday = new Date(day * 86_400_000).getUTCDay();
     const weekend = weekday === 0 || weekday === 6;
     const growth = 0.55 + 0.9 * (idx / 365);
-    let words = weekend ? (r() < 0.55 ? 0 : 80 + r() * 300) : r() < 0.16 ? 0 : (300 + r() * 900) * growth;
-    if (month === 9 && date >= 6 && date <= 28 && words === 0) words = 260 + r() * 400;
+    let words = weekend
+      ? r() < 0.55
+        ? 0
+        : 80 + r() * 300
+      : r() < 0.16
+        ? 0
+        : (300 + r() * 900) * growth;
+    if (month === 9 && date >= 6 && date <= 28 && words === 0)
+      words = 260 + r() * 400;
     if (month === 9 && (date === 5 || date === 29)) words = 0;
     if (month === 10 && date === 19) words = 2600;
     raw[key] = words;
@@ -73,15 +84,40 @@ const SAMPLE_SERVER: YearInReview2026 = {
     distinct: 214,
     newThisYear: 97,
   },
-  talk: { share: 0.38, minutesPerMeeting: 15, persona: "collaborator", meetingsMeasured: 212 },
+  talk: {
+    share: 0.38,
+    minutesPerMeeting: 15,
+    persona: "collaborator",
+    meetingsMeasured: 212,
+  },
   actions: {
     count: 1284,
     examples: [
-      { title: "Standup: 3 action items, one bug", date: "2026-10-14", source: "google_meet" },
-      { title: "ENG-482 filed from Priya's report", date: "2026-10-14", source: "linear" },
-      { title: "Recap sent to the Acme team", date: "2026-11-03", source: "gmail" },
-      { title: "Launch status posted to #launch", date: "2026-11-19", source: "slack" },
-      { title: "Follow-up booked with Daniel", date: "2026-11-21", source: "calendar" },
+      {
+        title: "Standup: 3 action items, one bug",
+        date: "2026-10-14",
+        source: "google_meet",
+      },
+      {
+        title: "ENG-482 filed from Priya's report",
+        date: "2026-10-14",
+        source: "linear",
+      },
+      {
+        title: "Recap sent to the Acme team",
+        date: "2026-11-03",
+        source: "gmail",
+      },
+      {
+        title: "Launch status posted to #launch",
+        date: "2026-11-19",
+        source: "slack",
+      },
+      {
+        title: "Follow-up booked with Daniel",
+        date: "2026-11-21",
+        source: "calendar",
+      },
     ],
   },
   flowApps: {

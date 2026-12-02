@@ -13,7 +13,11 @@ const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
 export function dayNumber(key: string): number | null {
   const match = DAY_KEY.exec(key);
   if (!match) return null;
-  const time = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const time = Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3])
+  );
   return Number.isNaN(time) ? null : Math.round(time / DAY_MS);
 }
 
@@ -21,7 +25,11 @@ export function dayKeyOf(day: number): string {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
 
-function wordsIn(days: Record<string, number>, from: string, to: string): number {
+function wordsIn(
+  days: Record<string, number>,
+  from: string,
+  to: string
+): number {
   let total = 0;
   for (const [key, words] of Object.entries(days)) {
     if (key >= from && key <= to && words > 0) total += words;
@@ -30,7 +38,9 @@ function wordsIn(days: Record<string, number>, from: string, to: string): number
 }
 
 /** The longest run of consecutive days with words; the earliest wins a tie. */
-export function longestStreak(days: Record<string, number>): { length: number; start: string; end: string } | null {
+export function longestStreak(
+  days: Record<string, number>
+): { length: number; start: string; end: string } | null {
   const numbers = Object.entries(days)
     .filter(([, words]) => words > 0)
     .map(([key]) => dayNumber(key))
@@ -41,13 +51,22 @@ export function longestStreak(days: Record<string, number>): { length: number; s
   for (let i = 0; i < numbers.length; i += 1) {
     if (i === 0 || numbers[i]! !== numbers[i - 1]! + 1) runStart = numbers[i]!;
     const length = numbers[i]! - runStart + 1;
-    if (!best || length > best.length) best = { length, start: runStart, end: numbers[i]! };
+    if (!best || length > best.length)
+      best = { length, start: runStart, end: numbers[i]! };
   }
-  return best ? { length: best.length, start: dayKeyOf(best.start), end: dayKeyOf(best.end) } : null;
+  return best
+    ? {
+        length: best.length,
+        start: dayKeyOf(best.start),
+        end: dayKeyOf(best.end),
+      }
+    : null;
 }
 
 /** The day with the most words; the earliest wins a tie. */
-export function bestDay(days: Record<string, number>): { date: string; words: number } | null {
+export function bestDay(
+  days: Record<string, number>
+): { date: string; words: number } | null {
   let best: { date: string; words: number } | null = null;
   for (const key of Object.keys(days).sort()) {
     const words = days[key]!;
@@ -57,14 +76,19 @@ export function bestDay(days: Record<string, number>): { date: string; words: nu
 }
 
 /** Words per 7-day block, from `start` through `end` (the last block may be short). */
-export function weeklyTotals(days: Record<string, number>, start: string, end: string): number[] {
+export function weeklyTotals(
+  days: Record<string, number>,
+  start: string,
+  end: string
+): number[] {
   const from = dayNumber(start);
   const to = dayNumber(end);
   if (from === null || to === null || to < from) return [];
   const weeks: number[] = [];
   for (let week = from; week <= to; week += 7) {
     let total = 0;
-    for (let day = week; day < week + 7 && day <= to; day += 1) total += days[dayKeyOf(day)] ?? 0;
+    for (let day = week; day < week + 7 && day <= to; day += 1)
+      total += days[dayKeyOf(day)] ?? 0;
     weeks.push(total);
   }
   return weeks;
@@ -87,7 +111,9 @@ export interface LocalFlowYearInput {
  * total is the larger of: this Mac's lifetime counter minus anything counted after the year (the counter
  * only started in 2026), the year's day counts, and the gateway's total.
  */
-export function computeLocalFlowYear(input: LocalFlowYearInput): LocalFlowYear | null {
+export function computeLocalFlowYear(
+  input: LocalFlowYearInput
+): LocalFlowYear | null {
   const yearStart = `${input.year}-01-01`;
   const yearEnd = `${input.year}-12-31`;
   const last = input.today < yearEnd ? input.today : yearEnd;
@@ -95,14 +121,25 @@ export function computeLocalFlowYear(input: LocalFlowYearInput): LocalFlowYear |
 
   const days: Record<string, number> = {};
   const add = (key: string, words: number) => {
-    if (key < yearStart || key > last || !(words > 0) || dayNumber(key) === null) return;
+    if (
+      key < yearStart ||
+      key > last ||
+      !(words > 0) ||
+      dayNumber(key) === null
+    )
+      return;
     days[key] = Math.max(days[key] ?? 0, Math.floor(words));
   };
-  for (const [key, words] of Object.entries(input.stats?.days ?? {})) add(key, words);
+  for (const [key, words] of Object.entries(input.stats?.days ?? {}))
+    add(key, words);
   for (const day of input.serverDays ?? []) add(day.date, day.words);
 
   const dayTotal = wordsIn(days, yearStart, yearEnd);
-  const localAfter = wordsIn(input.stats?.days ?? {}, `${input.year + 1}-01-01`, "9999-12-31");
+  const localAfter = wordsIn(
+    input.stats?.days ?? {},
+    `${input.year + 1}-01-01`,
+    "9999-12-31"
+  );
   const localTotal = Math.max(0, (input.stats?.totalWords ?? 0) - localAfter);
   const serverAfter = (input.serverDays ?? [])
     .filter((day) => day.date > yearEnd)

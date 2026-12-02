@@ -9,14 +9,20 @@ import {
 } from "./year-in-review-flow";
 
 const stats = (days: Record<string, number>, totalWords?: number) => ({
-  totalWords: totalWords ?? Object.values(days).reduce((sum, words) => sum + words, 0),
+  totalWords:
+    totalWords ?? Object.values(days).reduce((sum, words) => sum + words, 0),
   sessions: 1,
   days,
 });
 
 describe("day math", () => {
   it("round-trips keys across month and year ends", () => {
-    for (const key of ["2026-01-31", "2026-02-28", "2026-12-31", "2028-02-29"]) {
+    for (const key of [
+      "2026-01-31",
+      "2026-02-28",
+      "2026-12-31",
+      "2028-02-29",
+    ]) {
       expect(dayKeyOf(dayNumber(key)!)).toBe(key);
     }
     expect(dayNumber("2026-03-01")! - dayNumber("2026-02-28")!).toBe(1);
@@ -30,7 +36,14 @@ describe("longestStreak", () => {
   });
 
   it("runs across month ends", () => {
-    expect(longestStreak({ "2026-01-30": 5, "2026-01-31": 5, "2026-02-01": 5, "2026-02-02": 5 })).toEqual({
+    expect(
+      longestStreak({
+        "2026-01-30": 5,
+        "2026-01-31": 5,
+        "2026-02-01": 5,
+        "2026-02-02": 5,
+      })
+    ).toEqual({
       length: 4,
       start: "2026-01-30",
       end: "2026-02-02",
@@ -46,13 +59,19 @@ describe("longestStreak", () => {
       "2026-03-05": 1,
       "2026-03-08": 1,
     };
-    expect(longestStreak(days)).toEqual({ length: 2, start: "2026-03-01", end: "2026-03-02" });
+    expect(longestStreak(days)).toEqual({
+      length: 2,
+      start: "2026-03-01",
+      end: "2026-03-02",
+    });
   });
 });
 
 describe("bestDay and weeklyTotals", () => {
   it("picks the biggest day", () => {
-    expect(bestDay({ "2026-05-01": 10, "2026-05-02": 40, "2026-05-03": 40 })).toEqual({
+    expect(
+      bestDay({ "2026-05-01": 10, "2026-05-02": 40, "2026-05-03": 40 })
+    ).toEqual({
       date: "2026-05-02",
       words: 40,
     });
@@ -60,7 +79,12 @@ describe("bestDay and weeklyTotals", () => {
   });
 
   it("sums 7-day blocks with a short last block", () => {
-    const days = { "2026-01-01": 1, "2026-01-07": 2, "2026-01-08": 4, "2026-01-10": 8 };
+    const days = {
+      "2026-01-01": 1,
+      "2026-01-07": 2,
+      "2026-01-08": 4,
+      "2026-01-10": 8,
+    };
     expect(weeklyTotals(days, "2026-01-01", "2026-01-10")).toEqual([3, 12]);
     expect(weeklyTotals(days, "2026-01-10", "2026-01-01")).toEqual([]);
   });
@@ -68,32 +92,59 @@ describe("bestDay and weeklyTotals", () => {
 
 describe("computeLocalFlowYear", () => {
   it("is null with no data at all", () => {
-    expect(computeLocalFlowYear({ stats: null, today: "2026-12-02", year: 2026 })).toBeNull();
     expect(
-      computeLocalFlowYear({ stats: stats({}), serverDays: [], serverTotal: 0, today: "2026-12-02", year: 2026 })
+      computeLocalFlowYear({ stats: null, today: "2026-12-02", year: 2026 })
+    ).toBeNull();
+    expect(
+      computeLocalFlowYear({
+        stats: stats({}),
+        serverDays: [],
+        serverTotal: 0,
+        today: "2026-12-02",
+        year: 2026,
+      })
     ).toBeNull();
   });
 
   it("keeps only the year's days at a year boundary", () => {
     const year = computeLocalFlowYear({
-      stats: stats({ "2025-12-30": 100, "2025-12-31": 100, "2026-01-01": 50, "2026-01-02": 50 }, 300),
+      stats: stats(
+        {
+          "2025-12-30": 100,
+          "2025-12-31": 100,
+          "2026-01-01": 50,
+          "2026-01-02": 50,
+        },
+        300
+      ),
       today: "2026-01-02",
       year: 2026,
     })!;
     expect(Object.keys(year.days)).toEqual(["2026-01-01", "2026-01-02"]);
-    expect(year.streak).toEqual({ length: 2, start: "2026-01-01", end: "2026-01-02" });
+    expect(year.streak).toEqual({
+      length: 2,
+      start: "2026-01-01",
+      end: "2026-01-02",
+    });
     // The lifetime counter is larger than the year's days; nothing after 2026 to subtract.
     expect(year.words).toBe(300);
   });
 
   it("leaves out next year's words when viewed in January", () => {
     const year = computeLocalFlowYear({
-      stats: stats({ "2026-12-30": 200, "2026-12-31": 300, "2027-01-01": 1000 }, 5000),
+      stats: stats(
+        { "2026-12-30": 200, "2026-12-31": 300, "2027-01-01": 1000 },
+        5000
+      ),
       today: "2027-01-05",
       year: 2026,
     })!;
     expect(year.words).toBe(4000);
-    expect(year.streak).toEqual({ length: 2, start: "2026-12-30", end: "2026-12-31" });
+    expect(year.streak).toEqual({
+      length: 2,
+      start: "2026-12-30",
+      end: "2026-12-31",
+    });
     expect(year.coverage).toEqual({ start: "2026-12-30", end: "2026-12-31" });
     expect(year.days["2027-01-01"]).toBeUndefined();
   });
@@ -114,7 +165,12 @@ describe("computeLocalFlowYear", () => {
   });
 
   it("falls back to the gateway total when the Mac has no stats", () => {
-    const year = computeLocalFlowYear({ stats: null, serverTotal: 1500, today: "2026-12-02", year: 2026 })!;
+    const year = computeLocalFlowYear({
+      stats: null,
+      serverTotal: 1500,
+      today: "2026-12-02",
+      year: 2026,
+    })!;
     expect(year.words).toBe(1500);
     expect(year.streak).toBeNull();
     expect(year.weekly).toEqual([]);
@@ -132,6 +188,12 @@ describe("computeLocalFlowYear", () => {
   });
 
   it("is null before the year starts", () => {
-    expect(computeLocalFlowYear({ stats: stats({ "2025-06-01": 10 }), today: "2025-12-31", year: 2026 })).toBeNull();
+    expect(
+      computeLocalFlowYear({
+        stats: stats({ "2025-06-01": 10 }),
+        today: "2025-12-31",
+        year: 2026,
+      })
+    ).toBeNull();
   });
 });

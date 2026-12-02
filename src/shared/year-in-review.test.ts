@@ -25,9 +25,15 @@ describe("parseYearInReview2026", () => {
     expect(parseYearInReview2026(null)).toBeNull();
     expect(parseYearInReview2026([])).toBeNull();
     expect(parseYearInReview2026({ year: 2025 })).toBeNull();
-    const empty = parseYearInReview2026({ year: 2026, meetings: { perMonth: [1, "2"] }, talk: null })!;
+    const empty = parseYearInReview2026({
+      year: 2026,
+      meetings: { perMonth: [1, "2"] },
+      talk: null,
+    })!;
     expect(empty.meetings.count).toBe(0);
-    expect(empty.meetings.perMonth).toEqual([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(empty.meetings.perMonth).toEqual([
+      1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
     expect(empty.meetings.longest).toBeNull();
     expect(empty.talk).toBeNull();
     expect(empty.flowApps).toBeNull();
@@ -49,7 +55,9 @@ describe("parseYearInReview2026", () => {
     })!;
     expect(parsed.meetings.busiestWeekday).toBeNull();
     expect(parsed.meetings.busiestHour).toBe(10);
-    expect(parsed.flowApps!.categories).toEqual([{ category: "work_message", share: 0.2 }]);
+    expect(parsed.flowApps!.categories).toEqual([
+      { category: "work_message", share: 0.2 },
+    ]);
   });
 });
 
@@ -72,20 +80,49 @@ describe("yearInReviewChapters", () => {
       },
       speed: null,
     };
-    expect(yearInReviewChapters(light)).toEqual(["opening", "flow", "streak", "finale"]);
-    expect(yearInReviewChapters({ server: null, flow: null, speed: null })).toEqual(["opening", "finale"]);
+    expect(yearInReviewChapters(light)).toEqual([
+      "opening",
+      "flow",
+      "streak",
+      "finale",
+    ]);
+    expect(
+      yearInReviewChapters({ server: null, flow: null, speed: null })
+    ).toEqual(["opening", "finale"]);
   });
 
   it("applies each threshold", () => {
     const server = parseYearInReview2026({
       year: 2026,
-      meetings: { count: 4, totalMinutes: 200, perMonth: [4], longest: { minutes: 60, title: "x", date: "2026-01-01" } },
-      people: { top: [{ name: "A B", meetings: 1, minutes: 30 }], distinct: 2, newThisYear: 4 },
-      talk: { share: 0.4, minutesPerMeeting: 10, persona: "collaborator", meetingsMeasured: 2 },
+      meetings: {
+        count: 4,
+        totalMinutes: 200,
+        perMonth: [4],
+        longest: { minutes: 60, title: "x", date: "2026-01-01" },
+      },
+      people: {
+        top: [{ name: "A B", meetings: 1, minutes: 30 }],
+        distinct: 2,
+        newThisYear: 4,
+      },
+      talk: {
+        share: 0.4,
+        minutesPerMeeting: 10,
+        persona: "collaborator",
+        meetingsMeasured: 2,
+      },
       actions: { count: 4, examples: [] },
-      flowApps: { since: "2026-11-12", words: 199, apps: [{ app: "Slack", share: 1 }], categories: [] },
+      flowApps: {
+        since: "2026-11-12",
+        words: 199,
+        apps: [{ app: "Slack", share: 1 }],
+        categories: [],
+      },
     });
-    expect(yearInReviewChapters({ server, flow: null, speed: null })).toEqual(["opening", "finale"]);
+    expect(yearInReviewChapters({ server, flow: null, speed: null })).toEqual([
+      "opening",
+      "finale",
+    ]);
   });
 });
 
@@ -108,12 +145,20 @@ describe("posters", () => {
       for (const leak of leaks) expect(json).not.toContain(leak);
     }
     const people = buildPosterSpec("people", sample)!;
-    expect(people.stats[0]).toEqual({ kind: "topPerson", initials: "M.R.", hours: 61 });
+    expect(people.stats[0]).toEqual({
+      kind: "topPerson",
+      initials: "M.R.",
+      hours: 61,
+    });
   });
 
   it("falls back to Flow stats for the short story", () => {
     const light: YearInReviewData = {
-      server: parseYearInReview2026({ year: 2026, meetings: { count: 2, totalMinutes: 120 }, people: { distinct: 1 } }),
+      server: parseYearInReview2026({
+        year: 2026,
+        meetings: { count: 2, totalMinutes: 120 },
+        people: { distinct: 1 },
+      }),
       flow: { ...sample.flow!, words: 2000, minutesSaved: 35 },
       speed: { wpm: 150, percentile: null },
     };
@@ -122,7 +167,9 @@ describe("posters", () => {
     expect(kinds).not.toContain("meetings");
     expect(kinds).not.toContain("people");
     expect(kinds[0]).toBe("flowWords");
-    expect(buildPosterSpec("finale", { server: null, flow: null, speed: null })).toEqual({
+    expect(
+      buildPosterSpec("finale", { server: null, flow: null, speed: null })
+    ).toEqual({
       chapter: "finale",
       headline: {},
       stats: [],
@@ -131,7 +178,12 @@ describe("posters", () => {
   });
 
   it("puts the sample's finale in a 2×2", () => {
-    expect(summaryStats(sample).map((stat) => stat.kind)).toEqual(["hours", "people", "flowWords", "actions"]);
+    expect(summaryStats(sample).map((stat) => stat.kind)).toEqual([
+      "hours",
+      "people",
+      "flowWords",
+      "actions",
+    ]);
   });
 });
 
@@ -145,7 +197,9 @@ describe("personas and dates", () => {
   it("shows the banner through Jan 15 and Settings through Jan 31", () => {
     expect(yearInReviewBannerVisible(new Date(2027, 0, 15, 23, 59))).toBe(true);
     expect(yearInReviewBannerVisible(new Date(2027, 0, 16))).toBe(false);
-    expect(yearInReviewSettingsVisible(new Date(2027, 0, 31, 23, 59))).toBe(true);
+    expect(yearInReviewSettingsVisible(new Date(2027, 0, 31, 23, 59))).toBe(
+      true
+    );
     expect(yearInReviewSettingsVisible(new Date(2027, 1, 1))).toBe(false);
   });
 });

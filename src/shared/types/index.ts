@@ -1990,6 +1990,13 @@ export const IPC_CHANNELS = {
   FLOW_EXPORT_TEAM_USAGE: "flow:export-team-usage",
   FLOW_SHOW_TEAM_USAGE_EXPORT: "flow:show-team-usage-export",
 
+  // Year in review ("Your 2026 in Collabute")
+  YEAR_IN_REVIEW_GET: "year-in-review:get",
+  YEAR_IN_REVIEW_SHARE: "year-in-review:share",
+  /** The offscreen poster window asks for its poster, then says when it's drawn. */
+  YEAR_IN_REVIEW_POSTER_SPEC: "year-in-review:poster-spec",
+  YEAR_IN_REVIEW_POSTER_READY: "year-in-review:poster-ready",
+
   // Agent access (MCP apps and API keys)
   AGENT_ACCESS_LIST_MCP_CONNECTIONS: "agent-access:list-mcp-connections",
   AGENT_ACCESS_REVOKE_MCP_CONNECTION: "agent-access:revoke-mcp-connection",

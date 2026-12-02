@@ -22,6 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { registerIpcHandlers } from "./ipc/handlers";
 import { registerFlowVoiceProfileHandlers } from "./ipc/flow-voice-profile";
+import { registerYearInReviewHandlers } from "./ipc/year-in-review";
 import {
   ARTIFACT_SCHEME_PRIVILEGES,
   guardArtifactFrames,
@@ -3778,6 +3779,28 @@ class CollabuteApp {
       loadDictionary: () => this.dictationStore.loadDictionary(),
       totalWords: () =>
         this.dictationStore.loadStats(this.dictationHistory).totalWords,
+    });
+    registerYearInReviewHandlers({
+      registry: ipcHandlerRegistry,
+      auth: this.authService,
+      fetch: (input, init) => net.fetch(input, init),
+      baseUrl: () => this.storageService.getResolvedApiUrl(),
+      isOffline: () => !this.networkMonitor.isOnline(),
+      loadStats: () => this.dictationStore.loadStats(this.dictationHistory),
+      isPackaged: () => app.isPackaged,
+      preloadPath: () =>
+        MAIN_WINDOW_VITE_DEV_SERVER_URL
+          ? path.join(__dirname, "preload.js")
+          : path.join(
+              app.getAppPath(),
+              MAIN_WINDOW_VITE_BUNDLE_DIR,
+              "build",
+              "preload.js"
+            ),
+      rendererUrl: (query) =>
+        MAIN_WINDOW_VITE_DEV_SERVER_URL
+          ? `${MAIN_WINDOW_VITE_DEV_SERVER_URL}?${query}`
+          : `collabute-app://./index.html?${query}`,
     });
 
     // Register custom protocol handler so the renderer can be served via collabute-app://

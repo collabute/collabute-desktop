@@ -100,8 +100,13 @@ export const YEAR_IN_REVIEW_CHAPTERS = [
 
 export type YearInReviewChapterId = (typeof YEAR_IN_REVIEW_CHAPTERS)[number];
 
-export function isYearInReviewChapter(value: unknown): value is YearInReviewChapterId {
-  return typeof value === "string" && (YEAR_IN_REVIEW_CHAPTERS as readonly string[]).includes(value);
+export function isYearInReviewChapter(
+  value: unknown
+): value is YearInReviewChapterId {
+  return (
+    typeof value === "string" &&
+    (YEAR_IN_REVIEW_CHAPTERS as readonly string[]).includes(value)
+  );
 }
 
 /** The spec's thresholds: a chapter only plays when its number is worth showing. */
@@ -118,7 +123,9 @@ export const YEAR_IN_REVIEW_THRESHOLDS = {
 } as const;
 
 /** The chapters this user's data supports, in story order. Opening and finale always play. */
-export function yearInReviewChapters(data: YearInReviewData): YearInReviewChapterId[] {
+export function yearInReviewChapters(
+  data: YearInReviewData
+): YearInReviewChapterId[] {
   const server = data.server;
   const flow = data.flow;
   const T = YEAR_IN_REVIEW_THRESHOLDS;
@@ -126,15 +133,22 @@ export function yearInReviewChapters(data: YearInReviewData): YearInReviewChapte
   const shows: Record<YearInReviewChapterId, boolean> = {
     opening: true,
     hours: meetings && (server?.meetings.totalMinutes ?? 0) > 0,
-    peak: meetings && (server?.meetings.perMonth.some((count) => count > 0) ?? false),
+    peak:
+      meetings &&
+      (server?.meetings.perMonth.some((count) => count > 0) ?? false),
     longest: meetings && (server?.meetings.longest?.minutes ?? 0) > 0,
-    people: (server?.people.distinct ?? 0) >= T.people && (server?.people.top.length ?? 0) > 0,
+    people:
+      (server?.people.distinct ?? 0) >= T.people &&
+      (server?.people.top.length ?? 0) > 0,
     newfaces: (server?.people.newThisYear ?? 0) >= T.newPeople,
     listen: !!server?.talk && server.talk.meetingsMeasured >= T.talkMeetings,
     actions: (server?.actions.count ?? 0) >= T.actions,
     flow: (flow?.words ?? 0) >= T.flowWords,
     streak: (flow?.streak?.length ?? 0) >= T.streakDays,
-    apps: !!server?.flowApps && server.flowApps.words >= T.appWords && server.flowApps.apps.length > 0,
+    apps:
+      !!server?.flowApps &&
+      server.flowApps.words >= T.appWords &&
+      server.flowApps.apps.length > 0,
     finale: true,
   };
   return YEAR_IN_REVIEW_CHAPTERS.filter((id) => shows[id]);
@@ -148,8 +162,11 @@ export function initialsOf(name: string): string {
     .map((word) => word.replace(/[^\p{L}\p{N}]/gu, ""))
     .filter(Boolean);
   if (words.length === 0) return "?";
-  const picked = words.length === 1 ? [words[0]] : [words[0], words[words.length - 1]];
-  return picked.map((word) => `${Array.from(word)[0]!.toLocaleUpperCase()}.`).join("");
+  const picked =
+    words.length === 1 ? [words[0]] : [words[0], words[words.length - 1]];
+  return picked
+    .map((word) => `${Array.from(word)[0]!.toLocaleUpperCase()}.`)
+    .join("");
 }
 
 /** Two letters for an avatar: "Maya Rodriguez" → "MR". */
@@ -187,7 +204,9 @@ function share(value: unknown): number {
 }
 
 function date(value: unknown): string | null {
-  return typeof value === "string" && DATE.test(value) ? value.slice(0, 10) : null;
+  return typeof value === "string" && DATE.test(value)
+    ? value.slice(0, 10)
+    : null;
 }
 
 function isPersona(value: unknown): value is YearInReviewPersona {
@@ -198,7 +217,8 @@ function isPersona(value: unknown): value is YearInReviewPersona {
 export function parseYearInReview2026(value: unknown): YearInReview2026 | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = record(value);
-  if (raw.year !== undefined && Number(raw.year) !== YEAR_IN_REVIEW_YEAR) return null;
+  if (raw.year !== undefined && Number(raw.year) !== YEAR_IN_REVIEW_YEAR)
+    return null;
   const meetings = record(raw.meetings);
   const people = record(raw.people);
   const actions = record(raw.actions);
@@ -209,8 +229,12 @@ export function parseYearInReview2026(value: unknown): YearInReview2026 | null {
   const busiestDayDate = date(busiestDay.date);
   const longest = record(meetings.longest);
   const longestMinutes = whole(longest.minutes);
-  const talk = raw.talk && typeof raw.talk === "object" ? record(raw.talk) : null;
-  const flowApps = raw.flowApps && typeof raw.flowApps === "object" ? record(raw.flowApps) : null;
+  const talk =
+    raw.talk && typeof raw.talk === "object" ? record(raw.talk) : null;
+  const flowApps =
+    raw.flowApps && typeof raw.flowApps === "object"
+      ? record(raw.flowApps)
+      : null;
   const talkShare = talk ? share(talk.share) : 0;
 
   return {
@@ -224,17 +248,31 @@ export function parseYearInReview2026(value: unknown): YearInReview2026 | null {
       perMonth,
       busiestWeekday: nullableWhole(meetings.busiestWeekday, 6),
       busiestHour: nullableWhole(meetings.busiestHour, 23),
-      busiestDay: busiestDayDate ? { date: busiestDayDate, count: whole(busiestDay.count) } : null,
+      busiestDay: busiestDayDate
+        ? { date: busiestDayDate, count: whole(busiestDay.count) }
+        : null,
       longest:
         longestMinutes > 0
-          ? { minutes: longestMinutes, title: text(longest.title) ?? "", date: date(longest.date) ?? "" }
+          ? {
+              minutes: longestMinutes,
+              title: text(longest.title) ?? "",
+              date: date(longest.date) ?? "",
+            }
           : null,
     },
     people: {
       top: list(people.top)
         .flatMap((person) => {
           const name = text(person.name);
-          return name ? [{ name, meetings: whole(person.meetings), minutes: whole(person.minutes) }] : [];
+          return name
+            ? [
+                {
+                  name,
+                  meetings: whole(person.meetings),
+                  minutes: whole(person.minutes),
+                },
+              ]
+            : [];
         })
         .slice(0, 5),
       distinct: whole(people.distinct),
@@ -244,7 +282,9 @@ export function parseYearInReview2026(value: unknown): YearInReview2026 | null {
       ? {
           share: talkShare,
           minutesPerMeeting: whole(talk.minutesPerMeeting),
-          persona: isPersona(talk.persona) ? talk.persona : personaFor(talkShare),
+          persona: isPersona(talk.persona)
+            ? talk.persona
+            : personaFor(talkShare),
           meetingsMeasured: whole(talk.meetingsMeasured),
         }
       : null,
@@ -253,7 +293,15 @@ export function parseYearInReview2026(value: unknown): YearInReview2026 | null {
       examples: list(actions.examples)
         .flatMap((item) => {
           const title = text(item.title);
-          return title ? [{ title, date: date(item.date) ?? "", source: text(item.source) ?? "collabute" }] : [];
+          return title
+            ? [
+                {
+                  title,
+                  date: date(item.date) ?? "",
+                  source: text(item.source) ?? "collabute",
+                },
+              ]
+            : [];
         })
         .slice(0, 5),
     },
@@ -270,7 +318,9 @@ export function parseYearInReview2026(value: unknown): YearInReview2026 | null {
           // Most words are "other" (Phase 0), which says nothing about where they went.
           categories: list(flowApps.categories).flatMap((item) => {
             const category = text(item.category);
-            return category && category !== "other" ? [{ category, share: share(item.share) }] : [];
+            return category && category !== "other"
+              ? [{ category, share: share(item.share) }]
+              : [];
           }),
         }
       : null,
@@ -347,21 +397,38 @@ export function summaryStats(data: YearInReviewData): PosterStat[] {
   const meetings = !!s && s.meetings.count >= T.meetings;
   const flow = data.flow && data.flow.words >= T.flowWords ? data.flow : null;
   const candidates: (PosterStat | null)[] = [
-    s && meetings && s.meetings.totalMinutes >= 60 ? { kind: "hours", value: hoursOf(s.meetings.totalMinutes) } : null,
-    s && s.people.distinct >= T.people ? { kind: "people", value: s.people.distinct } : null,
+    s && meetings && s.meetings.totalMinutes >= 60
+      ? { kind: "hours", value: hoursOf(s.meetings.totalMinutes) }
+      : null,
+    s && s.people.distinct >= T.people
+      ? { kind: "people", value: s.people.distinct }
+      : null,
     flow ? { kind: "flowWords", value: flow.words } : null,
-    s && s.actions.count >= T.actions ? { kind: "actions", value: s.actions.count } : null,
+    s && s.actions.count >= T.actions
+      ? { kind: "actions", value: s.actions.count }
+      : null,
     s && meetings ? { kind: "meetings", value: s.meetings.count } : null,
-    flow?.streak && flow.streak.length >= T.streakDays ? { kind: "streak", value: flow.streak.length } : null,
-    flow && flow.minutesSaved >= 60 ? { kind: "hoursSaved", value: hoursOf(flow.minutesSaved) } : null,
-    flow && data.speed?.wpm ? { kind: "wpm", value: Math.round(data.speed.wpm) } : null,
+    flow?.streak && flow.streak.length >= T.streakDays
+      ? { kind: "streak", value: flow.streak.length }
+      : null,
+    flow && flow.minutesSaved >= 60
+      ? { kind: "hoursSaved", value: hoursOf(flow.minutesSaved) }
+      : null,
+    flow && data.speed?.wpm
+      ? { kind: "wpm", value: Math.round(data.speed.wpm) }
+      : null,
     flow?.bestDay ? { kind: "bestDayWords", value: flow.bestDay.words } : null,
   ];
-  return candidates.filter((stat): stat is PosterStat => stat !== null).slice(0, 4);
+  return candidates
+    .filter((stat): stat is PosterStat => stat !== null)
+    .slice(0, 4);
 }
 
 /** The poster for one chapter. Returns null when the data can't support it. */
-export function buildPosterSpec(chapter: YearInReviewChapterId, data: YearInReviewData): PosterSpec | null {
+export function buildPosterSpec(
+  chapter: YearInReviewChapterId,
+  data: YearInReviewData
+): PosterSpec | null {
   const s = data.server;
   const flow = data.flow;
   const summary = (): PosterSpec => {
@@ -398,9 +465,20 @@ export function buildPosterSpec(chapter: YearInReviewChapterId, data: YearInRevi
     }
     case "longest": {
       if (!s?.meetings.longest) return null;
-      const stats: PosterStat[] = [{ kind: "longestMinutes", value: s.meetings.longest.minutes }];
-      if (s.meetings.busiestDay) stats.push({ kind: "busiestDayMeetings", value: s.meetings.busiestDay.count });
-      return { chapter, headline: { minutes: s.meetings.longest.minutes }, stats, columns: 2 };
+      const stats: PosterStat[] = [
+        { kind: "longestMinutes", value: s.meetings.longest.minutes },
+      ];
+      if (s.meetings.busiestDay)
+        stats.push({
+          kind: "busiestDayMeetings",
+          value: s.meetings.busiestDay.count,
+        });
+      return {
+        chapter,
+        headline: { minutes: s.meetings.longest.minutes },
+        stats,
+        columns: 2,
+      };
     }
     case "people": {
       const top = s?.people.top[0];
@@ -409,7 +487,11 @@ export function buildPosterSpec(chapter: YearInReviewChapterId, data: YearInRevi
         chapter,
         headline: {},
         stats: [
-          { kind: "topPerson", initials: initialsOf(top.name), hours: hoursOf(top.minutes) },
+          {
+            kind: "topPerson",
+            initials: initialsOf(top.name),
+            hours: hoursOf(top.minutes),
+          },
           { kind: "people", value: s.people.distinct },
         ],
         columns: 2,
@@ -419,7 +501,10 @@ export function buildPosterSpec(chapter: YearInReviewChapterId, data: YearInRevi
       if (!s) return null;
       return {
         chapter,
-        headline: { people: s.people.distinct, newPeople: s.people.newThisYear },
+        headline: {
+          people: s.people.distinct,
+          newPeople: s.people.newThisYear,
+        },
         stats: [
           { kind: "people", value: s.people.distinct },
           { kind: "newPeople", value: s.people.newThisYear },
@@ -431,29 +516,49 @@ export function buildPosterSpec(chapter: YearInReviewChapterId, data: YearInRevi
       return {
         chapter,
         headline: { persona: s.talk.persona },
-        stats: [{ kind: "persona", value: s.talk.persona, share: s.talk.share }],
+        stats: [
+          { kind: "persona", value: s.talk.persona, share: s.talk.share },
+        ],
         columns: 1,
       };
     case "actions": {
       if (!s) return null;
       const stats: PosterStat[] = [{ kind: "actions", value: s.actions.count }];
       if (s.meetings.count > 0) {
-        stats.push({ kind: "actionsPerMeeting", value: Math.round((s.actions.count / s.meetings.count) * 10) / 10 });
+        stats.push({
+          kind: "actionsPerMeeting",
+          value: Math.round((s.actions.count / s.meetings.count) * 10) / 10,
+        });
       }
-      return { chapter, headline: { actions: s.actions.count }, stats, columns: 2 };
+      return {
+        chapter,
+        headline: { actions: s.actions.count },
+        stats,
+        columns: 2,
+      };
     }
     case "flow": {
       if (!flow) return null;
       const stats: PosterStat[] = [{ kind: "flowWords", value: flow.words }];
-      if (flow.minutesSaved >= 60) stats.push({ kind: "hoursSaved", value: hoursOf(flow.minutesSaved) });
-      else if (data.speed?.wpm) stats.push({ kind: "wpm", value: Math.round(data.speed.wpm) });
+      if (flow.minutesSaved >= 60)
+        stats.push({ kind: "hoursSaved", value: hoursOf(flow.minutesSaved) });
+      else if (data.speed?.wpm)
+        stats.push({ kind: "wpm", value: Math.round(data.speed.wpm) });
       return { chapter, headline: { words: flow.words }, stats, columns: 2 };
     }
     case "streak": {
       if (!flow?.streak) return null;
-      const stats: PosterStat[] = [{ kind: "streak", value: flow.streak.length }];
-      if (flow.bestDay) stats.push({ kind: "bestDayWords", value: flow.bestDay.words });
-      return { chapter, headline: { days: flow.streak.length }, stats, columns: 2 };
+      const stats: PosterStat[] = [
+        { kind: "streak", value: flow.streak.length },
+      ];
+      if (flow.bestDay)
+        stats.push({ kind: "bestDayWords", value: flow.bestDay.words });
+      return {
+        chapter,
+        headline: { days: flow.streak.length },
+        stats,
+        columns: 2,
+      };
     }
     case "apps": {
       const top = s?.flowApps?.apps[0];
@@ -461,7 +566,13 @@ export function buildPosterSpec(chapter: YearInReviewChapterId, data: YearInRevi
       return {
         chapter,
         headline: { app: top.app },
-        stats: [{ kind: "appShare", app: top.app, value: Math.round(top.share * 100) }],
+        stats: [
+          {
+            kind: "appShare",
+            app: top.app,
+            value: Math.round(top.share * 100),
+          },
+        ],
         columns: 1,
       };
     }
@@ -471,7 +582,11 @@ export function buildPosterSpec(chapter: YearInReviewChapterId, data: YearInRevi
 /** Validates a poster spec that crossed IPC (the poster window gets it back from main). */
 export function isPosterSpec(value: unknown): value is PosterSpec {
   const raw = record(value);
-  return isYearInReviewChapter(raw.chapter) && Array.isArray(raw.stats) && (raw.columns === 1 || raw.columns === 2);
+  return (
+    isYearInReviewChapter(raw.chapter) &&
+    Array.isArray(raw.stats) &&
+    (raw.columns === 1 || raw.columns === 2)
+  );
 }
 
 // ---- When the entry points show ----
@@ -488,3 +603,15 @@ export function yearInReviewBannerVisible(now: Date): boolean {
 export function yearInReviewSettingsVisible(now: Date): boolean {
   return now.getTime() < YEAR_IN_REVIEW_SETTINGS_UNTIL.getTime();
 }
+
+// ---- Sharing ----
+
+export type YearInReviewShareAction = "copy" | "save";
+
+export type YearInReviewShareResult =
+  | { ok: true }
+  | { ok: false; error: "canceled" | "unavailable" | "failed" };
+
+/** The poster image: a 9:16 story, made on the Mac. */
+export const POSTER_WIDTH = 1080;
+export const POSTER_HEIGHT = 1920;
