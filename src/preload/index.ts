@@ -18,6 +18,12 @@ import type {
 } from "../shared/flow-insights";
 import type { VoiceProfileState } from "../shared/flow-voice-profile";
 import type {
+  YearInReviewChapterId,
+  YearInReviewData,
+  YearInReviewShareAction,
+  YearInReviewShareResult,
+} from "../shared/year-in-review";
+import type {
   TeamUsage,
   TeamUsageCsvColumn,
   TeamUsageExportResult,
@@ -2589,6 +2595,18 @@ const collabuteAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_EXPORT_TEAM_USAGE, query, columns),
     showTeamUsageExport: (): Promise<boolean> =>
       ipcRenderer.invoke(IPC_CHANNELS.FLOW_SHOW_TEAM_USAGE_EXPORT),
+  },
+
+  /** "Your 2026 in Collabute": the year's numbers, and share posters made on this Mac. */
+  yearInReview: {
+    /** `sample` only takes effect in a dev build. */
+    get: (options?: { sample?: boolean }): Promise<YearInReviewData> =>
+      ipcRenderer.invoke(IPC_CHANNELS.YEAR_IN_REVIEW_GET, options ?? {}),
+    share: (
+      chapter: YearInReviewChapterId,
+      action: YearInReviewShareAction
+    ): Promise<YearInReviewShareResult> =>
+      ipcRenderer.invoke(IPC_CHANNELS.YEAR_IN_REVIEW_SHARE, chapter, action),
   },
 
   billing: {

@@ -155,6 +155,7 @@ import {
 import { getSubscriptionGateFromCode } from "@renderer/lib/subscription-gate";
 import { openPaywall, PaywallHost } from "@renderer/features/paywall";
 import { FeatureIntroHost } from "@renderer/features/feature-intro";
+import { YearInReviewHost } from "@renderer/features/year-in-review";
 import {
   hasMcpConnectorCallbackView,
   holdMcpConnectorFailure,
@@ -3010,6 +3011,7 @@ export function App() {
         onAsked={completeFirstAsk}
         onSkip={productTour.dismissFirstAsk}
       />
+      <YearInReviewHost userName={user?.name} />
       <OfflineOverlay
         isVisible={!isMachineOnline}
         isRetrying={isConnectivityChecking}

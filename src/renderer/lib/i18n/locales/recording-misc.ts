@@ -940,4 +940,41 @@ export default defineTranslations({
     fa: "این یکی را خودتان پر می‌کنید: {reason}",
     ar: "ستملأ هذا بنفسك — {reason}",
   },
+  // Feature intros 2027.19–2027.20
+  "Live meetings, and lookups": {
+    fa: "جلسه‌های زنده و جست‌وجو",
+    ar: "اجتماعات مباشرة وبحث",
+  },
+  "Words show up as people talk, room voices get names, and meeting chat looks things up.":
+    {
+      fa: "کلمه‌ها هم‌زمان با صحبت افراد ظاهر می‌شوند، صداهای اتاق نام می‌گیرند و گفت‌وگوی جلسه چیزها را جست‌وجو می‌کند.",
+      ar: "تظهر الكلمات أثناء حديث الناس، وتحصل الأصوات في الغرفة على أسماء، وتبحث محادثة الاجتماع عن المعلومات.",
+    },
+  "Look it up": { fa: "جست‌وجو کنید", ar: "ابحث عنه" },
+  "Ask meeting chat for an email, a company or a person.": {
+    fa: "از گفت‌وگوی جلسه یک ایمیل، شرکت یا فرد را بپرسید.",
+    ar: "اطلب من محادثة الاجتماع بريدًا إلكترونيًا أو شركة أو شخصًا.",
+  },
+  "Live words": { fa: "کلمه‌های زنده", ar: "كلمات مباشرة" },
+  "The transcript fills in while people talk.": {
+    fa: "متن جلسه هم‌زمان با صحبت افراد پر می‌شود.",
+    ar: "يمتلئ النص أثناء حديث الناس.",
+  },
+  "Names in the room": { fa: "نام‌ها در اتاق", ar: "الأسماء في الغرفة" },
+  "Room voices get names as people introduce themselves.": {
+    fa: "صداهای اتاق وقتی افراد خود را معرفی می‌کنند نام می‌گیرند.",
+    ar: "تحصل الأصوات في الغرفة على أسماء عندما يعرّف الناس بأنفسهم.",
+  },
+  "Dictionary and Snippets": {
+    fa: "واژه‌نامه و متن‌های آماده",
+    ar: "القاموس والمقتطفات",
+  },
+  "Quiet lists, with a small sheet to add and edit.": {
+    fa: "فهرست‌های ساده، با برگه‌ای کوچک برای افزودن و ویرایش.",
+    ar: "قوائم هادئة، مع لوحة صغيرة للإضافة والتعديل.",
+  },
+  "Five stops around Home. Replay it any time from the account menu.": {
+    fa: "پنج توقف در صفحهٔ خانه. هر وقت خواستید از منوی حساب دوباره ببینید.",
+    ar: "خمس محطات في الصفحة الرئيسية. أعد تشغيلها متى شئت من قائمة الحساب.",
+  },
 });

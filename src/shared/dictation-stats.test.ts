@@ -42,7 +42,11 @@ describe("dictation stats", () => {
   });
 
   it("keeps totals but drops day counts past the window", () => {
-    let stats = recordDictationStats(emptyDictationStats(), "old words here", daysAgo(90));
+    let stats = recordDictationStats(
+      emptyDictationStats(),
+      "old words here",
+      daysAgo(DICTATION_STATS_DAYS + 30)
+    );
     stats = recordDictationStats(stats, "new", NOW);
     expect(stats.totalWords).toBe(4);
     expect(Object.keys(stats.days)).toEqual([dictationDayKey(NOW)]);
