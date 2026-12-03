@@ -165,7 +165,11 @@ import type {
   DictationCleanRequest,
   DictationCleanResult,
 } from "./dictation-clean-client";
-import { captureFrontmostApp, styleForApp, type FrontmostApp } from "./dictation-style";
+import {
+  captureFrontmostApp,
+  styleForApp,
+  type FrontmostApp,
+} from "./dictation-style";
 import { countFlowFixes, flowCategoryForApp } from "./flow-take-details";
 import type { FlowTake } from "./flow-words-client";
 import { localDateKey } from "../../../shared/flow-insights";
@@ -226,6 +230,11 @@ interface SystemDictationOptions {
     transcript: string,
     cleaned?: string
   ) => Promise<DictationRouteAction>;
+  /** Transcribes a finished Flow take on the gateway (/api/ai/flow-transcribe). */
+  transcribeAudio?: (
+    wav: Uint8Array,
+    language?: string
+  ) => Promise<string | null>;
   /** Cleans dictation segments on the gateway (/api/ai/dictation-clean). */
   cleanSegments?: (
     request: DictationCleanRequest
@@ -606,7 +615,10 @@ export class SystemDictationController {
       async (_event, text: unknown, takeId: unknown) => {
         if (this.disposed) return { success: false, action: "paste" as const };
         const committedAt = Date.now();
-        const stoppedAt = Math.min(this.stopRequestedAt || committedAt, committedAt);
+        const stoppedAt = Math.min(
+          this.stopRequestedAt || committedAt,
+          committedAt
+        );
         // Now: a new dictation can start during clean-up and reset the clock.
         const listenedMs = this.listenedMs(stoppedAt);
         this.stopRequestedAt = 0;
@@ -626,8 +638,13 @@ export class SystemDictationController {
         const transcript = applyDictationSnippets(transformed, this.snippets);
         const entryId = this.remember(transcript, outcome.text);
         void this.storeTakeAudio(takeId, entryId);
-        this.reportFlowTake(outcome.text, stoppedAt, committedAt, () =>
-          countFlowFixes(raw, outcome.text) + countFlowFixes(transformed, transcript)
+        this.reportFlowTake(
+          outcome.text,
+          stoppedAt,
+          committedAt,
+          () =>
+            countFlowFixes(raw, outcome.text) +
+            countFlowFixes(transformed, transcript)
         );
         const action = transcript.trim()
           ? await this.options
@@ -689,8 +706,7 @@ export class SystemDictationController {
         this.dropDictationCleaner();
         void this.options.audio?.dropOpenTakes().catch(() => {});
         const agentBusy =
-          this.mode === "agent" &&
-          (this.agentTurn !== null || this.connecting);
+          this.mode === "agent" && (this.agentTurn !== null || this.connecting);
         const awaitingClick =
           this.mode === "agent" && this.decisionCard() !== null;
         this.session = "idle";
@@ -732,6 +748,19 @@ export class SystemDictationController {
     ipcHandlerRegistry.registerHandler(
       IPC_CHANNELS.DICTATION_READ_AUDIO,
       (_event, entryId: unknown) => this.options.audio?.read(entryId) ?? null
+    );
+
+    ipcHandlerRegistry.registerHandler(
+      IPC_CHANNELS.DICTATION_TRANSCRIBE,
+      (_event, wav: unknown, language: unknown) => {
+        const audio = wav instanceof Uint8Array ? wav : null;
+        const locked =
+          typeof language === "string" && language.trim()
+            ? language.trim()
+            : undefined;
+        if (!audio || !this.options.transcribeAudio) return null;
+        return this.options.transcribeAudio(audio, locked);
+      }
     );
 
     ipcHandlerRegistry.registerHandler(
@@ -959,7 +988,7 @@ export class SystemDictationController {
   private learnCorrection(correction: DictationCorrection): void {
     if (this.disposed || !(this.options.learnCorrections?.() ?? true)) return;
     // Mid-dictation, the notch belongs to the dictation.
-    if (!this.notchMode || !notchService.isAvailable() || this.session === "open") {
+    if (!this.notchPresent() || this.session === "open") {
       return;
     }
     const learned = learnDictationCorrection(
@@ -1084,11 +1113,7 @@ export class SystemDictationController {
   }
 
   private countSpoken(text: string): void {
-    this.stats = recordDictationStats(
-      this.stats,
-      text,
-      new Date()
-    );
+    this.stats = recordDictationStats(this.stats, text, new Date());
     try {
       this.options.saveStats(this.stats);
     } catch (error) {
@@ -1112,7 +1137,10 @@ export class SystemDictationController {
   }
 
   /** The take's audio goes with its entry, or is deleted when audio isn't kept. */
-  private async storeTakeAudio(takeId: unknown, entryId: string | null): Promise<void> {
+  private async storeTakeAudio(
+    takeId: unknown,
+    entryId: string | null
+  ): Promise<void> {
     const audio = this.options.audio;
     if (!audio) return;
     if (!entryId || !this.keepsAudio()) {
@@ -1166,7 +1194,9 @@ export class SystemDictationController {
         this.storeHistory(
           next.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         );
-        console.info(`[Dictation] Recovered ${recovered.length} unfinished take(s)`);
+        console.info(
+          `[Dictation] Recovered ${recovered.length} unfinished take(s)`
+        );
       }
     } catch (error) {
       console.warn("[Dictation] Could not recover unfinished takes", error);
@@ -1211,10 +1241,16 @@ export class SystemDictationController {
     );
     void this.pruneAudio();
     if (this.notchMode && notchService.isAvailable()) {
-      this.showNotchNotice(tMain("Couldn't transcribe — saved to your history"), "error", {
-        actions: [{ id: `${RETRY_ACTION_PREFIX}${entryId}`, label: tMain("Retry") }],
-        holdMs: FAILED_NOTICE_MS,
-      });
+      this.showNotchNotice(
+        tMain("Couldn't transcribe — saved to your history"),
+        "error",
+        {
+          actions: [
+            { id: `${RETRY_ACTION_PREFIX}${entryId}`, label: tMain("Retry") },
+          ],
+          holdMs: FAILED_NOTICE_MS,
+        }
+      );
     }
     return { saved: true };
   }
@@ -1234,7 +1270,8 @@ export class SystemDictationController {
   /** False while this entry is already being retried (a window that died mid-retry frees it after RETRY_NOTICE_MS). */
   private claimRetry(entryId: string): boolean {
     const startedAt = this.retrying.get(entryId);
-    if (startedAt !== undefined && Date.now() - startedAt < RETRY_NOTICE_MS) return false;
+    if (startedAt !== undefined && Date.now() - startedAt < RETRY_NOTICE_MS)
+      return false;
     this.retrying.set(entryId, Date.now());
     return true;
   }
@@ -1252,14 +1289,21 @@ export class SystemDictationController {
     const known = this.history.some((entry) => entry.id === entryId);
     const outcome = known ? await this.finishCleaning(null, heard) : null;
     const stored = outcome
-      ? normalizeDictationText(applyDictationSnippets(outcome.text, this.snippets))
+      ? normalizeDictationText(
+          applyDictationSnippets(outcome.text, this.snippets)
+        )
       : null;
-    const notify = fromNotch && notchService.isAvailable() && this.session !== "open";
+    const notify =
+      fromNotch && notchService.isAvailable() && this.session !== "open";
     if (!stored || !outcome) {
       if (notify) {
-        this.showNotchNotice(tMain("Still couldn't transcribe. It's saved in your history."), "error", {
-          holdMs: 5_000,
-        });
+        this.showNotchNotice(
+          tMain("Still couldn't transcribe. It's saved in your history."),
+          "error",
+          {
+            holdMs: 5_000,
+          }
+        );
       }
       return { text: null };
     }
@@ -1403,7 +1447,11 @@ export class SystemDictationController {
     // Any press of the key means the user is at the keyboard: the voice
     // window keeps a stream connected, so a dictation's first words show
     // without the two seconds connecting takes.
-    if (!listening && sample.commandDown && Date.now() - this.preparedAt > PREPARE_INTERVAL_MS) {
+    if (
+      !listening &&
+      sample.commandDown &&
+      Date.now() - this.preparedAt > PREPARE_INTERVAL_MS
+    ) {
       this.preparedAt = Date.now();
       this.sendNow({ type: "prepare" });
     }
@@ -1591,7 +1639,8 @@ export class SystemDictationController {
       return {
         success: false,
         shortcut: this.shortcut,
-        error: "Rewrite selection already uses that shortcut. Pick another one.",
+        error:
+          "Rewrite selection already uses that shortcut. Pick another one.",
       };
     }
 
@@ -1643,7 +1692,8 @@ export class SystemDictationController {
       return {
         success: false,
         shortcut: this.agentShortcut,
-        error: "Rewrite selection already uses that shortcut. Pick another one.",
+        error:
+          "Rewrite selection already uses that shortcut. Pick another one.",
       };
     }
 
@@ -1679,7 +1729,10 @@ export class SystemDictationController {
   }
 
   /** Dictation's and Obvee's shortcuts, for Rewrite selection's clash check. */
-  currentShortcuts(): { dictation: DictationShortcut; agent: DictationShortcut | null } {
+  currentShortcuts(): {
+    dictation: DictationShortcut;
+    agent: DictationShortcut | null;
+  } {
     return {
       dictation: this.shortcut,
       agent: this.options.voiceAgent ? this.agentShortcut : null,
@@ -2036,7 +2089,9 @@ export class SystemDictationController {
           this.showNotchNotice(event.error, "error");
           return;
         } else if (event.type === "reply") {
-          console.log(`[VoiceAgent] turn answered in ${Date.now() - startedAt}ms`);
+          console.log(
+            `[VoiceAgent] turn answered in ${Date.now() - startedAt}ms`
+          );
           this.agentConversation = { id: event.conversationId, at: Date.now() };
           const now = Date.now();
           this.pendingConfirmation = event.confirmation
@@ -2593,12 +2648,16 @@ export class SystemDictationController {
             return;
           }
           if (event.type === "status") {
-            if (!settled) this.setAgentState({ kind: "working", status: event.text });
+            if (!settled)
+              this.setAgentState({ kind: "working", status: event.text });
           } else if (event.type === "ui") {
             this.showSurface(event.surface);
           } else if (event.type === "answer") {
             // Nothing waits on a yes: the live model can speak it now.
-            this.agentConversation = { id: event.conversationId, at: Date.now() };
+            this.agentConversation = {
+              id: event.conversationId,
+              at: Date.now(),
+            };
             settle({ answer: event.text.slice(0, 2_000) }, "answered early");
           } else if (event.type === "error") {
             settle({ error: event.error }, "failed");
@@ -2609,7 +2668,8 @@ export class SystemDictationController {
             if (settled) {
               // Spoken from `answer` already; the reply (straight after it,
               // with no model call) only brings the notch its card.
-              if (this.agentTurn === abort) this.setAgentState(this.cardFor(event));
+              if (this.agentTurn === abort)
+                this.setAgentState(this.cardFor(event));
               return;
             }
             this.pendingConfirmation = event.confirmation
@@ -2673,7 +2733,10 @@ export class SystemDictationController {
     // line may still be condensing) has nothing left to stop.
     const request = this.liveRequest;
     if (!request || !this.live) {
-      return flowLiveToolOutput({ stopped: false, note: "Nothing was running." });
+      return flowLiveToolOutput({
+        stopped: false,
+        note: "Nothing was running.",
+      });
     }
     this.cancelledResponse = this.liveRequestResponse;
     request.abort();
@@ -2932,9 +2995,13 @@ export class SystemDictationController {
   ): string {
     const line =
       outcome === "uncertain"
-        ? tMain("I couldn't confirm that went through. Check before trying again.")
+        ? tMain(
+            "I couldn't confirm that went through. Check before trying again."
+          )
         : outcome === "leftToUser"
-          ? tMain("I won't press Send on an email I couldn't show you. Press Send in Gmail yourself.")
+          ? tMain(
+              "I won't press Send on an email I couldn't show you. Press Send in Gmail yourself."
+            )
           : tMain("That didn't go through. Try again.");
     this.surfaces.failed(pendingId, line);
     return line;
@@ -2973,7 +3040,9 @@ export class SystemDictationController {
       case "openUrl":
         // The parsed URL is what the button's host was read from, so it's
         // what opens. The schema only lets http(s) through.
-        void openSurfaceLink(new URL(action.url).href, (url) => shell.openExternal(url));
+        void openSurfaceLink(new URL(action.url).href, (url) =>
+          shell.openExternal(url)
+        );
         return;
       case "say":
         this.sayFromSurface(action.text);
@@ -3088,9 +3157,7 @@ export class SystemDictationController {
 
   isVoiceBusy(): boolean {
     return (
-      this.session === "open" ||
-      this.agentTurn !== null ||
-      this.connecting
+      this.session === "open" || this.agentTurn !== null || this.connecting
     );
   }
 
@@ -3294,11 +3361,15 @@ export class SystemDictationController {
         return;
       }
       // Stays up while the mic is silent; any sound puts the caption back.
-      this.showNotchNotice(tMain("Your mic isn't picking up any sound"), "error", {
-        detail: update.device || undefined,
-        actions: [{ id: CHANGE_MIC_ACTION, label: tMain("Change mic") }],
-        holdMs: 8_000,
-      });
+      this.showNotchNotice(
+        tMain("Your mic isn't picking up any sound"),
+        "error",
+        {
+          detail: update.device || undefined,
+          actions: [{ id: CHANGE_MIC_ACTION, label: tMain("Change mic") }],
+          holdMs: 8_000,
+        }
+      );
       return;
     }
     if (this.session !== "open" || this.noticeTimer) return;
@@ -3423,12 +3494,21 @@ export class SystemDictationController {
     overlay.webContents.send(IPC_CHANNELS.DICTATION_COMMAND, command);
   }
 
+  /** The hardware notch can draw Obvee. Flow dictation uses the pill instead. */
+  private notchPresent(): boolean {
+    return process.env.COLLABUTE_NOTCH !== "0" && notchService.isAvailable();
+  }
+
   private reveal(): void {
     const overlay = this.ensureWindow();
-    // The overlay renderer still owns the mic and transcription; with the
-    // notch available it just never shows.
-    this.notchMode =
-      process.env.COLLABUTE_NOTCH !== "0" && notchService.isAvailable();
+    // Flow is the waveform pill. Obvee stays on the notch, so the pill window
+    // stays hidden while the agent is the open session.
+    const flowPill = this.mode === "dictate" && this.session === "open";
+    this.notchMode = this.notchPresent() && !flowPill;
+    if (flowPill && this.notchPresent()) {
+      this.clearNoticeTimer();
+      notchService.setState({ kind: "idle" });
+    }
     if (this.notchMode) {
       this.clearNoticeTimer();
       return;
@@ -3610,7 +3690,10 @@ function usableShortcut(value: unknown): DictationShortcut {
 }
 
 function keyLabel(shortcut: DictationShortcut): string {
-  return dictationShortcutLabel(shortcut, shortcutKeyPlatform(process.platform));
+  return dictationShortcutLabel(
+    shortcut,
+    shortcutKeyPlatform(process.platform)
+  );
 }
 
 /** Obvee's listen ends on one tap of its modifier, or its combination again. */
