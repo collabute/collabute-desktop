@@ -23,6 +23,8 @@ export function createTakeRecorder(
   );
   let pending: Uint8Array[] = [];
   let pendingBytes = 0;
+  const kept: Uint8Array[] = [];
+  let keptBytes = 0;
   let speechMs = 0;
 
   const flush = () => {
@@ -35,6 +37,8 @@ export function createTakeRecorder(
     }
     pending = [];
     pendingBytes = 0;
+    kept.push(batch);
+    keptBytes += batch.length;
     speechMs += speechMsInPcm16(batch);
     send(id, batch);
   };
@@ -50,6 +54,20 @@ export function createTakeRecorder(
     },
     /** Sends what's buffered; call before committing or saving the take. */
     flush,
+    /** Everything captured so far, including what hasn't been flushed. */
+    pcm(): Uint8Array {
+      const out = new Uint8Array(keptBytes + pendingBytes);
+      let offset = 0;
+      for (const chunk of kept) {
+        out.set(chunk, offset);
+        offset += chunk.length;
+      }
+      for (const chunk of pending) {
+        out.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return out;
+    },
     speechMs: () => speechMs,
     hasSpeech: () => speechMs >= MIN_SPEECH_MS,
   };

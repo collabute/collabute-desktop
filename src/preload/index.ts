@@ -9,7 +9,10 @@ import type {
   LocalAgentsState,
 } from "../shared/local-agents";
 import type { FlowLiveEvent, FlowLiveToken } from "../shared/flow-live";
-import type { ObveeShareRequest, ObveeShareResult } from "../shared/obvee-share";
+import type {
+  ObveeShareRequest,
+  ObveeShareResult,
+} from "../shared/obvee-share";
 import type {
   FlowInsights,
   FlowLeaderboard,
@@ -510,6 +513,9 @@ const collabuteAPI = {
     readAudio: (entryId: string): Promise<Uint8Array | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_READ_AUDIO, entryId),
 
+    transcribe: (wav: Uint8Array, language?: string): Promise<string | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_TRANSCRIBE, wav, language),
+
     beginRetry: (entryId: string): Promise<boolean> =>
       ipcRenderer.invoke(IPC_CHANNELS.DICTATION_BEGIN_RETRY, entryId),
 
@@ -717,7 +723,10 @@ const collabuteAPI = {
       shortcut: DictationShortcut;
       error?: string;
     }> =>
-      ipcRenderer.invoke(IPC_CHANNELS.DICTATION_SET_TRANSFORM_SHORTCUT, shortcut),
+      ipcRenderer.invoke(
+        IPC_CHANNELS.DICTATION_SET_TRANSFORM_SHORTCUT,
+        shortcut
+      ),
 
     /** False when another app holds the Rewrite selection shortcut. */
     getTransformShortcutStatus: (): Promise<{ bound: boolean }> =>
