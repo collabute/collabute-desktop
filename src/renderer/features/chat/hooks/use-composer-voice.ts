@@ -103,14 +103,14 @@ async function connectTranscription(options: {
   signal: AbortSignal;
   watch?: SocketWatch;
 }) {
-  const [{ token, model }, [{ createGateway }, { experimental_streamTranscribe }]] =
-    await Promise.all([
-      options.setup,
-      Promise.all([import("@ai-sdk/gateway"), import("ai")]),
-    ]);
-  const webSocket = options.watch
-    ? watchedWebSocket(options.watch)
-    : undefined;
+  const [
+    { token, model },
+    [{ createGateway }, { experimental_streamTranscribe }],
+  ] = await Promise.all([
+    options.setup,
+    Promise.all([import("@ai-sdk/gateway"), import("ai")]),
+  ]);
+  const webSocket = options.watch ? watchedWebSocket(options.watch) : undefined;
   return experimental_streamTranscribe({
     model: createGateway({ apiKey: token, webSocket }).transcription(model),
     audio: options.audio,
@@ -359,6 +359,11 @@ export interface VoiceMicOptions {
   onMicLost: () => void;
   /** Every block of captured audio (s16le, mono, 24 kHz), kept for the take. */
   onAudio?: (pcm: Uint8Array) => void;
+  /**
+   * Record the mic and levels only. Flow transcribes the finished take;
+   * the live transcription socket stays for chat and Obvee.
+   */
+  captureOnly?: boolean;
 }
 
 export function useComposerVoice() {
@@ -408,6 +413,8 @@ export function useComposerVoice() {
   /** When a standby stream was last asked for. */
   const standbyWantedAtRef = useRef(0);
   const unmountedRef = useRef(false);
+  /** This turn records locally and is transcribed after the user stops. */
+  const captureOnlyRef = useRef(false);
 
   const stopAudioCapture = useCallback(() => {
     if (animationFrameRef.current !== null) {
@@ -448,6 +455,7 @@ export function useComposerVoice() {
   }, []);
 
   const abortActiveSession = useCallback(() => {
+    captureOnlyRef.current = false;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     completionRequestedRef.current = false;
@@ -624,12 +632,14 @@ export function useComposerVoice() {
       const inUse = micRef.current ?? { deviceId: null, label: "" };
       const decision = micSwap({
         inUse,
-        trackLive: streamRef.current?.getAudioTracks()[0]?.readyState === "live",
+        trackLive:
+          streamRef.current?.getAudioTracks()[0]?.readyState === "live",
         devices: await listMics(),
         ranking: options.mics,
       });
       if (decision.kind === "finish") options.onMicLost();
-      else if (decision.kind === "switch") await replaceMic(controller, [inUse]);
+      else if (decision.kind === "switch")
+        await replaceMic(controller, [inUse]);
     } finally {
       swappingRef.current = false;
       if (micsChangedRef.current) void settleMicsRef.current();
@@ -647,7 +657,10 @@ export function useComposerVoice() {
     if (!controller || swappingRef.current) return;
     swappingRef.current = true;
     try {
-      while (micsChangedRef.current && abortControllerRef.current === controller) {
+      while (
+        micsChangedRef.current &&
+        abortControllerRef.current === controller
+      ) {
         micsChangedRef.current = false;
         const options = micOptionsRef.current;
         if (!options) break;
@@ -656,7 +669,10 @@ export function useComposerVoice() {
         const active =
           target &&
           current &&
-          sameMic({ deviceId: current.deviceId ?? "", label: current.label }, target);
+          sameMic(
+            { deviceId: current.deviceId ?? "", label: current.label },
+            target
+          );
         if (!active) await replaceMic(controller, [], true);
       }
     } finally {
@@ -700,66 +716,69 @@ export function useComposerVoice() {
     );
   }, []);
 
-  const prepare = useCallback(async (asked = true) => {
-    if (asked) standbyWantedAtRef.current = Date.now();
-    if (
-      preparingRef.current ||
-      abortControllerRef.current ||
-      isStartingRef.current ||
-      Date.now() < standbyRetryAtRef.current
-    ) {
-      return;
-    }
-    preparingRef.current = true;
-    try {
-      const language = await speechLanguage();
+  const prepare = useCallback(
+    async (asked = true) => {
+      if (asked) standbyWantedAtRef.current = Date.now();
       if (
-        unmountedRef.current ||
+        preparingRef.current ||
         abortControllerRef.current ||
-        isStartingRef.current
+        isStartingRef.current ||
+        Date.now() < standbyRetryAtRef.current
       ) {
         return;
       }
-      const current = standbyRef.current;
-      if (current && isUsableStandby(current, language)) return;
-      standbyRef.current = null;
-      current?.abortController.abort();
-      const abortController = new AbortController();
-      const now = Date.now();
-      const standby = {
-        abortController,
-        language,
-        openedAt: now,
-        fedAt: now,
-        heardAt: 0,
-        closed: false,
-      } as StandbyStream;
-      const closed = () => {
-        if (standby.closed) return;
-        standby.closed = true;
-        if (standbyRef.current === standby) standbyDied(standby);
-      };
-      const input = openAudioInput(closed);
-      standby.controller = input.controller;
-      standby.stream = connectTranscription({
-        // The standby is the spare: main needn't mint another after it.
-        setup: fetchTranscriptionToken(abortController.signal, false),
-        audio: input.stream,
-        language,
-        signal: abortController.signal,
-        watch: {
-          closed,
-          message: () => {
-            standby.heardAt = Date.now();
+      preparingRef.current = true;
+      try {
+        const language = await speechLanguage();
+        if (
+          unmountedRef.current ||
+          abortControllerRef.current ||
+          isStartingRef.current
+        ) {
+          return;
+        }
+        const current = standbyRef.current;
+        if (current && isUsableStandby(current, language)) return;
+        standbyRef.current = null;
+        current?.abortController.abort();
+        const abortController = new AbortController();
+        const now = Date.now();
+        const standby = {
+          abortController,
+          language,
+          openedAt: now,
+          fedAt: now,
+          heardAt: 0,
+          closed: false,
+        } as StandbyStream;
+        const closed = () => {
+          if (standby.closed) return;
+          standby.closed = true;
+          if (standbyRef.current === standby) standbyDied(standby);
+        };
+        const input = openAudioInput(closed);
+        standby.controller = input.controller;
+        standby.stream = connectTranscription({
+          // The standby is the spare: main needn't mint another after it.
+          setup: fetchTranscriptionToken(abortController.signal, false),
+          audio: input.stream,
+          language,
+          signal: abortController.signal,
+          watch: {
+            closed,
+            message: () => {
+              standby.heardAt = Date.now();
+            },
           },
-        },
-      });
-      standbyRef.current = standby;
-      standby.stream.catch(closed);
-    } finally {
-      preparingRef.current = false;
-    }
-  }, [standbyDied]);
+        });
+        standbyRef.current = standby;
+        standby.stream.catch(closed);
+      } finally {
+        preparingRef.current = false;
+      }
+    },
+    [standbyDied]
+  );
 
   // Keeps the standby stream usable while the user is around: silence stops
   // the gateway closing it, and the answer to that silence shows it is alive.
@@ -789,366 +808,423 @@ export function useComposerVoice() {
     return () => window.clearInterval(timer);
   }, [prepare, standbyDied]);
 
-  const start = useCallback(async (micOptions?: VoiceMicOptions) => {
-    if (isStartingRef.current || isListening) return false;
+  const start = useCallback(
+    async (micOptions?: VoiceMicOptions) => {
+      if (isStartingRef.current || isListening) return false;
 
-    isStartingRef.current = true;
-    setIsStarting(true);
-    setError(null);
-    if (
-      !navigator.mediaDevices ||
-      !getAudioContextConstructor() ||
-      typeof AudioWorkletNode === "undefined"
-    ) {
-      setError(t("Live AI voice input is not supported in this environment."));
-      isStartingRef.current = false;
-      setIsStarting(false);
-      return false;
-    }
-
-    abortActiveSession();
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
-    const language = await speechLanguage();
-    // A cancel can land while the language is read.
-    if (abortControllerRef.current !== abortController) {
-      isStartingRef.current = false;
-      setIsStarting(false);
-      return false;
-    }
-    transcriptRef.current = "";
-    completionRequestedRef.current = false;
-    streamDroppedRef.current = false;
-    failedRef.current = false;
-    setTranscript("");
-    setSettledTranscript("");
-    setIsFinalizing(false);
-    // The user is dictating: a standby that kept failing gets another try.
-    standbyFailuresRef.current = 0;
-    standbyRetryAtRef.current = 0;
-    const held = standbyRef.current;
-    standbyRef.current = null;
-    const standby = held && isUsableStandby(held, language) ? held : null;
-    if (!standby) held?.abortController.abort();
-    abortController.signal.addEventListener("abort", () =>
-      standby?.abortController.abort()
-    );
-
-    micOptionsRef.current = micOptions ?? null;
-    micsChangedRef.current = false;
-
-    // The capture feeds whichever stream is current, so a reconnect only
-    // needs a new one; audio buffers in it until transcription catches up.
-    const openAudio = () => {
-      const input = openAudioInput(() => {
-        if (audioControllerRef.current !== input.controller) return;
-        audioControllerRef.current = null;
-        audioChunkerRef.current.clear();
-      });
-      audioChunkerRef.current.clear();
-      audioControllerRef.current = input.controller;
-      return input.stream;
-    };
-    const connect = () =>
-      connectTranscription({
-        setup: fetchTranscriptionToken(abortController.signal),
-        audio: openAudio(),
-        language,
-        signal: abortController.signal,
-      });
-    // The socket takes about two seconds to connect. A standby stream is
-    // connected already; without one, connecting starts now, while the mic
-    // opens, and the audio buffers until it is through.
-    let transcription: Promise<TranscriptionStream>;
-    if (standby) {
-      audioChunkerRef.current.clear();
-      audioControllerRef.current = standby.controller;
-      transcription = standby.stream;
-    } else {
-      transcription = connect();
-    }
-    transcription.catch(() => {});
-    // A standby can die without its socket saying so (sleep, a router
-    // dropping the idle connection). It is sent a moment of silence as the
-    // turn starts, and the service answers audio within a second, so one that
-    // stays silent is dead: the turn carries on in a fresh stream, from its
-    // first word. Decided once, and only while this turn is the live one.
-    const askedAt = Date.now();
-    const verifyStandby = () => {
-      if (verifyStandbyRef.current !== verifyStandby) return;
-      verifyStandbyRef.current = null;
-      const replay = replayRef.current;
-      replayRef.current = null;
+      isStartingRef.current = true;
+      setIsStarting(true);
+      setError(null);
       if (
-        !standby ||
-        !replay ||
-        abortControllerRef.current !== abortController ||
-        standby.heardAt >= askedAt
+        !navigator.mediaDevices ||
+        !getAudioContextConstructor() ||
+        typeof AudioWorkletNode === "undefined"
       ) {
-        return;
-      }
-      console.warn(
-        "[voice-transcription] the standby stream didn't answer; opening a fresh one"
-      );
-      const tail = audioChunkerRef.current.flush();
-      if (tail) replay.push(tail);
-      transcription = connect();
-      transcription.catch(() => {});
-      for (const chunk of replay) audioControllerRef.current?.enqueue(chunk);
-      // The user already finished: the replacement has the whole turn.
-      if (completionRequestedRef.current) closeAudioInput();
-      standby.abortController.abort();
-    };
-    if (standby) {
-      replayRef.current = [];
-      verifyStandbyRef.current = verifyStandby;
-      try {
-        standby.controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
-      } catch {
-        // Closed under us: it won't answer, and the check replaces it.
-      }
-      // One that has yet to answer at all may still be connecting.
-      window.setTimeout(
-        verifyStandby,
-        standby.heardAt ? STANDBY_ANSWER_MS : 2 * STANDBY_ANSWER_MS
-      );
-    }
-    try {
-      const opened = micOptions
-        ? await openRankedMic(micOptions.mics)
-        : {
-            stream: await navigator.mediaDevices.getUserMedia({
-              audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
-                channelCount: 1,
-              },
-              video: false,
-            }),
-            mic: null,
-          };
-      const stream = opened.stream;
-
-      if (
-        abortController.signal.aborted ||
-        abortControllerRef.current !== abortController
-      ) {
-        stream.getTracks().forEach((track) => track.stop());
+        setError(
+          t("Live AI voice input is not supported in this environment.")
+        );
+        isStartingRef.current = false;
+        setIsStarting(false);
         return false;
       }
 
-      streamRef.current = stream;
-      await startAudioCapture(stream);
-      if (
-        abortController.signal.aborted ||
-        abortControllerRef.current !== abortController
-      ) {
-        abortActiveSession();
+      abortActiveSession();
+      const abortController = new AbortController();
+      abortControllerRef.current = abortController;
+      const language = await speechLanguage();
+      // A cancel can land while the language is read.
+      if (abortControllerRef.current !== abortController) {
+        isStartingRef.current = false;
+        setIsStarting(false);
         return false;
       }
+      transcriptRef.current = "";
+      completionRequestedRef.current = false;
+      streamDroppedRef.current = false;
+      failedRef.current = false;
+      setTranscript("");
+      setSettledTranscript("");
+      setIsFinalizing(false);
+      // The user is dictating: a standby that kept failing gets another try.
+      standbyFailuresRef.current = 0;
+      standbyRetryAtRef.current = 0;
+      const held = standbyRef.current;
+      standbyRef.current = null;
+      const captureOnly = micOptions?.captureOnly === true;
+      captureOnlyRef.current = captureOnly;
+      const standby =
+        !captureOnly && held && isUsableStandby(held, language) ? held : null;
+      if (!standby) held?.abortController.abort();
+      abortController.signal.addEventListener("abort", () =>
+        standby?.abortController.abort()
+      );
 
-      if (micOptions) adoptMic(stream, opened.mic);
-      setIsListening(true);
-      const transcriptionTask = (async () => {
-        // Words from streams that dropped; a reconnect carries on after them.
-        let heardBefore = "";
-        let reconnects = 0;
-        let earlyEnds = 0;
-        /** Text arrived again after the latest reconnect. */
-        let backAfterReconnect = false;
-        // How a turn with a dropped stream ended, for the logs: counts only,
-        // never the words. (Warnings reach main.log; plain logs don't.)
-        const logReconnectOutcome = (how: string, chars: number) => {
-          if (reconnects === 0) return;
-          console.warn(
-            `[voice-transcription] after ${reconnects} reconnect(s) the turn ${how} with ${chars} chars${
-              backAfterReconnect ? "" : "; no text came after the reconnect"
-            }`
-          );
-        };
-        const stillListening = () =>
-          !abortController.signal.aborted &&
-          abortControllerRef.current === abortController &&
-          !completionRequestedRef.current;
-        // A new stream for the rest of the turn; the capture switches to it.
-        const reopen = () => {
-          const previous = audioControllerRef.current;
-          transcription = connect();
-          transcription.catch(() => {});
-          try {
-            previous?.close();
-          } catch {
-            // Already closed by the ended stream.
-          }
-        };
-        // A stream that ends settles the standby check at once. If the
-        // standby was cut loose as dead, its replacement has the turn's audio
-        // again, so the loop moves to it instead of reconnecting beside it.
-        const replaced = (ended: Promise<TranscriptionStream>) => {
-          if (verifyStandbyRef.current === verifyStandby) verifyStandby();
-          return transcription !== ended;
-        };
+      micOptionsRef.current = micOptions ?? null;
+      micsChangedRef.current = false;
+
+      if (micOptions?.captureOnly) {
         try {
-          for (;;) {
-            const accumulator = createTranscriptAccumulator();
-            const awaited = transcription;
-            try {
-              const result = await awaited;
+          const opened = await openRankedMic(micOptions.mics);
+          if (
+            abortController.signal.aborted ||
+            abortControllerRef.current !== abortController
+          ) {
+            opened.stream.getTracks().forEach((track) => track.stop());
+            return false;
+          }
+          streamRef.current = opened.stream;
+          await startAudioCapture(opened.stream);
+          if (
+            abortController.signal.aborted ||
+            abortControllerRef.current !== abortController
+          ) {
+            abortActiveSession();
+            return false;
+          }
+          adoptMic(opened.stream, opened.mic);
+          setIsListening(true);
+          return true;
+        } catch (voiceError) {
+          console.error("[voice-transcription] start failed:", voiceError);
+          if (abortControllerRef.current === abortController) {
+            abortActiveSession();
+            setIsListening(false);
+            setError(getVoiceErrorMessage(voiceError));
+          }
+          return false;
+        } finally {
+          isStartingRef.current = false;
+          setIsStarting(false);
+        }
+      }
 
-              for await (const part of result.fullStream) {
-                if (part.type === "error") throw part.error;
-                if (
-                  part.type !== "transcript-delta" &&
-                  part.type !== "transcript-partial" &&
-                  part.type !== "transcript-final"
-                ) {
-                  continue;
-                }
-                if (reconnects > 0 && !backAfterReconnect) {
-                  backAfterReconnect = true;
-                  console.warn(
-                    `[voice-transcription] reconnect ${reconnects} worked: text is coming in again`
+      // The capture feeds whichever stream is current, so a reconnect only
+      // needs a new one; audio buffers in it until transcription catches up.
+      const openAudio = () => {
+        const input = openAudioInput(() => {
+          if (audioControllerRef.current !== input.controller) return;
+          audioControllerRef.current = null;
+          audioChunkerRef.current.clear();
+        });
+        audioChunkerRef.current.clear();
+        audioControllerRef.current = input.controller;
+        return input.stream;
+      };
+      const connect = () =>
+        connectTranscription({
+          setup: fetchTranscriptionToken(abortController.signal),
+          audio: openAudio(),
+          language,
+          signal: abortController.signal,
+        });
+      // The socket takes about two seconds to connect. A standby stream is
+      // connected already; without one, connecting starts now, while the mic
+      // opens, and the audio buffers until it is through.
+      let transcription: Promise<TranscriptionStream>;
+      if (standby) {
+        audioChunkerRef.current.clear();
+        audioControllerRef.current = standby.controller;
+        transcription = standby.stream;
+      } else {
+        transcription = connect();
+      }
+      transcription.catch(() => {});
+      // A standby can die without its socket saying so (sleep, a router
+      // dropping the idle connection). It is sent a moment of silence as the
+      // turn starts, and the service answers audio within a second, so one that
+      // stays silent is dead: the turn carries on in a fresh stream, from its
+      // first word. Decided once, and only while this turn is the live one.
+      const askedAt = Date.now();
+      const verifyStandby = () => {
+        if (verifyStandbyRef.current !== verifyStandby) return;
+        verifyStandbyRef.current = null;
+        const replay = replayRef.current;
+        replayRef.current = null;
+        if (
+          !standby ||
+          !replay ||
+          abortControllerRef.current !== abortController ||
+          standby.heardAt >= askedAt
+        ) {
+          return;
+        }
+        console.warn(
+          "[voice-transcription] the standby stream didn't answer; opening a fresh one"
+        );
+        const tail = audioChunkerRef.current.flush();
+        if (tail) replay.push(tail);
+        transcription = connect();
+        transcription.catch(() => {});
+        for (const chunk of replay) audioControllerRef.current?.enqueue(chunk);
+        // The user already finished: the replacement has the whole turn.
+        if (completionRequestedRef.current) closeAudioInput();
+        standby.abortController.abort();
+      };
+      if (standby) {
+        replayRef.current = [];
+        verifyStandbyRef.current = verifyStandby;
+        try {
+          standby.controller.enqueue(new Uint8Array(LEAD_SILENCE_BYTES));
+        } catch {
+          // Closed under us: it won't answer, and the check replaces it.
+        }
+        // One that has yet to answer at all may still be connecting.
+        window.setTimeout(
+          verifyStandby,
+          standby.heardAt ? STANDBY_ANSWER_MS : 2 * STANDBY_ANSWER_MS
+        );
+      }
+      try {
+        const opened = micOptions
+          ? await openRankedMic(micOptions.mics)
+          : {
+              stream: await navigator.mediaDevices.getUserMedia({
+                audio: {
+                  echoCancellation: true,
+                  noiseSuppression: true,
+                  autoGainControl: true,
+                  channelCount: 1,
+                },
+                video: false,
+              }),
+              mic: null,
+            };
+        const stream = opened.stream;
+
+        if (
+          abortController.signal.aborted ||
+          abortControllerRef.current !== abortController
+        ) {
+          stream.getTracks().forEach((track) => track.stop());
+          return false;
+        }
+
+        streamRef.current = stream;
+        await startAudioCapture(stream);
+        if (
+          abortController.signal.aborted ||
+          abortControllerRef.current !== abortController
+        ) {
+          abortActiveSession();
+          return false;
+        }
+
+        if (micOptions) adoptMic(stream, opened.mic);
+        setIsListening(true);
+        const transcriptionTask = (async () => {
+          // Words from streams that dropped; a reconnect carries on after them.
+          let heardBefore = "";
+          let reconnects = 0;
+          let earlyEnds = 0;
+          /** Text arrived again after the latest reconnect. */
+          let backAfterReconnect = false;
+          // How a turn with a dropped stream ended, for the logs: counts only,
+          // never the words. (Warnings reach main.log; plain logs don't.)
+          const logReconnectOutcome = (how: string, chars: number) => {
+            if (reconnects === 0) return;
+            console.warn(
+              `[voice-transcription] after ${reconnects} reconnect(s) the turn ${how} with ${chars} chars${
+                backAfterReconnect ? "" : "; no text came after the reconnect"
+              }`
+            );
+          };
+          const stillListening = () =>
+            !abortController.signal.aborted &&
+            abortControllerRef.current === abortController &&
+            !completionRequestedRef.current;
+          // A new stream for the rest of the turn; the capture switches to it.
+          const reopen = () => {
+            const previous = audioControllerRef.current;
+            transcription = connect();
+            transcription.catch(() => {});
+            try {
+              previous?.close();
+            } catch {
+              // Already closed by the ended stream.
+            }
+          };
+          // A stream that ends settles the standby check at once. If the
+          // standby was cut loose as dead, its replacement has the turn's audio
+          // again, so the loop moves to it instead of reconnecting beside it.
+          const replaced = (ended: Promise<TranscriptionStream>) => {
+            if (verifyStandbyRef.current === verifyStandby) verifyStandby();
+            return transcription !== ended;
+          };
+          try {
+            for (;;) {
+              const accumulator = createTranscriptAccumulator();
+              const awaited = transcription;
+              try {
+                const result = await awaited;
+
+                for await (const part of result.fullStream) {
+                  if (part.type === "error") throw part.error;
+                  if (
+                    part.type !== "transcript-delta" &&
+                    part.type !== "transcript-partial" &&
+                    part.type !== "transcript-final"
+                  ) {
+                    continue;
+                  }
+                  if (reconnects > 0 && !backAfterReconnect) {
+                    backAfterReconnect = true;
+                    console.warn(
+                      `[voice-transcription] reconnect ${reconnects} worked: text is coming in again`
+                    );
+                  }
+                  const liveText = joinTranscript(
+                    heardBefore,
+                    accumulator.push(part)
+                  );
+                  transcriptRef.current = liveText;
+                  setTranscript(liveText);
+                  setSettledTranscript(
+                    joinTranscript(heardBefore, accumulator.settledText())
                   );
                 }
-                const liveText = joinTranscript(
-                  heardBefore,
-                  accumulator.push(part)
-                );
-                transcriptRef.current = liveText;
-                setTranscript(liveText);
-                setSettledTranscript(
-                  joinTranscript(heardBefore, accumulator.settledText())
-                );
-              }
 
-              // The provider can end a stream on its own, with or without a
-              // final text. Before the user finishes, that isn't the end of
-              // their turn: keep what was heard and carry on in a new stream.
-              const streamText =
-                (
-                  await Promise.resolve(result.text).catch((error: unknown) => {
-                    if (isNoTranscriptError(error)) return "";
-                    throw error;
-                  })
-                ).trim() || accumulator.text().trim();
-              if (replaced(awaited)) continue;
-              if (stillListening() && earlyEnds < MAX_EARLY_STREAM_ENDS) {
-                earlyEnds += 1;
-                heardBefore = joinTranscript(heardBefore, streamText);
-                reopen();
-                continue;
-              }
-              const finalText = joinTranscript(heardBefore, streamText);
-              logReconnectOutcome("finished", finalText.trim().length);
-              transcriptRef.current = finalText;
-              setTranscript(finalText);
-              setSettledTranscript(finalText);
-              return finalText;
-            } catch (streamError) {
-              if (replaced(awaited)) continue;
-              heardBefore = joinTranscript(heardBefore, accumulator.text());
-              if (!stillListening()) {
-                // Finished with nothing (more) said: not an error.
-                if (isNoTranscriptError(streamError)) {
-                  logReconnectOutcome("finished", heardBefore.trim().length);
-                  return heardBefore;
+                // The provider can end a stream on its own, with or without a
+                // final text. Before the user finishes, that isn't the end of
+                // their turn: keep what was heard and carry on in a new stream.
+                const streamText =
+                  (
+                    await Promise.resolve(result.text).catch(
+                      (error: unknown) => {
+                        if (isNoTranscriptError(error)) return "";
+                        throw error;
+                      }
+                    )
+                  ).trim() || accumulator.text().trim();
+                if (replaced(awaited)) continue;
+                if (stillListening() && earlyEnds < MAX_EARLY_STREAM_ENDS) {
+                  earlyEnds += 1;
+                  heardBefore = joinTranscript(heardBefore, streamText);
+                  reopen();
+                  continue;
                 }
-                throw streamError;
-              }
-              if (
-                isNoTranscriptError(streamError) &&
-                earlyEnds < MAX_EARLY_STREAM_ENDS
-              ) {
-                earlyEnds += 1;
+                const finalText = joinTranscript(heardBefore, streamText);
+                logReconnectOutcome("finished", finalText.trim().length);
+                transcriptRef.current = finalText;
+                setTranscript(finalText);
+                setSettledTranscript(finalText);
+                return finalText;
+              } catch (streamError) {
+                if (replaced(awaited)) continue;
+                heardBefore = joinTranscript(heardBefore, accumulator.text());
+                if (!stillListening()) {
+                  // Finished with nothing (more) said: not an error.
+                  if (isNoTranscriptError(streamError)) {
+                    logReconnectOutcome("finished", heardBefore.trim().length);
+                    return heardBefore;
+                  }
+                  throw streamError;
+                }
+                if (
+                  isNoTranscriptError(streamError) &&
+                  earlyEnds < MAX_EARLY_STREAM_ENDS
+                ) {
+                  earlyEnds += 1;
+                  reopen();
+                  continue;
+                }
+                if (
+                  reconnects >= MAX_STREAM_RECONNECTS ||
+                  !isRecoverableStreamError(streamError)
+                ) {
+                  throw streamError;
+                }
+                // The provider dropped the stream mid-sentence. Keep what was
+                // heard and carry on in a fresh one instead of losing it all.
+                reconnects += 1;
+                streamDroppedRef.current = true;
+                backAfterReconnect = false;
+                console.warn(
+                  "[voice-transcription] stream dropped, reconnecting:",
+                  describeVoiceError(streamError)
+                );
                 reopen();
-                continue;
               }
-              if (
-                reconnects >= MAX_STREAM_RECONNECTS ||
-                !isRecoverableStreamError(streamError)
-              ) {
-                throw streamError;
-              }
-              // The provider dropped the stream mid-sentence. Keep what was
-              // heard and carry on in a fresh one instead of losing it all.
-              reconnects += 1;
-              streamDroppedRef.current = true;
-              backAfterReconnect = false;
-              console.warn(
-                "[voice-transcription] stream dropped, reconnecting:",
-                describeVoiceError(streamError)
+            }
+          } catch (transcriptionError) {
+            if (!abortController.signal.aborted) {
+              console.error(
+                "[voice-transcription] stream failed:",
+                describeVoiceError(transcriptionError)
               );
-              reopen();
+              logReconnectOutcome(
+                "failed",
+                transcriptRef.current.trim().length
+              );
             }
-          }
-        } catch (transcriptionError) {
-          if (!abortController.signal.aborted) {
-            console.error(
-              "[voice-transcription] stream failed:",
-              describeVoiceError(transcriptionError)
-            );
-            logReconnectOutcome("failed", transcriptRef.current.trim().length);
-          }
-          const capturedTranscript = transcriptRef.current.trim();
-          if (
-            !abortController.signal.aborted &&
-            abortControllerRef.current === abortController
-          ) {
+            const capturedTranscript = transcriptRef.current.trim();
             if (
-              canRecoverCompletedVoiceTranscript({
-                completionRequested: completionRequestedRef.current,
-                error: transcriptionError,
-                transcript: capturedTranscript,
-              })
+              !abortController.signal.aborted &&
+              abortControllerRef.current === abortController
             ) {
-              setTranscript(capturedTranscript);
-              setError(null);
-            } else {
-              failedRef.current = true;
-              setError(getVoiceErrorMessage(transcriptionError));
+              if (
+                canRecoverCompletedVoiceTranscript({
+                  completionRequested: completionRequestedRef.current,
+                  error: transcriptionError,
+                  transcript: capturedTranscript,
+                })
+              ) {
+                setTranscript(capturedTranscript);
+                setError(null);
+              } else {
+                failedRef.current = true;
+                setError(getVoiceErrorMessage(transcriptionError));
+              }
+            }
+            return capturedTranscript;
+          } finally {
+            if (abortControllerRef.current === abortController) {
+              abortControllerRef.current = null;
+              completionRequestedRef.current = false;
+              closeAudioInput();
+              stopAudioCapture();
+              transcriptionTaskRef.current = null;
+              setIsFinalizing(false);
+              setIsListening(false);
+              setMicSilent(false);
             }
           }
-          return capturedTranscript;
-        } finally {
-          if (abortControllerRef.current === abortController) {
-            abortControllerRef.current = null;
-            completionRequestedRef.current = false;
-            closeAudioInput();
-            stopAudioCapture();
-            transcriptionTaskRef.current = null;
-            setIsFinalizing(false);
-            setIsListening(false);
-            setMicSilent(false);
-          }
-        }
-      })();
-      transcriptionTaskRef.current = transcriptionTask;
+        })();
+        transcriptionTaskRef.current = transcriptionTask;
 
-      return true;
-    } catch (voiceError) {
-      console.error("[voice-transcription] start failed:", voiceError);
-      if (abortControllerRef.current === abortController) {
-        abortActiveSession();
-        setIsListening(false);
-        setError(getVoiceErrorMessage(voiceError));
+        return true;
+      } catch (voiceError) {
+        console.error("[voice-transcription] start failed:", voiceError);
+        if (abortControllerRef.current === abortController) {
+          abortActiveSession();
+          setIsListening(false);
+          setError(getVoiceErrorMessage(voiceError));
+        }
+        return false;
+      } finally {
+        isStartingRef.current = false;
+        setIsStarting(false);
       }
-      return false;
-    } finally {
-      isStartingRef.current = false;
-      setIsStarting(false);
-    }
-  }, [
-    abortActiveSession,
-    adoptMic,
-    closeAudioInput,
-    isListening,
-    startAudioCapture,
-    stopAudioCapture,
-  ]);
+    },
+    [
+      abortActiveSession,
+      adoptMic,
+      closeAudioInput,
+      isListening,
+      startAudioCapture,
+      stopAudioCapture,
+    ]
+  );
 
   const stop = useCallback(async () => {
     if (!isListening) return transcriptRef.current.trim();
+    if (captureOnlyRef.current) {
+      captureOnlyRef.current = false;
+      abortControllerRef.current = null;
+      stopAudioCapture();
+      setIsListening(false);
+      setMicSilent(false);
+      return "";
+    }
     completionRequestedRef.current = true;
     setIsFinalizing(true);
     closeAudioInput();

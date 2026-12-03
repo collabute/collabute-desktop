@@ -27,7 +27,10 @@ export function entryAudioFileName(entryId: string): string {
   return `${entryId}.wav`;
 }
 
-export function pcmDurationMs(bytes: number, sampleRate = DICTATION_AUDIO_SAMPLE_RATE): number {
+export function pcmDurationMs(
+  bytes: number,
+  sampleRate = DICTATION_AUDIO_SAMPLE_RATE
+): number {
   return Math.round((Math.floor(bytes / 2) / sampleRate) * 1000);
 }
 
@@ -42,7 +45,11 @@ export function speechMsInPcm16(
   bytes: Uint8Array,
   sampleRate = DICTATION_AUDIO_SAMPLE_RATE
 ): number {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length - (bytes.length % 2));
+  const view = new DataView(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.length - (bytes.length % 2)
+  );
   const samples = view.byteLength / 2;
   const frame = Math.max(1, Math.round((sampleRate * SPEECH_FRAME_MS) / 1000));
   let speech = 0;
@@ -96,7 +103,8 @@ export function createPcmDownsampler(fromRate: number, toRate: number) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, usable);
     const merged = new Int16Array(pending.length + usable / 2);
     merged.set(pending);
-    for (let i = 0; i < usable / 2; i += 1) merged[pending.length + i] = view.getInt16(i * 2, true);
+    for (let i = 0; i < usable / 2; i += 1)
+      merged[pending.length + i] = view.getInt16(i * 2, true);
     const out: number[] = [];
     while (position + ratio <= merged.length) {
       const start = Math.floor(position);
@@ -117,10 +125,19 @@ export function createPcmDownsampler(fromRate: number, toRate: number) {
 }
 
 /** Whole-buffer s16le resample up (linear), for feeding saved audio back to the 24 kHz stream. */
-export function upsamplePcm16(bytes: Uint8Array, fromRate: number, toRate: number): Uint8Array {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length - (bytes.length % 2));
+export function upsamplePcm16(
+  bytes: Uint8Array,
+  fromRate: number,
+  toRate: number
+): Uint8Array {
+  const view = new DataView(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.length - (bytes.length % 2)
+  );
   const count = view.byteLength / 2;
-  if (count === 0 || fromRate === toRate) return bytes.slice(0, view.byteLength);
+  if (count === 0 || fromRate === toRate)
+    return bytes.slice(0, view.byteLength);
   const outCount = Math.floor((count * toRate) / fromRate);
   const result = new Uint8Array(outCount * 2);
   const outView = new DataView(result.buffer);
@@ -135,11 +152,15 @@ export function upsamplePcm16(bytes: Uint8Array, fromRate: number, toRate: numbe
   return result;
 }
 
-export function wavHeader(dataBytes: number, sampleRate = DICTATION_AUDIO_SAMPLE_RATE): Uint8Array {
+export function wavHeader(
+  dataBytes: number,
+  sampleRate = DICTATION_AUDIO_SAMPLE_RATE
+): Uint8Array {
   const header = new Uint8Array(WAV_HEADER_BYTES);
   const view = new DataView(header.buffer);
   const text = (at: number, value: string) => {
-    for (let i = 0; i < value.length; i += 1) header[at + i] = value.charCodeAt(i);
+    for (let i = 0; i < value.length; i += 1)
+      header[at + i] = value.charCodeAt(i);
   };
   text(0, "RIFF");
   view.setUint32(4, 36 + dataBytes, true);
@@ -155,6 +176,19 @@ export function wavHeader(dataBytes: number, sampleRate = DICTATION_AUDIO_SAMPLE
   text(36, "data");
   view.setUint32(40, dataBytes, true);
   return header;
+}
+
+/** A WAV of 16-bit little-endian mono PCM, the form Flow sends to be transcribed. */
+export function pcm16ToWav(
+  pcm: Uint8Array,
+  sampleRate = DICTATION_AUDIO_SAMPLE_RATE
+): Uint8Array {
+  const dataBytes = pcm.length - (pcm.length % 2);
+  const header = wavHeader(dataBytes, sampleRate);
+  const wav = new Uint8Array(header.length + dataBytes);
+  wav.set(header, 0);
+  wav.set(pcm.subarray(0, dataBytes), header.length);
+  return wav;
 }
 
 /** The PCM samples of a WAV this app wrote. */
@@ -177,14 +211,18 @@ export function planDictationAudioPrune(
   files: readonly DictationAudioFile[],
   keepIds: ReadonlySet<string>,
   now: number,
-  limits = { maxAgeMs: DICTATION_AUDIO_KEEP_MS, maxBytes: DICTATION_AUDIO_MAX_BYTES }
+  limits = {
+    maxAgeMs: DICTATION_AUDIO_KEEP_MS,
+    maxBytes: DICTATION_AUDIO_MAX_BYTES,
+  }
 ): string[] {
   const doomed: string[] = [];
   const kept: DictationAudioFile[] = [];
   for (const file of files) {
     const id = ENTRY_FILE.exec(file.name)?.[1];
     if (!id) continue;
-    if (!keepIds.has(id) || now - file.mtimeMs > limits.maxAgeMs) doomed.push(file.name);
+    if (!keepIds.has(id) || now - file.mtimeMs > limits.maxAgeMs)
+      doomed.push(file.name);
     else kept.push(file);
   }
   kept.sort((a, b) => a.mtimeMs - b.mtimeMs);
@@ -198,7 +236,9 @@ export function planDictationAudioPrune(
 }
 
 /** Entry ids that have a saved audio file. */
-export function savedAudioIds(files: readonly DictationAudioFile[]): Set<string> {
+export function savedAudioIds(
+  files: readonly DictationAudioFile[]
+): Set<string> {
   const ids = new Set<string>();
   for (const file of files) {
     const id = ENTRY_FILE.exec(file.name)?.[1];

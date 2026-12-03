@@ -9,7 +9,7 @@ import {
   savedAudioIds,
   speechMsInPcm16,
   upsamplePcm16,
-  wavHeader,
+  pcm16ToWav,
   wavPcm,
 } from "./dictation-audio";
 
@@ -27,7 +27,9 @@ function pcm(samples: number[]): Uint8Array {
 
 function samplesOf(bytes: Uint8Array): number[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-  return Array.from({ length: bytes.length / 2 }, (_, i) => view.getInt16(i * 2, true));
+  return Array.from({ length: bytes.length / 2 }, (_, i) =>
+    view.getInt16(i * 2, true)
+  );
 }
 
 /** `ms` of a tone at `amplitude` (0–1), 16 kHz. */
@@ -42,21 +44,41 @@ function tone(ms: number, amplitude: number): Uint8Array {
 
 describe("dictation take outcome", () => {
   it("keeps a broken take that had speech as failed", () => {
-    expect(dictationTakeOutcome({ text: "half a sen", failed: true, speechMs: 2_000 })).toBe("failed");
+    expect(
+      dictationTakeOutcome({
+        text: "half a sen",
+        failed: true,
+        speechMs: 2_000,
+      })
+    ).toBe("failed");
   });
 
   it("saves a take that came back empty while the mic heard speech", () => {
-    expect(dictationTakeOutcome({ text: "", failed: false, speechMs: 1_500 })).toBe("failed");
+    expect(
+      dictationTakeOutcome({ text: "", failed: false, speechMs: 1_500 })
+    ).toBe("failed");
   });
 
   it("discards silence, even when the stream failed", () => {
-    expect(dictationTakeOutcome({ text: "", failed: true, speechMs: 100 })).toBe("discard");
-    expect(dictationTakeOutcome({ text: "  ", failed: false, speechMs: 0 })).toBe("discard");
+    expect(
+      dictationTakeOutcome({ text: "", failed: true, speechMs: 100 })
+    ).toBe("discard");
+    expect(
+      dictationTakeOutcome({ text: "  ", failed: false, speechMs: 0 })
+    ).toBe("discard");
   });
 
   it("commits a normal take", () => {
-    expect(dictationTakeOutcome({ text: "Hello there", failed: false, speechMs: 1_000 })).toBe("commit");
-    expect(dictationTakeOutcome({ text: "Hi", failed: true, speechMs: 0 })).toBe("commit");
+    expect(
+      dictationTakeOutcome({
+        text: "Hello there",
+        failed: false,
+        speechMs: 1_000,
+      })
+    ).toBe("commit");
+    expect(
+      dictationTakeOutcome({ text: "Hi", failed: true, speechMs: 0 })
+    ).toBe("commit");
   });
 });
 
@@ -73,13 +95,17 @@ describe("retention pruning", () => {
 
   it("drops audio older than 14 days and audio of deleted entries", () => {
     const files = [
-      { name: `${ID_A}.wav`, size: 10, mtimeMs: now - DICTATION_AUDIO_KEEP_MS - 1 },
+      {
+        name: `${ID_A}.wav`,
+        size: 10,
+        mtimeMs: now - DICTATION_AUDIO_KEEP_MS - 1,
+      },
       { name: `${ID_B}.wav`, size: 10, mtimeMs: now - DAY },
       { name: `${ID_C}.wav`, size: 10, mtimeMs: now - DAY },
     ];
-    expect(planDictationAudioPrune(files, new Set([ID_A, ID_B]), now).sort()).toEqual(
-      [`${ID_A}.wav`, `${ID_C}.wav`].sort()
-    );
+    expect(
+      planDictationAudioPrune(files, new Set([ID_A, ID_B]), now).sort()
+    ).toEqual([`${ID_A}.wav`, `${ID_C}.wav`].sort());
   });
 
   it("drops the oldest first until the rest fits the size cap", () => {
@@ -90,10 +116,16 @@ describe("retention pruning", () => {
     ];
     const keep = new Set([ID_A, ID_B, ID_C]);
     expect(
-      planDictationAudioPrune(files, keep, now, { maxAgeMs: DICTATION_AUDIO_KEEP_MS, maxBytes: 130 })
+      planDictationAudioPrune(files, keep, now, {
+        maxAgeMs: DICTATION_AUDIO_KEEP_MS,
+        maxBytes: 130,
+      })
     ).toEqual([`${ID_A}.wav`]);
     expect(
-      planDictationAudioPrune(files, keep, now, { maxAgeMs: DICTATION_AUDIO_KEEP_MS, maxBytes: 50 })
+      planDictationAudioPrune(files, keep, now, {
+        maxAgeMs: DICTATION_AUDIO_KEEP_MS,
+        maxBytes: 50,
+      })
     ).toEqual([`${ID_A}.wav`, `${ID_B}.wav`, `${ID_C}.wav`]);
   });
 
@@ -114,7 +146,10 @@ describe("recovery listing", () => {
       { name: `take-${ID_A}.pcm`, size: 3_200, mtimeMs: 10 },
       { name: "take-../../etc.pcm", size: 3_200, mtimeMs: 1 },
     ];
-    expect(recoverableTakes(files).map((take) => take.takeId)).toEqual([ID_A, ID_B]);
+    expect(recoverableTakes(files).map((take) => take.takeId)).toEqual([
+      ID_A,
+      ID_B,
+    ]);
   });
 
   it("knows which entries still have audio", () => {
@@ -131,9 +166,14 @@ describe("pcm helpers", () => {
   it("downsamples 24 kHz to 16 kHz across chunk boundaries", () => {
     const down = createPcmDownsampler(24_000, 16_000);
     const input = pcm(Array.from({ length: 2_400 }, () => 1_000));
-    const whole = [...down(input.subarray(0, 1_001)), ...down(input.subarray(1_001))];
+    const whole = [
+      ...down(input.subarray(0, 1_001)),
+      ...down(input.subarray(1_001)),
+    ];
     expect(whole.length / 2).toBe(1_600);
-    expect(new Set(samplesOf(Uint8Array.from(whole)))).toEqual(new Set([1_000]));
+    expect(new Set(samplesOf(Uint8Array.from(whole)))).toEqual(
+      new Set([1_000])
+    );
   });
 
   it("upsamples back to the stream rate", () => {
@@ -143,7 +183,7 @@ describe("pcm helpers", () => {
 
   it("writes a WAV that reads back to its samples", () => {
     const data = pcm([1, -1, 5]);
-    const wav = new Uint8Array([...wavHeader(data.length), ...data]);
+    const wav = pcm16ToWav(data);
     expect(new TextDecoder().decode(wav.subarray(0, 4))).toBe("RIFF");
     expect(samplesOf(wavPcm(wav).slice())).toEqual([1, -1, 5]);
   });

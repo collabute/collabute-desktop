@@ -1600,7 +1600,8 @@ export const IPC_CHANNELS = {
   DICTATION_GET_TRANSFORMS: "dictation:get-transforms",
   DICTATION_SET_TRANSFORMS: "dictation:set-transforms",
   DICTATION_SET_TRANSFORM_SHORTCUT: "dictation:set-transform-shortcut",
-  DICTATION_GET_TRANSFORM_SHORTCUT_STATUS: "dictation:get-transform-shortcut-status",
+  DICTATION_GET_TRANSFORM_SHORTCUT_STATUS:
+    "dictation:get-transform-shortcut-status",
   /** Main → main window: a transform ran, for analytics (counts only, no text). */
   DICTATION_TRANSFORMED: "dictation:transformed",
   DICTATION_GET_SYSTEM_KEY: "dictation:get-system-key",
@@ -1619,6 +1620,8 @@ export const IPC_CHANNELS = {
   /** Overlay → main: transcription failed; keep the take as a failed history entry. */
   DICTATION_SAVE_FAILED: "dictation:save-failed",
   DICTATION_READ_AUDIO: "dictation:read-audio",
+  /** Overlay → main: transcribe a finished Flow take (WAV) once the user stops. */
+  DICTATION_TRANSCRIBE: "dictation:transcribe",
   /** Claims a retry of one entry; false while it's already being retried. */
   DICTATION_BEGIN_RETRY: "dictation:begin-retry",
   /** A retried take's transcript (null when it failed again). */
@@ -2483,7 +2486,9 @@ export function normalizeVoiceLanguage(value: unknown): VoiceLanguage {
 }
 
 /** The language to lock the speech model to, or undefined to detect it. */
-export function resolveVoiceLanguage(voice: VoiceLanguage): AppLanguage | undefined {
+export function resolveVoiceLanguage(
+  voice: VoiceLanguage
+): AppLanguage | undefined {
   return voice === "auto" ? undefined : voice;
 }
 
@@ -3266,7 +3271,10 @@ export interface SlackIntegrationStatus {
  * returns it from GET /api/mcp-connectors. `status: "error"` means a stored
  * connection stopped working (e.g. the vendor revoked it) and needs a reconnect.
  */
-export type McpConnectorConnectionStatus = "connected" | "error" | "disconnected";
+export type McpConnectorConnectionStatus =
+  | "connected"
+  | "error"
+  | "disconnected";
 
 export interface McpConnectorStatus {
   provider: string;
@@ -4229,7 +4237,11 @@ export interface ReferralGift {
 export interface ReferralGiftState {
   gifts: ReferralGift[];
   /** While you, a referred person, work toward 2,000 words. */
-  progress: { wordsTotal: number; goal: number; friendName: string | null } | null;
+  progress: {
+    wordsTotal: number;
+    goal: number;
+    friendName: string | null;
+  } | null;
 }
 
 export interface ReferralHistoryItem {
