@@ -1,0 +1,30 @@
+diff --git a/lib/appdmg.js b/lib/appdmg.js
+index 77748bfcdaf55ea9597f65b03c9953c63ffa50dc..66e12c2c2f832608e814436a3c058ad320ef4651 100644
+--- a/lib/appdmg.js
++++ b/lib/appdmg.js
+@@ -6,7 +6,7 @@ const path = require('path')
+ 
+ const async = require('async')
+ const DSStore = require('ds-store')
+-const sizeOf = require('image-size')
++const { imageSizeFromFile } = require('image-size/fromFile')
+ const validator = require('is-my-json-valid')
+ const parseColor = require('parse-color')
+ 
+@@ -286,12 +286,14 @@ module.exports = exports = function (options) {
+   pipeline.addStep('Reading background dimensions', function (next) {
+     if (!global.opts.background) return next.skip()
+ 
+-    sizeOf(resolvePath(global.opts.background), function (err, value) {
++    const cb = function (err, value) {
+       if (err) return next(err)
+ 
+       global.bkgsize = [value.width, value.height]
+       next(null)
+-    })
++    }
++
++    imageSizeFromFile(resolvePath(global.opts.background)).then((value) => cb(null, value), (err) => cb(err))
+   })
+ 
+   /**
