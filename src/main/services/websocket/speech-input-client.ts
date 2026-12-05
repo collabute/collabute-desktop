@@ -1,3 +1,4 @@
+import "../../lib/prefer-hybrid-tls";
 import { EventEmitter } from "node:events";
 import { io, type Socket } from "socket.io-client";
 import type { AudioChunkWithData } from "../audio/types";

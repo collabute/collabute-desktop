@@ -1,3 +1,4 @@
+import "./lib/prefer-hybrid-tls";
 import {
   app,
   BrowserWindow,
