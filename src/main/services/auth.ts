@@ -1,3 +1,4 @@
+import "../lib/prefer-hybrid-tls";
 import { BrowserWindow } from "electron";
 import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
