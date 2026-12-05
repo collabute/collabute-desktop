@@ -162,6 +162,7 @@
   },
   "patchedDependencies": {
     "@electron/asar@3.4.1": "patches/@electron%2Fasar@3.4.1.patch",
-    "@electron/notarize@2.5.0": "patches/@electron%2Fnotarize@2.5.0.patch"
+    "@electron/notarize@2.5.0": "patches/@electron%2Fnotarize@2.5.0.patch",
+    "appdmg@0.6.6": "patches/appdmg@0.6.6.patch"
   }
 }
