@@ -11,6 +11,10 @@ import Foundation
 /// which leaves its echo as it was before.
 final class OutputRouteMonitor {
     private let queue = DispatchQueue(label: "com.collabute.audio.output-route")
+    private static let queueKey = DispatchSpecificKey<Void>()
+    /// Read and written on `queue`. A listener CoreAudio queued before stop()
+    /// may still run after it; it must do nothing.
+    private var stopped = false
     private let onChange: (_ echoPossible: Bool, _ description: String) -> Void
     private var watchedDevice: AudioObjectID = 0
     private var defaultDeviceListener: AudioObjectPropertyListenerBlock?
@@ -19,6 +23,7 @@ final class OutputRouteMonitor {
 
     init(onChange: @escaping (_ echoPossible: Bool, _ description: String) -> Void) {
         self.onChange = onChange
+        queue.setSpecific(key: Self.queueKey, value: ())
     }
 
     deinit {
@@ -41,11 +46,22 @@ final class OutputRouteMonitor {
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener)
             defaultDeviceListener = nil
         }
-        queue.sync { unwatchDataSource() }
+        let finish = { [self] in
+            stopped = true
+            unwatchDataSource()
+        }
+        // deinit can run on `queue` (a late listener held the last reference),
+        // where queue.sync would trap.
+        if DispatchQueue.getSpecific(key: Self.queueKey) != nil {
+            finish()
+        } else {
+            queue.sync(execute: finish)
+        }
     }
 
     /// Runs on `queue`.
     private func evaluate() {
+        guard !stopped else { return }
         var device = AudioObjectID(0)
         guard Self.read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice,
                         kAudioObjectPropertyScopeGlobal, &device) == noErr, device != 0 else {

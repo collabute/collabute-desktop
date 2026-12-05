@@ -56,6 +56,11 @@ final class MicrophoneEchoCanceller {
     private var referenceEnd: Int64?
     private var referenceStart: Int64 = .max
     private var referenceEnabled = true
+    /// Set when a frame gave up waiting for its reference. Until the reference
+    /// catches up again, frames go out at once instead of each waiting the
+    /// full `maxWaitSamples`, so a stalled system stream can't hold the
+    /// microphone back for the rest of the meeting.
+    private var referenceStalled = false
     /// False on headphones: the microphone can't hear the call, so it passes
     /// through unchanged (AEC3 with a silent reference is a pure 8 ms delay).
     private var echoPossible = true
@@ -76,6 +81,7 @@ final class MicrophoneEchoCanceller {
         var framesWithoutReference = 0
         var framesOnHeadphones = 0
         var referenceGaps = 0
+        var referenceStalls = 0
         var microphoneResyncs = 0
     }
 
@@ -228,9 +234,19 @@ final class MicrophoneEchoCanceller {
         while pending.count >= frameSize {
             let needed = pendingStart + Int64(leadSamples + frameSize)
             let newestMic = pendingStart + Int64(pending.count)
-            let referenceReady = referenceEnabled && (referenceEnd ?? .min) >= needed
+            let referenceEndIndex = referenceEnd ?? .min
+            let referenceReady = referenceEnabled && referenceEndIndex >= needed
+            if referenceStalled && referenceEndIndex >= pendingStart - Int64(maxWaitSamples / 2) {
+                // The reference is flowing near the microphone again: wait for it.
+                referenceStalled = false
+            }
             let waitedTooLong = newestMic - (pendingStart + Int64(frameSize)) >= Int64(maxWaitSamples)
-            guard force || !referenceEnabled || !echoPossible || referenceReady || waitedTooLong else { return }
+            if waitedTooLong && !referenceReady && !referenceStalled && referenceEnabled && echoPossible {
+                referenceStalled = true
+                stats.referenceStalls += 1
+            }
+            guard force || !referenceEnabled || !echoPossible || referenceReady || waitedTooLong || referenceStalled
+            else { return }
             processFrame(deliverCount: frameSize)
         }
     }

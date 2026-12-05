@@ -10,7 +10,7 @@ extern "C" {
 
 typedef struct CLAec CLAec;
 
-/// Returns NULL for a sample rate AEC3 does not run at (16000, 32000, 48000).
+/// Returns NULL for any sample rate but 16000.
 CLAec *cl_aec_create(int sample_rate_hz);
 void cl_aec_destroy(CLAec *aec);
 

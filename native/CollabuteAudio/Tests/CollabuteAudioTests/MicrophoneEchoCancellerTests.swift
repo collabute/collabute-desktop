@@ -110,10 +110,46 @@ final class MicrophoneEchoCancellerTests: XCTestCase {
         let mic = speechLike(seconds: 3, seed: 3)
         submitMic(mic, to: canceller, blockSize: 1_600)
         canceller.queue.sync {}
-        let maxWait = Int(MicrophoneEchoCanceller.defaultMaxReferenceWaitSeconds * Double(rate))
-        XCTAssertGreaterThanOrEqual(delivered, mic.count - maxWait - 320)
+        // One frame waits out the limit; after that the stall is known and
+        // frames go straight through instead of each waiting a second.
+        XCTAssertGreaterThanOrEqual(delivered, mic.count - 320)
         canceller.drain()
         XCTAssertEqual(delivered, mic.count)
+    }
+
+    func testCatchesUpThroughAStallAndCancelsAgainAfter() throws {
+        // System audio flows, stops for 3 s (ScreenCaptureKit stalled), then
+        // flows again. The call keeps echoing throughout.
+        let seconds = 14
+        let far = speechLike(seconds: seconds, seed: 1)
+        let echo = speakerEcho(of: far, delayMs: 30, gainDb: -20)
+        var delivered = [Float]()
+        let canceller = try XCTUnwrap(MicrophoneEchoCanceller(sampleRate: rate) { samples, _ in
+            delivered.append(contentsOf: samples)
+        })
+        let stall = (4 * rate)..<(7 * rate)
+        var lagDuringStall = 0
+        for offset in stride(from: 0, to: echo.count, by: 1_600) {
+            let count = min(1_600, echo.count - offset)
+            if !stall.contains(offset) {
+                far.withUnsafeBufferPointer {
+                    canceller.submitReference($0.baseAddress! + offset, count: count, hostTime: time(offset))
+                }
+            }
+            echo.withUnsafeBufferPointer {
+                canceller.submitMicrophone($0.baseAddress! + offset, count: count, hostTime: time(offset))
+            }
+            if offset == stall.upperBound - 1_600 {
+                canceller.queue.sync {}
+                lagDuringStall = offset + count - delivered.count
+            }
+        }
+        canceller.drain()
+
+        XCTAssertLessThan(lagDuringStall, rate / 10, "microphone \(lagDuringStall) samples behind late in the stall")
+        let tail = (10 * rate)..<(seconds * rate)
+        let suppressionDb = 10 * log10(power(echo, tail) / power(delivered, shifted(tail)))
+        XCTAssertGreaterThan(suppressionDb, 20, "after the stall suppressed only \(suppressionDb) dB")
     }
 
     func testOnlyRunsAtSixteenKilohertz() {

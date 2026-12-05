@@ -66,6 +66,7 @@ final class AudioCaptureManager {
                 let errorMsg = "Microphone: \(error.localizedDescription)"
                 Logger.error("Microphone capture failed: \(error.localizedDescription)")
                 errors.append(errorMsg)
+                stopOutputRouteMonitor()
             }
         }
         
@@ -102,6 +103,9 @@ final class AudioCaptureManager {
         let router = referenceRouter
         capture.referenceSink = { samples, count, hostTime in
             router.forward(samples, count: count, hostTime: hostTime)
+        }
+        capture.onStreamStopped = {
+            router.target?.setReferenceEnabled(false)
         }
         return capture
     }

@@ -6,6 +6,7 @@
 #include "modules/audio_processing/aec3/echo_canceller3.h"
 #include "modules/audio_processing/audio_buffer.h"
 #include "modules/audio_processing/include/audio_processing.h"
+#include "rtc_base/logging.h"
 
 struct CLAec {
   explicit CLAec(int rate)
@@ -25,9 +26,13 @@ struct CLAec {
 extern "C" {
 
 CLAec *cl_aec_create(int sample_rate_hz) {
-  if (sample_rate_hz != 16000 && sample_rate_hz != 32000 && sample_rate_hz != 48000) {
+  // Above 16 kHz AEC3 needs the audio split into bands, which this shim
+  // doesn't do.
+  if (sample_rate_hz != 16000) {
     return nullptr;
   }
+  // The helper's stderr carries its own JSON log lines; keep WebRTC's out.
+  rtc::LogMessage::LogToDebug(rtc::LS_NONE);
   return new CLAec(sample_rate_hz);
 }
 

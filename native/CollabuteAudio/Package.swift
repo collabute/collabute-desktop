@@ -20,6 +20,9 @@ let package = Package(
                 .define("WEBRTC_MAC"),
                 .define("WEBRTC_LIBRARY_IMPL"),
                 .define("WEBRTC_APM_DEBUG_DUMP", to: "0"),
+                // SwiftPM doesn't define NDEBUG for -c release. Without it
+                // WebRTC's DCHECKs (which abort) and its stderr logging stay on.
+                .define("NDEBUG", .when(configuration: .release)),
             ],
             cxxSettings: [
                 .headerSearchPath("webrtc"),
@@ -28,6 +31,7 @@ let package = Package(
                 .define("WEBRTC_MAC"),
                 .define("WEBRTC_LIBRARY_IMPL"),
                 .define("WEBRTC_APM_DEBUG_DUMP", to: "0"),
+                .define("NDEBUG", .when(configuration: .release)),
             ],
             linkerSettings: [
                 .linkedFramework("CoreFoundation"),

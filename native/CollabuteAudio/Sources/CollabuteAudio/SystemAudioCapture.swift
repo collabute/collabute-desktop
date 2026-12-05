@@ -19,6 +19,9 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     /// Receives every converted buffer with its host time, before chunking:
     /// the microphone echo canceller's reference. Set before start().
     var referenceSink: ((UnsafePointer<Float>, Int, Double) -> Void)?
+    /// Called when ScreenCaptureKit stops the stream on its own (an error,
+    /// permission revoked), so the echo canceller stops waiting for it.
+    var onStreamStopped: (() -> Void)?
     
     private var chunkBuffer = Data()
     private var chunkStartTime: Double = 0
@@ -204,6 +207,7 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         Logger.error("System audio stream stopped with error: \(error)")
         isCapturing = false
+        onStreamStopped?()
     }
 }
 
