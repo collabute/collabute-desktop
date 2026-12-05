@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@renderer/lib/hugeicons";
-import { Cancel01Icon, StopIcon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Mic01Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voice";
@@ -9,6 +9,7 @@ import { spokenAudioDurationMs } from "@shared/voice-agent";
 import { isSpeechLevel, shouldEndTurn } from "../lib/end-of-turn";
 import { emptyFinishAction } from "../lib/empty-finish";
 import { FlowLiveSession } from "../lib/flow-live-session";
+import { listMics } from "../lib/mic-input";
 import { createTakeRecorder, type TakeRecorder } from "../lib/take-recorder";
 import {
   retryDictationTake,
@@ -16,9 +17,14 @@ import {
 } from "../lib/transcribe-recording";
 import { dictationTakeOutcome } from "@shared/dictation-audio";
 import {
+  AUTO_MIC_ID,
   DEFAULT_DICTATION_MICS,
+  isVirtualMic,
+  micInputs,
   micName,
+  rankFirst,
   type DictationMic,
+  type MicDevice,
 } from "@shared/dictation-mic";
 import { connectIntegrationProvider } from "@renderer/features/integrations/hooks/use-integration-connect-action";
 import { normalizeIntegrationProvider } from "@renderer/features/integrations/lib/integration-requirements";
@@ -96,8 +102,9 @@ export function DictationOverlay() {
   const micReleaseTimerRef = useRef(0);
   /** Flow Live: the realtime conversation, while one is open. */
   const liveRef = useRef<FlowLiveSession | null>(null);
-  /** Flow dictation's mic ranking, from Settings. */
+  /** Flow dictation's mic ranking, from Settings (or the switcher below). */
   const micsRef = useRef<DictationMic[]>(DEFAULT_DICTATION_MICS);
+  const [micMenu, setMicMenu] = useState<MicDevice[] | null>(null);
   /** This dictation's no-sound warning went to the notch. */
   const micWarnedRef = useRef(false);
   /** Flow dictation: this take's audio, kept on this Mac until it's committed or saved. */
@@ -273,6 +280,25 @@ export function DictationOverlay() {
     window.collabute.dictation.openMicSettings();
   }
 
+  async function openMicMenu(): Promise<void> {
+    if (micMenu) return setMicMenu(null);
+    const devices = micInputs(await listMics()).filter(
+      (device) => device.label && !isVirtualMic(device.label)
+    );
+    setMicMenu(devices);
+  }
+
+  /** Picked on the overlay: first in the ranking, for this and later dictations. */
+  function chooseMic(device: DictationMic): void {
+    setMicMenu(null);
+    const next = rankFirst(micsRef.current, device);
+    micsRef.current = next;
+    voiceRef.current.setMics(next);
+    void window.collabute.ui
+      .setPreferences({ dictationMics: next })
+      .catch(() => {});
+  }
+
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
@@ -333,6 +359,7 @@ export function DictationOverlay() {
         lastSpeechAtRef.current = 0;
         firstSpeechAtRef.current = 0;
         if (command.mode === "agent") holdMic();
+        setMicMenu(null);
         micWarnedRef.current = false;
         const session = sessionRef.current + 1;
         sessionRef.current = session;
@@ -659,6 +686,32 @@ export function DictationOverlay() {
                         {t("Change mic")}
                       </button>
                     </p>
+                  ) : micMenu ? (
+                    <div className="mt-2 flex flex-wrap justify-center gap-1">
+                      {[{ deviceId: AUTO_MIC_ID, label: "" }, ...micMenu].map(
+                        (device) => (
+                          <button
+                            key={device.deviceId}
+                            type="button"
+                            className={cn(
+                              "ui-button ui-focus-target max-w-[180px] truncate rounded-full px-2.5 py-1 text-caption hover:bg-foreground/10",
+                              (
+                                device.deviceId === AUTO_MIC_ID
+                                  ? voice.mic?.deviceId === null
+                                  : voice.mic?.deviceId === device.deviceId
+                              )
+                                ? "bg-foreground/10 text-foreground"
+                                : "text-muted-foreground"
+                            )}
+                            onClick={() => chooseMic(device)}
+                          >
+                            {device.label
+                              ? micName(device.label)
+                              : t("Automatic (system default)")}
+                          </button>
+                        )
+                      )}
+                    </div>
                   ) : (
                     <p className="mt-1 text-caption text-muted-foreground">
                       {finishHint}
@@ -683,6 +736,34 @@ export function DictationOverlay() {
             </button>
           </p>
         ) : null}
+        {mode === "dictate" && !message && micMenu ? (
+          <div className="flex max-w-[420px] flex-wrap justify-center gap-1">
+            {[{ deviceId: AUTO_MIC_ID, label: "" }, ...micMenu].map(
+              (device) => (
+                <button
+                  key={device.deviceId}
+                  type="button"
+                  className={cn(
+                    "ui-button ui-focus-target max-w-[180px] truncate rounded-full bg-card px-2.5 py-1 text-caption hover:bg-foreground/10",
+                    (
+                      device.deviceId === AUTO_MIC_ID
+                        ? voice.mic?.deviceId === null
+                        : voice.mic?.deviceId === device.deviceId
+                    )
+                      ? "text-foreground"
+                      : "text-muted-foreground"
+                  )}
+                  onClick={() => chooseMic(device)}
+                >
+                  {device.label
+                    ? micName(device.label)
+                    : t("Automatic (system default)")}
+                </button>
+              )
+            )}
+          </div>
+        ) : null}
+
         <AnimatePresence initial={false}>
           {message ? null : (
             <motion.div
@@ -699,10 +780,26 @@ export function DictationOverlay() {
               }
               transition={crossfade}
             >
+              {mode === "dictate" && micDevice ? (
+                <button
+                  type="button"
+                  className="ui-button ui-focus-target flex h-6 max-w-[140px] items-center gap-1 rounded-full px-2 text-caption text-foreground/80 hover:bg-foreground/10 hover:text-foreground"
+                  title={t("Microphone")}
+                  aria-label={t("Change microphone")}
+                  aria-expanded={micMenu !== null}
+                  onClick={() => void openMicMenu()}
+                >
+                  <HugeiconsIcon
+                    icon={Mic01Icon}
+                    className="h-3 w-3 shrink-0"
+                  />
+                  <span className="truncate">{micDevice}</span>
+                </button>
+              ) : null}
               <Waveform levels={voice.levels} active={voice.isListening} />
               <button
                 type="button"
-                className="ui-button ui-focus-target flex h-4 w-4 items-center justify-center rounded-full bg-foreground text-background disabled:opacity-40"
+                className="ui-button ui-focus-target flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background disabled:opacity-40"
                 title={t("Finish")}
                 aria-label={t("Finish dictation")}
                 disabled={voice.isFinalizing || routing}
@@ -710,7 +807,7 @@ export function DictationOverlay() {
                   void finish();
                 }}
               >
-                <HugeiconsIcon icon={StopIcon} className="h-2 w-2" />
+                <HugeiconsIcon icon={StopIcon} className="h-3 w-3" />
               </button>
               <button
                 type="button"
@@ -790,30 +887,27 @@ function SavedCheck() {
 }
 
 function Waveform({ levels, active }: { levels: number[]; active: boolean }) {
-  const bars = 26;
-  const recent = levels.slice(-bars);
-  const pad = bars - recent.length;
+  const bars = 14;
+  const step = Math.max(1, Math.floor(levels.length / bars));
+  const samples = Array.from({ length: bars }, (_, index) => {
+    return levels[Math.min(levels.length - 1, index * step)] ?? 0.16;
+  });
 
   return (
     <div
-      className="flex h-6 items-center justify-center gap-px"
+      className="flex h-4 w-14 items-center justify-center gap-[3px]"
       aria-hidden="true"
     >
-      {Array.from({ length: bars }, (_, index) => {
-        const raw = recent[index - pad] ?? 0;
-        const lifted = Math.min(1, Math.max(0, (raw - 0.14) / 0.86));
-        const level = lifted ** 0.55;
-        return (
-          <span
-            key={index}
-            className={cn(
-              "w-[2px] rounded-full",
-              active ? "bg-foreground" : "bg-foreground/35"
-            )}
-            style={{ height: `${Math.round(2 + level * 20)}px` }}
-          />
-        );
-      })}
+      {samples.map((level, index) => (
+        <span
+          key={index}
+          className={cn(
+            "w-[2px] rounded-full",
+            active ? "bg-foreground" : "bg-foreground/35"
+          )}
+          style={{ height: `${Math.round(4 + level * 12)}px` }}
+        />
+      ))}
     </div>
   );
 }
