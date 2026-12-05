@@ -16,6 +16,9 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     private let formatConverter: PCMFormatConverter
     private var hasLoggedInputFormat = false
     private var consecutiveSilentBuffers = 0
+    /// Receives every converted buffer with its host time, before chunking:
+    /// the microphone echo canceller's reference. Set before start().
+    var referenceSink: ((UnsafePointer<Float>, Int, Double) -> Void)?
     
     private var chunkBuffer = Data()
     private var chunkStartTime: Double = 0
@@ -118,6 +121,11 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
                 guard let convertedBuffer = formatConverter.convert(inputBuffer) else {
                     Logger.error("System audio conversion failed")
                     return
+                }
+                if let referenceSink,
+                   convertedBuffer.frameLength > 0,
+                   let samples = convertedBuffer.floatChannelData?[0] {
+                    referenceSink(samples, Int(convertedBuffer.frameLength), hostTime)
                 }
                 appendBufferToChunk(convertedBuffer, hostTime: hostTime)
             }

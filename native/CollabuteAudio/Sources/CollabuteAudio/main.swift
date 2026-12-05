@@ -5,6 +5,10 @@ import AVFoundation
 final class AudioCaptureManager {
     private var systemCapture: SystemAudioCapture?
     private var micCapture: MicrophoneCapture?
+    /// Hands system audio to the microphone's echo canceller, if there is one.
+    private let referenceRouter = EchoReferenceRouter()
+    /// Steps the echo canceller aside on headphones. Runs while it exists.
+    private var outputRouteMonitor: OutputRouteMonitor?
     private var isCapturing = false
     private var config: CaptureConfig = .default
     
@@ -24,15 +28,16 @@ final class AudioCaptureManager {
         
         Logger.info("Starting capture - system: \(config.captureSystemAudio), mic: \(config.captureMicrophone)")
         
+        // Built before either capture starts, so the echo canceller can be
+        // wired between them. Constructing a capture starts nothing.
+        let mic = config.captureMicrophone ? makeMicrophoneCapture() : nil
+        if config.captureSystemAudio, let mic, echoCancellationEnabled(config) {
+            attachEchoCanceller(to: mic)
+        }
+
         if config.captureSystemAudio {
             Logger.info("Initializing system audio capture...")
-            systemCapture = SystemAudioCapture(
-                sampleRate: config.sampleRate,
-                chunkDurationMs: config.chunkDurationMs,
-                onChunk: { [weak self] data, chunk in
-                    self?.outputChunk(data: data, chunk: chunk)
-                }
-            )
+            systemCapture = makeSystemCapture()
             do {
                 try await systemCapture?.start()
                 Logger.info("System audio capture started successfully")
@@ -41,18 +46,18 @@ final class AudioCaptureManager {
                 let errorMsg = "System audio: \(error.localizedDescription)"
                 Logger.error("System audio capture failed: \(error.localizedDescription)")
                 errors.append(errorMsg)
+                // No reference to cancel against: the microphone stays exactly as before.
+                if mic?.removeEchoCanceller() == true {
+                    Logger.info("Echo cancellation off: no system audio to cancel against")
+                }
+                referenceRouter.target = nil
+                stopOutputRouteMonitor()
             }
         }
         
-        if config.captureMicrophone {
+        if let mic {
             Logger.info("Initializing microphone capture with deviceId: \(config.microphoneDeviceId ?? "default")")
-            micCapture = MicrophoneCapture(
-                sampleRate: config.sampleRate,
-                chunkDurationMs: config.chunkDurationMs,
-                onChunk: { [weak self] data, chunk in
-                    self?.outputChunk(data: data, chunk: chunk)
-                }
-            )
+            micCapture = mic
             do {
                 try micCapture?.start(deviceId: config.microphoneDeviceId)
                 Logger.info("Microphone capture started successfully")
@@ -79,9 +84,76 @@ final class AudioCaptureManager {
 
         systemCapture = nil
         micCapture = nil
+        referenceRouter.target = nil
+        stopOutputRouteMonitor()
         isCapturing = false
 
         sendStatus(status: "stopped", isCapturing: false)
+    }
+
+    private func makeSystemCapture() -> SystemAudioCapture {
+        let capture = SystemAudioCapture(
+            sampleRate: config.sampleRate,
+            chunkDurationMs: config.chunkDurationMs,
+            onChunk: { [weak self] data, chunk in
+                self?.outputChunk(data: data, chunk: chunk)
+            }
+        )
+        let router = referenceRouter
+        capture.referenceSink = { samples, count, hostTime in
+            router.forward(samples, count: count, hostTime: hostTime)
+        }
+        return capture
+    }
+
+    private func makeMicrophoneCapture() -> MicrophoneCapture {
+        MicrophoneCapture(
+            sampleRate: config.sampleRate,
+            chunkDurationMs: config.chunkDurationMs,
+            onChunk: { [weak self] data, chunk in
+                self?.outputChunk(data: data, chunk: chunk)
+            }
+        )
+    }
+
+    /// Gives `mic` an echo canceller fed by the system audio. Call before the
+    /// microphone starts.
+    private func attachEchoCanceller(to mic: MicrophoneCapture) {
+        guard let canceller = mic.makeEchoCanceller() else {
+            Logger.info("Echo cancellation unavailable at \(config.sampleRate) Hz; microphone unchanged")
+            return
+        }
+        referenceRouter.target = canceller
+        Logger.info("Echo cancellation on: system audio is the reference for the microphone")
+        startOutputRouteMonitor()
+    }
+
+    private func startOutputRouteMonitor() {
+        guard outputRouteMonitor == nil else { return }
+        let router = referenceRouter
+        let monitor = OutputRouteMonitor { echoPossible, description in
+            Logger.info(
+                echoPossible
+                    ? "Output \(description) can reach the microphone: echo cancellation active"
+                    : "Output \(description) is headphones: microphone passes through unchanged"
+            )
+            router.setEchoPossible(echoPossible)
+        }
+        outputRouteMonitor = monitor
+        monitor.start()
+    }
+
+    private func stopOutputRouteMonitor() {
+        outputRouteMonitor?.stop()
+        outputRouteMonitor = nil
+    }
+
+    private func echoCancellationEnabled(_ config: CaptureConfig) -> Bool {
+        if ProcessInfo.processInfo.environment["COLLABUTE_ECHO_CANCELLATION"] == "0" {
+            Logger.info("Echo cancellation off (COLLABUTE_ECHO_CANCELLATION=0)")
+            return false
+        }
+        return config.echoCancellation ?? true
     }
 
     /// Toggle individual capture sources while a capture is running.
@@ -98,17 +170,13 @@ final class AudioCaptureManager {
                 Logger.info("updateConfig: stopping system audio capture")
                 await systemCapture?.stop()
                 systemCapture = nil
+                referenceRouter.target?.setReferenceEnabled(false)
             } else if wantsSystem && systemCapture == nil {
                 Logger.info("updateConfig: restarting system audio capture")
-                systemCapture = SystemAudioCapture(
-                    sampleRate: config.sampleRate,
-                    chunkDurationMs: config.chunkDurationMs,
-                    onChunk: { [weak self] data, chunk in
-                        self?.outputChunk(data: data, chunk: chunk)
-                    }
-                )
+                systemCapture = makeSystemCapture()
                 do {
                     try await systemCapture?.start()
+                    referenceRouter.target?.setReferenceEnabled(true)
                 } catch {
                     Logger.error("updateConfig: failed to start system audio: \(error.localizedDescription)")
                     systemCapture = nil
@@ -121,15 +189,15 @@ final class AudioCaptureManager {
                 Logger.info("updateConfig: stopping microphone capture")
                 micCapture?.stop()
                 micCapture = nil
+                referenceRouter.target = nil
+                stopOutputRouteMonitor()
             } else if wantsMic && micCapture == nil {
                 Logger.info("updateConfig: restarting microphone capture")
-                micCapture = MicrophoneCapture(
-                    sampleRate: config.sampleRate,
-                    chunkDurationMs: config.chunkDurationMs,
-                    onChunk: { [weak self] data, chunk in
-                        self?.outputChunk(data: data, chunk: chunk)
-                    }
-                )
+                let mic = makeMicrophoneCapture()
+                if systemCapture != nil, echoCancellationEnabled(config) {
+                    attachEchoCanceller(to: mic)
+                }
+                micCapture = mic
                 do {
                     try micCapture?.start(deviceId: config.microphoneDeviceId)
                 } catch {

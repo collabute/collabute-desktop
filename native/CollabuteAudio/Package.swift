@@ -9,8 +9,33 @@ let package = Package(
         .executable(name: "collabute-speakers", targets: ["CollabuteSpeakers"])
     ],
     targets: [
+        // WebRTC's AEC3 echo canceller, vendored by scripts/vendor-webrtc-aec3.sh.
+        .target(
+            name: "CollabuteAEC3",
+            exclude: ["LICENSE-webrtc", "PATENTS-webrtc", "LICENSE-abseil", "README.md"],
+            cSettings: [
+                .headerSearchPath("webrtc"),
+                .headerSearchPath("."),
+                .define("WEBRTC_POSIX"),
+                .define("WEBRTC_MAC"),
+                .define("WEBRTC_LIBRARY_IMPL"),
+                .define("WEBRTC_APM_DEBUG_DUMP", to: "0"),
+            ],
+            cxxSettings: [
+                .headerSearchPath("webrtc"),
+                .headerSearchPath("."),
+                .define("WEBRTC_POSIX"),
+                .define("WEBRTC_MAC"),
+                .define("WEBRTC_LIBRARY_IMPL"),
+                .define("WEBRTC_APM_DEBUG_DUMP", to: "0"),
+            ],
+            linkerSettings: [
+                .linkedFramework("CoreFoundation"),
+            ]
+        ),
         .executableTarget(
             name: "CollabuteAudio",
+            dependencies: ["CollabuteAEC3"],
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("AVFoundation"),
@@ -39,11 +64,12 @@ let package = Package(
         ),
         .testTarget(
             name: "CollabuteAudioTests",
-            dependencies: ["CollabuteAudio"]
+            dependencies: ["CollabuteAudio", "CollabuteAEC3"]
         ),
         .testTarget(
             name: "SpeakerDetectionTests",
             dependencies: ["SpeakerDetection"]
         )
-    ]
+    ],
+    cxxLanguageStandard: .cxx17
 )
