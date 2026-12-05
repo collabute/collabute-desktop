@@ -129,7 +129,7 @@
     "app-builder-lib": "26.15.3",
     "builder-util-runtime": "9.7.0",
     "cross-spawn": "7.1.2",
-    "dompurify": "3.4.18",
+    "dompurify": "3.5.0",
     "execa@1.0.0": {
       "cross-spawn": "6.0.10"
     },
