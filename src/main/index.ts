@@ -57,7 +57,9 @@ import {
   normalizeDictationMics,
 } from "../shared/dictation-mic";
 import { parseDictationHistory } from "../shared/dictation-history";
-import { readDictationAllowance } from "./services/dictation/dictation-quota-client";
+import {
+  readDictationAllowance,
+} from "./services/dictation/dictation-quota-client";
 import { reportFlowTake } from "./services/dictation/flow-words-client";
 import { SystemDictationController } from "./services/dictation/system-dictation";
 import { DictationStore } from "./services/dictation/dictation-store";
@@ -96,7 +98,6 @@ import { playSoftChime } from "./services/voice/chime";
 import { notchService } from "./services/notch/notch-service";
 import { routeFinishedDictation } from "./services/dictation/route-transcript";
 import { cleanDictationSegments } from "./services/dictation/dictation-clean-client";
-import { transcribeFlowAudio } from "./services/dictation/flow-transcribe-client";
 import { transformDictationText } from "./services/dictation/dictation-transform-client";
 import { DictationTransformController } from "./services/dictation/transform-controller";
 import { AuthService } from "./services/auth";
@@ -580,23 +581,6 @@ class CollabuteApp {
           transcript,
           cleaned,
         }),
-      transcribeAudio: async (wav, language) => {
-        const accessToken =
-          (await this.authService.getFreshAccessToken({
-            minValidityMs: 45_000,
-          })) ??
-          this.authService.getTokens()?.accessToken ??
-          "";
-        const result = await transcribeFlowAudio(
-          {
-            apiUrl: this.storageService.getResolvedApiUrl(),
-            accessToken,
-            fetch: (url, init) => net.fetch(url, init),
-          },
-          { wav, language }
-        );
-        return result.status === "ok" ? result.text : null;
-      },
       cleanSegments: (request) =>
         cleanDictationSegments(
           {
@@ -643,8 +627,7 @@ class CollabuteApp {
       connectCloudBrowser: () => this.cloudBrowser.connect(),
       connectChrome: () => this.flowChrome.connect(),
       voiceReplies: () => this.uiPreferences.voiceReplies,
-      voiceLanguage: () =>
-        resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
+      voiceLanguage: () => resolveVoiceLanguage(this.uiPreferences.voiceLanguage),
       headphonesConnected: () => this.headphonesConnected,
     });
     this.dictationTransforms = new DictationTransformController({
@@ -655,9 +638,8 @@ class CollabuteApp {
           {
             apiUrl: this.storageService.getResolvedApiUrl(),
             accessToken:
-              (await this.authService
-                .getFreshAccessToken()
-                .catch(() => null)) ?? "",
+              (await this.authService.getFreshAccessToken().catch(() => null)) ??
+              "",
             fetch: (url, init) => net.fetch(url, init),
           },
           request
@@ -2407,8 +2389,7 @@ class CollabuteApp {
     this.recordingService.resumePendingMeetingEnds(
       accountId,
       this.storageService.getResolvedApiUrl(),
-      ({ forceRefresh }) =>
-        this.authService.getFreshAccessToken({ forceRefresh })
+      ({ forceRefresh }) => this.authService.getFreshAccessToken({ forceRefresh })
     );
   }
 
@@ -4025,12 +4006,9 @@ class CollabuteApp {
         .then(() => this.authService.refreshDeviceTimezone());
     });
     // Keep the account's time zone matching the Mac's (it follows travel).
-    setInterval(
-      () => {
-        void this.authService.refreshDeviceTimezone();
-      },
-      30 * 60 * 1000
-    ).unref?.();
+    setInterval(() => {
+      void this.authService.refreshDeviceTimezone();
+    }, 30 * 60 * 1000).unref?.();
     powerMonitor.on("lock-screen", () => {
       this.screenLocked = true;
     });

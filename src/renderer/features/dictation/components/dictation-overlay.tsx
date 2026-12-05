@@ -6,15 +6,15 @@ import { useComposerVoice } from "@renderer/features/chat/hooks/use-composer-voi
 import type { DictationOverlayCommand } from "@shared/types";
 import { captionTail } from "@shared/types/notch";
 import { spokenAudioDurationMs } from "@shared/voice-agent";
-import { isSpeechLevel, shouldEndTurn } from "../lib/end-of-turn";
+import {
+  isSpeechLevel,
+  shouldEndTurn,
+} from "../lib/end-of-turn";
 import { emptyFinishAction } from "../lib/empty-finish";
 import { FlowLiveSession } from "../lib/flow-live-session";
 import { listMics } from "../lib/mic-input";
 import { createTakeRecorder, type TakeRecorder } from "../lib/take-recorder";
-import {
-  retryDictationTake,
-  transcribeFlowPcm,
-} from "../lib/transcribe-recording";
+import { retryDictationTake } from "../lib/transcribe-recording";
 import { dictationTakeOutcome } from "@shared/dictation-audio";
 import {
   AUTO_MIC_ID,
@@ -67,8 +67,8 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Flow's waveform pill, and Obvee's voice window when the notch isn't drawing it.
- * Flow shows the pill only: the words are transcribed after the user stops.
+ * Floating dictation bar. Same dark card language as the meeting overlay,
+ * with the live transcript and finish / discard controls of its own.
  */
 export function DictationOverlay() {
   const voice = useComposerVoice();
@@ -194,26 +194,10 @@ export function DictationOverlay() {
     if (finishingRef.current) return;
     finishingRef.current = true;
     const current = voiceRef.current;
-    const dictate = modeRef.current === "dictate";
-    let text = "";
-    if (dictate) {
-      if (current.isListening) await current.stop();
-      const take = takeRef.current;
-      take?.flush();
-      if (take?.hasSpeech()) {
-        setRouting(true);
-        text = (await transcribeFlowPcm(take.pcm()))?.trim() ?? "";
-        if (!text) {
-          finishingRef.current = false;
-          setRouting(false);
-          if (await saveFailedTake("")) return;
-          text = "";
-        }
-      }
-    } else {
-      text = current.isListening ? await current.stop() : current.transcript;
-    }
-    const take = dictate ? takeRef.current : null;
+    const text = current.isListening
+      ? await current.stop()
+      : current.transcript;
+    const take = modeRef.current === "dictate" ? takeRef.current : null;
     take?.flush();
     if (
       failedSavedRef.current ||
@@ -239,10 +223,7 @@ export function DictationOverlay() {
         // The user spoke but the stream dropped and nothing came back:
         // say so instead of closing as if nothing was said.
         setNotice(DROPPED_NOTICE);
-        window.collabute.dictation.hud({
-          type: "error",
-          message: DROPPED_NOTICE,
-        });
+        window.collabute.dictation.hud({ type: "error", message: DROPPED_NOTICE });
         void window.collabute.dictation.failed(DROPPED_NOTICE);
         holdThenLeaveRef.current();
         return;
@@ -294,9 +275,7 @@ export function DictationOverlay() {
     const next = rankFirst(micsRef.current, device);
     micsRef.current = next;
     voiceRef.current.setMics(next);
-    void window.collabute.ui
-      .setPreferences({ dictationMics: next })
-      .catch(() => {});
+    void window.collabute.ui.setPreferences({ dictationMics: next }).catch(() => {});
   }
 
   useEffect(() => {
@@ -331,10 +310,7 @@ export function DictationOverlay() {
           if (liveRef.current !== live) return;
           liveRef.current = null;
           live.stop();
-          window.collabute.dictation.liveEvent({
-            type: "ended",
-            reason: "error",
-          });
+          window.collabute.dictation.liveEvent({ type: "ended", reason: "error" });
         });
         return;
       }
@@ -380,7 +356,6 @@ export function DictationOverlay() {
                 if (sessionRef.current === session) void finish();
               },
               onAudio: (pcm: Uint8Array) => take.push(pcm),
-              captureOnly: true,
             }
           : undefined;
         void voiceRef.current.start(micOptions).then((started) => {
@@ -444,9 +419,7 @@ export function DictationOverlay() {
     const timer = window.setInterval(() => {
       const now = Date.now();
       const heard = voiceRef.current.transcript.trim().length > 0;
-      const waitFor = followUpRef.current
-        ? FOLLOW_UP_WINDOW_MS
-        : OPEN_WINDOW_MS;
+      const waitFor = followUpRef.current ? FOLLOW_UP_WINDOW_MS : OPEN_WINDOW_MS;
       if (
         shouldEndTurn({
           now,
@@ -475,9 +448,9 @@ export function DictationOverlay() {
   // Between turns a transcription stream is kept connected, so the next
   // turn's first words don't wait on the two seconds connecting takes.
   useEffect(() => {
-    if (mode === "dictate" || voice.isListening || voice.isFinalizing) return;
+    if (voice.isListening || voice.isFinalizing) return;
     void voiceRef.current.prepare();
-  }, [mode, voice.isListening, voice.isFinalizing]);
+  }, [voice.isListening, voice.isFinalizing]);
 
   // Feed the notch HUD. When the notch draws, this window stays hidden but
   // still runs the mic and transcription.
@@ -593,176 +566,126 @@ export function DictationOverlay() {
           void window.collabute.dictation.discard("closed");
         }}
       >
-        {(message || mode !== "dictate") && (
-          <div
-            className={cn(
-              "w-full overflow-hidden rounded-[22px] bg-card px-4 py-3 text-center text-foreground",
-              CARD_SHADOW
-            )}
-            role="status"
-            aria-live="polite"
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              {message ? (
-                <motion.div
-                  key="notice"
-                  initial={
-                    reduceMotion
-                      ? false
-                      : { opacity: 0, y: 8, filter: "blur(6px)" }
-                  }
-                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                  exit={
-                    reduceMotion
-                      ? { opacity: 0 }
-                      : { opacity: 0, y: -8, filter: "blur(6px)" }
-                  }
-                  transition={crossfade}
-                >
-                  <p
-                    className={cn(
-                      "text-caption font-medium",
-                      saved ? "text-lavender" : "text-muted-foreground"
-                    )}
-                  >
-                    {caption}
-                  </p>
-                  {saved ? (
-                    <p className="mt-1 flex items-center justify-center gap-2 text-small font-medium leading-snug">
-                      <SavedCheck />
-                      {body}
-                    </p>
-                  ) : (
-                    <p
-                      dir="auto"
-                      className="mt-1 line-clamp-3 text-small font-medium leading-snug"
-                    >
-                      {body}
-                    </p>
+        <div
+          className={cn(
+            "w-full overflow-hidden rounded-[22px] bg-card px-4 py-3 text-center text-foreground",
+            CARD_SHADOW
+          )}
+          role="status"
+          aria-live="polite"
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            {message ? (
+              <motion.div
+                key="notice"
+                initial={
+                  reduceMotion
+                    ? false
+                    : { opacity: 0, y: 8, filter: "blur(6px)" }
+                }
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -8, filter: "blur(6px)" }
+                }
+                transition={crossfade}
+              >
+                <p
+                  className={cn(
+                    "text-caption font-medium",
+                    saved ? "text-lavender" : "text-muted-foreground"
                   )}
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="live"
-                  initial={
-                    reduceMotion
-                      ? false
-                      : { opacity: 0, y: 8, filter: "blur(6px)" }
-                  }
-                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                  exit={
-                    reduceMotion
-                      ? { opacity: 0 }
-                      : { opacity: 0, y: -8, filter: "blur(6px)" }
-                  }
-                  transition={crossfade}
                 >
-                  <p
-                    className={cn(
-                      "text-caption font-medium",
-                      checking ? "text-muted-foreground" : "text-lavender"
-                    )}
-                  >
-                    {caption}
+                  {caption}
+                </p>
+                {saved ? (
+                  <p className="mt-1 flex items-center justify-center gap-2 text-small font-medium leading-snug">
+                    <SavedCheck />
+                    {body}
                   </p>
+                ) : (
                   <p
                     dir="auto"
                     className="mt-1 line-clamp-3 text-small font-medium leading-snug"
                   >
                     {body}
                   </p>
-                  {micSilent ? (
-                    <p
-                      className="mt-1 text-caption text-destructive"
-                      role="alert"
-                    >
-                      {t("Your mic isn't picking up any sound")}
-                      {micDevice ? ` · ${micDevice}` : ""}{" "}
-                      <button
-                        type="button"
-                        className="ui-button ui-focus-target font-medium text-foreground underline underline-offset-2"
-                        onClick={() => void changeMic()}
-                      >
-                        {t("Change mic")}
-                      </button>
-                    </p>
-                  ) : micMenu ? (
-                    <div className="mt-2 flex flex-wrap justify-center gap-1">
-                      {[{ deviceId: AUTO_MIC_ID, label: "" }, ...micMenu].map(
-                        (device) => (
-                          <button
-                            key={device.deviceId}
-                            type="button"
-                            className={cn(
-                              "ui-button ui-focus-target max-w-[180px] truncate rounded-full px-2.5 py-1 text-caption hover:bg-foreground/10",
-                              (
-                                device.deviceId === AUTO_MIC_ID
-                                  ? voice.mic?.deviceId === null
-                                  : voice.mic?.deviceId === device.deviceId
-                              )
-                                ? "bg-foreground/10 text-foreground"
-                                : "text-muted-foreground"
-                            )}
-                            onClick={() => chooseMic(device)}
-                          >
-                            {device.label
-                              ? micName(device.label)
-                              : t("Automatic (system default)")}
-                          </button>
-                        )
-                      )}
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-caption text-muted-foreground">
-                      {finishHint}
-                    </p>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        )}
-
-        {mode === "dictate" && !message && micSilent ? (
-          <p className="text-caption text-destructive" role="alert">
-            {t("Your mic isn't picking up any sound")}
-            {micDevice ? ` · ${micDevice}` : ""}{" "}
-            <button
-              type="button"
-              className="ui-button ui-focus-target font-medium text-foreground underline underline-offset-2"
-              onClick={() => void changeMic()}
-            >
-              {t("Change mic")}
-            </button>
-          </p>
-        ) : null}
-        {mode === "dictate" && !message && micMenu ? (
-          <div className="flex max-w-[420px] flex-wrap justify-center gap-1">
-            {[{ deviceId: AUTO_MIC_ID, label: "" }, ...micMenu].map(
-              (device) => (
-                <button
-                  key={device.deviceId}
-                  type="button"
+                )}
+              </motion.div>
+            ) : (
+              <motion.div
+                key="live"
+                initial={
+                  reduceMotion
+                    ? false
+                    : { opacity: 0, y: 8, filter: "blur(6px)" }
+                }
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -8, filter: "blur(6px)" }
+                }
+                transition={crossfade}
+              >
+                <p
                   className={cn(
-                    "ui-button ui-focus-target max-w-[180px] truncate rounded-full bg-card px-2.5 py-1 text-caption hover:bg-foreground/10",
-                    (
-                      device.deviceId === AUTO_MIC_ID
-                        ? voice.mic?.deviceId === null
-                        : voice.mic?.deviceId === device.deviceId
-                    )
-                      ? "text-foreground"
-                      : "text-muted-foreground"
+                    "text-caption font-medium",
+                    checking ? "text-muted-foreground" : "text-lavender"
                   )}
-                  onClick={() => chooseMic(device)}
                 >
-                  {device.label
-                    ? micName(device.label)
-                    : t("Automatic (system default)")}
-                </button>
-              )
+                  {caption}
+                </p>
+                <p
+                  dir="auto"
+                  className="mt-1 line-clamp-3 text-small font-medium leading-snug"
+                >
+                  {body}
+                </p>
+                {micSilent ? (
+                  <p className="mt-1 text-caption text-destructive" role="alert">
+                    {t("Your mic isn't picking up any sound")}
+                    {micDevice ? ` · ${micDevice}` : ""}{" "}
+                    <button
+                      type="button"
+                      className="ui-button ui-focus-target font-medium text-foreground underline underline-offset-2"
+                      onClick={() => void changeMic()}
+                    >
+                      {t("Change mic")}
+                    </button>
+                  </p>
+                ) : micMenu ? (
+                  <div className="mt-2 flex flex-wrap justify-center gap-1">
+                    {[{ deviceId: AUTO_MIC_ID, label: "" }, ...micMenu].map((device) => (
+                      <button
+                        key={device.deviceId}
+                        type="button"
+                        className={cn(
+                          "ui-button ui-focus-target max-w-[180px] truncate rounded-full px-2.5 py-1 text-caption hover:bg-foreground/10",
+                          (device.deviceId === AUTO_MIC_ID
+                            ? voice.mic?.deviceId === null
+                            : voice.mic?.deviceId === device.deviceId)
+                            ? "bg-foreground/10 text-foreground"
+                            : "text-muted-foreground"
+                        )}
+                        onClick={() => chooseMic(device)}
+                      >
+                        {device.label
+                          ? micName(device.label)
+                          : t("Automatic (system default)")}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-1 text-caption text-muted-foreground">
+                    {finishHint}
+                  </p>
+                )}
+              </motion.div>
             )}
-          </div>
-        ) : null}
+          </AnimatePresence>
+        </div>
 
         <AnimatePresence initial={false}>
           {message ? null : (
@@ -789,10 +712,7 @@ export function DictationOverlay() {
                   aria-expanded={micMenu !== null}
                   onClick={() => void openMicMenu()}
                 >
-                  <HugeiconsIcon
-                    icon={Mic01Icon}
-                    className="h-3 w-3 shrink-0"
-                  />
+                  <HugeiconsIcon icon={Mic01Icon} className="h-3 w-3 shrink-0" />
                   <span className="truncate">{micDevice}</span>
                 </button>
               ) : null}
