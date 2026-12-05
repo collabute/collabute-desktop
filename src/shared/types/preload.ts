@@ -42,7 +42,11 @@ import type {
   FlowStartResult,
   FlowVoiceState,
 } from "./notch";
-import type { AgentJob, AgentJobAction, AgentJobLookup } from "../agent-jobs";
+import type {
+  AgentJob,
+  AgentJobAction,
+  AgentJobLookup,
+} from "../agent-jobs";
 import type { FlowLiveEvent, FlowLiveToken } from "../flow-live";
 import type { FlowChromeConnectResult, FlowChromeStatus } from "../flow-chrome";
 import type {
@@ -327,8 +331,6 @@ export interface CollabuteAPI {
     saveFailed: (takeId: string, text: string) => Promise<{ saved: boolean }>;
     /** A history entry's saved audio as WAV, or null. */
     readAudio: (entryId: string) => Promise<Uint8Array | null>;
-    /** Finished Flow audio. The transcript, or null when transcription failed. */
-    transcribe: (wav: Uint8Array, language?: string) => Promise<string | null>;
     /** Claims a retry of the entry; false while one is already in flight. */
     beginRetry: (entryId: string) => Promise<boolean>;
     /** A retried take's transcript (null: failed again); resolves the text stored. */
@@ -731,9 +733,7 @@ export interface CollabuteAPI {
       meetingId?: string;
     }>;
     /** With the meeting's identity it means "Not now" for that meeting. */
-    dismiss: (
-      input?: MeetingPromptDismissInput
-    ) => Promise<{ success: boolean }>;
+    dismiss: (input?: MeetingPromptDismissInput) => Promise<{ success: boolean }>;
     showActions: () => Promise<{
       action: "start-recording" | "dismiss" | "none";
     }>;
