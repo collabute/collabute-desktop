@@ -33,6 +33,8 @@ struct CaptureConfig: Codable {
     let captureSystemAudio: Bool
     let captureMicrophone: Bool
     let microphoneDeviceId: String?
+    /// Cancel the system audio's echo from the microphone. Absent means on.
+    var echoCancellation: Bool? = nil
     
     static let `default` = CaptureConfig(
         sampleRate: 16000,

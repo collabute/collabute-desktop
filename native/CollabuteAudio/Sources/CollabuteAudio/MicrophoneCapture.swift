@@ -15,6 +15,9 @@ final class MicrophoneCapture {
     private var samplesInChunk = 0
     private let samplesPerChunk: Int
     private var processBufferCallCount = 0
+    /// Set before start(). When present, every converted buffer goes through
+    /// it and chunks are built on its queue from what it delivers.
+    private var echoCanceller: MicrophoneEchoCanceller?
     
     init(sampleRate: Int, chunkDurationMs: Int, onChunk: @escaping (Data, AudioChunk) -> Void) {
         self.sampleRate = sampleRate
@@ -23,6 +26,25 @@ final class MicrophoneCapture {
         self.formatConverter = PCMFormatConverter(sampleRate: Double(sampleRate))
     }
     
+    /// Builds this capture's echo canceller. Call before start(). Returns nil
+    /// (and the microphone stays as it was) if AEC3 can't run at this rate.
+    func makeEchoCanceller() -> MicrophoneEchoCanceller? {
+        let canceller = MicrophoneEchoCanceller(sampleRate: sampleRate) { [weak self] samples, hostTime in
+            guard let self, let base = samples.baseAddress else { return }
+            self.appendSamplesToChunk(base, count: samples.count, hostTime: hostTime)
+        }
+        echoCanceller = canceller
+        return canceller
+    }
+
+    /// Drops the echo canceller before start(), leaving the microphone as it
+    /// was. Returns whether there was one.
+    @discardableResult
+    func removeEchoCanceller() -> Bool {
+        defer { echoCanceller = nil }
+        return echoCanceller != nil
+    }
+
     func start(deviceId: String? = nil) throws {
         guard !isCapturing else { throw CaptureError.captureAlreadyRunning }
 
@@ -69,7 +91,11 @@ final class MicrophoneCapture {
         audioEngine.inputNode.removeTap(onBus: 0)
         audioEngine.stop()
         
-        flushBuffer()
+        if let echoCanceller {
+            echoCanceller.drain { flushBuffer() }
+        } else {
+            flushBuffer()
+        }
         
         isCapturing = false
         self.audioEngine = nil
@@ -123,7 +149,17 @@ final class MicrophoneCapture {
             return
         }
 
-        appendBufferToChunk(convertedBuffer, hostTime: hostTime)
+        if let echoCanceller {
+            if let samples = convertedBuffer.floatChannelData?[0] {
+                echoCanceller.submitMicrophone(
+                    samples,
+                    count: Int(convertedBuffer.frameLength),
+                    hostTime: hostTime
+                )
+            }
+        } else {
+            appendBufferToChunk(convertedBuffer, hostTime: hostTime)
+        }
     }
 
     private func ensureMicrophonePermission() throws {
@@ -155,13 +191,17 @@ final class MicrophoneCapture {
     
     private func appendBufferToChunk(_ buffer: AVAudioPCMBuffer, hostTime: Double) {
         guard let channelData = buffer.floatChannelData?[0] else { return }
+        appendSamplesToChunk(channelData, count: Int(buffer.frameLength), hostTime: hostTime)
+    }
+
+    private func appendSamplesToChunk(_ channelData: UnsafePointer<Float>, count: Int, hostTime: Double) {
         if samplesInChunk == 0 {
             chunkFirstSampleHostTime = hostTime
         }
         
-        let data = Data(bytes: channelData, count: Int(buffer.frameLength) * MemoryLayout<Float>.size)
+        let data = Data(bytes: channelData, count: count * MemoryLayout<Float>.size)
         chunkBuffer.append(data)
-        samplesInChunk += Int(buffer.frameLength)
+        samplesInChunk += count
         
         if samplesInChunk >= samplesPerChunk {
             flushBuffer()

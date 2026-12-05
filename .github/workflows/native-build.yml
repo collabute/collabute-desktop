@@ -42,6 +42,10 @@ jobs:
         working-directory: native/CollabuteAudio
         run: swift test --filter SpeakerDetectionTests
 
+      - name: Test microphone echo cancellation
+        working-directory: native/CollabuteAudio
+        run: swift test --filter MicrophoneEchoCancellerTests
+
       - name: Build CollabuteNotch
         working-directory: native/CollabuteNotch
         run: swift build -c release
@@ -49,3 +53,26 @@ jobs:
       - name: Test CollabuteNotch
         working-directory: native/CollabuteNotch
         run: swift test
+
+  # The x64 release builds on an Intel runner, where the echo canceller runs
+  # its SSE2 code instead of the portable C that arm64 runs. Build and test
+  # that path where it ships.
+  echo-canceller-intel:
+    name: Build and test echo cancellation (Intel)
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify runner architecture (x64)
+        run: test "$(uname -m)" = "x86_64"
+
+      - name: Build CollabuteAudio
+        working-directory: native/CollabuteAudio
+        run: swift build -c release
+
+      - name: Test microphone echo cancellation
+        working-directory: native/CollabuteAudio
+        run: swift test --filter MicrophoneEchoCancellerTests
