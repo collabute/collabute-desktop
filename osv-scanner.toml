@@ -1,13 +1,5 @@
-# image-size is pulled only by appdmg (@electron-forge/maker-dmg) at macOS
-# packaging time. OSV currently reports no patched npm release for the 2026
-# DoS advisories (GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr) through 2.0.2.
-[[IgnoredVulns]]
-id = "GHSA-5p2g-fcmc-qvqq"
-reason = "Dev-only appdmg dependency; no fixed image-size release on npm yet."
-
-[[IgnoredVulns]]
-id = "GHSA-w3rx-r6r6-pgpr"
-reason = "Dev-only appdmg dependency; no fixed image-size release on npm yet."
+# image-size 2.0.3+ fixes GHSA-5p2g-fcmc-qvqq and GHSA-w3rx-r6r6-pgpr.
+# The override in package.json pins 2.3.0.
 
 # extract-zip is pulled only by electron / @electron/packager to unpack official
 # Electron artifacts at install/package time. No patched npm release exists
@@ -123,3 +115,20 @@ reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, ap
 id = "GHSA-xm6h-2993-3ch9"
 ignoreUntil = 2027-01-15
 reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+# Published 2026-12-05. Same fix line as the tar advisories above: patched only in tar 8,
+# which requires Node 22. Release CI and node-gyp still run on Node 20 / tar 7.
+[[IgnoredVulns]]
+id = "GHSA-9239-v992-p74f"
+ignoreUntil = 2027-01-15
+reason = "Dev-only build tooling dependency; fix needs tar 8, which node-gyp, app-builder-lib and @electron/node-gyp do not support yet (and release CI runs Node 20)."
+
+# GHSA-c6wh-w8c3-cv3g (published 2026-12-04): glob's ignore option drops the
+# exclusion when root/cwd contains braces. The only fix is glob 14.0.6.
+# glob 7.2.3 and 8.1.0 are pulled by @electron/asar, @electron/node-gyp,
+# cacache, electron-installer-common, and rimraf 2/3. Those call the glob 7/8
+# callback API, which glob 14 does not provide.
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-01-15
+reason = "Dev-only Electron packaging dependency; the fix is glob 14, which drops the callback API that @electron/asar, node-gyp, cacache, and rimraf 2/3 require."

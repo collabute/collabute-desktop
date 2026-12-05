@@ -137,7 +137,7 @@
     "flatted": "3.4.2",
     "form-data": "4.0.6",
     "fflate": "0.4.9",
-    "image-size": "1.2.1",
+    "image-size": "2.3.0",
     "ip-address": "10.7.4",
     "js-yaml": "4.3.2",
     "katex": "0.18.11",
@@ -162,6 +162,7 @@
   },
   "patchedDependencies": {
     "@electron/asar@3.4.1": "patches/@electron%2Fasar@3.4.1.patch",
-    "@electron/notarize@2.5.0": "patches/@electron%2Fnotarize@2.5.0.patch"
+    "@electron/notarize@2.5.0": "patches/@electron%2Fnotarize@2.5.0.patch",
+    "appdmg@0.6.6": "patches/appdmg@0.6.6.patch"
   }
 }
