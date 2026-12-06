@@ -6,6 +6,7 @@ import {
   Setting07Icon,
 } from "@hugeicons/core-free-icons";
 import { useEffect, useRef, type RefObject } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@renderer/lib/utils";
 
 interface AccountMenuProps {
@@ -62,50 +63,67 @@ export function AccountMenu({
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
+  // Emil's popover recipe: grows out of the account button below it
+  // (origin bottom), 200ms in, faster 150ms out, from scale 0.95, never 0.
   return (
-    <div
-      ref={dropdownRef}
-      className="absolute bottom-full start-0 end-0 z-50 mb-2 overflow-hidden rounded-lg border border-border bg-popover shadow-xl text-small"
-      role="menu"
-      aria-label={t("Account")}
-    >
-      <div className="p-1.5">
-        <MenuItem
-          icon={Setting07Icon}
-          label={t("Settings")}
-          onClick={() => {
-            onSettingsClick();
-            onClose();
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          ref={dropdownRef}
+          className="absolute bottom-full start-0 end-0 z-50 mb-2 origin-bottom overflow-hidden rounded-lg border border-border bg-popover shadow-xl text-small select-none"
+          role="menu"
+          aria-label={t("Account")}
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{
+            opacity: 1,
+            scale: 1,
+            transition: { duration: 0.2, ease: [0.23, 1, 0.32, 1] },
           }}
-        />
-        {onTakeTour ? (
-          <MenuItem
-            icon={Compass01Icon}
-            label={t("Take the tour")}
-            onClick={() => {
-              onTakeTour();
-              onClose();
-            }}
-          />
-        ) : null}
-      </div>
-
-      <div className="h-px bg-border" />
-
-      <div className="p-1.5">
-        <MenuItem
-          icon={Logout03Icon}
-          label={t("Sign out")}
-          variant="danger"
-          onClick={() => {
-            onLogout();
-            onClose();
+          exit={{
+            opacity: 0,
+            scale: 0.95,
+            // No second click on an item (e.g. Sign out) while it fades out.
+            pointerEvents: "none",
+            transition: { duration: 0.15, ease: [0.23, 1, 0.32, 1] },
           }}
-        />
-      </div>
-    </div>
+        >
+          <div className="p-1.5">
+            <MenuItem
+              icon={Setting07Icon}
+              label={t("Settings")}
+              onClick={() => {
+                onSettingsClick();
+                onClose();
+              }}
+            />
+            {onTakeTour ? (
+              <MenuItem
+                icon={Compass01Icon}
+                label={t("Take the tour")}
+                onClick={() => {
+                  onTakeTour();
+                  onClose();
+                }}
+              />
+            ) : null}
+          </div>
+
+          <div className="h-px bg-border" />
+
+          <div className="p-1.5">
+            <MenuItem
+              icon={Logout03Icon}
+              label={t("Sign out")}
+              variant="danger"
+              onClick={() => {
+                onLogout();
+                onClose();
+              }}
+            />
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

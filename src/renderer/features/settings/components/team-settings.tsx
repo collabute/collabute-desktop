@@ -165,7 +165,7 @@ export function TeamSettings() {
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState(false);
   const [inviteSuccessMessage, setInviteSuccessMessage] = useState(() =>
-    t("Invitation sent!")
+    t("Invitation sent.")
   );
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<TeamMember | null>(null);
@@ -271,7 +271,7 @@ export function TeamSettings() {
           result.invitation?.status === "pending_approval";
         const msg = isPendingApproval
           ? t("Invite request submitted — awaiting admin approval.")
-          : t("Invitation sent!");
+          : t("Invitation sent.");
         setInviteSuccessMessage(msg);
         setInviteSuccess(true);
         setInviteEmail("");

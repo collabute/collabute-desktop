@@ -1287,6 +1287,7 @@ function ExternalRecordButton({
 
   return (
     <motion.button
+      data-press="none"
       type="button"
       onClick={onToggleRecording}
       whileTap={{ scale: 0.97 }}
@@ -1410,6 +1411,7 @@ function SpeechInputButton({
 
   return (
     <motion.button
+      data-press="none"
       type="button"
       disabled={disabled}
       onClick={() => {
@@ -1540,6 +1542,7 @@ function QueueSubmitButton({
   const label = queues ? t("Queue message") : t("Send message");
   return (
     <motion.button
+      data-press="none"
       type="submit"
       disabled={disabled}
       initial={{ opacity: 0, scale: 0.82 }}
@@ -1569,6 +1572,7 @@ function SubmitButton({ disabled, status, onStop }: SubmitButtonProps) {
   if (status === "streaming" && onStop) {
     return (
       <motion.button
+        data-press="none"
         type="button"
         onClick={onStop}
         whileTap={{ scale: 0.97 }}
@@ -1583,6 +1587,7 @@ function SubmitButton({ disabled, status, onStop }: SubmitButtonProps) {
 
   return (
     <motion.button
+      data-press="none"
       type="submit"
       disabled={disabled}
       whileTap={disabled ? {} : { scale: 0.97 }}

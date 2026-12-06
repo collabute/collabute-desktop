@@ -166,7 +166,7 @@ export function TourCard({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="rounded-full text-muted-foreground transition-transform duration-150 ease-out active:scale-[0.96]"
+                    className="rounded-full text-muted-foreground"
                     onClick={onBack}
                   >
                     {t("Back")}
@@ -175,7 +175,7 @@ export function TourCard({
                 <Button
                   type="button"
                   size="sm"
-                  className="rounded-full px-4 transition-transform duration-150 ease-out active:scale-[0.96]"
+                  className="rounded-full px-4"
                   onClick={onNext}
                 >
                   {primaryLabel}

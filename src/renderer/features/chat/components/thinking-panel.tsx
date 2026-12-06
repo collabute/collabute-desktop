@@ -37,7 +37,7 @@ export function ThinkingPanel({
       <button
         type="button"
         onClick={() => setUserOpen(!open)}
-        className="flex w-full items-center gap-3 rounded-xl px-1.5 py-1 text-start text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:text-foreground focus-visible:outline-none active:scale-[0.995]"
+        className="flex w-full items-center gap-3 rounded-xl px-1.5 py-1 text-start text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:text-foreground focus-visible:outline-none"
         aria-expanded={open}
       >
         <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center">

@@ -1,7 +1,7 @@
 name: Feature intro
 
 # A minor or major release ships something people should hear about, so its
-# release PR must add an in-app intro (see .cursor/skills/feature-intro).
+# release PR must add an in-app intro (rules: catalog/intros.test.ts).
 # Apply the `intro:none` label to skip it on purpose; "later" isn't an option,
 # because the next release won't come back for it.
 
@@ -23,6 +23,28 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      - name: Exactly one release label
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          count=$(tr ',' '\n' <<<"$LABELS" | grep -cE '^release:(major|minor|patch|skip)$' || true)
+          if [ "$count" != "1" ]; then
+            echo "::error::A release PR needs exactly one of release:major, release:minor, release:patch, release:skip (found $count)."
+            exit 1
+          fi
+      - name: No deferred intro
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          case ",$LABELS," in
+            *,release:minor,*|*,release:major,*) ;;
+            *) exit 0 ;;
+          esac
+          if grep -qiE 'intro[^.]*skipped for now|skipped for now[^.]*intro' <<<"$BODY"; then
+            echo "::error::An intro 'skipped for now' is never added. Add it, or apply intro:none, say why, and remove the phrase."
+            exit 1
+          fi
       - name: Check the intro catalog
         env:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
@@ -42,5 +64,5 @@ jobs:
             echo "The release adds to $catalog."
             exit 0
           fi
-          echo "::error file=$catalog::This minor/major release has no feature intro. Add one (see .cursor/skills/feature-intro/SKILL.md) or apply the intro:none label to skip it on purpose."
+          echo "::error file=$catalog::This minor/major release has no feature intro. Add one to the catalog (images via bun run generate:feature-intro-image) or apply the intro:none label to skip it on purpose."
           exit 1

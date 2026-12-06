@@ -73,7 +73,7 @@ const PILL_SPRING = {
 };
 
 const PILL_BUTTON =
-  "ui-button ui-focus-target flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-foreground/80 hover:bg-foreground/10 hover:text-foreground disabled:opacity-40";
+  "ui-button ui-focus-target flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-foreground/80 transition-colors hover:bg-foreground/10 hover:text-foreground disabled:opacity-40";
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -429,6 +429,7 @@ function PillControl({
 }) {
   return (
     <motion.button
+      data-press="none"
       type="button"
       className={cn(PILL_BUTTON, className)}
       title={title}

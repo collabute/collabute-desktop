@@ -56,6 +56,7 @@ function ElectronLinkSafetyModal({
       }}
       role="button"
       tabIndex={0}
+      data-press="none"
     >
       <div
         className="relative mx-4 flex w-full max-w-md flex-col gap-4 rounded-xl border bg-background p-6 shadow-lg"

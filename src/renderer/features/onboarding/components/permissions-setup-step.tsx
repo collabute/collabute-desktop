@@ -103,7 +103,7 @@ export function PermissionRow({
                 console.log("[PermissionRow] Button clicked for:", label);
                 onRequest();
               }}
-              className="gap-1.5 rounded-full px-3.5 transition-transform duration-150 ease-out active:scale-[0.96]"
+              className="gap-1.5 rounded-full px-3.5"
             >
               {opensSystemPrefs && (
                 <HugeiconsIcon icon={GearsIcon} className="h-3.5 w-3.5" />

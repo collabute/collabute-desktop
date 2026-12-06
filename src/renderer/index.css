@@ -56,9 +56,8 @@
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
-  /* Native hovers are near-instant: every bare `transition`/`transition-colors`
-     uses this instead of Tailwind's 150ms cubic-bezier(0.4,0,0.2,1). */
-  --default-transition-duration: 100ms;
+  /* Hover and colour changes use plain `ease` (Emil), 150ms: soft but quick. */
+  --default-transition-duration: 150ms;
   --default-transition-timing-function: ease;
   --animate-shimmer: shimmer 2s infinite;
   --animate-fade-in: fadeIn 0.2s ease-out;
@@ -140,6 +139,9 @@
     --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
     /* Strong ease-out for enters, exits and press feedback (never ease-in). */
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+    /* On-screen movement, and the iOS-like drawer curve (Emil's tokens). */
+    --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
     /* Transcript speakers */
     --speaker-self: #f6efe6;
@@ -674,15 +676,14 @@
 
   .sidebar-row-hover {
     transition:
-      background-color 80ms ease,
-      box-shadow 80ms ease,
-      color 80ms ease;
+      background-color 150ms ease,
+      box-shadow 150ms ease,
+      color 150ms ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
     .sidebar-row-hover:hover {
       background: color-mix(in srgb, var(--sidebar-accent) 65%, transparent);
-      transition-duration: 0ms;
     }
   }
 
@@ -718,8 +719,8 @@
 
   .card-glass-hover {
     transition:
-      background-color 100ms ease,
-      box-shadow 100ms ease;
+      background-color 150ms ease,
+      box-shadow 150ms ease;
   }
   .card-glass-hover:hover {
     background: var(--sidebar-accent);
@@ -1496,29 +1497,33 @@
   .ui-page-enter {
     animation: ui-page-enter var(--motion-normal) var(--ease-settle) both;
   }
+  /* Modal: stays centred (not anchored to a trigger), 250ms in from 0.96,
+     200ms out. The backdrop fades with it so they read as one surface. */
   .ui-dialog[data-state="open"] {
-    animation: ui-surface-in var(--motion-normal) var(--ease-settle) both;
+    animation: ui-modal-in 250ms var(--ease-out-strong) both;
   }
   .ui-dialog[data-state="closed"] {
-    animation: ui-surface-out var(--motion-fast) var(--ease-out-strong) both;
-  }
-  .ui-sheet {
-    --sheet-shift: 24px;
-  }
-  [dir="rtl"] .ui-sheet {
-    --sheet-shift: -24px;
-  }
-  .ui-sheet[data-state="open"] {
-    animation: ui-sheet-in var(--motion-normal) var(--ease-settle) both;
-  }
-  .ui-sheet[data-state="closed"] {
-    animation: ui-sheet-out var(--motion-fast) var(--ease-out-strong) both;
+    animation: ui-modal-out 200ms var(--ease-out-strong) both;
   }
   .ui-overlay[data-state="open"] {
-    animation: ui-fade-in var(--motion-normal) ease-out both;
+    animation: ui-fade-in 250ms var(--ease-out-strong) both;
   }
   .ui-overlay[data-state="closed"] {
-    animation: ui-fade-out var(--motion-fast) var(--ease-out-strong) both;
+    animation: ui-fade-out 200ms var(--ease-out-strong) both;
+  }
+  /* Drawer: slides in from the edge it's docked to by its own width, on the
+     iOS drawer curve, and leaves the same way, faster. */
+  .ui-sheet {
+    --sheet-shift: calc(100% + 0.5rem);
+  }
+  [dir="rtl"] .ui-sheet {
+    --sheet-shift: calc(-100% - 0.5rem);
+  }
+  .ui-sheet[data-state="open"] {
+    animation: ui-sheet-in 400ms var(--ease-drawer) both;
+  }
+  .ui-sheet[data-state="closed"] {
+    animation: ui-sheet-out 250ms var(--ease-drawer) both;
   }
   .ui-popover {
     transform-origin: var(
@@ -1529,19 +1534,13 @@
       )
     );
   }
+  /* Popovers, menus, selects: grow out of their trigger (origin above),
+     200ms in from 0.95, 150ms out. */
   .ui-popover[data-state="open"] {
-    animation: ui-surface-in 150ms var(--ease-out-strong) both;
+    animation: ui-surface-in 200ms var(--ease-out-strong) both;
   }
   .ui-popover[data-state="closed"] {
-    animation: ui-surface-out var(--motion-fast) var(--ease-out-strong) both;
-  }
-  /* Menus and selects behave like NSMenu: they appear at once and fade out
-     quickly. They're opened tens of times a day; a scale-in is just lag. */
-  .ui-menu[data-state="open"] {
-    animation: none;
-  }
-  .ui-menu[data-state="closed"] {
-    animation: ui-fade-out 100ms ease both;
+    animation: ui-surface-out 150ms var(--ease-out-strong) both;
   }
   /* Loading indicators: invisible for the first 200ms, so fast loads never
      flash one (native apps show progress only once a wait is noticeable). */
@@ -1556,17 +1555,6 @@
   .ui-skeleton {
     background: var(--muted);
     animation: ui-breathe 1.8s ease-in-out infinite;
-  }
-  .ui-button {
-    transition:
-      background-color 100ms ease,
-      border-color 100ms ease,
-      color 100ms ease,
-      box-shadow 100ms ease,
-      transform 160ms var(--ease-out-strong);
-  }
-  .ui-button:active:not(:disabled):not([aria-disabled="true"]) {
-    transform: scale(0.97);
   }
   .ui-focus-target:focus {
     outline: none;
@@ -1585,40 +1573,36 @@
   }
   @keyframes ui-sheet-in {
     from {
-      opacity: 0;
       transform: translateX(var(--sheet-shift));
-    }
-    to {
-      opacity: 1;
-      transform: translateX(0);
     }
   }
   @keyframes ui-sheet-out {
-    from {
-      opacity: 1;
-      transform: translateX(0);
-    }
     to {
-      opacity: 0;
       transform: translateX(var(--sheet-shift));
     }
   }
   @keyframes ui-surface-in {
     from {
       opacity: 0;
-      transform: scale(0.97);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: scale(0.95);
     }
   }
   @keyframes ui-surface-out {
-    from {
-      opacity: 1;
-    }
     to {
       opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+  @keyframes ui-modal-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes ui-modal-out {
+    to {
+      opacity: 0;
+      transform: scale(0.96);
     }
   }
   @keyframes ui-fade-in {
@@ -1792,7 +1776,7 @@
 /* ─── System polish: elevation, landing motion, empty-state tiles ───────
    Elevation and the headline entrance come from collabute.ai (the security
    panel's lift; the hero's slow arrival). Exported by
-   scripts/export-design-tokens.ts; see docs/design-tokens.md. */
+   scripts/export-design-tokens.ts. */
 @layer base {
   :root,
   [data-theme="dark"] {
@@ -1937,6 +1921,60 @@
     .headline-arrive-sub,
     .animate-landed {
       animation: none;
+    }
+  }
+}
+
+/* ─── Press feedback ────────────────────────────────────────────────────
+   Emil: every pressable element answers the press with scale(0.97), on a
+   160ms strong ease-out, so the app feels like it heard the click. Wide rows
+   (w-full or .press-subtle) press to 0.985 so their edges don't jump.
+   - A pressable holding the pressed control doesn't scale too (:has), so a
+     row with icon buttons never double-scales.
+   - Menu items and options don't scale (they flash, like native menus).
+   - Opt out with data-press="none": framer-motion buttons (they drive their
+     own transform) and anything whose own transition must survive, since
+     this rule replaces a button's transition list.
+   - Don't add active:scale-* to buttons; it would multiply with this.
+   In the utilities layer so it outranks single-class transition utilities;
+   it lists the colour properties too, so hover colour fades keep working. */
+@layer utilities {
+  :is(button, [role="button"], [role="tab"], summary):not(:disabled):not(
+      [aria-disabled="true"]
+    ):not([data-press="none"]):not([role="menuitem"]):not([role="option"]) {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      outline-color 150ms ease,
+      text-decoration-color 150ms ease,
+      fill 150ms ease,
+      stroke 150ms ease,
+      opacity 150ms ease,
+      box-shadow 150ms ease,
+      transform 160ms var(--ease-out-strong),
+      scale 160ms var(--ease-out-strong),
+      rotate 160ms var(--ease-out-strong),
+      translate 160ms var(--ease-out-strong);
+  }
+  :is(button, [role="button"], [role="tab"], summary):not(:disabled):not(
+      [aria-disabled="true"]
+    ):not([data-press="none"]):not([role="menuitem"]):not([role="option"]):not(
+      :has(:is(button, [role="button"], [role="tab"], summary):active)
+    ):active {
+    transform: scale(0.97);
+  }
+  :is(button, [role="button"], [role="tab"], summary):not(:disabled):not(
+      [aria-disabled="true"]
+    ):not([data-press="none"]):not([role="menuitem"]):not([role="option"]):not(
+      :has(:is(button, [role="button"], [role="tab"], summary):active)
+    ):is([class~="w-full"], .press-subtle):active {
+    transform: scale(0.985);
+  }
+  /* Reduced motion: no size change on press; colour feedback stays. */
+  @media (prefers-reduced-motion: reduce) {
+    :is(button, [role="button"], [role="tab"], summary):active {
+      transform: none !important;
     }
   }
 }

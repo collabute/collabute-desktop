@@ -1,0 +1,48 @@
+name: Checks
+
+# Rules that used to be prose in AGENTS.md, skills and docs run here instead:
+# copy rules, feature-intro rules, no migrations in this repo, live links in
+# agent instructions, fresh design tokens, translations for every t() phrase.
+
+on:
+  pull_request:
+  push:
+    branches: [develop, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Typecheck, lint, rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - name: Install
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Lint
+        run: bun run lint
+      - name: Translations
+        run: bun run i18n:check
+      - name: Design tokens are exported
+        run: bun run scripts/export-design-tokens.ts --check
+      - name: Rule tests
+        run: >-
+          bun test
+          scripts/repo-rules.test.ts
+          scripts/export-design-tokens.test.ts
+          scripts/feature-intro
+          src/shared/copy
+          src/renderer/features/feature-intro

@@ -1,5 +1,4 @@
 // Built-in browser the chat agent can drive.
-// Contract: docs/superpowers/specs/2026-10-12-browser-agent-design.md ("Phase 1 contract").
 
 export type BrowserToolName =
   | "browserListTabs"
