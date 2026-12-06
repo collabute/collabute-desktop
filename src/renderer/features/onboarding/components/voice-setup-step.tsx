@@ -410,7 +410,7 @@ export function VoiceSetupStep({
           type="button"
           onClick={handleContinue}
           disabled={!micGranted}
-          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 disabled:"
+          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {t("Continue")}
         </button>

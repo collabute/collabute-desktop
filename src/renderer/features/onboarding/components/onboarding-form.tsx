@@ -205,7 +205,7 @@ export function OnboardingForm({
                   delay: 0.1 + index * STAGGER,
                 }}
                 className={cn(
-                  "relative h-8 rounded-full border px-3.5 text-[12.5px] font-medium transition-[color,border-color,scale] duration-150 ease-out",
+                  "relative h-8 rounded-full border px-3.5 text-[12.5px] font-medium transition-[color,border-color,scale] duration-150 ease-out active:scale-[0.97]",
                   selectedRole === role
                     ? "border-transparent text-primary-foreground"
                     : "border-border text-muted-foreground hover:border-foreground/25 hover:text-foreground"
@@ -322,7 +322,7 @@ export function OnboardingForm({
         <button
           type="submit"
           disabled={!isValid || isSubmitting}
-          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 disabled:"
+          className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {isSubmitting ? t("Setting up…") : t("Continue")}
         </button>
