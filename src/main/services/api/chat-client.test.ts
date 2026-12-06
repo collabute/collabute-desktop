@@ -110,7 +110,7 @@ describe("ChatClient SSE completion", () => {
 describe("ChatClient document references", () => {
   it("preserves source exclusions and automatic search settings when sending other attachments", async () => {
     const originalFetch = globalThis.fetch;
-    let body: any;
+    let body: { documentContext?: unknown; parts?: unknown[] } = {};
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
       body = JSON.parse(String(init?.body));
       return createStreamResponse(['data: {"type":"done"}\n\n']);

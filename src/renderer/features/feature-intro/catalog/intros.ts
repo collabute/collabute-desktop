@@ -202,7 +202,7 @@ export const FEATURE_INTROS: FeatureIntro[] = [
     version: "2027.20.0",
     title: t("Take the tour"),
     description: t(
-      "Five stops around Home. Replay it any time from the account menu."
+      "Five stops around Home, and you can replay it from the account menu."
     ),
     railStyle: "title-description",
     image: "2027.20-tour-1.png",

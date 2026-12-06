@@ -106,6 +106,10 @@
           "value": "#6e6976",
           "category": "color"
         },
+        "field-border": {
+          "value": "#35333b",
+          "category": "color"
+        },
         "ring": {
           "value": "#b4a5f5",
           "category": "color"
@@ -207,6 +211,10 @@
           "value": "cubic-bezier(0.22, 1, 0.36, 1)",
           "category": "motion"
         },
+        "ease-out-strong": {
+          "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+          "category": "motion"
+        },
         "speaker-self": {
           "value": "#f6efe6",
           "category": "color"
@@ -301,14 +309,14 @@
           "source": "color-mix(in srgb, var(--background) 55%, var(--card))"
         },
         "chat-border-strong": {
-          "value": "color-mix(in srgb, #efe8f2 14%, #26252a)",
+          "value": "color-mix( in srgb, #efe8f2 14%, #26252a )",
           "category": "color",
-          "source": "color-mix(in srgb, var(--foreground) 14%, var(--border))"
+          "source": "color-mix( in srgb, var(--foreground) 14%, var(--border) )"
         },
         "chat-faint": {
-          "value": "color-mix(in srgb, #a39ea6 72%, #0d0d0d)",
+          "value": "color-mix( in srgb, #a39ea6 72%, #0d0d0d )",
           "category": "color",
-          "source": "color-mix(in srgb, var(--muted-foreground) 72%, var(--background))"
+          "source": "color-mix( in srgb, var(--muted-foreground) 72%, var(--background) )"
         },
         "chat-shadow": {
           "value": "0 1px 0 color-mix(in srgb, #efe8f2 3%, transparent) inset, 0 8px 24px -14px rgb(0 0 0 / 0.45)",
@@ -438,6 +446,10 @@
           "value": "#8a7f94",
           "category": "color"
         },
+        "field-border": {
+          "value": "#d4cbd9",
+          "category": "color"
+        },
         "ring": {
           "value": "#6b3fa0",
           "category": "color"
@@ -539,6 +551,10 @@
           "value": "cubic-bezier(0.22, 1, 0.36, 1)",
           "category": "motion"
         },
+        "ease-out-strong": {
+          "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+          "category": "motion"
+        },
         "speaker-self": {
           "value": "#3d3446",
           "category": "color"
@@ -633,14 +649,14 @@
           "source": "color-mix(in srgb, var(--background) 55%, var(--card))"
         },
         "chat-border-strong": {
-          "value": "color-mix(in srgb, #2b2333 14%, #e2dae6)",
+          "value": "color-mix( in srgb, #2b2333 14%, #e2dae6 )",
           "category": "color",
-          "source": "color-mix(in srgb, var(--foreground) 14%, var(--border))"
+          "source": "color-mix( in srgb, var(--foreground) 14%, var(--border) )"
         },
         "chat-faint": {
-          "value": "color-mix(in srgb, #6f6577 72%, #f4f0f6)",
+          "value": "color-mix( in srgb, #6f6577 72%, #f4f0f6 )",
           "category": "color",
-          "source": "color-mix(in srgb, var(--muted-foreground) 72%, var(--background))"
+          "source": "color-mix( in srgb, var(--muted-foreground) 72%, var(--background) )"
         },
         "chat-shadow": {
           "value": "0 1px 2px rgb(43 35 51 / 0.04), 0 8px 24px -14px rgb(43 35 51 / 0.18)",

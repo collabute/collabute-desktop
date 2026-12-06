@@ -1778,7 +1778,7 @@
 /* ─── System polish: elevation, landing motion, empty-state tiles ───────
    Elevation and the headline entrance come from collabute.ai (the security
    panel's lift; the hero's slow arrival). Exported by
-   scripts/export-design-tokens.ts; see docs/design-tokens.md. */
+   scripts/export-design-tokens.ts. */
 @layer base {
   :root,
   [data-theme="dark"] {
