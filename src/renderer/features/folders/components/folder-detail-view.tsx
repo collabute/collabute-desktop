@@ -224,7 +224,7 @@ function FolderItemCard({
       viewerAccess: createDefaultMeetingViewerAccess(),
     };
     return (
-      <div className="cursor-pointer">
+      <div>
         <MeetingCardMinimal
           meeting={meetingItem}
           onClick={() => onSelectMeeting(item.id)}

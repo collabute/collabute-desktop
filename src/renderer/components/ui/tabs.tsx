@@ -69,7 +69,7 @@ export function Tabs<T extends string>({
         role="tablist"
         aria-label={ariaLabel}
         className={cn(
-          "flex",
+          "flex select-none",
           isSegmented
             ? "gap-0.5 overflow-x-auto overflow-y-hidden"
             : isPill

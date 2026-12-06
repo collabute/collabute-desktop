@@ -403,7 +403,7 @@ export const SidebarMinimal = memo(function SidebarMinimal({
   return (
     <>
       <motion.aside
-        className="sidebar-glass flex flex-col h-full text-[15px] shrink-0 overflow-hidden "
+        className="sidebar-glass flex flex-col h-full text-[15px] shrink-0 overflow-hidden select-none"
         initial={false}
         animate={{
           width: isCompact ? SIDEBAR_WIDTH.compact : SIDEBAR_WIDTH.expanded,

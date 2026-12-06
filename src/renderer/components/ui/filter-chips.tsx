@@ -146,7 +146,7 @@ export function FilterCheckboxRow({
   return (
     <label
       htmlFor={id}
-      className="flex cursor-pointer items-center justify-between rounded-[8px] px-2 py-1.5 hover:bg-muted"
+      className="flex items-center justify-between rounded-[8px] px-2 py-1.5 hover:bg-muted"
     >
       <span className="text-xs text-foreground">{label}</span>
       <span className="ms-3 flex items-center gap-2">

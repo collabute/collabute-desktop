@@ -1289,8 +1289,7 @@ function ExternalRecordButton({
     <motion.button
       type="button"
       onClick={onToggleRecording}
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
+      whileTap={{ scale: 0.97 }}
       className={cn(
         "flex h-12 shrink-0 self-center items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-2 shadow-sm transition-colors",
         isRecording
@@ -1344,12 +1343,14 @@ function InputActionSlot({
 }: InputActionSlotProps) {
   const actionTransition = {
     duration: 0.15,
-    ease: "easeOut" as const,
+    ease: [0.23, 1, 0.32, 1] as const,
   };
 
+  // Both buttons are absolutely stacked, so they crossfade in place. No
+  // mode="wait": that left the slot empty for ~300ms on the first keystroke.
   return (
     <div className="relative h-8 w-8 shrink-0">
-      <AnimatePresence mode="wait" initial={false}>
+      <AnimatePresence initial={false}>
         {showSubmit ? (
           <motion.div
             key="submit"
@@ -1414,8 +1415,7 @@ function SpeechInputButton({
       onClick={() => {
         void onToggle();
       }}
-      whileHover={disabled ? {} : { scale: 1.05 }}
-      whileTap={disabled ? {} : { scale: 0.95 }}
+      whileTap={disabled ? {} : { scale: 0.97 }}
       animate={isError ? { x: [0, -3, 3, -2, 2, 0] } : { scale: amplitude }}
       transition={
         isError ? { duration: 0.28 } : { duration: 0.18, ease: "easeOut" }
@@ -1545,8 +1545,7 @@ function QueueSubmitButton({
       initial={{ opacity: 0, scale: 0.82 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.15, ease: "easeOut" }}
-      whileHover={disabled ? {} : { scale: 1.1 }}
-      whileTap={disabled ? {} : { scale: 0.9 }}
+      whileTap={disabled ? {} : { scale: 0.97 }}
       className={cn(
         "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-[background-color,opacity]",
         disabled ? "cursor-not-allowed opacity-25" : "hover:bg-foreground/85"
@@ -1572,8 +1571,7 @@ function SubmitButton({ disabled, status, onStop }: SubmitButtonProps) {
       <motion.button
         type="button"
         onClick={onStop}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
+        whileTap={{ scale: 0.97 }}
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-raised text-foreground transition-colors hover:bg-chat-raised/70"
         aria-label={t("Stop generating")}
         title={t("Stop generating")}
@@ -1587,8 +1585,7 @@ function SubmitButton({ disabled, status, onStop }: SubmitButtonProps) {
     <motion.button
       type="submit"
       disabled={disabled}
-      whileHover={disabled ? {} : { scale: 1.1 }}
-      whileTap={disabled ? {} : { scale: 0.9 }}
+      whileTap={disabled ? {} : { scale: 0.97 }}
       className={cn(
         "flex h-8 w-8 items-center justify-center rounded-full transition-[background-color,opacity] shrink-0",
         disabled
@@ -1610,10 +1607,10 @@ function SubmitButton({ disabled, status, onStop }: SubmitButtonProps) {
         ) : (
           <motion.div
             key="send"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            exit={{ scale: 0 }}
-            transition={{ duration: 0.15 }}
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.6 }}
+            transition={{ duration: 0.12, ease: [0.23, 1, 0.32, 1] }}
           >
             <HugeiconsIcon icon={ArrowUp02Icon} size={16} strokeWidth={1.5} />
           </motion.div>

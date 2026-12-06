@@ -38,7 +38,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        "ui-popover relative z-50 max-h-64 min-w-[8rem] overflow-hidden rounded-[var(--radius-panel)] border border-border/80 bg-popover text-foreground shadow-[var(--shadow-floating)] outline-none backdrop-blur-xl",
+        "ui-popover ui-menu relative z-50 max-h-64 min-w-[8rem] overflow-hidden rounded-[var(--radius-panel)] border border-border/80 bg-popover text-foreground shadow-[var(--shadow-floating)] outline-none backdrop-blur-xl",
         className
       )}
       position={position}
@@ -60,7 +60,6 @@ const SelectItem = React.forwardRef<
     ref={ref}
     className={cn(
       "flex min-h-[38px] w-full cursor-default select-none items-center overflow-hidden rounded-[12px] border border-transparent px-3 py-2 text-small text-foreground outline-none",
-      "transition-[background-color,border-color,box-shadow] duration-150 ease-out",
       "hover:border-border/60 hover:bg-muted/60 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
       "focus:border-border/60 focus:bg-muted focus:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",
       "data-[highlighted]:border-border/60 data-[highlighted]:bg-muted data-[highlighted]:shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]",

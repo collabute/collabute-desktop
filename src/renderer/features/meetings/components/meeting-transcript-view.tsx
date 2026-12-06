@@ -779,7 +779,7 @@ function TranscriptJumpSidebar({
             <div className="font-mono text-caption text-muted-foreground transition-colors group-hover:text-lavender">
               {formatTranscriptBlockTimestamp(seconds, meetingStartAt)}
             </div>
-            <div className="mt-1.5 h-px w-4 bg-border transition-all duration-300 group-hover:w-full group-hover:bg-accent/50" />
+            <div className="mt-1.5 h-px w-full origin-left scale-x-[0.12] bg-border transition-[scale,background-color] duration-200 ease-[var(--ease-out-strong)] rtl:origin-right group-hover:scale-x-100 group-hover:bg-accent/50" />
           </button>
         ))}
       </div>
@@ -809,7 +809,7 @@ function TranscriptTimelineView({
     const targetNode = blockRefs.current.get(scrollToBlockId);
     if (!targetNode) return;
     hasScrolledToFocusRef.current = true;
-    targetNode.scrollIntoView({ behavior: "smooth", block: "center" });
+    targetNode.scrollIntoView({ behavior: "auto", block: "center" });
     setFlashBlockId(scrollToBlockId);
   }, [blocks, scrollToBlockId]);
 

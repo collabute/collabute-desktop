@@ -352,7 +352,7 @@ function FieldEditor({
 function RefusedFields({ refused }: { refused: FillReviewRequest["refused"] }) {
   return (
     <details className="group border-t border-border/60 px-4 py-3">
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-meta text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+      <summary className="flex list-none items-center gap-2 text-meta text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
         <HugeiconsIcon icon={SquareLock02Icon} size={14} />
         {refused.length === 1
           ? t("1 field you'll fill yourself")

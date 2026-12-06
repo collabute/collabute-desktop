@@ -69,7 +69,7 @@ function NestedWorkCallRow({
       <button
         type="button"
         onClick={() => onToggle(key)}
-        className="group/call flex w-full cursor-pointer items-center gap-2 rounded-md py-0.5 text-start text-small leading-5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="group/call flex w-full items-center gap-2 rounded-md py-0.5 text-start text-small leading-5 text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         aria-expanded={open}
       >
         {call.status === "active" ? (
@@ -125,7 +125,7 @@ export function ToolWorkRow({ group }: { group: ToolWorkGroup }) {
       <button
         type="button"
         onClick={() => onToggle(group.key)}
-        className="-ms-1 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-start text-small leading-5 text-chat-faint transition-colors duration-150 ease-out hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="-ms-1 inline-flex max-w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-start text-small leading-5 text-chat-faint transition-colors duration-150 ease-out hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         aria-expanded={open}
       >
         {running ? (

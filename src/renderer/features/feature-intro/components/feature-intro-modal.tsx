@@ -157,7 +157,7 @@ export function FeatureIntroModal({
                   aria-label={`Slide ${index + 1}`}
                   onClick={() => goToSlide(index)}
                   className={cn(
-                    "ui-focus-target h-1.5 rounded-full transition-all duration-[var(--motion-normal)] ease-[var(--ease-settle)] motion-reduce:transition-none",
+                    "ui-focus-target h-1.5 rounded-full transition-[width,background-color] duration-[var(--motion-normal)] ease-[var(--ease-settle)] motion-reduce:transition-none",
                     index === slideIndex
                       ? "w-5 bg-foreground"
                       : "w-1.5 bg-foreground/25 hover:bg-foreground/45"
