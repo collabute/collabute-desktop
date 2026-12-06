@@ -39,7 +39,7 @@ export default defineTranslations({
       ar: "كل ما كتبه Flow لك، والكلمات والأسماء التي يجب أن يكتبها بشكل صحيح.",
     },
   "Connect Linear": {
-    fa: "Linear",
+    fa: "اتصال Linear",
     ar: "اربط Linear",
   },
   "and your calendar.": {
