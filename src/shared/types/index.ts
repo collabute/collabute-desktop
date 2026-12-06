@@ -1703,6 +1703,7 @@ export const IPC_CHANNELS = {
   UI_PREFERENCES_GET: "ui:preferences:get",
   UI_PREFERENCES_SET: "ui:preferences:set",
   UI_THEME_SET: "ui:theme:set",
+  UI_SHOW_CONTEXT_MENU: "ui:show-context-menu",
   RECORDING_PILL_DISMISS: "recording-pill:dismiss",
   RECORDING_PILL_SET_BOUNDS: "recording-pill:set-bounds",
   RECORDING_PILL_DRAG_MOVE: "recording-pill:drag-move",
@@ -2482,6 +2483,11 @@ export interface UpdateFolderRequest {
 
 /** What the user picked in a sidebar chat's native right-click menu. */
 export type ChatContextMenuAction = "rename" | "delete" | "none";
+
+/** One entry of a native right-click menu built by the renderer. */
+export type NativeContextMenuItem =
+  | { type: "separator" }
+  | { type?: "item"; id: string; label: string; enabled?: boolean };
 
 export type FolderContextMenuAction =
   | "edit"

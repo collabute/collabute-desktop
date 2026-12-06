@@ -28,6 +28,7 @@ import {
 import { formatTakeLength } from "@shared/dictation-audio";
 import { dictationDayKey } from "@shared/dictation-stats";
 import { cn } from "@renderer/lib/utils";
+import { useRowContextMenu } from "@renderer/lib/ui/native-context-menu";
 import { dayFromKey, groupDictationHistory } from "../lib/history-groups";
 import { retryDictationTake } from "../lib/transcribe-recording";
 import { useDictationPlayer } from "../lib/use-dictation-player";
@@ -130,14 +131,32 @@ function HistoryRow({
   onRetried,
 }: HistoryRowProps) {
   const [expanded, setExpanded] = useState(false);
+  const { menuOpen, onContextMenu } = useRowContextMenu();
   const long = entry.text.length > LONG_ENTRY_CHARS;
   const time = timeLabel(entry.createdAt);
   const playLabel = playing ? t("Pause") : t("Play");
   return (
     <li
+      onContextMenu={(event) =>
+        onContextMenu(event, [
+          Boolean(entry.text) && {
+            id: "copy",
+            label: t("Copy"),
+            run: () => void window.collabute.clipboard.writeText(entry.text),
+          },
+          Boolean(entry.audioMs) && {
+            id: "play",
+            label: playLabel,
+            run: onPlay,
+          },
+          "separator",
+          { id: "delete", label: t("Delete"), run: onDelete },
+        ])
+      }
       className={cn(
         "group flex items-start gap-4 px-4 py-3",
-        entry.status && "bg-warning/[0.06]"
+        entry.status && "bg-warning/[0.06]",
+        menuOpen && "bg-foreground/[0.03]"
       )}
     >
       <time

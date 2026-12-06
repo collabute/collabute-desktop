@@ -196,6 +196,7 @@ import {
   normalizeVoiceRepliesMode,
   resolveVoiceLanguage,
 } from "../shared/types";
+import { installTextContextMenu } from "./lib/text-context-menu";
 
 const debugElectron =
   process.env.DEBUG_ELECTRON === "1" ||
@@ -234,6 +235,11 @@ if (!devToolsAllowed) {
     contents.on("devtools-opened", () => contents.closeDevTools());
   });
 }
+
+// Right-click on a field or selected text gets the native edit menu.
+app.on("web-contents-created", (_event, contents) => {
+  if (contents.getType() === "window") installTextContextMenu(contents);
+});
 
 const PRODUCT_NAME = process.env.COLLABUTE_PRODUCT_NAME ?? "Collabute";
 const APP_BUNDLE_ID =
