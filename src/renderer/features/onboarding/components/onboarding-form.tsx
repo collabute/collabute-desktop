@@ -193,6 +193,7 @@ export function OnboardingForm({
           <div className="flex flex-wrap gap-2">
             {ROLE_OPTIONS.map((role, index) => (
               <motion.button
+                data-press="none"
                 key={role}
                 type="button"
                 onClick={() => handleRoleSelect(role)}

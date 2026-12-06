@@ -429,6 +429,7 @@ function PillControl({
 }) {
   return (
     <motion.button
+      data-press="none"
       type="button"
       className={cn(PILL_BUTTON, className)}
       title={title}

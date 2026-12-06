@@ -68,6 +68,7 @@ export function ConnectionPill({
 
                 return (
                   <motion.button
+                    data-press="none"
                     key={conn.id}
                     initial={{ opacity: 0, y: -4 }}
                     animate={{ opacity: 1, y: 0 }}
