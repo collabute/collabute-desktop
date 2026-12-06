@@ -31,12 +31,6 @@ function snapshot(
       projectName: null,
       lastSyncedAt: null,
     },
-    slack: {
-      connected: false,
-      workspaceName: null,
-      workspaceId: null,
-      installedAt: null,
-    },
     teams: {
       connected: false,
       tenantName: null,
@@ -86,12 +80,7 @@ describe("integration mentions", () => {
   it("returns only connected integrations", () => {
     const options = buildConnectedIntegrationMentionOptions(
       snapshot({
-        slack: {
-          connected: true,
-          workspaceName: "Collabute",
-          workspaceId: "T1",
-          installedAt: null,
-        },
+        linear: { connected: true, accountLabel: "ops@example.com" },
         posthog: {
           connected: true,
           status: "connected",
@@ -107,7 +96,7 @@ describe("integration mentions", () => {
     );
 
     expect(options.map((option) => option.provider)).toEqual([
-      "slack",
+      "linear",
       "posthog",
     ]);
     expect(options[1]?.providerContext?.posthog?.projectId).toBe("305636");
@@ -125,12 +114,7 @@ describe("integration mentions", () => {
   it("filters options and prevents duplicate providers", () => {
     const options = buildConnectedIntegrationMentionOptions(
       snapshot({
-        slack: {
-          connected: true,
-          workspaceName: "Collabute",
-          workspaceId: "T1",
-          installedAt: null,
-        },
+        linear: { connected: true, accountLabel: "ops@example.com" },
         vercel: {
           connected: true,
           accountName: "Collabute",
@@ -145,9 +129,9 @@ describe("integration mentions", () => {
 
     const filtered = filterIntegrationMentionOptions(options, "ver", [
       {
-        provider: "slack",
-        label: "Slack",
-        iconSrc: "/slack-logo.png",
+        provider: "linear",
+        label: "Linear",
+        iconSrc: "/linear-icon.png",
       },
     ]);
 

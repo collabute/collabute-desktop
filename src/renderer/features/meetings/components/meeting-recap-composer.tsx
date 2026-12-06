@@ -2,13 +2,13 @@
  * Share recap drawer
  *
  * One side panel for every way a meeting leaves the app. Link
- * comes first: copy a private or public link. Slack and Email send
- * the recap (attendees picked by default) with the exact message
- * shown and editable; email goes out in the Collabute template.
+ * comes first: copy a private or public link. Email sends the
+ * recap (attendees picked by default) with the exact message shown
+ * and editable, in the Collabute template.
  * Team gives teammates access. Past shares sit at the bottom.
  * ───────────────────────────────────────────────────────── */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   Cancel01Icon,
@@ -25,8 +25,6 @@ import { HugeiconsIcon } from "@renderer/lib/hugeicons";
 import { cn } from "@renderer/lib/utils";
 import { getIntlLocale, t } from "@renderer/lib/i18n";
 import { getSafeAvatarUrl } from "@renderer/lib/avatar-url";
-import { Streamdown } from "streamdown";
-import { STREAMDOWN_LINK_SAFETY } from "@renderer/lib/streamdown-link-safety";
 import { Button } from "@renderer/components/ui/button";
 import { Switch } from "@renderer/components/ui/switch";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
@@ -38,17 +36,16 @@ import {
   stripLeadingTitle,
   type RecapBlock,
   toPlainTextMessage,
-  toSlackMessage,
 } from "../lib/share-recap-message";
+import type { RecapAttendee } from "./recap-attendees";
 import type {
   MeetingInternalShareEntry,
   MeetingTrailMessageStep,
   ShareLinkInfo,
-  SlackRecipientMatch,
   TeamMember,
 } from "@shared/types";
 
-export type RecapChannel = "link" | "slack" | "email" | "team";
+export type RecapChannel = "link" | "email" | "team";
 
 type LinkMode = "private" | "public";
 
@@ -62,8 +59,7 @@ export interface MeetingRecapComposerProps {
   meetingTitle: string;
   /** The first draft of the message. */
   defaultDraft: string;
-  attendees: SlackRecipientMatch[];
-  attendeeMatchError?: string | null;
+  attendees: RecapAttendee[];
   currentUserEmail?: string | null;
   currentUserName?: string | null;
   /** Teammates who aren't in the meeting. */
@@ -72,10 +68,6 @@ export interface MeetingRecapComposerProps {
   internalShareFeedback?: { tone: "success" | "error"; message: string } | null;
   sentHistory: MeetingTrailMessageStep[];
   isInternalShareBusy?: boolean;
-  onSendSlack: (input: {
-    slackUserId: string;
-    message: string;
-  }) => Promise<void>;
   /** Send the recap in the Collabute email template. */
   onSendEmail: (input: {
     to: string[];
@@ -108,7 +100,6 @@ export function MeetingRecapComposer({
   meetingTitle,
   defaultDraft,
   attendees,
-  attendeeMatchError,
   currentUserEmail,
   currentUserName,
   organizationMembers,
@@ -116,7 +107,6 @@ export function MeetingRecapComposer({
   internalShareFeedback,
   sentHistory,
   isInternalShareBusy = false,
-  onSendSlack,
   onSendEmail,
   onOpenGmailDraft,
   onShareWithMembers,
@@ -134,19 +124,14 @@ export function MeetingRecapComposer({
       ),
     [attendees, selfEmail]
   );
-  const slackReachable = useMemo(
-    () => people.filter((person) => person.slackUserId),
-    [people]
-  );
   const showTeam = Boolean(onShareWithMembers || onShareWithOrganization);
 
   const preferredChannel: RecapChannel =
-    initialChannel ?? (onCreateLink ? "link" : "slack");
+    initialChannel ?? (onCreateLink ? "link" : "email");
 
   const [channel, setChannel] = useState<RecapChannel>(preferredChannel);
   const [draft, setDraft] = useState(defaultDraft);
   const [includeLink, setIncludeLink] = useState(true);
-  const [slackPicked, setSlackPicked] = useState<Set<string>>(new Set());
   const [emailPicked, setEmailPicked] = useState<Set<string>>(new Set());
   const [extraEmails, setExtraEmails] = useState<string[]>([]);
   const [emailInput, setEmailInput] = useState("");
@@ -156,7 +141,6 @@ export function MeetingRecapComposer({
   const [isSending, setIsSending] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [linkMode, setLinkMode] = useState<LinkMode>("private");
-  const slackTouchedRef = useRef(false);
   const [copiedMode, setCopiedMode] = useState<LinkMode | null>(null);
   const [notice, setNotice] = useState<{
     tone: "success" | "error";
@@ -170,10 +154,6 @@ export function MeetingRecapComposer({
     setDraft(defaultDraft);
     setIsEditing(false);
     setIncludeLink(Boolean(onCreateLink));
-    slackTouchedRef.current = false;
-    setSlackPicked(
-      new Set(slackReachable.map((person) => person.slackUserId as string))
-    );
     setEmailPicked(new Set(people.map((person) => person.participantEmail)));
     setExtraEmails([]);
     setEmailInput("");
@@ -186,28 +166,17 @@ export function MeetingRecapComposer({
     // Only on open; the lists settle while the drawer is closed.
   }, [open]);
 
-  // Slack matches can land after the drawer opens (right after a meeting
-  // ends). Pick them up until the person changes the selection themselves.
-  useEffect(() => {
-    if (!open || slackTouchedRef.current) return;
-    setSlackPicked(
-      new Set(slackReachable.map((person) => person.slackUserId as string))
-    );
-  }, [open, slackReachable]);
-
   const emailRecipients = useMemo(
     () => normalizeEmailList([...emailPicked, ...extraEmails]),
     [emailPicked, extraEmails]
   );
 
   const recipientCount =
-    channel === "slack"
-      ? Array.from(slackPicked).filter((id) => sendStates[id] !== "sent").length
-      : channel === "email"
-        ? emailRecipients.filter((email) => sendStates[email] !== "sent").length
-        : channel === "team"
-          ? teamPicked.size
-          : 1;
+    channel === "email"
+      ? emailRecipients.filter((email) => sendStates[email] !== "sent").length
+      : channel === "team"
+        ? teamPicked.size
+        : 1;
 
   const toggle = (
     setter: React.Dispatch<React.SetStateAction<Set<string>>>,
@@ -261,45 +230,6 @@ export function MeetingRecapComposer({
         await window.collabute.clipboard.writeText(url);
         setCopiedMode(linkMode);
         setTimeout(() => setCopiedMode(null), 2000);
-      } else if (channel === "slack") {
-        const link = await resolveLink();
-        const message = toSlackMessage(draft, link);
-        const targets = slackReachable.filter(
-          (person) =>
-            person.slackUserId &&
-            slackPicked.has(person.slackUserId) &&
-            sendStates[person.slackUserId] !== "sent"
-        );
-        let failed = 0;
-        for (const person of targets) {
-          const id = person.slackUserId as string;
-          setSendStates((current) => ({ ...current, [id]: "sending" }));
-          try {
-            await onSendSlack({ slackUserId: id, message });
-            setSendStates((current) => ({ ...current, [id]: "sent" }));
-          } catch {
-            failed += 1;
-            setSendStates((current) => ({ ...current, [id]: "failed" }));
-          }
-        }
-        setNotice(
-          failed === 0
-            ? {
-                tone: "success",
-                message:
-                  targets.length === 1
-                    ? t("Recap sent on Slack.")
-                    : t("Recap sent to {count} people on Slack.", {
-                        count: targets.length,
-                      }),
-              }
-            : {
-                tone: "error",
-                message: t("{count} couldn't be sent. Try them again.", {
-                  count: failed,
-                }),
-              }
-        );
       } else if (channel === "email") {
         const to = emailRecipients.filter(
           (email) => sendStates[email] !== "sent"
@@ -366,10 +296,7 @@ export function MeetingRecapComposer({
     linkMode,
     resolveLink,
     draft,
-    slackReachable,
-    slackPicked,
     sendStates,
-    onSendSlack,
     emailRecipients,
     meetingTitle,
     onSendEmail,
@@ -401,13 +328,9 @@ export function MeetingRecapComposer({
         ? recipientCount === 0
           ? t("Give access")
           : t("Give access to {count}", { count: recipientCount })
-        : channel === "email"
-          ? recipientCount === 0
-            ? t("Send email")
-            : t("Send email to {count}", { count: recipientCount })
-          : recipientCount === 0
-            ? t("Send")
-            : t("Send to {count}", { count: recipientCount });
+        : recipientCount === 0
+          ? t("Send email")
+          : t("Send email to {count}", { count: recipientCount });
 
   const sharedWithOrganization = internalShares.some(
     (entry) => entry.scope === "organization"
@@ -486,18 +409,6 @@ export function MeetingRecapComposer({
                 />
               )}
               <ChannelOption
-                active={channel === "slack"}
-                onSelect={() => setChannel("slack")}
-                icon={
-                  <img
-                    src="/slack-logo.png"
-                    alt=""
-                    className="size-3.5 object-contain"
-                  />
-                }
-                label={t("Slack")}
-              />
-              <ChannelOption
                 active={channel === "email"}
                 onSelect={() => setChannel("email")}
                 icon={<HugeiconsIcon icon={Mail01Icon} className="size-3.5" />}
@@ -537,70 +448,6 @@ export function MeetingRecapComposer({
             )}
 
             {/* Recipients */}
-            {channel === "slack" && (
-              <section>
-                <SectionLabel
-                  trailing={
-                    slackReachable.length > 1 ? (
-                      <SelectAllToggle
-                        allSelected={slackPicked.size === slackReachable.length}
-                        onToggle={(all) => {
-                          slackTouchedRef.current = true;
-                          setSlackPicked(
-                            all
-                              ? new Set(
-                                  slackReachable.map(
-                                    (person) => person.slackUserId as string
-                                  )
-                                )
-                              : new Set()
-                          );
-                        }}
-                      />
-                    ) : null
-                  }
-                >
-                  {t("To · attendees")}
-                </SectionLabel>
-                {attendeeMatchError ? (
-                  <InlineNotice tone="error" className="mb-2">
-                    {attendeeMatchError}
-                  </InlineNotice>
-                ) : null}
-                {people.length === 0 ? (
-                  <EmptyLine>
-                    {t("No attendees with an email address.")}
-                  </EmptyLine>
-                ) : (
-                  <div className="-mx-2 space-y-0.5">
-                    {people.map((person) => {
-                      const id = person.slackUserId;
-                      return (
-                        <PersonRow
-                          key={person.participantEmail}
-                          name={person.slackUserName || person.participantName}
-                          detail={
-                            id
-                              ? person.participantEmail
-                              : t("Not on Slack. Send by email instead.")
-                          }
-                          avatarUrl={person.slackAvatarUrl}
-                          checked={Boolean(id && slackPicked.has(id))}
-                          disabled={!id}
-                          state={id ? sendStates[id] : undefined}
-                          onToggle={() => {
-                            if (!id) return;
-                            slackTouchedRef.current = true;
-                            toggle(setSlackPicked, id);
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            )}
-
             {channel === "email" && (
               <section>
                 <SectionLabel>{t("To")}</SectionLabel>
@@ -610,7 +457,7 @@ export function MeetingRecapComposer({
                       key={person.participantEmail}
                       name={person.participantName}
                       detail={person.participantEmail}
-                      avatarUrl={person.slackAvatarUrl}
+                      avatarUrl={person.avatarUrl}
                       checked={emailPicked.has(person.participantEmail)}
                       onToggle={() =>
                         toggle(setEmailPicked, person.participantEmail)
@@ -743,7 +590,7 @@ export function MeetingRecapComposer({
             )}
 
             {/* Message */}
-            {(channel === "slack" || channel === "email") && (
+            {channel === "email" && (
               <section>
                 <SectionLabel
                   trailing={
@@ -784,28 +631,19 @@ export function MeetingRecapComposer({
                     type="button"
                     onClick={() => setIsEditing(true)}
                     aria-label={t("Edit message")}
-                    className={cn(
-                      "group relative block max-h-80 w-full overflow-hidden rounded-[var(--radius-control)] border border-border text-start transition-colors hover:border-foreground/20",
-                      channel === "email"
-                        ? "bg-muted/40 p-3"
-                        : "bg-background/60 px-4 py-3.5"
-                    )}
+                    className="group relative block max-h-80 w-full overflow-hidden rounded-[var(--radius-control)] border border-border bg-muted/40 p-3 text-start transition-colors hover:border-foreground/20"
                   >
-                    {channel === "email" ? (
-                      <EmailTemplateFrame
-                        meetingTitle={meetingTitle}
-                        senderName={currentUserName || currentUserEmail || ""}
-                        showButton={includeLink && Boolean(onCreateLink)}
-                      >
-                        <RecapEmailBody
-                          blocks={parseRecapMessage(
-                            stripLeadingTitle(draft, meetingTitle)
-                          )}
-                        />
-                      </EmailTemplateFrame>
-                    ) : (
-                      <RecapMarkdown draft={draft} />
-                    )}
+                    <EmailTemplateFrame
+                      meetingTitle={meetingTitle}
+                      senderName={currentUserName || currentUserEmail || ""}
+                      showButton={includeLink && Boolean(onCreateLink)}
+                    >
+                      <RecapEmailBody
+                        blocks={parseRecapMessage(
+                          stripLeadingTitle(draft, meetingTitle)
+                        )}
+                      />
+                    </EmailTemplateFrame>
                     <span
                       aria-hidden
                       className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-background/90 to-transparent"
@@ -857,11 +695,7 @@ export function MeetingRecapComposer({
                   ? t("Up to {count} people per email", {
                       count: MAX_EMAIL_RECIPIENTS,
                     })
-                  : channel === "slack" && people.length > slackReachable.length
-                    ? t("{count} not on Slack", {
-                        count: people.length - slackReachable.length,
-                      })
-                    : null}
+                  : null}
               </p>
               {channel === "email" && onOpenGmailDraft && (
                 <Button
@@ -915,24 +749,6 @@ function EmptyLine({ children }: { children: React.ReactNode }) {
     <p className="rounded-[var(--radius-control)] border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
       {children}
     </p>
-  );
-}
-
-function SelectAllToggle({
-  allSelected,
-  onToggle,
-}: {
-  allSelected: boolean;
-  onToggle: (selectAll: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => onToggle(!allSelected)}
-      className="text-xs font-medium text-muted-foreground hover:text-foreground"
-    >
-      {allSelected ? t("Clear") : t("Select all")}
-    </button>
   );
 }
 
@@ -1229,16 +1045,6 @@ function RecapEmailBody({ blocks }: { blocks: RecapBlock[] }) {
         }
       })}
     </div>
-  );
-}
-
-function RecapMarkdown({ draft }: { draft: string }) {
-  return (
-    <article dir="auto" className="recap-preview">
-      <Streamdown mode="static" linkSafety={STREAMDOWN_LINK_SAFETY}>
-        {draft}
-      </Streamdown>
-    </article>
   );
 }
 

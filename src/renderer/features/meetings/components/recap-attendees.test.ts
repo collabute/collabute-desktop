@@ -1,12 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import {
-  buildFallbackSlackRecipients,
-  buildSlackShareParticipantCandidates,
-} from "./slack-share-participants";
+import { buildRecapAttendees } from "./recap-attendees";
 
-describe("slack share participant candidates", () => {
+describe("recap attendees", () => {
   it("collects emails from both participants and preview entries", () => {
-    const candidates = buildSlackShareParticipantCandidates({
+    const candidates = buildRecapAttendees({
       participants: [
         {
           id: "participant-1",
@@ -41,7 +38,7 @@ describe("slack share participant candidates", () => {
   });
 
   it("deduplicates emails case-insensitively and prefers a non-fallback name", () => {
-    const candidates = buildSlackShareParticipantCandidates({
+    const candidates = buildRecapAttendees({
       participants: [
         {
           id: "participant-1",
@@ -72,7 +69,7 @@ describe("slack share participant candidates", () => {
   });
 
   it("ignores null and blank emails", () => {
-    const candidates = buildSlackShareParticipantCandidates({
+    const candidates = buildRecapAttendees({
       participants: [
         {
           id: "participant-1",
@@ -104,6 +101,5 @@ describe("slack share participant candidates", () => {
     });
 
     expect(candidates).toEqual([]);
-    expect(buildFallbackSlackRecipients(candidates)).toEqual([]);
   });
 });

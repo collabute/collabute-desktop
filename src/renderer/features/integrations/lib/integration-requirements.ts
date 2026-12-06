@@ -14,7 +14,6 @@ export const CANONICAL_INTEGRATION_PROVIDERS = [
   "calendly",
   "calcom",
   "linear",
-  "slack",
   "vercel",
   "github",
   "posthog",
@@ -31,7 +30,6 @@ const PROVIDER_LABELS: Record<CanonicalIntegrationProvider, string> = {
   calendly: "Calendly",
   calcom: "Cal.com",
   linear: "Linear",
-  slack: "Slack",
   vercel: "Vercel",
   github: "GitHub",
   posthog: "PostHog",
@@ -64,8 +62,6 @@ export function normalizeIntegrationProvider(
     case "cal_com":
       return "calcom";
     case "linear":
-    case "slack":
-      return provider;
     case "vercel":
     case "github":
     case "posthog":

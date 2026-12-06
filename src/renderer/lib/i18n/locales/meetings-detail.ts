@@ -23,9 +23,9 @@ export default defineTranslations({
     fa: "رونوشت هنوز آماده نیست.",
     ar: "النص المكتوب غير متاح بعد.",
   },
-  "Recap draft is ready. Share it now to Slack.": {
-    fa: "پیش‌نویس خلاصه آماده است. همین حالا آن را در Slack به اشتراک بگذارید.",
-    ar: "مسودة الملخص جاهزة. شاركها الآن على Slack.",
+  "Recap draft is ready. Share it now.": {
+    fa: "پیش‌نویس خلاصه آماده است. همین حالا آن را به اشتراک بگذارید.",
+    ar: "مسودة الملخص جاهزة. شاركها الآن.",
   },
   "Share recap now": { fa: "اشتراک‌گذاری خلاصه", ar: "شارك الملخص الآن" },
   "Recorded in a room on one device. Voices are labeled Speaker 1, Speaker 2, and named when people introduce themselves.":
@@ -41,10 +41,6 @@ export default defineTranslations({
   "No participant emails available for Slack matching.": {
     fa: "ایمیلی از شرکت‌کنندگان برای پیدا کردن آن‌ها در Slack وجود ندارد.",
     ar: "لا تتوفر رسائل بريد إلكتروني للمشاركين لمطابقتها مع Slack.",
-  },
-  "No participants found": {
-    fa: "شرکت‌کننده‌ای پیدا نشد",
-    ar: "لم يتم العثور على مشاركين",
   },
   "Folder: {name}": { fa: "پوشه: {name}", ar: "المجلد: {name}" },
   "Add to folder": { fa: "افزودن به پوشه", ar: "إضافة إلى مجلد" },
@@ -154,10 +150,6 @@ export default defineTranslations({
     fa: "لغو اشتراک ناموفق بود.",
     ar: "تعذّر إلغاء المشاركة.",
   },
-  "Failed to share meeting to Slack": {
-    fa: "اشتراک‌گذاری جلسه در Slack ناموفق بود",
-    ar: "تعذّرت مشاركة الاجتماع على Slack",
-  },
   "Could not create share link. Please try again.": {
     fa: "ساخت لینک اشتراک ممکن نشد. لطفاً دوباره تلاش کنید.",
     ar: "تعذّر إنشاء رابط المشاركة. يُرجى المحاولة مرة أخرى.",
@@ -199,10 +191,6 @@ export default defineTranslations({
   },
 
   // Share menus and cards
-  "Failed to send to Slack": {
-    fa: "ارسال به Slack ناموفق بود",
-    ar: "تعذّر الإرسال إلى Slack",
-  },
   "Failed to copy share link": {
     fa: "کپی لینک اشتراک ناموفق بود",
     ar: "تعذّر نسخ رابط المشاركة",
@@ -224,19 +212,8 @@ export default defineTranslations({
   Public: { fa: "عمومی", ar: "عام" },
   "Share via Gmail": { fa: "اشتراک‌گذاری با Gmail", ar: "المشاركة عبر Gmail" },
   "Share via Slack": { fa: "اشتراک‌گذاری در Slack", ar: "المشاركة عبر Slack" },
-  "Email address": { fa: "نشانی ایمیل", ar: "عنوان البريد الإلكتروني" },
-  "Recipient email": { fa: "ایمیل گیرنده", ar: "بريد المستلم" },
-  "Recipient email address": {
-    fa: "نشانی ایمیل گیرنده",
-    ar: "عنوان بريد المستلم الإلكتروني",
-  },
-  "Draft email": { fa: "نوشتن ایمیل", ar: "صياغة رسالة بريد" },
-  "Share with": { fa: "اشتراک‌گذاری با", ar: "مشاركة مع" },
-  "Match unavailable": { fa: "تطبیق در دسترس نیست", ar: "المطابقة غير متاحة" },
-  "Not on Slack": { fa: "در Slack نیست", ar: "ليس على Slack" },
   Sent: { fa: "ارسال شد", ar: "تم الإرسال" },
   "Sending…": { fa: "در حال ارسال…", ar: "جارٍ الإرسال…" },
-  "Send to Slack": { fa: "ارسال به Slack", ar: "إرسال إلى Slack" },
   "Share with organization members": {
     fa: "اشتراک‌گذاری با اعضای سازمان",
     ar: "المشاركة مع أعضاء المؤسسة",
@@ -272,26 +249,8 @@ export default defineTranslations({
     ar: "لقطة المؤسسة بواسطة {name}",
   },
   Revoke: { fa: "لغو", ar: "إلغاء" },
-  "No participants found. Enter an email to send the summary:": {
-    fa: "شرکت‌کننده‌ای پیدا نشد. برای ارسال خلاصه، یک ایمیل وارد کنید:",
-    ar: "لم يتم العثور على مشاركين. أدخل بريدًا إلكترونيًا لإرسال الملخص:",
-  },
-  "Share to Slack": { fa: "اشتراک‌گذاری در Slack", ar: "المشاركة على Slack" },
-  "Send meeting summary to a team member": {
-    fa: "خلاصه‌ی جلسه را برای یکی از اعضای تیم بفرستید",
-    ar: "أرسل ملخص الاجتماع إلى أحد أعضاء الفريق",
-  },
   Dismiss: { fa: "بستن", ar: "تجاهل" },
   Meeting: { fa: "جلسه", ar: "الاجتماع" },
-  "Email Instead": { fa: "ارسال با ایمیل", ar: "إرسال بالبريد بدلًا من ذلك" },
-  "Share with Slack": {
-    fa: "اشتراک‌گذاری در Slack",
-    ar: "المشاركة عبر Slack",
-  },
-  "Share with Email": {
-    fa: "اشتراک‌گذاری با ایمیل",
-    ar: "المشاركة عبر البريد الإلكتروني",
-  },
   // Meeting detail: share recap drawer
   "Uses the meeting's current public link.": {
     fa: "از پیوند عمومی فعلی جلسه استفاده می‌کند.",
@@ -394,14 +353,6 @@ export default defineTranslations({
     ar: "تعذّر إرسال بريد الملخص",
   },
   "Edit message": { fa: "ویرایش پیام", ar: "تعديل الرسالة" },
-  "Recap sent on Slack.": {
-    fa: "خلاصه در Slack ارسال شد.",
-    ar: "تم إرسال الملخص على Slack.",
-  },
-  "Recap sent to {count} people on Slack.": {
-    fa: "خلاصه برای {count} نفر در Slack ارسال شد.",
-    ar: "تم إرسال الملخص إلى {count} أشخاص على Slack.",
-  },
   "{count} couldn't be sent. Try them again.": {
     fa: "{count} مورد ارسال نشد. دوباره امتحان کنید.",
     ar: "تعذّر إرسال {count}. حاول مرة أخرى.",
@@ -420,19 +371,9 @@ export default defineTranslations({
     fa: "پیش‌نویس ایمیل به {count} نفر",
     ar: "مسودة بريد إلى {count}",
   },
-  "Send to {count}": { fa: "ارسال به {count} نفر", ar: "إرسال إلى {count}" },
   "Share recap": { fa: "اشتراک‌گذاری خلاصه", ar: "مشاركة الملخص" },
   "Send via": { fa: "ارسال از طریق", ar: "إرسال عبر" },
   Slack: { fa: "Slack", ar: "Slack" },
-  "To · attendees": { fa: "به · شرکت‌کنندگان", ar: "إلى · الحاضرين" },
-  "No attendees with an email address.": {
-    fa: "هیچ شرکت‌کننده‌ای نشانی ایمیل ندارد.",
-    ar: "لا يوجد حاضرون لديهم عنوان بريد إلكتروني.",
-  },
-  "Not on Slack. Send by email instead.": {
-    fa: "در Slack نیست. با ایمیل بفرستید.",
-    ar: "ليس على Slack. أرسل عبر البريد الإلكتروني بدلاً من ذلك.",
-  },
   "Added by you": { fa: "افزوده‌شده توسط شما", ar: "أضفته أنت" },
   "Add an email address": {
     fa: "افزودن نشانی ایمیل",
@@ -467,15 +408,10 @@ export default defineTranslations({
     fa: "فقط افرادی که دسترسی دارند می‌توانند بازش کنند.",
     ar: "يمكن فقط للأشخاص الذين لديهم وصول فتحه.",
   },
-  "{count} not on Slack": {
-    fa: "{count} نفر در Slack نیستند",
-    ar: "{count} ليسوا على Slack",
-  },
   "Opens a Gmail draft": {
     fa: "یک پیش‌نویس Gmail باز می‌کند",
     ar: "يفتح مسودة في Gmail",
   },
-  "Select all": { fa: "انتخاب همه", ar: "تحديد الكل" },
   "Already shared": {
     fa: "قبلاً به اشتراک گذاشته شده",
     ar: "تمت مشاركته بالفعل",

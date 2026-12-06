@@ -6,7 +6,6 @@ import {
   buildGmailComposeUrl,
   normalizeEmailList,
   toPlainTextMessage,
-  toSlackMessage,
 } from "./share-recap-message";
 
 describe("share recap message", () => {
@@ -23,15 +22,6 @@ describe("share recap message", () => {
     );
     expect(buildDefaultRecapDraft({ title: "Sync", brief: null })).toBe(
       "**Sync**"
-    );
-  });
-
-  test("turns light markdown into Slack mrkdwn with an optional link", () => {
-    expect(toSlackMessage("## Decisions\n- Ship **Friday**")).toBe(
-      "*Decisions*\n- Ship *Friday*"
-    );
-    expect(toSlackMessage("Hi", "https://x.test/m/1")).toBe(
-      "Hi\n\n<https://x.test/m/1|Open the full meeting notes>"
     );
   });
 
@@ -70,10 +60,6 @@ describe("share recap message", () => {
     expect(stripLeadingTitle("**Other**\nWe met.", "Sync")).toBe(
       "**Other**\nWe met."
     );
-  });
-
-  test("turns task boxes into Slack checkboxes", () => {
-    expect(toSlackMessage("- [ ] Ship\n- [x] Done")).toBe("☐ Ship\n☑ Done");
   });
 
   test("parses the recap the way the email template renders it", () => {

@@ -18,13 +18,13 @@ export function firstAsksForRole(role: string | null | undefined): string[] {
     return [
       "Draft a Linear ticket from what I say next.",
       "What was decided in my last meeting?",
-      "What did I miss in Slack since yesterday?",
+      "What did I miss since yesterday?",
     ];
   }
 
   if (/ceo|founder|owner|director|head|lead|manager/.test(value)) {
     return [
-      "What did I miss in Slack since yesterday?",
+      "What did I miss since yesterday?",
       "Prep me for my next meeting.",
       "Draft a short update for the team on this week.",
     ];

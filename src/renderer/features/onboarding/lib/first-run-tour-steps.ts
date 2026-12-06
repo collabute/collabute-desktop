@@ -77,10 +77,10 @@ export function buildFirstRunTourSteps(ctx: FirstRunTourContext): TourStep[] {
       id: "sidebar.account",
       anchor: "sidebar.account",
       eyebrow: t("Your tools"),
-      title: t("Connect Slack, Linear,"),
+      title: t("Connect Linear"),
       turn: t("and your calendar."),
       body: t(
-        "Settings live here. Once they're connected, Obvee can post to Slack, file Linear tickets, and check your day."
+        "Settings live here. Once they're connected, Obvee can file Linear tickets and check your day."
       ),
       side: "end",
       padding: 4,

@@ -26,7 +26,7 @@ describe("firstAsksForRole", () => {
 
   it("gives founders a catch-up and meeting prep", () => {
     expect(firstAsksForRole("Founder")).toContain(
-      "What did I miss in Slack since yesterday?"
+      "What did I miss since yesterday?"
     );
     expect(firstAsksForRole("Head of Sales")).toEqual(firstAsksForRole("CEO"));
   });

@@ -189,9 +189,6 @@ export async function connectIntegrationProvider(
       await window.collabute.mcpConnectors.connect("linear");
       result = { success: true, pending: true };
       break;
-    case "slack":
-      result = await window.collabute.slack.connect();
-      break;
     case "vercel":
       result = await window.collabute.vercel.connect();
       break;
@@ -246,7 +243,6 @@ export function useIntegrationConnectAction({
         queryClient.invalidateQueries({ queryKey: ["calcom"] }),
         queryClient.invalidateQueries({ queryKey: calendarKeys.all }),
         queryClient.invalidateQueries({ queryKey: ["linear"] }),
-        queryClient.invalidateQueries({ queryKey: ["slack"] }),
         queryClient.invalidateQueries({ queryKey: mcpConnectorKeys.all }),
         queryClient.invalidateQueries({ queryKey: ["vercel"] }),
         queryClient.invalidateQueries({ queryKey: ["github"] }),

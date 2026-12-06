@@ -252,7 +252,7 @@ function FirstAskPanel({
                 </h2>
                 <p className="mt-3 text-small leading-5 text-muted-foreground">
                   {t(
-                    "Say it the way you’d ask a teammate. If it needs Slack or Linear, Obvee asks to connect them."
+                    "Say it the way you’d ask a teammate. If it needs Linear or your calendar, Obvee asks to connect them."
                   )}
                 </p>
                 <ul className="mt-4 space-y-2">
