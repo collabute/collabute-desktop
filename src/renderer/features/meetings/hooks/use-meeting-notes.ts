@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { MeetingNotes } from "@shared/types";
 import { mergeNoteText } from "@shared/meeting-notes-merge";
 import { useNetworkStatus } from "@renderer/hooks/use-network-status";
@@ -21,6 +28,8 @@ interface UseMeetingNotesResult {
   flushNow: () => Promise<void>;
   isSaving: boolean;
   remoteSupported: boolean;
+  /** Attach to the notes textarea so server merges keep the caret in place. */
+  editorRef: RefObject<HTMLTextAreaElement>;
 }
 
 export function useMeetingNotes(
@@ -46,6 +55,11 @@ export function useMeetingNotes(
   const syncInFlightRef = useRef(false);
   const resyncRequestedRef = useRef(false);
   const flushNowRef = useRef<() => Promise<void>>(async () => {});
+  const syncNowRef = useRef<() => Promise<void>>(async () => {});
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(
+    null
+  );
 
   meetingIdRef.current = meetingId;
   contentRef.current = content;
@@ -83,6 +97,17 @@ export function useMeetingNotes(
           ? note.content
           : mergeNoteText({ local: current, remote: note.content, base });
       lastPersistedContentRef.current = note.content;
+      if (next !== current) {
+        // Keep the caret where it was; merges only append, so the offsets
+        // still point at the same text (clamped when restored).
+        const editor = editorRef.current;
+        if (editor && document.activeElement === editor) {
+          pendingSelectionRef.current = {
+            start: editor.selectionStart,
+            end: editor.selectionEnd,
+          };
+        }
+      }
       contentRef.current = next;
       setContentState(next);
       applyNoteStatus(note);
@@ -156,35 +181,59 @@ export function useMeetingNotes(
       return;
     }
     if (syncInFlightRef.current) {
-      // The server may have changed after the running sync read it.
+      // The server may have changed after the running sync read it, or the
+      // meeting changed under it: run again once it finishes.
       resyncRequestedRef.current = true;
       return;
     }
 
-    // Saving first sends local edits with the known server version; a 409
-    // there merges in whatever the server gained.
-    if (contentRef.current !== lastPersistedContentRef.current) {
-      await flushNow();
-    }
-    if (meetingIdRef.current !== activeMeetingId) return;
-
     syncInFlightRef.current = true;
-    const base = lastPersistedContentRef.current;
     try {
+      // Let a save in flight land first, so the base below is what the main
+      // process actually stored (an undo typed meanwhile is then a local
+      // edit against it, not lost).
+      if (savePromiseRef.current) await savePromiseRef.current;
+      if (meetingIdRef.current !== activeMeetingId) return;
+
+      // Saving first sends local edits with the known server version; a 409
+      // there merges in whatever the server gained.
+      if (contentRef.current !== lastPersistedContentRef.current) {
+        await flushNow();
+      }
+      if (meetingIdRef.current !== activeMeetingId) return;
+
+      const base = lastPersistedContentRef.current;
       const note = await window.collabute.meetings.syncNotes(activeMeetingId);
       if (meetingIdRef.current !== activeMeetingId) return;
       applyServerNote(note, base);
     } catch (error) {
       console.error("[useMeetingNotes] Failed to sync notes:", error);
-      setSyncState("error");
+      if (meetingIdRef.current === activeMeetingId) setSyncState("error");
     } finally {
       syncInFlightRef.current = false;
-    }
-    if (resyncRequestedRef.current) {
-      resyncRequestedRef.current = false;
-      await syncNow();
+      // Also runs when the meeting changed mid-sync, so the new meeting's
+      // first sync is not skipped.
+      if (resyncRequestedRef.current) {
+        resyncRequestedRef.current = false;
+        void syncNowRef.current();
+      }
     }
   }, [applyServerNote, flushNow]);
+  syncNowRef.current = syncNow;
+
+  // Restore the caret after a server merge replaced the textarea value.
+  useLayoutEffect(() => {
+    const selection = pendingSelectionRef.current;
+    if (!selection) return;
+    pendingSelectionRef.current = null;
+    const editor = editorRef.current;
+    if (!editor) return;
+    const length = editor.value.length;
+    editor.setSelectionRange(
+      Math.min(selection.start, length),
+      Math.min(selection.end, length)
+    );
+  }, [content]);
 
   // Background refresh: skipped while the user has an edit waiting to save,
   // so it never interrupts typing (the save itself will catch up).
@@ -329,5 +378,6 @@ export function useMeetingNotes(
     flushNow,
     isSaving,
     remoteSupported,
+    editorRef,
   };
 }

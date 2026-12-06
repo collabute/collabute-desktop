@@ -17,8 +17,15 @@ export function MeetingNotesPanel({
   onFirstEdit,
   showTitle = true,
 }: MeetingNotesPanelProps) {
-  const { content, setContent, syncState, syncError, flushNow, isSaving } =
-    useMeetingNotes(meetingId);
+  const {
+    content,
+    setContent,
+    syncState,
+    syncError,
+    flushNow,
+    isSaving,
+    editorRef,
+  } = useMeetingNotes(meetingId);
   const { isOnline } = useNetworkStatus();
   const firstEditTrackedRef = useRef(false);
 
@@ -58,6 +65,7 @@ export function MeetingNotesPanel({
       </div>
 
       <textarea
+        ref={editorRef}
         value={content}
         onChange={(event) => {
           setContent(event.target.value);

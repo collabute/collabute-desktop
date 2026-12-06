@@ -305,10 +305,26 @@ describe("runMeetingNotesSync", () => {
 });
 
 describe("planNotesSync", () => {
-  it("takes remote when the merge adds nothing to it", () => {
+  it("keeps both texts for a never-synced note even if remote contains it", () => {
     const plan = planNotesSync(
       { content: "a", lastSyncedContent: null, remoteUpdatedAt: null },
       { content: "a\n\nagent", updatedAt: AGENT_CREATED_AT }
+    );
+    expect(plan).toEqual({
+      kind: "push",
+      content: "a\n\na\n\nagent",
+      baseUpdatedAt: AGENT_CREATED_AT,
+    });
+  });
+
+  it("takes remote when the only change was already merged locally", () => {
+    const plan = planNotesSync(
+      {
+        content: "Agenda\n\nFollow up",
+        lastSyncedContent: "Agenda",
+        remoteUpdatedAt: "2026-12-06T09:00:00.000Z",
+      },
+      { content: "Agenda\n\nFollow up", updatedAt: "2026-12-06T09:01:00.000Z" }
     );
     expect(plan.kind).toBe("take_remote");
   });

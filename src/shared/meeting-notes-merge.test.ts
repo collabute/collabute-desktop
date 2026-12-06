@@ -8,23 +8,35 @@ import {
 } from "./meeting-notes-merge";
 
 describe("mergeNoteText", () => {
-  it("keeps local when remote is empty or already inside local", () => {
+  it("keeps local when remote is empty", () => {
     expect(mergeNoteText({ local: "mine", remote: "", base: null })).toBe(
       "mine"
     );
-    expect(
-      mergeNoteText({
-        local: "intro\nagent line",
-        remote: "agent line",
-        base: null,
-      })
-    ).toBe("intro\nagent line");
+    expect(mergeNoteText({ local: "mine", remote: "", base: "old" })).toBe(
+      "mine"
+    );
   });
 
-  it("takes remote when local is already inside it", () => {
+  it("with an empty base treats all of remote as appended", () => {
+    expect(
+      mergeNoteText({ local: "Bob", remote: "Ask Bob about Q3", base: "" })
+    ).toBe("Bob\n\nAsk Bob about Q3");
+  });
+
+  it("with an unknown base keeps both unless they are equal", () => {
+    // Old local-only note vs an agent-created server note.
+    expect(
+      mergeNoteText({ local: "Bob", remote: "Ask Bob about Q3", base: null })
+    ).toBe("Bob\n\nAsk Bob about Q3");
     expect(
       mergeNoteText({ local: "mine", remote: "mine\n\nagent", base: null })
-    ).toBe("mine\n\nagent");
+    ).toBe("mine\n\nmine\n\nagent");
+    expect(mergeNoteText({ local: "a\nb", remote: "b", base: null })).toBe(
+      "a\nb\n\nb"
+    );
+    expect(mergeNoteText({ local: "same", remote: "same", base: null })).toBe(
+      "same"
+    );
   });
 
   it("appends only the remote's new suffix when remote grew from the base", () => {
@@ -37,14 +49,27 @@ describe("mergeNoteText", () => {
     ).toBe("base edited locally\n\nagent append");
   });
 
-  it("does not add the suffix twice", () => {
+  it("keeps an append whose text already appears inside a local line", () => {
     expect(
       mergeNoteText({
-        local: "base edited\n\nagent append",
-        remote: "base\n\nagent append",
-        base: "base",
+        local: "Agenda\n- Follow up with Sam",
+        remote: "Agenda\n\nFollow up with Sam",
+        base: "Agenda",
       })
-    ).toBe("base edited\n\nagent append");
+    ).toBe("Agenda\n- Follow up with Sam\n\nFollow up with Sam");
+  });
+
+  it("is idempotent when the same remote is merged again", () => {
+    const remote = "Agenda\n\nFollow up with Sam";
+    const once = mergeNoteText({
+      local: "Agenda\n- Follow up with Sam",
+      remote,
+      base: "Agenda",
+    });
+    // Same base again (merge retried before the base advanced).
+    expect(mergeNoteText({ local: once, remote, base: "Agenda" })).toBe(once);
+    // Base advanced to the remote that was merged.
+    expect(mergeNoteText({ local: once, remote, base: remote })).toBe(once);
   });
 
   it("keeps a local deletion when the remote did not change", () => {
@@ -55,13 +80,17 @@ describe("mergeNoteText", () => {
     expect(mergeNoteText({ local: "a", remote: "a b", base: "a" })).toBe("a b");
   });
 
-  it("keeps both texts when neither contains the other", () => {
-    expect(mergeNoteText({ local: "mine", remote: "theirs", base: null })).toBe(
-      "mine\n\ntheirs"
-    );
+  it("keeps both when the remote was rewritten", () => {
+    expect(
+      mergeNoteText({ local: "mine", remote: "theirs", base: "other" })
+    ).toBe("mine\n\ntheirs");
     expect(
       mergeNoteText({ local: "mine\n", remote: "theirs", base: "other" })
     ).toBe("mine\n\ntheirs");
+    // A short local note is never swallowed by a remote that contains it.
+    expect(
+      mergeNoteText({ local: "Bob", remote: "Ask Bob", base: "other" })
+    ).toBe("Bob\n\nAsk Bob");
   });
 });
 
