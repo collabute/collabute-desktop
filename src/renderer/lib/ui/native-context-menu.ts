@@ -16,8 +16,26 @@ export type ContextMenuEntry =
   | null
   | undefined;
 
-/** True when the user has selected text inside `element`. */
+// On macOS a right-click selects the word under the cursor before the
+// contextmenu event fires, so note whether text was selected at mousedown.
+let selectedBeforeRightClick = false;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "mousedown",
+    (event) => {
+      if (event.button !== 2 && !(event.button === 0 && event.ctrlKey)) return;
+      const selection = window.getSelection();
+      selectedBeforeRightClick = Boolean(
+        selection && !selection.isCollapsed && selection.toString().trim()
+      );
+    },
+    true
+  );
+}
+
+/** True when the user had selected text inside `element` before the click. */
 function hasTextSelectionIn(element: Element): boolean {
+  if (!selectedBeforeRightClick) return false;
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || !selection.toString().trim()) {
     return false;
@@ -64,6 +82,8 @@ export function useRowContextMenu() {
       if (target?.closest("input, textarea, [contenteditable='true']")) return;
       event.preventDefault();
       event.stopPropagation();
+      // Drop the word macOS just selected under the cursor.
+      window.getSelection()?.removeAllRanges();
       setMenuOpen(true);
       void openNativeContextMenu(entries).finally(() => setMenuOpen(false));
     },

@@ -33,6 +33,7 @@ describe("buildTextContextMenuTemplate", () => {
       { ...base, selectionText: "hello" },
       () => {}
     ).map((item) => item.role);
+    // Labels come from the app's translations, not Electron's English.
     expect(roles).toEqual(["copy"]);
   });
 
@@ -48,7 +49,7 @@ describe("buildTextContextMenuTemplate", () => {
       replace
     );
     expect(
-      template.map((item) => item.label ?? item.role ?? item.type)
+      template.map((item) => item.role ?? item.label ?? item.type)
     ).toEqual([
       "the",
       "ten",
@@ -59,6 +60,10 @@ describe("buildTextContextMenuTemplate", () => {
       "separator",
       "selectAll",
     ]);
+    // Labels come from the app's translations, not Electron's English.
+    expect(
+      template.filter((item) => item.role).every((item) => item.label)
+    ).toBe(true);
     template[0].click?.({} as never, undefined, {} as never);
     expect(replace).toHaveBeenCalledWith("the");
   });

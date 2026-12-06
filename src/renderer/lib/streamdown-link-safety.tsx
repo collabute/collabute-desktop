@@ -59,7 +59,7 @@ function ElectronLinkSafetyModal({
       data-press="none"
     >
       <div
-        className="relative mx-4 flex w-full max-w-md flex-col gap-4 rounded-xl border bg-background p-6 shadow-lg"
+        className="relative mx-4 flex w-full max-w-md select-text flex-col gap-4 rounded-xl border bg-background p-6 shadow-lg"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
         role="presentation"

@@ -4,6 +4,7 @@ import type {
   WebContents,
 } from "electron";
 import { Menu } from "electron";
+import { tMain } from "../i18n";
 
 type TextMenuParams = Pick<
   ContextMenuParams,
@@ -39,14 +40,26 @@ export function buildTextContextMenuTemplate(
 
   if (params.isEditable) {
     template.push(
-      { role: "cut", enabled: params.editFlags.canCut },
-      { role: "copy", enabled: params.editFlags.canCopy },
-      { role: "paste", enabled: params.editFlags.canPaste },
+      { role: "cut", label: tMain("Cut"), enabled: params.editFlags.canCut },
+      { role: "copy", label: tMain("Copy"), enabled: params.editFlags.canCopy },
+      {
+        role: "paste",
+        label: tMain("Paste"),
+        enabled: params.editFlags.canPaste,
+      },
       { type: "separator" },
-      { role: "selectAll", enabled: params.editFlags.canSelectAll }
+      {
+        role: "selectAll",
+        label: tMain("Select All"),
+        enabled: params.editFlags.canSelectAll,
+      }
     );
   } else {
-    template.push({ role: "copy", enabled: params.editFlags.canCopy });
+    template.push({
+      role: "copy",
+      label: tMain("Copy"),
+      enabled: params.editFlags.canCopy,
+    });
   }
   return template;
 }
