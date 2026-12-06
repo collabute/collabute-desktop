@@ -43,5 +43,6 @@ jobs:
           bun test
           scripts/repo-rules.test.ts
           scripts/export-design-tokens.test.ts
+          scripts/feature-intro
           src/shared/copy
           src/renderer/features/feature-intro

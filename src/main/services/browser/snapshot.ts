@@ -2,7 +2,6 @@
 // (snapshot-script.ts) only walks the DOM and reports raw facts; labels,
 // limits, policy classification, and the contract text format live here so
 // they're testable without a browser.
-// Contract: docs/superpowers/specs/2026-10-12-browser-agent-design.md
 
 import type { FillFieldKind } from "../../../shared/types/browser";
 

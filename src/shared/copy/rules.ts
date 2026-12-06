@@ -1,6 +1,5 @@
 /**
- * Mechanical copy rules for user-facing English strings (docs/copy-guide.md
- * keeps the judgment calls). Tests run these over every translation source
+ * Mechanical copy rules for user-facing English strings. Tests run these over every translation source
  * string and the feature-intro catalog, so a violation fails CI instead of
  * relying on someone reading the guide.
  */

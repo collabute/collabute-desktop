@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { stampCapture } from "./feature-intro/provenance";
 import { dirname, extname, join } from "node:path";
 
 /*
@@ -111,9 +112,13 @@ function toDataUrl(bytes: Buffer, mime: string): string {
 }
 
 function decodeImagePayload(payload: unknown): Buffer {
-  const message = (payload as {
-    choices?: { message?: { images?: { image_url?: { url?: unknown } }[] } }[];
-  })?.choices?.[0]?.message;
+  const message = (
+    payload as {
+      choices?: {
+        message?: { images?: { image_url?: { url?: unknown } }[] };
+      }[];
+    }
+  )?.choices?.[0]?.message;
   const url = message?.images?.[0]?.image_url?.url;
   if (typeof url !== "string" || !url.startsWith("data:")) {
     throw new Error("OpenRouter response has no image");
@@ -123,7 +128,10 @@ function decodeImagePayload(payload: unknown): Buffer {
   return Buffer.from(url.slice(comma + 1), "base64");
 }
 
-async function paintLandscape(scene: string, references: string[]): Promise<Buffer> {
+async function paintLandscape(
+  scene: string,
+  references: string[]
+): Promise<Buffer> {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   if (!apiKey) {
     throw new Error(
@@ -165,8 +173,14 @@ interface Locator {
   screenshot(options: { omitBackground?: boolean }): Promise<Buffer>;
 }
 interface Page {
-  goto(url: string, options?: { waitUntil?: "load" | "networkidle" }): Promise<unknown>;
-  waitForSelector(selector: string, options?: { timeout?: number }): Promise<unknown>;
+  goto(
+    url: string,
+    options?: { waitUntil?: "load" | "networkidle" }
+  ): Promise<unknown>;
+  waitForSelector(
+    selector: string,
+    options?: { timeout?: number }
+  ): Promise<unknown>;
   locator(selector: string): Locator;
   setContent(html: string, options?: { waitUntil?: "load" }): Promise<void>;
   screenshot(options: { type?: "png" }): Promise<Buffer>;
@@ -219,9 +233,12 @@ async function captureUi(
       slide: options.slide,
       theme: options.theme,
     });
-    await page.goto(`${baseUrl}test-results/feature-intro/index.html?${query}`, {
-      waitUntil: "load",
-    });
+    await page.goto(
+      `${baseUrl}test-results/feature-intro/index.html?${query}`,
+      {
+        waitUntil: "load",
+      }
+    );
     await page.waitForSelector('body[data-ready="1"]', { timeout: 30_000 });
     return await page.locator("[data-intro-capture]").screenshot({
       omitBackground: true,
@@ -271,7 +288,9 @@ if (options.landscape) {
     options.background ?? PLATES[(Number(options.slide) - 1) % PLATES.length];
   const path = existsSync(choice) ? choice : platePath(choice);
   if (!existsSync(path)) {
-    console.error(`No background plate "${choice}". Plates: ${PLATES.join(", ")}`);
+    console.error(
+      `No background plate "${choice}". Plates: ${PLATES.join(", ")}`
+    );
     process.exit(1);
   }
   backgroundBytes = readFileSync(path);
@@ -308,7 +327,16 @@ try {
   const bytes = await page.screenshot({ type: "png" });
   await page.close();
   mkdirSync(dirname(outputPath), { recursive: true });
-  writeFileSync(outputPath, bytes);
+  writeFileSync(
+    outputPath,
+    stampCapture(bytes, {
+      id: options.id,
+      slide: options.slide,
+      background: options.landscape
+        ? "painted"
+        : String(options.background ?? "default"),
+    })
+  );
   console.log(`Wrote ${outputPath}`);
 } finally {
   await browser.close();

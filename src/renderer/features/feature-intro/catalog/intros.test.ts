@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { LAUNCH_HYPE_WORDS, copyProblems, wordCount } from "@shared/copy/rules";
+import { readCapture } from "../../../../../scripts/feature-intro/provenance";
 import { FEATURE_INTROS } from "./intros";
 import { validateFeatureIntro } from "./schema";
 
@@ -10,6 +11,15 @@ import { validateFeatureIntro } from "./schema";
  * Break one and the release PR fails here instead of in review.
  */
 const ASSETS = path.resolve(import.meta.dir, "../../../assets/feature-intros");
+const UNSTAMPED_INTROS = new Set([
+  "2026.34-routines",
+  "2026.41-flow",
+  "2026.42-steer-agent",
+  "2026.43-calendars",
+  "2027.18-obvee",
+  "2027.19-live-meetings",
+  "2027.20-tour",
+]);
 
 describe.each(FEATURE_INTROS.map((intro) => [intro.id, intro] as const))(
   "feature intro %s",
@@ -31,6 +41,20 @@ describe.each(FEATURE_INTROS.map((intro) => [intro.id, intro] as const))(
       for (const image of images) {
         expect(image).not.toContain("/");
         expect(existsSync(path.join(ASSETS, image))).toBe(true);
+      }
+    });
+
+    it("uses captures of the real UI made by generate:feature-intro-image", () => {
+      // Intros shipped before the capture stamp existed.
+      if (UNSTAMPED_INTROS.has(intro.id)) return;
+      const images = [
+        intro.image,
+        ...(intro.items ?? []).map((item) => item.image),
+      ].filter((image): image is string => Boolean(image));
+      for (const image of images) {
+        const file = path.join(ASSETS, image);
+        if (!existsSync(file)) continue; // reported by the test above
+        expect(readCapture(readFileSync(file))?.id).toBe(intro.id);
       }
     });
 

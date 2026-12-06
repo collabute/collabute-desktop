@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 /**
- * Repo rules that used to be prose in AGENTS.md and .cursor/rules. Each one is
- * checked here so an agent that never reads the docs still can't break it.
+ * Repo rules that used to be prose in agent instructions. Each one is checked
+ * here so an agent that never reads docs still can't break it.
  */
 const ROOT = path.resolve(import.meta.dir, "..");
 const tracked = execFileSync("git", ["ls-files"], {
@@ -37,32 +37,41 @@ describe("database", () => {
   });
 });
 
-describe("agent instructions", () => {
-  const docs = tracked.filter((file) =>
-    /^(AGENTS\.md|CLAUDE\.md|\.cursor\/.+\.mdc?|\.agents\/skills\/[^/]+\/SKILL\.md|docs\/copy-guide\.md|docs\/design-tokens\.md|docs\/release-pipeline\.md)$/.test(
-      file
-    )
+describe("references", () => {
+  const ROOT_PATHS =
+    /(?<![\w./-])((?:src|scripts|docs|native|test-results|\.github|\.cursor|\.agents|\.claude)\/[\w./-]+\.(?:md|mdc|ts|tsx|js|cjs|yml|json|swift|sh|css|html))(?![\w/-])/g;
+  const texts = tracked.filter(
+    (file) =>
+      /\.(md|mdc|ts|tsx|css|yml|yaml|cjs|js)$/.test(file) &&
+      !file.startsWith("graphify-out/") &&
+      file !== "bun.lock"
   );
 
-  it("are found", () => {
-    expect(docs).toContain("AGENTS.md");
-  });
-
-  // A stale path sends an agent to a file that isn't there.
-  it.each(docs)("%s links only to files that exist", (doc) => {
-    const text = readFileSync(path.join(ROOT, doc), "utf8");
-    const dir = path.dirname(path.join(ROOT, doc));
+  // A stale path in a doc or comment sends the next reader (or agent) to a
+  // file that isn't there. Paths in sibling repos aren't checked.
+  it("point only at files that exist", () => {
     const missing: string[] = [];
-    for (const [, target] of text.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
-      if (/^[a-z]+:/i.test(target)) continue; // URLs
-      const resolved = path.resolve(dir, target);
-      if (!resolved.startsWith(ROOT + path.sep)) continue; // sibling repos
-      if (!existsSync(resolved)) missing.push(target);
-    }
-    for (const [, target] of text.matchAll(
-      /`((?:src|scripts|docs|native|test-results|\.github)\/[\w./-]+\.\w+)`/g
-    )) {
-      if (!existsSync(path.join(ROOT, target))) missing.push(target);
+    for (const file of texts) {
+      const text = readFileSync(path.join(ROOT, file), "utf8");
+      const isDoc = /\.(mdc?|ya?ml)$/.test(file);
+      for (const [, target] of text.matchAll(ROOT_PATHS)) {
+        if (target.includes("*") || target.includes("<")) continue;
+        // Code mentions sibling repos' src/ paths; only its doc links are checked.
+        if (!isDoc && !/^(docs|\.cursor|\.agents|\.claude)\//.test(target))
+          continue;
+        if (!existsSync(path.join(ROOT, target)))
+          missing.push(`${file}: ${target}`);
+      }
+      if (/\.mdc?$/.test(file)) {
+        for (const [, target] of text.matchAll(
+          /\]\(([^)#\s]+)(?:#[^)]*)?\)/g
+        )) {
+          if (/^[a-z]+:/i.test(target)) continue;
+          const resolved = path.resolve(ROOT, path.dirname(file), target);
+          if (!resolved.startsWith(ROOT + path.sep)) continue;
+          if (!existsSync(resolved)) missing.push(`${file}: ${target}`);
+        }
+      }
     }
     expect(missing).toEqual([]);
   });
