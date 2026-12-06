@@ -13,6 +13,7 @@ import {
   PopoverTrigger,
 } from "@renderer/components/ui/popover";
 import { cn } from "@renderer/lib/utils";
+import { useRowContextMenu } from "@renderer/lib/ui/native-context-menu";
 import { FolderPicker } from "@renderer/features/folders/components";
 import {
   useFolders,
@@ -66,6 +67,7 @@ export function MeetingLibraryRow({
   const [actionsOpen, setActionsOpen] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const actionButtonRef = useRef<HTMLButtonElement>(null);
+  const { menuOpen, onContextMenu } = useRowContextMenu();
 
   const { data: folders = [] } = useFolders();
   const { data: meetingFolderIds = [] } = useItemFolderIds(
@@ -107,6 +109,22 @@ export function MeetingLibraryRow({
         title: meeting.title?.trim() || t("Untitled meeting"),
       })}
       onClick={onClick}
+      onContextMenu={(event) =>
+        onContextMenu(event, [
+          { id: "open", label: t("Open"), run: onClick },
+          {
+            id: "folder",
+            label: t("Add to Folder…"),
+            run: () => setShowFolderPicker(true),
+          },
+          canDelete && "separator",
+          canDelete && {
+            id: "delete",
+            label: t("Delete Meeting…"),
+            run: () => onDelete?.(),
+          },
+        ])
+      }
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.currentTarget !== event.target) return;
@@ -118,6 +136,7 @@ export function MeetingLibraryRow({
       className={cn(
         MEETING_LIBRARY_GRID_CLASS,
         "press-subtle group relative border-b border-border px-3 py-3 text-start outline-none transition-colors duration-[var(--motion-fast)] last:border-b-0 hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:ring-1 focus-visible:ring-ring/50",
+        menuOpen && "bg-foreground/[0.04]",
         highlighted &&
           "rounded-[14px] border-b-transparent bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_11%,transparent),transparent_70%)] hover:bg-[linear-gradient(90deg,color-mix(in_srgb,var(--accent)_15%,transparent),transparent_70%)] rtl:bg-[linear-gradient(270deg,color-mix(in_srgb,var(--accent)_11%,transparent),transparent_70%)] rtl:hover:bg-[linear-gradient(270deg,color-mix(in_srgb,var(--accent)_15%,transparent),transparent_70%)]"
       )}

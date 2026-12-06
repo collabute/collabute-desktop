@@ -13,6 +13,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useRef, useState, type ReactNode } from "react";
 import { cn } from "@renderer/lib/utils";
+import { useRowContextMenu } from "@renderer/lib/ui/native-context-menu";
 import { DateBadge } from "@renderer/components/ui/date-badge";
 import { FolderPicker } from "@renderer/features/folders/components";
 import { ParticipantAvatarStack } from "./participant-avatar-stack";
@@ -65,6 +66,7 @@ export function MeetingCardMinimal({
 }: MeetingCardMinimalProps) {
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const folderButtonRef = useRef<HTMLButtonElement>(null);
+  const { menuOpen, onContextMenu } = useRowContextMenu();
 
   const { data: folders = [] } = useFolders();
   const { data: meetingFolderIds = [] } = useItemFolderIds(
@@ -112,7 +114,29 @@ export function MeetingCardMinimal({
 
   return (
     <div
-      className={cn("relative group rounded-md card-glass-hover", className)}
+      onContextMenu={(event) =>
+        onContextMenu(event, [
+          { id: "open", label: t("Open"), run: onClick },
+          onChatWithAI && {
+            id: "chat",
+            label: t("Chat About Meeting"),
+            enabled: !isChatWithAIDisabled,
+            run: onChatWithAI,
+          },
+          showFolderControl && {
+            id: "folder",
+            label: t("Add to Folder…"),
+            run: () => setShowFolderPicker(true),
+          },
+          onDismiss && "separator",
+          onDismiss && { id: "dismiss", label: t("Dismiss"), run: onDismiss },
+        ])
+      }
+      className={cn(
+        "relative group rounded-md card-glass-hover",
+        menuOpen && "bg-muted/50",
+        className
+      )}
     >
       {onDismiss && (
         <button
@@ -255,7 +279,8 @@ export function MeetingCardMinimal({
                   "flex items-center gap-1.5 rounded text-micro transition-opacity",
                   isInFolder
                     ? "opacity-100 text-muted-foreground"
-                    : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90"
+                    : "text-accent opacity-0 group-hover:opacity-100 hover:text-accent/90",
+                  showFolderPicker && "opacity-100"
                 )}
                 style={
                   isInFolder && firstFolder

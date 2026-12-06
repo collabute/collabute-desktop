@@ -137,6 +137,10 @@ export function SidebarFolderList({
                   onSelectFolder?.(folder);
                 }}
                 onContextMenu={(event) => void handleContextMenu(event, folder)}
+                onDoubleClick={() => {
+                  if (draggedRef.current) return;
+                  onEditFolder?.(folder);
+                }}
                 className={cn(
                   "group sidebar-row-hover flex items-center rounded-md",
                   isCompact
