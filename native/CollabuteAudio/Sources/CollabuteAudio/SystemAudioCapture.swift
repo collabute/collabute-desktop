@@ -16,6 +16,12 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     private let formatConverter: PCMFormatConverter
     private var hasLoggedInputFormat = false
     private var consecutiveSilentBuffers = 0
+    /// Receives every converted buffer with its host time, before chunking:
+    /// the microphone echo canceller's reference. Set before start().
+    var referenceSink: ((UnsafePointer<Float>, Int, Double) -> Void)?
+    /// Called when ScreenCaptureKit stops the stream on its own (an error,
+    /// permission revoked), so the echo canceller stops waiting for it.
+    var onStreamStopped: (() -> Void)?
     
     private var chunkBuffer = Data()
     private var chunkStartTime: Double = 0
@@ -119,6 +125,11 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
                     Logger.error("System audio conversion failed")
                     return
                 }
+                if let referenceSink,
+                   convertedBuffer.frameLength > 0,
+                   let samples = convertedBuffer.floatChannelData?[0] {
+                    referenceSink(samples, Int(convertedBuffer.frameLength), hostTime)
+                }
                 appendBufferToChunk(convertedBuffer, hostTime: hostTime)
             }
         } catch {
@@ -196,6 +207,7 @@ final class SystemAudioCapture: NSObject, SCStreamDelegate, SCStreamOutput {
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         Logger.error("System audio stream stopped with error: \(error)")
         isCapturing = false
+        onStreamStopped?()
     }
 }
 
