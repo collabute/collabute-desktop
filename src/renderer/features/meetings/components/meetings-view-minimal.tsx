@@ -43,6 +43,8 @@ interface MeetingsViewMinimalProps {
   recordingStatus?: RecordingStatus;
   onStartRecording?: () => Promise<unknown> | void;
   onOpenLiveMeeting?: () => void;
+  /** False while the list sits hidden under an open meeting. */
+  isActive?: boolean;
 }
 
 const ITEMS_PER_LOAD = 8;
@@ -73,6 +75,7 @@ export function MeetingsViewMinimal({
   recordingStatus = "idle",
   onStartRecording,
   onOpenLiveMeeting,
+  isActive = true,
 }: MeetingsViewMinimalProps) {
   const localSearchInputRef = useRef<HTMLInputElement>(null);
 
@@ -126,12 +129,15 @@ export function MeetingsViewMinimal({
     return tokens.join(" ");
   }, [searchQuery, localSearch]);
 
+  // Counted only while the list is on screen; it stays mounted (hidden)
+  // under an open meeting, and Back counts as a view again.
   useEffect(() => {
+    if (!isActive) return;
     trackEvent(MEETING_LIBRARY_EVENTS.VIEWED, {
       hasSearchQuery: Boolean(combinedSearchQuery),
       meetingCount: allMeetings.length,
     });
-  }, [combinedSearchQuery, allMeetings.length]);
+  }, [combinedSearchQuery, allMeetings.length, isActive]);
 
   useEffect(() => {
     setRecentLimit(ITEMS_PER_LOAD);

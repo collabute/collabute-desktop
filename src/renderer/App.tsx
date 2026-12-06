@@ -320,6 +320,18 @@ export function App() {
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null
   );
+  // Keep the Meetings list mounted under an open meeting only when the user
+  // opened it from the list, so Back returns to the same place. A meeting
+  // opened from elsewhere doesn't load the list behind it.
+  const [keepMeetingsList, setKeepMeetingsList] = useState(false);
+  useEffect(() => {
+    if (activeView !== "meetings") {
+      setKeepMeetingsList(false);
+    } else if (!selectedMeetingId) {
+      setKeepMeetingsList(true);
+    }
+  }, [activeView, selectedMeetingId]);
+
   const [upcomingMeetingContext, setUpcomingMeetingContext] =
     useState<UpcomingMeetingContext | null>(null);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(
@@ -2810,31 +2822,34 @@ export function App() {
                     // so Back returns to the same scroll position and filters
                     // at once, like a native master-detail view.
                     <div className="relative min-h-0 flex-1">
-                      <div
-                        className={cn(
-                          "absolute inset-0 flex flex-col",
-                          selectedMeetingId && "invisible"
-                        )}
-                        aria-hidden={selectedMeetingId ? true : undefined}
-                      >
-                        <Suspense
-                          fallback={
-                            <LoadingFallback
-                              message={t("Loading your meetings…")}
-                            />
-                          }
+                      {(!selectedMeetingId || keepMeetingsList) && (
+                        <div
+                          className={cn(
+                            "absolute inset-0 flex flex-col",
+                            selectedMeetingId && "invisible"
+                          )}
+                          aria-hidden={selectedMeetingId ? true : undefined}
                         >
-                          <MeetingsViewMinimal
-                            onSelectMeeting={handleSelectMeeting}
-                            searchQuery={deferredSearchQuery}
-                            recordingStatus={recording?.status ?? "idle"}
-                            onStartRecording={() => startRecordingIntent()}
-                            onOpenLiveMeeting={() => {
-                              openCurrentMeeting();
-                            }}
-                          />
-                        </Suspense>
-                      </div>
+                          <Suspense
+                            fallback={
+                              <LoadingFallback
+                                message={t("Loading your meetings…")}
+                              />
+                            }
+                          >
+                            <MeetingsViewMinimal
+                              onSelectMeeting={handleSelectMeeting}
+                              searchQuery={deferredSearchQuery}
+                              recordingStatus={recording?.status ?? "idle"}
+                              onStartRecording={() => startRecordingIntent()}
+                              onOpenLiveMeeting={() => {
+                                openCurrentMeeting();
+                              }}
+                              isActive={!selectedMeetingId}
+                            />
+                          </Suspense>
+                        </div>
+                      )}
                       {selectedMeetingId && (
                         <div className="absolute inset-0 flex flex-col">
                           <Suspense
