@@ -147,6 +147,7 @@ import type {
   UpdateFolderRequest,
   FolderContextMenuAction,
   ChatContextMenuAction,
+  NativeContextMenuItem,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -1401,6 +1402,9 @@ const collabuteAPI = {
 
     snapRecordingPill: (): Promise<{ success: boolean }> =>
       ipcRenderer.invoke(IPC_CHANNELS.RECORDING_PILL_SNAP_EDGE),
+
+    showContextMenu: (items: NativeContextMenuItem[]): Promise<string | null> =>
+      ipcRenderer.invoke(IPC_CHANNELS.UI_SHOW_CONTEXT_MENU, items),
   },
 
   liveCues: {

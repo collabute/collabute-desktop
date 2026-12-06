@@ -293,6 +293,12 @@ const RecentChatRow = memo(
           event.preventDefault();
           void openContextMenu();
         }}
+        // Double-click the name to rename it, like a file in Finder.
+        onDoubleClick={() => {
+          if (compact || renaming || item.kind !== "home") return;
+          setRenameFailed(false);
+          setRenaming(true);
+        }}
         className={cn(
           "group/chat relative flex h-[34px] shrink-0 items-center rounded-lg transition-colors hover:bg-sidebar-accent/60 focus-within:bg-sidebar-accent/60",
           contextMenuOpen && "bg-sidebar-accent/60",

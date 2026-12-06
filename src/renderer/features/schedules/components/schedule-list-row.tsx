@@ -11,6 +11,7 @@ import {
   isScheduleRunInFlight,
 } from "@renderer/features/schedules/lib/schedule-display";
 import { t } from "@renderer/lib/i18n";
+import { useRowContextMenu } from "@renderer/lib/ui/native-context-menu";
 
 interface ScheduleListRowProps {
   schedule: Schedule;
@@ -32,12 +33,24 @@ export function ScheduleListRow({
   const preview = lastRun ? extractRunReportPreview(lastRun.output) : null;
   const failed = lastRun?.status === "failed" || lastRun?.status === "error";
   const iconUrl = getRoutineThumbSrc(resolveScheduleCoverId(schedule));
+  const { menuOpen, onContextMenu } = useRowContextMenu();
 
   return (
     <div
       role="button"
       tabIndex={0}
       onClick={onClick}
+      onContextMenu={(event) =>
+        onContextMenu(event, [
+          { id: "open", label: t("Open"), run: onClick },
+          onRunNow && {
+            id: "run",
+            label: t("Run Now"),
+            enabled: !running,
+            run: () => onRunNow(schedule.id),
+          },
+        ])
+      }
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -47,7 +60,8 @@ export function ScheduleListRow({
       className={cn(
         "group flex w-full items-center gap-3.5 border-b border-border px-4 py-3.5 last:border-b-0",
         "transition-colors duration-[var(--motion-fast)]",
-        "hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:outline-none"
+        "hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04] focus-visible:outline-none",
+        menuOpen && "bg-foreground/[0.04]"
       )}
     >
       <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-muted/80">

@@ -367,4 +367,10 @@ export default defineTranslations({
   "Pending sync": { fa: "در انتظار همگام‌سازی", ar: "بانتظار المزامنة" },
   "Meeting notes": { fa: "یادداشت‌های جلسه", ar: "ملاحظات الاجتماع" },
   "Write notes...": { fa: "یادداشت بنویسید...", ar: "اكتب ملاحظات..." },
+  // Native right-click menus on rows.
+  "Mark as Read": { fa: "علامت‌گذاری به‌عنوان خوانده‌شده", ar: "تعليم كمقروء" },
+  "Run Now": { fa: "اجرا کن", ar: "تشغيل الآن" },
+  "Add to Folder…": { fa: "افزودن به پوشه…", ar: "إضافة إلى مجلد…" },
+  "Delete Meeting…": { fa: "حذف جلسه…", ar: "حذف الاجتماع…" },
+  "Chat About Meeting": { fa: "گفتگو درباره جلسه", ar: "الدردشة حول الاجتماع" },
 });

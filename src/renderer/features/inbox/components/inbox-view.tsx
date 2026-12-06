@@ -14,6 +14,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { useState, useCallback, useMemo } from "react";
 import { cn } from "@renderer/lib/utils";
+import { useRowContextMenu } from "@renderer/lib/ui/native-context-menu";
 import { EmptyState } from "@renderer/components/ui/empty-state";
 import { PageScrollLayout } from "@renderer/components/layout/page-container";
 import { InlineNotice } from "@renderer/components/ui/inline-notice";
@@ -223,6 +224,7 @@ function NotificationRow({
   onDelete: () => void;
 }) {
   const [showActions, setShowActions] = useState(false);
+  const { menuOpen, onContextMenu } = useRowContextMenu();
   const markRead = useMarkNotificationsRead();
   const deleteNotification = useDeleteNotification();
   const analyticsEvent = mapInboxNotificationToEvent(notification);
@@ -244,8 +246,8 @@ function NotificationRow({
     onClick();
   };
 
-  const handleMarkRead = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleMarkRead = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     if (!notification.read) {
       trackMouseInteraction("CLICKED", {
         feature: "inbox",
@@ -258,8 +260,8 @@ function NotificationRow({
     }
   };
 
-  const handleDelete = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDelete = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     trackMouseInteraction("CLICKED", {
       feature: "inbox",
       target: "notification-delete",
@@ -276,6 +278,18 @@ function NotificationRow({
       role="button"
       tabIndex={0}
       onClick={() => handleActivate("mouse")}
+      onContextMenu={(event) =>
+        onContextMenu(event, [
+          { id: "open", label: t("Open"), run: () => handleActivate("mouse") },
+          !notification.read && {
+            id: "read",
+            label: t("Mark as Read"),
+            run: () => handleMarkRead(),
+          },
+          "separator",
+          { id: "delete", label: t("Delete"), run: () => handleDelete() },
+        ])
+      }
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
@@ -289,7 +303,8 @@ function NotificationRow({
         LAYOUT.rowGap,
         LAYOUT.rowPadding,
         "hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        !notification.read && "bg-muted/40"
+        !notification.read && "bg-muted/40",
+        menuOpen && "bg-muted"
       )}
     >
       <div

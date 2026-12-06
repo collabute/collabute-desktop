@@ -123,6 +123,7 @@ import type {
   UpdateFolderRequest,
   FolderContextMenuAction,
   ChatContextMenuAction,
+  NativeContextMenuItem,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -639,6 +640,11 @@ export interface CollabuteAPI {
       y: number;
     }) => Promise<{ success: boolean }>;
     snapRecordingPill: () => Promise<{ success: boolean }>;
+    /**
+     * Opens a native right-click menu at the cursor. Resolves with the picked
+     * item's id, or null when it was dismissed.
+     */
+    showContextMenu: (items: NativeContextMenuItem[]) => Promise<string | null>;
   };
 
   liveCues: {

@@ -278,6 +278,44 @@
     font-family: var(--font-ui);
   }
 
+  /* Native apps show the arrow everywhere; the text cursor only appears
+     where you can type, and links get the hand. */
+  html {
+    cursor: default;
+  }
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"],
+    [type="color"],
+    [type="file"]
+  ),
+  textarea,
+  [contenteditable="true"] {
+    cursor: text;
+  }
+  a[href] {
+    cursor: pointer;
+  }
+
+  /* Clicking or double-clicking a row or control never selects its text. */
+  :is(
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="option"],
+    [role="menuitem"],
+    [role="link"],
+    summary,
+    label
+  ) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   /* App chrome (sidebar, header, tabs, menus) is select-none like a native
      app; fields inside it stay editable and selectable. */
   input,

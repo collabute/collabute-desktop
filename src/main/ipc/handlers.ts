@@ -223,6 +223,7 @@ import { mergeNoteText } from "../../shared/meeting-notes-merge";
 import { tMain } from "../i18n";
 import { createSpareTokens } from "../services/voice/spare-token";
 import type { ApiFetch } from "../lib/fetch-with-auth-retry";
+import { sanitizeContextMenuItems } from "./context-menu-items";
 
 /** Electron's pooled fetch: keeps the connection to the API warm between calls. */
 const pooledApiFetch: ApiFetch = (input, init) => net.fetch(input, init);
@@ -3207,6 +3208,44 @@ export function registerIpcHandlers(
         console.error("[Folders] Error reordering folders:", error);
         throw error;
       }
+    }
+  );
+
+  // A native right-click menu the renderer describes: rows across the app use
+  // it so right-click works like Finder instead of a "..." button.
+  ipcHandlerRegistry.registerHandler(
+    IPC_CHANNELS.UI_SHOW_CONTEXT_MENU,
+    async (event, rawItems: unknown) => {
+      const items = sanitizeContextMenuItems(rawItems);
+      if (items.length === 0) return null;
+      const window = BrowserWindow.fromWebContents(event.sender);
+      return await new Promise<string | null>((resolve) => {
+        let settled = false;
+        const finish = (id: string | null) => {
+          if (settled) return;
+          settled = true;
+          resolve(id);
+        };
+
+        const menu = Menu.buildFromTemplate(
+          items.map((item) =>
+            item.type === "separator"
+              ? { type: "separator" as const }
+              : {
+                  label: item.label,
+                  enabled: item.enabled !== false,
+                  click: () => finish(item.id),
+                }
+          )
+        );
+
+        // The close callback can run before the picked item's click does,
+        // so give the click a moment to land first.
+        menu.popup({
+          window: window ?? undefined,
+          callback: () => setTimeout(() => finish(null), 100),
+        });
+      });
     }
   );
 
