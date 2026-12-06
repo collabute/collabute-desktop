@@ -39,7 +39,7 @@ const PAGE_SIZE = 100;
 const LONG_ENTRY_CHARS = 320;
 const TOAST_MS = 6_000;
 const ICON_BUTTON =
-  "flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] duration-200 ease-out hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95";
+  "flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] duration-200 ease-out hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function dayLabel(day: string): string {
   const date = dayFromKey(day);

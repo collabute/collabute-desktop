@@ -410,7 +410,7 @@ const RecentChatRow = memo(
                 side={isRtl() ? "left" : "right"}
                 sideOffset={6}
                 collisionPadding={8}
-                className="ui-popover ui-menu z-50 w-48 select-none max-w-[calc(100vw-1rem)] rounded-[var(--radius-panel)] border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-floating)]"
+                className="ui-popover z-50 w-48 select-none max-w-[calc(100vw-1rem)] rounded-[var(--radius-panel)] border border-border bg-popover p-1 text-popover-foreground shadow-[var(--shadow-floating)]"
               >
                 {item.kind === "home" && (
                   <Menu.Item

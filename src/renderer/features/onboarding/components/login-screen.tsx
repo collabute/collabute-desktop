@@ -67,7 +67,7 @@ export function LoginScreen({ authError }: { authError: string | null }) {
             type="button"
             onClick={() => void handleLogin()}
             disabled={state === "opening"}
-            className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[var(--hero-ink)] px-7 text-[15px] font-medium text-[var(--hero-on-ink)] shadow-[0_18px_40px_-18px_rgb(0_0_0/0.45)] outline-none transition-[transform,opacity] duration-[var(--motion-fast)] hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--hero-ink)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent active:scale-[0.98] disabled:cursor-progress"
+            className="inline-flex h-12 items-center gap-2.5 rounded-full bg-[var(--hero-ink)] px-7 text-[15px] font-medium text-[var(--hero-on-ink)] shadow-[0_18px_40px_-18px_rgb(0_0_0/0.45)] outline-none transition-[transform,opacity] duration-[var(--motion-fast)] hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--hero-ink)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:cursor-progress"
           >
             {state === "idle" ? (
               t("Continue with Collabute")

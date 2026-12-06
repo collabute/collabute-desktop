@@ -309,7 +309,7 @@ export function SidebarUpdateButton({
               className={cn(
                 "group relative flex w-full items-center rounded-2xl bg-card text-start",
                 "transition-[background-color,transform] duration-[var(--motion-fast)]",
-                isActionable && "hover:bg-card/70 active:scale-[0.99]",
+                isActionable && "hover:bg-card/70",
                 "disabled:cursor-default",
                 isCompact ? "justify-center p-1.5" : "gap-3 py-2.5 ps-2.5 pe-3",
                 INTERACTIVE_FOCUS

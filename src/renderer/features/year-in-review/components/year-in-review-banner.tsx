@@ -51,7 +51,7 @@ export function YearInReviewBanner({ className }: { className?: string }) {
       <button
         type="button"
         onClick={() => openYearInReview("home_banner")}
-        className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-full bg-[#3d3446] px-[18px] text-[15px] font-medium tracking-[-0.012em] text-[#f6efe6] transition-colors hover:bg-[#2f2836] active:scale-[0.97]"
+        className="inline-flex h-[42px] shrink-0 items-center gap-2 rounded-full bg-[#3d3446] px-[18px] text-[15px] font-medium tracking-[-0.012em] text-[#f6efe6] transition-colors hover:bg-[#2f2836]"
       >
         <svg
           viewBox="0 0 24 24"

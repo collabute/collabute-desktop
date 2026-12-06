@@ -133,7 +133,7 @@ export function MeetingCardMinimal({
           type="button"
           onClick={onClick}
           className={cn(
-            "flex flex-1 items-start gap-3 min-w-0 text-start rounded-lg p-0.5 transition-colors focus-visible:bg-muted/50",
+            "press-subtle flex flex-1 items-start gap-3 min-w-0 text-start rounded-lg p-0.5 transition-colors focus-visible:bg-muted/50",
             onDismiss && "pe-8"
           )}
         >

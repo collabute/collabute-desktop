@@ -256,11 +256,7 @@ export function WelcomeTourStep({
       </div>
 
       <div className="mt-7 flex items-center gap-2">
-        <Button
-          type="button"
-          className="rounded-full px-5 transition-transform duration-150 ease-out active:scale-[0.96]"
-          onClick={next}
-        >
+        <Button type="button" className="rounded-full px-5" onClick={next}>
           {last ? t("Set it up") : t("Next")}
         </Button>
         {slide > 0 ? (

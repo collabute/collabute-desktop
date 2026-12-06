@@ -16,7 +16,7 @@ import { OnboardingHeadline } from "./onboarding-shell";
 import { TEXT_SWAP } from "../lib/motion";
 
 const PRIMARY_BUTTON_CLASS =
-  "inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90 active:scale-[0.97]";
+  "inline-flex h-11 items-center rounded-full bg-primary px-6 text-[14px] font-medium text-primary-foreground transition-[opacity,scale] duration-150 ease-out hover:opacity-90";
 
 /**
  * Setup step after the profile: Connect Chrome installs Flow in Chrome from

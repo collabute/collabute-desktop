@@ -248,7 +248,7 @@ export function ObveeSetupStep({
         {tried ? (
           <Button
             type="button"
-            className="rounded-full px-5 transition-transform duration-150 ease-out active:scale-[0.96]"
+            className="rounded-full px-5"
             onClick={() => onDone(true)}
           >
             {t("Continue")}
@@ -258,7 +258,7 @@ export function ObveeSetupStep({
             {locked ? (
               <Button
                 type="button"
-                className="rounded-full px-5 transition-transform duration-150 ease-out active:scale-[0.96]"
+                className="rounded-full px-5"
                 onClick={() => void getPro()}
                 disabled={billing.isBusy}
               >
@@ -272,7 +272,7 @@ export function ObveeSetupStep({
               <Button
                 type="button"
                 variant="outline"
-                className="gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.96]"
+                className="gap-1.5 rounded-full"
                 onClick={() => void talk()}
                 disabled={listening || access.loading}
               >
