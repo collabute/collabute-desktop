@@ -1543,6 +1543,11 @@
   .ui-menu[data-state="closed"] {
     animation: ui-fade-out 100ms ease both;
   }
+  /* Loading indicators: invisible for the first 200ms, so fast loads never
+     flash one (native apps show progress only once a wait is noticeable). */
+  .ui-delayed-reveal {
+    animation: ui-fade-in 150ms ease 200ms both;
+  }
   /* Keyboard-summoned palettes (Cmd-K) open and close instantly. */
   .ui-instant[data-state="open"],
   .ui-instant[data-state="closed"] {

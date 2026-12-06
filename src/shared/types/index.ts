@@ -1657,6 +1657,7 @@ export const IPC_CHANNELS = {
   HOME_CHAT_SESSION_SYNC: "home-chat:session-sync",
   HOME_CHAT_SESSION_DELETE: "home-chat:session-delete",
   HOME_CHAT_SESSION_RENAME: "home-chat:session-rename",
+  CHAT_SHOW_CONTEXT_MENU: "chat:show-context-menu",
   MEETING_CHAT_DELETE: "meeting-chat:delete",
   PROACTIVE_DECK_GET: "proactive-deck:get",
   DAILY_BRIEFING_GET: "daily-briefing:get",
@@ -2470,6 +2471,9 @@ export interface UpdateFolderRequest {
   pinned?: boolean;
   instructions?: string | null;
 }
+
+/** What the user picked in a sidebar chat's native right-click menu. */
+export type ChatContextMenuAction = "rename" | "delete" | "none";
 
 export type FolderContextMenuAction =
   | "edit"

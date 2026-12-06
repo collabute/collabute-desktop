@@ -222,6 +222,17 @@ const DictationView = lazy(() =>
 
 type ActiveView = "home" | "activity" | "meetings" | "dictation" | "settings";
 
+// Suspense fallback for lazy screens. Module-level so App re-renders don't
+// remount it (which would restart its reveal delay), and hidden for the first
+// 200ms so a quick chunk load swaps straight to the screen.
+function LoadingFallback({ message = t("Opening…") }: { message?: string }) {
+  return (
+    <div className="ui-delayed-reveal mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
+      <LoadingState label={message} />
+    </div>
+  );
+}
+
 // The auth methods the bootstrap flow relies on. If the preload `collabute`
 // bridge is exposed only partially (e.g. a renderer/preload version skew where
 // a stale renderer bundle mounts against a newer preload, or vice versa), one
@@ -2264,15 +2275,6 @@ export function App() {
   }, [canGoBack, handleGlobalBack, selectedMeetingId]);
 
   // Loading fallback component for Suspense
-  const LoadingFallback = ({
-    message = t("Opening…"),
-  }: {
-    message?: string;
-  }) => (
-    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
-      <LoadingState label={message} />
-    </div>
-  );
 
   const LiveMeetingSuspenseFallback = ({
     title,
@@ -2803,75 +2805,90 @@ export function App() {
                       draftKey={activeHomeSessionId ?? "new"}
                     />
                   )}
-                  {activeView === "meetings" &&
-                    (selectedMeetingId ? (
-                      <Suspense
-                        fallback={
-                          <LiveMeetingSuspenseFallback
-                            title={
-                              isLiveRecordingForMeeting(
+                  {activeView === "meetings" && (
+                    // The list stays mounted (hidden) under an open meeting,
+                    // so Back returns to the same scroll position and filters
+                    // at once, like a native master-detail view.
+                    <div className="relative min-h-0 flex-1">
+                      <div
+                        className={cn(
+                          "absolute inset-0 flex flex-col",
+                          selectedMeetingId && "invisible"
+                        )}
+                        aria-hidden={selectedMeetingId ? true : undefined}
+                      >
+                        <Suspense
+                          fallback={
+                            <LoadingFallback
+                              message={t("Loading your meetings…")}
+                            />
+                          }
+                        >
+                          <MeetingsViewMinimal
+                            onSelectMeeting={handleSelectMeeting}
+                            searchQuery={deferredSearchQuery}
+                            recordingStatus={recording?.status ?? "idle"}
+                            onStartRecording={() => startRecordingIntent()}
+                            onOpenLiveMeeting={() => {
+                              openCurrentMeeting();
+                            }}
+                          />
+                        </Suspense>
+                      </div>
+                      {selectedMeetingId && (
+                        <div className="absolute inset-0 flex flex-col">
+                          <Suspense
+                            fallback={
+                              <LiveMeetingSuspenseFallback
+                                title={
+                                  isLiveRecordingForMeeting(
+                                    recording,
+                                    selectedMeetingId
+                                  )
+                                    ? recording?.meetingName
+                                    : null
+                                }
+                                isLive={isLiveRecordingForMeeting(
+                                  recording,
+                                  selectedMeetingId
+                                )}
+                              />
+                            }
+                          >
+                            <MeetingDetail
+                              meetingId={selectedMeetingId}
+                              onDeleted={handleMeetingDeleted}
+                              upcomingContext={upcomingMeetingContext}
+                              transcriptFocus={pendingTranscriptFocus}
+                              onTranscriptFocusConsumed={
+                                handleTranscriptFocusConsumed
+                              }
+                              openChat={pendingMeetingChatOpen}
+                              onOpenChatConsumed={handleMeetingChatOpenConsumed}
+                              onViewMeeting={handleViewMeeting}
+                              isLiveRecording={isLiveRecordingForMeeting(
                                 recording,
                                 selectedMeetingId
-                              )
-                                ? recording?.meetingName
-                                : null
-                            }
-                            isLive={isLiveRecordingForMeeting(
-                              recording,
-                              selectedMeetingId
-                            )}
-                          />
-                        }
-                      >
-                        <MeetingDetail
-                          meetingId={selectedMeetingId}
-                          onDeleted={handleMeetingDeleted}
-                          upcomingContext={upcomingMeetingContext}
-                          transcriptFocus={pendingTranscriptFocus}
-                          onTranscriptFocusConsumed={
-                            handleTranscriptFocusConsumed
-                          }
-                          openChat={pendingMeetingChatOpen}
-                          onOpenChatConsumed={handleMeetingChatOpenConsumed}
-                          onViewMeeting={handleViewMeeting}
-                          isLiveRecording={isLiveRecordingForMeeting(
-                            recording,
-                            selectedMeetingId
-                          )}
-                          userName={user?.name}
-                          recording={recording}
-                          onStartRecording={startRecordingIntent}
-                          onStopRecording={stopRecordingIntent}
-                          onConnectIntegration={() => {
-                            setSettingsTab("integrations");
-                            setActiveView("settings");
-                          }}
-                          shareReadyPayload={
-                            sharePayload?.meetingId === selectedMeetingId
-                              ? sharePayload
-                              : null
-                          }
-                        />
-                      </Suspense>
-                    ) : (
-                      <Suspense
-                        fallback={
-                          <LoadingFallback
-                            message={t("Loading your meetings…")}
-                          />
-                        }
-                      >
-                        <MeetingsViewMinimal
-                          onSelectMeeting={handleSelectMeeting}
-                          searchQuery={deferredSearchQuery}
-                          recordingStatus={recording?.status ?? "idle"}
-                          onStartRecording={() => startRecordingIntent()}
-                          onOpenLiveMeeting={() => {
-                            openCurrentMeeting();
-                          }}
-                        />
-                      </Suspense>
-                    ))}
+                              )}
+                              userName={user?.name}
+                              recording={recording}
+                              onStartRecording={startRecordingIntent}
+                              onStopRecording={stopRecordingIntent}
+                              onConnectIntegration={() => {
+                                setSettingsTab("integrations");
+                                setActiveView("settings");
+                              }}
+                              shareReadyPayload={
+                                sharePayload?.meetingId === selectedMeetingId
+                                  ? sharePayload
+                                  : null
+                              }
+                            />
+                          </Suspense>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {activeView === "activity" && (
                     <Suspense
                       fallback={

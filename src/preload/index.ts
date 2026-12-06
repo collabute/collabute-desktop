@@ -146,6 +146,7 @@ import type {
   CreateFolderRequest,
   UpdateFolderRequest,
   FolderContextMenuAction,
+  ChatContextMenuAction,
   FolderItem,
   FolderItemType,
   GetFolderItemsResponse,
@@ -1142,6 +1143,11 @@ const collabuteAPI = {
 
     deleteMeetingChat: (meetingId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.MEETING_CHAT_DELETE, meetingId),
+
+    showContextMenu: (options: {
+      canRename: boolean;
+    }): Promise<ChatContextMenuAction> =>
+      ipcRenderer.invoke(IPC_CHANNELS.CHAT_SHOW_CONTEXT_MENU, options),
   },
 
   morningBriefing: {

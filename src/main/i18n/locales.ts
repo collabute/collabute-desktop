@@ -464,6 +464,8 @@ const main = defineTranslations({
     ar: "الإصدار الحالي: {version}",
   },
   "Delete Folder…": { fa: "حذف پوشه…", ar: "حذف المجلد…" },
+  "Rename Chat…": { fa: "تغییر نام گفتگو…", ar: "إعادة تسمية المحادثة…" },
+  "Delete Chat…": { fa: "حذف گفتگو…", ar: "حذف المحادثة…" },
   "Dictation copied": { fa: "دیکته کپی شد", ar: "تم نسخ الإملاء" },
   // Transforms (Rewrite selection)
   "You've rewritten a lot this hour. Try again later.": {
