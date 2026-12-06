@@ -7,11 +7,22 @@ const STORAGE_FILE = "meeting-notes.json";
 const STORAGE_VERSION = 1;
 const EMPTY_TIMESTAMP = new Date(0).toISOString();
 
-interface StoredMeetingNotesRecord {
+export interface StoredMeetingNotesRecord {
   content: string;
+  /** Local edit time (or server time after a sync). Display only. */
   updatedAt: string;
   lastSyncedAt: string | null;
   remoteSupported: boolean;
+  /**
+   * Server updatedAt from the last successful GET/PUT. Null for notes never
+   * synced and for records written before this field existed.
+   */
+  remoteUpdatedAt: string | null;
+  /**
+   * Content as of the last successful GET/PUT; null when never synced. Local
+   * content that differs from it is unsynced ("dirty").
+   */
+  lastSyncedContent: string | null;
 }
 
 interface MeetingNotesFile {
@@ -45,18 +56,52 @@ function normalizeTimestamp(
   return new Date(parsed).toISOString();
 }
 
-export function mergeMeetingNotesByUpdatedAt(
-  local: MeetingNotes,
-  remote: MeetingNotes
-): MeetingNotes {
-  const localTs = parseTimestamp(local.updatedAt);
-  const remoteTs = parseTimestamp(remote.updatedAt);
+/**
+ * Reads one stored record, filling fields older app versions did not write.
+ * Old records have no lastSyncedContent, so any text in them counts as
+ * unsynced and is merged with the server copy rather than replaced by it.
+ */
+export function normalizeStoredRecord(
+  raw: unknown
+): StoredMeetingNotesRecord | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Partial<
+    Record<keyof StoredMeetingNotesRecord, unknown>
+  >;
+  const content = typeof record.content === "string" ? record.content : "";
+  return {
+    content,
+    updatedAt: normalizeTimestamp(
+      typeof record.updatedAt === "string" ? record.updatedAt : null,
+      EMPTY_TIMESTAMP
+    ),
+    lastSyncedAt:
+      typeof record.lastSyncedAt === "string" ? record.lastSyncedAt : null,
+    remoteSupported:
+      typeof record.remoteSupported === "boolean"
+        ? record.remoteSupported
+        : true,
+    remoteUpdatedAt:
+      typeof record.remoteUpdatedAt === "string"
+        ? record.remoteUpdatedAt
+        : null,
+    lastSyncedContent:
+      typeof record.lastSyncedContent === "string"
+        ? record.lastSyncedContent
+        : null,
+  };
+}
 
-  if (remoteTs > localTs) {
-    return remote;
+function normalizeStoredNotes(
+  raw: unknown
+): Record<string, StoredMeetingNotesRecord> {
+  if (!raw || typeof raw !== "object") return {};
+  const notes: Record<string, StoredMeetingNotesRecord> = {};
+  for (const [meetingId, value] of Object.entries(raw)) {
+    const record = normalizeStoredRecord(value);
+    if (record) notes[meetingId] = record;
   }
-
-  return local;
+  return notes;
 }
 
 export function toLocalOnlyMeetingNotes(note: MeetingNotes): MeetingNotes {
@@ -94,8 +139,7 @@ export class MeetingNotesStore {
       }
       this.cache = {
         version: STORAGE_VERSION,
-        notes:
-          typeof parsed.notes === "object" && parsed.notes ? parsed.notes : {},
+        notes: normalizeStoredNotes(parsed.notes),
       };
     } catch (error) {
       console.error("[MeetingNotesStore] Failed to load notes storage:", error);
@@ -127,7 +171,8 @@ export class MeetingNotesStore {
   private toMeetingNotes(
     meetingId: string,
     record: StoredMeetingNotesRecord,
-    syncState: MeetingNotes["syncState"] = "synced"
+    syncState: MeetingNotes["syncState"] = "synced",
+    syncError: MeetingNotes["syncError"] = null
   ): MeetingNotes {
     return {
       meetingId,
@@ -136,7 +181,14 @@ export class MeetingNotesStore {
       lastSyncedAt: record.lastSyncedAt,
       syncState,
       remoteSupported: record.remoteSupported,
+      syncError,
     };
+  }
+
+  /** The stored record with its sync fields; null when nothing is stored. */
+  async getRecord(meetingId: string): Promise<StoredMeetingNotesRecord | null> {
+    const data = await this.load();
+    return data.notes[meetingId] ?? null;
   }
 
   async get(
@@ -161,7 +213,12 @@ export class MeetingNotesStore {
       updatedAt: string;
       lastSyncedAt?: string | null;
       remoteSupported?: boolean;
+      /** Undefined keeps the stored value. */
+      remoteUpdatedAt?: string | null;
+      /** Undefined keeps the stored value. */
+      lastSyncedContent?: string | null;
       syncState?: MeetingNotes["syncState"];
+      syncError?: MeetingNotes["syncError"];
     }
   ): Promise<MeetingNotes> {
     const data = await this.load();
@@ -176,6 +233,14 @@ export class MeetingNotesStore {
           : input.lastSyncedAt,
       remoteSupported:
         input.remoteSupported ?? existing?.remoteSupported ?? true,
+      remoteUpdatedAt:
+        input.remoteUpdatedAt === undefined
+          ? (existing?.remoteUpdatedAt ?? null)
+          : input.remoteUpdatedAt,
+      lastSyncedContent:
+        input.lastSyncedContent === undefined
+          ? (existing?.lastSyncedContent ?? null)
+          : input.lastSyncedContent,
     };
 
     const nextData: MeetingNotesFile = {
@@ -190,7 +255,8 @@ export class MeetingNotesStore {
     return this.toMeetingNotes(
       meetingId,
       nextRecord,
-      input.syncState ?? "synced"
+      input.syncState ?? "synced",
+      input.syncError ?? null
     );
   }
 }

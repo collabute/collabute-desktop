@@ -17,8 +17,15 @@ export function MeetingNotesPanel({
   onFirstEdit,
   showTitle = true,
 }: MeetingNotesPanelProps) {
-  const { content, setContent, syncState, flushNow, isSaving } =
-    useMeetingNotes(meetingId);
+  const {
+    content,
+    setContent,
+    syncState,
+    syncError,
+    flushNow,
+    isSaving,
+    editorRef,
+  } = useMeetingNotes(meetingId);
   const { isOnline } = useNetworkStatus();
   const firstEditTrackedRef = useRef(false);
 
@@ -30,10 +37,13 @@ export function MeetingNotesPanel({
     if (isSaving) return t("Saving…");
     if (!isOnline) return t("Offline");
     if (syncState === "local_only") return t("Saved");
+    if (syncState === "error" && syncError === "too_large") {
+      return t("Notes too long to sync");
+    }
     if (syncState === "error") return t("Sync error");
     if (syncState === "pending") return t("Pending sync");
     return t("Saved");
-  }, [isOnline, isSaving, syncState]);
+  }, [isOnline, isSaving, syncError, syncState]);
 
   return (
     <section
@@ -55,6 +65,7 @@ export function MeetingNotesPanel({
       </div>
 
       <textarea
+        ref={editorRef}
         value={content}
         onChange={(event) => {
           setContent(event.target.value);

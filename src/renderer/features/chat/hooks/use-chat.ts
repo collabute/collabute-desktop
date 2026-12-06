@@ -89,6 +89,7 @@ import { useReasoningBuffer } from "./use-reasoning-buffer";
 import { OPENMOJI_RESPONSE_STYLE_HINT } from "@renderer/features/chat/lib/openmoji";
 import { getAgentLanguageHint, t } from "@renderer/lib/i18n";
 import { buildRequestWithPastedText } from "@renderer/features/chat/lib/pasted-text";
+import { notifyMeetingNotesToolResult } from "@renderer/features/meetings/lib/meeting-notes-events";
 import {
   finalizeChatMessages,
   hasSendableHomeChatContent,
@@ -703,6 +704,7 @@ export function useChat({
           flushPendingAssistantText(assistantId);
           if (event.toolResult) {
             const toolResult = event.toolResult;
+            notifyMeetingNotesToolResult(toolResult);
             setMessages((prev) =>
               applyChatStreamEvent(prev, assistantId, event, {
                 resume: toApplyResume(currentResumeContextRef.current),
