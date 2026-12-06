@@ -152,10 +152,6 @@ export default defineTranslations({
     ar: "يدعم ملفات الصوت وPDF وWord والنصوص (بحد أقصى 50 م.ب)",
   },
   "Remove file": { fa: "حذف فایل", ar: "إزالة الملف" },
-  "Feedback uploaded successfully! Processing will begin shortly.": {
-    fa: "بازخورد با موفقیت بارگذاری شد! پردازش به‌زودی شروع می‌شود.",
-    ar: "تم رفع الملاحظات بنجاح! ستبدأ المعالجة قريبًا.",
-  },
   "Uploading...": { fa: "در حال بارگذاری...", ar: "جارٍ الرفع..." },
 
   // Insights dashboard
@@ -783,8 +779,8 @@ export default defineTranslations({
     fa: "فهرست‌های ساده، با برگه‌ای کوچک برای افزودن و ویرایش.",
     ar: "قوائم هادئة، مع لوحة صغيرة للإضافة والتعديل.",
   },
-  "Five stops around Home. Replay it any time from the account menu.": {
-    fa: "پنج توقف در صفحهٔ خانه. هر وقت خواستید از منوی حساب دوباره ببینید.",
-    ar: "خمس محطات في الصفحة الرئيسية. أعد تشغيلها متى شئت من قائمة الحساب.",
+  "Five stops around Home, and you can replay it from the account menu.": {
+    fa: "پنج توقف در صفحهٔ خانه، و هر وقت خواستید از منوی حساب دوباره ببینید.",
+    ar: "خمس محطات في الصفحة الرئيسية، ويمكنك إعادة تشغيلها من قائمة الحساب.",
   },
 });

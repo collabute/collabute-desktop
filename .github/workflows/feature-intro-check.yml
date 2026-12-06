@@ -23,6 +23,23 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+      - name: Exactly one release label
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          count=$(tr ',' '\n' <<<"$LABELS" | grep -cE '^release:(major|minor|patch|skip)$' || true)
+          if [ "$count" != "1" ]; then
+            echo "::error::A release PR needs exactly one of release:major, release:minor, release:patch, release:skip (found $count)."
+            exit 1
+          fi
+      - name: No deferred intro
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if grep -qi 'skipped for now' <<<"$BODY"; then
+            echo "::error::'Skipped for now' means never: add the intro, or apply intro:none and say why."
+            exit 1
+          fi
       - name: Check the intro catalog
         env:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}

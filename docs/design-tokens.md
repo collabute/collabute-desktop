@@ -8,7 +8,7 @@ bun run scripts/export-design-tokens.ts --check  # exit 1 if the JSON is stale (
 bun test scripts/export-design-tokens.test.ts    # parser tests
 ```
 
-Run the export after changing a token, and commit the JSON with the CSS.
+CI fails when the JSON is stale, so run the export after changing a token.
 
 ## Themes
 

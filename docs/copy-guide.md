@@ -55,13 +55,11 @@ A turn can also sit inline, in the same line: "Why I *started it.*" (About), "No
 - Typographic apostrophes and quotes in display copy: "I’m", "Here’s", "don’t", not `I'm`.
 - An em dash only for a signature or a real break: "— Behrooz".
 - Numbers as numerals in UI ("3 meetings left", "5-seat minimum"), and spelled out in a sentence when it reads better ("One thing needs you.").
-- No emoji. No exclamation marks in the app.
+- No emoji or exclamation marks in the app: `src/shared/copy/rules.test.ts` fails CI on them.
 
 ## Words we don't use
 
-Hype says nothing a reader can check. Leave these out, and say the specific thing instead:
-
-revolutionary, game-changing, seamless(ly), effortless(ly), supercharge, unlock, unleash, powerful, magic(al), 10x, cutting-edge, best-in-class, next-generation, leverage, synergy, "AI-powered" in a headline, "simply", "just" (as in "just click").
+Hype says nothing a reader can check. CI rejects the hype words in `src/shared/copy/rules.ts`; the same goes for "AI-powered" in a headline and "just" as in "just click". Say the specific thing instead:
 
 | Instead of | Write |
 |---|---|
